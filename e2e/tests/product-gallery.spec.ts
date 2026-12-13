@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectTabOrderIsVisualOrder, focusablesInDomOrder } from "../support/focus-order";
-import { productPath } from "../support/product-path";
+import { mainPrice, productPath } from "../support/product-path";
 import { urls } from "../support/urls";
 
 
@@ -39,6 +39,8 @@ async function swipe(page: Page, target: Locator, direction: "next" | "previous"
   // Starts away from the arrow buttons (they are not inside the strip, so a finger on them does not scroll it).
   const from = Math.round(box.x + box.width * (direction === "next" ? 0.7 : 0.3));
   const step = Math.round((box.width * 0.55) / 10) * (direction === "next" ? -1 : 1);
+  // Registered before the gesture: `scrollend` fires once the scroll, snap animation included, has finished.
+  const scrolled = target.evaluate((el) => new Promise<void>((resolve) => el.addEventListener("scrollend", () => resolve(), { once: true })));
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
   for (let move = 1; move <= 10; move++) {
@@ -47,6 +49,7 @@ async function swipe(page: Page, target: Locator, direction: "next" | "previous"
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
+  await scrolled;
 }
 /** The gallery: the grandparent of the strip (the strip is in the stage, the stage is next to the thumbnails). */
 const gallery = (page: Page): Locator => strip(page).locator("xpath=../..");
@@ -91,7 +94,7 @@ test.describe("on a desktop", () => {
     const boxes = async (target: Page) => ({
       heading: await target.getByRole("heading", { level: 1 }).boundingBox(),
       buy: await target.getByRole("button", { name: "Do koszyka" }).boundingBox(),
-      price: await target.getByTestId("price").boundingBox(),
+      price: await mainPrice(target).boundingBox(),
     });
     const before = await boxes(plainPage);
     await plain.close();
@@ -153,6 +156,18 @@ test.describe("on a phone", () => {
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
   });
+
+  // #1415: the sr-only live region of a tile in the „Podobne produkty” rail widened the page, so the shelf must be on it.
+  for (const width of [320, 375]) {
+    test(`the page with the similar products shelf does not scroll sideways at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: PHONE.height });
+      await openProduct(page);
+      const shelf = page.getByTestId("similar-products");
+      await expect(shelf.getByRole("listitem").first()).toBeAttached();
+      await shelf.scrollIntoViewIfNeeded();
+      expect(await scrollWidth(page)).toBeLessThanOrEqual(width);
+    });
+  }
 
   test("the enlargement: a swipe changes the photo, it never downloads the 2560 px file, and it fits the screen", async ({ page }) => {
     const requested: string[] = [];

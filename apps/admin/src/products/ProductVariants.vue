@@ -120,6 +120,7 @@ const ids = (kind: string, ...parts: number[]) => `${idPrefix}-${kind}-${parts.j
     ref="section"
     data-testid="variants"
     title="Warianty"
+    description="Opcje produktu z kodem SKU i EAN."
   >
     <Alert
       v-for="title in errors"

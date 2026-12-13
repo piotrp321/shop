@@ -282,6 +282,11 @@ final class ReviewEndpointTest extends WebTestCase
         $all = $this->getJson('/api/v1/admin/reviews', self::staff(['admin']))['items'];
         self::assertIsArray($all);
         self::assertCount(22, $all, 'all statuses without one, 25 on a page by default');
+        $ofProduct = $this->getJson('/api/v1/admin/reviews?perPage=5&productId='.strtoupper($productId), self::staff(['admin']));
+        self::assertIsArray($ofProduct['items']);
+        self::assertCount(5, $ofProduct['items']);
+        self::assertSame(['value' => 22, 'capped' => false], $ofProduct['total']);
+        self::assertSame([], $this->getJson('/api/v1/admin/reviews?productId='.Uuid::v7()->toRfc4122(), self::staff(['admin']))['items']);
 
         self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?status=Pending', self::staff(['admin']))));
         self::assertSame(['after'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?after=abc', self::staff(['admin']))));

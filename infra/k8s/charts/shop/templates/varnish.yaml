@@ -62,6 +62,7 @@ Only in the cluster, like the rest of the monitoring; compose has no Alloy.
       mountPath: /var/lib/varnish/varnishd
   resources:
     {{- include "shop.resources" (dict "root" . "resources" "varnishMetrics") | nindent 4 }}
+    {{- include "shop.containerSecurity" . | nindent 2 }}
 {{- end }}
 
 {{- define "shop.varnish.volumes" -}}
@@ -73,40 +74,8 @@ Only in the cluster, like the rest of the monitoring; compose has no Alloy.
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "varnish" "ports" (list (dict "name" "http" "port" 80) (dict "name" "purge" "port" 8090))) }}
 ---
-{{ include "shop.deployment" (dict "root" . "name" "varnish" "wave" "1" "image" .Values.images.varnish
+{{ include "shop.deployment" (dict "root" . "name" "varnish" "user" "varnish" "wave" "1" "image" .Values.images.varnish
   "podAnnotations" (dict "checksum/vcl" (.Files.Get "files/default.vcl" | sha256sum))
   "initContainers" (include "shop.varnish.metrics" .)
   "container" (include "shop.varnish.container" .)
   "volumes" (include "shop.varnish.volumes" .)) }}
----
-{{- /*
-The PURGE listener takes connections only from the pods of the image of the api (the purges of the worker, the jobs and the
-commands, docs/features/frontend-cache/spec.md, F12); the store traffic of Traefik and the catalog reads of the store use port 80,
-and Alloy reads the counters on 9464.
-*/}}
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: varnish-purge
-  labels:
-    {{- include "shop.labels" (dict "root" . "name" "varnish") | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels:
-      {{- include "shop.selector" (dict "root" . "name" "varnish") | nindent 6 }}
-  policyTypes: ["Ingress"]
-  ingress:
-    - ports:
-        - protocol: TCP
-          port: 80
-        - protocol: TCP
-          port: 9464
-    - from:
-        - podSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/name
-                operator: In
-                values: {{ toJson (include "shop.apiPods" . | fromJsonArray) }}
-      ports:
-        - protocol: TCP
-          port: 8090

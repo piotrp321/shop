@@ -366,7 +366,11 @@
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
               "EXPORTER_DB_PASSWORD",
               "REDIS_PASSWORD",
-              "BACKOFFICE_API_CLIENT_SECRET"
+              "BACKOFFICE_API_CLIENT_SECRET",
+              "ELASTIC_PASSWORD",
+              "ELASTICSEARCH_PASSWORD",
+              "ELASTICSEARCH_EXPORTER_PASSWORD",
+              "KEYCLOAK_ACCOUNTS_CLIENT_SECRET"
             ],
             "additionalProperties": {
               "type": "string",

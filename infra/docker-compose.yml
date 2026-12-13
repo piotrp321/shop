@@ -64,17 +64,28 @@ services:
       retries: 20
 
   elasticsearch:
-    # The official image plus the Polish analysis plugin (infra/elasticsearch/Dockerfile).
+    # The official image plus the Polish analysis plugin (infra/elasticsearch/Dockerfile). Built on every `up` (from the
+    # cache when nothing changed), so an existing stack gets a changed image (the roles and the users of the security).
     build:
       context: ./infra/elasticsearch
+    pull_policy: build
+    # ELASTIC_PASSWORD, ELASTICSEARCH_PASSWORD and ELASTICSEARCH_EXPORTER_PASSWORD come from .env.local; the entrypoint
+    # of the image creates the users `shop` and `exporter` on every start (infra/elasticsearch/entrypoint.sh).
+    env_file:
+      - path: ./.env.local
+        required: true
     environment:
       discovery.type: single-node
-      xpack.security.enabled: "false"
+      # Security of Elasticsearch (file realm, static roles) without TLS: a deliberate simplification of the
+      # single-node demo (docs/features/cluster-isolation/spec.md, D2).
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
       ES_JAVA_OPTS: -Xms512m -Xmx512m
     volumes:
       - elasticsearch-data:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"]
+      test: ["CMD-SHELL", "curl -fs -u \"exporter:$$ELASTICSEARCH_EXPORTER_PASSWORD\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' >/dev/null"]
       interval: 10s
       start_interval: 1s
       timeout: 5s
@@ -290,8 +301,10 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: shop
       RABBITMQ_VHOST: /
-      # Elasticsearch has security disabled locally; the URL carries no credentials.
+      # Elasticsearch: the URL carries no credentials (it reaches messages and logs); the user is not a secret, the
+      # password is ELASTICSEARCH_PASSWORD from .env.local.
       ELASTICSEARCH_URL: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: shop
       # The refresh interval of the product index (a whole number with ms or s; SEARCH_REFRESH_INTERVAL of .env, 1s without
       # it): catalog:search-index:setup sets it on the index that exists, a rebuild sets it once the new index is filled.
       SEARCH_REFRESH_INTERVAL: ${SEARCH_REFRESH_INTERVAL:-1s}

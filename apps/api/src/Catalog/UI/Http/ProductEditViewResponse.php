@@ -8,7 +8,7 @@ use App\Catalog\Application\Query\ProductEditView;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'publicId', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt'])]
+#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'publicId', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt', 'rating', 'price', 'purchasable'])]
 final readonly class ProductEditViewResponse
 {
     /**
@@ -55,6 +55,12 @@ final readonly class ProductEditViewResponse
         public array $variants,
         #[OA\Property(description: 'When the product last changed (RFC 3339).', example: '2026-11-01T12:30:00+00:00')]
         public string $updatedAt,
+        #[OA\Property(ref: new Model(type: BackofficeRatingResponse::class), nullable: true, description: 'The published ratings; null without any.')]
+        public ?BackofficeRatingResponse $rating,
+        #[OA\Property(ref: new Model(type: BackofficePriceRangeResponse::class), nullable: true, description: 'The prices of the variants that can be bought now; null when none can (the rule of the product list).')]
+        public ?BackofficePriceRangeResponse $price,
+        #[OA\Property(description: 'A variant can be bought now: it has a price and a unit in stock (the rule of the product list).')]
+        public bool $purchasable,
     ) {
     }
 
@@ -80,6 +86,9 @@ final readonly class ProductEditViewResponse
             $view->variantAxes,
             array_map(ProductEditVariantResponse::of(...), $view->variants),
             $view->updatedAt->format(\DATE_ATOM),
+            BackofficeRatingResponse::ofNullable($view->rating),
+            BackofficePriceRangeResponse::ofNullable($view->price),
+            $view->purchasable,
         );
     }
 }

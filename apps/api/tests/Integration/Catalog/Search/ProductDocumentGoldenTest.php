@@ -116,8 +116,9 @@ final class ProductDocumentGoldenTest extends KernelTestCase
             ],
             'variantAxes' => ['Kolor', 'Rozmiar'],
             'variants' => [
-                ['id' => self::BLACK_42, 'values' => ['czarne', '42']],
-                ['id' => self::BLACK_43, 'values' => ['czarne', '43']],
+                // The SKUs of two variants out of three; the product has no code, so its document has the code of its id.
+                ['id' => self::BLACK_42, 'values' => ['czarne', '42'], 'sku' => 'ZEL-CZ-42'],
+                ['id' => self::BLACK_43, 'values' => ['czarne', '43'], 'sku' => 'ZEL-CZ-43'],
                 ['id' => self::WHITE_42, 'values' => ['Białe', '42']],
             ],
             // first_published_at of the golden document: 1_762_300_800_000_000 microseconds.

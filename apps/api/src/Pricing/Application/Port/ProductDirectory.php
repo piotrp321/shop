@@ -29,14 +29,14 @@ interface ProductDirectory
     public function page(?string $term, ?string $categoryId, ?string $after, int $perPage, ?string $sort = null): DirectoryPage;
 
     /**
-     * The variants of the products, read with one query.
+     * The name, the tax class and the variants of the products (drafts too), read with one query: the products of a page
+     * of the price list.
      *
      * @param list<ProductId> $productIds 1 to 100
      *
-     * @return array<string, list<DirectoryVariant>> product id => its variants in presentation order; a product that
-     *                                               does not exist in Catalog is absent
+     * @return array<string, DescribedProduct> product id => the product; a product that does not exist in Catalog is absent
      */
-    public function variantsOf(array $productIds): array;
+    public function describeMany(array $productIds): array;
 
     /**
      * The name, the tax class and the variants of one product (a draft too), read with one query; the product of the

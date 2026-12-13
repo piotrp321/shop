@@ -21,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
 // The list of the panel: of one status and of all, the latest written first, keyset on (submitted_at, id).
 #[ORM\Index(name: 'review_product_review_status_submitted_idx', columns: ['status', 'submitted_at', 'id'])]
 #[ORM\Index(name: 'review_product_review_submitted_idx', columns: ['submitted_at', 'id'])]
+#[ORM\Index(name: 'review_product_review_product_submitted_idx', columns: ['product_id', 'submitted_at', 'id'])]
 class ProductReviewRecord
 {
     public const string PRODUCT_CUSTOMER_KEY = 'review_product_review_product_customer_key';

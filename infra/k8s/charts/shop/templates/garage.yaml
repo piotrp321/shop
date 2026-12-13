@@ -39,7 +39,7 @@ Service must route to the pod before the pod is ready.
 */}}
 {{ include "shop.service" (dict "root" . "name" "garage" "publishNotReady" true "ports" (list (dict "name" "s3" "port" 3900) (dict "name" "rpc" "port" 3901) (dict "name" "web" "port" 3902) (dict "name" "admin" "port" 3903))) }}
 ---
-{{ include "shop.statefulset" (dict "root" . "name" "garage" "wave" "-1" "image" .Values.images.garage
+{{ include "shop.statefulset" (dict "root" . "name" "garage" "user" "garage" "wave" "-1" "image" .Values.images.garage
   "claims" (list (dict "name" "meta" "size" .Values.storage.garageMeta) (dict "name" "data" "size" .Values.storage.garageData))
   "podAnnotations" (dict "checksum/config" (.Files.Get "files/garage.toml" | sha256sum))
   "container" (include "shop.garage.container" .)

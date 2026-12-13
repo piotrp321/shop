@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search } from "lucide-vue-next";
+import { ArrowUpDown, Search } from "lucide-vue-next";
 import { computed, ref, useId } from "vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,12 @@ const props = withDefaults(
     /** The key of the order in use; null when the list is in an order of its own (no option applies): `sortPlaceholder` shows. */
     sort?: string | null;
     sortPlaceholder?: string;
+    /**
+     * `paces` is the toolbar of the product screen of Paces: on the left the search with the actions (slot `actions`) under
+     * it, on the right „Filtruj:”, the filters, the order (a compact „Sortuj” like the filters: its name while `sort` is
+     * null, the chosen order alone otherwise) and the page size.
+     */
+    variant?: "default" | "paces";
   }>(),
   {
     search: undefined,
@@ -54,6 +60,7 @@ const props = withDefaults(
     sortOptions: undefined,
     sort: null,
     sortPlaceholder: undefined,
+    variant: "default",
   },
 );
 
@@ -76,11 +83,11 @@ defineExpose({
 
 <template>
   <!-- One row from 1024 px; narrower it wraps, and below 768 px every control has a row of its own (the main action of the
-       list first). -->
-  <div class="flex flex-col gap-3 border-b border-dashed border-separator px-5 py-4 md:flex-row md:flex-wrap md:items-start">
+       list first). `paces`: a grid of two columns, the search and the actions in the left one, the filters in the right one. -->
+  <div :class="['flex flex-col gap-3 border-b border-dashed border-separator px-5 py-4', variant === 'paces' ? 'md:grid md:grid-cols-[auto_1fr] md:items-start md:gap-x-2.5' : 'md:flex-row md:flex-wrap md:items-start']">
     <div
       v-if="search !== undefined"
-      class="flex w-full min-w-0 flex-col gap-1 md:w-64 md:shrink-0"
+      :class="['flex w-full min-w-0 flex-col gap-1 md:shrink-0', variant === 'paces' ? 'md:col-start-1 md:row-start-1 md:w-72' : 'md:w-64']"
     >
       <div class="relative">
         <Search
@@ -92,7 +99,7 @@ defineExpose({
           :model-value="search"
           type="search"
           data-testid="search"
-          class="pl-9"
+          :class="variant === 'paces' ? 'pl-10' : 'pl-9'"
           :maxlength="searchMax"
           :disabled="searchDisabled"
           :placeholder="searchPlaceholder"
@@ -116,17 +123,82 @@ defineExpose({
         class="sr-only"
       >{{ searchRule }}</span>
     </div>
-    <slot name="filters" />
-    <Button
-      v-if="filtered"
-      type="button"
-      variant="outline"
-      data-testid="clear-filters"
-      @click="$emit('clear')"
+    <div
+      v-if="variant === 'paces'"
+      class="flex flex-wrap items-center gap-2.5 md:col-start-2 md:row-span-2 md:row-start-1 md:min-h-9.25 md:justify-end"
     >
-      Wyczyść filtry
-    </Button>
-    <div class="flex flex-col gap-3 md:ml-auto md:flex-row md:flex-wrap md:items-start">
+      <span class="text-sm font-semibold text-heading">Filtruj:</span>
+      <slot name="filters" />
+      <ListSelect
+        v-if="sortOptions !== undefined"
+        label="Sortuj"
+        :icon="ArrowUpDown"
+        empty-value=""
+        :model-value="sort ?? ''"
+        :value-text="sortLabel"
+        testid="sort"
+        class="w-full md:w-44"
+        @update:model-value="$emit('update:sort', $event)"
+      >
+        <SelectItem
+          v-for="option in sortOptions"
+          :key="option.value"
+          :value="option.value"
+          :disabled="option.disabledReason !== undefined"
+          data-testid="sort-option"
+        >
+          {{ option.label }}
+        </SelectItem>
+      </ListSelect>
+      <Button
+        v-if="filtered"
+        type="button"
+        variant="outline"
+        data-testid="clear-filters"
+        @click="$emit('clear')"
+      >
+        Wyczyść filtry
+      </Button>
+      <ListSelect
+        label="Wierszy na stronie"
+        :model-value="String(perPage)"
+        :value-text="String(perPage)"
+        value-only
+        testid="per-page"
+        class="w-full md:w-20"
+        @update:model-value="$emit('update:perPage', Number($event))"
+      >
+        <SelectItem
+          v-for="option in perPageOptions"
+          :key="option"
+          :value="String(option)"
+        >
+          {{ option }}
+        </SelectItem>
+      </ListSelect>
+    </div>
+    <template v-else>
+      <slot name="filters" />
+      <Button
+        v-if="filtered"
+        type="button"
+        variant="outline"
+        data-testid="clear-filters"
+        @click="$emit('clear')"
+      >
+        Wyczyść filtry
+      </Button>
+    </template>
+    <div
+      v-if="variant === 'paces' && $slots.actions"
+      class="flex flex-col gap-3 md:col-start-1 md:row-start-2 md:flex-row md:items-center md:gap-2.5"
+    >
+      <slot name="actions" />
+    </div>
+    <div
+      v-if="variant !== 'paces'"
+      class="flex flex-col gap-3 md:ml-auto md:flex-row md:flex-wrap md:items-start"
+    >
       <div
         v-if="sortOptions !== undefined"
         class="flex flex-col gap-1"

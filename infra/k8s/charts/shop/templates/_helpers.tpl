@@ -46,19 +46,48 @@ argocd.argoproj.io/sync-wave: {{ . | quote }}
 {{- end }}
 
 {{/*
+The securityContext of a pod (security audit SA-33). Parameters: root, user (a key of securityContext.users of values.yaml).
+Postgres, Redis and RabbitMQ start as that user at once: their entrypoints run as root only to chown the data and drop to
+999, and the volumes already belong to 999. Garage (user 0) keeps root, which its volumes need: only the seccomp profile.
+Port 80 (Varnish, FrankenPHP) is bound without a capability: it relies on net.ipv4.ip_unprivileged_port_start=0, the default of
+containerd 2 (k3s).
+*/}}
+{{- define "shop.podSecurity" -}}
+{{- $uid := int (required (printf "securityContext.users.%s is required" .user) (get .root.Values.securityContext.users .user)) -}}
+securityContext:
+  {{- if gt $uid 0 }}
+  runAsNonRoot: true
+  runAsUser: {{ $uid }}
+  runAsGroup: {{ $uid }}
+  {{- end }}
+  seccompProfile:
+    type: RuntimeDefault
+{{- end }}
+
+{{/* The securityContext of every container and initContainer: no privilege escalation, no capability. */}}
+{{- define "shop.containerSecurity" -}}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+{{- end }}
+
+{{/*
 The keys of the secret a container reads, as env entries (never envFrom): each container gets only the keys it uses
 (security audit 2026-12-02, SA-05). Parameters: root, set (a key of the table below).
 */}}
 {{- define "shop.secretEnv" -}}
-{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" -}}
+{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" "ELASTICSEARCH_PASSWORD" -}}
 {{- $sets := dict
   "api" $api
   "api-server" (append $api "BACKOFFICE_API_CLIENT_SECRET")
   "demo-data" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
-  "order-expiry" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
+  "order-expiry" (append $api "KEYCLOAK_ACCOUNTS_CLIENT_SECRET")
   "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "REDIS_PASSWORD")
   "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
-  "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET" "BACKOFFICE_API_CLIENT_SECRET" "PANEL_TEST_PASSWORD")
+  "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET" "BACKOFFICE_API_CLIENT_SECRET" "PANEL_TEST_PASSWORD" "KEYCLOAK_ACCOUNTS_CLIENT_SECRET")
+  "wait-elasticsearch" (list "ELASTICSEARCH_PASSWORD")
+  "elasticsearch" (list "ELASTIC_PASSWORD" "ELASTICSEARCH_PASSWORD" "ELASTICSEARCH_EXPORTER_PASSWORD")
   "postgres" (list "POSTGRES_PASSWORD" "SHOP_DB_PASSWORD" "KEYCLOAK_DB_PASSWORD" "EXPORTER_DB_PASSWORD")
   "postgres-setup" (list "EXPORTER_DB_PASSWORD")
   "rabbitmq" (list "RABBITMQ_DEFAULT_PASS")
@@ -112,13 +141,15 @@ ready); optional: secret (the set of keys of the secret it reads, shop.secretEnv
   {{- end }}
   resources:
     {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
+    {{- include "shop.containerSecurity" . | nindent 2 }}
 {{- end }}
 
 {{/*
 The initContainer network-ready of a Job or CronJob pod whose containers connect to services of this namespace as soon as they start
 (issue #1081). The NetworkPolicy controller of k3s (kube-router) admits a new pod into each policy that selects a server only ~200 ms
 after its first container starts; until then it rejects the pod's connections, which a client sees as "Connection refused" (every
-<service>-clients policy of network-policies.yaml and the rule shop-closed, which selects every pod). The containers of a pod share
+<server>-ingress and <client>-egress policy of network-policies.yaml, and default-deny, which selects every pod). The
+containers of a pod share
 its address: once a TCP connection from this container to each service succeeds, the pod is admitted and the next containers'
 connections pass. Each service is tried every 0.2 s up to 60 s after the start; then the container, and so the pod, fails with
 the service it could not reach. The script is files/scripts/network-ready.sh (the Jobs of scripts/measure.sh run the same file),
@@ -145,6 +176,7 @@ tests/test_network_ready.py).
     {{- end }}
   resources:
     {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
+    {{- include "shop.containerSecurity" . | nindent 2 }}
 {{- end }}
 
 {{/*
@@ -164,6 +196,7 @@ Parameters: root, name (the Deployment).
       readOnly: true
   resources:
     {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
+    {{- include "shop.containerSecurity" . | nindent 2 }}
 {{- end }}
 
 {{/* The volume of the token for the containers of shop.waitRollout: the pods do not get a token automatically. */}}
@@ -229,7 +262,7 @@ templates in the reverse order of their names, so the file with the rule is name
 {{/*
 A Deployment with one replica (unless replicas says otherwise) that, unless recreate is set, never loses capacity during an update (maxUnavailable 0):
 a new pod that does not become ready leaves the old one serving.
-Parameters: root, name, wave, resources, container (YAML of the container without name, image and resources),
+Parameters: root, name, user (shop.podSecurity), wave, resources, container (YAML of the container without name, image and resources),
 image; optional: initContainers, volumes (YAML lists), podAnnotations (YAML map), recreate (true: the strategy Recreate,
 the old pod stops before the new one starts, for a service that must never run in two versions at once), replicas
 (default 1; only a worker whose work several processes share).
@@ -276,6 +309,7 @@ spec:
       # The variables of the services (API_PORT, STORE_PORT, ...) would collide with the settings of the applications.
       enableServiceLinks: false
       automountServiceAccountToken: false
+      {{- include "shop.podSecurity" (dict "root" .root "user" .user) | nindent 6 }}
       {{- if .initContainers }}
       initContainers:
         {{- .initContainers | nindent 8 }}
@@ -286,6 +320,7 @@ spec:
           {{- .container | nindent 10 }}
           resources:
             {{- include "shop.resources" (dict "root" .root "resources" (default .name .resources)) | nindent 12 }}
+            {{- include "shop.containerSecurity" . | nindent 10 }}
       {{- if .volumes }}
       volumes:
         {{- .volumes | nindent 8 }}
@@ -294,7 +329,7 @@ spec:
 
 {{/*
 A StatefulSet with one replica and volumes on the local-path storage class.
-Parameters: root, name, wave, image, container, claims (a list of dicts with name and size); optional: initContainers,
+Parameters: root, name, user (shop.podSecurity), wave, image, container, claims (a list of dicts with name and size); optional: initContainers,
 volumes, podAnnotations, serviceName.
 */}}
 {{- define "shop.statefulset" -}}
@@ -324,6 +359,7 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
+      {{- include "shop.podSecurity" (dict "root" .root "user" .user) | nindent 6 }}
       {{- if .initContainers }}
       initContainers:
         {{- .initContainers | nindent 8 }}
@@ -334,6 +370,7 @@ spec:
           {{- .container | nindent 10 }}
           resources:
             {{- include "shop.resources" (dict "root" .root "resources" (default .name .resources)) | nindent 12 }}
+            {{- include "shop.containerSecurity" . | nindent 10 }}
       {{- if .volumes }}
       volumes:
         {{- .volumes | nindent 8 }}

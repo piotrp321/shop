@@ -20,6 +20,7 @@ const NOT_FOUND_MESSAGE = "Nie znaleźliśmy tej opinii – lista została odśw
 export const PER_PAGE_OPTIONS = [10, 25, 50];
 export const DEFAULT_PER_PAGE = 25;
 const DEFAULT_STATUS: ReviewStatusFilter = "pending";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How a decision ended; the messages are for the staff member. */
 export type DecisionResult = { status: "saved" } | { status: "conflict"; message: string } | { status: "failed"; message: string };
@@ -38,7 +39,9 @@ function failureMessage(status: number): string {
 /**
  * The reviews of the products for moderation (docs/features/reviews/spec.md, „Panel”): the reviews of one status (by
  * default the ones to moderate) or of all, the latest written first, in pages of 10, 25 or 50. The status and the page
- * size live in the address (`useListUrlState`: `status`, `perPage`), the paging is `useCursorPager`.
+ * size live in the address (`useListUrlState`: `status`, `perPage`), the paging is `useCursorPager`. `product` (the id of a
+ * product, from the link „(N opinii)” of its preview) narrows the list to the reviews of that product; a value that is
+ * not a UUID is skipped.
  *
  * `decide` publishes or rejects a review with the version the staff member saw and loads the current page again, so the
  * row leaves a filter it no longer belongs to. A 409 (the review changed, or the decision changes nothing) and a 404
@@ -54,10 +57,17 @@ export function useReviewList() {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
       fallback: DEFAULT_PER_PAGE,
     } satisfies ListParam<number, number>,
+    product: {
+      parse: (raw) => (UUID.test(raw) ? raw.toLowerCase() : null),
+      fallback: null,
+    } satisfies ListParam<string, null>,
   });
 
   async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ReviewItem>> {
-    const apiQuery: { status?: Exclude<ReviewStatusFilter, "all">; after?: string; perPage?: number } = {};
+    const apiQuery: { status?: Exclude<ReviewStatusFilter, "all">; after?: string; perPage?: number; productId?: string } = {};
+    if (query.product !== null) {
+      apiQuery.productId = query.product;
+    }
     if (query.status !== "all") {
       apiQuery.status = query.status;
     }
@@ -90,17 +100,23 @@ export function useReviewList() {
     url.set({ perPage: size });
   }
 
-  /** A status other than the queue is set: „Wyczyść filtry” shows. */
-  const filtered = computed(() => status.value !== DEFAULT_STATUS);
+  const product = computed(() => url.query.value.product);
+
+  /** A status other than the queue or a product is set: „Wyczyść filtry” shows. */
+  const filtered = computed(() => status.value !== DEFAULT_STATUS || product.value !== null);
 
   function clearFilters(): void {
-    url.set({ status: DEFAULT_STATUS });
+    url.set({ status: DEFAULT_STATUS, product: null });
   }
 
-  /** The filters of „Eksportuj CSV”: the status of the list (not „Wszystkie”), without the paging. */
+  function clearProduct(): void {
+    url.set({ product: null });
+  }
+
+  /** The filters of „Eksportuj CSV”: the status of the list (not „Wszystkie”) and its product, without the paging. */
   function filtersOfExport(): ExportFilters {
-    const selected = url.query.value.status;
-    return exportFilters({ status: selected === "all" ? undefined : selected });
+    const { status, product } = url.query.value;
+    return exportFilters({ status: status === "all" ? undefined : status, productId: product ?? undefined });
   }
 
   async function decide(review: ReviewItem, decision: Decision): Promise<DecisionResult> {
@@ -136,6 +152,7 @@ export function useReviewList() {
   return {
     query: url.query,
     status,
+    product,
     filtered,
     saving,
     items: pager.items,
@@ -152,6 +169,7 @@ export function useReviewList() {
     setStatus,
     setPerPage,
     clearFilters,
+    clearProduct,
     decide,
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,

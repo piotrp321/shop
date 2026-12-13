@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { changePriceInPanel, formatPln, normalize } from "../support/price-change";
-import { productPath } from "../support/product-path";
+import { mainPrice, productPath } from "../support/product-path";
 
 // The price event purges the product in Varnish (no waiting for a cache time):
 // the new price must show up on the product page and on the list within this time after the change.
@@ -28,7 +28,7 @@ test("a price changed in the panel shows up on the product page and on the store
   // Both readings come before the change, so Varnish holds the old price.
   const store = await context.newPage();
   await store.goto(PRODUCT_PATH);
-  const pageBefore = normalize(await store.getByTestId("price").innerText());
+  const pageBefore = normalize(await mainPrice(store).innerText());
   await openStoreTraining(store);
   const listBefore = normalize(await storeTile(store, PRODUCT_NAME).getByTestId("price").innerText());
 
@@ -44,7 +44,7 @@ test("a price changed in the panel shows up on the product page and on the store
     .poll(
       async () => {
         await store.goto(PRODUCT_PATH);
-        return normalize(await store.getByTestId("price").innerText());
+        return normalize(await mainPrice(store).innerText());
       },
       { message: `the product page did not show ${expected} within 20 s`, timeout: remaining(), intervals: [1_000] },
     )

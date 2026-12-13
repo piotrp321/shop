@@ -27,5 +27,5 @@ readinessProbe:
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "admin" "ports" (list (dict "name" "http" "port" 8080))) }}
 ---
-{{ include "shop.deployment" (dict "root" . "name" "admin" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "admin"))
+{{ include "shop.deployment" (dict "root" . "name" "admin" "user" "admin" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "admin"))
   "container" (include "shop.admin.container" .)) }}

@@ -141,7 +141,7 @@ final readonly class ProductSearchQuery
             }
             if ($this->priceOfProducts) {
                 $aggregations['prices'] = [
-                    'filter' => self::filterOf([['term' => ['purchasable' => true]], ...$this->productConditions(false, null)]),
+                    'filter' => self::filterOf([ProductOfferClauses::purchasable(), ...$this->productConditions(false, null)]),
                     'aggs' => ['min' => ['min' => ['field' => 'from_gross']], 'max' => ['max' => ['field' => 'max_gross']]],
                 ];
             }
@@ -159,7 +159,7 @@ final readonly class ProductSearchQuery
         if ($this->priceOfProducts) {
             foreach (['from_gross' => 'asc', 'max_gross' => 'desc'] as $field => $order) {
                 $searches[] = [[], [
-                    'query' => $this->query([['term' => ['purchasable' => true]], ...$this->productConditions(false, null)]),
+                    'query' => $this->query([ProductOfferClauses::purchasable(), ...$this->productConditions(false, null)]),
                     'size' => 1,
                     '_source' => false,
                     'track_total_hits' => false,
@@ -593,7 +593,7 @@ final readonly class ProductSearchQuery
     {
         $filters = [];
         if ([] !== $this->criteria->brands && !$withoutBrand) {
-            $filters[] = ['terms' => ['brand' => $this->criteria->brands]];
+            $filters[] = ProductOfferClauses::brands($this->criteria->brands);
         }
         foreach (self::parameters($this->criteria) as [$name, $values]) {
             if ($name !== $withoutParameter) {
@@ -617,7 +617,7 @@ final readonly class ProductSearchQuery
     private function productFilters(array $options, bool $buyable, bool $priced): array
     {
         $filters = match (\count($options)) {
-            0 => $buyable && !$priced ? [['term' => ['purchasable' => true]]] : [],
+            0 => $buyable && !$priced ? [ProductOfferClauses::purchasable()] : [],
             1 => [['terms' => [$buyable ? 'buy_facets' : 'facets' => array_map(
                 static fn (string $value): string => ProductFacetTokens::optionToken($options[0][0], $value),
                 $options[0][1],
@@ -626,7 +626,7 @@ final readonly class ProductSearchQuery
             default => [['match_none' => (object) []]],
         };
         if ($priced) {
-            $filters[] = ['range' => ['buy_prices' => $this->range()]];
+            $filters[] = ProductOfferClauses::buyablePrice($this->criteria->priceMin, $this->criteria->priceMax);
             if (1 <= \count($options) && \count($options) <= 2) {
                 $filters[] = ['nested' => ['path' => self::VARIANTS, 'query' => ['bool' => ['filter' => $this->variantFilters($options, true, true)]]]];
             }
@@ -771,8 +771,8 @@ final readonly class ProductSearchQuery
         return match ($sort) {
             ProductSort::Relevance => [['_score' => 'desc'], ...$byName],
             ProductSort::Name => $byName,
-            ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ...$byName],
-            ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ...$byName],
+            ProductSort::PriceAsc => [ProductOfferClauses::priceSort(false), ...$byName],
+            ProductSort::PriceDesc => [ProductOfferClauses::priceSort(true), ...$byName],
             // unmapped_type: an index of the previous definition sorts by name until its rebuild.
             ProductSort::Newest => [['published_at' => ['order' => 'desc', 'missing' => '_last', 'unmapped_type' => 'long']], ...$byName],
         };

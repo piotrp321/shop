@@ -10,14 +10,15 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * GET /admin/realms/shop/users/{id} of the admin REST API: 200 is an account, 404 a deleted one, anything else (and a
- * Keycloak that does not answer) is no answer. It logs in as the administrator of the master realm with
- * KC_BOOTSTRAP_ADMIN_PASSWORD (the secret of the stack that the steps of the demo data accounts use too); the session is
- * opened on the first question. The one check of the modules that forget data with the account (Invoicing: billing
+ * Keycloak that does not answer) is no answer. It logs in as the service account of the client shop-accounts of the
+ * realm shop (client credentials, secret KEYCLOAK_ACCOUNTS_CLIENT_SECRET; its only role is realm-management/view-users),
+ * never as the administrator of the master realm; the session is opened on the first question. The one check of the modules that forget data with the account (Invoicing: billing
  * details, Customer: saved addresses), each through its own port.
  */
 final class KeycloakShopAccounts
 {
     private const string REALM = 'shop';
+    private const string CLIENT = 'shop-accounts';
 
     private ?KeycloakAdminSession $admin = null;
 
@@ -25,18 +26,18 @@ final class KeycloakShopAccounts
         private readonly HttpClientInterface $http,
         #[Autowire('%env(KEYCLOAK_INTERNAL_URL)%')]
         private readonly string $url,
-        #[Autowire('%env(default::KC_BOOTSTRAP_ADMIN_PASSWORD)%')]
+        #[Autowire('%env(default::KEYCLOAK_ACCOUNTS_CLIENT_SECRET)%')]
         #[\SensitiveParameter]
-        private readonly ?string $password,
+        private readonly ?string $secret,
     ) {
     }
 
     public function exists(string $customerId): bool
     {
-        if (null === $this->password || '' === $this->password) {
-            throw new \RuntimeException('No password of the Keycloak administrator: set KC_BOOTSTRAP_ADMIN_PASSWORD.');
+        if (null === $this->secret || '' === $this->secret) {
+            throw new \RuntimeException('No secret of the Keycloak client shop-accounts: set KEYCLOAK_ACCOUNTS_CLIENT_SECRET.');
         }
-        $this->admin ??= KeycloakAdminSession::administrator($this->http, $this->url, 'admin', $this->password);
+        $this->admin ??= KeycloakAdminSession::serviceAccount($this->http, $this->url, self::REALM, self::CLIENT, $this->secret);
 
         try {
             $status = $this->admin->request('GET', '/'.self::REALM.'/users/'.rawurlencode($customerId))->getStatusCode();

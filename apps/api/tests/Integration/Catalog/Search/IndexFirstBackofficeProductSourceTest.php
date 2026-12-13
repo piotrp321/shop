@@ -279,7 +279,7 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
     {
         $this->used = new FallbackUsed();
         $this->log = new TestHandler();
-        $index = new ElasticsearchBackofficeProductSource(self::clientFactory()->createWith($this->http), $this->alias(), new ProductIndexDefinition(0), $this->connection);
+        $index = new ElasticsearchBackofficeProductSource(self::clientFactory()->createWith($this->http), $this->alias(), new ProductIndexDefinition(0));
 
         // One place of the search, in a directory of this test: a run of the test holds it to take it from the list.
         $this->slotsDirectory ??= sys_get_temp_dir().'/index-first-test-'.bin2hex(random_bytes(6));

@@ -14,7 +14,10 @@ final readonly class ListBackofficeReviews
     public const int DEFAULT_PER_PAGE = 25;
     public const int MAX_PER_PAGE = 100;
 
-    public function __construct(public ?ReviewStatus $status, public ?string $cursor = null, public int $perPage = self::DEFAULT_PER_PAGE)
+    /**
+     * @param string|null $productId only the reviews of this product (a UUID in lower case)
+     */
+    public function __construct(public ?ReviewStatus $status, public ?string $cursor = null, public int $perPage = self::DEFAULT_PER_PAGE, public ?string $productId = null)
     {
     }
 }

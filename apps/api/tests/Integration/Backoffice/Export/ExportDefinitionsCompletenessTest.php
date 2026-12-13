@@ -39,8 +39,8 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
     /** The exports started from a list other than their grid's: the prices from the product list (the panel has no price list). */
     private const array STARTED_FROM = ['prices' => '/api/v1/admin/products'];
 
-    /** The query parameters of a list that are not its filters: the paging, the order (a file is in the order of the id, E6) and the stock of one product (a lookup of the product form). */
-    private const array NOT_FILTERS = ['after', 'perPage', 'sort', 'productId'];
+    /** The query parameters of a list that are not its filters: the paging, the order (a file is in the order of the id, E6) and the stock of one product (a lookup of the product form) and the image size of the grid's tiles (a presentation of the list). */
+    private const array NOT_FILTERS = ['after', 'perPage', 'sort', 'productId', 'imageSize'];
 
     /** The GET routes of the panel that are not grids. */
     private const array NOT_GRIDS = [

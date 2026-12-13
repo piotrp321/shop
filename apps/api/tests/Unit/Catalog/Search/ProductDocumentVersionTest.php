@@ -39,6 +39,7 @@ final class ProductDocumentVersionTest extends TestCase
         4 => 'ee9e850f7cd158cbacd24abf83a3d7eae8f528ca07d8d996be6d3f12355ebac5',
         5 => 'b6057473abac58ee55907c4a3b1afb285f96820c3c46e95f58cc0aebc97a8147',
         6 => '2b87d7b6649ae0e25fb47318ebe4e6a5d088b6ba42ff6d7a260bbcccd45df3ca',
+        7 => 'c6c5c8a634e657f545131d61b911b511d64dc782859242e70b5891d9fb89e766',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
@@ -105,6 +106,10 @@ final class ProductDocumentVersionTest extends TestCase
             'Lumi',
             // As DbalProductSearchSource reads them for ProductDocumentGoldenTest: the name of the list, in presentation order.
             [['name' => 'Skład', 'value' => 'aloes z wodą'], ['name' => 'Zapach', 'value' => 'Cytryna']],
+            // Stored without a code, as ProductDocumentGoldenTest stores it: the document has the code of its id.
+            null,
+            'Żele',
+            ['ZEL-CZ-42', 'ZEL-CZ-43'],
         );
         $facts = new ProductFacts(19_900, [
             '10000000-0000-4000-8000-000000000001' => new VariantFacts(19_900, true),

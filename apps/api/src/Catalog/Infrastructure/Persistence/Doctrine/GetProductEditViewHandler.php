@@ -8,11 +8,15 @@ use App\Catalog\Application\Address\ProductSlug;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Image\SizedImage;
 use App\Catalog\Application\Port\ImageUrlGenerator;
+use App\Catalog\Application\Port\ProductOfferFacts;
+use App\Catalog\Application\Port\ProductRatingSource;
+use App\Catalog\Application\Query\BackofficePriceRange;
 use App\Catalog\Application\Query\GetProductEditView;
 use App\Catalog\Application\Query\ProductEditImage;
 use App\Catalog\Application\Query\ProductEditVariant;
 use App\Catalog\Application\Query\ProductEditView;
 use App\Catalog\Application\Query\ProductParameterView;
+use App\Catalog\Application\Query\ProductRatingView;
 use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductNotFound;
@@ -30,6 +34,8 @@ final readonly class GetProductEditViewHandler
     public function __construct(
         private Connection $connection,
         private ImageUrlGenerator $imageUrls,
+        private ProductRatingSource $ratings,
+        private ProductOfferFacts $offers,
     ) {
     }
 
@@ -68,6 +74,9 @@ final readonly class GetProductEditViewHandler
         );
         $firstPublishedAt = null === $product['first_published_at'] ? null : new \DateTimeImmutable($product['first_published_at']);
 
+        // The price and availability of the list (Cart's offer), so the preview says what the list says.
+        $offer = $this->offers->of([$product['id']])[$product['id']] ?? null;
+
         return new ProductEditView(
             $product['id'],
             // A product stored without a code has the code of its id (CSV-TRANSFER, K3).
@@ -86,7 +95,12 @@ final readonly class GetProductEditViewHandler
             array_map(static fn (mixed $categoryId): string => \is_string($categoryId) ? $categoryId : throw new \UnexpectedValueException('Expected a category id.'), $additional),
             $product['tax_class'],
             array_map(
-                fn (array $image): ProductEditImage => new ProductEditImage($image['key'], $image['alt'], SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $image['key'], $image['alt'])),
+                fn (array $image): ProductEditImage => new ProductEditImage(
+                    $image['key'],
+                    $image['alt'],
+                    SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $image['key'], $image['alt']),
+                    SizedImage::view($this->imageUrls, ImageSize::Product, $image['key'], $image['alt']),
+                ),
                 self::images($product['images']),
             ),
             ProductJsonColumns::strings($product['variant_axes']),
@@ -96,6 +110,9 @@ final readonly class GetProductEditViewHandler
                 return new ProductEditVariant($variant['id'], ProductJsonColumns::strings($variant['option_values']), $variant['sku'] ?? '', $variant['ean'] ?? '');
             }, $variants),
             new \DateTimeImmutable($product['updated_at']),
+            ProductRatingView::of($this->ratings->of([$product['id']])[$product['id']] ?? null),
+            BackofficePriceRange::of($offer),
+            null !== $offer && null !== $offer->fromGross,
         );
     }
 

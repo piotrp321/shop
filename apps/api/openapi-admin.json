@@ -2995,7 +2995,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first) or `updatedAt` (changed first first); the id breaks the ties.",
+                        "description": "The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first), `updatedAt` (changed first first), `price` or `-price` (by the lowest price of a buyable variant, products without one last; the search index only); the id breaks the ties.",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -3004,7 +3004,9 @@
                                 "name",
                                 "-name",
                                 "-updatedAt",
-                                "updatedAt"
+                                "updatedAt",
+                                "price",
+                                "-price"
                             ]
                         }
                     },
@@ -3017,6 +3019,68 @@
                             "type": "string",
                             "enum": [
                                 "none"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "availability",
+                        "in": "query",
+                        "description": "`available`: a variant can be bought now (a price and a unit in stock); `unavailable`: none can. Whatever the status. The search index only (see 503).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "available",
+                                "unavailable"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "priceMin",
+                        "in": "query",
+                        "description": "Lowest gross price of a buyable variant, in grosze, as in the listing of the store. The search index only.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "priceMax",
+                        "in": "query",
+                        "description": "Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. The search index only.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "brand",
+                        "in": "query",
+                        "description": "Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly; repeated for more (any of them), at most 20. The search index only.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "minLength": 1
+                            },
+                            "maxItems": 20
+                        }
+                    },
+                    {
+                        "name": "imageSize",
+                        "in": "query",
+                        "description": "`listing`: the image of an item in the `listing` size (the tiles of the grid) instead of `thumbnail`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "listing"
                             ]
                         }
                     },
@@ -3086,7 +3150,7 @@
                         }
                     },
                     "503": {
-                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken, or the search index cannot answer a request with `availability`, `priceMin`, `priceMax`, `brand` or a price sort, which the database fallback does not have: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "headers": {
                             "Retry-After": {
                                 "description": "Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).",
@@ -11972,6 +12036,16 @@
                             "maximum": 100,
                             "minimum": 1
                         }
+                    },
+                    {
+                        "name": "productId",
+                        "in": "query",
+                        "description": "Only the reviews of this product (UUID); combines with `status`, the cursor stays of the same filters.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
@@ -16027,7 +16101,9 @@
                             "name",
                             "-name",
                             "-updatedAt",
-                            "updatedAt"
+                            "updatedAt",
+                            "price",
+                            "-price"
                         ]
                     },
                     "after": {
@@ -16049,6 +16125,35 @@
                         "default": null,
                         "enum": [
                             "none"
+                        ]
+                    },
+                    "availability": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "available",
+                            "unavailable"
+                        ]
+                    },
+                    "priceMin": {
+                        "type": "string",
+                        "pattern": "\\d{1,12}\\z.*",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "priceMax": {
+                        "type": "string",
+                        "pattern": "\\d{1,12}\\z.*",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "imageSize": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "listing"
                         ]
                     }
                 },
@@ -18057,6 +18162,11 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    },
+                    "productId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -19397,6 +19507,51 @@
                 },
                 "type": "object"
             },
+            "BackofficePriceRangeResponse": {
+                "description": "The gross prices of the variants that can be bought now, in grosze (the price of a promotion when one runs).",
+                "required": [
+                    "from",
+                    "to"
+                ],
+                "properties": {
+                    "from": {
+                        "description": "The lowest one: the \"from\" price of the store.",
+                        "type": "integer",
+                        "example": 19900,
+                        "minimum": 0
+                    },
+                    "to": {
+                        "description": "The highest one; equal to `from` when every buyable variant costs the same.",
+                        "type": "integer",
+                        "example": 24900,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeRatingResponse": {
+                "description": "The published ratings of a product.",
+                "required": [
+                    "average",
+                    "count"
+                ],
+                "properties": {
+                    "average": {
+                        "description": "The average rating with one decimal, rounded half up.",
+                        "type": "number",
+                        "format": "float",
+                        "example": 4.7,
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "count": {
+                        "type": "integer",
+                        "example": 128,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "ProductListItemResponse": {
                 "description": "A row of the product list of the panel.",
                 "required": [
@@ -19409,7 +19564,12 @@
                     "mainCategory",
                     "variantCount",
                     "image",
-                    "updatedAt"
+                    "updatedAt",
+                    "brand",
+                    "publishedAt",
+                    "price",
+                    "purchasable",
+                    "rating"
                 ],
                 "properties": {
                     "id": {
@@ -19467,12 +19627,58 @@
                                 ]
                             }
                         ],
-                        "description": "The main image in the `thumbnail` size; null for a product without images."
+                        "description": "The main image in the `thumbnail` size (`listing` with `imageSize=listing`); null for a product without images."
                     },
                     "updatedAt": {
                         "description": "When the product last changed (RFC 3339).",
                         "type": "string",
                         "example": "2026-11-01T12:30:00+00:00"
+                    },
+                    "brand": {
+                        "description": "The brand; null without one.",
+                        "type": "string",
+                        "example": "Halny",
+                        "nullable": true
+                    },
+                    "publishedAt": {
+                        "description": "The first publication (RFC 3339); null for a product never published.",
+                        "type": "string",
+                        "example": "2026-10-20T09:00:00+00:00",
+                        "nullable": true
+                    },
+                    "price": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficePriceRangeResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "Null when no variant can be bought now (the same rule as the price filter and sort)."
+                    },
+                    "purchasable": {
+                        "description": "A variant can be bought now: it has a price and a unit in stock (whatever the status of the product).",
+                        "type": "boolean"
+                    },
+                    "rating": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeRatingResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "Null without published ratings."
                     }
                 },
                 "type": "object"
@@ -19537,7 +19743,8 @@
                 "required": [
                     "key",
                     "alt",
-                    "preview"
+                    "preview",
+                    "large"
                 ],
                 "properties": {
                     "key": {
@@ -19550,6 +19757,9 @@
                         "type": "string"
                     },
                     "preview": {
+                        "$ref": "#/components/schemas/ImageViewResponse"
+                    },
+                    "large": {
                         "$ref": "#/components/schemas/ImageViewResponse"
                     }
                 },
@@ -19613,7 +19823,10 @@
                     "images",
                     "variantAxes",
                     "variants",
-                    "updatedAt"
+                    "updatedAt",
+                    "rating",
+                    "price",
+                    "purchasable"
                 ],
                 "properties": {
                     "id": {
@@ -19721,6 +19934,40 @@
                         "description": "When the product last changed (RFC 3339).",
                         "type": "string",
                         "example": "2026-11-01T12:30:00+00:00"
+                    },
+                    "rating": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeRatingResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The published ratings; null without any."
+                    },
+                    "price": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficePriceRangeResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The prices of the variants that can be bought now; null when none can (the rule of the product list)."
+                    },
+                    "purchasable": {
+                        "description": "A variant can be bought now: it has a price and a unit in stock (the rule of the product list).",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"

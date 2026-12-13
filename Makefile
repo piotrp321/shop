@@ -30,6 +30,7 @@ up:
 	sh infra/scripts/init-env.sh
 	docker compose up -d --wait $$(docker compose config --services | grep -vx $(foreach s,$(ONESHOT) $(LAST),-e '$(s)'))
 	$(MAKE) keycloak-realm-check
+	$(MAKE) keycloak-accounts-client
 	docker compose exec -T postgres sh /docker-entrypoint-initdb.d/20-monitoring.sh
 	docker compose run --rm $(ONESHOT)
 	$(MAKE) -C apps/api init

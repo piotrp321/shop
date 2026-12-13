@@ -99,6 +99,7 @@ const fallbackFocus = () => section.value?.heading ?? null;
   <FormSection
     ref="section"
     title="Ceny i stany"
+    description="Cena i dostępność zapisanych wariantów."
   >
     <Alert
       v-if="hasUnpriced"

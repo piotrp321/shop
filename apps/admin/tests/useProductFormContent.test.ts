@@ -42,13 +42,16 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
     mainCategoryId: "c-main",
     additionalCategoryIds: ["c-extra"],
     taxClass: "standard",
-    images: [{ key: "originals/a.jpg", alt: "Przód", preview }],
+    images: [{ key: "originals/a.jpg", alt: "Przód", preview, large: preview }],
     variantAxes: ["Kolor"],
     variants: [
       { variantId: "v-1", values: ["czarne"], sku: "", ean: "" },
       { variantId: "v-2", values: ["białe"], sku: "", ean: "" },
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
+    rating: null,
+    price: null,
+    purchasable: false,
     ...overrides,
   };
 }

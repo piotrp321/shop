@@ -343,6 +343,16 @@ spec:
                 - node_pressure_io_waiting_seconds_total
                 - node_pressure_memory_stalled_seconds_total
                 - node_pressure_memory_waiting_seconds_total
+                # The block devices of the node (the diskstats collector of node-exporter; its default device filter leaves out
+                # loop, ram, fd and the partitions): latency, IOPS, throughput and queue of the disk. 8 metrics x 1-3 devices.
+                - node_disk_reads_completed_total
+                - node_disk_writes_completed_total
+                - node_disk_read_bytes_total
+                - node_disk_written_bytes_total
+                - node_disk_read_time_seconds_total
+                - node_disk_write_time_seconds_total
+                - node_disk_io_time_seconds_total
+                - node_disk_io_time_weighted_seconds_total
         # The logs of the pods of every namespace, read through the Kubernetes API. The stages of the destination grafana-logs mask
         # them before they leave the cluster, and the discovery rules leave out the sources that cannot be masked (spec, O7).
         podLogsViaKubernetesApi:
@@ -459,6 +469,12 @@ spec:
               prometheus.exporter.elasticsearch "shop" {
                 address = "http://elasticsearch.shop.svc.cluster.local:9200"
                 all     = true
+
+                // The user exporter (role shop_exporter: cluster monitor only); its password is the third value of the Secret shop-exporter.
+                basic_auth {
+                  username = "exporter"
+                  password = remote.kubernetes.secret.shop_exporter.data["ELASTICSEARCH_EXPORTER_PASSWORD"]
+                }
               }
 
               prometheus.scrape "shop_elasticsearch" {

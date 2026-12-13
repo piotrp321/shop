@@ -160,10 +160,10 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
   klienta się nie zmienia (nazwa albo chwila zmiany i id), więc kursor działa na obu ścieżkach; kursor innego sortu
   to 400 jak dziś. Klucz `name_order` kursora liczy API z nazwy w kursorze.
 - Licznik pierwszej strony: `track_total_hits: 10001`, z semantyką `BoundedCount`.
-- Wiersze strony czyta `summaries(ids)` z PostgreSQL (zmierzone 22–26 ms na zimno). Nazwa i chwila zmiany wiersza
-  pochodzą z dokumentu (`_source.name`, doc values `updated_at`), bo to pozycja wiersza w sortowaniu i z niej liczy się
-  kursor następnej strony (kursor z nazwy z bazy, nowszej niż dokument, przeskoczyłby strony); klasę VAT, której
-  dokument nie ma, czyta PostgreSQL po id strony.
+- Wiersz strony powstaje z trafienia: nazwa i chwila zmiany z dokumentu (`_source.name`, doc values `updated_at`), bo to
+  pozycja wiersza w sortowaniu i z niej liczy się kursor następnej strony (kursor z nazwy z bazy, nowszej niż dokument,
+  przeskoczyłby strony); pozostałe kolumny listy produktów też z `_source` (`docs/features/admin-products/spec.md`).
+  Ceny biorą klasę VAT z odczytu wariantów (`ListProductVariants`), nie ze strony wyszukiwania.
 - Stan indeksu: przed zapytaniem API porównuje skrót definicji z `_meta.definition_hash` indeksu za aliasem (jedno
   żądanie metadanych); indeks starszej definicji to przyczyna ścieżki awaryjnej (niżej), nie zapytanie o brakujące pola.
 - Port `BackofficeProductSource` się nie zmienia, więc Produkty, Ceny, Stany i wybór wariantów promocji zmieniają się
@@ -214,6 +214,8 @@ Elasticsearcha.
   (`docs/features/overload-protection/spec.md`, R1: zapytania listy do indeksu biorą te same S miejsc co listingi
   sklepu) albo alias wskazujący indeks starszej definicji (zapytanie o brakujące pole dałoby po cichu złe wyniki): lista idzie istniejącym kodem PostgreSQL
   (`DbalBackofficeProductSource`), z tym samym kursorem i semantyką.
+- Filtry dostępności, ceny i marki oraz sort po cenie listy Produkty (`docs/features/admin-products/spec.md`) istnieją
+  tylko w indeksie: z nimi ścieżka awaryjna nie czyta bazy, tylko odpowiada 503 z `Retry-After`.
 - Ochrona bazy: najwyżej 2 jednoczesne zapytania awaryjne na całe API (blokady doradcze PostgreSQL, bez nowej usługi)
   i `statement_timeout` żądania HTTP z PERF-1 (3 s). Trasy list opartych na `BackofficeProductSource` (Produkty, Ceny,
   Stany) wypadają z `long_routes`, bo zwykła droga jest ograniczona indeksem wyszukiwania, a ścieżka awaryjna nie może
