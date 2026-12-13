@@ -5,6 +5,8 @@ import { toast } from "vue-sonner";
 import { canChangeStock } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FormSection from "@/components/FormSection.vue";
+import { Card } from "@/components/ui/card";
+import { CalendarDays, PackageCheck, Truck, X } from "lucide-vue-next";
 import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +35,7 @@ const canChange = computed(() => canChangeStock(auth.staff));
 const HEAD = "px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
-const actionsCard = ref<InstanceType<typeof FormSection> | null>(null);
+const summaryHeading = ref<HTMLElement | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 
 const title = computed(() => {
@@ -111,7 +113,9 @@ const steps = computed(() => {
   ].flatMap((entry) => (entry.step ? [{ key: entry.key, label: entry.label, at: entry.step.at, actor: actorLabel(entry.step.actorName) }] : []));
 });
 
-const actionsHeading = () => actionsCard.value?.heading ?? header.value?.heading ?? null;
+const actionsHeading = () => summaryHeading.value ?? header.value?.heading ?? null;
+
+const ACTION_ICONS = { dispatch: Truck, receive: PackageCheck, cancel: X } as const;
 
 async function retryLoad(): Promise<void> {
   const trigger = (retryButton.value?.$el as HTMLElement | undefined) ?? null;
@@ -176,19 +180,7 @@ async function confirmTransition(): Promise<void> {
       ref="header"
       :title="title"
       :crumbs="crumbs"
-    >
-      <template
-        v-if="status"
-        #status
-      >
-        <Badge
-          data-testid="transfer-status"
-          :variant="status.variant"
-        >
-          {{ status.label }}
-        </Badge>
-      </template>
-    </PageHeader>
+    />
 
     <Alert
       v-if="notFound"
@@ -239,189 +231,205 @@ async function confirmTransition(): Promise<void> {
       class="h-80 w-full"
     />
 
-    <!-- From 1280 px two columns: the transfer on the left, the side column of 320 px on the right; below that one column
-         with the side one above, as the order details and the invoice card. -->
+    <!-- As the order details of the template: from 1280 px the transfer on the left, the side column of 320 px with the
+         warehouses and the note on the right; below that one column. -->
     <div
       v-if="transfer"
       class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
     >
-      <div class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1">
-        <FormSection
-          v-if="showActions"
-          ref="actionsCard"
-          title="Akcje"
-        >
-          <div class="flex flex-wrap gap-2">
-            <Button
-              v-for="transition in available"
-              :key="transition"
-              type="button"
-              :variant="transition === 'cancel' ? 'outline' : 'interface'"
-              :data-testid="`transition-${transition}`"
-              :aria-disabled="busy ? 'true' : undefined"
-              @click="ask(transition)"
+      <div class="flex min-w-0 flex-col gap-3">
+        <Card class="gap-0 py-0">
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-separator p-6">
+            <div class="flex flex-col gap-1.5">
+              <h2
+                ref="summaryHeading"
+                tabindex="-1"
+                class="text-lg font-medium text-heading outline-none"
+              >
+                Przesunięcie {{ transfer.number }}
+              </h2>
+              <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <CalendarDays
+                  aria-hidden="true"
+                  class="size-3.5"
+                />
+                <time :datetime="transfer.created.at">{{ formatDateTime(transfer.created.at) }}</time>
+              </p>
+              <Badge
+                v-if="status"
+                data-testid="transfer-status"
+                class="self-start"
+                :variant="status.variant"
+              >
+                {{ status.label }}
+              </Badge>
+            </div>
+            <div
+              v-if="showActions"
+              data-testid="transfer-actions"
+              class="flex flex-wrap gap-2"
             >
-              {{ ACTIONS[transition].button }}
-            </Button>
+              <Button
+                v-for="transition in available"
+                :key="transition"
+                type="button"
+                :variant="transition === 'cancel' ? 'destructive' : 'interface'"
+                :data-testid="`transition-${transition}`"
+                :aria-disabled="busy ? 'true' : undefined"
+                @click="ask(transition)"
+              >
+                <component
+                  :is="ACTION_ICONS[transition]"
+                  aria-hidden="true"
+                />
+                {{ ACTIONS[transition].button }}
+              </Button>
+            </div>
           </div>
-        </FormSection>
+
+          <div class="flex flex-col gap-4 p-6">
+            <h3 class="text-base font-medium text-heading">
+              Pozycje
+            </h3>
+            <div
+              role="region"
+              aria-label="Pozycje przesunięcia"
+              tabindex="0"
+              class="overflow-x-auto rounded-sm border border-separator"
+            >
+              <table
+                data-testid="lines"
+                class="w-full caption-bottom text-sm"
+              >
+                <TableHeader>
+                  <TableRow class="bg-muted hover:bg-muted">
+                    <TableHead
+                      scope="col"
+                      :class="HEAD"
+                    >
+                      Produkt
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      :class="[HEAD, 'hidden sm:table-cell']"
+                    >
+                      SKU
+                    </TableHead>
+                    <TableHead
+                      scope="col"
+                      :class="[HEAD, 'text-right']"
+                    >
+                      Ilość
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow
+                    v-for="line in transfer.lines"
+                    :key="line.variantId"
+                    data-testid="line-row"
+                  >
+                    <TableCell class="px-2.5 py-3 whitespace-normal">
+                      <span
+                        data-testid="line-product"
+                        class="block font-medium break-words text-heading"
+                      >{{ line.productName }}</span>
+                      <span
+                        data-testid="line-variant"
+                        class="block text-xs text-muted-foreground"
+                      >{{ line.variantLabel === "" ? "Wariant domyślny" : line.variantLabel }}</span>
+                      <span class="block text-xs break-all text-muted-foreground sm:hidden">SKU: {{ line.sku === "" ? "—" : line.sku }}</span>
+                    </TableCell>
+                    <TableCell class="hidden px-2.5 py-3 break-all whitespace-normal sm:table-cell">
+                      <span data-testid="line-sku">{{ line.sku === "" ? "—" : line.sku }}</span>
+                    </TableCell>
+                    <TableCell class="px-2.5 py-3 text-right tabular-nums">
+                      <span data-testid="line-quantity">{{ line.quantity }}</span>
+                    </TableCell>
+                  </TableRow>
+                  <TableRow class="hover:bg-transparent">
+                    <TableCell
+                      class="px-2.5 py-3 text-right font-bold text-heading uppercase sm:hidden"
+                    >
+                      Razem ({{ transfer.lineCount }} poz.)
+                    </TableCell>
+                    <TableCell
+                      colspan="2"
+                      class="hidden px-2.5 py-3 text-right font-bold text-heading uppercase sm:table-cell"
+                    >
+                      Razem ({{ transfer.lineCount }} poz.)
+                    </TableCell>
+                    <TableCell class="bg-muted px-2.5 py-3 text-right font-bold tabular-nums text-heading">
+                      <span data-testid="transfer-total">{{ transfer.totalQuantity }}</span>
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </table>
+            </div>
+          </div>
+        </Card>
 
         <FormSection title="Przebieg">
           <ol
             data-testid="steps"
-            class="flex flex-col gap-5 border-l border-separator pl-5"
+            class="flex flex-col gap-6"
           >
             <li
               v-for="entry in steps"
               :key="entry.key"
               data-testid="step"
-              class="relative flex flex-col gap-1"
+              class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 sm:grid-cols-[8rem_minmax(0,1fr)]"
             >
-              <span
-                aria-hidden="true"
-                class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-primary"
-              />
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <time
+                data-testid="step-at"
+                :datetime="entry.at"
+                class="pt-0.5 text-right text-xs text-muted-foreground"
+              >{{ formatDateTime(entry.at) }}</time>
+              <div class="relative flex flex-col gap-1 border-l border-separator pb-1 pl-5">
+                <span
+                  aria-hidden="true"
+                  class="absolute top-1 -left-[0.3125rem] size-2.5 rounded-full bg-status-success"
+                />
                 <span
                   data-testid="step-label"
-                  class="text-sm font-semibold"
+                  class="text-sm font-medium text-heading"
                 >{{ entry.label }}</span>
-                <time
-                  data-testid="step-at"
-                  :datetime="entry.at"
-                  class="text-xs text-muted-foreground"
-                >{{ formatDateTime(entry.at) }}</time>
+                <p class="text-xs">
+                  <span class="text-muted-foreground">Kto: </span><span
+                    data-testid="step-actor"
+                    class="break-words"
+                  >{{ entry.actor }}</span>
+                </p>
               </div>
-              <p class="text-sm">
-                <span class="text-muted-foreground">Kto: </span><span
-                  data-testid="step-actor"
-                  class="break-words"
-                >{{ entry.actor }}</span>
-              </p>
             </li>
           </ol>
         </FormSection>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1">
-        <FormSection title="Dane przesunięcia">
-          <dl
-            data-testid="transfer-data"
-            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+      <div class="flex min-w-0 flex-col gap-3">
+        <FormSection title="Magazyn źródłowy">
+          <p
+            data-testid="transfer-source"
+            class="text-sm font-medium break-words text-heading"
           >
-            <dt class="text-muted-foreground">
-              Z magazynu
-            </dt>
-            <dd
-              data-testid="transfer-source"
-              class="break-words"
-            >
-              {{ warehouseRefLabel(transfer.source) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              Do magazynu
-            </dt>
-            <dd
-              data-testid="transfer-destination"
-              class="break-words"
-            >
-              {{ warehouseRefLabel(transfer.destination) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              Pozycje
-            </dt>
-            <dd
-              data-testid="transfer-line-count"
-              class="tabular-nums"
-            >
-              {{ transfer.lineCount }}
-            </dd>
-            <dt class="text-muted-foreground">
-              Sztuki
-            </dt>
-            <dd
-              data-testid="transfer-total"
-              class="tabular-nums"
-            >
-              {{ transfer.totalQuantity }}
-            </dd>
-            <dt class="text-muted-foreground">
-              Notatka
-            </dt>
-            <dd
-              data-testid="transfer-note"
-              class="break-words whitespace-pre-line"
-            >
-              {{ transfer.note ?? "—" }}
-            </dd>
-          </dl>
+            {{ warehouseRefLabel(transfer.source) }}
+          </p>
         </FormSection>
-
-        <FormSection title="Pozycje">
-          <div
-            role="region"
-            aria-label="Pozycje przesunięcia"
-            tabindex="0"
-            class="overflow-x-auto"
+        <FormSection title="Magazyn docelowy">
+          <p
+            data-testid="transfer-destination"
+            class="text-sm font-medium break-words text-heading"
           >
-            <table
-              data-testid="lines"
-              class="w-full caption-bottom text-sm"
-            >
-              <TableHeader>
-                <TableRow class="bg-muted hover:bg-muted">
-                  <TableHead
-                    scope="col"
-                    :class="HEAD"
-                  >
-                    SKU
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    :class="HEAD"
-                  >
-                    Produkt
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    :class="[HEAD, 'hidden sm:table-cell']"
-                  >
-                    Wariant
-                  </TableHead>
-                  <TableHead
-                    scope="col"
-                    :class="[HEAD, 'text-right']"
-                  >
-                    Ilość
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow
-                  v-for="line in transfer.lines"
-                  :key="line.variantId"
-                  data-testid="line-row"
-                >
-                  <TableCell class="px-2.5 py-3 break-all whitespace-normal">
-                    <span data-testid="line-sku">{{ line.sku === "" ? "—" : line.sku }}</span>
-                  </TableCell>
-                  <TableCell class="px-2.5 py-3 whitespace-normal">
-                    <span
-                      data-testid="line-product"
-                      class="font-semibold break-words"
-                    >{{ line.productName }}</span>
-                    <span class="block text-xs text-muted-foreground sm:hidden">{{ line.variantLabel === "" ? "Wariant domyślny" : line.variantLabel }}</span>
-                  </TableCell>
-                  <TableCell class="hidden px-2.5 py-3 whitespace-normal sm:table-cell">
-                    <span data-testid="line-variant">{{ line.variantLabel === "" ? "Wariant domyślny" : line.variantLabel }}</span>
-                  </TableCell>
-                  <TableCell class="px-2.5 py-3 text-right font-semibold tabular-nums">
-                    <span data-testid="line-quantity">{{ line.quantity }}</span>
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </table>
-          </div>
+            {{ warehouseRefLabel(transfer.destination) }}
+          </p>
+        </FormSection>
+        <FormSection title="Notatka">
+          <p
+            data-testid="transfer-note"
+            :class="transfer.note === null ? 'text-sm text-muted-foreground' : 'rounded-md bg-status-warning-soft p-3 text-sm break-words whitespace-pre-line text-status-warning'"
+          >
+            {{ transfer.note ?? "Brak notatki." }}
+          </p>
         </FormSection>
       </div>
     </div>

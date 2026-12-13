@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Inventory;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseCode;
 use App\Inventory\Domain\Warehouse\WarehouseCodeTaken;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseModifiedConcurrently;
 use App\Inventory\Domain\Warehouse\WarehouseName;
@@ -22,8 +23,8 @@ final class InMemoryWarehouseRepository implements WarehouseRepository
 
     public function __construct()
     {
-        $this->warehouses[TestWarehouses::MAIN] = Warehouse::create(TestWarehouses::main(), WarehouseCode::fromString('GLOWNY'), WarehouseName::fromString('Magazyn główny'), 1);
-        $this->warehouses[TestWarehouses::SECOND] = Warehouse::create(TestWarehouses::second(), WarehouseCode::fromString('WAW'), WarehouseName::fromString('Magazyn Warszawa'), 2);
+        $this->warehouses[TestWarehouses::MAIN] = Warehouse::create(TestWarehouses::main(), WarehouseCode::fromString('GLOWNY'), WarehouseName::fromString('Magazyn główny'), 1, WarehouseContact::none());
+        $this->warehouses[TestWarehouses::SECOND] = Warehouse::create(TestWarehouses::second(), WarehouseCode::fromString('WAW'), WarehouseName::fromString('Magazyn Warszawa'), 2, WarehouseContact::none());
     }
 
     public function add(Warehouse $warehouse): void

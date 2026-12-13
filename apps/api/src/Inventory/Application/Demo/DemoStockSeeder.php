@@ -55,7 +55,7 @@ final readonly class DemoStockSeeder
     {
         $codes = [];
         foreach ($stock->warehouses() as $warehouse) {
-            $this->commandBus->dispatch(new CreateWarehouse($warehouse->id, $warehouse->code, $warehouse->name, $warehouse->priority));
+            $this->commandBus->dispatch(new CreateWarehouse($warehouse->id, $warehouse->code, $warehouse->name, $warehouse->priority, $warehouse->street, $warehouse->postalCode, $warehouse->city, $warehouse->contactPerson, $warehouse->email, $warehouse->phone));
             $codes[strtolower($warehouse->id)] = strtoupper($warehouse->code);
         }
 

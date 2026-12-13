@@ -15,8 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
 import { warehouseLabel } from "@/inventory/warehouses";
-import { formatDateTime } from "@/prices/format";
-import { formatSize, routeLabel, STATUS_FILTER_OPTIONS, statusLabel, type StockTransferStatus } from "@/stock-transfers/format";
+import { formatDate, formatDateTime, formatTime } from "@/prices/format";
+import { routeLabel, STATUS_FILTER_OPTIONS, statusLabel, type StockTransferStatus } from "@/stock-transfers/format";
 import { EMPTY_MESSAGE, type StockTransferListItem, useStockTransferList } from "@/stock-transfers/useStockTransferList";
 import { useAuthStore } from "@/stores/auth";
 
@@ -56,9 +56,10 @@ async function clearFilters(): Promise<void> {
 const columns: ListColumn<StockTransferListItem>[] = [
   { key: "number", header: "Numer", main: true },
   { key: "route", header: "Trasa", hideBelow: "md", text: (transfer) => routeLabel(transfer.source, transfer.destination) },
-  { key: "size", header: "Pozycje / sztuki", align: "right", hideBelow: "md", text: (transfer) => formatSize(transfer.lineCount, transfer.totalQuantity) },
-  { key: "status", header: "Status" },
+  { key: "lines", header: "Pozycje", align: "right", hideBelow: "md", text: (transfer) => String(transfer.lineCount) },
   { key: "created", header: "Utworzono", hideBelow: "lg", text: (transfer) => formatDateTime(transfer.created.at) },
+  { key: "units", header: "Sztuki", align: "right", hideBelow: "md", text: (transfer) => String(transfer.totalQuantity) },
+  { key: "status", header: "Status" },
   { key: "actions", header: "Akcje", align: "right" },
 ];
 
@@ -167,11 +168,17 @@ const actionsOf = (transfer: StockTransferListItem): RowAction[] => [
             <span class="text-xs break-words text-muted-foreground">{{ row.source.name }} → {{ row.destination.name }}</span>
           </span>
         </template>
-        <template #cell-size="{ row }">
+        <template #cell-lines="{ row }">
           <span
-            data-testid="transfer-size"
-            class="whitespace-nowrap tabular-nums"
-          >{{ formatSize(row.lineCount, row.totalQuantity) }}</span>
+            data-testid="transfer-lines"
+            class="tabular-nums"
+          >{{ row.lineCount }}</span>
+        </template>
+        <template #cell-units="{ row }">
+          <span
+            data-testid="transfer-units"
+            class="font-bold tabular-nums text-heading"
+          >{{ row.totalQuantity }}</span>
         </template>
         <template #cell-status="{ row }">
           <Badge
@@ -185,8 +192,11 @@ const actionsOf = (transfer: StockTransferListItem): RowAction[] => [
           <time
             data-testid="transfer-created"
             :datetime="row.created.at"
-            class="whitespace-nowrap"
-          >{{ formatDateTime(row.created.at) }}</time>
+            class="flex flex-col whitespace-nowrap"
+          >
+            <span class="text-heading">{{ formatDate(row.created.at) }}</span>
+            <span class="text-xs text-muted-foreground">{{ formatTime(row.created.at) }}</span>
+          </time>
         </template>
         <template #cell-actions="{ row }">
           <RowActions

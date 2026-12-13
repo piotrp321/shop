@@ -78,7 +78,7 @@ final class InMemoryProductDirectory implements ProductDirectory
         return $found;
     }
 
-    public function describe(array $productIds): array
+    public function describe(array $productIds, bool $withImages = false): array
     {
         $this->variantRequests[] = array_map(static fn (ProductId $id): string => $id->toString(), $productIds);
         $found = [];

@@ -126,7 +126,7 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Promocje (`promotions`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `nazwa;obnizka_procent;poczatek;koniec;status;warianty;id_promocji` |
 | Kody rabatowe (`discount_codes`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `kod;rabat;minimum;poczatek;koniec;uzycia;limit_uzyc;status;id_kodu` (`rabat`: `10%` albo kwota bez waluty) |
 | Metody dostawy (`delivery_methods`) | PG, `id`, granica czasu `created_at`; bez filtrów | `nazwa;cena;darmowa_od;kolejnosc;status;id_metody` |
-| Magazyny (`warehouses`) | PG, `id`; bez granicy czasu (magazyn nie ma `created_at` i nigdy nie jest usuwany); bez filtrów | `kod;nazwa;priorytet;id_magazynu` |
+| Magazyny (`warehouses`) | PG, `id`; bez granicy czasu (magazyn nie ma `created_at` i nigdy nie jest usuwany); bez filtrów | `kod;nazwa;priorytet;ulica;kod_pocztowy;miejscowosc;osoba_kontaktowa;email;telefon;id_magazynu` |
 
 Eksport cen nie ma osobnego ekranu: w panelu to drugi przycisk „Eksportuj ceny” na liście produktów (`/products`), który
 przekazuje te same filtry co „Eksportuj CSV” tej listy.

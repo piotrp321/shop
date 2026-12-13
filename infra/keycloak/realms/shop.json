@@ -30,6 +30,11 @@
   "defaultLocale": "pl",
   "localizationTexts": {
     "pl": {
+      "confirmEmailAddressVerificationHeader": "Weryfikacja adresu e-mail",
+      "accountUpdatedTitle": "Konto zostało zaktualizowane",
+      "emailVerifiedMessageHeader": "Adres e-mail został zweryfikowany",
+      "emailVerifiedAlreadyMessageHeader": "Adres e-mail został już zweryfikowany",
+      "emailVerifySendCooldown": "Odczekaj {0} s przed ponownym wysłaniem wiadomości weryfikacyjnej.",
       "requiredFields": "Pola wymagane. To demo: nie podawaj prawdziwych danych. Polityka prywatności: ${STORE_URL}/polityka-prywatnosci"
     }
   },
