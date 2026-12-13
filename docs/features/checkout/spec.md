@@ -591,7 +591,12 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   „Kod <KOD>: −X zł”, suma po rabacie (wartości linii przed rabatem, wszystko z API) i przycisk „Usuń kod” zamiast pola
   (usunięcie wczytuje podsumowanie bez kodu; gdy się nie uda, kod zostaje i jest komunikat). Odrzucenie: `detail`
   z podsumowania (`rejected`) albo 400 koszyka pokazane przy polu (`role="alert"`, `aria-invalid`,
-  `aria-describedby`), podsumowanie bez rabatu, fokus w polu; pole puste albo kod pusty po normalizacji w API:
+  `aria-describedby`), podsumowanie bez rabatu, fokus w polu. Wyjątek (R13 promocji): ważny kod odrzucony w wycenie
+  koszyka jako `not_combinable` albo `no_eligible_items`, który któraś metoda dostawy stosuje (`codeDiscountGross`
+  opcji), zostaje zastosowany: złożenie go wysyła, a podsumowanie wybranej metody pokazuje linię kodu albo, gdy ta
+  metoda wycenia taniej bez niego, „Kod <KOD> nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez
+  niego.” (przed wyborem metody: „Kod <KOD> obniża cenę tylko z niektórymi metodami dostawy.”). API zapisuje użycie
+  kodu tylko przy metodzie, której kombinacja go stosuje; pole puste albo kod pusty po normalizacji w API:
   „Wpisz kod rabatowy.”. Pole znika razem z formularzem (pusty koszyk, `hasExcludedLines`). Zastosowanie i usunięcie
   ogłasza obszar `role="status"`. W trakcie sprawdzania kodu „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
   `aria-disabled="true"` zamiast `disabled` (zachowują fokus) i nie wysyłają żądania. Po odpowiedzi fokus idzie na pole

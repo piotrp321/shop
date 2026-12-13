@@ -2826,6 +2826,77 @@ describe("CheckoutPage discount code", () => {
     expect(total()).toBe(price(33898));
   });
 
+  describe("a valid code that wins with one method and loses with another (R13)", () => {
+    const free = { name: "Darmowa dostawa", kind: "free_delivery" as const, value: null, amountGross: null };
+    const NOT_COMBINABLE = "Ten kod nie łączy się z rabatem koszyka, który jest korzystniejszy.";
+    /** The free delivery wins with the cheapest method (STANDARD), the code with EXPRESS: the cart is priced without it. */
+    const losesWithCheapest: CartView = {
+      ...cart(),
+      freeDelivery: free,
+      discount: rejected("WITAJ10", "not_combinable", NOT_COMBINABLE, null),
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+        option(EXPRESS, "Kurier ekspresowy", 2000, 37998, { codeDiscountGross: 4000 }),
+      ]),
+    };
+    /** The code wins with the cheapest method (STANDARD), the free delivery with EXPRESS. */
+    const winsWithCheapest: CartView = {
+      ...discounted("WITAJ10", 39998, 4000),
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 900, 36898, { codeDiscountGross: 4000 }),
+        option(EXPRESS, "Kurier ekspresowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+      ]),
+    };
+
+    it("keeps the code, shows it with the method that uses it and orders with it and the total of that method", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", losesWithCheapest);
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(removeButton()).toBeTruthy();
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      expect(screen.queryByTestId("checkout-discount")).toBeNull();
+      expect(screen.getByTestId("checkout-code-unused").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
+      expect(total()).toBe(price(39998));
+
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+      expect(screen.queryByTestId("checkout-code-unused")).toBeNull();
+      expect(total()).toBe(price(37998));
+
+      fillGuestForm();
+      await submit({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
+      expect(vi.mocked(placeOrder).mock.calls[0][0]).toEqual({ ...GUEST_INPUT, deliveryMethodId: EXPRESS, expectedTotalGross: 37998, discountCode: "witaj10" });
+    });
+
+    it("keeps the code applied when the chosen method prices better without it, and orders with the total of that method", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", winsWithCheapest);
+
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      expect(screen.queryByTestId("checkout-discount")).toBeNull();
+      expect(screen.getByTestId("checkout-code-unused")).toBeTruthy();
+      expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa");
+      expect(total()).toBe(price(39998));
+
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+
+      fillGuestForm();
+      await submit({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
+      expect(vi.mocked(placeOrder).mock.calls[0][0]).toEqual({ ...GUEST_INPUT, deliveryMethodId: EXPRESS, expectedTotalGross: 39998, discountCode: "witaj10" });
+    });
+
+    it("rejects at the field a valid code that no method uses", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", { ...losesWithCheapest, delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free })]) });
+
+      expect(screen.getByRole("alert").textContent).toBe(NOT_COMBINABLE);
+      expect(screen.queryByTestId("checkout-code-unused")).toBeNull();
+    });
+  });
+
   it("shows the text of the limit of code checks at the field after a 429, reads the summary without the code and keeps the form", async () => {
     await renderCheckout();
     await apply("lato15", { status: "rate_limited" });

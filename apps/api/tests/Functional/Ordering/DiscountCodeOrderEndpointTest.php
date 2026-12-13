@@ -187,6 +187,32 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
         self::assertNull($detail['freeDelivery']);
     }
 
+    public function testAValidCodeIsUsedOnlyWithTheMethodWhoseCombinationItWinsAndNeitherOrderIsAConflict(): void
+    {
+        $code = $this->code(['code' => 'WITAJ-R13', 'value' => 10]);
+        $this->connection->executeStatement("INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, minimum_order_gross, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES ('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6f21', 'Darmowa dostawa', 'cart', 'free_delivery', NULL, 1, true, true, false, false, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)");
+        // 30 zł with a threshold: the free delivery (258,30 zł) beats the code (232,47 + 30 zł). 15 zł without one: the
+        // free delivery does not reach it and the code wins (232,47 + 15 zł).
+        $courier = OrderingFixture::deliveryMethod($this->connection, 3_000, 100_000);
+        $locker = OrderingFixture::deliveryMethod($this->connection, 1_500);
+        [, , $first] = $this->cart();
+        [, , $second] = $this->cart();
+
+        $withoutCode = $this->place(self::PATH, ['deliveryMethodId' => $courier] + $this->body($first, 25_830, 'WITAJ-R13'));
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertNull($withoutCode['discount']);
+        self::assertSame(['name' => 'Darmowa dostawa', 'kind' => 'free_delivery', 'value' => null, 'amountGross' => null], $withoutCode['freeDelivery']);
+        self::assertSame(0, $this->activeUses($code), 'a code the order does not use takes no usage');
+
+        $withCode = $this->place(self::PATH, ['deliveryMethodId' => $locker] + $this->body($second, 23_247 + 1_500, 'WITAJ-R13'), 'checkout-0192f0c4-7c1a-7c4e-9a6e-000000000002');
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['code' => 'WITAJ-R13', 'kind' => 'percent', 'value' => 10, 'amountGross' => 2_583], $withCode['discount']);
+        self::assertNull($withCode['freeDelivery']);
+        self::assertSame(1, $this->activeUses($code));
+    }
+
     /**
      * @param array<mixed> $order
      *
