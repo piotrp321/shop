@@ -95,6 +95,13 @@ spec:
                 replace    = "[REDACTED]"
               }
 
+              // The access log of the API (Caddy, docs/features/ops-guards/spec.md, D11): only the lines with a status of 400 and more
+              // leave the cluster, the rest stays in the log of the pod.
+              stage.drop {
+                expression          = `"logger":"http\.log\.access[^"]*".*"status":[1-3][0-9][0-9][,}]`
+                drop_counter_reason = "api_access_below_400"
+              }
+
               // The lines DETAIL: and STATEMENT: of Postgres hold the values of the keys and the text of the queries.
               stage.drop {
                 expression          = `(?:^|\]\s)\s*(?:DETAIL|STATEMENT):`
@@ -199,9 +206,43 @@ spec:
                 replace    = "[REDACTED]"
               }
 
-              // The values of the keys in DETAIL of Postgres inside another message.
+              // The values of the keys in DETAIL of Postgres inside another message. A value can hold a closing parenthesis (an
+              // address "ul. A (lok. 2)"), so the value is masked up to the last ")" of the string (in a JSON line: of the string of JSON, a quote is
+              // escaped inside it), or to its end when there is none (#558; the rule of the filters of Sentry, SentryEventFilter and
+              // observability/filter.ts of the store and the panel). The key of an index on an expression has parentheses too
+              // (Key (lower(name::text))=) and a quoted name ("order") in a line that is not JSON, so the key ends at the first ")=".
+              // Two stages. The first is for a line of JSON: the value ends with its string of JSON, at the first quote that is not
+              // escaped. In a line that is not JSON (it does not start with "{") a quote is a character of the value (ul. "A", ...), so
+              // the second stage replaces what the first left after such a quote, up to the last ")" of the line or to its end.
               stage.replace {
-                expression = `(?:Failing row contains |Key \([^)]*\)=)\(([^)]*)\)`
+                expression = `(?:Failing row contains |Key \(.*?\)=)\(((?:[^"\\]|\\.)*\)|(?:[^"\\]|\\.)*)`
+                replace    = "[REDACTED]"
+              }
+              stage.replace {
+                expression = `^[^{].*?(?:Failing row contains |Key \(.*?\)=)\(((?:\[REDACTED\])?".*\)|(?:\[REDACTED\])?".*)`
+                replace    = "[REDACTED]"
+              }
+
+              // A slow statement of Postgres (log_min_duration_statement, D1). The text of a statement of the simple protocol (psql, an
+              // operation by hand) can hold any value, also a number, so it is masked whole. A statement prepared by the API (execute,
+              // parse, bind) has its values as $1, $2 (not logged: log_parameter_max_length = 0): its text stays, a quoted literal of
+              // the code does not (also E'...' and a dollar-quoted string, to the end of the line).
+              stage.match {
+                selector = `{container="postgres"} |= "LOG:  duration: "`
+                stage.replace {
+                  expression = `LOG:  duration: [0-9.]+ ms  statement: (.*)`
+                  replace    = "[REDACTED]"
+                }
+                stage.replace {
+                  expression = `([Ee]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'|\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$.*)`
+                  replace    = "'[REDACTED]'"
+                }
+              }
+
+              // The whole query string of a URI in the logs of the API (the route log, Request finished, the access log of Caddy, which
+              // removes it itself): a search phrase, a filter, a discount code (D13, SA-39). The names of the paths stay.
+              stage.replace {
+                expression = `"(?:request_)?uri"\s*:\s*"[^"?]*\?((?:[^"\\]|\\.)*)"`
                 replace    = "[REDACTED]"
               }
 

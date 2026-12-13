@@ -330,10 +330,14 @@ services:
       # PAYMENT_SIMULATOR_PUBLIC_URL, and the worker delivers its webhooks to PAYMENT_WEBHOOK_BASE_URL.
       PAYMENT_SIMULATOR_PUBLIC_URL: http://localhost:${API_PORT:-8000}
       PAYMENT_WEBHOOK_BASE_URL: http://api
+      # The cache of Composer is shared by the stacks of every worktree (the volume shop-composer-cache): a new stack installs the
+      # packages of an unchanged composer.lock from it, without GitHub (docs/features/ops-guards/spec.md, D15). vendor stays per stack.
+      COMPOSER_CACHE_DIR: /composer-cache
     volumes:
       - ./apps/api:/app
       # Dependencies live in a volume, not on the host.
       - api-vendor:/app/vendor
+      - composer-cache:/composer-cache
     ports:
       - "127.0.0.1:${API_PORT:-8000}:80"
     healthcheck:
@@ -701,6 +705,9 @@ services:
 
 volumes:
   api-vendor:
+  # One volume for every compose project (a fixed name instead of <project>_composer-cache).
+  composer-cache:
+    name: shop-composer-cache
   store-node-modules:
   admin-node-modules:
   postgres-data:

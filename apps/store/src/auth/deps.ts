@@ -1,4 +1,4 @@
-import { type ApiClient, createApiClient } from "@/api/client";
+import { type ApiClient, BFF_TIMEOUT_MS, createApiClient } from "@/api/client";
 import { type AuthConfig, readAuthConfig } from "./config";
 import { createRedisLoginRateLimiter, type LoginRateLimiter } from "./login-rate-limit";
 import { fetchMe, type MeResult } from "./me";
@@ -98,7 +98,7 @@ function createAuthDeps(): AuthDeps {
       }),
     ),
     fetchMe: (accessToken) => fetchMe(config.apiInternalUrl, accessToken),
-    api: (accessToken) => createApiClient({ baseUrl: config.apiInternalUrl, accessToken }),
+    api: (accessToken) => createApiClient({ baseUrl: config.apiInternalUrl, accessToken, timeoutMs: BFF_TIMEOUT_MS }),
   };
 }
 

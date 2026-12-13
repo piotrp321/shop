@@ -33,9 +33,17 @@ export function createApiClient(options: {
 /**
  * The limit of every catalog read of a page through `API_CATALOG_URL` (list, offers, tree, category redirect, product),
  * without retries (docs/features/overload-protection/spec.md, R3, D7): a search that hangs does not hold the render of
- * the store. Writes and the BFF reads through `API_INTERNAL_URL` have no limit on the side of the store.
+ * the store.
  */
 export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * The limit of every call of the BFF and the login through `API_INTERNAL_URL` (cart, checkout, payment, account,
+ * docs/features/ops-guards/spec.md, D9), without retries: an API that hangs gives the browser a 503 (the BFF turns
+ * the `TimeoutError` into it like any other failure) instead of holding the request of the store. A write that timed
+ * out may still have been done: the checkout repeats an uncertain order with the same `Idempotency-Key`.
+ */
+export const BFF_TIMEOUT_MS = 15_000;
 
 /**
  * A sitemap file from Varnish (`API_CATALOG_URL`), which serves the bucket of the generated sitemap under the public

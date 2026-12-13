@@ -84,6 +84,8 @@ describe("GET /api/cart as a guest", () => {
     ["500", () => problem(500)],
     ["503", () => problem(503)],
     ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
+    // What the client of the BFF throws after BFF_TIMEOUT_MS (docs/features/ops-guards/spec.md, D9).
+    ["a timeout", () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"))],
   ])("answers 503 and keeps the cookie when the API answers with %s", async (_name, respond) => {
     setup.answer("GET", `/api/v1/guest-carts/${GUEST_CART_ID}`, respond as () => Response);
     const response = await read(signedCartCookie(GUEST_CART_ID));

@@ -162,7 +162,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   w rejestrze, nie jest przebudowywany, więc jego mapy nie są wysyłane ponownie. Telemetria wtyczek budowania wyłączona
   (`telemetry: false`), a CLI Sentry, przez które wysyłają mapy, ma własną: wyłącza ją `SENTRY_CLI_NO_TELEMETRY=1` w
   etapie `build` obu Dockerfile. Organizacja i projekty Sentry dla wysyłki ze zmiennych repozytorium GitHub
-  (`SENTRY_ORG`, `SENTRY_PROJECT_STORE`, `SENTRY_PROJECT_ADMIN`); token nie trafia do warstw obrazu ani logu. Obraz
+  (`SENTRY_ORG`, `SENTRY_PROJECT_STORE`, `SENTRY_PROJECT_ADMIN`); token nie trafia do warstw obrazu ani logu. Mapy są
+  dopasowywane po Debug ID i przypisane do wydania równego rewizji commita (argument `SENTRY_RELEASE` z `deploy.yml`,
+  ta sama wartość co `SENTRY_RELEASE` działającego obrazu); wtyczka wydania nie zakłada. Obraz
   `dev` i budowanie w `ci.yml` bez zmian.
 - **D11. Compose.** Plik compose się nie zmienia: api, worker i sklep mogą dostać `SENTRY_*` z `.env.local` (już czytają go
   przez `env_file`), panel w compose działa bez Sentry. `init-env.sh` się nie zmienia (DSN nie jest losowym sekretem).
@@ -205,6 +207,8 @@ Strony: Sentry SaaS (zewnętrzny procesor danych), każdy, kto zna DSN (jest jaw
 - Wymuszenie śledzenia żądań api nagłówkiem `sentry-trace` (P8) i nadużycie jawnego DSN (zalewanie projektu
   zdarzeniami): ogranicza je ochrona przed skokami i limity w ustawieniach projektu Sentry (użytkownik, runbook);
   filtrowanie przez tunel i własny `traces_sampler` są poza zakresem.
+- Zdarzenia przeglądarek z blokerem reklam: przeglądarka wysyła je wprost do Sentry, więc bloker odcina część błędów
+  sklepu i panelu. Strata jest przyjęta; tunelu przez własną domenę nie ma (`docs/features/ops-guards/spec.md`, D16).
 - Przejęcie konta Sentry i bezpieczeństwo danych u dostawcy (umowa powierzenia, region UE z P1).
 - Dane osobowe w formacie spoza listy wzorców (np. imię w komunikacie wyjątku) mogą przejść filtr; ogranicza to
   przegląd próbki zdarzeń po wdrożeniu (runbook) i „Data Scrubber” Sentry po stronie serwera (domyślnie włączony,

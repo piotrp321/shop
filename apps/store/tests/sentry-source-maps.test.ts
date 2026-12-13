@@ -3,7 +3,7 @@ import nextConfig, { sentryBuildOptions, withSourceMaps } from "../next.config";
 
 // Spec: docs/features/sentry/spec.md (P3, D10). Source maps of the store are built and uploaded only by the production
 // build of the deploy workflow (SENTRY_UPLOAD=true); everything else of the build stays as it is.
-const UPLOAD = { SENTRY_UPLOAD: "true", SENTRY_AUTH_TOKEN: "token", SENTRY_ORG: "worf", SENTRY_PROJECT: "store" };
+const UPLOAD = { SENTRY_UPLOAD: "true", SENTRY_AUTH_TOKEN: "token", SENTRY_ORG: "worf", SENTRY_PROJECT: "store", SENTRY_RELEASE: "3f2a9c1" };
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -21,13 +21,13 @@ describe("sentryBuildOptions", () => {
     expect(() => sentryBuildOptions({ ...UPLOAD, SENTRY_UPLOAD: "TRUE" })).toThrow("SENTRY_UPLOAD");
   });
 
-  it.each(["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"])("fails when the flag is on and %s is missing or empty", (key) => {
+  it.each(["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_RELEASE"])("fails when the flag is on and %s is missing or empty", (key) => {
     expect(() => sentryBuildOptions({ ...UPLOAD, [key]: undefined })).toThrow(key);
     expect(() => sentryBuildOptions({ ...UPLOAD, [key]: "" })).toThrow(key);
   });
 
-  it("uploads with the organisation, the project and the token", () => {
-    expect(sentryBuildOptions(UPLOAD)).toMatchObject({ authToken: "token", org: "worf", project: "store" });
+  it("uploads with the organisation, the project and the token, to the release of the image without creating it", () => {
+    expect(sentryBuildOptions(UPLOAD)).toMatchObject({ authToken: "token", org: "worf", project: "store", release: { name: "3f2a9c1", create: false } });
   });
 
   it("deletes the uploaded maps of .next/static after the upload, and nothing else", () => {
