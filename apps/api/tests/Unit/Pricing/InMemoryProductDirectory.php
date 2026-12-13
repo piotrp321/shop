@@ -25,7 +25,7 @@ final class InMemoryProductDirectory implements ProductDirectory
     public array $requests = [];
     /** @var list<string|null> the sort key of every page() call, one per request */
     public array $sorts = [];
-    /** @var list<list<string>> the product ids of every variantsOf() call */
+    /** @var list<list<string>> the product ids of every describeMany() call */
     public array $variantRequests = [];
     /** @var list<string> the product id of every describe() call */
     public array $describeRequests = [];
@@ -95,16 +95,17 @@ final class InMemoryProductDirectory implements ProductDirectory
             throw new InvalidPriceListCursor();
         }
 
-        return new DirectoryPage($this->products, $this->next);
+        return new DirectoryPage(array_map(static fn (DirectoryProduct $product): ProductId => $product->id, $this->products), $this->next);
     }
 
-    public function variantsOf(array $productIds): array
+    public function describeMany(array $productIds): array
     {
         $this->variantRequests[] = array_map(static fn (ProductId $id): string => $id->toString(), $productIds);
         $found = [];
-        foreach ($productIds as $id) {
-            if (isset($this->variants[$id->toString()])) {
-                $found[$id->toString()] = $this->variants[$id->toString()];
+        foreach ($this->products as $product) {
+            $id = $product->id->toString();
+            if (\in_array($id, $this->variantRequests[array_key_last($this->variantRequests)], true)) {
+                $found[$id] = new DescribedProduct($product, $this->variants[$id] ?? []);
             }
         }
 

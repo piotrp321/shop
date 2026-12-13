@@ -62,27 +62,21 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
         \assert($page instanceof BackofficeProductPage);
 
         return new DirectoryPage(
-            array_map(
-                static fn (BackofficeProduct $product): DirectoryProduct => new DirectoryProduct(ProductId::fromString($product->id), $product->name, TaxClass::fromString($product->taxClass)),
-                $page->items,
-            ),
+            array_map(static fn (BackofficeProduct $product): ProductId => ProductId::fromString($product->id), $page->items),
             $page->next,
             $page->total,
             $page->degraded,
         );
     }
 
-    public function variantsOf(array $productIds): array
+    public function describeMany(array $productIds): array
     {
-        $variants = [];
+        $described = [];
         foreach ($this->variantLists($productIds) as $list) {
-            $variants[$list->productId] = array_map(
-                static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
-                $list->variants,
-            );
+            $described[$list->productId] = self::described($list);
         }
 
-        return $variants;
+        return $described;
     }
 
     public function describe(ProductId $productId): ?DescribedProduct

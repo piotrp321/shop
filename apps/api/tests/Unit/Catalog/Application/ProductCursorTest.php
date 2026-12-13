@@ -28,7 +28,7 @@ final class ProductCursorTest extends TestCase
     #[DataProvider('sorts')]
     public function testACursorOfASortSurvivesTheRoundTripWithItsPosition(ProductSort $sort): void
     {
-        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel "energetyczny"', 'standard', new \DateTimeImmutable('2026-11-05 10:11:12.345678+01:00'));
+        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel "energetyczny"', new \DateTimeImmutable('2026-11-05 10:11:12.345678+01:00'));
 
         $cursor = ProductCursor::decode(ProductCursor::after($product, $sort)->encode(), $sort);
 
@@ -44,7 +44,7 @@ final class ProductCursorTest extends TestCase
 
     public function testACursorOfThePriceSortKeepsThePriceAndRefusesANegativeOne(): void
     {
-        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel', 'standard', new \DateTimeImmutable(), 19900);
+        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel', new \DateTimeImmutable(), 19900);
 
         self::assertSame(19900, ProductCursor::decode(ProductCursor::after($product, ProductSort::Price)->encode(), ProductSort::Price)->value);
 
@@ -69,7 +69,7 @@ final class ProductCursorTest extends TestCase
     #[DataProvider('pairsOfDifferentSorts')]
     public function testACursorOfAnotherSortIsRejected(ProductSort $issued, ProductSort $used): void
     {
-        $text = ProductCursor::after(new BackofficeProduct(self::ID, 'KOD', 'Alfa', 'standard', new \DateTimeImmutable('2026-11-05 10:00:00+00:00')), $issued)->encode();
+        $text = ProductCursor::after(new BackofficeProduct(self::ID, 'KOD', 'Alfa', new \DateTimeImmutable('2026-11-05 10:00:00+00:00')), $issued)->encode();
 
         $this->expectException(InvalidProductCursor::class);
 

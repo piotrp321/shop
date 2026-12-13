@@ -61,7 +61,7 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         $this->maintenance()->setup();
         $this->seed();
         $this->indexEverything();
-        $this->index = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0), $this->connection);
+        $this->index = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0));
     }
 
     public function testPagesAndCountsAreThoseOfTheDatabaseForEveryCombinationOfTheFilters(): void
@@ -69,7 +69,9 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         $categories = ['none' => null, 'root' => self::path(self::ROOT), 'leaf' => self::path(self::ROOT, self::LEFT, self::LEAF), 'right' => self::path(self::RIGHT), 'empty' => self::path(self::EMPTY)];
         $statuses = ['both' => null, 'published' => ProductStatus::Published, 'draft' => ProductStatus::Draft];
         $compared = 0;
-        foreach (['ter', 'ŁÓDŹ', '#!#', '0%', null] as $term) {
+        // Besides the phrases: a code by the rule of the code (stored KOD-8), the code of the id of a product stored without one,
+        // a SKU by its rule (stored SKU-10) and the code of a product that also has the phrase in the name of others.
+        foreach (['ter', 'ŁÓDŹ', '#!#', '0%', null, 'kod-8', '00000000000040008000000000000001', ' sku-10 ', 'KOD-16'] as $term) {
             foreach ($categories as $categoryLabel => $category) {
                 foreach ($statuses as $statusLabel => $status) {
                     foreach ([false, true] as $withoutImages) {
@@ -89,7 +91,11 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
                 }
             }
         }
-        self::assertSame(5 * 5 * 3 * 2 * 4, $compared);
+        self::assertSame(9 * 5 * 3 * 2 * 4, $compared);
+        // The terms of the codes find their products (the comparison above holds for empty pages too).
+        foreach (['kod-8' => 8, '00000000000040008000000000000001' => 1, ' sku-10 ' => 10] as $term => $number) {
+            self::assertContains(\sprintf('00000000-0000-4000-8000-%012d', $number), array_map(static fn (BackofficeProduct $product): string => $product->id, $this->index->page((string) $term, null, null, null, ProductSort::Name, 10)), (string) $term);
+        }
     }
 
     public function testTheOfferFiltersAndThePriceSortCoverTheDraftsAndWalkByTheCursor(): void
@@ -206,15 +212,34 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         }
     }
 
-    public function testThePageOfTheIndexCarriesTheNameTheMomentAndTheTaxClassOfTheProducts(): void
+    public function testThePageOfTheIndexCarriesTheNameTheCodeAndTheMomentOfTheProducts(): void
     {
         $page = $this->index->page('termos', null, null, null, ProductSort::Name, 3);
 
         self::assertCount(3, $page);
         foreach ($page as $product) {
             self::assertSame($this->connection->fetchOne('SELECT name FROM catalog_product WHERE id = ?', [$product->id]), $product->name);
-            self::assertSame($this->connection->fetchOne('SELECT tax_class FROM catalog_product WHERE id = ?', [$product->id]), $product->taxClass);
+            $code = $this->connection->fetchOne('SELECT code FROM catalog_product WHERE id = ?', [$product->id]);
+            self::assertSame(DbalBackofficeProductSource::code($product->id, \is_string($code) ? $code : null), $product->code);
             self::assertSame($this->connection->fetchOne("SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM catalog_product WHERE id = ?", [$product->id]), $product->updatedAt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'));
+        }
+    }
+
+    public function testTheRowOfAHitIsTheRowOfTheDatabase(): void
+    {
+        $page = $this->index->page(null, null, null, null, ProductSort::Name, 100);
+        $summaries = $this->database->summaries(array_map(static fn (BackofficeProduct $product): string => $product->id, $page));
+
+        self::assertCount(\count($summaries), $page);
+        foreach ($page as $product) {
+            $summary = $summaries[$product->id];
+            $row = $product->row;
+            self::assertNotNull($row);
+            self::assertSame(
+                [$summary['publicId'], $summary['status'], $summary['mainCategoryId'], $summary['mainCategoryName'], $summary['variantCount'], $summary['imageKey'], $summary['imageAlt'], $summary['brand'], $summary['publishedAt']?->format('Y-m-d H:i:s.u')],
+                [$row->publicId, $row->status, $row->mainCategoryId, $row->mainCategoryName, $row->variantCount, $row->imageKey, $row->imageAlt, $row->brand, $row->publishedAt?->format('Y-m-d H:i:s.u')],
+                $product->name,
+            );
         }
     }
 
@@ -292,7 +317,7 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
      */
     private static function describe(array $products): array
     {
-        return array_map(static fn (BackofficeProduct $p): string => $p->id.'|'.$p->name.'|'.$p->taxClass.'|'.$p->updatedAt->format('Y-m-d H:i:s.uP'), $products);
+        return array_map(static fn (BackofficeProduct $p): string => $p->id.'|'.$p->name.'|'.$p->updatedAt->format('Y-m-d H:i:s.uP'), $products);
     }
 
     private static function path(string ...$ids): CategoryPath
@@ -328,6 +353,13 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
                     [$id, $name, 0 === $number % 3 ? 'printed_book' : 'standard', 0 === $number % 5 ? '[]' : '[{"key": "originals/a.jpg", "alt": "a"}]', $main, 0 === $number % 7 ? 'draft' : 'published', $moments[$number % 4].'+00'],
                     array_fill(0, 6, ParameterType::STRING),
                 );
+                // Every eighth product has a code, every tenth a default variant with a SKU (the others have no variant).
+                if (0 === $number % 8) {
+                    $this->connection->executeStatement('UPDATE catalog_product SET code = ? WHERE id = ?', ['KOD-'.$number, $id]);
+                }
+                if (0 === $number % 10) {
+                    $this->connection->executeStatement("INSERT INTO catalog_product_variant (id, product_id, position, option_values, sku) VALUES (?, ?, 0, '[]'::jsonb, ?)", [\sprintf('10000000-0000-4000-8000-%012d', $number), $id, 'SKU-'.$number]);
+                }
                 // Every fourth product is also in the leaf (so twice in the subtree of the root when it is of the root), every sixth in the right category.
                 foreach (array_unique(array_filter([0 === $number % 4 ? self::LEAF : null, 0 === $number % 6 ? self::ROOT : null, 0 === $number % 9 ? self::RIGHT : null])) as $additional) {
                     if ($additional !== $main) {

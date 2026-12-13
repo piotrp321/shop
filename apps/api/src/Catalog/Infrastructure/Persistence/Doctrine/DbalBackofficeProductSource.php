@@ -74,15 +74,15 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
             $parameters['after_id'] = $after->id;
         }
 
-        $sql = 'SELECT p.id, p.code, p.name, p.tax_class, p.updated_at FROM catalog_product p'
+        $sql = 'SELECT p.id, p.code, p.name, p.updated_at FROM catalog_product p'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
             ." ORDER BY {$column} {$direction}, p.id {$direction} LIMIT :limit";
 
         return array_map(static function (array $row): BackofficeProduct {
-            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['tax_class']) && \is_string($row['updated_at']));
+            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['updated_at']));
             \assert(null === $row['code'] || \is_string($row['code']));
 
-            return new BackofficeProduct($row['id'], self::code($row['id'], $row['code']), $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
+            return new BackofficeProduct($row['id'], self::code($row['id'], $row['code']), $row['name'], new \DateTimeImmutable($row['updated_at']));
         }, $this->connection->executeQuery($sql, $parameters, $types)->fetchAllAssociative());
     }
 

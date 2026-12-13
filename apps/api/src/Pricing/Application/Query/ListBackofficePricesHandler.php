@@ -6,7 +6,6 @@ namespace App\Pricing\Application\Query;
 
 use App\Pricing\Application\Port\CategoryNotFound;
 use App\Pricing\Application\Port\DescribedProduct;
-use App\Pricing\Application\Port\DirectoryProduct;
 use App\Pricing\Application\Port\InvalidPriceListCursor;
 use App\Pricing\Application\Port\ProductDirectory;
 use App\Pricing\Domain\Price\ProductId;
@@ -47,9 +46,10 @@ final readonly class ListBackofficePricesHandler
             return new PriceList([], $page->next, $page->total, $page->degraded);
         }
 
-        $variants = $this->products->variantsOf(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items));
-        // A product Catalog no longer has variants for (removed meanwhile) is listed without variants.
-        $products = array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $variants[$product->id->toString()] ?? []), $page->items);
+        // The name and the tax class of the database, with the variants: the page of the search holds neither the class
+        // nor the variants. A product Catalog no longer has (removed meanwhile) is left out.
+        $described = $this->products->describeMany($page->items);
+        $products = array_values(array_filter(array_map(static fn (ProductId $id): ?DescribedProduct => $described[$id->toString()] ?? null, $page->items)));
 
         return new PriceList($this->items->of($products), $page->next, $page->total, $page->degraded);
     }

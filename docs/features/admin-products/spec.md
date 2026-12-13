@@ -27,9 +27,14 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
   poniżej `lg` w szufladzie.
 - **Filtry** (stan w adresie): fraza, kategoria, status, zdjęcia, oraz dostępność (`availability`), cena od–do
   w groszach (`priceMin`, `priceMax`), marka (`brand`, do 20) i sort `price`/`-price`.
-- **Dane pozycji** API dokłada zbiorczo dla całej strony, po jednym odczycie na stronę: marka i data publikacji
-  (jedno zapytanie `summaries`), cena i dostępność z oferty Cart (`ProductOfferFacts`, z wariantami szkiców), ocena
-  z `ProductRatingSource`. Działa tak samo z indeksu i z fallbacku PostgreSQL.
+- **Dane pozycji** pochodzą w całości z dokumentu indeksu (wersja 7: kod, nazwa kategorii głównej, liczba wariantów
+  obok marki, daty publikacji, zdjęcia, ceny „od”–„do”, dostępności i oceny), więc strona to jedno zapytanie ES
+  i żadnego odczytu danych produktu z PostgreSQL; fraza szuka też dokładnego kodu produktu i SKU wariantu w indeksie.
+  Lista pokazuje więc stan indeksu: zmiana produktu, ceny, stanu albo oceny pojawia się po zapisie dokumentu (cel p95
+  do 10 s, przy masowej promocji do kilkunastu minut), także produkt zapisany przed chwilą znajduje się po kodzie i SKU
+  dopiero wtedy; własny zapis panel potwierdza przez `search-status`. Podgląd i edycja czytają bazę. W fallbacku
+  PostgreSQL dane pozycji dokłada API po jednym odczycie na stronę: `summaries`, oferta Cart (`ProductOfferFacts`,
+  z wariantami szkiców), `ProductRatingSource`, a kod i SKU znajduje `ProductByCode`.
 - **Cena** to zakres cen wariantów, które można kupić (reguła sklepu i pól indeksu `from_gross`, `max_gross`,
   `buy_prices`); produkt bez takiego wariantu ma „—”, jest „Niedostępny” i przy sorcie po cenie stoi na końcu.
   Filtr ceny i sort używają tej samej reguły, więc lista, filtr i sort są zgodne.

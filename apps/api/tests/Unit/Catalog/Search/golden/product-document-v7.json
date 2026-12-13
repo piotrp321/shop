@@ -74,6 +74,9 @@
     "max_gross": 19900,
     "from_gross": 19900,
     "status": "published",
+    "code": "0198A1F0000070008000000000000001",
+    "main_category_name": "Żele",
+    "variant_count": 3,
     "published_at": 1762300800000000,
     "rating": {
         "average_tenths": 47,

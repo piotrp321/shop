@@ -160,10 +160,10 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
   klienta się nie zmienia (nazwa albo chwila zmiany i id), więc kursor działa na obu ścieżkach; kursor innego sortu
   to 400 jak dziś. Klucz `name_order` kursora liczy API z nazwy w kursorze.
 - Licznik pierwszej strony: `track_total_hits: 10001`, z semantyką `BoundedCount`.
-- Wiersze strony czyta `summaries(ids)` z PostgreSQL (zmierzone 22–26 ms na zimno). Nazwa i chwila zmiany wiersza
-  pochodzą z dokumentu (`_source.name`, doc values `updated_at`), bo to pozycja wiersza w sortowaniu i z niej liczy się
-  kursor następnej strony (kursor z nazwy z bazy, nowszej niż dokument, przeskoczyłby strony); klasę VAT, której
-  dokument nie ma, czyta PostgreSQL po id strony.
+- Wiersz strony powstaje z trafienia: nazwa i chwila zmiany z dokumentu (`_source.name`, doc values `updated_at`), bo to
+  pozycja wiersza w sortowaniu i z niej liczy się kursor następnej strony (kursor z nazwy z bazy, nowszej niż dokument,
+  przeskoczyłby strony); pozostałe kolumny listy produktów też z `_source` (`docs/features/admin-products/spec.md`).
+  Ceny biorą klasę VAT z odczytu wariantów (`ListProductVariants`), nie ze strony wyszukiwania.
 - Stan indeksu: przed zapytaniem API porównuje skrót definicji z `_meta.definition_hash` indeksu za aliasem (jedno
   żądanie metadanych); indeks starszej definicji to przyczyna ścieżki awaryjnej (niżej), nie zapytanie o brakujące pola.
 - Port `BackofficeProductSource` się nie zmienia, więc Produkty, Ceny, Stany i wybór wariantów promocji zmieniają się

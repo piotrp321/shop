@@ -31,4 +31,13 @@ final readonly class BackofficePriceRange
 
         return new self($facts->fromGross, $to);
     }
+
+    /**
+     * @param int|null $fromGross the "from" price of the document, null when nothing can be bought
+     * @param int|null $maxGross  the highest buyable price of the document
+     */
+    public static function ofIndex(?int $fromGross, ?int $maxGross): ?self
+    {
+        return null === $fromGross ? null : new self($fromGross, max($fromGross, $maxGross ?? $fromGross));
+    }
 }

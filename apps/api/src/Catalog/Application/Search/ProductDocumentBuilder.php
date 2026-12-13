@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Search;
 
+use App\Catalog\Domain\Product\ProductCode;
+use App\Catalog\Domain\Product\ProductId;
+
 final readonly class ProductDocumentBuilder
 {
     /**
@@ -57,6 +60,10 @@ final readonly class ProductDocumentBuilder
             $rating,
             '' === $snapshot->brand ? null : $snapshot->brand,
             $snapshot->filterableParameters,
+            // A product stored without a code has the code of its id (CSV-TRANSFER, K3), so every document has one.
+            $snapshot->code ?? ProductCode::ofId(ProductId::fromString($snapshot->id))->value(),
+            $snapshot->mainCategoryName,
+            $snapshot->skus,
         );
     }
 }

@@ -11,6 +11,7 @@ use App\Catalog\Application\Port\ProductOfferFacts;
 use App\Catalog\Application\Port\ProductRatingSource;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\FallbackUsed;
+use App\Catalog\Application\Query\IndexedProductRow;
 use App\Catalog\Application\Query\ListBackofficeProducts;
 use App\Catalog\Application\Query\ListBackofficeProductsHandler;
 use App\Catalog\Application\Query\SearchBackofficeProductsHandler;
@@ -32,7 +33,7 @@ final class ListBackofficeProductsHandlerTest extends TestCase
     {
         $id = '0195f3a0-0000-7000-8000-000000000001';
         $indexed = new \DateTimeImmutable('2026-11-29 19:42:04.000000 UTC');
-        $source = new InMemoryBackofficeProductSource([new BackofficeProduct($id, 'KOD', 'Nazwa z indeksu', 'standard', $indexed)]);
+        $source = new InMemoryBackofficeProductSource([new BackofficeProduct($id, 'KOD', 'Nazwa z indeksu', $indexed)]);
         $source->summaries[$id] = [
             'publicId' => 7, 'status' => 'draft', 'mainCategoryId' => 'c-1', 'mainCategoryName' => 'Sport', 'variantCount' => 1,
             'imageKey' => null, 'imageAlt' => null, 'updatedAt' => new \DateTimeImmutable('2026-11-29 19:55:13.000000 UTC'),
@@ -60,8 +61,8 @@ final class ListBackofficeProductsHandlerTest extends TestCase
         $second = '0195f3a0-0000-7000-8000-000000000002';
         $moment = new \DateTimeImmutable('2026-12-01 10:00:00 UTC');
         $source = new InMemoryBackofficeProductSource([
-            new BackofficeProduct($first, 'A', 'Alfa', 'standard', $moment),
-            new BackofficeProduct($second, 'B', 'Beta', 'standard', $moment),
+            new BackofficeProduct($first, 'A', 'Alfa', $moment),
+            new BackofficeProduct($second, 'B', 'Beta', $moment),
         ]);
         foreach ([$first, $second] as $id) {
             $source->summaries[$id] = [
@@ -86,6 +87,31 @@ final class ListBackofficeProductsHandlerTest extends TestCase
         [$alfa, $beta] = $list->items;
         self::assertSame(['Halny', 19900, 24900, true, 4.7, 12], [$alfa->brand, $alfa->price?->from, $alfa->price?->to, $alfa->purchasable, $alfa->rating?->average, $alfa->rating?->count]);
         self::assertSame([null, false, null], [$beta->price, $beta->purchasable, $beta->rating]);
+    }
+
+    public function testAPageOfTheIndexIsListedFromItsHitsWithoutAnyOtherRead(): void
+    {
+        $id = '0195f3a0-0000-7000-8000-000000000001';
+        $moment = new \DateTimeImmutable('2026-12-01 10:00:00 UTC');
+        $published = new \DateTimeImmutable('2026-11-01 08:00:00 UTC');
+        // The source has no summary of the product: a row that needed one would be missing.
+        $source = new InMemoryBackofficeProductSource([new BackofficeProduct($id, 'KOD-1', 'Alfa', $moment, 19900, new IndexedProductRow(
+            7, 'published', 'c-1', 'Sport', 3, 'originals/a.jpg', 'Przód', 'Halny', $published, 19900, 24900, new ProductRatingFacts(47, 12),
+        ))]);
+        $offers = new CountingOfferFacts([]);
+        $ratings = new CountingRatings([]);
+        $handler = new ListBackofficeProductsHandler(new SearchBackofficeProductsHandler($source, new InMemoryCategoryRepository(), new FallbackUsed()), $source, self::imageUrls(), $offers, $ratings);
+
+        $list = $handler(new ListBackofficeProducts(null, null, null, null, 25));
+
+        self::assertSame([[], []], [$offers->calls, $ratings->calls]);
+        self::assertCount(1, $list->items);
+        $row = $list->items[0];
+        self::assertSame(
+            ['KOD-1', 7, 'published', 'c-1', 'Sport', 3, 'Przód', 'Halny', 19900, 24900, true, 4.7, 12],
+            [$row->code, $row->publicId, $row->status, $row->mainCategory->id, $row->mainCategory->name, $row->variantCount, $row->image?->alt, $row->brand, $row->price?->from, $row->price?->to, $row->purchasable, $row->rating?->average, $row->rating?->count],
+        );
+        self::assertEquals($published, $row->publishedAt);
     }
 
     private static function imageUrls(): ImageUrlGenerator
