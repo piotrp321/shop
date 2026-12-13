@@ -25,6 +25,6 @@ readinessProbe:
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "rabbitmq" "ports" (list (dict "name" "amqp" "port" 5672) (dict "name" "management" "port" 15672) (dict "name" "prometheus" "port" 15692))) }}
 ---
-{{ include "shop.statefulset" (dict "root" . "name" "rabbitmq" "wave" "-1" "image" .Values.images.rabbitmq
+{{ include "shop.statefulset" (dict "root" . "name" "rabbitmq" "user" "rabbitmq" "wave" "-1" "image" .Values.images.rabbitmq
   "claims" (list (dict "name" "data" "size" .Values.storage.rabbitmq))
   "container" (include "shop.rabbitmq.container" .)) }}

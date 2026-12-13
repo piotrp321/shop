@@ -37,6 +37,7 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          {{- include "shop.podSecurity" (dict "root" . "user" "load") | nindent 10 }}
           # The Job of make generate runs while the shop is closed: under the NetworkPolicy shop-closed the first connections of a
           # pod that was just created are refused (until the controller of the policies knows its address), and k6 asks the API
           # once in its setup. k6 starts once the API answered from this pod. It is no wait-for-<workload> of the waves of Argo CD:
@@ -47,6 +48,7 @@ spec:
               command: ["sh", "-c", "until wget -T 3 -qO /dev/null http://api/health; do echo 'load: waiting until the API answers from this pod'; sleep 1; done"]
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 16 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}
           containers:
             - name: load
               image: {{ .Values.images.k6 }}
@@ -69,6 +71,7 @@ spec:
                   readOnly: true
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "k6") | nindent 16 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}
           volumes:
             - name: scripts
               configMap:
