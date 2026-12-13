@@ -74,12 +74,38 @@ export const useNotificationsStore = defineStore("notifications", () => {
   const recent = ref<StaffNotification[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
+  // One read state for the bell and the page of all: the ids marked here, whichever list shows them.
+  const readIds = ref(new Set<string>());
+  const shown = new Set<string>();
+  // A count answers only if nothing changed it since its request left: a late poll never undoes a newer mark.
+  let generation = 0;
+
+  function isRead(notification: Pick<StaffNotification, "id" | "read">): boolean {
+    return notification.read || readIds.value.has(notification.id);
+  }
+
+  /** Remembers the notifications a list shows, so that "mark all" marks them in every list. */
+  function remember(items: StaffNotification[]): void {
+    items.forEach((notification) => shown.add(notification.id));
+  }
+
+  /** A count of a response that left with `token`: kept only when no newer count or mark came since. */
+  function countToken(): number {
+    return ++generation;
+  }
+
+  function applyCount(token: number, count: number): void {
+    if (token === generation) {
+      unread.value = count;
+    }
+  }
 
   async function refreshCount(): Promise<void> {
+    const token = countToken();
     try {
       const { data } = await getApiClient().GET("/api/v1/admin/notifications/unread");
       if (data) {
-        unread.value = data.unread;
+        applyCount(token, data.unread);
       }
     } catch {
       // The next poll tries again; the bell keeps the last count.
@@ -89,11 +115,13 @@ export const useNotificationsStore = defineStore("notifications", () => {
   async function loadRecent(): Promise<void> {
     loading.value = true;
     error.value = null;
+    const token = countToken();
     try {
       const { data } = await getApiClient().GET("/api/v1/admin/notifications", { params: { query: { limit: RECENT } } });
       if (data) {
         recent.value = data.items;
-        unread.value = data.unread;
+        remember(data.items);
+        applyCount(token, data.unread);
       } else {
         error.value = "Nie udało się wczytać powiadomień.";
       }
@@ -104,20 +132,16 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
-  function markedRead(id: string): void {
-    const item = recent.value.find((notification) => notification.id === id);
-    if (item && !item.read) {
-      item.read = true;
-      unread.value = Math.max(0, unread.value - 1);
-    }
-  }
-
   async function markRead(id: string): Promise<boolean> {
     try {
       const { response } = await getApiClient().POST("/api/v1/admin/notifications/{id}/read", { params: { path: { id } } });
       if (response.ok) {
-        markedRead(id);
-        // The read may be of an older one than the dropdown holds (the page of all): the count comes from the API.
+        countToken();
+        if (!readIds.value.has(id)) {
+          readIds.value.add(id);
+          unread.value = Math.max(0, unread.value - 1);
+        }
+        // Then the count of the API, which a late poll that left before the mark cannot undo.
         void refreshCount();
         return true;
       }
@@ -131,7 +155,9 @@ export const useNotificationsStore = defineStore("notifications", () => {
     try {
       const { response } = await getApiClient().POST("/api/v1/admin/notifications/read-all");
       if (response.ok) {
-        recent.value.forEach((notification) => (notification.read = true));
+        countToken();
+        shown.forEach((id) => readIds.value.add(id));
+        unread.value = 0;
         await refreshCount();
         return true;
       }
@@ -159,5 +185,5 @@ export const useNotificationsStore = defineStore("notifications", () => {
     );
   }
 
-  return { unread, recent, loading, error, refreshCount, loadRecent, markRead, markedRead, markAllRead, startPolling };
+  return { unread, recent, loading, error, isRead, remember, countToken, applyCount, refreshCount, loadRecent, markRead, markAllRead, startPolling };
 });

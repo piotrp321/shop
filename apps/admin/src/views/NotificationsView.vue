@@ -22,12 +22,14 @@ const error = ref<string | null>(null);
 async function load(before: string | null): Promise<void> {
   loading.value = true;
   error.value = null;
+  const token = store.countToken();
   try {
     const { data } = await getApiClient().GET("/api/v1/admin/notifications", { params: { query: { limit: PAGE, ...(before ? { before } : {}) } } });
     if (data) {
       items.value = before ? [...items.value, ...data.items] : data.items;
       next.value = data.next ?? null;
-      store.unread = data.unread;
+      store.remember(data.items);
+      store.applyCount(token, data.unread);
     } else {
       error.value = "Nie udało się wczytać powiadomień.";
     }
@@ -39,15 +41,13 @@ async function load(before: string | null): Promise<void> {
 }
 
 async function open(notification: StaffNotification): Promise<void> {
-  if (!notification.read && (await store.markRead(notification.id))) {
-    notification.read = true;
+  if (!store.isRead(notification)) {
+    await store.markRead(notification.id);
   }
 }
 
 async function markAll(): Promise<void> {
-  if (await store.markAllRead()) {
-    items.value.forEach((notification) => (notification.read = true));
-  } else {
+  if (!(await store.markAllRead())) {
     toast.error("Nie udało się oznaczyć powiadomień jako przeczytanych.");
   }
 }
@@ -113,7 +113,7 @@ onMounted(() => load(null));
           v-for="notification in items"
           :key="notification.id"
           data-testid="notification"
-          :data-read="notification.read || undefined"
+          :data-read="store.isRead(notification) || undefined"
         >
           <RouterLink
             :to="notificationTarget(notification)"
@@ -121,12 +121,12 @@ onMounted(() => load(null));
             @click="open(notification)"
           >
             <span
-              :class="['mt-1.5 size-2.5 shrink-0 rounded-full', notification.read ? 'bg-transparent' : 'bg-status-success']"
+              :class="['mt-1.5 size-2.5 shrink-0 rounded-full', store.isRead(notification) ? 'bg-transparent' : 'bg-status-success']"
               aria-hidden="true"
             />
             <span class="grow">
-              <span :class="['block text-sm', notification.read ? '' : 'font-semibold']">{{ notificationText(notification) }}<span
-                v-if="!notification.read"
+              <span :class="['block text-sm', store.isRead(notification) ? '' : 'font-semibold']">{{ notificationText(notification) }}<span
+                v-if="!store.isRead(notification)"
                 class="sr-only"
               > (nieprzeczytane)</span></span>
               <span
