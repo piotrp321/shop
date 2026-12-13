@@ -68,7 +68,7 @@ test("a promotion created in the panel shows on the product page and on the list
     await openMenuItem(page, "Promocje");
     await page.getByTestId("add-promotion").click();
     await page.getByTestId("name-input").fill(PROMOTION_NAME);
-    await page.getByTestId("percent-input").fill("20");
+    await page.getByTestId("value-input").fill("20");
     await page.getByTestId("start-now").click();
     await page.getByTestId("ends-input").fill(warsawLocal(Date.now() + DAY_MS));
     await page.getByTestId("open-picker").click();
