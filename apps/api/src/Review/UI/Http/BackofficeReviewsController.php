@@ -6,9 +6,11 @@ namespace App\Review\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Review\Application\Command\ModerateReview;
+use App\Review\Application\Query\GetReviewSummary;
 use App\Review\Application\Query\InvalidReviewCursor;
 use App\Review\Application\Query\ListBackofficeReviews;
 use App\Review\Application\View\BackofficeReviewListView;
+use App\Review\Application\View\RatingSummaryView;
 use App\Review\Domain\ReviewStatus;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
@@ -77,6 +79,30 @@ final class BackofficeReviewsController
         \assert($list instanceof BackofficeReviewListView);
 
         return new JsonResponse(ReviewJson::backofficeList($list));
+    }
+
+    #[Route('/api/v1/admin/reviews/summary', name: 'review_backoffice_summary', methods: ['GET'])]
+    #[Security(name: 'backoffice')]
+    #[OA\Get(
+        operationId: 'getReviewSummary',
+        summary: 'Ratings of the shop',
+        description: 'The published ratings of all products together: the average with one decimal (null without ratings), the count and the number and share '
+            .'of each rating, 5 to 1. Administrators and marketing.',
+        tags: ['Reviews'],
+        responses: [
+            new OA\Response(response: 200, description: 'The summary, also an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/RatingSummary')),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
+        ],
+    )]
+    #[IsGranted(ReviewAttributes::MODERATE_REVIEWS)]
+    public function summary(): JsonResponse
+    {
+        $summary = $this->queryBus->dispatch(new GetReviewSummary())->last(HandledStamp::class)?->getResult();
+        \assert($summary instanceof RatingSummaryView);
+
+        return new JsonResponse(ReviewJson::summary($summary));
     }
 
     #[Route('/api/v1/admin/reviews/{reviewId}/approval', name: 'review_backoffice_approve', methods: ['POST'])]

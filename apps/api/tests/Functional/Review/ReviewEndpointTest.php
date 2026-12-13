@@ -80,6 +80,7 @@ final class ReviewEndpointTest extends WebTestCase
         $listed = $this->pendingReviewOf($productId);
         self::assertSame(['Jan K.', 4, "Wygodne.\nPolecam!", 'pending', 1], [$listed['authorName'], $listed['rating'], $listed['body'], $listed['status'], $listed['version']]);
         self::assertIsString($listed['productName']);
+        self::assertNull($listed['productImage'], 'a product without images');
         self::assertMatchesSchema('BackofficeReview', $listed);
 
         $id = $this->pendingReviewIdOf($productId);
@@ -171,12 +172,62 @@ final class ReviewEndpointTest extends WebTestCase
 
         $this->getJson('/api/v1/admin/reviews', self::staff($roles));
         self::assertResponseStatusCodeSame(403);
+        $this->getJson('/api/v1/admin/reviews/summary', self::staff($roles));
+        self::assertResponseStatusCodeSame(403);
         // The role is checked before the body.
         $this->postJson($this->decision($id, 'approval'), '{', self::staff($roles));
         self::assertResponseStatusCodeSame(403);
         $this->getJson('/api/v1/admin/reviews', TestTokenFactory::customer());
         self::assertResponseStatusCodeSame(401);
         self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM review_product_review WHERE id = ?', [$id]));
+    }
+
+    public function testTheListOfThePanelShowsTheThumbnailOfTheProduct(): void
+    {
+        $productId = $this->deliveredProduct();
+        $this->connection->executeStatement(
+            'UPDATE catalog_product SET images = CAST(? AS jsonb) WHERE id = ?',
+            [json_encode([['key' => 'originals/'.hash('sha256', 'main').'.jpg', 'alt' => 'Namiot na łące'], ['key' => 'originals/'.hash('sha256', 'second').'.jpg', 'alt' => 'Wnętrze']], \JSON_THROW_ON_ERROR), $productId],
+        );
+        $this->putJson($this->own($productId), ['rating' => 5], TestTokenFactory::customer());
+
+        $listed = $this->pendingReviewOf($productId);
+
+        self::assertIsArray($listed['productImage']);
+        self::assertSame(['Namiot na łące', 'thumbnail'], [$listed['productImage']['alt'], $listed['productImage']['size']]);
+        self::assertIsArray($listed['productImage']['variants']);
+        self::assertNotSame([], $listed['productImage']['variants']);
+        self::assertMatchesSchema('BackofficeReview', $listed);
+    }
+
+    public function testTheSummaryOfThePanelSumsThePublishedRatingsOfAllProducts(): void
+    {
+        $empty = $this->getJson('/api/v1/admin/reviews/summary', self::staff(['marketing']));
+
+        self::assertResponseIsSuccessful();
+        $this->assertPrivateAndNotStored();
+        self::assertSame(['average' => null, 'count' => 0], array_intersect_key($empty, ['average' => 0, 'count' => 0]));
+        self::assertMatchesSchema('RatingSummary', $empty);
+
+        // Two products: 5★ ×3 and 4★ ×1, then 1★ ×1 and 5★ ×1 (a row may hold zeros after a rejection).
+        foreach ([[0, 0, 0, 1, 3], [1, 0, 0, 0, 1], [0, 0, 0, 0, 0]] as $stars) {
+            $this->connection->executeStatement(
+                'INSERT INTO review_product_rating (product_id, stars_1, stars_2, stars_3, stars_4, stars_5) VALUES (?, ?, ?, ?, ?, ?)',
+                [Uuid::v7()->toRfc4122(), ...$stars],
+            );
+        }
+
+        $summary = $this->getJson('/api/v1/admin/reviews/summary', self::staff(['admin']));
+
+        self::assertSame(['average' => 4.2, 'count' => 6], array_intersect_key($summary, ['average' => 0, 'count' => 0]));
+        self::assertSame([
+            ['rating' => 5, 'count' => 4, 'percent' => 67],
+            ['rating' => 4, 'count' => 1, 'percent' => 17],
+            ['rating' => 3, 'count' => 0, 'percent' => 0],
+            ['rating' => 2, 'count' => 0, 'percent' => 0],
+            ['rating' => 1, 'count' => 1, 'percent' => 17],
+        ], $summary['stars']);
+        self::assertMatchesSchema('RatingSummary', $summary);
     }
 
     public function testTheListOfThePanelFiltersByStatusNewestFirstAndPagesWithACursor(): void

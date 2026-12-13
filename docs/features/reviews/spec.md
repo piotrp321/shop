@@ -83,14 +83,20 @@ Sklep (realm `shop`):
 - `PUT /api/v1/me/reviews/{productId}` (klient, limiter `review_write` na konto): `{rating, body}`; bez prawa (D3)
   409 `review-not-allowed`; 201 dla pierwszej opinii, 200 dla edycji. Tekst z samych białych znaków to opinia bez
   tekstu.
-- Prawo do opinii sprawdza zapytanie Ordering `HasCustomerReceivedProduct` (`query.bus`), nazwę produktu dla panelu
-  zapytanie Catalog `GetProductNames`.
+- Prawo do opinii sprawdza zapytanie Ordering `HasCustomerReceivedProduct` (`query.bus`), nazwę i miniaturę produktu
+  dla panelu zapytanie Catalog `GetProductLabels` (jeden odczyt na stronę listy, `VariantSource::ofProducts`; miniatura
+  to pierwsze zdjęcie produktu w rozmiarze `thumbnail`, adresy podpisuje Catalog).
 
 Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketing`):
 
 - `GET /api/v1/admin/reviews?status=&after=&perPage=` (bez `status` wszystkie statusy), zawsze od najnowszego zapisu
   klienta, `perPage` 1–100 (domyślnie 25), kursor keyset, `total` z `BoundedCounter` na pierwszej stronie; pozycja: opinia, wersja, nazwa
-  produktu.
+  i miniatura produktu (`productImage`, null bez zdjęć).
+- `GET /api/v1/admin/reviews/summary`: opublikowane oceny całego sklepu w kształcie podsumowania produktu w sklepie
+  (`RatingSummary`: średnia z jedną cyfrą po przecinku, liczba, liczba i udział każdej oceny 5→1). Jedna suma po
+  `review_product_rating` (jeden wiersz na produkt z opublikowanymi ocenami), bez cache i bez osobnej tabeli. Ograniczenie
+  skali: około 0,1 s na 2 mln produktów z ocenami, około 0,5 s, gdyby oceny miało wszystkie 10 mln produktów (pomiar
+  porównawczy na obciążonym hoście); panel pyta o podsumowanie osobnym żądaniem, które nie blokuje listy.
 - `POST /api/v1/admin/reviews/{id}/approval` i `/rejection` z `{expectedVersion}` (204); zapisują `sub` pracownika.
 - Pulpit: `queues.pendingReviews`, liczba opinii `pending` do 1000 w kolejkach „Do obsługi” (tylko `admin`
   i `marketing`).
@@ -121,16 +127,28 @@ Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketin
 
 ## Panel
 
-Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, role `admin` i `marketing`) według ekranu opinii Paces: lista
-z filtrem „Status” w pasku listy (`ListSelect`, jak lista rozwijana statusu we wzorcu: „Do moderacji” domyślnie,
-„Opublikowane”, „Odrzucone”, „Wszystkie”), rozmiarem strony 10/25/50 i „Eksportuj CSV” (eksport `reviews`,
-`docs/features/csv-transfer/spec.md`). Kolumny: produkt (link do edycji, „Produkt usunięty” bez nazwy), autor, opinia
-(gwiazdki z tekstem dla czytników i treść kursywą w cudzysłowie), data, status, akcje „Opublikuj” i „Odrzuć” w wierszu
-(tylko decyzja zmieniająca opinię), bez okna potwierdzenia, bo decyzję można odwrócić. Po decyzji lista ładuje się
-ponownie (wiersz znika z filtra), toast i `aria-live` mówią o wyniku, fokus wraca na przycisk albo na H1; 409 i 404
-pokazują komunikat nad listą z fokusem. Kolumny wzorca bez danych w API (zdjęcie produktu, awatar i e-mail autora,
-tytuł opinii) i zaznaczanie wierszy (`apps/admin/CLAUDE.md`) zostały pominięte. Pulpit: wiersz „Opinie do moderacji”
-w „Do obsługi”.
+Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, role `admin` i `marketing`) odtwarza ekran opinii Paces w jednej
+karcie:
+
+- **Podsumowanie ocen** nad listą (`GET /admin/reviews/summary`): ilustracja, średnia z gwiazdką, „Na podstawie N
+  opublikowanych opinii”, opis i rozkład ocen 5→1 (paski z liczbami); od 1024 px dwie kolumny rozdzielone przerywaną
+  linią. Ma własne ładowanie i błąd z „Spróbuj ponownie”, które nie blokują moderacji; po każdej decyzji ładuje się
+  ponownie.
+- **Pasek listy**: rozmiar strony 10/25/50, menu „Eksportuj ▾” z „Eksportuj jako CSV” (eksport `reviews`,
+  `docs/features/csv-transfer/spec.md`) i menu statusu po prawej (przycisk z nazwą bieżącego statusu: „Do moderacji”
+  domyślnie, „Opublikowane”, „Odrzucone”, „Wszystkie”); status i rozmiar strony są w adresie.
+- **Kolumny**: produkt (miniatura 44 px albo szary placeholder i nazwa jako link do produktu, „Produkt usunięty” bez
+  nazwy), autor (awatar z inicjałów podpisu), opinia (gwiazdki z tekstem dla czytników i treść kursywą
+  w cudzysłowie), data i godzina w czasie polskim, status (do moderacji, opublikowana, odrzucona), akcje „Opublikuj”
+  i „Odrzuć” w wierszu (tylko decyzja zmieniająca opinię), bez okna potwierdzenia, bo decyzję można odwrócić. Na
+  wąskim ekranie tabela zachowuje wszystkie kolumny i przewija się w swoim regionie.
+- Po decyzji lista ładuje się ponownie (wiersz znika z filtra), toast i `aria-live` mówią o wyniku, fokus wraca na
+  przycisk albo na H1; 409 i 404 pokazują komunikat nad listą z fokusem.
+
+Odstępstwa od wzorca zaakceptowane przez właściciela: bez wykresu 30 dni i liczby nowych opinii w tygodniu, bez
+wyszukiwarki, e-maila autora, tytułu opinii, zaznaczania wierszy, sortowania w nagłówkach, podglądu i usuwania;
+paginacja kursorowa zamiast numerowanych stron, rozmiary strony 10/25/50, eksport tylko CSV, ilustracja podsumowania
+z ikon zamiast grafiki szablonu. Pulpit: wiersz „Opinie do moderacji” w „Do obsługi”.
 
 ## Dane demo
 

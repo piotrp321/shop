@@ -170,6 +170,7 @@ wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). K
 | `interface-foreground` | `#ffffff` | tekst przycisków głównych i akcji interfejsu | 6,7:1 na `interface`, 9,6:1 na `interface-hover` | |
 | `primary`, `primary-hover`, `primary-foreground` | = `interface`, `interface-hover`, `interface-foreground` | przycisk główny | jak wyżej | |
 | `brand` | `#f68c36` | fokus w sidebarze | 5,7:1 na `sidebar`, 5,0:1 na `sidebar-accent` | tylko grafika, nie tekst na jasnym tle |
+| `rating`, `rating-muted` | `#ffaa40`, `#cfd8eb` | gwiazdki ocen (kolor `warning` wzorca) i ilustracja podsumowania ocen | — | tylko grafika obok tekstu oceny |
 | `logo`, `logo-shade` | `#2453c4`, `#142038` | znak logo na jasnym tle | ≥ 3:1 na `card` i `background` (test tokenów) | tylko grafika |
 | `logo-inverse`, `logo-inverse-shade` | `#ffffff`, `#9db4f0` | znak logo w sidebarze | ≥ 3:1 na `sidebar` (test tokenów) | tylko grafika |
 | `destructive` | `#c0283d` | przycisk niszczący, tekst niskiego stanu i błędów | 5,8:1 na bieli | |
@@ -341,6 +342,8 @@ do adresu trafia dopiero zastosowana fraza.
   albo wyszukiwanie jest ustawione (kolejność nie jest filtrem), `Select` „Sortuj” (listy produktów, cen, stanów
   i zamówień), wybór liczby wierszy i przycisk główny listy (np. „Dodaj produkt”) po prawej. Opcja kolejności
   niedozwolona przy bieżących filtrach jest wyłączona z opisem powodu przy opcji i w tekście statusu pod polem.
+  Lista, której ekran wzorca ma w pasku menu rozwijane (opinie: „Eksportuj ▾”, menu statusu), używa `ListMenuButton`
+  (przycisk drugorzędny z ikoną, tekstem i strzałką, menu pod nim); `CsvExportButton` z `menu` jest takim menu.
 - **Stan w adresie URL**: wyszukiwanie (`q`), filtry (np. `category`, `status`, `refund`), kolejność (`sort`, klucz
   API) i rozmiar strony (`perPage`) są w query stringu (`router.replace`, bez nowego wpisu historii przy każdym znaku); wartość domyślna (`perPage` 25) nie
   trafia do adresu, a do żądania API tylko wtedy, gdy to nie 25 (domyślne API). Pozycja w stronicowaniu (kursor)

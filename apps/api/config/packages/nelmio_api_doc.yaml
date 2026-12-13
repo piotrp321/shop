@@ -1454,7 +1454,7 @@ nelmio_api_doc:
                                     nullable: true
                                     description: The number of the next page; null on the last one (at most page 100).
                                     example: 2
-                        RatingSummary:
+                        RatingSummary: &rating_summary
                             type: object
                             required: [average, count, stars]
                             properties:
@@ -3189,7 +3189,7 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BoundedCountResponse'
                         BackofficeReview:
                             type: object
-                            required: [id, version, productId, productName, authorName, rating, body, status, submittedAt]
+                            required: [id, version, productId, productName, productImage, authorName, rating, body, status, submittedAt]
                             properties:
                                 id:
                                     type: string
@@ -3205,6 +3205,11 @@ nelmio_api_doc:
                                     type: string
                                     nullable: true
                                     description: The current name of the product; null when the catalog no longer has it.
+                                productImage:
+                                    description: The main image of the product in the `thumbnail` size; null for a product without images or one the catalog no longer has.
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/ImageViewResponse'
                                 authorName:
                                     type: string
                                     example: Jan K.
@@ -3221,6 +3226,7 @@ nelmio_api_doc:
                                     type: string
                                     format: date-time
                                     description: The last write of the customer.
+                        RatingSummary: *rating_summary
                         BackofficeReviewStatus:
                             type: string
                             enum: [pending, approved, rejected]
