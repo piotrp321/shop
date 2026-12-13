@@ -159,7 +159,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   i motywy logowania realmów (`infra/keycloak/themes`) skopiowane do `/opt/keycloak/themes`. Realmów w obrazie nie ma
   (compose je montuje, chart ma je w ConfigMapie `keycloak-realms`). Motywy nie są ConfigMapą, bo sekret wydania Helm
   przekroczyłby 1 MiB; w `prod` Keycloak jest wskazany wyłącznie digestem (`<rejestr>/keycloak@<digest>`, bez tagu rewizji), a build ma stały
-  czas utworzenia (`SOURCE_DATE_EPOCH=0`): digest zależy tylko od zawartości `infra/keycloak`, więc wdrożenie, które jej nie
+  czas utworzenia i czasy plików warstw (`SOURCE_DATE_EPOCH=0`, `rewrite-timestamp=true`): digest zależy tylko od zawartości `infra/keycloak`, więc wdrożenie, które jej nie
   zmieniło, nie restartuje Keycloaka (strategia Recreate: logowanie nie działa w czasie restartu), a zmiana motywu
   restartuje. Lokalnie po zmianie motywu: `docker compose up -d --build keycloak`. Obraz używa też Job `keycloak-config`.
 - Wdrożenie po digeście, nigdy `latest`: obraz własny to `<rejestr>/<app>:<sha>@<digest>`, gdy wartość
