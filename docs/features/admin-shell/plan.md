@@ -57,7 +57,7 @@ weryfikacja wizualna zamiast pełnej macierzy rozdzielczości i stanów. ADMIN-S
 1. ADMIN-SHELL najpierw tokeny i wspólne pola, bo sesje ekranów (produkty, kategorie, magazyn, opinie) budują na
    nich. Po wejściu do `develop` one robią rebase. Zmiany ich plików (listy, tabele, karty KPI) zostają u nich.
 2. Sidebar, menu, topbar, okruszki, tryb ciemny, pełny ekran.
-3. Logowanie Keycloaka i favicon (osobny obszar `infra/keycloak`, chart przez dowiązanie `keycloak-themes`).
+3. Logowanie Keycloaka i favicon (osobny obszar `infra/keycloak`, motywy w obrazie z `infra/keycloak/Dockerfile`).
 4. Usunięcie „Cen” i dokumentacja (spec ADMIN-DESIGN: powłoka, tokeny, odstępstwa; ADR; `CLAUDE.md`).
 5. STAFF-PROFILE po zatwierdzeniu D10–D12: projekt API (skill `design`, `security` dla uploadu), migracje,
    endpointy, klient, profil, awatar, powiadomienia.

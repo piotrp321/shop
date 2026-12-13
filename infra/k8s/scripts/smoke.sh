@@ -43,8 +43,8 @@ KUBE_NETWORK="k3d-$cluster"
 mkdir -p "$TOOLS_CACHE"
 work="$(mktemp -d "$TOOLS_CACHE/kube-XXXXXX")"
 KUBECONFIG="$work/config"
-# The images built here: the production stage of each application and Elasticsearch with its plugin.
-apps="api store admin elasticsearch"
+# The images built here: the production stage of each application, Elasticsearch with its plugin and Keycloak with the login themes.
+apps="api store admin elasticsearch keycloak"
 
 cleanup() {
   status=$?
@@ -81,6 +81,8 @@ build_images() {
   done
   echo "smoke: docker build elasticsearch (infra/elasticsearch)"
   docker build -q -t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch" >/dev/null
+  echo "smoke: docker build keycloak (infra/keycloak)"
+  docker build -q -t "$registry/keycloak:r1" "$TOOLS_REPO/infra/keycloak" >/dev/null
 }
 
 # import_images <revision>: the images of that revision into the node, checked there before any helm upgrade uses them

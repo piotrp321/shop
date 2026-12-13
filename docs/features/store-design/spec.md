@@ -153,8 +153,8 @@ strony logowania realmu `shop`).
   karta 24 px z cieniem karty na tle strony), pola 44 px z jednym obrysem fokusu (pierścień pola, bez obrysu
   samego `input`), przycisk główny 56 px. Nad panelem marka nagłówka sklepu: znak w niebieskim kafelku 40 px
   (`resources/img/logo.svg`, rysunek `LogoMark`) i nazwa realmu `Worf` jako słowo; `displayName` ustawia plik realmu
-  i Job. Compose montuje katalog motywów,
-  chart ConfigMapę `keycloak-theme` (wszystkie motywy katalogu); `loginTheme` ustawia plik realmu i Job.
+  i Job. Motywy (wszystkie z katalogu) są
+  w obrazie Keycloaka z `infra/keycloak/Dockerfile`, który buduje compose i wdrożenie; `loginTheme` ustawia plik realmu i Job.
 
 ## Nagłówek
 

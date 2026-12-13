@@ -38,7 +38,7 @@ kategorii `/<ścieżka>`), docelowy projekt wizualny sklepu, correlation ID, rat
 
 Stos jest zdefiniowany w `infra/docker-compose.yml`, dołączanym (`include`) przez `compose.yaml` w korzeniu repo,
 więc `docker compose` działa z korzenia i czyta `.env` z korzenia. Wersje główne poniżej, dokładne wersje obrazów
-są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Dockerfile`.
+są przypięte w pliku compose, a wersje Elasticsearch i Keycloaka w `infra/elasticsearch/Dockerfile` i `infra/keycloak/Dockerfile`.
 
 | Usługa | Obraz | Rola | Health check |
 |---|---|---|---|
@@ -47,7 +47,7 @@ są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Do
 | `elasticsearch` | Elasticsearch 9 z wtyczką `analysis-stempel` (własny obraz z `infra/elasticsearch/Dockerfile`: oficjalny obraz + `elasticsearch-plugin install --batch analysis-stempel`, budowany przez `build` w compose), jeden węzeł, security wyłączone lokalnie, `ES_JAVA_OPTS=-Xms512m -Xmx512m` | indeks `products` | `_cluster/health` (yellow lub green) |
 | `rabbitmq` | RabbitMQ 4 z wtyczką management | transport `events` Messengera; vhost `/` dla dev, vhost `test` dla testów | `rabbitmq-diagnostics ping` jako użytkownik `rabbitmq` (sonda jako root tworzy na świeżym wolumenie `.erlang.cookie`, którego serwer nie może odczytać) |
 | `rabbitmq-init` | jednorazowy | idempotentnie, przez Management API: vhost `test` i uprawnienia użytkownika aplikacji | kończy się kodem 0 |
-| `keycloak` | Keycloak 26, `start-dev --import-realm`, baza `keycloak` w Postgresie, ograniczony heap | realmy `shop` i `backoffice` | `/health/ready` na porcie zarządzania |
+| `keycloak` | Keycloak 26 z motywami logowania (własny obraz z `infra/keycloak/Dockerfile`, budowany przez `build` w compose), `start-dev --import-realm`, baza `keycloak` w Postgresie, ograniczony heap | realmy `shop` i `backoffice` | `/health/ready` na porcie zarządzania |
 | `garage` | Garage 2 | bucket `product-images` (i `product-images-test`) z oryginałami zdjęć | `garage status` (obraz nie ma powłoki ani curl, a admin API `/health` zwraca 503 do czasu zastosowania układu przez `garage-init`) |
 | `garage-init` | Garage 2 (jednorazowy) | idempotentnie: układ węzła, import klucza z `.env.local`, buckety, uprawnienia | kończy się kodem 0 |
 | `imgproxy` | imgproxy 3, źródło S3 → Garage | przetwarzanie obrazów na żądanie | `imgproxy health` |
@@ -90,9 +90,9 @@ CI pobiera obrazy `api`, `store`, `admin` i `e2e` z GitHub Container Registry
 lock, CI buduje z cache GitHub Actions i wypycha, więc następny przebieg już go pobiera. Z rejestru pobiera wyłącznie
 przebieg PR do `develop` (`quick`): tag w rejestrze może wypchnąć każdy przebieg workflowu repozytorium, także kod PR, więc
 przebiegi, od których zależy `main` i wdrożenie (PR do `main`, push na `main`, przebieg ręczny, `demo-data.yml`
-i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PULL` w `ghcr-image.sh`). Obraz `elasticsearch`
-(oficjalny obraz z wtyczką, `infra/elasticsearch/Dockerfile`) nie trafia do rejestru: oba joby budują go przez
-compose w tle, obok budowy obrazów aplikacji. Lokalnie `make up` nadal buduje obrazy samo.
+i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PULL` w `ghcr-image.sh`). Obrazy `elasticsearch`
+(oficjalny obraz z wtyczką, `infra/elasticsearch/Dockerfile`) i `keycloak` (oficjalny obraz z motywami logowania,
+`infra/keycloak/Dockerfile`) nie trafiają do rejestru: oba joby budują je przez compose w tle, obok budowy obrazów aplikacji. Lokalnie `make up` nadal buduje obrazy samo.
 
 ### Adresy: przeglądarka i kontenery
 

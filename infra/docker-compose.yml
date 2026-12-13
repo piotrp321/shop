@@ -138,7 +138,9 @@ services:
           "$$api/permissions/test/$$RABBITMQ_DEFAULT_USER"
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    # The official image plus the login themes (infra/keycloak/Dockerfile).
+    build:
+      context: ./infra/keycloak
     depends_on:
       postgres:
         condition: service_healthy
@@ -171,7 +173,6 @@ services:
     command: ["start-dev", "--import-realm"]
     volumes:
       - ./infra/keycloak/realms:/opt/keycloak/data/import:ro
-      - ./infra/keycloak/themes:/opt/keycloak/themes:ro
     ports:
       - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
     healthcheck:

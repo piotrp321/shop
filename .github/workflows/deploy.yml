@@ -2,7 +2,7 @@
 # (`checks` and `e2e`, ruleset of main), so what reaches main is what was tested. A run by hand
 # (`gh workflow run deploy.yml --ref main [-f profiler=true]`) deploys main again, optionally with the diagnostic image.
 #
-#   images   builds the four production images (and the image profiler only with the input profiler), pushes them to
+#   images   builds the five production images (and the image profiler only with the input profiler), pushes them to
 #            GitHub Container Registry tagged with the commit SHA and writes the images values file (the revision and the
 #            digests, infra/k8s/scripts/images-values.sh).
 #   deploy   checks the render of prod with that file, adds a snapshot commit (the commit plus the file) to the branch
@@ -155,6 +155,21 @@ jobs:
           cache-from: type=gha,scope=deploy-elasticsearch
           cache-to: type=gha,mode=max,scope=deploy-elasticsearch
 
+      - name: Build and push keycloak
+        id: build-keycloak
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/keycloak
+          provenance: false
+          # A fixed creation time and layer timestamps (the checkout has the time of the run) make the digest depend on
+          # the themes alone: the chart references Keycloak by it (a Recreate Deployment), so a deployment that changed
+          # nothing in infra/keycloak must not restart it.
+          build-args: SOURCE_DATE_EPOCH=0
+          outputs: type=registry,rewrite-timestamp=true
+          tags: ${{ env.IMAGE_PREFIX }}/keycloak:${{ github.sha }}
+          cache-from: type=gha,scope=deploy-keycloak
+          cache-to: type=gha,mode=max,scope=deploy-keycloak
+
       # The diagnostic image of the API (target profiler of apps/api), only on request: api-profiler is rendered only with
       # its digest, and the next deployment without it removes it (infra/k8s/charts/shop/templates/api-profiler.yaml).
       - name: Build and push profiler
@@ -178,6 +193,7 @@ jobs:
           DIGEST_STORE: ${{ steps.build-store.outputs.digest }}
           DIGEST_ADMIN: ${{ steps.build-admin.outputs.digest }}
           DIGEST_ELASTICSEARCH: ${{ steps.build-elasticsearch.outputs.digest }}
+          DIGEST_KEYCLOAK: ${{ steps.build-keycloak.outputs.digest }}
           DIGEST_PROFILER: ${{ steps.build-profiler.outputs.digest }}
         run: |
           sh infra/k8s/scripts/images-values.sh "$GITHUB_SHA" "$RUNNER_TEMP/values-images.yaml"

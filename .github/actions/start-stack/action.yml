@@ -20,13 +20,14 @@ runs:
   using: composite
   steps:
     # The service images are pulled in the background while the app images are built (compose needs .env.local). The
-    # Elasticsearch image (the official one plus the Polish analysis plugin) is built here too, so `make up` finds it.
+    # Elasticsearch image (the official one plus the Polish analysis plugin) and the Keycloak image (the official one plus the
+    # login themes) are built here too, so `make up` finds them.
     - name: Pull the service images in the background
       shell: bash
       run: |
         sh infra/scripts/init-env.sh
         sh .github/scripts/background.sh start pull sh -c \
-        'docker compose pull --quiet --ignore-buildable && docker compose build --quiet elasticsearch'
+        'docker compose pull --quiet --ignore-buildable && docker compose build --quiet elasticsearch keycloak'
 
     # An image that is not prebuilt is built from the GitHub Actions cache that the `apps` part of `checks-part` writes (same
     # contexts, targets and scopes), so `make up` finds the images. The workers run the api image, hence the tag `shop-worker`.

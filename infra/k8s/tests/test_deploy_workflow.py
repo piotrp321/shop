@@ -11,7 +11,7 @@ import unittest
 
 from support import REPO, RENDER
 
-APPS = ("api", "store", "admin", "elasticsearch")
+APPS = ("api", "store", "admin", "elasticsearch", "keycloak")
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 
 workflow = json.loads((RENDER / "deploy-workflow.json").read_text())
@@ -52,7 +52,9 @@ class Images(unittest.TestCase):
         self.assertEqual(sorted("build-" + a for a in APPS + ("profiler",)), sorted(by_id))
         for app in APPS:
             self.assertNotIn("if", by_id["build-" + app])
-            self.assertIs(True, by_id["build-" + app]["with"]["push"])
+            options = by_id["build-" + app]["with"]
+            # keycloak pushes through its output (type=registry), which carries rewrite-timestamp for a stable digest.
+            self.assertTrue(options.get("push") is True or options.get("outputs", "").startswith("type=registry"), app)
         values = next(s for s in steps("images") if s.get("id") == "values")
         for app in APPS + ("profiler",):
             self.assertEqual("${{ steps.build-%s.outputs.digest }}" % app, values["env"]["DIGEST_" + app.upper()])
