@@ -5,5 +5,19 @@
     "deny": [
       "Bash(gh pr merge*--admin*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__ccd_session_mgmt__archive_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/session/session_end.py --hook",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
   }
 }
