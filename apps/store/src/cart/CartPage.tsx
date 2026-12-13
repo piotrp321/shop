@@ -371,7 +371,8 @@ export function CartPage() {
         if (done || line === undefined) {
           showLineError(variantId, null);
           resetQuantityField(variantId);
-          setStatus(done && action.kind === "remove" ? removedText(before, variantId) : done ? "" : reloaded.data.lines.length === 0 ? CART_NOW_EMPTY : LINE_GONE);
+          // An empty cart read again is told without giving it to the operation, whose result is not known (K11).
+          setStatus(reloaded.data.lines.length === 0 ? CART_NOW_EMPTY : done && action.kind === "remove" ? removedText(before, variantId) : done ? "" : LINE_GONE);
           moveFocusFromGoneLine(operation, before, reloaded.data);
           return done ? "saved" : "gone";
         }

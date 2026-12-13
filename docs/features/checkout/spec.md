@@ -680,7 +680,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | 409 `IdempotencyKeyReused` | `detail`, nowy klucz, formularz zostaje, bez linku do koszyka (kolejne kliknięcie składa zamówienie z nowym kluczem) |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
 | 401 | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem (`returnTo=/checkout`) |
-| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 404, 409 i 422 bez `Content-Type: application/problem+json` (np. strona proxy; BFF kasy odpowiada na każde odrzucenie problemem RFC 9457), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
+| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 401, 404, 409, 422 i 429 bez `Content-Type: application/problem+json` (np. strona proxy; BFF kasy odpowiada na każde odrzucenie problemem RFC 9457), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
 
 Niepewna próba (wynik z ostatniego wiersza tabeli: zamówienie mogło powstać). Jednoznaczne odrzucenie bez `detail`
 pokazuje „Nie udało się złożyć zamówienia. Spróbuj ponownie.”. Kasa zapisuje klucz

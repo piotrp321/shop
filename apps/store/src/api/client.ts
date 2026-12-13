@@ -738,7 +738,7 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
     }
     switch (response.status) {
       case 401:
-        return { status: "unauthorized" };
+        return problem ? { status: "unauthorized" } : { status: "failed" };
       // A refusal is told by the contract of the BFF, not by its status alone (docs/features/kasa-fixes/spec.md, K14): the
       // BFF answers a refusal as a problem, and a 409 with a `type` it knows. Any other answer did not come from it (a
       // proxy, an ingress) and proves nothing about the order: an uncertain result.
@@ -753,7 +753,7 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
           ? { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] }
           : { status: "failed" };
       case 429:
-        return { status: "rate_limited" };
+        return problem ? { status: "rate_limited" } : { status: "failed" };
       default:
         return { status: "failed" };
     }

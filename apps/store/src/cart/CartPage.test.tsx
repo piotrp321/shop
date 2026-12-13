@@ -654,6 +654,41 @@ describe("CartPage removing a line", () => {
     expect(screen.queryByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeNull();
     expect(removeCartItem).toHaveBeenCalledTimes(1);
   });
+
+  it("says neutrally that the cart is empty when a removal without an answer finds an empty cart, without giving it to the removal (K11)", async () => {
+    await renderWith(view([line(A, "Produkt A", 1)], { gross: 1000, itemCount: 1 }));
+    vi.mocked(removeCartItem).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([])));
+
+    fireEvent.click(screen.getByRole("button", { name: "Usuń: Produkt A" }));
+
+    await vi.waitFor(() => expect(statusRegion().textContent).toBe("Koszyk zmienił się w międzyczasie i jest teraz pusty."));
+    expect(screen.queryByText("Usunięto z koszyka: Produkt A.")).toBeNull();
+    expect(removeCartItem).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CartPage with a write the BFF gave up on that lands later (K1)", () => {
+  it("shows the cart read before the write landed, sends nothing again, and shows the landed quantity with the next answer", async () => {
+    await renderWith(view([line(A, "Produkt A", 2), line(B, "Produkt B", 1)], { gross: 3000, itemCount: 3 }));
+    // The BFF answered 503 after its 15 s; the write is still finishing in the API when the cart is read again.
+    vi.mocked(changeCartItemQuantity).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([line(A, "Produkt A", 2), line(B, "Produkt B", 1)], { gross: 3000, itemCount: 3 })));
+
+    setQuantity("Produkt A", "4");
+
+    expect(await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeTruthy();
+    expect(qty("Produkt A").value).toBe("2");
+    expect(changeCartItemQuantity).toHaveBeenCalledTimes(1);
+
+    // The write landed after that read: the next answer of the cart has it, and the page shows it.
+    vi.mocked(removeCartItem).mockResolvedValue(ok(view([line(A, "Produkt A", 4)], { gross: 4000, itemCount: 4 })));
+    fireEvent.click(screen.getByRole("button", { name: "Usuń: Produkt B" }));
+
+    await vi.waitFor(() => expect(screen.queryByText("Produkt B")).toBeNull());
+    expect(qty("Produkt A").value).toBe("4");
+    expect(changeCartItemQuantity).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("CartPage checkout button", () => {

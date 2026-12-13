@@ -255,6 +255,15 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const [codeStatus, setCodeStatus] = useState("");
   /** The details for the invoice a pickup point filled (D12), cleared when the customer goes back to a courier untouched. */
   const pointBilling = useRef<Billing | null>(null);
+  // False once this page is gone: a late answer of an order then touches neither the attempt kept in the tab (the
+  // next page shows it as uncertain) nor the state, nor the location (K12).
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // Where the focus goes after an answer: the message, a field, the code.
   const [attention, setAttention] = useState<{ id: string; seq: number } | null>(null);
   // The order attempt: what is on its way, its key, the uncertain attempt and the stale summary (`order-attempt.ts`).
@@ -641,6 +650,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     // Kept before it is sent: a reload while it is on its way finds it as an uncertain attempt (K12).
     attempt.sending(request);
     const result = await placeOrder(request.input, request.key);
+    if (!mounted.current) return;
     if (result.status === "ok") {
       attempt.forget();
       leave(result);
@@ -704,6 +714,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     if (pending === null || !attempt.free) return;
     if (!attempt.begin("placing")) return;
     const result = await placeOrder(pending.input, pending.key);
+    if (!mounted.current) return;
     const placed = result.status === "ok" || (result.status === "conflict" && result.reason === "key_reused");
     if (!placed) {
       if (result.status === "unauthorized") announceSession(null);

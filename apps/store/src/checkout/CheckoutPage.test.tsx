@@ -1054,6 +1054,29 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(submitButton().getAttribute("aria-disabled")).toBe("true");
     });
 
+    it.each<[string, PlaceOrderResult]>([
+      ["a refusal", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }],
+      ["the order", { status: "ok", number: "R-100001", redirectUrl: null }],
+    ])("ignores %s that comes to a page already gone: the attempt kept stays for the next page, which nothing changes or leaves (K12)", async (_name, late) => {
+      sessionStorage.clear();
+      await renderCheckout();
+      fillGuestForm();
+      const sent = key(keys);
+      let answer: (result: PlaceOrderResult) => void = () => {};
+      vi.mocked(placeOrder).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      cleanup();
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      await act(async () => answer(late));
+
+      expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+      expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      expect(push).not.toHaveBeenCalled();
+    });
+
     it("keeps the request before it is sent: a reload while it is on its way shows it as uncertain, and a refusal of its own forgets it", async () => {
       sessionStorage.clear();
       await renderCheckout();

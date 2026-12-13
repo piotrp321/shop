@@ -524,6 +524,8 @@ describe("placeOrder", () => {
     [404, { detail: "Koszyk nie jest już dostępny." }],
     [409, { type: `${PROBLEMS}insufficient-stock-for-order`, detail: "x" }],
     [422, { violations: [{ propertyPath: "phone", title: "x" }] }],
+    [401, {}],
+    [429, { detail: "Zbyt wiele prób. Spróbuj ponownie za kilka minut." }],
   ])("reports a %i whose body looks like a problem but whose media type is not one (a proxy) as failed (K14)", async (status, body) => {
     stubFetch(async () => Response.json(body, { status }));
     expect(await placeOrder(input, KEY)).toEqual({ status: "failed" });
