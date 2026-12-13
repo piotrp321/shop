@@ -75,7 +75,7 @@ final readonly class ListBackofficeStockHandler
         $described = $this->products->describe(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items), withImages: true);
 
         return new StockList(
-            $this->items->of(array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $described[$product->id->toString()]->variants ?? [], $described[$product->id->toString()]->image ?? null), $page->items), null, $warehouse),
+            $this->items->of(array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $described[$product->id->toString()]->variants ?? [], $described[$product->id->toString()]->image ?? null), $page->items), null, $warehouse, true),
             $page->next,
             $page->total,
             $page->degraded,
@@ -96,7 +96,7 @@ final readonly class ListBackofficeStockHandler
             return new StockList([], null, new BoundedCount(0, false));
         }
 
-        return new StockList($this->items->of([$described], null, $warehouse), null, new BoundedCount(1, false));
+        return new StockList($this->items->of([$described], null, $warehouse, true), null, new BoundedCount(1, false));
     }
 
     /**
@@ -129,7 +129,7 @@ final readonly class ListBackofficeStockHandler
             }
         }
 
-        return new StockList($this->items->of($products, $level), $next, $total);
+        return new StockList($this->items->of($products, $level, null, true), $next, $total);
     }
 
     /**

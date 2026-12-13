@@ -29,6 +29,8 @@ export const LEVEL_FILTERS: readonly { value: StockLevelFilter; label: string }[
 export const LEVEL_EXCLUDES_MESSAGE = "Filtr poziomu nie łączy się z wyszukiwaniem ani kategorią.";
 export const LEVEL_SORT_MESSAGE = "Filtr poziomu ma własną kolejność.";
 /** Why the level is off while a warehouse is chosen: a level is of the stock of all warehouses. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const WAREHOUSE_EXCLUDES_LEVEL_MESSAGE = "Filtr poziomu jest niedostępny po wybraniu magazynu.";
 
 /**
@@ -70,7 +72,8 @@ export function useStockList(categories?: CategoryLookup) {
       parse: (raw) => LEVEL_FILTERS.find((filter) => filter.value === raw)?.value ?? null,
       fallback: null,
     } satisfies ListParam<StockLevelFilter, null>,
-    warehouse: { parse: (raw) => raw, fallback: null } satisfies ListParam<string, null>,
+    // Only a UUID is a warehouse; anything else in the address is no scope (the API would refuse it with 400).
+    warehouse: { parse: (raw) => (UUID.test(raw) ? raw.toLowerCase() : null), fallback: null } satisfies ListParam<string, null>,
     sort: sortParam(PRODUCT_SORT_OPTIONS, DEFAULT_PRODUCT_SORT),
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,

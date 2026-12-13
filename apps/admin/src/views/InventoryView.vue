@@ -21,6 +21,7 @@ import { useCategoryTree } from "@/composables/useCategoryTree";
 import { variantName } from "@/lib/variantName";
 import { levelLabel, physicalLevelLabel } from "@/inventory/format";
 import { useWarehouses, warehouseLabel } from "@/inventory/warehouses";
+import { Button } from "@/components/ui/button";
 import { thumbnailSources } from "@/products/thumbnail";
 import StockDialogs from "@/inventory/StockDialogs.vue";
 import {
@@ -51,6 +52,7 @@ const levelHint = computed(() => {
 
 // The filter „Magazyn”: all warehouses, or one; with one the numbers are of that warehouse (decision D7 B).
 const warehouses = useWarehouses();
+const warehouseErrorId = useId();
 onMounted(() => void warehouses.load());
 const ALL_WAREHOUSES = "all";
 const warehouseFilterLabel = computed(() => {
@@ -144,7 +146,7 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="searchHint"
         :search-disabled="list.level.value !== null"
-        :search-described-by="levelHint === null ? undefined : levelHintId"
+        :search-described-by="list.level.value === null ? undefined : levelHintId"
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
@@ -165,34 +167,56 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
             :model-value="query.category"
             deselectable
             :disabled="categories.nodes.value.length === 0 || list.level.value !== null"
-            :described-by="levelHint === null ? undefined : levelHintId"
+            :described-by="list.level.value === null ? undefined : levelHintId"
             @update:model-value="list.selectCategory(($event as string | null) ?? null)"
           />
-          <ListSelect
-            class="md:w-64"
-            label="Magazyn"
-            :model-value="list.warehouse.value ?? ALL_WAREHOUSES"
-            :value-text="warehouseFilterLabel"
-            testid="warehouse-filter"
-            @update:model-value="list.selectWarehouse($event === ALL_WAREHOUSES ? null : String($event))"
-          >
-            <SelectItem :value="ALL_WAREHOUSES">
-              Wszystkie
-            </SelectItem>
-            <SelectItem
-              v-for="warehouse in warehouses.items.value"
-              :key="warehouse.warehouseId"
-              :value="warehouse.warehouseId"
+          <div class="flex flex-col gap-1.5 md:w-64">
+            <ListSelect
+              label="Magazyn"
+              :model-value="list.warehouse.value ?? ALL_WAREHOUSES"
+              :value-text="warehouseFilterLabel"
+              testid="warehouse-filter"
+              :disabled="warehouses.loading.value || warehouses.error.value !== null"
+              :described-by="warehouses.error.value === null ? undefined : warehouseErrorId"
+              @update:model-value="list.selectWarehouse($event === ALL_WAREHOUSES ? null : String($event))"
             >
-              {{ warehouseLabel(warehouse) }}
-            </SelectItem>
-          </ListSelect>
+              <SelectItem :value="ALL_WAREHOUSES">
+                Wszystkie
+              </SelectItem>
+              <SelectItem
+                v-for="warehouse in warehouses.items.value"
+                :key="warehouse.warehouseId"
+                :value="warehouse.warehouseId"
+              >
+                {{ warehouseLabel(warehouse) }}
+              </SelectItem>
+            </ListSelect>
+            <p
+              v-if="warehouses.error.value !== null"
+              :id="warehouseErrorId"
+              role="alert"
+              data-testid="warehouse-filter-error"
+              class="flex flex-wrap items-center gap-2 text-xs text-destructive"
+            >
+              {{ warehouses.error.value }}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="warehouse-filter-retry"
+                @click="warehouses.load()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </p>
+          </div>
           <div class="flex flex-col gap-1.5 md:w-52">
             <ListSelect
               label="Poziom"
               :model-value="list.level.value ?? ALL_LEVELS"
               :value-text="levelFilterLabel ?? ''"
               :disabled="list.warehouse.value !== null"
+              :described-by="list.warehouse.value === null ? undefined : levelHintId"
               testid="level-filter"
               @update:model-value="list.selectLevel(LEVEL_FILTERS.find((filter) => filter.value === $event)?.value ?? null)"
             >

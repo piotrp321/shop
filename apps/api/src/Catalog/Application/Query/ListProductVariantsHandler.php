@@ -43,7 +43,7 @@ final readonly class ListProductVariantsHandler
         }
 
         $found = [];
-        foreach ($this->source->ofProducts(array_values($ids)) as $row) {
+        foreach ($this->source->ofProducts(array_values($ids), $query->withImages) as $row) {
             $found[$row['productId']] = $row;
         }
 

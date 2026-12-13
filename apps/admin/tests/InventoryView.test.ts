@@ -23,7 +23,7 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mo
 const STOCK = "/api/v1/admin/stock";
 const CATEGORIES = "/api/v1/admin/categories";
 const WAREHOUSES = "/api/v1/admin/warehouses";
-const WAREHOUSE = { warehouseId: "w-1", code: "WAW", name: "Warszawa", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
+const WAREHOUSE = { warehouseId: "0193a000-0000-7000-8000-000000000001", code: "WAW", name: "Warszawa", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
 
 function stock(overrides: Partial<ListedStock> = {}): ListedStock {
   return { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00", ...overrides };
@@ -48,12 +48,13 @@ interface Backend {
   pages: Record<string, StockList>;
   status?: number;
   categories?: CategoryNode[] | "error";
+  warehouses?: null;
 }
 
 function serve(backend: Backend) {
   mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { after?: string } } }) => {
     if (path === WAREHOUSES) {
-      return { data: { items: [WAREHOUSE] }, response: { status: 200 } };
+      return backend.warehouses === null ? { data: undefined, response: { status: 500 } } : { data: { items: [WAREHOUSE] }, response: { status: 200 } };
     }
     if (path === CATEGORIES) {
       return backend.categories === "error"
@@ -229,9 +230,9 @@ describe("InventoryView", () => {
       serve({
         pages: { "": { items: [{ productId: "p-1", name: "Buty", image: null, variants: [variant({ inTransit: 2, warehouse: { physical: 4, level: "low_stock" } })] }], next: null } },
       });
-      wrapper = await mountView(["support"], "/inventory?warehouse=w-1");
+      wrapper = await mountView(["support"], "/inventory?warehouse=0193a000-0000-7000-8000-000000000001");
 
-      expect(stockQueries()[0]).toMatchObject({ warehouseId: "w-1" });
+      expect(stockQueries()[0]).toMatchObject({ warehouseId: "0193a000-0000-7000-8000-000000000001" });
       expect(headers()).not.toContain("Zarezerwowane");
       expect(headers()).not.toContain("Dostępne");
       expect(headers()).toContain("Stan fizyczny");
@@ -243,9 +244,27 @@ describe("InventoryView", () => {
 
     it("drops the warehouse when a level is in the address, the level being of all warehouses", async () => {
       serve({ pages: { "": { items: [item("Bidon")], next: null } } });
-      wrapper = await mountView(["support"], "/inventory?warehouse=w-1&level=low_stock");
+      wrapper = await mountView(["support"], "/inventory?warehouse=0193a000-0000-7000-8000-000000000001&level=low_stock");
 
       expect(stockQueries()[0]).toEqual({ level: "low_stock", perPage: 10 });
+    });
+
+    it("takes no scope from a warehouse in the address that is not a UUID", async () => {
+      serve({ pages: { "": { items: [item("Bidon")], next: null } } });
+      wrapper = await mountView(["support"], "/inventory?warehouse=abc");
+
+      expect(stockQueries()[0]).toEqual({ perPage: 10 });
+    });
+
+    it("says the warehouses failed to load next to the filter and loads them again", async () => {
+      serve({ pages: { "": { items: [item("Bidon")], next: null } }, warehouses: null });
+      wrapper = await mountView();
+
+      expect(page().get("[data-testid=warehouse-filter-error]").text()).toContain("Nie udało się pobrać magazynów");
+      serve({ pages: { "": { items: [item("Bidon")], next: null } } });
+      await page().get("[data-testid=warehouse-filter-retry]").trigger("click");
+      await flushPromises();
+      expect(page().find("[data-testid=warehouse-filter-error]").exists()).toBe(false);
     });
   });
 

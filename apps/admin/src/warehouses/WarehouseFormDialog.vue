@@ -192,93 +192,98 @@ async function save() {
         >
           <AlertDescription>{{ message }}</AlertDescription>
         </Alert>
-        <FormField
-          control-id="warehouse-code-input"
-          label="Kod"
-          :errors="mode === 'create' ? errors.code : []"
-          error-testid="code-error"
+        <fieldset
+          :disabled="saving"
+          class="flex min-w-0 flex-col gap-4"
         >
-          <template #default="{ describedBy, invalid }">
-            <Input
-              id="warehouse-code-input"
-              ref="codeInput"
-              v-model="code"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              :readonly="mode === 'edit'"
-              :aria-invalid="invalid"
-              :aria-describedby="describedBy"
-              :aria-required="mode === 'create'"
-            />
-          </template>
-          <template
-            v-if="mode === 'create'"
-            #hint
+          <FormField
+            control-id="warehouse-code-input"
+            label="Kod"
+            :errors="mode === 'create' ? errors.code : []"
+            error-testid="code-error"
           >
-            Do 20 znaków: litery A–Z, cyfry i myślnik, np. WAW-1. Wielkość liter nie ma znaczenia.
-          </template>
-        </FormField>
-        <FormField
-          control-id="warehouse-name-input"
-          label="Nazwa"
-          :errors="errors.name"
-          error-testid="name-error"
-        >
-          <template #default="{ describedBy, invalid }">
-            <Input
-              id="warehouse-name-input"
-              ref="nameInput"
-              v-model="name"
-              autocomplete="off"
-              :aria-invalid="invalid"
-              :aria-describedby="describedBy"
-              :aria-required="true"
-            />
-          </template>
-        </FormField>
-        <FormField
-          control-id="warehouse-priority-input"
-          label="Priorytet"
-          :errors="errors.priority"
-          error-testid="priority-error"
-        >
-          <template #default="{ describedBy, invalid }">
-            <Input
-              id="warehouse-priority-input"
-              ref="priorityInput"
-              v-model="priority"
-              inputmode="numeric"
-              autocomplete="off"
-              class="tabular-nums"
-              :aria-invalid="invalid"
-              :aria-describedby="describedBy"
-              :aria-required="true"
-            />
-          </template>
-          <template #hint>
-            Wysyłka pobiera sztuki najpierw z magazynu o najniższym priorytecie.
-          </template>
-        </FormField>
-        <FormField
-          v-for="field in CONTACT_FIELDS"
-          :key="field.key"
-          :control-id="`warehouse-${field.key}-input`"
-          :label="field.label"
-          :errors="errors[field.key]"
-          :error-testid="`${field.key}-error`"
-        >
-          <template #default="{ describedBy, invalid }">
-            <Input
-              :id="`warehouse-${field.key}-input`"
-              v-model="contact[field.key]"
-              :autocomplete="field.autocomplete"
-              :inputmode="field.inputmode"
-              :aria-invalid="invalid"
-              :aria-describedby="describedBy"
-            />
-          </template>
-        </FormField>
+            <template #default="{ describedBy, invalid }">
+              <Input
+                id="warehouse-code-input"
+                ref="codeInput"
+                v-model="code"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                :readonly="mode === 'edit'"
+                :aria-invalid="invalid"
+                :aria-describedby="describedBy"
+                :aria-required="mode === 'create'"
+              />
+            </template>
+            <template
+              v-if="mode === 'create'"
+              #hint
+            >
+              Do 20 znaków: litery A–Z, cyfry i myślnik, np. WAW-1. Wielkość liter nie ma znaczenia.
+            </template>
+          </FormField>
+          <FormField
+            control-id="warehouse-name-input"
+            label="Nazwa"
+            :errors="errors.name"
+            error-testid="name-error"
+          >
+            <template #default="{ describedBy, invalid }">
+              <Input
+                id="warehouse-name-input"
+                ref="nameInput"
+                v-model="name"
+                autocomplete="off"
+                :aria-invalid="invalid"
+                :aria-describedby="describedBy"
+                :aria-required="true"
+              />
+            </template>
+          </FormField>
+          <FormField
+            control-id="warehouse-priority-input"
+            label="Priorytet"
+            :errors="errors.priority"
+            error-testid="priority-error"
+          >
+            <template #default="{ describedBy, invalid }">
+              <Input
+                id="warehouse-priority-input"
+                ref="priorityInput"
+                v-model="priority"
+                inputmode="numeric"
+                autocomplete="off"
+                class="tabular-nums"
+                :aria-invalid="invalid"
+                :aria-describedby="describedBy"
+                :aria-required="true"
+              />
+            </template>
+            <template #hint>
+              Wysyłka pobiera sztuki najpierw z magazynu o najniższym priorytecie.
+            </template>
+          </FormField>
+          <FormField
+            v-for="field in CONTACT_FIELDS"
+            :key="field.key"
+            :control-id="`warehouse-${field.key}-input`"
+            :label="field.label"
+            :errors="errors[field.key]"
+            :error-testid="`${field.key}-error`"
+          >
+            <template #default="{ describedBy, invalid }">
+              <Input
+                :id="`warehouse-${field.key}-input`"
+                v-model="contact[field.key]"
+                :autocomplete="field.autocomplete"
+                :inputmode="field.inputmode"
+                :aria-invalid="invalid"
+                :aria-describedby="describedBy"
+              />
+            </template>
+          </FormField>
+        </fieldset>
         <DialogFooter>
           <Button
             type="button"

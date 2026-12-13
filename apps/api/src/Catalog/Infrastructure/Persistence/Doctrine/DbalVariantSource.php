@@ -111,7 +111,7 @@ final readonly class DbalVariantSource implements VariantSource
         return $ids;
     }
 
-    public function ofProducts(array $ids): array
+    public function ofProducts(array $ids, bool $withImages = false): array
     {
         if ([] === $ids) {
             return [];
@@ -119,7 +119,7 @@ final readonly class DbalVariantSource implements VariantSource
 
         $rows = $this->connection->fetchAllAssociative(
             'SELECT p.id AS product_id, p.name, p.variant_axes, p.tax_class, p.status = :published AS published,
-                    p.images -> 0 ->> \'key\' AS image_key, p.images -> 0 ->> \'alt\' AS image_alt, v.id AS variant_id, v.option_values, v.sku
+                    '.($withImages ? 'p.images -> 0 ->> \'key\'' : 'NULL').' AS image_key, '.($withImages ? 'p.images -> 0 ->> \'alt\'' : 'NULL').' AS image_alt, v.id AS variant_id, v.option_values, v.sku
              FROM catalog_product p
              JOIN catalog_product_variant v ON v.product_id = p.id
              WHERE p.id = ANY(CAST(:ids AS uuid[]))

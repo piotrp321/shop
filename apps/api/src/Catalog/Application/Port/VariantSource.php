@@ -42,10 +42,11 @@ interface VariantSource
      * are in position order.
      *
      * @param list<ProductId> $ids
+     * @param bool            $withImages whether the first image is read; without it both image keys are null
      *
      * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, imageKey: string|null, imageAlt: string|null, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none; the key and the alternative text of the first image of the product, null without images
      */
-    public function ofProducts(array $ids): array;
+    public function ofProducts(array $ids, bool $withImages = false): array;
 
     /**
      * The variants of SKUs as stored (CodeText), of drafts too; a SKU of no variant is left out.

@@ -30,10 +30,11 @@ final readonly class StockListItems
      * @param list<DescribedProduct> $products
      * @param AvailabilityLevel|null $level     the level of the list: its variants are marked
      * @param WarehouseId|null       $warehouse the warehouse the list is scoped to
+     * @param bool                   $inTransit whether the units in transit are read (the export has no column for them)
      *
      * @return list<StockListItem>
      */
-    public function of(array $products, ?AvailabilityLevel $level = null, ?WarehouseId $warehouse = null): array
+    public function of(array $products, ?AvailabilityLevel $level = null, ?WarehouseId $warehouse = null, bool $inTransit = false): array
     {
         $variantIds = [];
         foreach ($products as $described) {
@@ -49,7 +50,7 @@ final readonly class StockListItems
         foreach ($this->stock->findMany($variantIds) as $item) {
             $stored[$item->id()->toString()] = $item;
         }
-        $inTransit = $this->transfers->inTransitOf($variantIds, $warehouse);
+        $inTransit = $inTransit ? $this->transfers->inTransitOf($variantIds, $warehouse) : [];
         $inWarehouse = null;
         if (null !== $warehouse) {
             $inWarehouse = [];
