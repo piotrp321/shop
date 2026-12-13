@@ -401,8 +401,10 @@ do adresu trafia dopiero zastosowana fraza.
   - `useCursorPager` z opcją `memory` (dają ją `useListUrlState().pager` i karta klienta) zapisuje każdą pokazaną
     stronę: stos kursorów z zapytaniem i licznik `total` pierwszej strony. Lista otwarta powrotem z tym samym
     zapytaniem prosi od razu o tę stronę kursorem API (jedno żądanie, bez przechodzenia przez wcześniejsze strony)
-    i pokazuje zapamiętany licznik. Błąd tej strony (poza 403) daje pierwszą stronę i usuwa wpis: lista zawsze się
-    otwiera, a pracownik nie utyka na nieważnym kursorze. Zapytanie wybrane na ekranie, także po nieudanym, zaczyna od
+    i pokazuje zapamiętany licznik. Odrzucony kursor (400 API) daje pierwszą stronę i usuwa wpis, więc pracownik nie
+    utyka na nieważnym kursorze. Każdy inny błąd tej strony (sieć, brak odpowiedzi, 5xx, 403) lista pokazuje jak błąd
+    zwykłej strony, a wpis zostaje: „Spróbuj ponownie” i następny powrót proszą o tę samą stronę z jej licznikiem. Status
+    HTTP odmowy podaje pagerowi wynik `fetchPage` (`status`). Zapytanie wybrane na ekranie, także po nieudanym, zaczyna od
     pierwszej strony. Wybór wariantów w formularzach (`PromotionVariantPicker`, `StockTransferVariantPicker`) nie ma
     `memory`.
   - Przewinięcie okna jest zapisywane dla listy na ekranie, gdy żadna nawigacja nie trwa (przeglądarka przesuwa okno na
@@ -411,8 +413,9 @@ do adresu trafia dopiero zastosowana fraza.
     (filtr po nieudanym żądaniu) je anuluje. Fokus po zmianie strony zostaje według
     „Dostępność” (H1).
   - Testy: `tests/listMemory.test.ts` (mechanizm raz: Wstecz, okruszki i menu, link z parametrami, także takimi
-    samymi, starszy wpis historii, filtr po powrocie, odrzucony kursor, filtr po nieudanym powrocie, inna ścieżka,
-    przeładowanie); pager bez `memory` w `tests/useCursorPager.test.ts`.
+    samymi, starszy wpis historii, filtr po powrocie, odrzucony kursor, chwilowa awaria i brak odpowiedzi, filtr po
+    nieudanym powrocie, inna ścieżka, przeładowanie); pager bez `memory` w `tests/useCursorPager.test.ts`; przekazanie
+    statusu przez listę raz, w `tests/useOrderList.test.ts`.
 - **Pozycje menu a stan listy**: wybór pozycji menu to zwykła nawigacja routera. Listy zapisują filtry do adresu, więc
   adres zawsze je odzwierciedla, a pozycja, której cel jest równy bieżącej lokalizacji, nic nie zmienia (router
   odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty do wykonania” na otwartej liście zamówień zmienia adres,

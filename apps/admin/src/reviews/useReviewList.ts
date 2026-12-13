@@ -82,7 +82,7 @@ export function useReviewList() {
       if (result.data) {
         return { items: result.data.items, next: result.data.nextCursor, total: result.data.total };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać opinii. Sprawdź połączenie z API." };
     }

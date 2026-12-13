@@ -74,7 +74,7 @@ export function useExportList() {
       if (result.data) {
         return { items: result.data.items, next: result.data.nextCursor };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać eksportów. Sprawdź połączenie z API." };
     }

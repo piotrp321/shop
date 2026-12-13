@@ -76,7 +76,7 @@ export function useStaffList() {
           total: page === 1 ? { value: total, capped: false } : null,
         };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać pracowników. Sprawdź połączenie z API." };
     }

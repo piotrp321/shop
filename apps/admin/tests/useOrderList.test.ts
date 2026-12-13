@@ -1,8 +1,9 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
-import { createMemoryHistory, createRouter } from "vue-router";
+import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import type { components } from "@/api/schema";
+import { installListMemory } from "@/composables/listMemory";
 import { EMPTY_MESSAGE, useOrderList } from "@/orders/useOrderList";
 import { type WithOptionalTotal } from "./listPage";
 
@@ -75,7 +76,7 @@ async function mountList(path = "/orders") {
 }
 
 describe("useOrderList", () => {
-  let wrapper: Awaited<ReturnType<typeof mountList>>["wrapper"] | undefined;
+  let wrapper: { unmount: () => void } | undefined;
 
   beforeEach(() => {
     mocks.get.mockReset();
@@ -299,6 +300,50 @@ describe("useOrderList", () => {
     expect(list.error.value).toBe("Nie masz dostępu do zamówień.");
     expect(list.forbidden.value).toBe(true);
     expect(list.loaded.value).toBe(false);
+  });
+
+  it("hands the HTTP status to the pager: a refused cursor of a return opens the first page, a 503 keeps the page to retry", async () => {
+    let list!: ReturnType<typeof useOrderList>;
+    const List = defineComponent({
+      setup() {
+        list = useOrderList();
+        return () => null;
+      },
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/orders", name: "orders", component: List, meta: { list: true } },
+        { path: "/orders/:id", name: "order", component: { template: "<div />" } },
+      ],
+    });
+    installListMemory(router);
+    serve({ "": page(["R-2"], "c1"), c1: page(["R-1"]) });
+    await router.push("/orders?status=paid");
+    wrapper = mount(RouterView, { global: { plugins: [router] } });
+    await settle();
+    await list.goNext();
+    const leave = async () => {
+      await router.push({ name: "order", params: { id: "id-R-1" } });
+      await settle();
+    };
+
+    await leave();
+    serve({}, 503);
+    router.back();
+    await settle();
+    expect(queries().at(-1)).toEqual({ status: "paid", after: "c1" });
+    expect(list.error.value).not.toBeNull();
+
+    await leave();
+    mocks.get.mockImplementation(async (_path: string, options?: { params?: { query?: { after?: string } } }) =>
+      options?.params?.query?.after ? { data: undefined, response: { status: 400 } } : { data: page(["R-2"], "c1"), response: { status: 200 } },
+    );
+    router.back();
+    await settle();
+    expect(queries().slice(-2)).toEqual([{ status: "paid", after: "c1" }, { status: "paid" }]);
+    expect(list.error.value).toBeNull();
+    expect(list.pageNumber.value).toBe(1);
   });
 
   it("explains a rejected search (400)", async () => {

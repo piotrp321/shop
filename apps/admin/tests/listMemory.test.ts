@@ -212,7 +212,7 @@ describe("listMemory: the return to a list", () => {
   it("a page whose cursor the API refuses opens the list on its first page, and the next return too", async () => {
     let refuse = false;
     const { router, fetchPage, pager } = await open("/items?status=paid", (after) =>
-      after === null ? FIRST : refuse ? { error: "Nieprawidłowe parametry wyszukiwania (HTTP 400)." } : { items: [{ name: after }], next: `${after}+` },
+      after === null ? FIRST : refuse ? { error: "Nieprawidłowe parametry wyszukiwania (HTTP 400).", status: 400 } : { items: [{ name: after }], next: `${after}+` },
     );
     await leaveOnPageThree(router, pager);
     refuse = true;
@@ -224,6 +224,53 @@ describe("listMemory: the return to a list", () => {
     expect(afters(fetchPage)).toEqual(["c2+", null]);
     expect(pager().pageNumber.value).toBe(1);
     expect(pager().error.value).toBeNull();
+    expect(pager().total.value).toEqual(TOTAL);
+  });
+
+  it("a page that fails for a moment (a 5xx) shows the failure, not the first page, and a retry brings it with its total", async () => {
+    let failing = false;
+    const { router, fetchPage, pager } = await open("/items?status=paid", (after) =>
+      after === null ? FIRST : failing ? { error: "Nie udało się pobrać danych (HTTP 503).", status: 503 } : { items: [{ name: after }], next: `${after}+` },
+    );
+    await leaveOnPageThree(router, pager);
+    failing = true;
+    fetchPage.mockClear();
+
+    router.back();
+    await flushPromises();
+
+    expect(afters(fetchPage)).toEqual(["c2+"]);
+    expect(pager().error.value).toBe("Nie udało się pobrać danych (HTTP 503).");
+    expect(pager().loaded.value).toBe(false);
+
+    failing = false;
+    await pager().retry();
+
+    expect(afters(fetchPage)).toEqual(["c2+", "c2+"]);
+    expect(pager().pageNumber.value).toBe(3);
+    expect(pager().total.value).toEqual(TOTAL);
+  });
+
+  it("a page that got no answer (the network) stays in the memory: the next return asks for it again", async () => {
+    let failing = false;
+    const { router, fetchPage, pager } = await open("/items?status=paid", (after) =>
+      after === null ? FIRST : failing ? { error: "Nie udało się pobrać danych. Sprawdź połączenie z API." } : { items: [{ name: after }], next: `${after}+` },
+    );
+    await leaveOnPageThree(router, pager);
+    failing = true;
+    router.back();
+    await flushPromises();
+    expect(pager().error.value).not.toBeNull();
+    await router.push({ name: "item", params: { id: "r-1" } });
+    await flushPromises();
+    failing = false;
+    fetchPage.mockClear();
+
+    router.back();
+    await flushPromises();
+
+    expect(afters(fetchPage)).toEqual(["c2+"]);
+    expect(pager().pageNumber.value).toBe(3);
     expect(pager().total.value).toEqual(TOTAL);
   });
 
