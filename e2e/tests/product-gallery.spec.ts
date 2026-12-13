@@ -47,6 +47,15 @@ async function swipe(page: Page, target: Locator, direction: "next" | "previous"
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
+  // The snap runs on the compositor: the counter (a debounce of the `scroll` events) can flip while it still moves, and a
+  // finger put down on a moving strip starts from the wrong place. The next swipe waits until the strip rests on a photo.
+  await expect
+    .poll(() => target.evaluate(async (el) => {
+      const before = el.scrollLeft;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return before === el.scrollLeft && Math.abs(el.scrollLeft % el.clientWidth) < 1 ? "rest" : "moving";
+    }))
+    .toBe("rest");
 }
 /** The gallery: the grandparent of the strip (the strip is in the stage, the stage is next to the thumbnails). */
 const gallery = (page: Page): Locator => strip(page).locator("xpath=../..");
