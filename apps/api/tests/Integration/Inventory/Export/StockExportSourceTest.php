@@ -8,7 +8,10 @@ use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Inventory\Application\Port\CatalogSnapshots;
+use App\Inventory\Application\Port\WarehouseDirectory;
+use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Warehouse\Warehouse;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\UI\Http\Export\StockExportQuery;
 use App\Inventory\UI\Http\Export\StockExportSource;
 use App\Shared\Infrastructure\Export\ExportFilterNotFound;
@@ -63,21 +66,27 @@ final class StockExportSourceTest extends KernelTestCase
         [$green, $blue, $yellow] = $this->variantsOf($kayak);
         $this->record($kayak, $green, 10, 4);
         $this->record($kayak, $yellow, 3, 0);
+        $this->connection->executeStatement('INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (?, ?, 5)', [$blue, $krakow]);
         $this->indexProducts([$kayak]);
 
         self::assertSame(
             [
                 ['KAJ-Z', 'Kajak', 'zielony', 'GLOWNY', 10, $green], ['KAJ-Z', 'Kajak', 'zielony', 'KRAKOW', 0, $green],
-                ['KAJ-N', 'Kajak', 'niebieski', 'GLOWNY', 0, $blue], ['KAJ-N', 'Kajak', 'niebieski', 'KRAKOW', 0, $blue],
+                ['KAJ-N', 'Kajak', 'niebieski', 'GLOWNY', 0, $blue], ['KAJ-N', 'Kajak', 'niebieski', 'KRAKOW', 5, $blue],
             ],
             $this->export(new StockExportQuery(category: $this->category->id()->toString(), sort: '-name'), 10),
         );
         self::assertSame(
-            [['KAJ-Z', 'Kajak', 'zielony', 'KRAKOW', 0, $green], ['KAJ-N', 'Kajak', 'niebieski', 'KRAKOW', 0, $blue]],
+            [['KAJ-Z', 'Kajak', 'zielony', 'KRAKOW', 0, $green], ['KAJ-N', 'Kajak', 'niebieski', 'KRAKOW', 5, $blue]],
             $this->export(new StockExportQuery(category: $this->category->id()->toString(), warehouseId: strtoupper($krakow)), 10),
             'the list scoped to a warehouse exports the rows of that warehouse only',
         );
         self::assertSame(['Magazyn: Kraków'], $this->source->describe(new StockExportQuery(warehouseId: $krakow)));
+        $directory = self::getContainer()->get(WarehouseDirectory::class);
+        \assert($directory instanceof WarehouseDirectory);
+        $variants = [VariantId::fromString($green), VariantId::fromString($blue)];
+        self::assertSame([$blue => [$krakow => 5]], $directory->unitsOf($variants, WarehouseId::fromString($krakow)), 'the read of a warehouse takes only its rows');
+        self::assertEqualsCanonicalizing([$green => [Warehouse::MAIN_ID => 10], $blue => [$krakow => 5]], $directory->unitsOf($variants));
         self::assertSame(['sku', 'produkt', 'wariant', 'magazyn', 'stan_fizyczny', 'id_wariantu'], $this->source->header());
         self::assertSame(['stock', 'stany', 'EXPORT_STOCK'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }

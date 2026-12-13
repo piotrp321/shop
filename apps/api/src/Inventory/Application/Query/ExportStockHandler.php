@@ -40,12 +40,13 @@ final readonly class ExportStockHandler
     {
         // A SKU is a row per warehouse: a page reads fewer products, so its rows stay near the limit.
         $warehouses = $this->warehouses->all();
+        $only = null;
         if (null !== $query->warehouseId) {
             if (null !== $query->level) {
                 throw InvalidStockList::levelWithWarehouse();
             }
-            $id = WarehouseId::fromString($query->warehouseId)->toString();
-            $warehouses = array_values(array_filter($warehouses, static fn (WarehouseSummary $warehouse): bool => $warehouse->id === $id));
+            $only = WarehouseId::fromString($query->warehouseId);
+            $warehouses = array_values(array_filter($warehouses, static fn (WarehouseSummary $warehouse): bool => $warehouse->id === $only->toString()));
             if ([] === $warehouses) {
                 throw new WarehouseNotFound();
             }
@@ -54,7 +55,7 @@ final readonly class ExportStockHandler
         if (null === $query->level) {
             $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $limit);
 
-            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended), $warehouses);
+            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended), $warehouses, $only);
         }
 
         $level = AvailabilityLevel::tryFrom($query->level);
@@ -75,7 +76,7 @@ final readonly class ExportStockHandler
         $products = array_values(array_filter(array_map(static fn (ProductId $id): ?DescribedProduct => $described[$id->toString()] ?? null, $ids)));
         $last = [] === $ids ? $after : $ids[array_key_last($ids)];
 
-        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $limit), $warehouses);
+        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $limit), $warehouses, $only);
     }
 
     /**
@@ -83,8 +84,9 @@ final readonly class ExportStockHandler
      * in the format of the import (I8); the list itself shows the sums.
      *
      * @param list<WarehouseSummary> $warehouses
+     * @param WarehouseId|null       $only       the warehouse of the filter: only its units are read
      */
-    private function withWarehouses(StockExportPage $page, array $warehouses): StockExportPage
+    private function withWarehouses(StockExportPage $page, array $warehouses, ?WarehouseId $only): StockExportPage
     {
         $variants = [];
         foreach ($page->items as $product) {
@@ -98,7 +100,7 @@ final readonly class ExportStockHandler
             $page->cursor,
             $page->ended,
             $warehouses,
-            [] === $variants ? [] : $this->warehouses->unitsOf($variants),
+            [] === $variants ? [] : $this->warehouses->unitsOf($variants, $only),
         );
     }
 
