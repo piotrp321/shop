@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Pricing;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\PriceHistoryRecordFactory;
 use App\Tests\Factory\ProductFactory;
@@ -176,7 +177,7 @@ final class PriceHistoryEndpointTest extends WebTestCase
     private function variant(): string
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => TaxClassCode::PrintedBook]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 

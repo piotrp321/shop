@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -43,7 +44,7 @@ final class SortedProductListsEndpointTest extends WebTestCase
     private function saveProducts(EntityManagerInterface $entityManager, Connection $connection): void
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $repository = new DoctrineProductRepository($entityManager);
         // Ties on the name (Alfa) and on the moment of the last change (the 2nd of November), so the id has to decide.
         $specs = [

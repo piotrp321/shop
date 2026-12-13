@@ -247,6 +247,12 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
           </ul>
 
           <dl className="mt-2 flex flex-col text-sm">
+            {order.cartPromotion?.amountGross == null ? null : (
+              <div data-testid="order-cart-promotion" className={SUM_ROW}>
+                <dt className="min-w-0 wrap-anywhere">{order.cartPromotion.name}</dt>
+                <dd>−{formatPrice(order.cartPromotion.amountGross, currency)}</dd>
+              </div>
+            )}
             {order.discount === null ? null : (
               <div data-testid="order-discount" className={SUM_ROW}>
                 <dt className="min-w-0 wrap-anywhere">Kod {order.discount.code}</dt>
@@ -255,7 +261,14 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
             )}
             {order.delivery === null ? null : (
               <div data-testid="order-delivery" className={SUM_ROW}>
-                <dt className="min-w-0 wrap-anywhere">Dostawa ({order.delivery.methodName})</dt>
+                <dt className="min-w-0 wrap-anywhere">
+                  Dostawa ({order.delivery.methodName})
+                  {order.freeDelivery === null ? null : (
+                    <span data-testid="order-free-delivery" className="block text-muted-foreground">
+                      {order.freeDelivery.name}
+                    </span>
+                  )}
+                </dt>
                 <dd>{order.delivery.gross === 0 ? "Darmowa" : formatPrice(order.delivery.gross, currency)}</dd>
               </div>
             )}

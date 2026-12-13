@@ -5,15 +5,34 @@ import type { components } from "@/api/schema";
 import { OTHER_VERSION_MESSAGE, type ReadResult } from "@/composables/formRequests";
 import { useFormSafety } from "@/composables/useFormSafety";
 import { formatDateTime } from "@/prices/format";
+import { parseGross } from "@/prices/parseGross";
+import { groszeToInput } from "@/discount-codes/format";
 import { instantToWarsaw, warsawToInstant } from "./time";
 
 export type PromotionView = components["schemas"]["PromotionResponse"];
 export type PromotionVariant = components["schemas"]["PromotionVariantResponse"];
 
-/** What the staff member edits. Times are Polish local times (`YYYY-MM-DDTHH:mm`), the percent is the typed text. */
+export type PromotionType = PromotionView["type"];
+export type BenefitKind = PromotionView["benefitKind"];
+/** What a catalog promotion covers: the chosen variants or a category with its subcategories. */
+export type PromotionScope = "variants" | "category";
+
+/**
+ * What the staff member edits. Times are Polish local times (`YYYY-MM-DDTHH:mm`); the value is the typed text (a whole
+ * percent, or złoty for an amount); `minimumOrder` is złoty.
+ */
 export interface PromotionFormData {
   name: string;
-  percentOff: string;
+  type: PromotionType;
+  benefitKind: BenefitKind;
+  benefitValue: string;
+  scope: PromotionScope;
+  categoryId: string | null;
+  minimumOrder: string;
+  combinesWithCatalog: boolean;
+  combinesWithCart: boolean;
+  combinesWithCode: boolean;
+  combinesWithFreeDelivery: boolean;
   /** „Od teraz”: the promotion starts when it is saved, whatever `startsAt` says. */
   startNow: boolean;
   startsAt: string;
@@ -46,7 +65,21 @@ export interface PromotionFormOptions {
 /** How an action ended; null when it did not start or its answer came after the form was left. */
 export type ActionResult = "success" | "failure" | null;
 
-const FIELD_ROOTS = new Set(["name", "percentOff", "startsAt", "endsAt", "variantIds"]);
+const FIELD_ROOTS = new Set([
+  "name",
+  "type",
+  "benefitKind",
+  "benefitValue",
+  "startsAt",
+  "endsAt",
+  "variantIds",
+  "categoryId",
+  "minimumOrderGross",
+  "combinesWithCatalog",
+  "combinesWithCart",
+  "combinesWithCode",
+  "combinesWithFreeDelivery",
+]);
 
 /** The version of a promotion changed while the staff member edited it: the draft stays. */
 export const MODIFIED_MESSAGE = "Promocja została w międzyczasie zmieniona. Twoje zmiany zostają w formularzu.";
@@ -56,6 +89,7 @@ const MISSING_END = "Podaj koniec promocji.";
 const MISSING_START = "Podaj początek promocji albo wybierz „od teraz”.";
 const IMPOSSIBLE_TIME = "Ta godzina nie istnieje w czasie polskim (zmiana czasu) albo data jest niepoprawna.";
 const PERCENT_NOT_WHOLE = "Podaj procent jako liczbę całkowitą.";
+const MISSING_CATEGORY = "Wybierz kategorię.";
 const ENDED_MESSAGE = "Promocja zakończona.";
 const END_READ_FAILED = "Nie udało się odczytać promocji po zakończeniu. Odśwież, żeby zobaczyć jej stan.";
 
@@ -78,14 +112,47 @@ const START_READ_RETRIES = 5;
 /** ...and gives up this long after the answer of the save, also while a read has no answer (only the reads, not the save). */
 const START_WAIT_LIMIT_MS = 10_000;
 
+/** The defaults of R5: catalog and cart yes, catalog and code yes, cart and code no, free delivery with every kind. */
 function emptyForm(): PromotionFormData {
-  return { name: "", percentOff: "", startNow: false, startsAt: "", endsAt: "", variants: [] };
+  return {
+    name: "",
+    type: "catalog",
+    benefitKind: "percent",
+    benefitValue: "",
+    scope: "variants",
+    categoryId: null,
+    minimumOrder: "",
+    combinesWithCatalog: true,
+    combinesWithCart: true,
+    combinesWithCode: true,
+    combinesWithFreeDelivery: true,
+    startNow: false,
+    startsAt: "",
+    endsAt: "",
+    variants: [],
+  };
+}
+
+function valueText(view: PromotionView): string {
+  if (view.benefitValue === null || view.benefitValue === undefined) {
+    return "";
+  }
+  return view.benefitKind === "amount" ? groszeToInput(view.benefitValue) : String(view.benefitValue);
 }
 
 function fromView(view: PromotionView): PromotionFormData {
   return {
     name: view.name,
-    percentOff: String(view.percentOff),
+    type: view.type,
+    benefitKind: view.benefitKind,
+    benefitValue: valueText(view),
+    scope: view.categoryId ? "category" : "variants",
+    categoryId: view.categoryId ?? null,
+    minimumOrder: view.minimumOrderGross === null || view.minimumOrderGross === undefined ? "" : groszeToInput(view.minimumOrderGross),
+    combinesWithCatalog: view.combinesWithCatalog,
+    combinesWithCart: view.combinesWithCart,
+    combinesWithCode: view.combinesWithCode,
+    combinesWithFreeDelivery: view.combinesWithFreeDelivery,
     startNow: false,
     startsAt: instantToWarsaw(view.startsAt),
     endsAt: instantToWarsaw(view.endsAt),
@@ -97,19 +164,22 @@ function signature(form: PromotionFormData): string {
   return JSON.stringify({ ...form, variants: form.variants.map((variant) => variant.variantId) });
 }
 
-function conflictingIds(body: unknown): string[] {
-  const ids = typeof body === "object" && body !== null ? (body as { conflictingVariantIds?: unknown }).conflictingVariantIds : undefined;
-  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
-}
-
 type Report = (path: string, title: string) => void;
 
 interface Body {
   name: string;
-  percentOff: number;
+  type: PromotionType;
+  benefitKind: BenefitKind;
+  benefitValue: number | null;
   startsAt: string | null;
   endsAt: string;
   variantIds: string[];
+  categoryId: string | null;
+  minimumOrderGross: number | null;
+  combinesWithCatalog: boolean;
+  combinesWithCart: boolean;
+  combinesWithCode: boolean;
+  combinesWithFreeDelivery: boolean;
 }
 
 /**
@@ -118,16 +188,16 @@ interface Body {
  * the version and the prices come from the API; the form only holds and sends what the staff member typed.
  *
  * The status decides which fields can change (the rules are the API's, the form follows them): a planned promotion
- * changes everything, an active one only its name and its end (`scheduleLocked`: the percent, the start and the
- * variants), an ended one nothing. For an active promotion the form sends the stored percent, start and variants
- * whatever the fields hold. Times are typed and shown in Polish time and sent as UTC moments; a time that was not
+ * changes everything, an active one only its name and its end (`scheduleLocked`: the type, the benefit, the scope, the
+ * minimum, the combinations and the start), an ended one nothing. For an active promotion the form sends the stored
+ * values of all of them whatever the fields hold. The type decides what is sent: a cart promotion has no scope and a
+ * catalog one no minimum, a free delivery has no value, and a category promotion has no variants. Times are typed and shown in Polish time and sent as UTC moments; a time that was not
  * edited is sent as the API had it, so its seconds are not lost. `endNow` sends the stored promotion with the end set
  * to the time of the browser.
  *
  * The draft is only changed by the staff member (spec „Etap 2”). A save is run by `safety` (`useFormSafety`): a 409 of
- * a save (`promotion-overlap`, or the version changed, or the status does not allow the change) shows its message and
- * keeps the draft, the base and the version; `promotion-overlap` marks the variants of `conflictingVariantIds`, any other
- * 409 offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and reads nothing by itself. No answer in 10 s,
+ * a save (the version changed, or the status does not allow the change) shows its message and
+ * keeps the draft, the base and the version, and offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and reads nothing by itself. No answer in 10 s,
  * an error before the answer and a 5xx are an unknown result (`safety.unknown`), never a message that the save failed.
  * „Zakończ teraz” and „Usuń” show the promotion again after a 409, as before.
  */
@@ -137,12 +207,11 @@ export function usePromotionForm(options: PromotionFormOptions) {
   const baseline = ref(signature(emptyForm()));
   const loaded = ref(false);
   const loadError = ref<string | null>(null);
-  // „Zakończ teraz” or „Usuń” runs (they do not lock the fields); a save is `safety.writing`.
+  // „Zakończ teraz” or „Usuń” runs (they lock the fields, `locked`); a save is `safety.writing`.
   const actionBusy = ref(false);
   const message = ref<string | null>(null);
   const error = ref<string | null>(null);
   const fieldErrors = ref<Record<string, string[]>>({});
-  const conflicting = ref<Set<string>>(new Set());
   // „Zakończ teraz” left the promotion active (the end is a moment ahead): the form waits and reads it again.
   const ending = ref(false);
   // Where the wait for the end stopped: the end the API set, or why the promotion could not be read.
@@ -189,10 +258,11 @@ export function usePromotionForm(options: PromotionFormOptions) {
   const idle = computed(() => !busy.value && loaded.value && !safety.reading.value);
   /**
    * Whether the fields and the controls of the variants are off: while a save runs (also past the limit, until the
-   * answer or „Sprawdź stan”), while a read replaces the form („Odśwież”, „Sprawdź stan”, „Odrzuć moje zmiany…”) and
-   * while the form waits for the start.
+   * answer or „Sprawdź stan”), while a read replaces the form („Odśwież”, „Sprawdź stan”, „Odrzuć moje zmiany…”),
+   * while „Zakończ teraz” or „Usuń” runs (its answer, or the read after a 409, replaces the form) and while the form
+   * waits for the start.
    */
-  const locked = computed(() => safety.locked.value || starting.value);
+  const locked = computed(() => safety.locked.value || starting.value || actionBusy.value);
   const canSave = computed(() => idle.value && !ending.value && !starting.value && !readOnly.value && (view.value === null || dirty.value));
   const canEndNow = computed(() => idle.value && !ending.value && options.canManage() && status.value === "active" && !dirty.value);
   const canDelete = computed(() => idle.value && !starting.value && options.canManage() && status.value === "planned" && !dirty.value);
@@ -206,10 +276,6 @@ export function usePromotionForm(options: PromotionFormOptions) {
 
   function addFieldError(path: string, title: string): void {
     fieldErrors.value = { ...fieldErrors.value, [path]: [...(fieldErrors.value[path] ?? []), title] };
-  }
-
-  function isConflicting(variantId: string): boolean {
-    return conflicting.value.has(variantId);
   }
 
   function stopEnding(): void {
@@ -234,7 +300,6 @@ export function usePromotionForm(options: PromotionFormOptions) {
     startNotice.value = null;
     startError.value = null;
     fieldErrors.value = {};
-    conflicting.value = new Set();
   }
 
   function apply(data: PromotionView): void {
@@ -383,18 +448,58 @@ export function usePromotionForm(options: PromotionFormOptions) {
         ? null
         : {
             name: typed.name,
-            percentOff: current.percentOff,
+            type: current.type,
+            benefitKind: current.benefitKind,
+            benefitValue: current.benefitValue ?? null,
             startsAt: current.startsAt,
             endsAt,
             variantIds: current.variants.map((variant) => variant.variantId),
+            categoryId: current.categoryId ?? null,
+            minimumOrderGross: current.minimumOrderGross ?? null,
+            combinesWithCatalog: current.combinesWithCatalog,
+            combinesWithCart: current.combinesWithCart,
+            combinesWithCode: current.combinesWithCode,
+            combinesWithFreeDelivery: current.combinesWithFreeDelivery,
           };
     }
     let valid = endsAt !== null;
-    const percentText = typed.percentOff.trim();
-    if (!/^\d+$/.test(percentText)) {
-      report?.("percentOff", PERCENT_NOT_WHOLE);
+
+    let benefitValue: number | null = null;
+    if (typed.benefitKind === "percent") {
+      const percentText = typed.benefitValue.trim();
+      if (/^\d+$/.test(percentText) && Number.isSafeInteger(Number(percentText))) {
+        benefitValue = Number(percentText);
+      } else {
+        report?.("benefitValue", PERCENT_NOT_WHOLE);
+        valid = false;
+      }
+    } else if (typed.benefitKind === "amount") {
+      const parsed = parseGross(typed.benefitValue);
+      if (parsed.ok) {
+        benefitValue = parsed.grosze;
+      } else {
+        report?.("benefitValue", parsed.message);
+        valid = false;
+      }
+    }
+
+    let minimumOrderGross: number | null = null;
+    if (typed.type === "cart") {
+      const parsed = parseGross(typed.minimumOrder);
+      if (parsed.ok) {
+        minimumOrderGross = parsed.grosze;
+      } else {
+        report?.("minimumOrderGross", parsed.message);
+        valid = false;
+      }
+    }
+
+    const byCategory = typed.type === "catalog" && typed.scope === "category";
+    if (byCategory && typed.categoryId === null) {
+      report?.("categoryId", MISSING_CATEGORY);
       valid = false;
     }
+
     let startsAt: string | null = null;
     if (!typed.startNow) {
       startsAt = moment(typed, current, "startsAt", MISSING_START, report);
@@ -405,10 +510,18 @@ export function usePromotionForm(options: PromotionFormOptions) {
     }
     return {
       name: typed.name,
-      percentOff: Number(percentText),
+      type: typed.type,
+      benefitKind: typed.benefitKind,
+      benefitValue,
       startsAt,
       endsAt,
-      variantIds: typed.variants.map((variant) => variant.variantId),
+      variantIds: typed.type === "catalog" && !byCategory ? typed.variants.map((variant) => variant.variantId) : [],
+      categoryId: byCategory ? typed.categoryId : null,
+      minimumOrderGross,
+      combinesWithCatalog: typed.combinesWithCatalog,
+      combinesWithCart: typed.combinesWithCart,
+      combinesWithCode: typed.combinesWithCode,
+      combinesWithFreeDelivery: typed.combinesWithFreeDelivery,
     };
   }
 
@@ -427,10 +540,6 @@ export function usePromotionForm(options: PromotionFormOptions) {
     const type = problemType(body);
     const detail = problemDetail(body);
     switch (type) {
-      case "promotion-overlap":
-        conflicting.value = new Set(conflictingIds(body));
-        error.value = safety.withDuplicateNote(detail ?? "Część wariantów jest już w innej promocji w tym okresie.");
-        return false;
       case "promotion-not-editable":
         error.value = detail ?? "Tej promocji nie można teraz zmienić.";
         return true;
@@ -469,7 +578,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
   type Outcome = { data?: PromotionView; error?: unknown; response: { status: number } };
 
   /**
-   * Sends a change that is not a save („Zakończ teraz”) and shows its answer. The fields are not locked. The answer is
+   * Sends a change that is not a save („Zakończ teraz”) and shows its answer. The fields stay locked until the answer, and after a 409 until the read that follows it. The answer is
    * ignored when the form was left or shows another promotion by then; the request also makes older reads stale (`latest`).
    */
   async function perform(
@@ -672,10 +781,18 @@ export function usePromotionForm(options: PromotionFormOptions) {
           params: { path: { id: current!.id } },
           body: {
             name: current!.name,
-            percentOff: current!.percentOff,
+            type: current!.type,
+            benefitKind: current!.benefitKind,
+            benefitValue: current!.benefitValue ?? null,
             startsAt: current!.startsAt,
             endsAt: new Date().toISOString(),
             variantIds: current!.variants.map((variant) => variant.variantId),
+            categoryId: current!.categoryId ?? null,
+            minimumOrderGross: current!.minimumOrderGross ?? null,
+            combinesWithCatalog: current!.combinesWithCatalog,
+            combinesWithCart: current!.combinesWithCart,
+            combinesWithCode: current!.combinesWithCode,
+            combinesWithFreeDelivery: current!.combinesWithFreeDelivery,
             version: current!.version,
           },
         }),
@@ -740,10 +857,54 @@ export function usePromotionForm(options: PromotionFormOptions) {
       return;
     }
     form.value.variants = form.value.variants.filter((variant) => variant.variantId !== variantId);
-    if (conflicting.value.has(variantId)) {
-      const rest = new Set(conflicting.value);
-      rest.delete(variantId);
-      conflicting.value = rest;
+  }
+
+  /** Whether the fields of the type, the benefit, the scope, the minimum and the combinations cannot be changed. */
+  function termsOff(): boolean {
+    return readOnly.value || scheduleLocked.value || locked.value;
+  }
+
+  /**
+   * The default combination with a code follows the kind of the promotion (R5, as the API's defaults): a catalog
+   * promotion and a free delivery combine with a code, a cart discount does not. The other combinations stay.
+   */
+  function defaultCodeCombination(): void {
+    form.value.combinesWithCode = form.value.type === "catalog" || form.value.benefitKind === "free_delivery";
+  }
+
+  /** Changes the type. A catalog promotion cannot be a free delivery; the combination with a code follows the kind. */
+  function setType(type: PromotionType): void {
+    if (termsOff() || form.value.type === type) {
+      return;
+    }
+    form.value.type = type;
+    if (type === "catalog" && form.value.benefitKind === "free_delivery") {
+      form.value.benefitKind = "percent";
+      form.value.benefitValue = "";
+    }
+    defaultCodeCombination();
+  }
+
+  /**
+   * Changes the kind of the benefit; the typed value is for the other kind, so it goes (a free delivery has none). The
+   * combination with a code follows the kind only when a free delivery comes or goes (R5: it combines with a code by
+   * default); between a percent and an amount the choice of the staff member stays.
+   */
+  function setBenefitKind(kind: BenefitKind): void {
+    if (termsOff() || form.value.benefitKind === kind) {
+      return;
+    }
+    const freeDeliveryChanged = (form.value.benefitKind === "free_delivery") !== (kind === "free_delivery");
+    form.value.benefitKind = kind;
+    form.value.benefitValue = "";
+    if (freeDeliveryChanged) {
+      defaultCodeCombination();
+    }
+  }
+
+  function setCombination(key: "combinesWithCatalog" | "combinesWithCart" | "combinesWithCode" | "combinesWithFreeDelivery", value: boolean): void {
+    if (!termsOff()) {
+      form.value[key] = value;
     }
   }
 
@@ -771,7 +932,6 @@ export function usePromotionForm(options: PromotionFormOptions) {
     startNotice,
     startError,
     errorsAt,
-    isConflicting,
     save,
     endNow,
     remove,
@@ -779,5 +939,8 @@ export function usePromotionForm(options: PromotionFormOptions) {
     discard,
     addVariants,
     removeVariant,
+    setType,
+    setBenefitKind,
+    setCombination,
   };
 }

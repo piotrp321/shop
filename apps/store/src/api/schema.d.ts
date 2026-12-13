@@ -675,7 +675,7 @@ export interface paths {
         put?: never;
         /**
          * Place an order of the cart of the customer
-         * @description Orders every line of the cart of the customer in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other content is a 409 that tells nothing about the order.
+         * @description Orders every line of the cart of the customer in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other content is a 409 that tells nothing about the order.
          */
         post: operations["placeCustomerOrder"];
         delete?: never;
@@ -715,7 +715,7 @@ export interface paths {
         put?: never;
         /**
          * Place an order of a guest cart
-         * @description Orders every line of the guest cart in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied (it stays open). The order takes no lines, quantities or prices from the body; unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same cart and content answers 200 with the same order and changes nothing, also once the cart expired or was merged; the same key with another cart or other content is a 409 that tells nothing about the order. The order cannot be read later, so there is no `Location`.
+         * @description Orders every line of the guest cart in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied (it stays open). The order takes no lines, quantities or prices from the body; unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same cart and content answers 200 with the same order and changes nothing, also once the cart expired or was merged; the same key with another cart or other content is a 409 that tells nothing about the order. The order cannot be read later, so there is no `Location`.
          */
         post: operations["placeGuestOrder"];
         delete?: never;
@@ -1266,8 +1266,29 @@ export interface components {
             hasExcludedLines: boolean;
             /** @description The discount code of the read (`discountCode`), applied or rejected; null without a code, for a blank one and for a cart without a purchasable line (no quote). Changes of the cart answer without a code. */
             discount: components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"] | (never | null);
-            /** @description The delivery of the cart, computed from the goods after the discount code of the read; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
+            /** @description The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
             delivery: components["schemas"]["CartDelivery"] | null;
+            /** @description The automatic cart discount of the quote (R4, R5); null without one. */
+            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            /** @description The free delivery promotion that makes the methods with a threshold free; null without one. */
+            freeDelivery: components["schemas"]["CartPromotion"] | null;
+        };
+        /** @description A cart promotion the quote applied. */
+        CartPromotion: {
+            /** @example Rabat od 300 zł */
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent (1–90) or the amount in grosze; null for `free_delivery`.
+             * @example 10
+             */
+            value: number | null;
+            /**
+             * @description The discount in grosze, part of `totals.discountGross`; null for `free_delivery`.
+             * @example 3000
+             */
+            amountGross: number | null;
         };
         /** @description The delivery of a cart with a purchasable line, in grosze. Without active delivery methods `options` is empty and both amounts are null. */
         CartDelivery: {
@@ -1298,12 +1319,12 @@ export interface components {
             /** @description Empty without a description. */
             description: string;
             /**
-             * @description The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive) or for a free method.
+             * @description The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive), with a free delivery promotion for a method with a threshold, or for a free method.
              * @example 1999
              */
             costGross: number;
             /**
-             * @description The threshold of free delivery (the goods after discounts); null without one.
+             * @description The threshold of free delivery (the goods after the catalog promotions, before the cart discount and the code); null without one.
              * @example 29900
              */
             freeFromGross: number | null;
@@ -1313,10 +1334,19 @@ export interface components {
              */
             missingToFreeGross: number | null;
             /**
-             * @description The total of the cart with this method in grosze, `totals.gross` plus `costGross`. To show; the placement of an order checks the total again.
+             * @description The total to pay with this method in grosze. With the method alone another combination of the cart promotions and the code may win than the one of the cart (R13), so it can differ from `totals.gross` plus `costGross`; the checkout shows `cartPromotion`, `codeDiscountGross` and `freeDelivery` of the chosen option. To show; the placement of an order checks the total again.
              * @example 41989
              */
             totalGross: number;
+            /** @description The cart discount with this method; null without one. */
+            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            /**
+             * @description What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
+             * @example 4498
+             */
+            codeDiscountGross: number | null;
+            /** @description The free delivery promotion with this method; null without one. */
+            freeDelivery: components["schemas"]["CartPromotion"] | null;
         };
         /** @description A code the quote applied to the purchasable lines. */
         AppliedCartDiscount: {
@@ -1356,10 +1386,10 @@ export interface components {
              */
             code: string;
             /**
-             * @description `invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code.
+             * @description `invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code; `not_combinable`: valid, but a combination without it (another discount it does not combine with) is cheaper; `no_eligible_items`: valid, but every line is in a catalog promotion it does not combine with. The last two do not stop an order: it is placed without the code, whose usage stays free.
              * @enum {string}
              */
-            reason: "invalid" | "used_up" | "below_minimum";
+            reason: "invalid" | "used_up" | "below_minimum" | "not_combinable" | "no_eligible_items";
             /**
              * @description The Polish message for the customer, the same as the `detail` of the 409 of an order with the code.
              * @example Ten kod jest nieprawidłowy albo nieaktywny.
@@ -1382,7 +1412,7 @@ export interface components {
             quantity: number;
             /** @description The current (effective) gross price, for a purchasable line from Pricing's quote; null without a current price. */
             unitPrice: components["schemas"]["GrossAmount"] | null;
-            /** @description Unit price × quantity before the discount code, only for a `purchasable` line. */
+            /** @description Unit price × quantity before the cart discount and the code, only for a `purchasable` line. */
             lineTotal: components["schemas"]["GrossAmount"] | null;
             /**
              * @description The first that applies: the variant is unknown to Catalog, has no current price, has no available unit, has fewer available units than the quantity; otherwise purchasable.
@@ -1424,7 +1454,7 @@ export interface components {
              */
             subtotalGross: number;
             /**
-             * @description The discount of the applied code in grosze, 0 without one.
+             * @description The cart discount plus the discount of the applied code in grosze, 0 without them.
              * @example 4498
              */
             discountGross: number;
@@ -1489,6 +1519,10 @@ export interface components {
             lines: components["schemas"]["OrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
+            /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
             delivery: components["schemas"]["OrderDelivery"] | null;
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
@@ -1584,10 +1618,27 @@ export interface components {
              */
             value: number;
             /**
-             * @description The discount of the order in grosze, the sum of `discountGross` of its lines.
+             * @description The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
              * @example 4000
              */
             amountGross: number;
+        };
+        /** @description The copy of a cart promotion of an order (R14). */
+        OrderCartPromotion: {
+            /** @example Rabat od 300 zł */
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+             * @example 10
+             */
+            value: number | null;
+            /**
+             * @description The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+             * @example 3000
+             */
+            amountGross: number | null;
         };
         /** @description The delivery of an order, a copy of the method as it was when the order was placed. */
         OrderDelivery: {
@@ -1751,6 +1802,10 @@ export interface components {
             lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
+            /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
             delivery: components["schemas"]["OrderDelivery"] | null;
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */

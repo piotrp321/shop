@@ -12,8 +12,8 @@ use App\DemoData\Photo\PhotoAssigner;
 use App\DemoData\Photo\PhotoKeys;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PricingLoader;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionPlanner;
-use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\RunContext;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -130,7 +130,7 @@ final readonly class CatalogLoader
         $generator = new ProductGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
         $keysByGroup = $this->photos->byGroup($context);
         $prices = new PriceGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->staff, $this->people);
-        $promotions = PromotionPlanner::byVariant(PromotionPlanner::forRun($this->dictionaries, $context)->plan());
+        $promotions = PromotionIndex::of(PromotionPlanner::forRun($this->dictionaries, $context)->plan(), $this->dictionaries, $context->namespace);
         $totals = ['parts' => 0, 'products' => 0, 'variants' => 0];
 
         for ($part = $worker; $part < $context->productParts(); $part += $workers) {
@@ -147,12 +147,12 @@ final readonly class CatalogLoader
     }
 
     /**
-     * @param array<string, list<PromotionSpec>>    $promotions  the promotions of the plan by the id of the variant
+     * @param PromotionIndex                        $promotions  the promotions of the plan
      * @param array<string, non-empty-list<string>> $keysByGroup the keys of the originals of every photo group
      *
      * @return array{int, int} the products and the variants written
      */
-    private function loadPart(ProductGenerator $generator, PriceGenerator $prices, array $promotions, RunContext $context, array $keysByGroup, int $part): array
+    private function loadPart(ProductGenerator $generator, PriceGenerator $prices, PromotionIndex $promotions, RunContext $context, array $keysByGroup, int $part): array
     {
         $this->copy->relaxDurability();
 

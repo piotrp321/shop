@@ -11248,7 +11248,7 @@
                     "Pricing"
                 ],
                 "summary": "Change a discount code",
-                "description": "Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.",
+                "description": "Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum, start or combination, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.",
                 "operationId": "reviseDiscountCode",
                 "parameters": [
                     {
@@ -11557,7 +11557,7 @@
                     "Pricing"
                 ],
                 "summary": "Change a promotion",
-                "description": "Sends the whole promotion as it should be, based on the `version` seen. Administrators and marketing only. A planned promotion changes everything. An active one changes only its name and its end: any other value different from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once (the next whole second; \"end now\" sends the time of the browser). An ended promotion changes no more. A period overlapping another promotion with a common variant is a 409 `promotion-overlap`; a variant the promotion gains must exist in the catalog and have a current price.",
+                "description": "Sends the whole promotion as it should be, based on the `version` seen. Administrators and marketing only. A planned promotion changes everything. An active one changes only its name and its end: any other value different from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once (the next whole second; \"end now\" sends the time of the browser). An ended promotion changes no more, and the type never changes. A variant the promotion gains must exist in the catalog and have a current price, a new category must exist.",
                 "operationId": "revisePromotion",
                 "parameters": [
                     {
@@ -11633,7 +11633,7 @@
                         }
                     },
                     "409": {
-                        "description": "The promotion changed since the given version (`about:blank`), its status does not allow the change (`promotion-not-editable`), or variants are in another promotion of an overlapping period (`promotion-overlap`); see `PricingConflictProblem`. Nothing is changed.",
+                        "description": "The promotion changed since the given version (`about:blank`) or its status does not allow the change (`promotion-not-editable`); see `PricingConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -11890,7 +11890,7 @@
                     "Pricing"
                 ],
                 "summary": "Plan a promotion",
-                "description": "Plans a percent off on a list of variants for a period. Administrators and marketing only. A variant is in at most one promotion at any moment: a period overlapping another promotion with a common variant is a 409 that lists the variants. Every variant must exist in the catalog and have a current price. The promotion names the staff member of the token.",
+                "description": "Plans a promotion for a period. Administrators and marketing only. A catalog promotion lowers by a percent or an amount the prices of a list of variants or of a category with its subcategories; promotions may overlap and of those of a variant the lowest price wins. A cart promotion gives an automatic discount or the free delivery to an order from its minimum value. Every variant must exist in the catalog and have a current price, the category must exist. The promotion names the staff member of the token.",
                 "operationId": "planPromotion",
                 "requestBody": {
                     "required": true,
@@ -11943,16 +11943,6 @@
                             }
                         }
                     },
-                    "409": {
-                        "description": "Variants are in another promotion of an overlapping period (`promotion-overlap` with `conflictingVariantIds`, see `PricingConflictProblem`). Nothing is changed.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/PricingConflictProblem"
-                                }
-                            }
-                        }
-                    },
                     "415": {
                         "description": "The body is not JSON (problem details).",
                         "content": {
@@ -11964,7 +11954,7 @@
                         }
                     },
                     "422": {
-                        "description": "A field is invalid, a key is missing or of a wrong type, or a variant does not exist or has no current price (problem details with `violations`, each at the path of its field, a variant at `variantIds[<index>]`).",
+                        "description": "A field is invalid, a key is missing or of a wrong type, a variant does not exist or has no current price, or the category does not exist (problem details with `violations`, each at the path of its field, a variant at `variantIds[<index>]`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -12694,6 +12684,8 @@
                     "billingDetails",
                     "lines",
                     "discount",
+                    "cartPromotion",
+                    "freeDelivery",
                     "delivery",
                     "shipment",
                     "totals",
@@ -12792,6 +12784,24 @@
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderDiscount"
+                            }
+                        ]
+                    },
+                    "cartPromotion": {
+                        "description": "The automatic cart discount the order was placed with (a copy, R14); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderCartPromotion"
+                            }
+                        ]
+                    },
+                    "freeDelivery": {
+                        "description": "The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderCartPromotion"
                             }
                         ]
                     },
@@ -13495,10 +13505,11 @@
                 "type": "object"
             },
             "BackofficeOrderLinePromotion": {
-                "description": "The copy of a promotion in a line of an order.",
+                "description": "The copy of a promotion in a line of an order; one of `percentOff` and `amountOff`.",
                 "required": [
                     "name",
                     "percentOff",
+                    "amountOff",
                     "regularUnitGross"
                 ],
                 "properties": {
@@ -13508,12 +13519,54 @@
                     },
                     "percentOff": {
                         "type": "integer",
-                        "example": 20
+                        "example": 20,
+                        "nullable": true
+                    },
+                    "amountOff": {
+                        "description": "The amount in grosze taken off the catalog unit gross; null for a percent.",
+                        "type": "integer",
+                        "nullable": true
                     },
                     "regularUnitGross": {
-                        "description": "The catalog gross price of one unit the percent was taken off, in grosze.",
+                        "description": "The catalog gross price of one unit the discount was taken off, in grosze.",
                         "type": "integer",
                         "example": 24999
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeOrderCartPromotion": {
+                "description": "The copy of a cart promotion of an order (R14).",
+                "required": [
+                    "name",
+                    "kind",
+                    "value",
+                    "amountGross"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Rabat od 300 z\u0142"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "value": {
+                        "description": "The percent (1\u201390) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.",
+                        "type": "integer",
+                        "example": 10,
+                        "nullable": true
+                    },
+                    "amountGross": {
+                        "description": "The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.",
+                        "type": "integer",
+                        "example": 3000,
+                        "nullable": true
                     }
                 },
                 "type": "object"
@@ -13544,7 +13597,7 @@
                         "example": 10
                     },
                     "amountGross": {
-                        "description": "The discount of the order in grosze, the sum of `discountGross` of its lines.",
+                        "description": "The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).",
                         "type": "integer",
                         "example": 4000
                     }
@@ -14342,7 +14395,7 @@
                 "type": "object"
             },
             "PricingConflictProblem": {
-                "description": "A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), variants are in another promotion of an overlapping period (listed in `conflictingVariantIds`), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed.",
+                "description": "A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -14354,7 +14407,6 @@
                         "type": "string",
                         "enum": [
                             "tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion",
-                            "tag:piotrp321.github.io,2026:shop/problems/promotion-overlap",
                             "tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable",
                             "tag:piotrp321.github.io,2026:shop/problems/discount-code-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable",
@@ -14374,14 +14426,6 @@
                     "detail": {
                         "description": "Polish text for the staff member.",
                         "type": "string"
-                    },
-                    "conflictingVariantIds": {
-                        "description": "Only with `promotion-overlap`. The variants of the request that are in another promotion of an overlapping period, ordered by id.",
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
                     }
                 },
                 "type": "object"
@@ -18038,10 +18082,18 @@
                 "description": "A new promotion.",
                 "required": [
                     "name",
-                    "percentOff",
+                    "type",
+                    "benefitKind",
+                    "benefitValue",
                     "startsAt",
                     "endsAt",
-                    "variantIds"
+                    "variantIds",
+                    "categoryId",
+                    "minimumOrderGross",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithCode",
+                    "combinesWithFreeDelivery"
                 ],
                 "properties": {
                     "name": {
@@ -18050,12 +18102,30 @@
                         "example": "Jesie\u0144 w g\u00f3rach",
                         "maxLength": 100
                     },
-                    "percentOff": {
-                        "description": "The discount of every variant, in percent.",
+                    "type": {
+                        "description": "`catalog` lowers the prices of variants or of a category; `cart` gives an automatic discount or the free delivery to an order from its minimum value.",
+                        "type": "string",
+                        "example": "catalog",
+                        "enum": [
+                            "catalog",
+                            "cart"
+                        ]
+                    },
+                    "benefitKind": {
+                        "description": "`percent` or `amount`; `free_delivery` only for a cart promotion.",
+                        "type": "string",
+                        "example": "percent",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "benefitValue": {
+                        "description": "A whole percent from 1 to 90, an amount in grosze from 1 to 1000000, null for the free delivery. A catalog amount passes over every variant whose price is at or below it.",
                         "type": "integer",
                         "example": 20,
-                        "maximum": 90,
-                        "minimum": 1
+                        "nullable": true
                     },
                     "startsAt": {
                         "description": "RFC 3339 with a time zone. Null, now or a moment before now: the promotion starts now (at the next whole second). A fraction of a second is cut.",
@@ -18071,14 +18141,41 @@
                         "example": "2026-11-21T00:00:00+01:00"
                     },
                     "variantIds": {
-                        "description": "1 to 1000 variants, each once; every one must exist in the catalog and have a current price.",
+                        "description": "A catalog promotion of variants: 1 to 1000 variants, each once; every added one must exist in the catalog and have a current price. Empty for a promotion of a category and a cart promotion.",
                         "type": "array",
                         "items": {
                             "type": "string",
                             "format": "uuid"
                         },
-                        "maxItems": 1000,
-                        "minItems": 1
+                        "maxItems": 1000
+                    },
+                    "categoryId": {
+                        "description": "A catalog promotion of a category: the category, which covers its subcategories; the products it holds at each moment are in the promotion. Null otherwise.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "minimumOrderGross": {
+                        "description": "A cart promotion: the minimum gross value of the goods in grosze (after the catalog promotions, before a code and the delivery), above the amount of an amount discount. Null for a catalog promotion.",
+                        "type": "integer",
+                        "example": 20000,
+                        "nullable": true
+                    },
+                    "combinesWithCatalog": {
+                        "description": "May be used with a catalog promotion (ignored for a catalog promotion).",
+                        "type": "boolean"
+                    },
+                    "combinesWithCart": {
+                        "description": "May be used with a cart discount (ignored for a cart discount).",
+                        "type": "boolean"
+                    },
+                    "combinesWithCode": {
+                        "description": "May be used with a discount code.",
+                        "type": "boolean"
+                    },
+                    "combinesWithFreeDelivery": {
+                        "description": "May be used with the free delivery (ignored for the free delivery).",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -18087,10 +18184,18 @@
                 "description": "A promotion as it should be. Once started only the name and the end may differ from the stored values.",
                 "required": [
                     "name",
-                    "percentOff",
+                    "type",
+                    "benefitKind",
+                    "benefitValue",
                     "startsAt",
                     "endsAt",
                     "variantIds",
+                    "categoryId",
+                    "minimumOrderGross",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithCode",
+                    "combinesWithFreeDelivery",
                     "version"
                 ],
                 "properties": {
@@ -18100,12 +18205,30 @@
                         "example": "Jesie\u0144 w g\u00f3rach",
                         "maxLength": 100
                     },
-                    "percentOff": {
-                        "description": "The discount of every variant, in percent. Fixed once the promotion started.",
+                    "type": {
+                        "description": "`catalog` lowers the prices of variants or of a category; `cart` gives an automatic discount or the free delivery to an order from its minimum value. Never changes.",
+                        "type": "string",
+                        "example": "catalog",
+                        "enum": [
+                            "catalog",
+                            "cart"
+                        ]
+                    },
+                    "benefitKind": {
+                        "description": "`percent` or `amount`; `free_delivery` only for a cart promotion. Fixed once the promotion started.",
+                        "type": "string",
+                        "example": "percent",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "benefitValue": {
+                        "description": "A whole percent from 1 to 90, an amount in grosze from 1 to 1000000, null for the free delivery. A catalog amount passes over every variant whose price is at or below it. Fixed once the promotion started.",
                         "type": "integer",
                         "example": 20,
-                        "maximum": 90,
-                        "minimum": 1
+                        "nullable": true
                     },
                     "startsAt": {
                         "description": "RFC 3339 with a time zone; null, now or before now starts a planned promotion now. Fixed once the promotion started (send the stored one).",
@@ -18121,14 +18244,41 @@
                         "example": "2026-11-21T00:00:00+01:00"
                     },
                     "variantIds": {
-                        "description": "1 to 1000 variants, each once. Fixed once the promotion started; an added one must exist in the catalog and have a current price.",
+                        "description": "A catalog promotion of variants: 1 to 1000 variants, each once; every added one must exist in the catalog and have a current price. Empty for a promotion of a category and a cart promotion. Fixed once the promotion started.",
                         "type": "array",
                         "items": {
                             "type": "string",
                             "format": "uuid"
                         },
-                        "maxItems": 1000,
-                        "minItems": 1
+                        "maxItems": 1000
+                    },
+                    "categoryId": {
+                        "description": "A catalog promotion of a category: the category, which covers its subcategories; the products it holds at each moment are in the promotion. Null otherwise. Fixed once the promotion started.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "minimumOrderGross": {
+                        "description": "A cart promotion: the minimum gross value of the goods in grosze (after the catalog promotions, before a code and the delivery), above the amount of an amount discount. Null for a catalog promotion. Fixed once the promotion started.",
+                        "type": "integer",
+                        "example": 20000,
+                        "nullable": true
+                    },
+                    "combinesWithCatalog": {
+                        "description": "May be used with a catalog promotion (ignored for a catalog promotion). Fixed once the promotion started.",
+                        "type": "boolean"
+                    },
+                    "combinesWithCart": {
+                        "description": "May be used with a cart discount (ignored for a cart discount). Fixed once the promotion started.",
+                        "type": "boolean"
+                    },
+                    "combinesWithCode": {
+                        "description": "May be used with a discount code. Fixed once the promotion started.",
+                        "type": "boolean"
+                    },
+                    "combinesWithFreeDelivery": {
+                        "description": "May be used with the free delivery (ignored for the free delivery). Fixed once the promotion started.",
+                        "type": "boolean"
                     },
                     "version": {
                         "description": "The `version` of the promotion the change is based on.",
@@ -22223,7 +22373,10 @@
                     "activeUses",
                     "enabled",
                     "status",
-                    "version"
+                    "version",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithFreeDelivery"
                 ],
                 "properties": {
                     "id": {
@@ -22295,6 +22448,18 @@
                         "description": "Version of the code, for the optimistic locking of changes.",
                         "type": "integer",
                         "example": 1
+                    },
+                    "combinesWithCatalog": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "combinesWithCart": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "combinesWithFreeDelivery": {
+                        "type": "boolean",
+                        "example": true
                     }
                 },
                 "type": "object"
@@ -22340,7 +22505,10 @@
                     "startsAt",
                     "endsAt",
                     "usageLimit",
-                    "enabled"
+                    "enabled",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithFreeDelivery"
                 ],
                 "properties": {
                     "code": {
@@ -22397,12 +22565,27 @@
                         "description": "A disabled code gives no discount whatever its period.",
                         "type": "boolean",
                         "example": true
+                    },
+                    "combinesWithCatalog": {
+                        "description": "Whether the code also works with a catalog promotion of a line (R5, default true); a line in a promotion the code does not combine with is left out of the base of its discount (R10).",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "combinesWithCart": {
+                        "description": "Whether the code works together with an automatic cart discount (default false); otherwise the cheaper of the two is applied.",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "combinesWithFreeDelivery": {
+                        "description": "Whether the code works together with a free delivery promotion (default true).",
+                        "type": "boolean",
+                        "example": true
                     }
                 },
                 "type": "object"
             },
             "ReviseDiscountCodeRequest": {
-                "description": "A discount code as it should be. Once started only the end, `enabled` and an existing limit may differ from the stored values.",
+                "description": "A discount code as it should be. Once started only the end, `enabled` and an existing limit may differ (not the combinations either) from the stored values.",
                 "required": [
                     "kind",
                     "value",
@@ -22411,6 +22594,9 @@
                     "endsAt",
                     "usageLimit",
                     "enabled",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithFreeDelivery",
                     "version"
                 ],
                 "properties": {
@@ -22458,6 +22644,21 @@
                         "minimum": 1
                     },
                     "enabled": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "combinesWithCatalog": {
+                        "description": "Whether the code also works with a catalog promotion of a line (R5, default true); a line in a promotion the code does not combine with is left out of the base of its discount (R10).",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "combinesWithCart": {
+                        "description": "Whether the code works together with an automatic cart discount (default false); otherwise the cheaper of the two is applied.",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "combinesWithFreeDelivery": {
+                        "description": "Whether the code works together with a free delivery promotion (default true).",
                         "type": "boolean",
                         "example": true
                     },
@@ -22614,7 +22815,16 @@
                 "required": [
                     "id",
                     "name",
-                    "percentOff",
+                    "type",
+                    "benefitKind",
+                    "benefitValue",
+                    "categoryId",
+                    "categoryName",
+                    "minimumOrderGross",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithCode",
+                    "combinesWithFreeDelivery",
                     "startsAt",
                     "endsAt",
                     "status",
@@ -22633,9 +22843,54 @@
                         "type": "string",
                         "example": "Jesie\u0144 w g\u00f3rach"
                     },
-                    "percentOff": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "catalog",
+                            "cart"
+                        ]
+                    },
+                    "benefitKind": {
+                        "type": "string",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "benefitValue": {
+                        "description": "The percent, the amount in grosze, null for the free delivery.",
                         "type": "integer",
-                        "example": 20
+                        "example": 20,
+                        "nullable": true
+                    },
+                    "categoryId": {
+                        "description": "The category of a catalog promotion of a category.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "categoryName": {
+                        "description": "The name of the category; null without a category or when it no longer exists.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "minimumOrderGross": {
+                        "description": "The minimum gross value of the goods of a cart promotion, in grosze.",
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "combinesWithCatalog": {
+                        "type": "boolean"
+                    },
+                    "combinesWithCart": {
+                        "type": "boolean"
+                    },
+                    "combinesWithCode": {
+                        "type": "boolean"
+                    },
+                    "combinesWithFreeDelivery": {
+                        "type": "boolean"
                     },
                     "startsAt": {
                         "type": "string",
@@ -22691,7 +22946,16 @@
                 "required": [
                     "id",
                     "name",
-                    "percentOff",
+                    "type",
+                    "benefitKind",
+                    "benefitValue",
+                    "categoryId",
+                    "categoryName",
+                    "minimumOrderGross",
+                    "combinesWithCatalog",
+                    "combinesWithCart",
+                    "combinesWithCode",
+                    "combinesWithFreeDelivery",
                     "startsAt",
                     "endsAt",
                     "status",
@@ -22707,9 +22971,54 @@
                         "type": "string",
                         "example": "Jesie\u0144 w g\u00f3rach"
                     },
-                    "percentOff": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "catalog",
+                            "cart"
+                        ]
+                    },
+                    "benefitKind": {
+                        "type": "string",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "benefitValue": {
+                        "description": "The percent, the amount in grosze, null for the free delivery.",
                         "type": "integer",
-                        "example": 20
+                        "example": 20,
+                        "nullable": true
+                    },
+                    "categoryId": {
+                        "description": "The category of a catalog promotion of a category.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "categoryName": {
+                        "description": "The name of the category; null without a category or when it no longer exists.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "minimumOrderGross": {
+                        "description": "The minimum gross value of the goods of a cart promotion, in grosze.",
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "combinesWithCatalog": {
+                        "type": "boolean"
+                    },
+                    "combinesWithCart": {
+                        "type": "boolean"
+                    },
+                    "combinesWithCode": {
+                        "type": "boolean"
+                    },
+                    "combinesWithFreeDelivery": {
+                        "type": "boolean"
                     },
                     "startsAt": {
                         "type": "string",

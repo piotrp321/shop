@@ -11,6 +11,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductSearchSource;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\StatementCounter;
@@ -37,7 +38,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $entityManager = $container->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->connection = $entityManager->getConnection();
-        $this->categories = new DoctrineCategoryRepository($entityManager);
+        $this->categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->products = new DoctrineProductRepository($entityManager);
     }
 

@@ -8,17 +8,30 @@ use App\Pricing\Domain\Money\Money;
 use App\Pricing\Domain\Price\GrossPrice;
 
 /**
- * The gross price of a variant in a promotion: the catalog gross less the percent of it, the discount rounded down
- * to a grosz, in integers. The result is at least 1 grosz (the discount of 1 grosz is 0), so it is a GrossPrice
- * again. Net and VAT of it come from PriceBreakdown at the rate of the catalog price.
+ * The gross price of a variant in a catalog promotion, in integers. A percent: the catalog gross less the percent of
+ * it rounded down to a grosz (at least 1 grosz stays, the discount of 1 grosz is 0). An amount: the catalog gross less
+ * the amount, only for a catalog gross above the amount (decision R2: a variant at or below the amount is passed
+ * over, never lowered to a grosz). Net and VAT of it come from PriceBreakdown at the rate of the catalog price.
  */
 final class PromotionalPrice
 {
+    /**
+     * @return GrossPrice|null null when the promotion does not lower this price (an amount at or above it)
+     */
+    public static function of(GrossPrice $catalog, PromotionBenefit $benefit): ?GrossPrice
+    {
+        $amount = $catalog->amount();
+        $lowered = match ($benefit->kind()) {
+            BenefitKind::Percent => $amount - $benefit->discountOf($amount),
+            BenefitKind::Amount => $amount > ($benefit->amountOff() ?? \PHP_INT_MAX) ? $amount - $benefit->discountOf($amount) : null,
+            BenefitKind::FreeDelivery => null,
+        };
+
+        return null === $lowered ? null : GrossPrice::of(Money::of($lowered, $catalog->currency()));
+    }
+
     public static function apply(GrossPrice $catalog, PercentOff $percentOff): GrossPrice
     {
-        // GrossPrice::MAX × 90 is far below the int range.
-        $discount = intdiv($catalog->amount() * $percentOff->value(), 100);
-
-        return GrossPrice::of(Money::of($catalog->amount() - $discount, $catalog->currency()));
+        return self::of($catalog, PromotionBenefit::percent($percentOff)) ?? throw new \LogicException('A percent always lowers a price.');
     }
 }

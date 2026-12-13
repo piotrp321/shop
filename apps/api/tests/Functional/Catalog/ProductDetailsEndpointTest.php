@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Catalog;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -38,7 +39,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
 
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $sport = CategoryFactory::createOne(['name' => 'Sport', 'slug' => 'sport']);
         $categories->save($sport);
         $shoes = CategoryFactory::createOne(['name' => 'Obuwie', 'slug' => 'obuwie', 'parent' => $sport]);
@@ -121,7 +122,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne([
             'mainCategory' => $category,
             'brand' => 'Hallen',
@@ -145,7 +146,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne(['mainCategory' => $category]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
 
@@ -243,7 +244,7 @@ final class ProductDetailsEndpointTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $draft = ProductFactory::createOne(['mainCategory' => $category, 'imageAlts' => ['Kurtka'], 'status' => ProductStatus::Draft]);
         new DoctrineProductRepository($entityManager)->save($draft, null, null, new \DateTimeImmutable());
         $number = $this->number($draft->id()->toString());

@@ -15,6 +15,7 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -48,7 +49,7 @@ final class GetProductByPublicIdTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
 
-        $repository = new DoctrineCategoryRepository($this->entityManager);
+        $repository = new DoctrineCategoryRepository($this->entityManager, new SystemClock());
         $sport = CategoryFactory::createOne(['name' => 'Sport', 'slug' => 'sport']);
         $repository->save($sport);
         $shoes = CategoryFactory::createOne(['name' => 'Obuwie', 'slug' => 'obuwie', 'parent' => $sport]);

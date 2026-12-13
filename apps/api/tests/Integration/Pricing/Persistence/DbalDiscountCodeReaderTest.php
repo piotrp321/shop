@@ -60,7 +60,7 @@ final class DbalDiscountCodeReaderTest extends KernelTestCase
             [new ListedDiscountCode(
                 $code->id()->toString(), 'MINUS50', DiscountKind::Amount, 5000, 30000,
                 new \DateTimeImmutable('2030-05-01T00:00:00Z'), new \DateTimeImmutable('2030-07-01T00:00:00Z'),
-                10, true, 2, 1, new \DateTimeImmutable('2030-04-01T10:00:00Z'),
+                10, true, 2, 1, new \DateTimeImmutable('2030-04-01T10:00:00Z'), true, false, true,
             )],
             $this->reader->page(null, null, new \DateTimeImmutable(self::NOW), null, 10),
         );
@@ -159,8 +159,8 @@ final class DbalDiscountCodeReaderTest extends KernelTestCase
     private function insertMany(int $count, string $prefix = 'A'): void
     {
         $this->connection->executeStatement(
-            "INSERT INTO pricing_discount_code (id, code, kind, percent_off, starts_at, enabled, created_at, updated_at, version)
-             SELECT gen_random_uuid(), ? || n, 'percent', 10, '2030-05-01 00:00:00+00', true, '2030-04-01 00:00:00+00', '2030-04-01 00:00:00+00', 1
+            "INSERT INTO pricing_discount_code (id, code, kind, percent_off, starts_at, enabled, created_at, updated_at, version, combines_with_catalog, combines_with_cart, combines_with_free_delivery)
+             SELECT gen_random_uuid(), ? || n, 'percent', 10, '2030-05-01 00:00:00+00', true, '2030-04-01 00:00:00+00', '2030-04-01 00:00:00+00', 1, true, false, true
              FROM generate_series(1, ?) AS s(n)",
             [$prefix, $count],
         );

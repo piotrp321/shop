@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import CombinationSwitches from "@/components/CombinationSwitches.vue";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { statusLabel, statusVariant } from "@/discount-codes/format";
 import { canManageDiscountCodes } from "@/auth/permissions";
@@ -23,8 +24,8 @@ import { useDiscountCodeForm } from "@/discount-codes/useDiscountCodeForm";
 import { useAuthStore } from "@/stores/auth";
 
 // What a failed save moves the focus to: the first error mark or field marked invalid, in the order of the document;
-// a disabled field cannot take focus.
-const FIRST_ERROR = '[data-form-error], [aria-invalid="true"]:not(:disabled)';
+// a disabled field cannot take focus, and a read-only one cannot be corrected, so its message is the target.
+const FIRST_ERROR = '[data-form-error], [aria-invalid="true"]:not(:disabled):not([readonly])';
 // A field the staff member types in: a save that ends while the focus is in one leaves it there (#250 F16). The fields
 // are off while a save runs, so the focus is there only when the staff member moved to one before the save started.
 const EDITABLE_FIELD = 'input:not([type="file"]), textarea, select, [role="combobox"]';
@@ -72,6 +73,19 @@ const ids = { code: useId(), kind: useId(), kindLabel: useId(), value: useId(), 
 
 const termsDisabled = computed(() => readOnly.value || termsLocked.value);
 const limitDisabled = computed(() => readOnly.value || limitLocked.value);
+const COMBINATION_OPTIONS = [
+  { key: "combinesWithCatalog", label: "Z promocją katalogową" },
+  { key: "combinesWithCart", label: "Z automatycznym rabatem koszykowym" },
+  { key: "combinesWithFreeDelivery", label: "Z darmową dostawą" },
+];
+const combinationValues = computed(() => ({
+  combinesWithCatalog: data.value.combinesWithCatalog,
+  combinesWithCart: data.value.combinesWithCart,
+  combinesWithFreeDelivery: data.value.combinesWithFreeDelivery,
+}));
+function setCombination(key: string, value: boolean): void {
+  (data.value as unknown as Record<string, boolean>)[key] = value;
+}
 const valueLabel = computed(() => (data.value.kind === "percent" ? "Rabat (%)" : "Kwota rabatu (zł)"));
 
 const root = ref<HTMLElement | null>(null);
@@ -188,7 +202,7 @@ const crumbs = computed(() => [
         v-else-if="termsLocked"
         data-testid="terms-locked-note"
       >
-        <AlertDescription>Kod już obowiązuje: rodzaj, wartość, minimum i początek są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.</AlertDescription>
+        <AlertDescription>Kod już obowiązuje: rodzaj, wartość, minimum, początek i łączenie z promocjami są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.</AlertDescription>
       </Alert>
       <Alert
         v-if="error"
@@ -266,7 +280,7 @@ const crumbs = computed(() => [
                   maxlength="32"
                   autocomplete="off"
                   autocapitalize="characters"
-                  :disabled="readOnly || codeLocked"
+                  :readonly="readOnly || codeLocked"
                   :aria-invalid="invalid ? 'true' : undefined"
                   :aria-describedby="describedBy"
                 />
@@ -323,7 +337,7 @@ const crumbs = computed(() => [
                     data-testid="value-input"
                     inputmode="decimal"
                     autocomplete="off"
-                    :disabled="termsDisabled"
+                    :readonly="termsDisabled"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
@@ -343,7 +357,7 @@ const crumbs = computed(() => [
                     data-testid="minimum-input"
                     inputmode="decimal"
                     autocomplete="off"
-                    :disabled="termsDisabled"
+                    :readonly="termsDisabled"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
@@ -353,6 +367,17 @@ const crumbs = computed(() => [
                 </template>
               </FormField>
             </div>
+          </FormSection>
+
+          <FormSection title="Łączenie z promocjami">
+            <CombinationSwitches
+              legend="Kod działa razem z"
+              hint="Linie w promocji katalogowej, z którą kod się nie łączy, wypadają z podstawy rabatu kodu. Bez łączenia z rabatem koszykowym obowiązuje korzystniejszy z dwóch."
+              :options="COMBINATION_OPTIONS"
+              :values="combinationValues"
+              :disabled="termsDisabled"
+              @change="setCombination"
+            />
           </FormSection>
 
           <FormSection title="Okres i limit">
@@ -369,7 +394,7 @@ const crumbs = computed(() => [
                     v-model="data.startsAt"
                     data-testid="starts-input"
                     type="datetime-local"
-                    :disabled="termsDisabled"
+                    :readonly="termsDisabled"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
@@ -388,7 +413,7 @@ const crumbs = computed(() => [
                     v-model="data.endsAt"
                     data-testid="ends-input"
                     type="datetime-local"
-                    :disabled="readOnly"
+                    :readonly="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
@@ -416,7 +441,7 @@ const crumbs = computed(() => [
                     data-testid="limit-input"
                     inputmode="numeric"
                     autocomplete="off"
-                    :disabled="limitDisabled"
+                    :readonly="limitDisabled"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />

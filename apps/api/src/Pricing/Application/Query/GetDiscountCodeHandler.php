@@ -46,6 +46,9 @@ final readonly class GetDiscountCodeHandler
             $code->isEnabled(),
             $code->status($this->clock->now()),
             $code->version(),
+            $code->combinations()->catalog,
+            $code->combinations()->cart,
+            $code->combinations()->freeDelivery,
         );
     }
 }

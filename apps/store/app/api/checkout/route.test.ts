@@ -98,6 +98,8 @@ const orderView = (overrides: Partial<components["schemas"]["OrderView"]> = {}):
   pickupPoint: null,
   lines: [{ variantId: VARIANT_ID, productName: "Produkt 1", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998 }],
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: { methodName: "Kurier standardowy", gross: 0 },
   shipment: null,
   totals: { net: 32519, vat: 7479, gross: 39998, currency: "PLN" },

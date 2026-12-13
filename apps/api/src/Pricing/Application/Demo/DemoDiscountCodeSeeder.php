@@ -41,6 +41,10 @@ final readonly class DemoDiscountCodeSeeder
                 null === $code->endsInDays ? null : $now->modify(\sprintf('%+d days', $code->endsInDays)),
                 null,
                 true,
+                // The defaults of R5 for a code: with catalog promotions and free delivery, not with a cart discount.
+                true,
+                false,
+                true,
                 null,
                 null,
             ));

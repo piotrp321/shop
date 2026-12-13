@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Pricing\Promotion;
 
 use App\Pricing\Application\Port\ListedPromotion;
 use App\Pricing\Application\Query\PromotionCursor;
+use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Domain\Promotion\PromotionStatus;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DbalPromotionReader;
 use App\Shared\Domain\BoundedCount;
@@ -57,7 +58,7 @@ final class DbalPromotionReaderTest extends TestCase
 
         self::assertSame([self::PLANNED, self::STARTS_NOW, self::ACTIVE, self::ACTIVE_SAME_START, self::ENDS_NOW], array_column($page, 'id'));
         self::assertEquals(
-            new ListedPromotion(self::ACTIVE, 'Promocja '.self::ACTIVE, 15, new \DateTimeImmutable('2026-11-01T00:00:00Z'), new \DateTimeImmutable('2026-11-15T00:00:00Z'), 3, 2),
+            new ListedPromotion(self::ACTIVE, 'Promocja '.self::ACTIVE, new PromotionTermsView('catalog', 'percent', 15, null, null, null, false, true, true, true), new \DateTimeImmutable('2026-11-01T00:00:00Z'), new \DateTimeImmutable('2026-11-15T00:00:00Z'), 3, 2),
             $page[2],
         );
     }
@@ -119,8 +120,8 @@ final class DbalPromotionReaderTest extends TestCase
     private function insertMany(int $count, string $startsAt, string $endsAt): void
     {
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version)
-             SELECT gen_random_uuid(), 'Promocja ' || n, 15, CAST(? AS timestamptz), CAST(? AS timestamptz), '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version)
+             SELECT gen_random_uuid(), 'Promocja ' || n, 'catalog', 'percent', 15, false, true, true, true, CAST(? AS timestamptz), CAST(? AS timestamptz), '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2
              FROM generate_series(1, ?) AS s(n)",
             [$startsAt, $endsAt, $count],
         );
@@ -129,7 +130,7 @@ final class DbalPromotionReaderTest extends TestCase
     private function insert(string $id, string $startsAt, string $endsAt, int $variants): void
     {
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 15, ?, ?, '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 'catalog', 'percent', 15, false, true, true, true, ?, ?, '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2)",
             [$id, 'Promocja '.$id, $startsAt, $endsAt],
         );
         for ($i = 0; $i < $variants; ++$i) {

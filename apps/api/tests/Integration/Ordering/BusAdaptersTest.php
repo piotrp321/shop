@@ -8,6 +8,7 @@ use App\Cart\Domain\CartNotFound;
 use App\Cart\Domain\GuestCartMerged;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\Command\ReservationNotFound;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
 use App\Inventory\Domain\Warehouse\Warehouse;
@@ -139,7 +140,7 @@ final class BusAdaptersTest extends KernelTestCase
         $promoted = VariantPriceRecordFactory::store($this->entityManager, ['variantId' => Uuid::v7()->toRfc4122(), 'gross' => 10_000]);
         $promotion = Uuid::v7()->toRfc4122();
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Jesień', 20, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Jesień', 'catalog', 'percent', 20, false, true, true, true, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)",
             [$promotion],
         );
         $this->connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $promoted]);
@@ -365,7 +366,7 @@ final class BusAdaptersTest extends KernelTestCase
     private function product(array $variantIds, string $name): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $variants = 1 === \count($variantIds)
             ? ['variantAxes' => [], 'variants' => [['id' => $variantIds[0], 'values' => []]]]
             : ['variantAxes' => ['Kolor'], 'variants' => array_map(static fn (string $id, int $n): array => ['id' => $id, 'values' => ['kolor '.$n]], $variantIds, array_keys($variantIds))];

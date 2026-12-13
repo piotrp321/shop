@@ -477,7 +477,7 @@ nelmio_api_doc:
                         CartView:
                             type: object
                             description: A cart with everything the store shows, computed by the API. The number of available units is never part of it.
-                            required: [id, lines, totals, hasExcludedLines, discount, delivery]
+                            required: [id, lines, totals, hasExcludedLines, discount, delivery, cartPromotion, freeDelivery]
                             properties:
                                 id:
                                     type: string
@@ -511,10 +511,42 @@ nelmio_api_doc:
                                 delivery:
                                     nullable: true
                                     description: >-
-                                        The delivery of the cart, computed from the goods after the discount code of the read; null
-                                        for a cart without a purchasable line. Where the customer picks a method is the checkout.
+                                        The delivery of the cart: the threshold of a method against the goods before the cart
+                                        discount and the code, a free delivery promotion; null for a cart without a purchasable
+                                        line. Where the customer picks a method is the checkout.
                                     allOf:
                                         - $ref: '#/components/schemas/CartDelivery'
+                                cartPromotion:
+                                    nullable: true
+                                    description: The automatic cart discount of the quote (R4, R5); null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                                freeDelivery:
+                                    nullable: true
+                                    description: The free delivery promotion that makes the methods with a threshold free; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                        CartPromotion:
+                            type: object
+                            description: A cart promotion the quote applied.
+                            required: [name, kind, value, amountGross]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Rabat od 300 zł
+                                kind:
+                                    type: string
+                                    enum: [percent, amount, free_delivery]
+                                value:
+                                    type: integer
+                                    nullable: true
+                                    description: The percent (1–90) or the amount in grosze; null for `free_delivery`.
+                                    example: 10
+                                amountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: The discount in grosze, part of `totals.discountGross`; null for `free_delivery`.
+                                    example: 3000
                         CartDelivery:
                             type: object
                             description: >-
@@ -542,7 +574,7 @@ nelmio_api_doc:
                         CartDeliveryOption:
                             type: object
                             description: A delivery method with its cost for the goods of the cart. The tracking link template is never part of it.
-                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross, kind]
+                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross, kind, cartPromotion, codeDiscountGross, freeDelivery]
                             properties:
                                 kind:
                                     type: string
@@ -559,12 +591,12 @@ nelmio_api_doc:
                                     description: Empty without a description.
                                 costGross:
                                     type: integer
-                                    description: The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive) or for a free method.
+                                    description: The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive), with a free delivery promotion for a method with a threshold, or for a free method.
                                     example: 1999
                                 freeFromGross:
                                     type: integer
                                     nullable: true
-                                    description: The threshold of free delivery (the goods after discounts); null without one.
+                                    description: The threshold of free delivery (the goods after the catalog promotions, before the cart discount and the code); null without one.
                                     example: 29900
                                 missingToFreeGross:
                                     type: integer
@@ -573,8 +605,27 @@ nelmio_api_doc:
                                     example: 5001
                                 totalGross:
                                     type: integer
-                                    description: The total of the cart with this method in grosze, `totals.gross` plus `costGross`. To show; the placement of an order checks the total again.
+                                    description: >-
+                                        The total to pay with this method in grosze. With the method alone another combination of the cart
+                                        promotions and the code may win than the one of the cart (R13), so it can differ from `totals.gross`
+                                        plus `costGross`; the checkout shows `cartPromotion`, `codeDiscountGross` and `freeDelivery` of the
+                                        chosen option. To show; the placement of an order checks the total again.
                                     example: 41989
+                                cartPromotion:
+                                    nullable: true
+                                    description: The cart discount with this method; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                                codeDiscountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
+                                    example: 4498
+                                freeDelivery:
+                                    nullable: true
+                                    description: The free delivery promotion with this method; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
                         AppliedCartDiscount:
                             type: object
                             description: A code the quote applied to the purchasable lines.
@@ -612,8 +663,8 @@ nelmio_api_doc:
                                     example: LATO15
                                 reason:
                                     type: string
-                                    description: '`invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code.'
-                                    enum: [invalid, used_up, below_minimum]
+                                    description: '`invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code; `not_combinable`: valid, but a combination without it (another discount it does not combine with) is cheaper; `no_eligible_items`: valid, but every line is in a catalog promotion it does not combine with. The last two do not stop an order: it is placed without the code, whose usage stays free.'
+                                    enum: [invalid, used_up, below_minimum, not_combinable, no_eligible_items]
                                 detail:
                                     type: string
                                     description: The Polish message for the customer, the same as the `detail` of the 409 of an order with the code.
@@ -647,7 +698,7 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/GrossAmount'
                                 lineTotal:
                                     nullable: true
-                                    description: Unit price × quantity before the discount code, only for a `purchasable` line.
+                                    description: Unit price × quantity before the cart discount and the code, only for a `purchasable` line.
                                     allOf:
                                         - $ref: '#/components/schemas/GrossAmount'
                                 state:
@@ -697,7 +748,7 @@ nelmio_api_doc:
                                     example: 44988
                                 discountGross:
                                     type: integer
-                                    description: The discount of the applied code in grosze, 0 without one.
+                                    description: The cart discount plus the discount of the applied code in grosze, 0 without them.
                                     example: 4498
                                 gross:
                                     type: integer
@@ -738,7 +789,7 @@ nelmio_api_doc:
                         OrderView:
                             type: object
                             description: An order as it was placed, with copies of the names and prices of that moment. Amounts in grosze; the totals are after the discount of the code, with the delivery.
-                            required: [orderId, number, status, email, fullName, phone, shippingAddress, pickupPoint, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, accessToken]
+                            required: [orderId, number, status, email, fullName, phone, shippingAddress, pickupPoint, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, accessToken]
                             properties:
                                 orderId:
                                     type: string
@@ -780,6 +831,16 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/OrderDiscount'
                                     nullable: true
                                     description: The discount code the order was placed with; null without one.
+                                cartPromotion:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The automatic cart discount the order was placed with (a copy, R14); null without one.
+                                freeDelivery:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.
                                 delivery:
                                     allOf:
                                         - $ref: '#/components/schemas/OrderDelivery'
@@ -905,8 +966,29 @@ nelmio_api_doc:
                                     example: 10
                                 amountGross:
                                     type: integer
-                                    description: The discount of the order in grosze, the sum of `discountGross` of its lines.
+                                    description: The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
                                     example: 4000
+                        OrderCartPromotion:
+                            type: object
+                            description: The copy of a cart promotion of an order (R14).
+                            required: [name, kind, value, amountGross]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Rabat od 300 zł
+                                kind:
+                                    type: string
+                                    enum: [percent, amount, free_delivery]
+                                value:
+                                    type: integer
+                                    nullable: true
+                                    description: The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+                                    example: 10
+                                amountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+                                    example: 3000
                         OrderDelivery:
                             type: object
                             description: The delivery of an order, a copy of the method as it was when the order was placed.
@@ -1066,7 +1148,7 @@ nelmio_api_doc:
                             description: >-
                                 An order of the customer with copies of the names and prices of the placement. Amounts in grosze.
                                 No history of changes, notes, data of staff, refund or payment.
-                            required: [orderId, number, status, shippingAddress, pickupPoint, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
+                            required: [orderId, number, status, shippingAddress, pickupPoint, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
                             properties:
                                 orderId:
                                     type: string
@@ -1095,6 +1177,16 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/OrderDiscount'
                                     nullable: true
                                     description: The discount code the order was placed with; null without one.
+                                cartPromotion:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The automatic cart discount the order was placed with (a copy, R14); null without one.
+                                freeDelivery:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.
                                 delivery:
                                     allOf:
                                         - $ref: '#/components/schemas/OrderDelivery'
@@ -1673,7 +1765,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1727,6 +1819,16 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BackofficeOrderDiscount'
                                     nullable: true
                                     description: The discount code the order was placed with; null without one.
+                                cartPromotion:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderCartPromotion'
+                                    nullable: true
+                                    description: The automatic cart discount the order was placed with (a copy, R14); null without one.
+                                freeDelivery:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderCartPromotion'
+                                    nullable: true
+                                    description: The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.
                                 delivery:
                                     allOf:
                                         - $ref: '#/components/schemas/BackofficeOrderDelivery'
@@ -2146,19 +2248,45 @@ nelmio_api_doc:
                                     description: The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance).
                         BackofficeOrderLinePromotion:
                             type: object
-                            description: The copy of a promotion in a line of an order.
-                            required: [name, percentOff, regularUnitGross]
+                            description: The copy of a promotion in a line of an order; one of `percentOff` and `amountOff`.
+                            required: [name, percentOff, amountOff, regularUnitGross]
                             properties:
                                 name:
                                     type: string
                                     example: Jesienna wyprzedaż
                                 percentOff:
                                     type: integer
+                                    nullable: true
                                     example: 20
+                                amountOff:
+                                    type: integer
+                                    nullable: true
+                                    description: The amount in grosze taken off the catalog unit gross; null for a percent.
                                 regularUnitGross:
                                     type: integer
-                                    description: The catalog gross price of one unit the percent was taken off, in grosze.
+                                    description: The catalog gross price of one unit the discount was taken off, in grosze.
                                     example: 24999
+                        BackofficeOrderCartPromotion:
+                            type: object
+                            description: The copy of a cart promotion of an order (R14).
+                            required: [name, kind, value, amountGross]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Rabat od 300 zł
+                                kind:
+                                    type: string
+                                    enum: [percent, amount, free_delivery]
+                                value:
+                                    type: integer
+                                    nullable: true
+                                    description: The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+                                    example: 10
+                                amountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+                                    example: 3000
                         BackofficeOrderDiscount:
                             type: object
                             description: The copy of the discount code of an order, as it was when the order was placed.
@@ -2176,7 +2304,7 @@ nelmio_api_doc:
                                     example: 10
                                 amountGross:
                                     type: integer
-                                    description: The discount of the order in grosze, the sum of `discountGross` of its lines.
+                                    description: The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
                                     example: 4000
                         BackofficeOrderDelivery:
                             type: object
@@ -2656,8 +2784,7 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the
                                 `detail` is Polish text for people and may change): the price of a variant in an active promotion
-                                cannot change (end the promotion first), variants are in another promotion of an overlapping
-                                period (listed in `conflictingVariantIds`), the status of the promotion does not allow the change
+                                cannot change (end the promotion first), the status of the promotion does not allow the change
                                 (after its start only the name and the end, an ended one not at all, only a planned one is
                                 deleted), another discount code has the same text, the change of a started discount code is not
                                 allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the
@@ -2668,7 +2795,6 @@ nelmio_api_doc:
                                     type: string
                                     enum:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion'
-                                        - 'tag:piotrp321.github.io,2026:shop/problems/promotion-overlap'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/discount-code-taken'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable'
@@ -2682,12 +2808,6 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
-                                conflictingVariantIds:
-                                    type: array
-                                    description: Only with `promotion-overlap`. The variants of the request that are in another promotion of an overlapping period, ordered by id.
-                                    items:
-                                        type: string
-                                        format: uuid
                         StockCorrectionConflictProblem:
                             type: object
                             description: >-

@@ -18,8 +18,9 @@ interface OrderPrices
      * @param non-empty-list<CartLineToOrder> $lines        at most 50, each variant once, in the order of the cart
      * @param string|null                     $discountCode trimmed, in upper case (ASCII), at most 64 characters; null
      *                                                      for none
+     * @param QuotedDeliveryMethod|null       $delivery     the chosen delivery method, priced by the quote (R13)
      */
-    public function quote(array $lines, ?string $discountCode): OrderQuote;
+    public function quote(array $lines, ?string $discountCode, ?QuotedDeliveryMethod $delivery = null): OrderQuote;
 
     /**
      * @param int             $costGross   the gross cost of the delivery in grosze, above 0

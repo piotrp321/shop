@@ -36,7 +36,7 @@ final readonly class ReviseDiscountCodeController
         summary: 'Change a discount code',
         description: 'Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators '
             .'and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, '
-            .'`enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a '
+            .'`enabled` and an existing limit change: another kind, value, minimum, start or combination, or a limit for a code without one, is a '
             .'409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the '
             .'server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.',
         tags: ['Pricing'],
@@ -66,7 +66,7 @@ final readonly class ReviseDiscountCodeController
         $this->responder->find($id);
         $body = $this->reader->read($request, ReviseDiscountCodeRequest::class);
         // Validated by the reader.
-        \assert(\is_string($body->kind) && \is_int($body->value) && \is_bool($body->enabled) && \is_int($body->version));
+        \assert(\is_string($body->kind) && \is_int($body->value) && \is_bool($body->enabled) && \is_bool($body->combinesWithCatalog) && \is_bool($body->combinesWithCart) && \is_bool($body->combinesWithFreeDelivery) && \is_int($body->version));
         \assert((null === $body->minimumOrderGross || \is_int($body->minimumOrderGross)) && (null === $body->usageLimit || \is_int($body->usageLimit)));
 
         try {
@@ -80,6 +80,9 @@ final readonly class ReviseDiscountCodeController
                 Rfc3339::parse($body->endsAt),
                 $body->usageLimit,
                 $body->enabled,
+                $body->combinesWithCatalog,
+                $body->combinesWithCart,
+                $body->combinesWithFreeDelivery,
                 $staffMember->id(),
                 $staffMember->username(),
             ));

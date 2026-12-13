@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Pricing\Infrastructure\Persistence\Doctrine;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeActor;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
@@ -123,6 +125,9 @@ final readonly class DoctrineDiscountCodeRepository implements DiscountCodeRepos
         $record->endsAt = $code->period()->endsAt();
         $record->usageLimit = $code->usageLimit()?->value();
         $record->enabled = $code->isEnabled();
+        $record->combinesWithCatalog = $code->combinations()->catalog;
+        $record->combinesWithCart = $code->combinations()->cart;
+        $record->combinesWithFreeDelivery = $code->combinations()->freeDelivery;
         $record->updatedAt = $code->updatedAt();
         $record->updatedById = $code->updatedBy()?->id();
         $record->updatedByName = $code->updatedBy()?->name();
@@ -150,6 +155,7 @@ final readonly class DoctrineDiscountCodeRepository implements DiscountCodeRepos
             ValidityPeriod::of($record->startsAt, $record->endsAt),
             null === $record->usageLimit ? null : UsageLimit::of($record->usageLimit),
             $record->enabled,
+            Combinations::of(DiscountType::Code, $record->combinesWithCatalog, $record->combinesWithCart, false, $record->combinesWithFreeDelivery),
             $record->createdAt,
             self::actor($record->createdById, $record->createdByName),
             $record->updatedAt,

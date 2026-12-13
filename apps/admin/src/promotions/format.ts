@@ -1,4 +1,5 @@
-import type { PromotionStatus } from "./usePromotionList";
+import { formatMoney } from "@/prices/format";
+import type { PromotionListItem, PromotionStatus } from "./usePromotionList";
 
 /** Promotions are priced in złoty only; the API sends the amounts in grosze without a currency. */
 export const CURRENCY = "PLN";
@@ -27,3 +28,29 @@ export const STATUS_FILTER_OPTIONS: { label: string; value: "all" | PromotionSta
   { label: "Aktywne", value: "active" },
   { label: "Zakończone", value: "ended" },
 ];
+
+const TYPE_LABELS: Record<PromotionListItem["type"], string> = { catalog: "Katalogowa", cart: "Koszykowa" };
+
+/** „Katalogowa” or „Koszykowa”. */
+export function typeLabel(type: PromotionListItem["type"]): string {
+  return TYPE_LABELS[type];
+}
+
+/** The benefit as the API describes it: a percent, an amount in grosze, or the free delivery. */
+export function formatBenefit(kind: PromotionListItem["benefitKind"], value: number | null | undefined): string {
+  if (kind === "free_delivery" || value === null || value === undefined) {
+    return "Darmowa dostawa";
+  }
+  return kind === "percent" ? `${value}%` : formatMoney(value, CURRENCY);
+}
+
+/** What a promotion covers: its variants, its category, or the minimum value of an order. */
+export function formatScope(promotion: Pick<PromotionListItem, "type" | "variantCount" | "categoryId" | "categoryName" | "minimumOrderGross">): string {
+  if (promotion.type === "cart") {
+    return promotion.minimumOrderGross === null || promotion.minimumOrderGross === undefined ? "—" : `od ${formatMoney(promotion.minimumOrderGross, CURRENCY)}`;
+  }
+  if (promotion.categoryId) {
+    return promotion.categoryName ? `Kategoria: ${promotion.categoryName}` : "Kategoria (usunięta)";
+  }
+  return `Warianty: ${promotion.variantCount}`;
+}

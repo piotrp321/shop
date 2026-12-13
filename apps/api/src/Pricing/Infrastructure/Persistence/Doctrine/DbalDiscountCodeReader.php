@@ -73,7 +73,7 @@ final readonly class DbalDiscountCodeReader implements DiscountCodeReader
     private function rows(array $conditions, array $parameters, string $order): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT c.id, c.code, c.kind, c.percent_off, c.amount_gross, c.minimum_order_gross, c.starts_at, c.ends_at, c.usage_limit, c.enabled, c.version, c.created_at, '
+            'SELECT c.id, c.code, c.kind, c.percent_off, c.amount_gross, c.minimum_order_gross, c.starts_at, c.ends_at, c.usage_limit, c.enabled, c.version, c.created_at, c.combines_with_catalog, c.combines_with_cart, c.combines_with_free_delivery, '
             .'(SELECT count(*) FROM pricing_discount_code_usage u WHERE u.code_id = c.id AND u.released_at IS NULL) AS active_uses '
             .'FROM pricing_discount_code c'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
@@ -102,6 +102,9 @@ final readonly class DbalDiscountCodeReader implements DiscountCodeReader
                 $row['active_uses'],
                 $row['version'],
                 new \DateTimeImmutable($row['created_at'])->setTimezone($utc),
+                (bool) $row['combines_with_catalog'],
+                (bool) $row['combines_with_cart'],
+                (bool) $row['combines_with_free_delivery'],
             );
         }, $rows);
     }

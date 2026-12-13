@@ -5,20 +5,29 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Demo;
 
 /**
- * One demo promotion: its percentage and length in days (it starts when the seed plans it) and the patterns of the
- * variant keys it covers.
+ * One demo promotion: its benefit (a percent, an amount in grosze or the free delivery) and length in days (it starts
+ * when the seed plans it) and its scope: the patterns of the variant keys it covers, or, for a cart promotion, the
+ * minimum value of the order.
  */
 final readonly class DemoPromotion
 {
     /**
-     * @param list<VariantKeyPattern> $patterns at least one
+     * @param string                  $benefitKind `percent`, `amount` or `free_delivery`
+     * @param list<VariantKeyPattern> $patterns    of a promotion of variants, empty for a cart promotion
      */
     public function __construct(
         public string $name,
-        public int $percentOff,
+        public string $benefitKind,
+        public ?int $benefitValue,
         public int $days,
         public array $patterns,
+        public ?int $minimumOrderGross = null,
     ) {
+    }
+
+    public function isCart(): bool
+    {
+        return null !== $this->minimumOrderGross;
     }
 
     public function matches(string $key): bool

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Demo;
 
 use App\Pricing\Application\Command\DiscountCodeTerms;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
@@ -58,7 +60,7 @@ final readonly class DemoDiscountCodeList
                     null === $endsInDays ? null : $origin->modify(\sprintf('%+d days', $endsInDays)),
                     null,
                 );
-                DiscountCode::create(DiscountCodeId::fromString(Uuid::v7()->toRfc4122()), $code, $terms->value, $terms->minimumOrder, $terms->period, $terms->usageLimit, true, null, $origin);
+                DiscountCode::create(DiscountCodeId::fromString(Uuid::v7()->toRfc4122()), $code, $terms->value, $terms->minimumOrder, $terms->period, $terms->usageLimit, true, Combinations::defaultsFor(DiscountType::Code), null, $origin);
             } catch (InvalidDiscountCode $e) {
                 throw new \InvalidArgumentException(\sprintf('The demo discount code "%s" is invalid: %s', $text, $e->getMessage()), 0, $e);
             }

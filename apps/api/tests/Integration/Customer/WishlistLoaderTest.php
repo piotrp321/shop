@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Customer;
 
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\DemoData\Orders\WishlistLoader;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -30,7 +31,7 @@ final class WishlistLoaderTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne(['name' => 'Sport', 'slug' => 'sport']);
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         new DoctrineProductRepository($entityManager)->save(ProductFactory::createOne(['id' => self::KEPT, 'name' => 'Buty', 'mainCategory' => $category]), null, null, new \DateTimeImmutable());
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         self::assertInstanceOf(Connection::class, $connection);

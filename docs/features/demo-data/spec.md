@@ -228,9 +228,10 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   w tej samej cenie albo z dopłatą za rozmiar; netto i VAT według reguły Pricing (`PriceBreakdown`), stawka z klasy
   podatkowej. Historia: wpis początkowy (źródło `seed`) przed pierwszym zamówieniem wariantu, u około 30% wariantów
   zmiana w ostatnich 90 dniach (źródło `staff`, aktor z wygenerowanych pracowników `admin`). Kilkadziesiąt
-  zakończonych promocji (każda do 1000 wariantów, okresy bez nakładania się na wariancie; P8). Cena wariantu
-  w chwili `t` (cena skuteczna) wynika z historii i promocji: ostatni wpis historii przed `t`, obniżony o promocję
-  trwającą w `t` (reguła `PromotionalPrice`).
+  zakończonych promocji katalogowych różnych rodzajów (procentowe i kwotowe, na warianty albo na kategorię; P8; rodzaje
+  i zasięg: `docs/features/promotions/spec.md`); promocje mogą się nakładać na wariancie. Cena wariantu
+  w chwili `t` (cena skuteczna) wynika z historii i promocji: ostatni wpis historii przed `t`, obniżony o najkorzystniejszą
+  promocję trwającą w `t` (reguły `PromotionalPrice` i `EffectivePrice`).
 - **Stany.** Stan fizyczny per wariant z rozkładu typu; około 8% wariantów bez stanu (poza wariantami z aktywnymi
   rezerwacjami).
 - **Klienci.** Imiona i nazwiska z list częstości GUS (dane.gov.pl, rejestr PESEL), z wagami; miasta z poprawnymi
@@ -247,7 +248,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   zamówień klientów, 40% gości; liczba zamówień klienta z rozkładu o długim ogonie (większość 1–3, nieliczni ponad
   50), część klientów bez zamówień. 1–4 linie, ilości 1–3, tylko warianty produktów opublikowanych przed złożeniem
   (szkice nigdy). Popularność wariantów z rozkładu Pareto (20% produktów to około 80% sprzedaży). Cena jednostkowa
-  linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji ma kopię promocji
+  linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji katalogowej ma kopię promocji
   (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie według `LineAmounts`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
   (zwrot należny po 14 dniach, rozliczony do 2 dni po terminie, jeśli to przed chwilą odniesienia), około 6% `cancelled` (nieopłacone po terminie, z historią
   `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot rozliczany jak

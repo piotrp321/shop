@@ -15,7 +15,7 @@ zapytanie `GetVariantSummaries`, Pricing `GetCurrentPrices(variantIds)`, a Inven
 - Gość i zalogowany klient (realm `shop`) przechodzą z koszyka do kasy, podają dane kontaktowe i adres dostawy
   w Polsce i składają zamówienie z całego koszyka.
 - Złożenie zamówienia w jednej transakcji: odczyt i blokada koszyka, kopia wyceny z Pricing (ceny skuteczne, promocje,
-  rabat kodu rabatowego rozłożony na linie) i nazw z Catalog w pozycjach zamówienia, zapis użycia kodu, rezerwacja stanów w Inventory (bez sprzedaży ponad stan przy równoległych zakupach), zapis zamówienia
+  rabat koszykowy i rabat kodu rabatowego rozłożone na linie) i nazw z Catalog w pozycjach zamówienia, zapis użycia kodu, rezerwacja stanów w Inventory (bez sprzedaży ponad stan przy równoległych zakupach), zapis zamówienia
   w statusie `new` z terminem płatności (30 minut od złożenia), opróżnienie koszyka. Zamówienie gościa dostaje losowy
   token dostępu (`accessToken`), którym gość rozpoczyna płatność (`docs/features/payment/spec.md`).
 - `Idempotency-Key`: powtórzone żądanie (podwójne kliknięcie, ponowienie po błędzie sieci) nie tworzy drugiego
@@ -63,7 +63,7 @@ Decyzje użytkownika:
 |---|---|
 | Ordering (nowy) | złożenie zamówienia, agregat `Order`, idempotencja, numer, e-mail z potwierdzeniem |
 | Cart | blokada i odczyt linii koszyka do zamówienia, opróżnienie koszyka po złożeniu |
-| Pricing | `QuoteBasket(lines, discountCode)`: autorytatywna wycena (cena skuteczna: netto, VAT, brutto, stawka, klasa; w aktywnej promocji cena promocyjna z kopią promocji; rabat kodu rozłożony na linie, netto i VAT linii z brutto po rabacie); `RedeemDiscountCode` zapisuje użycie kodu |
+| Pricing | `QuoteBasket(lines, discountCode, deliveryOptions)`: autorytatywna wycena (cena skuteczna: netto, VAT, brutto, stawka, klasa; w aktywnej promocji katalogowej cena promocyjna z kopią promocji; rabat koszykowy, darmowa dostawa i rabat kodu z kombinacji o najniższej kwocie do zapłaty, rozłożone na linie, netto i VAT linii z brutto po rabacie; koszt metody dostawy: `docs/features/promotions/spec.md`, „Wycena koszyka”); `RedeemDiscountCode` zapisuje użycie kodu |
 | Catalog | `GetVariantSummaries(variantIds)`: nazwa produktu, etykieta wariantu, `productId` |
 | Inventory | `ReserveStock(reservationKey, lines)`: rezerwacja „wszystko albo nic” |
 | Customer | `AuthenticatedCustomer` (`id`, `email`, `name` z tokena realmu `shop`) |
@@ -118,8 +118,10 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 - `PriceCopy {net, vat, gross, vatRateBp, taxClass}`: cena jednostkowa skopiowana z wyceny Pricing; `net + vat = gross`.
   To cena skuteczna z chwili złożenia: w aktywnej promocji cena promocyjna (netto i VAT ze stawki ceny katalogowej,
   `docs/features/pricing/spec.md`, „Cena skuteczna i cena Omnibus”).
-- `PromotionCopy {promotionId, name, percentOff, regularUnitGross}`: kopia promocji, która dała cenę jednostkową linii
-  (nazwa 1–100 znaków, cena katalogowa ≥ 1 gr), albo brak.
+- `PromotionCopy {promotionId, name, percentOff | amountOff, regularUnitGross}`: kopia promocji katalogowej, która dała cenę jednostkową linii
+  (nazwa 1–100 znaków, dokładnie jedno z procentu i kwoty, cena katalogowa ≥ 1 gr), albo brak.
+- `CartPromotionCopy {promotionId, name, kind (percent | amount), value, amount}`: kopia rabatu koszykowego zamówienia
+  (kwota ≥ 1 gr) i osobna kopia promocji darmowej dostawy (`promotionId`, `name`), albo brak (R14).
 - `LineAmounts {discount, net, vat, gross}`: wartości linii skopiowane z wyceny (`QuoteBasket`, decyzje A2 i D8
   `docs/features/discount-codes/spec.md`): udział linii w rabacie kodu, netto i VAT liczone przez Pricing z brutto linii
   po rabacie (`PriceBreakdown::ofLineGross`, także bez kodu), `net + vat = gross`.
@@ -144,7 +146,7 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 
 Pola: `id`, `number`, `owner`, `accessToken` (gość: 32 losowe bajty w base64url, 43 znaki, generuje handler; klient:
 null), `contact`, `shippingAddress`, `lines` (1–50, w kolejności koszyka, bez powtórzonego wariantu), `discount`
-(`OrderDiscount` albo null; suma `discount` linii równa `discount.amount`, bez kodu 0), `totals` (liczone), `status` (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`; po złożeniu `new`; cykl po
+(`OrderDiscount` albo null), `cartPromotion` i `freeDelivery` (kopie promocji koszykowych albo null; suma `discount` linii równa kwocie rabatu koszykowego plus `discount.amount`, bez nich 0), `totals` (liczone), `status` (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`; po złożeniu `new`; cykl po
 opłaceniu: `docs/features/order-management/spec.md`), `idempotencyKey`, `requestFingerprint`,
 `placedAt`, `paymentDeadline` (`placedAt` + 30 min), `version`. Pola cyklu płatności (`paidAt`, `paymentId`,
 `cancelledAt`, `cancellationReason`) opisuje `docs/features/payment/spec.md`. Znaczniki wysłanych e-maili nie są
@@ -227,13 +229,13 @@ transakcja `command.bus` (`doctrine_transaction`), kroki w tej kolejności:
    tożsamość (`email:<klucz>` gościa albo `customer:<sub>`), i pod nimi liczenie roszczeń z `expires_at` po teraz:
    co najmniej 5 z adresu albo 3 tej tożsamości (`config/packages/ordering.yaml`): `TooManyUnpaidOrders` (409), przed
    wyceną, kodem, numerem i rezerwacją. Powtórzenie (kroki 0 i 2) wraca przed limitem.
-4. **Kopie danych.** Porty `OrderPrices::quote(lines, discountCode)` (Pricing `QuoteBasket`: ceny skuteczne bez ceny
-   Omnibus, promocje, rabat kodu rozłożony na linie, netto i VAT linii z brutto po rabacie; tylko w PLN)
+4. **Kopie danych.** Porty `OrderPrices::quote(lines, discountCode, delivery)` (Pricing `QuoteBasket`: ceny skuteczne bez ceny
+   Omnibus, promocje, rabat koszykowy, kod i darmowa dostawa rozłożone na linie, koszt wybranej metody, netto i VAT linii z brutto po rabacie; tylko w PLN)
    i `OrderCatalog::variants(variantIds)` (Catalog `GetVariantSummaries`), po jednym wywołaniu. Wariant bez aktualnej
    ceny albo nieznany Catalogowi: `CartNotOrderable` (409, decyzja P1). Kod odrzucony w wycenie:
    `DiscountCodeRejected` (409 z typem i `detail` odrzucenia Pricing), przed porównaniem kwoty.
 4a. **Dostawa** (`docs/features/delivery/spec.md`, W5; odczyty bez blokad). Port `OrderDeliveryQuotes` (Delivery
-   `QuoteDelivery` dla wartości towarów po rabacie) wybiera metodę `deliveryMethodId`; metoda nieznana albo nieaktywna:
+   `QuoteDelivery`: cena i próg metody) wybiera metodę `deliveryMethodId`, a jej koszt (próg od towarów po promocjach katalogowych, darmowa dostawa z promocji) liczy `OrderPrices::quote`; metoda nieznana albo nieaktywna:
    `DeliveryMethodUnavailable` (409 `delivery-method-unavailable`), po odrzuceniu kodu. Koszt metody dzieli na stawki
    VAT linii port `OrderPrices` (Pricing `SplitDeliveryCost`; darmowa dostawa nie ma udziałów).
 5. **Kwota.** Linie z wartościami wyceny, dostawa i sumy w domenie (`OrderLine`, `OrderDelivery`, `OrderTotals`).
@@ -323,8 +325,9 @@ Ceny i kwoty liczy wyłącznie serwer:
   `product_name varchar(255)`, `variant_label varchar(255)`, `quantity int` (`CHECK 1–99`), `unit_net`, `unit_vat`,
   `unit_gross` (`int`), `vat_rate_bp int`, `tax_class varchar(50)`, `line_net`, `line_vat`, `line_gross` (`bigint`,
   po rabacie), `discount_gross bigint NOT NULL DEFAULT 0` (`CHECK ≥ 0`), kopia promocji `promotion_id uuid`,
-  `promotion_name varchar(100)`, `promotion_percent_off smallint`, `regular_unit_gross int` (wszystkie `NULL`,
-  `CHECK`: razem albo żadne); unikalne `(order_id, position)` i `(order_id, variant_id)`.
+  `promotion_name varchar(100)`, `promotion_percent_off smallint`, `promotion_amount_off int`, `regular_unit_gross int` (wszystkie `NULL`,
+  `CHECK`: razem albo żadne, dokładnie jedno z procentu i kwoty); unikalne `(order_id, position)` i `(order_id, variant_id)`.
+- Kopia promocji koszykowej w `ordering_order`: `cart_promotion_id`, `_name`, `_kind` (`percent`, `amount`), `_value`, `_gross` oraz `free_delivery_promotion_id`, `_name` (wszystkie `NULL`; `CHECK`: razem albo żadne). Zamówienia sprzed promocji koszykowych nie mają kopii.
 - Kopia kodu w `ordering_order`: `discount_code varchar(32)`, `discount_kind varchar(8)` (`percent`, `amount`),
   `discount_value int`, `discount_gross bigint` (wszystkie `NULL`; `CHECK`: wszystkie cztery albo żadna, wartość
   i kwota ≥ 1). Zamówienia sprzed kodów rabatowych zachowują zapisane kwoty: `discount_gross` linii 0, promocja i kod
@@ -369,7 +372,7 @@ Ceny i kwoty liczy wyłącznie serwer:
   R-100001”. Treść składa jedna klasa w `Ordering_Application` (`OrderConfirmationText`), testowana jednostkowo.
 - Treść: powitanie z imieniem i nazwiskiem, numer, data i godzina złożenia w strefie `Europe/Warsaw`, pozycje
   (nazwa, etykieta wariantu po przecinku; wariant domyślny z pustą etykietą: sama nazwa, bez separatora; ilość,
-  wartość brutto linii przed rabatem kodu), przy kodzie linia „Kod <KOD>: −X zł” (kwota rabatu), suma brutto (po
+  wartość brutto linii przed rabatami), przy rabacie koszykowym linia „Rabat <nazwa>: −X zł”, przy kodzie linia „Kod <KOD>: −X zł” (kwota rabatu), linia dostawy z dopiskiem „ – <nazwa promocji>” przy darmowej dostawie z promocji, suma brutto (po
   rabacie), adres dostawy, telefon, zdanie „Zamówienie czeka na płatność do 14:35
   (dd.mm.rrrr). Bez płatności anulujemy je automatycznie.” (termin płatności w strefie `Europe/Warsaw`). Kwoty
   w formacie `1 234,56 zł`.
@@ -416,6 +419,8 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   lines: [{ variantId, productName, variantLabel, quantity, unitGross: int, grossBeforeDiscount: int,
            discountGross: int, lineGross: int (po rabacie) }],
   discount: { code, kind: "percent" | "amount", value: int, amountGross: int } | null,
+  cartPromotion: { name, kind: "percent" | "amount", value: int, amountGross: int } | null,
+  freeDelivery: { name, kind: "free_delivery" } | null,
   totals: { net: int, vat: int, gross: int (po rabacie), currency: "PLN" },
   placedAt: string (RFC 3339, UTC),
   paymentDeadline: string (RFC 3339, UTC; placedAt + 30 min),
@@ -586,7 +591,12 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   „Kod <KOD>: −X zł”, suma po rabacie (wartości linii przed rabatem, wszystko z API) i przycisk „Usuń kod” zamiast pola
   (usunięcie wczytuje podsumowanie bez kodu; gdy się nie uda, kod zostaje i jest komunikat). Odrzucenie: `detail`
   z podsumowania (`rejected`) albo 400 koszyka pokazane przy polu (`role="alert"`, `aria-invalid`,
-  `aria-describedby`), podsumowanie bez rabatu, fokus w polu; pole puste albo kod pusty po normalizacji w API:
+  `aria-describedby`), podsumowanie bez rabatu, fokus w polu. Wyjątek (R13 promocji): ważny kod odrzucony w wycenie
+  koszyka jako `not_combinable` albo `no_eligible_items`, który któraś metoda dostawy stosuje (`codeDiscountGross`
+  opcji), zostaje zastosowany: złożenie go wysyła, a podsumowanie wybranej metody pokazuje linię kodu albo, gdy ta
+  metoda wycenia taniej bez niego, „Kod <KOD> nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez
+  niego.” (przed wyborem metody: „Kod <KOD> obniża cenę tylko z niektórymi metodami dostawy.”). API zapisuje użycie
+  kodu tylko przy metodzie, której kombinacja go stosuje; pole puste albo kod pusty po normalizacji w API:
   „Wpisz kod rabatowy.”. Pole znika razem z formularzem (pusty koszyk, `hasExcludedLines`). Zastosowanie i usunięcie
   ogłasza obszar `role="status"`. W trakcie sprawdzania kodu „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
   `aria-disabled="true"` zamiast `disabled` (zachowują fokus) i nie wysyłają żądania. Po odpowiedzi fokus idzie na pole
@@ -599,7 +609,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   - Wybór zostaje po każdym ponownym odczycie podsumowania (zastosowanie i usunięcie kodu, odrzucony kod, 409), jeśli
     metoda jest dalej wśród opcji; inaczej wybór znika (też wtedy, gdy jedyna pozostała opcja jest inna) i nie wraca,
     gdy metoda pojawi się później. Do czasu nowego wyboru „Dostawa” i „Do zapłaty” mówią „Wybierz sposób dostawy”.
-  - Kod rabatowy nie obniża kosztu dostawy, ale może obniżyć wartość towarów poniżej progu: po odczycie z kodem opcje
+  - Próg darmowej dostawy liczy się od towarów po promocjach katalogowych, przed rabatem koszykowym i kodem, więc kod ani rabat koszykowy nie odbierają darmowej dostawy; promocja darmowej dostawy zeruje koszt metod z progiem. Po odczycie z kodem opcje
     i podsumowanie od razu pokazują koszt, „Do darmowej dostawy brakuje Y zł” i „Do zapłaty” z nowej `totalGross`. Zmianę
     ogłasza obszar `role="status"` podsumowania (`data-testid="checkout-summary-status"`, obecny w stronie przed zmianą):
     „Dostawa „<nazwa>” nie jest już darmowa, kosztuje X zł. Do darmowej dostawy brakuje Y zł.”, „Dostawa „<nazwa>” jest
@@ -675,7 +685,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | 422 | komunikaty przy polach (`violations`) |
 | 409 `OrderTotalChanged`, `CartContentChanged` | nowy klucz i najpierw ponowne wczytanie podsumowania z tym samym kodem, potem w jednym renderze komunikat z listą zmian, nowe podsumowanie i odblokowany formularz z zachowanymi danymi (akapit „Rozbieżność koszyka i kwoty” niżej) |
 | 409 `checkout-buyer-changed` (BFF) | nowy klucz i najpierw ponowne wczytanie sesji i podsumowania z tym samym kodem, potem w jednym renderze komunikat, kupujący i podsumowanie z odczytu oraz odblokowany formularz z zachowanymi danymi (akapit „Zmiana kupującego” niżej) |
-| 409 `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (Q6) | `detail` przy polu kodu, kod zdjęty, podsumowanie wczytane bez kodu (nowa kwota), nowy klucz, nic nie składa się samo: zamówienie składa dopiero kolejne kliknięcie; gdy podsumowania nie da się wczytać, ekran zostaje taki jak był (kod zastosowany, „Usuń kod” z fokusem) z `detail` i komunikatem o odświeżeniu, a 401 pokazuje komunikat sesji |
+| 409 `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (Q6; `not_combinable` i `no_eligible_items` nie blokują złożenia: kod tylko nie działa) | `detail` przy polu kodu, kod zdjęty, podsumowanie wczytane bez kodu (nowa kwota), nowy klucz, nic nie składa się samo: zamówienie składa dopiero kolejne kliknięcie; gdy podsumowania nie da się wczytać, ekran zostaje taki jak był (kod zastosowany, „Usuń kod” z fokusem) z `detail` i komunikatem o odświeżeniu, a 401 pokazuje komunikat sesji |
 | 409 `CartEmpty`, `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder` | `detail` i link „Wróć do koszyka”, ponowne wczytanie podsumowania, klucz zostaje; gdy przeładowane podsumowanie zastępuje formularz komunikatem z własnym linkiem, bez drugiego linku |
 | 409 `IdempotencyKeyReused` | `detail`, nowy klucz, formularz zostaje, bez linku do koszyka (kolejne kliknięcie składa zamówienie z nowym kluczem) |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
@@ -739,7 +749,7 @@ Rozbieżność koszyka i kwoty (409 `cart-changed` i `order-total-changed`; `doc
    | pozycji już nie ma | „<nazwa>: usunięto z koszyka” |
    | nowa pozycja | „<nazwa>: dodano, 1 szt.” |
    | inna wartość linii przy tej samej ilości (obie z ceną) | „<nazwa>: wartość była 549,00 zł, jest 499,00 zł” |
-   | inny rabat kodu (`totals.discountGross`) | „Rabat: był 50,00 zł, jest 0,00 zł” |
+   | inny rabat (koszykowy i kodu, `totals.discountGross`) | „Rabat: był 50,00 zł, jest 0,00 zł” |
    | inny koszt wybranej dostawy | „Dostawa „<metoda>”: była 0,00 zł, jest 14,99 zł” |
    | wybrana metoda zniknęła z opcji | „Dostawa „<metoda>” nie jest już dostępna. Wybierz sposób dostawy.” (wybór zdjęty) |
    | inna `totalGross` wybranej metody w obu podsumowaniach | „Do zapłaty: było 549,00 zł, jest 1 647,00 zł” |
@@ -926,7 +936,7 @@ Oba endpointy: 201, 200 (powtórzenie), 400 (brak klucza, zły klucz, zły JSON)
 private, no-store`.
 
 - Wariant w aktywnej promocji: pozycja i sumy zamówienia gościa mają cenę promocyjną (netto i VAT ze stawki ceny
-  katalogowej), bez kodu Ordering dla promocji.
+  katalogowej), bez kodu Ordering dla promocji; zamówienie z rabatem koszykowym i darmową dostawą ma ich kopie.
 
 - Ceny: treść z dodatkowymi polami (`lines` z innymi ilościami, `totals`, `unitGross`, `price`) daje zamówienie
   z ilościami z koszyka i cenami z Pricing; `expectedTotalGross` niższe (także 0) i wyższe od sumy daje 409

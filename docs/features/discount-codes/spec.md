@@ -7,9 +7,9 @@ API (Pricing), fronty tylko wyświetlają.
 Issues: #225
 Zakres: `apps/api/src/Pricing`, `apps/api/src/Cart`, `apps/api/src/Ordering`, `apps/api/tests`, `apps/api/config`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/store/src/checkout`, `apps/store/src/cart`, `apps/store/src/account`, `apps/store/app/api/cart`, `apps/admin/src/discount-codes`, `apps/admin/src/orders`, `apps/admin/src/views/OrderDetailView.vue`, `apps/admin/tests/OrderDetailView.test.ts`, `apps/admin/tests/useOrderDetail.test.ts`, `apps/admin/src/router/index.ts`, `apps/admin/src/layout/AppMenu.vue`, `apps/admin/tests/AppMenu.test.ts`, `e2e/support`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `apps/admin/CLAUDE.md`, `docs/features/pricing/spec.md`, `docs/features/cart/spec.md`, `docs/features/checkout/spec.md`, `docs/features/order-management/spec.md`
 
-**Zależności.** PROMOTIONS (#96: cena skuteczna i `promotion` w `PriceSnapshot` z `GetCurrentPrices`, `PercentOff`,
-blokada doradcza zapisów Pricing) musi być na `main` przed startem tego epiku w AO. CHECKOUT (#90), PAYMENT (#91)
-i ORDER-MANAGEMENT (#92) są na `main`.
+**Zależności.** PROMOTIONS (`docs/features/promotions/spec.md`: cena skuteczna i `promotion` w `PriceSnapshot`
+z `GetCurrentPrices`, `PercentOff`, blokada doradcza zapisów Pricing, promocje koszykowe i kombinacje). CHECKOUT (#90),
+PAYMENT (#91) i ORDER-MANAGEMENT (#92).
 
 ## Cel i zakres
 
@@ -20,7 +20,8 @@ i ORDER-MANAGEMENT (#92) są na `main`.
   liczone z brutto linii po rabacie; zamówienie ma kopię kodu i rabatu; płatność na kwotę po rabacie; e-mail
   z potwierdzeniem ma linię kodu.
 - **Zwrot użycia**: anulowanie nieopłaconego zamówienia zwalnia użycie kodu (idempotentnie).
-- **Kopia promocji w pozycji zamówienia**: nazwa, procent i cena katalogowa promocji, w której był wariant.
+- **Kopia promocji w pozycji zamówienia**: nazwa, procent albo kwota i cena katalogowa promocji katalogowej, w której był wariant.
+- **Łączenie z promocjami**: kod mówi, z którymi rodzajami rabatu się łączy (`combinesWithCatalog`, `combinesWithCart`, `combinesWithFreeDelivery`); z dozwolonych kombinacji wygrywa najniższa kwota do zapłaty (`docs/features/promotions/spec.md`, „Wycena koszyka”).
 - Panel: widok kodów rabatowych. Dane demo: kody po `make seed`. E2E: kasa z kodem.
 
 Poza zakresem:
@@ -38,7 +39,7 @@ Decyzje użytkownika (z przygotowania PROMOTIONS #96, opis issue #225):
 | # | Decyzja |
 |---|---|
 | D1 | Kod procentowy (1–90%) albo kwotowy; kwotowy ma obowiązkowe minimum zamówienia większe od kwoty kodu. Okres ważności z obowiązkowym początkiem i opcjonalnym końcem. Opcjonalny limit użyć łącznie. Kod można włączać i wyłączać. Kody zmieniają role `admin` i `marketing`. |
-| D2 | Bez limitu użyć na klienta. Jeden kod na zamówienie, liczony od cen skutecznych (kod łączy się z promocją). |
+| D2 | Bez limitu użyć na klienta. Jeden kod na zamówienie, liczony od cen skutecznych. Łączenie z promocjami: R4–R6, R10 w `docs/features/promotions/spec.md` (domyślnie z promocją katalogową i darmową dostawą tak, z rabatem koszykowym nie). |
 | D3 | Kod wpisywany w kasie, nie zapisywany w koszyku. |
 | D4 | Każde anulowanie nieopłaconego zamówienia zwraca użycie kodu, idempotentnie. |
 | D5 | E-mail z potwierdzeniem: pozycje po cenie promocyjnej (przed rabatem kodu), linia „Kod <KOD>: −X zł”, suma po rabacie. |
@@ -51,7 +52,7 @@ Decyzje użytkownika (z przygotowania PROMOTIONS #96, opis issue #225):
 | Q2 | Minimum zamówienia porównywane z sumą brutto cen skutecznych (po promocjach, przed rabatem kodu). |
 | Q3 | Tekstu kodu nie da się zmienić, kodu nie da się usunąć (wyłączenie zastępuje usunięcie). Kod przed startem (`planned`, także wyłączony przed startem) zmienia się w całości. Po starcie (`active`, `expired`, także wyłączony po starcie) zmieniają się tylko koniec, `enabled` i limit; limit tylko, gdy kod już go ma, i nie poniżej liczby aktywnych użyć (zdjęcie limitu dozwolone). Rodzaj, wartość, minimum i początek są po starcie stałe. |
 | Q4 | Kod: 3–32 znaki `[A-Z0-9-]`, bez rozróżniania wielkości liter, unikalny na zawsze. Kwota rabatu 1–10 000 zł, minimum do 1 000 000 zł, limit 1–1 000 000, koniec bez maksymalnej długości okresu, początek w przeszłości dozwolony przy tworzeniu. |
-| Q5 | Szczegóły zamówienia w koncie klienta i w panelu: wartości pozycji przed rabatem, linia „Kod X: −Y zł”, sumy po rabacie. Kopię promocji w pozycji pokazuje tylko panel. Panel kodów pokazuje liczbę aktywnych użyć, bez listy zamówień; widzą go tylko `admin` i `marketing`. |
+| Q5 | Szczegóły zamówienia w koncie klienta i w panelu: wartości pozycji przed rabatem, linia „Kod X: −Y zł”, sumy po rabacie. Kopię promocji w pozycji pokazuje tylko panel; rabat koszykowy i darmową dostawę pokazują oba widoki osobno od kodu. Panel kodów pokazuje liczbę aktywnych użyć, bez listy zamówień; widzą go tylko `admin` i `marketing`. |
 | Q6 | Kod odrzucony przy złożeniu: komunikat przy polu, kod zdjęty, podsumowanie wczytane bez kodu, nowy klucz żądania; klient klika ponownie. Sklep nigdy nie składa zamówienia sam na inną kwotę. |
 | Q7 | Rabat procentowy zaokrąglony do 0 gr nie jest stosowany i nie zużywa limitu: kod procentowy ma niejawne minimum `ceil(100 / p)` groszy (najmniejsza suma, przy której `floor(S × p / 100) ≥ 1`), łączone z minimum kodu przez `max`. Poniżej klient dostaje istniejący komunikat „za mała suma” z tą kwotą. |
 
@@ -88,6 +89,7 @@ Decyzje DDD i architektoniczne:
   wyłączonych i wygasłych.
 - `DiscountValue`: `percent(PercentOff)` (1–90, `PercentOff` z PROMOTIONS) albo `amount(Money)` (grosze, 100–1 000 000,
   czyli 1–10 000 zł).
+- Łączenie (R5): kod ma flagi `combinesWithCatalog` (domyślnie tak), `combinesWithCart` (nie) i `combinesWithFreeDelivery` (tak), w ciele i odpowiedzi API kodów; flagi zmienia `revise`, kody sprzed ich dodania mają wartości domyślne.
 - `MinimumOrder`: brutto w groszach, 1–100 000 000, opcjonalne dla procentowego; dla kwotowego obowiązkowe
   i większe od kwoty kodu (D1).
 - `ValidityPeriod {startsAt, endsAt | null}`: `startsAt < endsAt`, czasy z dokładnością do sekundy (UTC).
@@ -119,7 +121,7 @@ Decyzje DDD i architektoniczne:
 
 ### Wycena koszyka i rozkład rabatu
 
-`BasketQuote::of(lines, prices, code | null, activeUses, now)` (domena Pricing, czysta funkcja):
+`BasketQuote::of(lines, prices, cartPromotions, code | null, activeUses, options, now)` (domena Pricing, czysta funkcja; wybór kombinacji rabatu koszykowego, darmowej dostawy i kodu oraz koszt dostawy: `docs/features/promotions/spec.md`, „Wycena koszyka”; poniżej reguły kodu):
 
 - Wejście: linie `{variantId, quantity}` (1–50, w kolejności koszyka) i ich ceny skuteczne (cena katalogowa albo
   promocyjna, PROMOTIONS) ze stawką VAT. Linia bez ceny skutecznej nie wchodzi do wyceny (Cart oznacza ją jako
@@ -129,9 +131,9 @@ Decyzje DDD i architektoniczne:
   skuteczne kodu procentowego to `max(minimum kodu, ceil(100 / p))` groszy (Q7), więc zastosowany kod zawsze daje
   `D ≥ 1`; `minimumOrderGross` w odrzuceniu to minimum skuteczne.
   Odrzucony kod daje wycenę bez rabatu z powodem odrzucenia.
-- Rabat `D`: procentowy `floor(S × p / 100)`; kwotowy: kwota kodu (minimum > kwota, więc `D < S`).
-- Rozkład na linie (metoda największych reszt): `d_i = floor(g_i × D / S)`; brakujące `D − Σ d_i` groszy dostają po
-  jednym linie o największej reszcie `g_i × D mod S`, przy remisie wcześniejsza w kolejności koszyka. `Σ d_i = D`
+- Rabat `D`: procentowy `floor(base × p / 100)`; kwotowy `min(kwota kodu, base)`, gdzie `base` to wartość podstawy kodu po rabacie koszykowym, bez linii wycenionych promocją katalogową niełączącą się z kodem (bez takich linii i bez rabatu koszykowego `base = S`, a `D < S`). `base = 0`: kod nie działa (odrzucenie `no_eligible_items`, kod nie zużywa limitu). Kod, który przegrał z kombinacją o niższej kwocie do zapłaty, daje odrzucenie `not_combinable` (też bez zużycia limitu). Oba powody to ważny kod, który tylko nie dotyczy tego koszyka, więc nie blokują złożenia zamówienia (`refusesOrder`); typy problemu `…/discount-code-not-combinable` i `…/discount-code-no-eligible-items`.
+- Rozkład na linie podstawy (metoda największych reszt): `d_i = floor(g_i × D / base)`; brakujące `D − Σ d_i` groszy dostają po
+  jednym linie o największej reszcie `g_i × D mod base`, przy remisie wcześniejsza w kolejności koszyka. `Σ d_i = D`
   i `d_i ≤ g_i`. Iloczyny liczone przez `ext-gmp` (już wymagane w `apps/api/composer.json`): przy 50 liniach po 99 sztuk
   w cenie `GrossPrice::MAX` iloczyn `g_i × D` (ok. 4,4·10^21) przekracza `PHP_INT_MAX`. Wyniki (`d_i`, `L_i`, sumy) mieszczą
   się w `int`.
@@ -142,9 +144,9 @@ Decyzje DDD i architektoniczne:
   `2 · L_i · 10000 + d` mieści się w 64 bitach). `GrossPrice` i jego zakres 1–99 999 999 bez zmian. Bez kodu `d_i = 0`
   i netto liczy się z brutto linii (D8), a nie jako netto jednostkowe × ilość.
 - Wynik: linie `{variantId, quantity, unit: {net, vat, gross, vatRateBp, taxClass}, regularUnitGross, promotion
-  {promotionId, name, percentOff} | null, grossBeforeDiscount g_i, discountGross d_i, net, vat, gross L_i}`, sumy
+  {promotionId, name, benefitKind, benefitValue} | null, grossBeforeDiscount g_i, discountGross d_i, net, vat, gross L_i}`, sumy
   `{subtotalGross S, discountGross D, net, vat, gross}` (sumy linii) i `discount {codeId, code, kind, value, amountGross
-  D} | null` albo `rejection {reason, minimumOrderGross | null}`.
+  D} | null`, `cartPromotion {promotionId, name, benefitKind, benefitValue, amountGross} | null`, darmowa dostawa i koszty metod dostawy albo `rejection {reason, minimumOrderGross | null}`.
 
 ## Warstwa aplikacji (Pricing)
 
@@ -221,11 +223,10 @@ zatwierdzenia wyłączenia:
 ### Model
 
 - `OrderLine` dostaje `discount` (`Money`, ≥ 0), wartości linii `net`, `vat`, `gross` z wyceny (zamiast mnożenia ceny
-  jednostkowej) oraz `promotion: PromotionCopy {promotionId, name, percentOff, regularUnitGross} | null` (kopia, nie
+  jednostkowej) oraz `promotion: PromotionCopy {promotionId, name, percentOff | amountOff, regularUnitGross} | null` (kopia, nie
   referencja). `grossBeforeDiscount` = `unit.gross × quantity`; niezmiennik: `gross = grossBeforeDiscount − discount`,
   `net + vat = gross`.
-- `Order` dostaje `discount: OrderDiscount {code, kind, value, amount} | null` (kopia). Niezmiennik: suma `discount`
-  linii = `discount.amount` (0 bez kodu).
+- `Order` dostaje `discount: OrderDiscount {code, kind, value, amount} | null` (kopia), `cartPromotion: CartPromotionCopy {promotionId, name, kind, value, amount} | null` (rabat koszykowy) i kopię promocji darmowej dostawy (R14). Niezmiennik: suma `discount` linii = kwota kodu + kwota rabatu koszykowego (0 bez nich).
 - `OrderTotals` bez zmian w roli: sumy wartości linii (już po rabacie).
 - Istniejące zamówienia (D8): kolumny linii `line_net`, `line_vat`, `line_gross` już są zapisane; nowa kolumna
   `discount_gross` dostaje 0, promocja i kod `null`. `reconstitute()` czyta zapisane wartości linii, niczego nie
@@ -288,7 +289,7 @@ Powtórzenie z tym samym kluczem i odciskiem zwraca istniejące zamówienie bez 
   rabatu linii, więc linie plus wiersz kodu sumują się do „Do zapłaty”.
 - `GetCart(cartRef, discountCode | null)`. `CartTotals`: `subtotalGross`, `discountGross`, `gross` (do zapłaty),
   `currency`, `itemCount`. `CartView.discount`: `{code, status: applied, amountGross, kind, value}` albo `{code,
-  status: rejected, reason, detail, minimumOrderGross | null}` (`reason`: `invalid`, `used_up`, `below_minimum`) albo
+  status: rejected, reason, detail, minimumOrderGross | null}` (`reason`: `invalid`, `used_up`, `below_minimum`, `not_combinable`, `no_eligible_items`) albo
   `null`. Bez linii kupowalnych (pusty koszyk albo same wykluczone) nie ma wyceny: sumy 0 i `discount = null`, także gdy
   przyszedł kod. Koszyk z liniami wykluczonymi i kupowalnymi dostaje wycenę kodu z linii kupowalnych (złożenia i tak
   nie da się zrobić, P1 CHECKOUT).
@@ -307,7 +308,7 @@ Powtórzenie z tym samym kluczem i odciskiem zwraca istniejące zamówienie bez 
 - `ordering_order`: `discount_code varchar(32) NULL`, `discount_kind varchar(8) NULL` (`percent`, `amount`), `discount_value integer NULL`,
   `discount_gross bigint NULL`; CHECK: wszystkie cztery razem albo żadna.
 - `ordering_order_line`: `discount_gross bigint NOT NULL DEFAULT 0`, `promotion_id uuid NULL`, `promotion_name
-  varchar(100) NULL`, `promotion_percent_off smallint NULL`, `regular_unit_gross integer NULL`; CHECK: pola promocji
+  varchar(100) NULL`, `promotion_percent_off smallint NULL`, `promotion_amount_off integer NULL` (dokładnie jedno z dwóch przy kopii promocji), `regular_unit_gross integer NULL`; CHECK: pola promocji
   razem albo żadne.
 - Migracja nie przelicza istniejących zamówień (D8).
 - `pricing:seed-demo` czyści kody i użycia (`DbalPricingReset`).
@@ -322,7 +323,7 @@ Sklep (`apps/api/openapi.json`):
 |---|---|
 | `GET /api/v1/guest-carts/{cartId}?discountCode=`, `GET /api/v1/me/cart?discountCode=` | opcjonalny parametr (pusty = brak kodu); `totals {subtotalGross, discountGross, gross, currency, itemCount}`, `discount` jak w „Cart”; parametr, który nie jest tekstem, ma bajty spoza UTF-8 albo > 64 znaki: 400 |
 | `POST /api/v1/orders`, `POST /api/v1/me/orders` | pole opcjonalne `discountCode: string | null` (brak, `null`, `""` i białe znaki = bez kodu); nie-string: 422 z naruszeniem `discountCode` („Kod rabatowy musi być tekstem.”), > 64 znaki: 422 z naruszeniem `discountCode` („Kod rabatowy może mieć najwyżej 64 znaki.”), w kolejności walidacji CHECKOUT; nowe 409: `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (z rozszerzeniem `minimumOrderGross`), dopisane do schematu `OrderConflictProblem` |
-| `OrderView` (odpowiedź złożenia), `GET /api/v1/me/orders/{id}` | linie `grossBeforeDiscount`, `discountGross`; `discount {code, kind, value, amountGross} | null` |
+| `OrderView` (odpowiedź złożenia), `GET /api/v1/me/orders/{id}` | linie `grossBeforeDiscount`, `discountGross`; `discount {code, kind, value, amountGross} | null`; `cartPromotion {name, kind, value, amountGross} | null`; `freeDelivery | null` |
 
 Komunikaty (D6):
 
@@ -331,6 +332,8 @@ Komunikaty (D6):
 | `invalid` | `…/discount-code-invalid` | „Ten kod jest nieprawidłowy albo nieaktywny.” |
 | `used_up` | `…/discount-code-used-up` | „Ten kod został już wykorzystany.” |
 | `below_minimum` | `…/discount-code-below-minimum` | „Ten kod działa przy zamówieniu od X zł.” (`minimumOrderGross`) |
+| `not_combinable` | `…/discount-code-not-combinable` | „Ten kod nie łączy się z promocjami, które dają niższą cenę, więc go nie zastosowaliśmy.” (tylko podgląd, nie blokuje złożenia) |
+| `no_eligible_items` | `…/discount-code-no-eligible-items` | „Ten kod nie łączy się z promocjami produktów w koszyku, więc go nie zastosowaliśmy.” (tylko podgląd, nie blokuje złożenia) |
 
 Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany: `admin`
 i `marketing`, pozostali 403):
@@ -354,7 +357,7 @@ i `marketing`, pozostali 403):
   `usageLimit` „Limit to 1–1 000 000 użyć.” albo „Limit nie może być mniejszy od liczby użyć (N).”.
 - `DiscountCodeNotEditable` (409) ma `detail` „Tej zmiany nie można wprowadzić w kodzie, który już obowiązuje albo był
   użyty.”.
-| `GET /api/v1/admin/orders/{id}` (istniejący) | linie `grossBeforeDiscount`, `discountGross`, `promotion {name, percentOff, regularUnitGross} | null`; `discount | null` |
+| `GET /api/v1/admin/orders/{id}` (istniejący) | linie `grossBeforeDiscount`, `discountGross`, `promotion {name, percentOff | amountOff, regularUnitGross} | null`; `discount | null`; `cartPromotion {name, kind, value, amountGross} | null`; `freeDelivery {name, kind: free_delivery} | null` |
 
 ## Sklep (`apps/store`)
 
@@ -428,13 +431,13 @@ i `marketing`, pozostali 403):
 ## Kryteria akceptacji
 
 1. Kod procentowy i kwotowy obniża sumę zamówienia według reguł D1–D2; rabat liczony od cen skutecznych (z promocją).
-2. Podgląd w kasie pokazuje rabat albo jeden z trzech komunikatów (D6).
+2. Podgląd w kasie pokazuje rabat albo jeden z komunikatów (D6, `not_combinable`, `no_eligible_items`).
 3. Zamówienie z kodem ma kopię kodu i rabatu, rabat rozłożony na linie (suma rozkładu = rabat), netto i VAT każdej
    linii z brutto po rabacie (`PriceBreakdown`); płatność i e-mail na kwotę po rabacie, e-mail z linią kodu.
 4. Widok koszyka i złożenie liczą wartości i sumy tą samą wyceną `QuoteBasket`.
 5. Limit użyć nie jest przekraczany przy równoległych złożeniach; anulowanie nieopłaconego zamówienia zwalnia użycie
    idempotentnie.
-6. Pozycja zamówienia ma kopię promocji (nazwa, procent, cena katalogowa); istniejące zamówienia mają niezmienione kwoty.
+6. Pozycja zamówienia ma kopię promocji (nazwa, procent albo kwota, cena katalogowa), zamówienie kopię rabatu koszykowego i darmowej dostawy (R14); istniejące zamówienia mają niezmienione kwoty.
 7. Kody widzą i zmieniają tylko `admin` i `marketing`; Deptrac bez nowych kierunków.
 8. Po `make seed` działają kody demo.
 9. Przechodzą `make -C apps/api check`, `make -C apps/api test`, `check` i `test` sklepu i panelu oraz `make e2e`.

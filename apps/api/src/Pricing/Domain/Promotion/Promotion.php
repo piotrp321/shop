@@ -4,40 +4,48 @@ declare(strict_types=1);
 
 namespace App\Pricing\Domain\Promotion;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Shared\Domain\Text;
 
 /**
- * A planned discount of a percent on a list of variants for a period (decisions Q2, Q3, Q5). The status is not stored,
- * it follows from the period and the moment: planned before the start, active until before the end, ended after.
+ * A planned promotion for a period (decisions Q5, R1, R4, R5). A catalog promotion lowers by a percent or an amount
+ * the prices of a list of variants or of every variant of a category and its subcategories (the scope of a category is
+ * read at the moment of the price, never stored as variants). A cart promotion gives an automatic discount (a percent
+ * or an amount) or the free delivery to an order from its minimum value. Both say with which other kinds of discount
+ * they may be used. The status is not stored, it follows from the period and the moment: planned before the start,
+ * active until before the end, ended after.
  *
  * A promotion never changes its past: once started only the name and the end change, and the end never moves before
  * now; an ended promotion changes no more, and only a planned one may be deleted. So the stored promotions are a
- * reliable history of the prices that were in force.
+ * reliable history of the prices that were in force (the Omnibus price, R7).
  *
  * Every moment of a promotion is a whole second. A start at or before now becomes the start of now (now cut to its
  * second + 1 s): the history of the prices keeps seconds, so a price written before a promotion "from now" is always
  * before its start. The version is the one the state will have once saved: 1 for a new promotion, one more after a
- * revise.
- *
- * That two promotions with a common variant never overlap (Q4) is a rule across promotions; the handlers of the
- * writes check it under the lock of all promotion writes.
+ * revise. Promotions may overlap (R2): of the catalog promotions of a variant the lowest price wins.
  */
 final class Promotion
 {
     public const int MAX_NAME_LENGTH = 100;
     public const int MIN_VARIANTS = 1;
     public const int MAX_VARIANTS = 1000;
+    public const int MAX_MINIMUM_ORDER = 99_999_999_999;
 
     /**
      * @param list<VariantId> $variantIds
      */
     private function __construct(
         private readonly PromotionId $id,
+        private readonly PromotionType $type,
         private string $name,
-        private PercentOff $percentOff,
+        private PromotionBenefit $benefit,
         private PromotionPeriod $period,
         private array $variantIds,
+        private ?CategoryId $categoryId,
+        private ?int $minimumOrderGross,
+        private Combinations $combinations,
         private readonly \DateTimeImmutable $createdAt,
         private readonly ?PromotionActor $createdBy,
         private \DateTimeImmutable $updatedAt,
@@ -49,26 +57,34 @@ final class Promotion
     /**
      * A new promotion. A start that is null or at or before now is the start of now ("from now").
      *
-     * @param list<VariantId>     $variantIds
-     * @param PromotionActor|null $actor      null for the demo data
+     * @param list<VariantId>     $variantIds   a catalog promotion of variants; empty for a category or a cart one
+     * @param PromotionActor|null $actor        null for the demo data
+     * @param Combinations        $combinations taken with the kind of the promotion (the flag of its own kind is dropped)
      *
      * @throws InvalidPromotion
      */
     public static function plan(
         PromotionId $id,
+        PromotionType $type,
         string $name,
-        PercentOff $percentOff,
+        PromotionBenefit $benefit,
         ?\DateTimeImmutable $startsAt,
         \DateTimeImmutable $endsAt,
         array $variantIds,
+        ?CategoryId $categoryId,
+        ?int $minimumOrderGross,
+        Combinations $combinations,
         ?PromotionActor $actor,
         \DateTimeImmutable $now,
     ): self {
         $name = self::validName($name);
-        $variantIds = self::validVariants($variantIds);
+        self::assertTerms($type, $benefit, $variantIds, $categoryId, $minimumOrderGross);
         $period = self::plannedPeriod($startsAt, $endsAt, $now);
 
-        return new self($id, $name, $percentOff, $period, $variantIds, $now, $actor, $now, $actor, 1);
+        return new self(
+            $id, $type, $name, $benefit, $period, $variantIds, $categoryId, $minimumOrderGross,
+            $combinations->withOwn(self::discountTypeOf($type, $benefit)), $now, $actor, $now, $actor, 1,
+        );
     }
 
     /**
@@ -78,17 +94,24 @@ final class Promotion
      */
     public static function reconstitute(
         PromotionId $id,
+        PromotionType $type,
         string $name,
-        PercentOff $percentOff,
+        PromotionBenefit $benefit,
         PromotionPeriod $period,
         array $variantIds,
+        ?CategoryId $categoryId,
+        ?int $minimumOrderGross,
+        Combinations $combinations,
         \DateTimeImmutable $createdAt,
         ?PromotionActor $createdBy,
         \DateTimeImmutable $updatedAt,
         ?PromotionActor $updatedBy,
         int $version,
     ): self {
-        return new self($id, $name, $percentOff, $period, $variantIds, $createdAt, $createdBy, $updatedAt, $updatedBy, $version);
+        return new self(
+            $id, $type, $name, $benefit, $period, $variantIds, $categoryId, $minimumOrderGross,
+            $combinations, $createdAt, $createdBy, $updatedAt, $updatedBy, $version,
+        );
     }
 
     /**
@@ -100,10 +123,22 @@ final class Promotion
     }
 
     /**
+     * The kind of discount of a promotion for the rules of combining (R5).
+     */
+    public static function discountTypeOf(PromotionType $type, PromotionBenefit $benefit): DiscountType
+    {
+        return match (true) {
+            PromotionType::Catalog === $type => DiscountType::Catalog,
+            BenefitKind::FreeDelivery === $benefit->kind() => DiscountType::FreeDelivery,
+            default => DiscountType::Cart,
+        };
+    }
+
+    /**
      * The one way to change a promotion; what may change depends on its status at now. A planned promotion changes
-     * everything (a start at or before now becomes the start of now). An active one changes only its name and end:
-     * any other value different from the stored one is refused, and an end at or before now ends it at the start of
-     * now ("end now"). An ended one changes no more.
+     * everything but its type (a start at or before now becomes the start of now). An active one changes only its name
+     * and end: any other value different from the stored one is refused, and an end at or before now ends it at the
+     * start of now ("end now"). An ended one changes no more.
      *
      * @param list<VariantId> $variantIds
      *
@@ -113,11 +148,15 @@ final class Promotion
      * @throws InvalidPromotion
      */
     public function revise(
+        PromotionType $type,
         string $name,
-        PercentOff $percentOff,
+        PromotionBenefit $benefit,
         ?\DateTimeImmutable $startsAt,
         \DateTimeImmutable $endsAt,
         array $variantIds,
+        ?CategoryId $categoryId,
+        ?int $minimumOrderGross,
+        Combinations $combinations,
         ?PromotionActor $actor,
         \DateTimeImmutable $now,
     ): bool {
@@ -125,16 +164,28 @@ final class Promotion
         if (PromotionStatus::Ended === $status) {
             throw PromotionNotEditable::ended();
         }
+        if ($type !== $this->type) {
+            throw InvalidPromotion::typeChanged();
+        }
 
         $name = self::validName($name);
-        $variantIds = self::validVariants($variantIds);
+        self::assertTerms($type, $benefit, $variantIds, $categoryId, $minimumOrderGross);
+        $combinations = $combinations->withOwn(self::discountTypeOf($type, $benefit));
         if (PromotionStatus::Planned === $status) {
             $period = self::plannedPeriod($startsAt, $endsAt, $now);
-            $this->percentOff = $percentOff;
+            $this->benefit = $benefit;
             $this->variantIds = $variantIds;
+            $this->categoryId = $categoryId;
+            $this->minimumOrderGross = $minimumOrderGross;
+            $this->combinations = $combinations;
         } else {
             $sameStart = null !== $startsAt && PromotionPeriod::wholeSecond($startsAt) == $this->period->startsAt();
-            if (!$sameStart || !$percentOff->equals($this->percentOff) || !$this->hasExactly($variantIds)) {
+            $sameTerms = $benefit->equals($this->benefit)
+                && $this->hasExactly($variantIds)
+                && self::sameCategory($categoryId, $this->categoryId)
+                && $minimumOrderGross === $this->minimumOrderGross
+                && $combinations->equals($this->combinations);
+            if (!$sameStart || !$sameTerms) {
                 throw PromotionNotEditable::afterStart();
             }
             $end = PromotionPeriod::wholeSecond($endsAt) <= $now ? self::startOfNow($now) : $endsAt;
@@ -183,14 +234,19 @@ final class Promotion
         return $this->id;
     }
 
+    public function type(): PromotionType
+    {
+        return $this->type;
+    }
+
     public function name(): string
     {
         return $this->name;
     }
 
-    public function percentOff(): PercentOff
+    public function benefit(): PromotionBenefit
     {
-        return $this->percentOff;
+        return $this->benefit;
     }
 
     public function period(): PromotionPeriod
@@ -204,6 +260,21 @@ final class Promotion
     public function variantIds(): array
     {
         return $this->variantIds;
+    }
+
+    public function categoryId(): ?CategoryId
+    {
+        return $this->categoryId;
+    }
+
+    public function minimumOrderGross(): ?int
+    {
+        return $this->minimumOrderGross;
+    }
+
+    public function combinations(): Combinations
+    {
+        return $this->combinations;
     }
 
     public function createdAt(): \DateTimeImmutable
@@ -269,14 +340,44 @@ final class Promotion
     }
 
     /**
-     * @param list<VariantId> $variantIds
+     * A catalog promotion: a percent or an amount, on 1 to 1000 distinct variants or on one category, without a
+     * minimum. A cart promotion: no variants and no category, a minimum of the order, above the amount of an amount
+     * discount (like a code, D1: the discount stays below the value it is taken from).
      *
-     * @return list<VariantId>
+     * @param list<VariantId> $variantIds
      *
      * @throws InvalidPromotion
      */
-    private static function validVariants(array $variantIds): array
+    private static function assertTerms(PromotionType $type, PromotionBenefit $benefit, array $variantIds, ?CategoryId $categoryId, ?int $minimumOrderGross): void
     {
+        if (PromotionType::Cart === $type) {
+            if ([] !== $variantIds || null !== $categoryId) {
+                throw InvalidPromotion::scopeOfCart();
+            }
+            if (null === $minimumOrderGross || $minimumOrderGross < 1 || $minimumOrderGross > self::MAX_MINIMUM_ORDER) {
+                throw InvalidPromotion::minimumRange();
+            }
+            $amount = $benefit->amountOff();
+            if (null !== $amount && $minimumOrderGross <= $amount) {
+                throw InvalidPromotion::minimumNotAboveAmount();
+            }
+
+            return;
+        }
+
+        if (BenefitKind::FreeDelivery === $benefit->kind()) {
+            throw InvalidPromotion::freeDeliveryOfCatalog();
+        }
+        if (null !== $minimumOrderGross) {
+            throw InvalidPromotion::minimumOfCatalog();
+        }
+        if (null !== $categoryId) {
+            if ([] !== $variantIds) {
+                throw InvalidPromotion::scopeOfCatalog();
+            }
+
+            return;
+        }
         $count = \count($variantIds);
         if ($count < self::MIN_VARIANTS || $count > self::MAX_VARIANTS) {
             throw InvalidPromotion::variantCount();
@@ -288,8 +389,11 @@ final class Promotion
         if (\count($unique) !== $count) {
             throw InvalidPromotion::repeatedVariant();
         }
+    }
 
-        return $variantIds;
+    private static function sameCategory(?CategoryId $a, ?CategoryId $b): bool
+    {
+        return null === $a || null === $b ? $a === $b : $a->equals($b);
     }
 
     /**

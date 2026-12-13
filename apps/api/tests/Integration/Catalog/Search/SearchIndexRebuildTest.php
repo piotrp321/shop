@@ -137,7 +137,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
         $this->createProducts(2);
         $entityManager = $this->entityManager();
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $variantId = (string) Uuid::v4();
         $product = ProductFactory::createOne(['mainCategory' => $category, 'variants' => [['id' => $variantId, 'values' => []]]]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
@@ -155,7 +155,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
     {
         $entityManager = $this->entityManager();
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $draft = ProductFactory::createOne(['mainCategory' => $category, 'status' => ProductStatus::Draft]);
         $published = ProductFactory::createOne(['mainCategory' => $category]);
         new DoctrineProductRepository($entityManager)->save($draft, null, null, new \DateTimeImmutable());
@@ -340,7 +340,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
     private function createProducts(int $count): array
     {
         $entityManager = $this->entityManager();
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $products = new DoctrineProductRepository($entityManager);
         $category = CategoryFactory::createOne();
         $categories->save($category);

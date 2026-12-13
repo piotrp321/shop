@@ -120,6 +120,25 @@ describe("the order detail", () => {
     expect(screen.queryByTestId("order-delivery")).toBeNull();
   });
 
+  it("shows the cart promotion and the free delivery promotion of the order as lines of their own, apart from the code", async () => {
+    vi.mocked(loadCustomerOrder).mockResolvedValue(
+      ok(
+        detail({
+          cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+          freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+          discount: { code: "WITAJ10", kind: "percent", value: 10, amountGross: 4000 },
+          delivery: { methodName: "Kurier standardowy", gross: 0 },
+        }),
+      ),
+    );
+    await renderPage();
+
+    expect(screen.getByTestId("order-cart-promotion").textContent).toMatch(/^Rabat od 300 zł−30,00/);
+    expect(screen.getByTestId("order-discount").textContent).toMatch(/^Kod WITAJ10−40,00/);
+    expect(screen.getByTestId("order-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+    expect(screen.getByTestId("order-delivery").textContent).toMatch(/Darmowa$/);
+  });
+
   it("says a free delivery is free", async () => {
     vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ delivery: { methodName: "Kurier standardowy", gross: 0 } })));
     await renderPage();

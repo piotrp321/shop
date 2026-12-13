@@ -77,11 +77,11 @@ final class PriceGenerator
     }
 
     /**
-     * @param array<string, list<PromotionSpec>> $promotionsByVariant the promotions of the variants by the id of the variant
+     * @param PromotionIndex|null $promotions the promotions of the variants (none when null)
      *
      * @return list<PriceTimeline> one per variant of the product, in its order
      */
-    public function forProduct(ProductSpec $product, array $promotionsByVariant = []): array
+    public function forProduct(ProductSpec $product, ?PromotionIndex $promotions = null): array
     {
         $type = $this->types[$product->typeKey] ?? throw new \InvalidArgumentException(\sprintf('Unknown product type "%s".', $product->typeKey));
         $prng = Prng::forPart($this->namespace, self::STREAM, $product->index);
@@ -96,6 +96,7 @@ final class PriceGenerator
         $initialAt = ($product->firstPublishedAt ?? $product->updatedAt)->getTimestamp() - self::INITIAL_LEAD_SECONDS;
         $rate = $this->rates->rateFor(TaxClass::fromString($product->taxClass));
 
+        $promotionsByVariant = $promotions?->forProduct($product) ?? [];
         $timelines = [];
         foreach ($product->variants as $variant) {
             $rung = $base;
@@ -141,7 +142,7 @@ final class PriceGenerator
 
     /**
      * The instant of the change of a variant: a moment of the last 90 days that is after the first entry, and after any
-     * promotion of the variant running then (the price waits for its end). Null when no such moment is left before the
+     * promotion of the variant running then, of any kind of scope (the price waits for its end). Null when no such moment is left before the
      * anchor.
      *
      * @param list<PromotionSpec> $promotions

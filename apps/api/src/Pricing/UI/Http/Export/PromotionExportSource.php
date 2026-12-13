@@ -56,7 +56,7 @@ final class PromotionExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['nazwa', 'obnizka_procent', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'];
+        return ['nazwa', 'rodzaj', 'obnizka', 'kategoria', 'minimum_zamowienia', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'];
     }
 
     public function filtersClass(): string
@@ -99,7 +99,14 @@ final class PromotionExportSource implements ExportSource
     {
         return [
             $promotion->name,
-            $promotion->percentOff,
+            'cart' === $promotion->terms->type ? 'Koszykowa' : 'Katalogowa',
+            match ($promotion->terms->benefitKind) {
+                'percent' => $promotion->terms->benefitValue.'%',
+                'amount' => CsvFormat::amount($promotion->terms->benefitValue ?? 0).' zł',
+                default => 'Darmowa dostawa',
+            },
+            $promotion->terms->categoryName ?? $promotion->terms->categoryId,
+            null === $promotion->terms->minimumOrderGross ? null : CsvFormat::amount($promotion->terms->minimumOrderGross),
             CsvFormat::polishTime($promotion->startsAt),
             CsvFormat::polishTime($promotion->endsAt),
             self::STATUS_LABELS[$promotion->status->value],

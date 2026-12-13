@@ -6,7 +6,6 @@ namespace App\Cart\Infrastructure\Delivery;
 
 use App\Cart\Application\Port\CartDelivery;
 use App\Cart\Application\Port\CartDeliveryOption;
-use App\Cart\Application\Port\CartDeliveryQuote;
 use App\Delivery\Application\Query\DeliveryOptionView;
 use App\Delivery\Application\Query\DeliveryQuoteView;
 use App\Delivery\Application\Query\QuoteDelivery;
@@ -27,18 +26,17 @@ final class QueryBusCartDelivery implements CartDelivery
         $this->messageBus = $queryBus;
     }
 
-    public function quote(int $goodsGross): CartDeliveryQuote
+    /**
+     * QuoteDelivery for goods of 0: below every threshold (at least 1 grosz), so the cost of each method is its price.
+     */
+    public function methods(): array
     {
-        $quote = $this->handle(new QuoteDelivery($goodsGross));
+        $quote = $this->handle(new QuoteDelivery(0));
         \assert($quote instanceof DeliveryQuoteView);
 
-        return new CartDeliveryQuote(
-            $quote->fromGross,
-            $quote->missingToFreeGross,
-            array_map(
-                static fn (DeliveryOptionView $option): CartDeliveryOption => new CartDeliveryOption($option->methodId, $option->name, $option->description, $option->costGross, $option->freeFromGross, $option->missingToFreeGross, $option->kind),
-                $quote->options,
-            ),
+        return array_map(
+            static fn (DeliveryOptionView $option): CartDeliveryOption => new CartDeliveryOption($option->methodId, $option->name, $option->description, $option->costGross, $option->freeFromGross, $option->kind),
+            $quote->options,
         );
     }
 }

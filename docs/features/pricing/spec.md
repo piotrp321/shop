@@ -129,9 +129,7 @@ Model i decyzje: `docs/features/promotions/spec.md` (Q1–Q5, Q13, A1). Pricing 
   zegar; wersja inna niż zapisana to `PromotionModifiedConcurrently` (409). Wariant dodawany do promocji (przy `plan`
   wszystkie, przy `revise` tylko nowe) musi być znany Catalogowi (`GetVariantSummaries` przez port `VariantSummaries`,
   paczkami po 100; warianty szkiców są nieznane) i mieć aktualną cenę (`isCurrent`); inaczej `InvalidPromotionVariants`
-  (422). Wariant usunięty z Catalog, który już jest w promocji, nie blokuje zmiany. Niezmiennik Q4: promocja, której
-  okres nakłada się na okres innej ze wspólnym wariantem, to `PromotionOverlap` (409) z listą
-  `conflictingVariantIds`. Po zapisie handler woła port `PromotionBoundaries` (promocja, poprzedni okres albo `null`,
+  (422). Wariant usunięty z Catalog, który już jest w promocji, nie blokuje zmiany. Promocje katalogowe mogą się nakładać (R2): nie ma niezmiennika rozłączności okresów ani błędu nakładania. Po zapisie handler woła port `PromotionBoundaries` (promocja, poprzedni okres albo `null`,
   `now`, jawne `announceStart`: `false` tylko dla seeda), który wysyła wiadomości granic na transport `promotions` (niżej).
 - Odczyty (`query.bus`): `ListPromotions(status?, after, perPage)` przez port `PromotionReader` (DBAL, keyset
   `(starts_at DESC, id)`, kursor `PromotionCursor`, status liczony z `now`) i `GetPromotion(id)`: warianty z Catalog
@@ -292,8 +290,8 @@ towarów zamówienia po rabatach w poszczególnych stawkach VAT, a każdy udzia�
   `version`; CHECK `starts_at < ends_at`, `percent_off BETWEEN 1 AND 90` i aktor z obiema wartościami albo bez;
   indeks `(starts_at DESC, id)`. `pricing_promotion_variant`: PK `(promotion_id, variant_id)`, FK do promocji
   z `ON DELETE CASCADE`, indeks `(variant_id)`, bez FK do Catalog. Zapis przez rekordy Doctrine
-  (`DoctrinePromotionRepository`, `#[Version]`), warianty synchronizowane po identyfikatorze; nakładanie okresów
-  i blokada ceny to zapytania na połączeniu. Promocje i ich warianty są przechowywane na zawsze (usuwa się tylko
+  (`DoctrinePromotionRepository`, `#[Version]`), warianty synchronizowane po identyfikatorze; blokada ceny
+  to zapytanie na połączeniu. Promocje i ich warianty są przechowywane na zawsze (usuwa się tylko
   zaplanowane).
 - `pricing_discount_code`: `id uuid` (PK), `code varchar(32)` (unikalny indeks `pricing_discount_code_code_key`,
   postać znormalizowana), `kind` (`percent`, `amount`), `percent_off smallint NULL`, `amount_gross integer NULL`,
@@ -440,10 +438,10 @@ z tokenem realmu `shop`: 401):
 |---|---|---|
 | `GET /api/v1/admin/prices?q&category&sort&productId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, taxClass, applicableVatRate, variants: [{variantId, label, price: {gross, net, vat, vatRate, currency, version, updatedAt, vatRateOutdated} \| null}]}], next}`; kursor i `perPage` po produktach; `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); `productId=<uuid>`: jeden produkt (także szkic) ze wszystkimi wariantami, `next: null`, `total` `{value: 1, capped: false}` (nieznany produkt: pusta lista, `total` 0), wyklucza `q`, `category`, `sort` i `after` (400 z naruszeniem przy każdym z tych pól, „Filtr produktu nie łączy się z wyszukiwaniem, kategorią, sortowaniem ani kursorem.”); 400 złe parametry (także klucz spoza listy, kursor innego sortu i `productId` bez UUID-a); 404 nieznana kategoria |
 | `PUT /api/v1/admin/variants/{variantId}/price`, body `{gross: int, version: int \| null}` | rola `admin` | 200 cena (ta sama kwota: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji albo `price-locked-by-promotion`; 422 kwota poza zakresem lub zły typ |
-| `GET /api/v1/admin/promotions?status&after&perPage` | pracownik z rolą personelu | `200 {items: [{id, name, percentOff, startsAt, endsAt, status, variantCount, version}], next}`; `status` `planned`, `active`, `ended`; `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
-| `POST /api/v1/admin/promotions`, body `{name, percentOff, startsAt \| null, endsAt, variantIds}` | `admin`, `marketing` | 201 promocja (`Location`); 403; 409 `promotion-overlap`; 422 |
-| `GET /api/v1/admin/promotions/{id}` | pracownik z rolą personelu | 200 `{id, name, percentOff, startsAt, endsAt, status, variantCount, version, updatedAt, updatedByName, variants: [{variantId, productId, productName, label, regularGross, promotionalGross}]}`; 404 |
-| `PUT /api/v1/admin/promotions/{id}`, body `{name, percentOff, startsAt \| null, endsAt, variantIds, version}` | `admin`, `marketing` | 200 promocja; 403; 404; 409 wersja (`about:blank`), `promotion-not-editable`, `promotion-overlap`; 422 |
+| `GET /api/v1/admin/promotions?status&after&perPage` | pracownik z rolą personelu | `200 {items: [{id, name, type, benefitKind, benefitValue, categoryId, categoryName, minimumOrderGross, combinesWith…, startsAt, endsAt, status, variantCount, version}], next}`; `status` `planned`, `active`, `ended`; `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
+| `POST /api/v1/admin/promotions`, body: pola promocji (`name`, `type`, `benefitKind`, `benefitValue`, `startsAt \| null`, `endsAt`, `variantIds`, `categoryId`, `minimumOrderGross`, flagi `combinesWith…`; `docs/features/promotions/spec.md`, „API”) | `admin`, `marketing` | 201 promocja (`Location`); 403; 422 |
+| `GET /api/v1/admin/promotions/{id}` | pracownik z rolą personelu | 200 `{id, name, type, benefitKind, benefitValue, categoryId, categoryName, minimumOrderGross, combinesWith…, startsAt, endsAt, status, variantCount, version, updatedAt, updatedByName, variants: [{variantId, productId, productName, label, regularGross, promotionalGross}]}`; 404 |
+| `PUT /api/v1/admin/promotions/{id}`, body jak `POST` plus `version` | `admin`, `marketing` | 200 promocja; 403; 404; 409 wersja (`about:blank`), `promotion-not-editable`; 422 |
 | `DELETE /api/v1/admin/promotions/{id}?version=` | `admin`, `marketing` | 204; 400 brak albo zła wersja; 403; 404; 409 wersja, `promotion-not-editable` |
 | `GET /api/v1/admin/discount-codes?status&q&after&perPage` | pracownik z rolą personelu | `200 {items: [DiscountCode], next}`; `status` `disabled`, `planned`, `active`, `expired`; `q` początek kodu (przycięty, bez rozróżniania wielkości liter, 1–32 znaki); `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
 | `POST /api/v1/admin/discount-codes`, body `{code, kind, value, minimumOrderGross \| null, startsAt, endsAt \| null, usageLimit \| null, enabled}` | `admin`, `marketing` | 201 kod (`Location`); 403; 409 `discount-code-taken`; 422 |
@@ -456,7 +454,7 @@ z tokenem realmu `shop`: 401):
   `AuthenticatedStaffMember`. `marketing`, `support` i `warehouse` dostają 403. Odczyt i zmiany promocji: `PromotionVoter`
   (`MANAGE_PROMOTIONS`: `admin`, `marketing`), sprawdzany przed treścią zmiany; pozostali pracownicy dostają 403.
 - 409 cen, promocji i kodów mają schemat `PricingConflictProblem`: `type` `…/price-locked-by-promotion`,
-  `…/promotion-overlap` (z rozszerzeniem `conflictingVariantIds`, posortowanym), `…/promotion-not-editable`,
+  `…/promotion-not-editable`,
   `…/discount-code-taken` („Taki kod już istnieje.”), `…/discount-code-not-editable` („Tej zmiany nie można wprowadzić
   w kodzie, który już obowiązuje albo był użyty.”) albo `about:blank` (wersja). Panel rozróżnia je po `type`.
 - Kody rabatowe: `DiscountCode` = `{id, code, kind, value, minimumOrderGross | null, startsAt, endsAt | null, usageLimit

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Pricing\Domain\DiscountCode;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
+
 /**
  * A code a customer types in the checkout for a discount on the whole order (decisions D1, Q3, Q4, Q7). The status is
  * not stored: disabled by its flag, otherwise planned before its start, active until before its end, expired after.
@@ -28,6 +31,7 @@ final class DiscountCode
         private ValidityPeriod $period,
         private ?UsageLimit $usageLimit,
         private bool $enabled,
+        private Combinations $combinations,
         private readonly \DateTimeImmutable $createdAt,
         private readonly ?DiscountCodeActor $createdBy,
         private \DateTimeImmutable $updatedAt,
@@ -52,12 +56,13 @@ final class DiscountCode
         ValidityPeriod $period,
         ?UsageLimit $usageLimit,
         bool $enabled,
+        Combinations $combinations,
         ?DiscountCodeActor $actor,
         \DateTimeImmutable $now,
     ): self {
         self::assertTerms($value, $minimumOrder);
 
-        return new self($id, $code, $value, $minimumOrder, $period, $usageLimit, $enabled, $now, $actor, $now, $actor, 1);
+        return new self($id, $code, $value, $minimumOrder, $period, $usageLimit, $enabled, $combinations->withOwn(DiscountType::Code), $now, $actor, $now, $actor, 1);
     }
 
     /**
@@ -71,13 +76,14 @@ final class DiscountCode
         ValidityPeriod $period,
         ?UsageLimit $usageLimit,
         bool $enabled,
+        Combinations $combinations,
         \DateTimeImmutable $createdAt,
         ?DiscountCodeActor $createdBy,
         \DateTimeImmutable $updatedAt,
         ?DiscountCodeActor $updatedBy,
         int $version,
     ): self {
-        return new self($id, $code, $value, $minimumOrder, $period, $usageLimit, $enabled, $createdAt, $createdBy, $updatedAt, $updatedBy, $version);
+        return new self($id, $code, $value, $minimumOrder, $period, $usageLimit, $enabled, $combinations, $createdAt, $createdBy, $updatedAt, $updatedBy, $version);
     }
 
     /**
@@ -95,13 +101,16 @@ final class DiscountCode
         ValidityPeriod $period,
         ?UsageLimit $usageLimit,
         bool $enabled,
+        Combinations $combinations,
         int $activeUses,
         ?DiscountCodeActor $actor,
         \DateTimeImmutable $now,
     ): void {
         self::assertTerms($value, $minimumOrder);
+        $combinations = $combinations->withOwn(DiscountType::Code);
         if ($this->period->hasStartedAt($now)) {
             $fixedChanged = !$value->equals($this->value)
+                || !$combinations->equals($this->combinations)
                 || !self::sameMinimum($minimumOrder, $this->minimumOrder)
                 || $period->startsAt() != $this->period->startsAt();
             $limitAdded = null === $this->usageLimit && null !== $usageLimit;
@@ -122,6 +131,7 @@ final class DiscountCode
         $this->period = $period;
         $this->usageLimit = $usageLimit;
         $this->enabled = $enabled;
+        $this->combinations = $combinations;
         $this->updatedAt = $now;
         $this->updatedBy = $actor;
         ++$this->version;
@@ -201,6 +211,14 @@ final class DiscountCode
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    /**
+     * The kinds of discount the code may be used with (decision R5); fixed once the code started, like its value.
+     */
+    public function combinations(): Combinations
+    {
+        return $this->combinations;
     }
 
     public function createdAt(): \DateTimeImmutable

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Pricing\Persistence;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCodeActor;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeModifiedConcurrently;
@@ -96,7 +98,7 @@ final class DoctrineDiscountCodeRepositoryTest extends KernelTestCase
         $stored = $this->codes->find($code->id());
         self::assertNotNull($stored);
 
-        $stored->revise(DiscountValue::of(DiscountKind::Amount, 2000), MinimumOrder::of(10000), ValidityPeriod::of(new \DateTimeImmutable('2030-02-02T10:00:00Z'), null), UsageLimit::of(5), false, 0, DiscountCodeActor::staff('sub-2', 'Bartek'), new \DateTimeImmutable('2030-01-05T00:00:00Z'));
+        $stored->revise(DiscountValue::of(DiscountKind::Amount, 2000), MinimumOrder::of(10000), ValidityPeriod::of(new \DateTimeImmutable('2030-02-02T10:00:00Z'), null), UsageLimit::of(5), false, Combinations::defaultsFor(DiscountType::Code), 0, DiscountCodeActor::staff('sub-2', 'Bartek'), new \DateTimeImmutable('2030-01-05T00:00:00Z'));
         $this->codes->save($stored);
 
         self::assertSame(
@@ -114,7 +116,7 @@ final class DoctrineDiscountCodeRepositoryTest extends KernelTestCase
         self::assertNotNull($stored);
         $this->connection->executeStatement('UPDATE pricing_discount_code SET version = version + 1 WHERE id = ?', [$code->id()->toString()]);
 
-        $stored->revise($stored->value(), null, $stored->period(), null, false, 0, null, new \DateTimeImmutable('2030-01-05T00:00:00Z'));
+        $stored->revise($stored->value(), null, $stored->period(), null, false, Combinations::defaultsFor(DiscountType::Code), 0, null, new \DateTimeImmutable('2030-01-05T00:00:00Z'));
 
         $this->expectException(DiscountCodeModifiedConcurrently::class);
         $this->codes->save($stored);

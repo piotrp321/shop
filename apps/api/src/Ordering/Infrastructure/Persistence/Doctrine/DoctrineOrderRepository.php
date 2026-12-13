@@ -7,6 +7,7 @@ namespace App\Ordering\Infrastructure\Persistence\Doctrine;
 use App\Ordering\Domain\AccessToken;
 use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\CancellationReason;
+use App\Ordering\Domain\CartPromotionCopy;
 use App\Ordering\Domain\Contact;
 use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\EmailAddress;
@@ -108,6 +109,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             $lineRecord->promotionId = $promotion?->promotionId();
             $lineRecord->promotionName = $promotion?->name();
             $lineRecord->promotionPercentOff = $promotion?->percentOff();
+            $lineRecord->promotionAmountOff = $promotion?->amountOff();
             $lineRecord->regularUnitGross = $promotion?->regularUnitGross()->amount();
             $record->lines->add($lineRecord);
         }
@@ -239,6 +241,14 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->discountKind = $discount?->kind()->value;
         $record->discountValue = $discount?->value();
         $record->discountGross = $discount?->amount()->amount();
+        $cartPromotion = $order->cartPromotion();
+        $record->cartPromotionId = $cartPromotion?->promotionId();
+        $record->cartPromotionName = $cartPromotion?->name();
+        $record->cartPromotionKind = $cartPromotion?->kind();
+        $record->cartPromotionValue = $cartPromotion?->value();
+        $record->cartPromotionGross = $cartPromotion?->amount()?->amount();
+        $record->freeDeliveryPromotionId = $order->freeDelivery()?->promotionId();
+        $record->freeDeliveryPromotionName = $order->freeDelivery()?->name();
         $delivery = $order->delivery();
         $record->deliveryMethodId = $delivery?->methodId();
         $record->deliveryMethodName = $delivery?->methodName();
@@ -426,7 +436,11 @@ final readonly class DoctrineOrderRepository implements OrderRepository
                 $line->quantity,
                 PriceCopy::of($line->unitNet, $line->unitVat, $line->unitGross, $line->vatRateBp, $line->taxClass, $currency),
                 LineAmounts::of($line->discountGross, $line->lineNet, $line->lineVat, $line->lineGross, $currency),
-                null === $line->promotionId ? null : PromotionCopy::of($line->promotionId, $line->promotionName ?? '', $line->promotionPercentOff ?? 0, $line->regularUnitGross ?? 0),
+                match (true) {
+                    null === $line->promotionId => null,
+                    null !== $line->promotionAmountOff => PromotionCopy::amount($line->promotionId, $line->promotionName ?? '', $line->promotionAmountOff, $line->regularUnitGross ?? 0),
+                    default => PromotionCopy::of($line->promotionId, $line->promotionName ?? '', $line->promotionPercentOff ?? 0, $line->regularUnitGross ?? 0),
+                },
             );
         }
 
@@ -460,6 +474,8 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             trackingNumber: null === $record->trackingNumber ? null : TrackingNumber::fromString($record->trackingNumber),
             billingDetails: null === $record->billingDetails ? null : BillingDetails::stored(...$record->billingDetails),
             pickupPoint: null === $record->pickupPoint ? null : OrderPickupPoint::of($record->pickupPoint['code'], $record->pickupPoint['name'], $record->pickupPoint['street'], $record->pickupPoint['postalCode'], $record->pickupPoint['city'], $record->pickupPoint['openingHours']),
+            cartPromotion: null === $record->cartPromotionId ? null : CartPromotionCopy::of($record->cartPromotionId, $record->cartPromotionName ?? '', $record->cartPromotionKind ?? '', $record->cartPromotionValue, null === $record->cartPromotionGross ? null : Money::of($record->cartPromotionGross, $currency)),
+            freeDelivery: null === $record->freeDeliveryPromotionId ? null : CartPromotionCopy::of($record->freeDeliveryPromotionId, $record->freeDeliveryPromotionName ?? '', 'free_delivery', null, null),
             returns: self::returns($record, $currency),
         );
     }

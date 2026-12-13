@@ -6,6 +6,8 @@ namespace App\DemoData\Pricing;
 
 use App\DemoData\Identity\DemoUuid;
 use App\DemoData\Random\Prng;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\Domain\DiscountCode\DiscountValue;
@@ -17,7 +19,9 @@ use App\Pricing\Domain\DiscountCode\ValidityPeriod;
  * The historical discount codes of the generated orders (spec: "Realizm", "Zamówienia"): a dozen and a half codes
  * named after a season or a campaign and its year (`ZIMA-24`), one after another over the three years before the anchor,
  * each valid for two to six weeks and ended (P8: none is active). Every third code takes an amount off with a minimum
- * five times higher, the others a percent; every fourth has a usage limit. The ids are UUID v5 `code:<n>` from 1. The
+ * five times higher, the others a percent; every fourth has a usage limit. Combination flags vary (decision R5): every
+ * fifth code combines with a cart promotion, every seventh does not combine with a catalog promotion, every sixth does
+ * not combine with the free delivery; the others have the defaults. The ids are UUID v5 `code:<n>` from 1. The
  * codes of the seed (`fixtures/discount-codes.yaml`) are not touched: no text here is theirs. A pure function of the
  * seed and the anchor.
  */
@@ -72,6 +76,7 @@ final class DiscountCodePlan
                 0 === $index % 4 ? UsageLimit::of(2_000) : null,
                 true,
                 $period->startsAt()->modify(\sprintf('-%d days', self::CREATED_BEFORE_DAYS)),
+                Combinations::of(DiscountType::Code, 3 !== $index % 7, 1 === $index % 5, false, 4 !== $index % 6),
             );
         }
 

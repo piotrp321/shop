@@ -44,11 +44,12 @@ final class QueryBusCartPrices implements CartPrices
             \assert($price instanceof PriceSnapshot);
             $currency = Currency::tryFrom($price->currency);
             if (null !== $currency) {
-                $promotion = $price->promotion;
+                // A lowered price is presented only when Pricing allows it (R8): otherwise as the catalog price.
+                $promotion = true === $price->promotion?->discountShown ? $price->promotion : null;
                 $prices[] = new CartPrice(
                     VariantId::fromString($price->variantId),
                     Money::of($price->gross, $currency),
-                    Money::of($price->regularGross, $currency),
+                    Money::of(null === $promotion ? $price->gross : $price->regularGross, $currency),
                     null === $promotion ? null : new VariantPromotion(
                         $promotion->endsAt,
                         null === $promotion->lowestPriorGross ? null : Money::of($promotion->lowestPriorGross, $currency),

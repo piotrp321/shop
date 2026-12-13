@@ -32,7 +32,8 @@ final readonly class DbalPromotedVariants implements PromotedVariants
         /** @var list<string> $ids */
         $ids = $this->connection->fetchFirstColumn(self::SQL, ['at' => $moment->format(self::MOMENT), 'limit' => $limit], ['limit' => ParameterType::INTEGER]);
 
-        // A variant is in one active promotion at a time (Q4); the distinct is kept for a data error all the same.
+        // Only the promotions of variants (a category promotion has none listed); a variant may be in several active
+        // promotions (R2), so the list is distinct.
         return array_values(array_unique(array_map('strtolower', $ids)));
     }
 }

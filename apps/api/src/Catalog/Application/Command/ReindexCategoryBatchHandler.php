@@ -8,6 +8,7 @@ use App\Catalog\Application\Port\CategoryReindexBatches;
 use App\Catalog\Application\Port\CategoryReindexRuns;
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ParameterProductIds;
+use App\Catalog\Application\Port\ProductRefreshBatches;
 use App\Catalog\Application\Port\StorefrontCatalogCache;
 use App\Catalog\Application\Port\SubtreeProductIds;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
@@ -39,6 +40,10 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * A failure is retried by the transport `jobs`, then the message goes to `failed` with the error in the log; a permanent
  * failure of the index (SearchIndexError), from the query of the subtree or from a write, goes to `failed` at once. The run
  * stays unfinished and `catalog:reindex` repairs the index.
+ *
+ * A price refresh (a category promotion started or ended, docs/features/promotions/spec.md R9) is the same chain, but
+ * each step only reads $scanSize products of the subtree and sends them to `indexing` (fanOut), so the workers of the
+ * index write them in parallel and the step stays short.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ReindexCategoryBatchHandler
@@ -52,6 +57,7 @@ final readonly class ReindexCategoryBatchHandler
         private ParameterProductIds $withParameter,
         private ProductIndexing $indexing,
         private CategoryReindexBatches $batches,
+        private ProductRefreshBatches $refreshBatches,
         private StorefrontCatalogCache $storefront,
         private Clock $clock,
         private int $batchSize = self::BATCH_SIZE,
@@ -68,6 +74,12 @@ final readonly class ReindexCategoryBatchHandler
     {
         $run = $this->runs->lock($message->runId);
         if (null === $run || $run->finished || $message->batch !== $run->nextBatch) {
+            return;
+        }
+
+        if ($run->priceRefresh) {
+            $this->fanOut($run);
+
             return;
         }
 
@@ -95,6 +107,35 @@ final readonly class ReindexCategoryBatchHandler
         }
 
         $this->runs->advance($run->id, $cursor, $run->nextBatch + 1);
+        $this->batches->send($run->id, $run->nextBatch + 1);
+    }
+
+    /**
+     * A step of a price refresh: the next $scanSize products of the subtree go to `indexing` in batches of $batchSize,
+     * whose workers reindex them and invalidate their pages; a step with fewer products is the last one. The catalog is
+     * not invalidated: only the prices of these products changed.
+     *
+     * @throws UnrecoverableMessageHandlingException a permanent failure of the query of the subtree
+     */
+    private function fanOut(CategoryReindexRun $run): void
+    {
+        \assert(null !== $run->categoryId);
+        try {
+            $productIds = $this->subtree->after(CategoryId::fromString($run->categoryId), $run->cursor, $this->scanSize);
+        } catch (SearchIndexError $e) {
+            throw new UnrecoverableMessageHandlingException($e->getMessage(), previous: $e);
+        }
+        foreach (array_chunk($productIds, max(1, $this->batchSize)) as $i => $chunk) {
+            $this->refreshBatches->send($run->id, $run->nextBatch * intdiv($this->scanSize + $this->batchSize - 1, $this->batchSize) + $i, $chunk);
+        }
+
+        if (\count($productIds) < $this->scanSize) {
+            $this->runs->finish($run->id, $this->clock->now());
+
+            return;
+        }
+
+        $this->runs->advance($run->id, $productIds[\count($productIds) - 1], $run->nextBatch + 1);
         $this->batches->send($run->id, $run->nextBatch + 1);
     }
 }

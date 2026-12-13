@@ -9,6 +9,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Pricing\Application\Port\CatalogSnapshots;
 use App\Pricing\UI\Http\Export\PriceExportQuery;
 use App\Pricing\UI\Http\Export\PriceExportSource;
@@ -51,7 +52,7 @@ final class PriceExportSourceTest extends KernelTestCase
         $this->source = new PriceExportSource($bus, $snapshots);
         // A random id, not the seeded faker's: the index of the tests keeps the products of earlier runs under the id of their category.
         $this->category = CategoryFactory::createOne(['id' => Uuid::v7()->toRfc4122(), 'name' => 'Przewodniki']);
-        new DoctrineCategoryRepository($this->entityManager)->save($this->category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($this->category);
     }
 
     public function testEveryVariantIsARowWithItsSkuAndGrossPriceInZlotyTheProductsInTheOrderOfTheId(): void

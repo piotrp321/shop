@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Ordering;
 
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -118,7 +119,7 @@ final class SalesReportEndpointTest extends WebTestCase
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $products = new DoctrineProductRepository($entityManager);
         $mugs = CategoryFactory::createOne(['name' => 'Kubki']);
         $cups = CategoryFactory::createOne(['name' => 'Filiżanki']);

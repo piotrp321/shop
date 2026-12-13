@@ -31,6 +31,7 @@ final readonly class OrderLineSpec
         public ?string $promotionName,
         public ?int $promotionPercentOff,
         public ?int $regularUnitGross,
+        public ?int $promotionAmountOff = null,
     ) {
     }
 }

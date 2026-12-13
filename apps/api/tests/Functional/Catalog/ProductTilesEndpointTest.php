@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Catalog;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -34,7 +35,7 @@ final class ProductTilesEndpointTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne(['name' => 'Sport', 'slug' => 'sport']);
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $products = new DoctrineProductRepository($entityManager);
         foreach ([[self::FIRST, 'Buty szosowe Asfalt', ProductStatus::Published], [self::SECOND, 'Kurtka', ProductStatus::Published], [self::DRAFT, 'Szkic', ProductStatus::Draft]] as [$id, $name, $status]) {
             $products->save(ProductFactory::createOne(['id' => $id, 'name' => $name, 'mainCategory' => $category, 'imageAlts' => [$name], 'status' => $status]), null, null, new \DateTimeImmutable());

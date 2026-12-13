@@ -59,7 +59,7 @@ final readonly class CreateDiscountCodeController
     ): JsonResponse {
         $body = $this->reader->read($request, CreateDiscountCodeRequest::class);
         // Validated by the reader.
-        \assert(\is_string($body->code) && \is_string($body->kind) && \is_int($body->value) && \is_bool($body->enabled));
+        \assert(\is_string($body->code) && \is_string($body->kind) && \is_int($body->value) && \is_bool($body->enabled) && \is_bool($body->combinesWithCatalog) && \is_bool($body->combinesWithCart) && \is_bool($body->combinesWithFreeDelivery));
         \assert((null === $body->minimumOrderGross || \is_int($body->minimumOrderGross)) && (null === $body->usageLimit || \is_int($body->usageLimit)));
         $id = Uuid::v7()->toRfc4122();
 
@@ -74,6 +74,9 @@ final readonly class CreateDiscountCodeController
                 Rfc3339::parse($body->endsAt),
                 $body->usageLimit,
                 $body->enabled,
+                $body->combinesWithCatalog,
+                $body->combinesWithCart,
+                $body->combinesWithFreeDelivery,
                 $staffMember->id(),
                 $staffMember->username(),
             ));

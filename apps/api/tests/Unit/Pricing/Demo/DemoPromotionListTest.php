@@ -20,7 +20,7 @@ final class DemoPromotionListTest extends TestCase
         [$promotion] = $list->promotions();
 
         self::assertSame('Namioty', $promotion->name);
-        self::assertSame(20, $promotion->percentOff);
+        self::assertSame(['percent', 20], [$promotion->benefitKind, $promotion->benefitValue]);
         self::assertSame(30, $promotion->days);
         self::assertTrue($promotion->matches('namiot-turystyczny-norvane-biwak-2-zielony/standard'));
         self::assertTrue($promotion->matches('tipi-a/standard'));
@@ -77,5 +77,47 @@ final class DemoPromotionListTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         new DemoPromotionList([]);
+    }
+
+    public function testAnAmountAPercentAndTheFreeDeliveryOfACartPromotionAreKept(): void
+    {
+        $list = new DemoPromotionList([
+            ['name' => 'Mapy', 'amountOff' => 500, 'days' => 30, 'patterns' => ['mapa-*']],
+            ['name' => 'Rabat', 'percentOff' => 5, 'days' => 30, 'minimumOrderGross' => 800_000],
+            ['name' => 'Dostawa', 'freeDelivery' => true, 'days' => 30, 'minimumOrderGross' => 200_000],
+        ]);
+
+        [$amount, $cart, $delivery] = $list->promotions();
+
+        self::assertSame(['amount', 500, false], [$amount->benefitKind, $amount->benefitValue, $amount->isCart()]);
+        self::assertSame(['percent', 5, 800_000, true], [$cart->benefitKind, $cart->benefitValue, $cart->minimumOrderGross, $cart->isCart()]);
+        self::assertSame(['free_delivery', null, 200_000, []], [$delivery->benefitKind, $delivery->benefitValue, $delivery->minimumOrderGross, $delivery->patterns]);
+    }
+
+    /**
+     * @param array{name: string, days: int, percentOff?: int, amountOff?: int, freeDelivery?: bool, patterns?: list<string>, minimumOrderGross?: int} $promotion
+     */
+    #[DataProvider('invalidKinds')]
+    public function testAnInvalidKindOfPromotionIsRejected(array $promotion, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches($message);
+
+        new DemoPromotionList([$promotion]);
+    }
+
+    /**
+     * @return iterable<string, array{array{name: string, days: int, percentOff?: int, amountOff?: int, freeDelivery?: bool, patterns?: list<string>, minimumOrderGross?: int}, string}>
+     */
+    public static function invalidKinds(): iterable
+    {
+        yield 'no benefit' => [['name' => 'Promocja', 'days' => 30, 'patterns' => ['namiot-*']], '/exactly one of/'];
+        yield 'two benefits' => [['name' => 'Promocja', 'days' => 30, 'percentOff' => 10, 'amountOff' => 100, 'patterns' => ['namiot-*']], '/exactly one of/'];
+        yield 'amount of zero' => [['name' => 'Promocja', 'days' => 30, 'amountOff' => 0, 'patterns' => ['namiot-*']], '/benefit.*invalid/'];
+        yield 'free delivery without a minimum' => [['name' => 'Promocja', 'days' => 30, 'freeDelivery' => true, 'patterns' => ['namiot-*']], '/needs a minimumOrderGross/'];
+        yield 'free delivery switched off' => [['name' => 'Promocja', 'days' => 30, 'freeDelivery' => false, 'minimumOrderGross' => 100], '/freeDelivery: true/'];
+        yield 'cart with patterns' => [['name' => 'Promocja', 'days' => 30, 'percentOff' => 5, 'minimumOrderGross' => 100, 'patterns' => ['namiot-*']], '/no variant key patterns/'];
+        yield 'cart with a minimum of zero' => [['name' => 'Promocja', 'days' => 30, 'percentOff' => 5, 'minimumOrderGross' => 0], '/minimumOrderGross/'];
+        yield 'no scope' => [['name' => 'Promocja', 'days' => 30, 'percentOff' => 5], '/at least one variant key pattern/'];
     }
 }

@@ -17,6 +17,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductDocumentFactory;
@@ -804,7 +805,7 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertInstanceOf(ManagerRegistry::class, $doctrine);
         $entityManager = $doctrine->getManager();
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        (new DoctrineCategoryRepository($entityManager))->save($category);
+        (new DoctrineCategoryRepository($entityManager, new SystemClock()))->save($category);
 
         return $category;
     }

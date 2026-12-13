@@ -431,7 +431,7 @@ export function CartPage() {
           ) : (
             <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
               <Panel className="lg:col-span-8">
-                <CartDelivery delivery={loaded.cart.delivery} currency={loaded.cart.totals.currency} />
+                <CartDelivery delivery={loaded.cart.delivery} freeDelivery={loaded.cart.freeDelivery} currency={loaded.cart.totals.currency} />
                 {/* The column heads of the template table, for the eye only: every value of a line is named in it. */}
                 <div
                   aria-hidden
@@ -555,6 +555,14 @@ function CartSummary({ cart }: { cart: CartView }) {
             {cart.totals.itemCount}
           </dd>
         </div>
+        {cart.cartPromotion?.amountGross != null ? (
+          <div className="flex items-baseline justify-between gap-4 border-b border-border py-3.5 text-ui tabular-nums">
+            <dt className="min-w-0 text-soft-foreground wrap-anywhere">{cart.cartPromotion.name}</dt>
+            <dd className="shrink-0 font-semibold" data-testid="cart-promotion">
+              −{formatPrice(cart.cartPromotion.amountGross, cart.totals.currency)}
+            </dd>
+          </div>
+        ) : null}
         <div className="flex items-baseline justify-between gap-4 pt-5 text-ui tabular-nums">
           <dt className="font-semibold">Wartość brutto</dt>
           <dd className="text-2xl font-bold tracking-[-0.03em]" data-testid="cart-total">
@@ -573,7 +581,7 @@ function CartSummary({ cart }: { cart: CartView }) {
  * template: the API gives no threshold to measure it against. The method is chosen in the checkout. The region is there
  * before the rows change, so a screen reader announces the change after every edit of the cart.
  */
-function CartDelivery({ delivery, currency }: { delivery: CartView["delivery"]; currency: string }) {
+function CartDelivery({ delivery, freeDelivery, currency }: { delivery: CartView["delivery"]; freeDelivery: CartView["freeDelivery"]; currency: string }) {
   const fromGross = delivery?.fromGross ?? null;
   const missingToFreeGross = delivery?.missingToFreeGross ?? null;
   const free = fromGross === 0;
@@ -595,6 +603,11 @@ function CartDelivery({ delivery, currency }: { delivery: CartView["delivery"]; 
             {fromGross === null ? null : (
               <p data-testid="cart-delivery-from">
                 {free ? <strong className="font-semibold">Darmowa dostawa</strong> : `Dostawa od ${formatPrice(fromGross, currency)}`}
+              </p>
+            )}
+            {freeDelivery === null ? null : (
+              <p data-testid="cart-free-delivery" className="text-sm text-muted-foreground wrap-anywhere">
+                {freeDelivery.name}
               </p>
             )}
             {missingToFreeGross === null ? null : (

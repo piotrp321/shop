@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Backoffice;
 
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
@@ -189,7 +190,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
             );
         }
 
-        $categories = new DoctrineCategoryRepository($this->entityManager);
+        $categories = new DoctrineCategoryRepository($this->entityManager, new SystemClock());
         $products = new DoctrineProductRepository($this->entityManager);
         $sport = CategoryFactory::createOne(['name' => 'Sport']);
         $categories->save($sport);

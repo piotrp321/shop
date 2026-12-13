@@ -506,7 +506,14 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       if (preview.appliedCode !== null) {
         // The request now carries a code and another total; a rejected code leaves it as it was.
         renewKey();
-        setCodeStatus(`Zastosowano kod ${preview.cart.discount?.code ?? preview.appliedCode}.`);
+        const shownCode = preview.cart.discount?.code ?? preview.appliedCode;
+        const option = chosenOption(preview.cart, deliveryMethodId);
+        // The same words as the summary: a kept code that this method does not use is announced as such.
+        setCodeStatus(
+          (option === null ? preview.cart.discount?.status === "applied" : option.codeDiscountGross !== null)
+            ? `Zastosowano kod ${shownCode}.`
+            : unusedCodeText(shownCode, option),
+        );
         target = CODE_REMOVE_ID;
       }
     } else if (preview.status === "unauthorized") {
@@ -986,7 +993,8 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 /**
  * The summary with the preview of `code` (none: the plain summary). A code the API refuses outright (400) leaves the
  * plain summary and the API's text for the field, a 429 of the limit of code checks the plain summary and the text of
- * the limit; a rejected one gives the summary without a discount and its `detail`.
+ * the limit; a rejected one gives the summary without a discount and its `detail`, unless some delivery method applies
+ * it (R13): the API gives a method a code discount only for a valid code that wins with that method.
  * Nothing is computed here: whether a code applies, and what it takes off, is the API's.
  */
 async function loadPreview(code: string | null): Promise<Preview> {
@@ -1002,6 +1010,11 @@ async function loadPreview(code: string | null): Promise<Preview> {
   if (code === null) return { status: "ok", cart: result.data, appliedCode: null, codeError: null };
   const discount = result.data.discount;
   if (discount?.status === "applied") return { status: "ok", cart: result.data, appliedCode: code, codeError: null };
+  // A valid code that loses with the cheapest method may win with another one (R13): the API priced each method on
+  // its own, so the code stays applied (the order sends it and the API redeems it only with a method that uses it).
+  if (result.data.delivery?.options.some((option) => option.codeDiscountGross !== null) === true) {
+    return { status: "ok", cart: result.data, appliedCode: code, codeError: null };
+  }
   return { status: "ok", cart: result.data, appliedCode: null, codeError: discount?.status === "rejected" ? discount.detail : CODE_BLANK };
 }
 
@@ -1015,6 +1028,13 @@ function focusInCode(): boolean {
 }
 
 type DeliveryOption = NonNullable<CartView["delivery"]>["options"][number];
+
+/** The note on a kept code that does not lower the price: without a chosen method, or with the chosen one. */
+function unusedCodeText(code: string, delivery: DeliveryOption | null): string {
+  return delivery === null
+    ? `Kod ${code} obniża cenę tylko z niektórymi metodami dostawy.`
+    : `Kod ${code} nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.`;
+}
 
 /** The option of the chosen method in the summary shown; none without a choice or when the method is not offered. */
 function chosenOption(cart: CartView, methodId: string | null): DeliveryOption | null {
@@ -1413,7 +1433,7 @@ function CheckoutContent({
               </AlertDescription>
             </Alert>
           )}
-          <OrderSummary cart={cart} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus}>
+          <OrderSummary cart={cart} codeApplied={code.applied} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus}>
             <DiscountCode state={code} locked={locked} onInput={onCodeInput} onApply={onApplyCode} onRemove={onRemoveCode} />
           </OrderSummary>
         </Panel>
@@ -1921,21 +1941,30 @@ function DiscountCode({
 
 /**
  * Lines, the delivery and the total exactly as the API gave them; nothing is computed here. With delivery methods the
- * total to pay is `totalGross` of the chosen option, and without a choice the summary asks for one instead.
+ * total to pay is `totalGross` of the chosen option, and without a choice the summary asks for one instead. With the
+ * chosen method another combination of the cart promotions and the code may win (R13): the rows of the cart discount,
+ * the code and the free delivery are those of the chosen option, before a choice those of the cart.
  */
 function OrderSummary({
   cart,
+  codeApplied,
   delivery,
   status,
   children,
 }: {
   cart: CartView;
+  /** Whether the summary was priced with a code the customer keeps (applied, or valid and used by another method). */
+  codeApplied: boolean;
   delivery: DeliveryOption | null;
   status: string;
   /** The code and the choice of the delivery, between the lines and the rows of the totals as in the template. */
   children: ReactNode;
 }) {
   const offersDelivery = (cart.delivery?.options.length ?? 0) > 0;
+  const cartPromotion = delivery === null ? cart.cartPromotion : delivery.cartPromotion;
+  const freeDelivery = delivery === null ? cart.freeDelivery : delivery.freeDelivery;
+  const code = cart.discount?.status === "applied" || codeApplied ? (cart.discount?.code ?? null) : null;
+  const codeDiscountGross = code === null ? null : delivery !== null ? delivery.codeDiscountGross : cart.discount?.status === "applied" ? cart.discount.amountGross : null;
   return (
     <section aria-label="Podsumowanie zamówienia">
       <div data-testid="checkout-summary-status" role="status" className="sr-only">
@@ -1973,14 +2002,32 @@ function OrderSummary({
       </ul>
       {children}
       <div className="mt-3 text-[0.9375rem]">
-        {cart.discount?.status === "applied" ? (
+        {cartPromotion?.amountGross != null ? (
+          <p data-testid="checkout-cart-promotion" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
+            <span className="min-w-0">{cartPromotion.name}</span>
+            <span className="shrink-0 tabular-nums">−{formatPrice(cartPromotion.amountGross, cart.totals.currency)}</span>
+          </p>
+        ) : null}
+        {code !== null && codeDiscountGross !== null ? (
           <p data-testid="checkout-discount" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
-            Kod {cart.discount.code}: −{formatPrice(cart.discount.amountGross, cart.totals.currency)}
+            Kod {code}: −{formatPrice(codeDiscountGross, cart.totals.currency)}
+          </p>
+        ) : null}
+        {code !== null && codeDiscountGross === null ? (
+          <p data-testid="checkout-code-unused" className="border-b border-border py-3.5 text-sm text-muted-foreground wrap-anywhere">
+            {unusedCodeText(code, delivery)}
           </p>
         ) : null}
         {offersDelivery ? (
           <p className="flex justify-between gap-4 border-b border-border py-3.5">
-            <span>Dostawa</span>
+            <span>
+              Dostawa
+              {freeDelivery !== null && delivery !== null && delivery.costGross === 0 ? (
+                <span data-testid="checkout-free-delivery" className="block text-sm text-muted-foreground wrap-anywhere">
+                  {freeDelivery.name}
+                </span>
+              ) : null}
+            </span>
             <span data-testid="checkout-delivery" className="font-semibold">
               {delivery === null ? CHOOSE_DELIVERY_SHORT : delivery.costGross === 0 ? "Darmowa" : formatPrice(delivery.costGross, cart.totals.currency)}
             </span>

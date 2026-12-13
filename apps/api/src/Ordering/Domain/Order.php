@@ -76,21 +76,26 @@ final class Order
         private readonly ?BillingDetails $billingDetails,
         private array $returns,
         private readonly ?OrderPickupPoint $pickupPoint,
+        private readonly ?CartPromotionCopy $cartPromotion,
+        private readonly ?CartPromotionCopy $freeDelivery,
     ) {
     }
 
     /**
      * A new order in the status new, to be paid by PAYMENT_TIME from now; records OrderPlaced.
      *
-     * @param ?AccessToken    $accessToken    of a guest order; a customer order has none
-     * @param list<OrderLine> $lines          in the order of the cart
-     * @param ?OrderDiscount  $discount       the code the order was placed with, if any
-     * @param OrderDelivery   $delivery       the chosen method and its cost; every new order has one (P19)
-     * @param ?BillingDetails $billingDetails other details for the invoice than the contact and the address, if given
+     * @param ?AccessToken       $accessToken    of a guest order; a customer order has none
+     * @param list<OrderLine>    $lines          in the order of the cart
+     * @param ?OrderDiscount     $discount       the code the order was placed with, if any
+     * @param OrderDelivery      $delivery       the chosen method and its cost; every new order has one (P19)
+     * @param ?BillingDetails    $billingDetails other details for the invoice than the contact and the address, if given
+     * @param ?CartPromotionCopy $cartPromotion  the cart discount the order was placed with (R14)
+     * @param ?CartPromotionCopy $freeDelivery   the free delivery promotion that made the delivery free
      *
      * @throws InvalidOrder no line, more than MAX_LINES, a variant twice, a guest order without a token or
-     *                      a customer order with one, line discounts that do not add up to the discount, a share
-     *                      of the delivery at a VAT rate no line has
+     *                      a customer order with one, line discounts that do not add up to the discounts of the code
+     *                      and the cart promotion, a free delivery promotion with a paid delivery, a share of the
+     *                      delivery at a VAT rate no line has
      */
     public static function place(
         OrderId $id,
@@ -107,6 +112,8 @@ final class Order
         \DateTimeImmutable $now,
         ?BillingDetails $billingDetails = null,
         ?OrderPickupPoint $pickupPoint = null,
+        ?CartPromotionCopy $cartPromotion = null,
+        ?CartPromotionCopy $freeDelivery = null,
     ): self {
         self::assertLines($lines);
         if ((null === $shippingAddress) === (null === $pickupPoint)) {
@@ -115,13 +122,16 @@ final class Order
         if (null !== $pickupPoint && null === $billingDetails) {
             throw new InvalidOrder('An order to a pickup point has billing details (docs/features/checkout-delivery/spec.md, D12).');
         }
-        self::assertDiscount($lines, $discount);
+        self::assertDiscount($lines, $discount, $cartPromotion);
+        if ('free_delivery' === $cartPromotion?->kind() || (null !== $freeDelivery && ('free_delivery' !== $freeDelivery->kind() || 0 !== $delivery->gross()->amount()))) {
+            throw new InvalidOrder('A cart discount is a percent or an amount, a free delivery promotion makes the delivery free.');
+        }
         self::assertDelivery($lines, $delivery);
         if ($owner->isGuest() !== (null !== $accessToken)) {
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, $billingDetails, [], $pickupPoint);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, $billingDetails, [], $pickupPoint, $cartPromotion, $freeDelivery);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -166,8 +176,10 @@ final class Order
         ?BillingDetails $billingDetails = null,
         array $returns = [],
         ?OrderPickupPoint $pickupPoint = null,
+        ?CartPromotionCopy $cartPromotion = null,
+        ?CartPromotionCopy $freeDelivery = null,
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $billingDetails, $returns, $pickupPoint);
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $billingDetails, $returns, $pickupPoint, $cartPromotion, $freeDelivery);
     }
 
     /**
@@ -543,6 +555,22 @@ final class Order
     }
 
     /**
+     * The copy of the cart discount the order was placed with; null without one.
+     */
+    public function cartPromotion(): ?CartPromotionCopy
+    {
+        return $this->cartPromotion;
+    }
+
+    /**
+     * The copy of the free delivery promotion that made the delivery free; null without one.
+     */
+    public function freeDelivery(): ?CartPromotionCopy
+    {
+        return $this->freeDelivery;
+    }
+
+    /**
      * Other details for the invoice, given at the placement; null means the invoice names the contact and the address.
      */
     public function billingDetails(): ?BillingDetails
@@ -809,11 +837,11 @@ final class Order
      *
      * @throws InvalidOrder
      */
-    private static function assertDiscount(array $lines, ?OrderDiscount $discount): void
+    private static function assertDiscount(array $lines, ?OrderDiscount $discount, ?CartPromotionCopy $cartPromotion): void
     {
         $sum = array_sum(array_map(static fn (OrderLine $line): int => $line->discount()->amount(), $lines));
-        if ($sum !== ($discount?->amount()->amount() ?? 0)) {
-            throw new InvalidOrder('The discounts of the lines add up to the discount of the order.');
+        if ($sum !== ($discount?->amount()->amount() ?? 0) + ($cartPromotion?->amount()?->amount() ?? 0)) {
+            throw new InvalidOrder('The discounts of the lines add up to the discounts of the order.');
         }
     }
 

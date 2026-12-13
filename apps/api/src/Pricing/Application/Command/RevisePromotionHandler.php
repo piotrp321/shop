@@ -4,23 +4,22 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\PromotionBoundaries;
 use App\Pricing\Application\Port\PromotionWriteLock;
 use App\Pricing\Domain\Promotion\InvalidPromotion;
-use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionNotEditable;
 use App\Pricing\Domain\Promotion\PromotionNotFound;
-use App\Pricing\Domain\Promotion\PromotionOverlap;
 use App\Pricing\Domain\Promotion\PromotionRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Changes a promotion in the transaction of command.bus, under the exclusive lock of the promotion writes: the version
  * first, then the rules of the promotion for its status at now (read after the lock), the variants it gains (they must
- * exist and have a current price; the ones it keeps are not asked) and the overlaps (Q4). Then the boundaries of the
- * new period are scheduled.
+ * exist and have a current price; the ones it keeps are not asked) and a new category (it must exist). Then the
+ * boundaries of the new period are scheduled.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class RevisePromotionHandler
@@ -31,6 +30,7 @@ final readonly class RevisePromotionHandler
         private PromotionWriteLock $lock,
         private Clock $clock,
         private PromotionBoundaries $boundaries,
+        private CatalogCategories $categories,
     ) {
     }
 
@@ -40,7 +40,6 @@ final readonly class RevisePromotionHandler
      * @throws PromotionNotEditable
      * @throws InvalidPromotion
      * @throws InvalidPromotionVariants
-     * @throws PromotionOverlap
      */
     public function __invoke(RevisePromotion $command): void
     {
@@ -48,20 +47,28 @@ final readonly class RevisePromotionHandler
         $now = $this->clock->now();
 
         $promotion = PromotionWrites::load($this->promotions, $command->id, $command->expectedVersion);
-        $variantIds = PromotionWrites::variantIds($command->variantIds);
+        [$type, $benefit, $variantIds, $categoryId, $minimum, $combinations] = PromotionWrites::terms($command->terms);
         $added = $promotion->newVariantsAmong($variantIds);
         $previousPeriod = $promotion->period();
+        $previousCategory = $promotion->categoryId();
+        $categoryChanged = null !== $categoryId && (null === $previousCategory || !$categoryId->equals($previousCategory));
         $promotion->revise(
+            $type,
             $command->name,
-            PercentOff::of($command->percentOff),
+            $benefit,
             $command->startsAt,
             $command->endsAt,
             $variantIds,
+            $categoryId,
+            $minimum,
+            $combinations,
             PromotionWrites::actor($command->actorId, $command->actorName),
             $now,
         );
         $this->variantRules->assertCanJoin($added);
-        PromotionWrites::assertNoOverlap($this->promotions, $promotion);
+        if ($categoryChanged) {
+            PromotionWrites::assertCategoryExists($this->categories, $categoryId);
+        }
 
         $this->promotions->save($promotion);
         $this->boundaries->promotionSaved($promotion, $previousPeriod, $now, true);

@@ -10,6 +10,7 @@ use App\Pricing\Application\Query\DiscountCodeCursor;
 use App\Pricing\Application\Query\PriceHistoryCursor;
 use App\Pricing\Application\Query\PriceHistoryItem;
 use App\Pricing\Application\Query\PromotionCursor;
+use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Tests\Support\InputConformance\InputValues;
 use Symfony\Component\Uid\Uuid;
@@ -53,14 +54,14 @@ final class PricingCases
         yield InputCase::query(self::HISTORY, $staff, 'variant', 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', self::BAD_CURSOR]]);
 
         $none = InputContractFixtures::NONE;
-        $code = new ListedDiscountCode(Uuid::v7()->toRfc4122(), 'RABAT10', DiscountKind::Percent, 10, null, $now, null, null, true, 0, 1, $now);
+        $code = new ListedDiscountCode(Uuid::v7()->toRfc4122(), 'RABAT10', DiscountKind::Percent, 10, null, $now, null, null, true, 0, 1, $now, true, false, true);
         yield ValidatorRows::ofAnotherKind(self::DISCOUNT_CODES, $staff, $none, 'status', 'status=active', 'Status kodu musi być jednym z: disabled, planned, active, expired.');
         yield ValidatorRows::ofAnotherKind(self::DISCOUNT_CODES, $staff, $none, 'q', 'q=RAB', 'Początek kodu musi mieć od 1 do 32 znaków.');
         yield ValidatorRows::ofAnotherKind(self::DISCOUNT_CODES, $staff, $none, 'after', 'after='.DiscountCodeCursor::after($code)->encode(), 'Kursor stronicowania jest nieprawidłowy.');
         yield ValidatorRows::ofAnotherKind(self::DISCOUNT_CODES, $staff, $none, 'perPage', 'perPage=100', 'Liczba kodów na stronie musi być od 1 do 100.');
 
         // The other cases of the parameters of the list of promotions have Polish messages of their own already.
-        $promotion = PromotionCursor::after(new ListedPromotion(Uuid::v7()->toRfc4122(), 'Wiosna', 10, $now, $now->modify('+7 days'), 1, 1))->encode();
+        $promotion = PromotionCursor::after(new ListedPromotion(Uuid::v7()->toRfc4122(), 'Wiosna', new PromotionTermsView('catalog', 'percent', 10, null, null, null, false, true, true, true), $now, $now->modify('+7 days'), 1, 1))->encode();
         foreach (['perPage[]=x' => 'perPage=100', 'perPage=abc' => 'perPage=100', 'status[]=x' => 'status=active', 'after[]=x' => 'after='.$promotion] as $invalid => $valid) {
             $parameter = strstr($invalid, '=', true);
             $parameter = str_replace('[]', '', (string) $parameter);

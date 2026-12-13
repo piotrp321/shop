@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Query;
 
-use App\Pricing\Application\Port\ListedPromotion;
+use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\PromotionReader;
 use App\Shared\Domain\CursorText;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -12,7 +12,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class ExportPromotionsHandler
 {
-    public function __construct(private PromotionReader $promotions)
+    public function __construct(private PromotionReader $promotions, private CatalogCategories $categories)
     {
     }
 
@@ -32,7 +32,7 @@ final readonly class ExportPromotionsHandler
         $last = array_last($promotions);
 
         return new PromotionExportPage(
-            array_map(static fn (ListedPromotion $promotion): PromotionListItem => ListPromotionsHandler::item($promotion, $query->startedAt), $promotions),
+            ListPromotionsHandler::items($promotions, $query->startedAt, $this->categories),
             null === $last ? ($query->cursor ?? []) : ['after' => $last->id],
             $ended,
         );

@@ -103,6 +103,8 @@ export const detail = (overrides: Partial<OrderDetail> = {}): OrderDetail => ({
     { variantId: "00000000-0000-4000-8000-000000000002", productName: "Czapka", variantLabel: "", quantity: 1, unitGross: 2000, grossBeforeDiscount: 2000, discountGross: 0, lineGross: 2000, returnedQuantity: null, requestableQuantity: 1 },
   ],
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   // An order placed before the delivery; the totals are those of its lines.
   delivery: null,
   shipment: null,

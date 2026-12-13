@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Cart;
 
 use App\Cart\Application\Port\CartDeliveryOption;
-use App\Cart\Application\Port\CartDeliveryQuote;
 use App\Cart\Application\Port\CartPrice;
 use App\Cart\Application\Port\CartQuoteLine;
 use App\Cart\Application\Port\CartQuoteResult;
@@ -29,6 +28,7 @@ use App\Cart\Infrastructure\Pricing\QueryBusCartPrices;
 use App\Cart\Infrastructure\Pricing\QueryBusCartQuote;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Tests\Factory\CategoryFactory;
@@ -117,11 +117,12 @@ final class QueryBusAdaptersTest extends KernelTestCase
         VariantPriceRecordFactory::store($this->entityManager, ['variantId' => $regular, 'gross' => 4_990]);
         $now = new \DateTimeImmutable('@'.time());
         PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $promoted, 'changedAt' => $now->modify('-40 days'), 'grossAmount' => 9_500]);
+        PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $promoted, 'changedAt' => $now->modify('-10 days'), 'grossAmount' => 10_000]);
         $endsAt = $now->modify('+1 day');
         $connection = $this->entityManager->getConnection();
         $promotion = (string) Uuid::v7();
         $connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 10, ?, ?, NOW(), NOW(), 1)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 'catalog', 'percent', 10, false, true, true, true, ?, ?, NOW(), NOW(), 1)",
             [$promotion, $now->modify('-1 hour')->format(\DATE_ATOM), $endsAt->format(\DATE_ATOM)],
         );
         $connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $promoted]);
@@ -135,7 +136,8 @@ final class QueryBusAdaptersTest extends KernelTestCase
             new CartPrice($ids[0], Money::of(9_000, Currency::PLN), Money::of(10_000, Currency::PLN), new VariantPromotion($endsAt, Money::of(9_500, Currency::PLN))),
             new CartPrice($ids[1], Money::of(4_990, Currency::PLN), Money::of(4_990, Currency::PLN), null),
         ], $withOmnibus);
-        self::assertEquals(new VariantPromotion($endsAt, null), $without[0]->promotion);
+        // Without the Omnibus price the lowered price is not presented as lowered (R8).
+        self::assertNull($without[0]->promotion);
         self::assertSame(9_000, $without[0]->gross->amount());
     }
 
@@ -201,7 +203,7 @@ final class QueryBusAdaptersTest extends KernelTestCase
         ], $levels);
     }
 
-    public function testDeliveryGivesTheActiveOptionsPricedForTheGoodsWithoutTheTrackingTemplate(): void
+    public function testDeliveryGivesTheActiveMethodsWithTheirPriceAndThresholdWithoutTheTrackingTemplate(): void
     {
         $connection = $this->entityManager->getConnection();
         $connection->executeStatement('DELETE FROM delivery_method');
@@ -212,10 +214,9 @@ final class QueryBusAdaptersTest extends KernelTestCase
 
         $delivery = new QueryBusCartDelivery($this->queryBus);
 
-        self::assertEquals(new CartDeliveryQuote(1_999, 19_900, [new CartDeliveryOption($kurier, 'Kurier', 'W 2 dni', 1_999, 29_900, 19_900)]), $delivery->quote(10_000));
-        self::assertEquals(new CartDeliveryQuote(0, null, [new CartDeliveryOption($kurier, 'Kurier', 'W 2 dni', 0, 29_900, null)]), $delivery->quote(29_900));
+        self::assertEquals([new CartDeliveryOption($kurier, 'Kurier', 'W 2 dni', 1_999, 29_900)], $delivery->methods());
         $connection->executeStatement('DELETE FROM delivery_method');
-        self::assertEquals(new CartDeliveryQuote(null, null, []), $delivery->quote(10_000));
+        self::assertSame([], $delivery->methods());
     }
 
     public function testNoIdAsksNoQuery(): void
@@ -241,7 +242,7 @@ final class QueryBusAdaptersTest extends KernelTestCase
     private function product(array $variantIds, string $name = 'Produkt', array $imageAlts = []): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $variants = 1 === \count($variantIds)
             ? ['variantAxes' => [], 'variants' => [['id' => $variantIds[0], 'values' => []]]]
             : ['variantAxes' => ['Kolor'], 'variants' => array_map(static fn (string $id, int $n): array => ['id' => $id, 'values' => ['kolor '.$n]], $variantIds, array_keys($variantIds))];

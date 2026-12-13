@@ -34,6 +34,8 @@ final readonly class OrderView
         public \DateTimeImmutable $paymentDeadline,
         public ?string $accessToken,
         public ?OrderPickupPointView $pickupPoint = null,
+        public ?OrderCartPromotionView $cartPromotion = null,
+        public ?OrderCartPromotionView $freeDelivery = null,
     ) {
     }
 
@@ -64,7 +66,7 @@ final readonly class OrderView
                     $line->grossBeforeDiscount()->amount(),
                     $line->discount()->amount(),
                     $line->lineGross()->amount(),
-                    null === $line->promotion() ? null : new OrderLinePromotionView($line->promotion()->name(), $line->promotion()->percentOff(), $line->promotion()->regularUnitGross()->amount()),
+                    null === $line->promotion() ? null : new OrderLinePromotionView($line->promotion()->name(), $line->promotion()->percentOff(), $line->promotion()->regularUnitGross()->amount(), $line->promotion()->amountOff()),
                 ),
                 $order->lines(),
             ),
@@ -76,6 +78,8 @@ final readonly class OrderView
             $order->paymentDeadline(),
             $order->accessToken()?->toString(),
             null === $order->pickupPoint() ? null : OrderPickupPointView::of($order->pickupPoint()),
+            OrderCartPromotionView::of($order->cartPromotion()),
+            OrderCartPromotionView::of($order->freeDelivery()),
         );
     }
 }

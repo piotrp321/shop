@@ -58,6 +58,9 @@ const option = (methodId: string, name: string, costGross: number, totalGross: n
   freeFromGross: null,
   missingToFreeGross: null,
   totalGross,
+  cartPromotion: null,
+  codeDiscountGross: null,
+  freeDelivery: null,
   ...overrides,
 });
 
@@ -65,6 +68,18 @@ const delivery = (options: DeliveryOption[]): NonNullable<CartView["delivery"]> 
   fromGross: options.length === 0 ? null : Math.min(...options.map((o) => o.costGross)),
   missingToFreeGross: null,
   options,
+});
+
+/**
+ * The view as the API gives it when no method changes the combination of the cart promotions and the code (R13): every
+ * option carries the cart discount, the code and the free delivery of the cart.
+ */
+const asQuoted = (view: CartView): CartView => ({
+  ...view,
+  delivery: view.delivery && {
+    ...view.delivery,
+    options: view.delivery.options.map((o) => ({ ...o, cartPromotion: view.cartPromotion, codeDiscountGross: view.discount?.status === "applied" ? view.discount.amountGross : null, freeDelivery: view.freeDelivery })),
+  },
 });
 
 /**
@@ -77,6 +92,8 @@ const cart = (gross = 39998, lines: Line[] = [line(A, "Buty trailowe", "czarne, 
   totals: { subtotalGross: gross, discountGross: 0, gross, currency: "PLN", itemCount: lines.reduce((sum, l) => sum + l.quantity, 0) },
   hasExcludedLines,
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: lines.some((l) => l.state === "purchasable") ? delivery([option(STANDARD, "Kurier standardowy", 0, gross)]) : null,
 });
 
@@ -1113,11 +1130,11 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
 
     it("reads the summary with the code of the request kept, and shows the code", async () => {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ key: SAVED_KEY, input: { ...SAVED, discountCode: "witaj10" } }));
-      const discounted: CartView = {
+      const discounted: CartView = asQuoted({
         ...cart(35998),
         totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
         discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-      };
+      });
       await renderCheckout(discounted, null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
 
       expect(loadCart).toHaveBeenCalledWith("witaj10");
@@ -1370,11 +1387,11 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
 
   it("shows the code rejected after the change at its field, and the lost discount in the list", async () => {
     await renderCheckout();
-    const discounted: CartView = {
+    const discounted: CartView = asQuoted({
       ...cart(35998),
       totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
       discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-    };
+    });
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: discounted });
     fireEvent.change(codeField(), { target: { value: "witaj10" } });
     await act(async () => {
@@ -1447,7 +1464,7 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
         ...view,
         totals: { ...view.totals, discountGross: 4000, gross: view.totals.gross - 4000 },
         discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-        delivery: view.delivery && { ...view.delivery, options: view.delivery.options.map((o) => ({ ...o, totalGross: o.totalGross - 4000 })) },
+        delivery: view.delivery && { ...view.delivery, options: view.delivery.options.map((o) => ({ ...o, totalGross: o.totalGross - 4000, codeDiscountGross: 4000 })) },
       });
       vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: discounted(cart()) });
       fireEvent.change(codeField(), { target: { value: "witaj10" } });
@@ -1690,11 +1707,11 @@ describe("CheckoutPage after a 409 of a changed buyer", () => {
 
   it("reads the cart with the applied code", async () => {
     await renderCheckout();
-    const discounted: CartView = {
+    const discounted: CartView = asQuoted({
       ...cart(35998),
       totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
       discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-    };
+    });
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: discounted });
     fireEvent.change(field("Kod rabatowy"), { target: { value: "witaj10" } });
     await act(async () => {
@@ -2304,12 +2321,12 @@ describe("CheckoutPage delivery method", () => {
 
     it("unblocks the order with a code applied in the stale checkout: the summary read with it is the one ordered (K13)", async () => {
       await refuseUnread();
-      const withCode: CartView = {
+      const withCode: CartView = asQuoted({
         ...withoutStandard(),
         totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
         discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
         delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 0, 35998)]),
-      };
+      });
       vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: withCode });
       fireEvent.change(screen.getByLabelText("Kod rabatowy"), { target: { value: "witaj10" } });
       await act(async () => {
@@ -2355,15 +2372,16 @@ describe("CheckoutPage delivery states", () => {
     ]),
   });
   /** The same cart after a code that takes 250,00 zł off: the goods are below the threshold, the delivery is paid. */
-  const below = (): CartView => ({
-    ...cart(25000, [line(A, "Buty trailowe", "czarne, 42", 1, 50000)]),
-    totals: { subtotalGross: 50000, discountGross: 25000, gross: 25000, currency: "PLN", itemCount: 1 },
-    discount: { status: "applied", code: "POL50", amountGross: 25000, kind: "percent", value: 50 },
-    delivery: delivery([
-      option(STANDARD, "Kurier standardowy", 1999, 26999, { freeFromGross: 30000, missingToFreeGross: 5000 }),
-      option(EXPRESS, "Kurier ekspresowy", 3999, 28999, { description: "Dostawa następnego dnia roboczego" }),
-    ]),
-  });
+  const below = (): CartView =>
+    asQuoted({
+      ...cart(25000, [line(A, "Buty trailowe", "czarne, 42", 1, 50000)]),
+      totals: { subtotalGross: 50000, discountGross: 25000, gross: 25000, currency: "PLN", itemCount: 1 },
+      discount: { status: "applied", code: "POL50", amountGross: 25000, kind: "percent", value: 50 },
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 1999, 26999, { freeFromGross: 30000, missingToFreeGross: 5000 }),
+        option(EXPRESS, "Kurier ekspresowy", 3999, 28999, { description: "Dostawa następnego dnia roboczego" }),
+      ]),
+    });
 
   async function applyCode(view: CartView) {
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: view });
@@ -2606,6 +2624,11 @@ describe("CheckoutPage discount code", () => {
     ["used_up", "Ten kod został już wykorzystany.", null],
     ["below_minimum", "Ten kod działa przy zamówieniu od 300,00 zł.", 30000],
   ] as const;
+  // Rejected only in the summary: the API still places the order without the code, so there is no 409 for them.
+  const SOFT_REJECTIONS = [
+    ["not_combinable", "Ten kod nie łączy się z rabatem koszyka, który jest korzystniejszy."],
+    ["no_eligible_items", "Ten kod nie obejmuje produktów z promocją w koszyku."],
+  ] as const;
 
   const applied = (code: string, amountGross: number): NonNullable<CartView["discount"]> => ({
     status: "applied",
@@ -2614,7 +2637,7 @@ describe("CheckoutPage discount code", () => {
     kind: "percent",
     value: 10,
   });
-  const rejected = (code: string, reason: "invalid" | "used_up" | "below_minimum", detail: string, minimumOrderGross: number | null) => ({
+  const rejected = (code: string, reason: NonNullable<CartView["discount"]> extends infer D ? D extends { status: "rejected"; reason: infer R } ? R : never : never, detail: string, minimumOrderGross: number | null) => ({
     status: "rejected" as const,
     code,
     reason,
@@ -2622,12 +2645,13 @@ describe("CheckoutPage discount code", () => {
     minimumOrderGross,
   });
   /** The cart of the API with a code: the lines as they are, the totals after the discount. */
-  const discounted = (code: string, subtotal: number, amount: number): CartView => ({
-    ...cart(subtotal - amount),
-    totals: { subtotalGross: subtotal, discountGross: amount, gross: subtotal - amount, currency: "PLN", itemCount: 2 },
-    discount: applied(code, amount),
-  });
-  const withRejection = (reason: "invalid" | "used_up" | "below_minimum", detail: string, minimum: number | null): CartView => ({
+  const discounted = (code: string, subtotal: number, amount: number): CartView =>
+    asQuoted({
+      ...cart(subtotal - amount),
+      totals: { subtotalGross: subtotal, discountGross: amount, gross: subtotal - amount, currency: "PLN", itemCount: 2 },
+      discount: applied(code, amount),
+    });
+  const withRejection = (reason: NonNullable<CartView["discount"]> extends infer D ? D extends { status: "rejected"; reason: infer R } ? R : never : never, detail: string, minimum: number | null): CartView => ({
     ...cart(),
     discount: rejected("LATO15", reason, detail, minimum),
   });
@@ -2748,6 +2772,131 @@ describe("CheckoutPage discount code", () => {
     expect(screen.queryByTestId("checkout-discount")).toBeNull();
     expect(screen.queryByRole("button", { name: "Usuń kod" })).toBeNull();
     expect(total()).toBe(price(39998));
+  });
+
+  it.each(SOFT_REJECTIONS)("shows the detail of a code rejected as %s at the field and keeps the summary without a discount", async (reason, detail) => {
+    await renderCheckout();
+    await applyOk("lato15", withRejection(reason, detail, null));
+
+    expect(screen.getByRole("alert").textContent).toBe(detail);
+    expect(screen.queryByTestId("checkout-discount")).toBeNull();
+    expect(total()).toBe(price(39998));
+  });
+
+  it("shows the cart promotion as its own line before the code and the free delivery promotion on the delivery line, as the API gave them", async () => {
+    const view: CartView = asQuoted({
+      ...discounted("WITAJ10", 39998, 4000),
+      cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+      freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+      delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 35998, { freeFromGross: 20000 })]),
+    });
+    await renderCheckout(view);
+
+    const promotion = screen.getByTestId("checkout-cart-promotion");
+    expect(promotion.textContent).toBe(`Rabat od 300 zł−${price(3000)}`);
+    expect(promotion.compareDocumentPosition(screen.getByTestId("checkout-discount")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+    expect(screen.getByTestId("checkout-delivery").textContent).toBe("Darmowa");
+  });
+
+  it("shows the cart discount, the code and the free delivery of the chosen option, which the API priced with that method (R13)", async () => {
+    const promotion = { name: "Rabat od 300 zł", kind: "percent" as const, value: 10, amountGross: 3000 };
+    const free = { name: "Darmowa dostawa", kind: "free_delivery" as const, value: null, amountGross: null };
+    const view: CartView = {
+      ...discounted("WITAJ10", 39998, 4000),
+      cartPromotion: promotion,
+      delivery: delivery([
+        option(STANDARD, "Paczkomat", 900, 33898, { cartPromotion: promotion, codeDiscountGross: 4000 }),
+        option(EXPRESS, "Kurier ekspresowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+      ]),
+    };
+    await renderCheckout(view);
+
+    fireEvent.click(screen.getByRole("radio", { name: /Kurier ekspresowy/ }));
+
+    expect(screen.queryByTestId("checkout-cart-promotion")).toBeNull();
+    expect(screen.queryByTestId("checkout-discount")).toBeNull();
+    expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa");
+    expect(total()).toBe(price(39998));
+
+    fireEvent.click(screen.getByRole("radio", { name: /Paczkomat/ }));
+
+    expect(screen.getByTestId("checkout-cart-promotion").textContent).toBe(`Rabat od 300 zł−${price(3000)}`);
+    expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+    expect(total()).toBe(price(33898));
+  });
+
+  describe("a valid code that wins with one method and loses with another (R13)", () => {
+    const free = { name: "Darmowa dostawa", kind: "free_delivery" as const, value: null, amountGross: null };
+    const NOT_COMBINABLE = "Ten kod nie łączy się z rabatem koszyka, który jest korzystniejszy.";
+    /** The free delivery wins with the cheapest method (STANDARD), the code with EXPRESS: the cart is priced without it. */
+    const losesWithCheapest: CartView = {
+      ...cart(),
+      freeDelivery: free,
+      discount: rejected("WITAJ10", "not_combinable", NOT_COMBINABLE, null),
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+        option(EXPRESS, "Kurier ekspresowy", 2000, 37998, { codeDiscountGross: 4000 }),
+      ]),
+    };
+    /** The code wins with the cheapest method (STANDARD), the free delivery with EXPRESS. */
+    const winsWithCheapest: CartView = {
+      ...discounted("WITAJ10", 39998, 4000),
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 900, 36898, { codeDiscountGross: 4000 }),
+        option(EXPRESS, "Kurier ekspresowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+      ]),
+    };
+
+    it("keeps the code, shows it with the method that uses it and orders with it and the total of that method", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", losesWithCheapest);
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(removeButton()).toBeTruthy();
+      // Announced as the summary says it, not as a discount taken off.
+      expect(screen.getByTestId("checkout-code-status").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      expect(screen.queryByTestId("checkout-discount")).toBeNull();
+      expect(screen.getByTestId("checkout-code-unused").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
+      expect(total()).toBe(price(39998));
+
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+      expect(screen.queryByTestId("checkout-code-unused")).toBeNull();
+      expect(total()).toBe(price(37998));
+
+      fillGuestForm();
+      await submit({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
+      expect(vi.mocked(placeOrder).mock.calls[0][0]).toEqual({ ...GUEST_INPUT, deliveryMethodId: EXPRESS, expectedTotalGross: 37998, discountCode: "witaj10" });
+    });
+
+    it("keeps the code applied when the chosen method prices better without it, and orders with the total of that method", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", winsWithCheapest);
+
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      expect(screen.queryByTestId("checkout-discount")).toBeNull();
+      expect(screen.getByTestId("checkout-code-unused")).toBeTruthy();
+      expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa");
+      expect(total()).toBe(price(39998));
+
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+
+      fillGuestForm();
+      await submit({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
+      expect(vi.mocked(placeOrder).mock.calls[0][0]).toEqual({ ...GUEST_INPUT, deliveryMethodId: EXPRESS, expectedTotalGross: 39998, discountCode: "witaj10" });
+    });
+
+    it("rejects at the field a valid code that no method uses", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", { ...losesWithCheapest, delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free })]) });
+
+      expect(screen.getByRole("alert").textContent).toBe(NOT_COMBINABLE);
+      expect(screen.queryByTestId("checkout-code-unused")).toBeNull();
+    });
   });
 
   it("shows the text of the limit of code checks at the field after a 429, reads the summary without the code and keeps the form", async () => {

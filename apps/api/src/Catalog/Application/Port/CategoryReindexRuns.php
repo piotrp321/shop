@@ -30,6 +30,13 @@ interface CategoryReindexRuns
     public function startForParameter(string $parameterKey): string;
 
     /**
+     * A new price refresh of the subtree, without a cursor, expecting batch 0.
+     *
+     * @return string the id of the run
+     */
+    public function startPriceRefresh(CategoryId $categoryId): string;
+
+    /**
      * The run, its row locked until the end of the transaction, so concurrent deliveries of a batch go one after
      * another; null when there is no such run (the demo seed empties the table).
      *

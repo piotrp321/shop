@@ -5,16 +5,22 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Demo;
 
 use App\Pricing\Application\Command\PlanPromotion;
+use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\VariantsForPricing;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
+use App\Pricing\Domain\Promotion\BenefitKind;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionType;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * Plans the demo promotions through PlanPromotion (the `command.bus`, injected by the parameter name) without an actor,
  * each starting now and lasting its days: the boundaries are scheduled like those of a promotion of the panel. A
- * variant belongs to the first promotion whose patterns match its key, so the periods never overlap. Run after the
+ * variant belongs to the first promotion whose patterns match its key, so the periods of promotions of variants never
+ * overlap; a cart promotion has no variants. Run after the
  * prices (a variant of a promotion needs a current price).
  */
 final readonly class DemoPromotionSeeder
@@ -33,7 +39,11 @@ final readonly class DemoPromotionSeeder
     {
         $problems = [];
         foreach ($this->variantIdsByPromotion($promotions) as $index => $variantIds) {
-            $name = $promotions->promotions()[$index]->name;
+            $promotion = $promotions->promotions()[$index];
+            $name = $promotion->name;
+            if ($promotion->isCart()) {
+                continue;
+            }
             if ([] === $variantIds) {
                 $problems[] = \sprintf('no demo variant is left for the promotion "%s"', $name);
             } elseif (\count($variantIds) > Promotion::MAX_VARIANTS) {
@@ -65,13 +75,42 @@ final readonly class DemoPromotionSeeder
             $this->commandBus->dispatch(PlanPromotion::bySeed(
                 Uuid::v7()->toRfc4122(),
                 $promotion->name,
-                $promotion->percentOff,
+                $this->terms($promotion, $variantIds),
                 $now->modify(\sprintf('+%d days', $promotion->days)),
-                $variantIds,
             ));
         }
 
         return \count($promotions->promotions());
+    }
+
+    /**
+     * The terms of the promotion with the combinations of decision R5 for its kind: a catalog promotion combines with a
+     * cart promotion, a code and the free delivery, a cart discount with a catalog promotion and the free delivery, the
+     * free delivery with every kind.
+     *
+     * @param list<string> $variantIds
+     */
+    private function terms(DemoPromotion $promotion, array $variantIds): PromotionTerms
+    {
+        $own = match (true) {
+            !$promotion->isCart() => DiscountType::Catalog,
+            BenefitKind::FreeDelivery->value === $promotion->benefitKind => DiscountType::FreeDelivery,
+            default => DiscountType::Cart,
+        };
+        $combinations = Combinations::defaultsFor($own);
+
+        return new PromotionTerms(
+            $promotion->isCart() ? PromotionType::Cart->value : PromotionType::Catalog->value,
+            $promotion->benefitKind,
+            $promotion->benefitValue,
+            $variantIds,
+            null,
+            $promotion->minimumOrderGross,
+            $combinations->catalog,
+            $combinations->cart,
+            $combinations->code,
+            $combinations->freeDelivery,
+        );
     }
 
     /**

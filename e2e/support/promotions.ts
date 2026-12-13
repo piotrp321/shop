@@ -9,7 +9,15 @@ const ENDED_WAIT_MS = 15_000;
 
 type PromotionItem = { id: string; name: string };
 type PromotionDetails = PromotionItem & {
-  percentOff: number;
+  type: "catalog" | "cart";
+  benefitKind: "percent" | "amount" | "free_delivery";
+  benefitValue: number | null;
+  categoryId: string | null;
+  minimumOrderGross: number | null;
+  combinesWithCatalog: boolean;
+  combinesWithCart: boolean;
+  combinesWithCode: boolean;
+  combinesWithFreeDelivery: boolean;
   startsAt: string;
   endsAt: string;
   status: "planned" | "active" | "ended";
@@ -88,16 +96,24 @@ export async function endActivePromotionsOf(request: APIRequestContext, token: s
   let ended = 0;
   for (const id of await activePromotionIds(request, token)) {
     const promotion = await details(request, token, id);
-    if (!promotion.variants.some((variant) => variant.productName === productName)) continue;
+    if (promotion.type !== "catalog" || !promotion.variants.some((variant) => variant.productName === productName)) continue;
 
     const response = await request.put(`${urls.api}/api/v1/admin/promotions/${id}`, {
       headers: authorized(token),
       data: {
         name: promotion.name,
-        percentOff: promotion.percentOff,
+        type: promotion.type,
+        benefitKind: promotion.benefitKind,
+        benefitValue: promotion.benefitValue,
         startsAt: promotion.startsAt,
         endsAt: new Date().toISOString(),
         variantIds: promotion.variants.map((variant) => variant.variantId),
+        categoryId: promotion.categoryId,
+        minimumOrderGross: promotion.minimumOrderGross,
+        combinesWithCatalog: promotion.combinesWithCatalog,
+        combinesWithCart: promotion.combinesWithCart,
+        combinesWithCode: promotion.combinesWithCode,
+        combinesWithFreeDelivery: promotion.combinesWithFreeDelivery,
         version: promotion.version,
       },
     });

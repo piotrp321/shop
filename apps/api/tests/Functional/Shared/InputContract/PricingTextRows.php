@@ -24,7 +24,15 @@ final class PricingTextRows
         // One variant of the fixture, at a price; the promotion ends in five days.
         $promotion = [
             'name' => 'Jesień w górach',
-            'percentOff' => 20,
+            'type' => 'catalog',
+            'benefitKind' => 'percent',
+            'benefitValue' => 20,
+            'categoryId' => null,
+            'minimumOrderGross' => null,
+            'combinesWithCatalog' => false,
+            'combinesWithCart' => true,
+            'combinesWithCode' => true,
+            'combinesWithFreeDelivery' => true,
             'startsAt' => null,
             'endsAt' => new \DateTimeImmutable('+5 days')->format(\DATE_RFC3339),
             'variantIds' => ['{variantId}'],

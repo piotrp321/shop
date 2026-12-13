@@ -41,15 +41,15 @@ final class PromotionExportSourceTest extends KernelTestCase
 
     public function testTheHeaderAndTheRowsInTheOrderOfTheIdWithTheStatusAtTheStart(): void
     {
-        self::assertSame(['nazwa', 'obnizka_procent', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'], $this->source->header());
+        self::assertSame(['nazwa', 'rodzaj', 'obnizka', 'kategoria', 'minimum_zamowienia', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'], $this->source->header());
         $this->insert(self::C, 'Zimowa', '2026-12-01 12:00:00+00', '2026-12-10 00:00:00+00', variants: 2, percentOff: 20);
         $this->insert(self::A, '=Black Friday', '2026-11-27 23:00:00+00', '2026-12-01 12:00:00+00', variants: 3);
         $this->insert(self::B, 'Mikołajki', '2026-12-06 00:00:00+00', '2026-12-07 00:00:00+00', variants: 0);
 
         self::assertSame([
-            ['=Black Friday', 15, '2026-11-28 00:00:00', '2026-12-01 13:00:00', 'Zakończona', 3, self::A],
-            ['Mikołajki', 15, '2026-12-06 01:00:00', '2026-12-07 01:00:00', 'Zaplanowana', 0, self::B],
-            ['Zimowa', 20, '2026-12-01 13:00:00', '2026-12-10 01:00:00', 'Aktywna', 2, self::C],
+            ['=Black Friday', 'Katalogowa', '15%', null, null, '2026-11-28 00:00:00', '2026-12-01 13:00:00', 'Zakończona', 3, self::A],
+            ['Mikołajki', 'Katalogowa', '15%', null, null, '2026-12-06 01:00:00', '2026-12-07 01:00:00', 'Zaplanowana', 0, self::B],
+            ['Zimowa', 'Katalogowa', '20%', null, null, '2026-12-01 13:00:00', '2026-12-10 01:00:00', 'Aktywna', 2, self::C],
         ], $this->rows(new PromotionExportQuery(), 1));
     }
 
@@ -63,14 +63,14 @@ final class PromotionExportSourceTest extends KernelTestCase
         $startedAt = new \DateTimeImmutable(self::STARTED_AT);
 
         $page = $this->source->page($filters, null, $startedAt, 2);
-        self::assertSame([self::A, self::B], array_column($page->rows, 6));
+        self::assertSame([self::A, self::B], array_column($page->rows, 9));
         self::assertFalse($page->ended);
         // A revision moves the start, the key of the list's order, past the promotions already read.
         $this->connection->update('pricing_promotion', ['name' => 'A2', 'starts_at' => '2026-12-20 00:00:00+00', 'ends_at' => '2026-12-31 00:00:00+00'], ['id' => self::A]);
         $this->connection->update('pricing_promotion', ['name' => 'C2'], ['id' => self::C]);
         $rest = $this->source->page($filters, $page->cursor, $startedAt, 2);
 
-        self::assertSame([['C2', self::C]], array_map(static fn (array $row): array => [$row[0], $row[6]], $rest->rows));
+        self::assertSame([['C2', self::C]], array_map(static fn (array $row): array => [$row[0], $row[9]], $rest->rows));
         self::assertTrue($rest->ended);
         self::assertSame($rest->cursor, $this->source->page($filters, $rest->cursor, $startedAt, 2)->cursor, 'the end stays the end');
     }
@@ -84,6 +84,33 @@ final class PromotionExportSourceTest extends KernelTestCase
         self::assertSame([self::A], $this->ids(new PromotionExportQuery(status: 'ended')));
         self::assertSame([self::B], $this->ids(new PromotionExportQuery(status: 'active')));
         self::assertSame([self::C], $this->ids(new PromotionExportQuery(status: 'planned')));
+    }
+
+    public function testACartPromotionAndAPromotionOfACategoryHaveTheirKindTheBenefitTheCategoryAndTheMinimum(): void
+    {
+        $category = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c7001';
+        $this->connection->executeStatement(
+            "INSERT INTO catalog_category (id, name, slug, path, parent_id, position, version) VALUES (?, 'Namioty', 'namioty-export', ?, NULL, 0, 1)",
+            [$category, '/'.$category.'/'],
+        );
+        $this->connection->executeStatement(
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, category_id, minimum_order_gross, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES
+             (?, 'Kategoria', 'catalog', 'amount', 1550, ?, NULL, false, true, true, true, '2026-12-01 12:00:00+00', '2026-12-10 00:00:00+00', '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 1),
+             (?, 'Koszyk', 'cart', 'percent', 10, NULL, 25000, false, false, false, true, '2026-12-01 12:00:00+00', '2026-12-10 00:00:00+00', '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 1),
+             (?, 'Dostawa', 'cart', 'free_delivery', NULL, NULL, 10000, false, true, true, true, '2026-12-01 12:00:00+00', '2026-12-10 00:00:00+00', '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 1)",
+            [self::A, $category, self::B, self::C],
+        );
+
+        $rows = $this->rows(new PromotionExportQuery(), 10);
+
+        self::assertSame(
+            [
+                ['Kategoria', 'Katalogowa', '15,50 zł', 'Namioty', null, 0, self::A],
+                ['Koszyk', 'Koszykowa', '10%', null, '250,00', 0, self::B],
+                ['Dostawa', 'Koszykowa', 'Darmowa dostawa', null, '100,00', 0, self::C],
+            ],
+            array_map(static fn (array $row): array => [$row[0], $row[1], $row[2], $row[3], $row[4], $row[8], $row[9]], $rows),
+        );
     }
 
     public function testTheFiltersHaveTheRulesOfTheListAndAreDescribedInPolish(): void
@@ -105,7 +132,7 @@ final class PromotionExportSourceTest extends KernelTestCase
      */
     private function ids(PromotionExportQuery $filters): array
     {
-        return array_column($this->rows($filters, 10), 6);
+        return array_column($this->rows($filters, 10), 9);
     }
 
     /**
@@ -128,7 +155,7 @@ final class PromotionExportSourceTest extends KernelTestCase
     private function insert(string $id, string $name, string $startsAt, string $endsAt, int $variants = 1, int $percentOff = 15, string $createdAt = '2026-09-01 00:00:00+00'): void
     {
         $this->connection->executeStatement(
-            'INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+            'INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, \'catalog\', \'percent\', ?, false, true, true, true, ?, ?, ?, ?, 1)',
             [$id, $name, $percentOff, $startsAt, $endsAt, $createdAt, $createdAt],
         );
         for ($i = 0; $i < $variants; ++$i) {
