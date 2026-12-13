@@ -60,7 +60,8 @@ if mode == "blocked":
         expect(not opens(host, port), f"smoke-tools -> {host}:{port} is refused")
 elif mode == "closed":
     until("the store and the API answer 502 behind make close", lambda: status("", "/") == 502 and status("api", "/health") == 502)
-    expect(status("auth", "/realms/shop") == 200, "the login answers while the shop is closed")
+    code = status("auth", "/realms/shop/.well-known/openid-configuration")
+    expect(code == 200, f"the login answers while the shop is closed (got {code})")
 elif mode == "open":
     until("the store and the API answer again behind make open", lambda: status("", "/") == 200 and status("api", "/health") == 200)
 else:
