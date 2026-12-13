@@ -1267,6 +1267,16 @@ describe("usePromotionForm", () => {
       expect(form.form.value).toMatchObject({ type: "catalog", benefitKind: "percent", benefitValue: "", combinesWithCode: true });
     });
 
+    it("combines a free delivery with a code by default, as the API's defaults (R5), and a cart discount again not", async () => {
+      const { form } = await fillNewCart();
+
+      form.setBenefitKind("free_delivery");
+      expect(form.form.value.combinesWithCode).toBe(true);
+
+      form.setBenefitKind("amount");
+      expect(form.form.value.combinesWithCode).toBe(false);
+    });
+
     it("loads an amount and a minimum as złoty and a category as the scope", async () => {
       const { form } = await open(promotion({ type: "cart", benefitKind: "amount", benefitValue: 2550, minimumOrderGross: 30000, variants: [] }));
       expect(form.form.value).toMatchObject({ type: "cart", benefitKind: "amount", benefitValue: "25,50", minimumOrder: "300,00" });

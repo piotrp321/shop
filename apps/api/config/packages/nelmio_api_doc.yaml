@@ -574,7 +574,7 @@ nelmio_api_doc:
                         CartDeliveryOption:
                             type: object
                             description: A delivery method with its cost for the goods of the cart. The tracking link template is never part of it.
-                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross, kind]
+                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross, kind, cartPromotion, codeDiscountGross, freeDelivery]
                             properties:
                                 kind:
                                     type: string
@@ -605,8 +605,27 @@ nelmio_api_doc:
                                     example: 5001
                                 totalGross:
                                     type: integer
-                                    description: The total of the cart with this method in grosze, `totals.gross` plus `costGross`. To show; the placement of an order checks the total again.
+                                    description: >-
+                                        The total to pay with this method in grosze. With the method alone another combination of the cart
+                                        promotions and the code may win than the one of the cart (R13), so it can differ from `totals.gross`
+                                        plus `costGross`; the checkout shows `cartPromotion`, `codeDiscountGross` and `freeDelivery` of the
+                                        chosen option. To show; the placement of an order checks the total again.
                                     example: 41989
+                                cartPromotion:
+                                    nullable: true
+                                    description: The cart discount with this method; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                                codeDiscountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
+                                    example: 4498
+                                freeDelivery:
+                                    nullable: true
+                                    description: The free delivery promotion with this method; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
                         AppliedCartDiscount:
                             type: object
                             description: A code the quote applied to the purchasable lines.

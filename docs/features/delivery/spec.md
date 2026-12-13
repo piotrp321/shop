@@ -266,7 +266,9 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   options: [{methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross}]}`, liczone od
   `totals.gross` (towary po rabatach, z kodem z parametru `discountCode` podglądu), a `costGross` i `missingToFreeGross`
   każdej metody zwraca wycena Pricing (próg od towarów przed rabatem koszykowym i kodem, promocja darmowej dostawy).
-  `totalGross` = `totals.gross` + `costGross`, liczy API. Szablonu linku śledzenia koszyk nie zwraca.
+  `totalGross` to kwota do zapłaty z metodą, liczy API (zwykle `totals.gross` + `costGross`; inna, gdy z samą tą metodą
+  wygrywa inna kombinacja promocji i kodu, R13 w `docs/features/promotions/spec.md`). Szablonu linku śledzenia koszyk
+  nie zwraca.
 - Odczyt koszyka gościa i klienta, z kodem i bez; kontrakt w `openapi.json`, klient sklepu wygenerowany. Pusty
   koszyk BFF (`bff.ts:29-35`) ma `delivery: null`.
 - Strona koszyka (`apps/store/src/cart/CartPage.tsx`) pod sumą:

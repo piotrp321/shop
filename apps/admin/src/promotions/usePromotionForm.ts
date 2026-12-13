@@ -865,28 +865,37 @@ export function usePromotionForm(options: PromotionFormOptions) {
   }
 
   /**
-   * Changes the type. A catalog promotion cannot be a free delivery, and the combination with a code follows the type
-   * (R5: a catalog promotion combines with a code by default, a cart one does not); the other combinations stay.
+   * The default combination with a code follows the kind of the promotion (R5, as the API's defaults): a catalog
+   * promotion and a free delivery combine with a code, a cart discount does not. The other combinations stay.
    */
+  function defaultCodeCombination(): void {
+    form.value.combinesWithCode = form.value.type === "catalog" || form.value.benefitKind === "free_delivery";
+  }
+
+  /** Changes the type. A catalog promotion cannot be a free delivery; the combination with a code follows the kind. */
   function setType(type: PromotionType): void {
     if (termsOff() || form.value.type === type) {
       return;
     }
     form.value.type = type;
-    form.value.combinesWithCode = type === "catalog";
     if (type === "catalog" && form.value.benefitKind === "free_delivery") {
       form.value.benefitKind = "percent";
       form.value.benefitValue = "";
     }
+    defaultCodeCombination();
   }
 
-  /** Changes the kind of the benefit; the typed value is for the other kind, so it goes (a free delivery has none). */
+  /**
+   * Changes the kind of the benefit; the typed value is for the other kind, so it goes (a free delivery has none). The
+   * combination with a code follows the kind.
+   */
   function setBenefitKind(kind: BenefitKind): void {
     if (termsOff() || form.value.benefitKind === kind) {
       return;
     }
     form.value.benefitKind = kind;
     form.value.benefitValue = "";
+    defaultCodeCombination();
   }
 
   function setCombination(key: "combinesWithCatalog" | "combinesWithCart" | "combinesWithCode" | "combinesWithFreeDelivery", value: boolean): void {

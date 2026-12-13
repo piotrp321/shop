@@ -62,7 +62,7 @@ const delivery = (fromGross: number | null, missingToFreeGross: number | null = 
   options:
     fromGross === null
       ? []
-      : [{ kind: "courier", methodId: "00000000-0000-4000-8000-0000000000d1", name: "Kurier", description: "", costGross: fromGross, freeFromGross: null, missingToFreeGross, totalGross: 1000 + fromGross }],
+      : [{ kind: "courier", methodId: "00000000-0000-4000-8000-0000000000d1", name: "Kurier", description: "", costGross: fromGross, freeFromGross: null, missingToFreeGross, totalGross: 1000 + fromGross, cartPromotion: null, codeDiscountGross: null, freeDelivery: null }],
 });
 
 const ok = (data: CartView) => ({ status: "ok" as const, data });

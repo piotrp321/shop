@@ -1921,7 +1921,9 @@ function DiscountCode({
 
 /**
  * Lines, the delivery and the total exactly as the API gave them; nothing is computed here. With delivery methods the
- * total to pay is `totalGross` of the chosen option, and without a choice the summary asks for one instead.
+ * total to pay is `totalGross` of the chosen option, and without a choice the summary asks for one instead. With the
+ * chosen method another combination of the cart promotions and the code may win (R13): the rows of the cart discount,
+ * the code and the free delivery are those of the chosen option, before a choice those of the cart.
  */
 function OrderSummary({
   cart,
@@ -1936,6 +1938,9 @@ function OrderSummary({
   children: ReactNode;
 }) {
   const offersDelivery = (cart.delivery?.options.length ?? 0) > 0;
+  const cartPromotion = delivery === null ? cart.cartPromotion : delivery.cartPromotion;
+  const freeDelivery = delivery === null ? cart.freeDelivery : delivery.freeDelivery;
+  const codeDiscountGross = cart.discount?.status !== "applied" ? null : delivery === null ? cart.discount.amountGross : delivery.codeDiscountGross;
   return (
     <section aria-label="Podsumowanie zamówienia">
       <div data-testid="checkout-summary-status" role="status" className="sr-only">
@@ -1973,24 +1978,24 @@ function OrderSummary({
       </ul>
       {children}
       <div className="mt-3 text-[0.9375rem]">
-        {cart.cartPromotion?.amountGross != null ? (
+        {cartPromotion?.amountGross != null ? (
           <p data-testid="checkout-cart-promotion" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
-            <span className="min-w-0">{cart.cartPromotion.name}</span>
-            <span className="shrink-0 tabular-nums">−{formatPrice(cart.cartPromotion.amountGross, cart.totals.currency)}</span>
+            <span className="min-w-0">{cartPromotion.name}</span>
+            <span className="shrink-0 tabular-nums">−{formatPrice(cartPromotion.amountGross, cart.totals.currency)}</span>
           </p>
         ) : null}
-        {cart.discount?.status === "applied" ? (
+        {cart.discount?.status === "applied" && codeDiscountGross !== null ? (
           <p data-testid="checkout-discount" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
-            Kod {cart.discount.code}: −{formatPrice(cart.discount.amountGross, cart.totals.currency)}
+            Kod {cart.discount.code}: −{formatPrice(codeDiscountGross, cart.totals.currency)}
           </p>
         ) : null}
         {offersDelivery ? (
           <p className="flex justify-between gap-4 border-b border-border py-3.5">
             <span>
               Dostawa
-              {cart.freeDelivery !== null && delivery !== null && delivery.costGross === 0 ? (
+              {freeDelivery !== null && delivery !== null && delivery.costGross === 0 ? (
                 <span data-testid="checkout-free-delivery" className="block text-sm text-muted-foreground wrap-anywhere">
-                  {cart.freeDelivery.name}
+                  {freeDelivery.name}
                 </span>
               ) : null}
             </span>

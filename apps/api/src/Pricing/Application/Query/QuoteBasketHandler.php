@@ -6,11 +6,13 @@ namespace App\Pricing\Application\Query;
 
 use App\Pricing\Application\Port\ActivePromotions;
 use App\Pricing\Application\Port\Clock;
+use App\Pricing\Domain\Basket\AppliedCartPromotion;
 use App\Pricing\Domain\Basket\BasketDeliveryOption;
 use App\Pricing\Domain\Basket\BasketLine;
 use App\Pricing\Domain\Basket\BasketPrice;
 use App\Pricing\Domain\Basket\BasketPromotion;
 use App\Pricing\Domain\Basket\BasketQuote;
+use App\Pricing\Domain\Basket\CartPromotion;
 use App\Pricing\Domain\Basket\QuotedDelivery;
 use App\Pricing\Domain\Basket\QuotedLine;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
@@ -194,15 +196,33 @@ final readonly class QuoteBasketHandler
                 $rejection->minimumOrderGross,
                 $rejection->refusesOrder(),
             ),
-            null === $cartDiscount ? null : new QuotedCartPromotion(
-                $cartDiscount->promotion->id->toString(),
-                $cartDiscount->promotion->name,
-                $cartDiscount->promotion->benefit->kind()->value,
-                $cartDiscount->promotion->benefit->value(),
-                $cartDiscount->amount->amount(),
-            ),
-            null === $freeDelivery ? null : new QuotedCartPromotion($freeDelivery->id->toString(), $freeDelivery->name, $freeDelivery->benefit->kind()->value, null, null),
-            array_map(static fn (QuotedDelivery $delivery): QuotedDeliveryOption => new QuotedDeliveryOption($delivery->methodId, $delivery->costGross, $delivery->missingToFreeGross), $quote->deliveries()),
+            self::cartDiscount($cartDiscount),
+            self::freeDelivery($freeDelivery),
+            array_map(static fn (QuotedDelivery $delivery): QuotedDeliveryOption => new QuotedDeliveryOption(
+                $delivery->methodId,
+                $delivery->costGross,
+                $delivery->missingToFreeGross,
+                $delivery->totalGross,
+                self::cartDiscount($delivery->cartDiscount),
+                $delivery->codeAmountGross,
+                self::freeDelivery($delivery->freeDelivery),
+            ), $quote->deliveries()),
         );
+    }
+
+    private static function cartDiscount(?AppliedCartPromotion $cartDiscount): ?QuotedCartPromotion
+    {
+        return null === $cartDiscount ? null : new QuotedCartPromotion(
+            $cartDiscount->promotion->id->toString(),
+            $cartDiscount->promotion->name,
+            $cartDiscount->promotion->benefit->kind()->value,
+            $cartDiscount->promotion->benefit->value(),
+            $cartDiscount->amount->amount(),
+        );
+    }
+
+    private static function freeDelivery(?CartPromotion $freeDelivery): ?QuotedCartPromotion
+    {
+        return null === $freeDelivery ? null : new QuotedCartPromotion($freeDelivery->id->toString(), $freeDelivery->name, $freeDelivery->benefit->kind()->value, null, null);
     }
 }

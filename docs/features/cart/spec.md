@@ -175,8 +175,11 @@ Stan linii, w kolejności priorytetu:
   Delivery `QuoteDelivery`: cena i próg) z kosztem i brakującą kwotą z wyceny Pricing (R12, R13). Próg liczy się od
   wartości towarów po promocjach katalogowych, przed rabatem koszykowym i kodem, więc kod ani rabat koszykowy nie
   odbierają darmowej dostawy; promocja darmowej dostawy zeruje koszt metod z progiem. Każda opcja ma `methodId`, `name`, `description`, `costGross`, `freeFromGross`,
-  `missingToFreeGross` i `totalGross` = `totals.gross` + `costGross` (liczy API); szablonu linku śledzenia widok nie
-  ma. Bez aktywnych metod `options` jest puste, a `fromGross` i `missingToFreeGross` to `null`. `totalGross` służy do
+  `missingToFreeGross`, `totalGross` oraz `cartPromotion`, `codeDiscountGross` i `freeDelivery` (liczy API); szablonu
+  linku śledzenia widok nie ma. Sumy, linie i rabaty widoku to kombinacja wygrywająca z najtańszą metodą (przed wyborem,
+  R13); opcja niesie kombinację wygrywającą z samą tą metodą, czyli to, co policzy złożenie zamówienia z nią:
+  `totalGross` to kwota do zapłaty z tą metodą (zwykle `totals.gross` + `costGross`), `codeDiscountGross` to null, gdy
+  kod z tą metodą nie działa. Kasa pokazuje rabaty i darmową dostawę wybranej opcji. Bez aktywnych metod `options` jest puste, a `fromGross` i `missingToFreeGross` to `null`. `totalGross` służy do
   wyświetlenia; złożenie zamówienia sprawdza sumę ponownie wobec `expectedTotalGross`. Komendy odpowiadają widokiem
   z `delivery` jak odczyt bez kodu.
 - `discount`: kod odczytu zastosowany `{status: applied, code, amountGross, kind, value}` albo odrzucony `{status:

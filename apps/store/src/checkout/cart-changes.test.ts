@@ -37,6 +37,9 @@ const option = (methodId: string, name: string, costGross: number, totalGross: n
   freeFromGross: null,
   missingToFreeGross: null,
   totalGross,
+  cartPromotion: null,
+  codeDiscountGross: null,
+  freeDelivery: null,
 });
 
 /**

@@ -498,7 +498,7 @@ final class BasketQuoteTest extends TestCase
 
         $quote = BasketQuote::of([self::line(self::A, 1)], [self::A => self::price(10000)], [$free], null, 0, $options, self::now());
 
-        self::assertEquals([new QuotedDelivery('courier', 0, null), new QuotedDelivery('pickup', 900, null)], $quote->deliveries());
+        self::assertSame([['courier', 0, null, 10000], ['pickup', 900, null, 10900]], self::costs($quote));
         self::assertSame(self::FREE_1, $quote->freeDelivery()?->id->toString());
     }
 
@@ -509,7 +509,7 @@ final class BasketQuoteTest extends TestCase
         $quote = BasketQuote::of([self::line(self::A, 1)], [self::A => self::price(10000)], [$free], null, 0, [new BasketDeliveryOption('pickup', 900, null)], self::now());
 
         self::assertNull($quote->freeDelivery());
-        self::assertEquals([new QuotedDelivery('pickup', 900, null)], $quote->deliveries());
+        self::assertSame([['pickup', 900, null, 10900]], self::costs($quote));
     }
 
     public function testAFreeDeliveryIsNoCandidateWhenALineHasACatalogPromotionThatDoesNotCombineWithIt(): void
@@ -530,7 +530,7 @@ final class BasketQuoteTest extends TestCase
 
         $quote = BasketQuote::of([self::line(self::A, 1)], [self::A => self::price(5490, 'printed_book', 20)], [], null, 0, $options, self::now());
 
-        self::assertEquals([new QuotedDelivery('courier', 1500, 608)], $quote->deliveries());
+        self::assertSame([['courier', 1500, 608, 5892]], self::costs($quote));
     }
 
     public function testTheDeliveryThresholdIgnoresTheCartDiscountAndTheCodeAndACodeKeepsTheFreeDelivery(): void
@@ -542,9 +542,9 @@ final class BasketQuoteTest extends TestCase
 
         // The goods cost 4000 after either, the threshold is compared with 6000.
         self::assertSame([6000, 2000, 4000], [$withCart->subtotalGross()->amount(), $withCart->discountGross()->amount(), $withCart->gross()->amount()]);
-        self::assertEquals([new QuotedDelivery('courier', 0, null)], $withCart->deliveries());
+        self::assertSame([['courier', 0, null, 4000]], self::costs($withCart));
         self::assertNotNull($withCode->discount());
-        self::assertEquals([new QuotedDelivery('courier', 0, null)], $withCode->deliveries());
+        self::assertSame([['courier', 0, null, 4000]], self::costs($withCode));
     }
 
     public function testTheChoiceOfTheCombinationCountsTheCheapestMethodBeforeTheChoiceAndTheChosenOneAfterIt(): void
@@ -571,6 +571,15 @@ final class BasketQuoteTest extends TestCase
         self::assertSame(0, $after->deliveries()[0]->costGross);
         self::assertNotNull($cheapChosen->cartDiscount());
         self::assertNull($cheapChosen->freeDelivery());
+        // Each method of the quote before the choice has the total of the quote with that method alone (the placement
+        // of an order checks it): the courier with the free delivery, the locker with the cart discount.
+        self::assertSame([['locker', 500, null, 9500], ['courier', 0, null, 10000]], self::costs($before));
+        // With them the cart discount and the free delivery of the combination of each method (the summary shows them).
+        [$locker, $courierOption] = $before->deliveries();
+        self::assertSame([1000, null], [$locker->cartDiscount?->amount->amount(), $locker->freeDelivery]);
+        self::assertSame([null, self::FREE_1], [$courierOption->cartDiscount, $courierOption->freeDelivery?->id->toString()]);
+        self::assertSame($after->gross()->amount() + $after->deliveries()[0]->costGross, $before->deliveries()[1]->totalGross);
+        self::assertSame($cheapChosen->gross()->amount() + $cheapChosen->deliveries()[0]->costGross, $before->deliveries()[0]->totalGross);
     }
 
     public function testACartDiscountAndAFreeDeliveryCombineByDefault(): void
@@ -610,6 +619,14 @@ final class BasketQuoteTest extends TestCase
      * Σ d_i = D, every d_i ≤ g_i, every line gross = g_i − d_i with net + VAT = gross, and the totals the sums of the
      * lines with gross = S − D.
      */
+    /**
+     * @return list<array{string, int, int|null, int}> the method, its cost, the amount missing to free and the total
+     */
+    private static function costs(BasketQuote $quote): array
+    {
+        return array_map(static fn (QuotedDelivery $delivery): array => [$delivery->methodId, $delivery->costGross, $delivery->missingToFreeGross, $delivery->totalGross], $quote->deliveries());
+    }
+
     private static function assertExact(BasketQuote $quote): void
     {
         $discount = 0;

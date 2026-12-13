@@ -9,6 +9,7 @@ use App\Cart\Application\Port\CartDeliveryOption;
 use App\Cart\Application\Port\CartQuote;
 use App\Cart\Application\Port\CartQuoteLine;
 use App\Cart\Application\Port\CartQuoteResult;
+use App\Cart\Application\Port\QuotedCartDelivery;
 use App\Cart\Application\ProductData;
 use App\Cart\Domain\CartId;
 use App\Cart\Domain\CartLine;
@@ -122,7 +123,8 @@ final readonly class CartViewBuilder
 
     /**
      * Every method with its cost from the quote (the threshold against the goods before the cart discount and the
-     * code, a free delivery promotion, R11-R13) and the total of the cart with it: the goods to pay plus the cost.
+     * code, a free delivery promotion, R11-R13) and the total to pay with it, with the cart discount, the code and the
+     * free delivery of the combination that wins with that method (the one the placement of an order with it computes).
      *
      * @param list<CartDeliveryOption> $methods
      */
@@ -131,8 +133,8 @@ final readonly class CartViewBuilder
         $goodsGross = $quote->gross->amount();
         $options = [];
         foreach ($methods as $method) {
-            [$cost, $missing] = $quote->deliveries[$method->methodId] ?? [$method->priceGross, null];
-            $options[] = new CartDeliveryOptionView($method->methodId, $method->name, $method->description, $cost, $method->freeFromGross, $missing, $goodsGross + $cost, $method->kind);
+            $quoted = $quote->deliveries[$method->methodId] ?? new QuotedCartDelivery($method->priceGross, null, $goodsGross + $method->priceGross, $quote->cartPromotion, $quote->discount instanceof AppliedCartDiscount ? $quote->discount->amountGross : null, $quote->freeDelivery);
+            $options[] = new CartDeliveryOptionView($method->methodId, $method->name, $method->description, $quoted->costGross, $method->freeFromGross, $quoted->missingToFreeGross, $quoted->totalGross, $method->kind, $quoted->cartPromotion, $quoted->codeDiscountGross, $quoted->freeDelivery);
         }
         if ([] === $options) {
             return new CartDeliveryView(null, null, []);

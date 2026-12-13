@@ -34,7 +34,9 @@ use App\Pricing\Domain\Price\PriceBreakdown;
  *
  * A delivery method costs 0 from its threshold, and with a free delivery promotion when it has a threshold (R11); a
  * free delivery that does not combine with a catalog promotion pricing a line is no candidate. Without methods the
- * delivery counts 0.
+ * delivery counts 0. The quote (lines, discounts) is the combination that wins with the cheapest method, before a
+ * method is chosen (R13); each method is priced with the combination that wins with that method alone, so its total
+ * is what the placement of an order with it computes.
  */
 final readonly class BasketQuote
 {
@@ -236,6 +238,7 @@ final readonly class BasketQuote
         }
 
         $best = null;
+        $perMethod = [];
         $codeGaveDiscount = false;
         foreach ($discounts as $discount) {
             foreach ($freeDeliveries as $freeDelivery) {
@@ -251,6 +254,12 @@ final readonly class BasketQuote
                     if (null === $best || $candidate['key'] < $best['key']) {
                         $best = $candidate;
                     }
+                    foreach ($candidate['deliveries'] as $index => $delivery) {
+                        $key = [$candidate['goods'] + $delivery->costGross, ...\array_slice($candidate['key'], 1)];
+                        if (!isset($perMethod[$index]) || $key < $perMethod[$index][0]) {
+                            $perMethod[$index] = [$key, $candidate, $delivery];
+                        }
+                    }
                 }
             }
         }
@@ -259,6 +268,19 @@ final readonly class BasketQuote
         if (null !== $code && null === $best['code']) {
             $rejection = $codeGaveDiscount ? DiscountCodeRejection::notCombinable() : DiscountCodeRejection::noEligibleItems();
         }
+
+        $best['deliveries'] = array_values(array_map(
+            static fn (array $method): QuotedDelivery => new QuotedDelivery(
+                $method[2]->methodId,
+                $method[2]->costGross,
+                $method[2]->missingToFreeGross,
+                $method[1]['goods'] + $method[2]->costGross,
+                null === $method[1]['discount'] ? null : new AppliedCartPromotion($method[1]['discount'], Money::of($method[1]['discountAmount'], Currency::PLN)),
+                null === $method[1]['code'] ? null : $method[1]['codeAmount'],
+                $method[1]['freeDelivery'],
+            ),
+            $perMethod,
+        ));
 
         return self::quote($priced, $subtotal, $best, $rejection);
     }
@@ -298,12 +320,12 @@ final readonly class BasketQuote
 
     /**
      * One combination priced; null when its cart discount or code takes off nothing (the combination without it is
-     * the same price).
+     * the same price). A free delivery that saves nothing ties with the combination without it, which wins the tie.
      *
      * @param list<array{line: BasketLine, price: BasketPrice, gross: int}> $priced
      * @param list<BasketDeliveryOption>                                    $options
      *
-     * @return array{key: array{int, int, string, string}, discount: ?CartPromotion, discountAmount: int, code: ?DiscountCode, codeAmount: int, shares: list<int>, freeDelivery: ?CartPromotion, deliveries: list<QuotedDelivery>}|null
+     * @return array{goods: int, key: array{int, int, string, string}, discount: ?CartPromotion, discountAmount: int, code: ?DiscountCode, codeAmount: int, shares: list<int>, freeDelivery: ?CartPromotion, deliveries: list<QuotedDelivery>}|null
      */
     private static function price(array $priced, int $subtotal, ?CartPromotion $discount, ?CartPromotion $freeDelivery, ?DiscountCode $code, array $options): ?array
     {
@@ -338,15 +360,12 @@ final readonly class BasketQuote
         foreach ($options as $option) {
             $free = null !== $option->freeFromGross && (null !== $freeDelivery || $subtotal >= $option->freeFromGross);
             $cost = $free ? 0 : $option->priceGross;
-            $deliveries[] = new QuotedDelivery($option->methodId, $cost, 0 === $cost || null === $option->freeFromGross ? null : $option->freeFromGross - $subtotal);
+            $deliveries[] = new QuotedDelivery($option->methodId, $cost, 0 === $cost || null === $option->freeFromGross ? null : $option->freeFromGross - $subtotal, $subtotal - $discountAmount - $codeAmount + $cost);
             $cheapest = null === $cheapest ? $cost : min($cheapest, $cost);
-        }
-        if (null !== $freeDelivery && (null === $cheapest || self::withoutFreeDelivery($options, $subtotal) === $cheapest)) {
-            // The free delivery saves nothing: the combination without it is the same price.
-            return null;
         }
 
         return [
+            'goods' => $subtotal - $discountAmount - $codeAmount,
             'key' => [$subtotal - $discountAmount - $codeAmount + ($cheapest ?? 0), null === $code ? 0 : 1, $discount?->id->toString() ?? '', $freeDelivery?->id->toString() ?? ''],
             'discount' => $discount,
             'discountAmount' => $discountAmount,
@@ -356,17 +375,6 @@ final readonly class BasketQuote
             'freeDelivery' => $freeDelivery,
             'deliveries' => $deliveries,
         ];
-    }
-
-    /**
-     * @param list<BasketDeliveryOption> $options
-     */
-    private static function withoutFreeDelivery(array $options, int $subtotal): int
-    {
-        $costs = array_map(static fn (BasketDeliveryOption $option): int => null !== $option->freeFromGross && $subtotal >= $option->freeFromGross ? 0 : $option->priceGross, $options);
-        \assert([] !== $costs);
-
-        return min($costs);
     }
 
     /**
@@ -396,8 +404,8 @@ final readonly class BasketQuote
     }
 
     /**
-     * @param list<array{line: BasketLine, price: BasketPrice, gross: int}>                                                                                                                                                       $priced
-     * @param array{key: array{int, int, string, string}, discount: ?CartPromotion, discountAmount: int, code: ?DiscountCode, codeAmount: int, shares: list<int>, freeDelivery: ?CartPromotion, deliveries: list<QuotedDelivery>} $best
+     * @param list<array{line: BasketLine, price: BasketPrice, gross: int}>                                                                                                                                                                   $priced
+     * @param array{goods: int, key: array{int, int, string, string}, discount: ?CartPromotion, discountAmount: int, code: ?DiscountCode, codeAmount: int, shares: list<int>, freeDelivery: ?CartPromotion, deliveries: list<QuotedDelivery>} $best
      */
     private static function quote(array $priced, int $subtotal, array $best, ?DiscountCodeRejection $rejection): self
     {

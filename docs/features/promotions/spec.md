@@ -203,7 +203,9 @@ produktów (jedno zapytanie Catalog).
 - Koszt dostawy: Cart i Ordering przekazują `QuoteDeliveryOption {methodId, priceGross, freeFromGross}` dla metod
   dostępnych koszykowi. Wycena zwraca dla każdej metody koszt (0 od progu liczonego od `S` albo z darmową dostawą
   promocji) i brakującą kwotę do progu. Przed wyborem metody wybór kombinacji używa najtańszej metody, po wyborze jej
-  kosztu (R13).
+  kosztu (R13): wycena koszyka (sumy, linie, rabaty) to kombinacja z najtańszą metodą, a każda metoda dostaje kwotę do
+  zapłaty, rabat koszykowy, kwotę kodu i darmową dostawę kombinacji wygrywającej z samą tą metodą. Złożenie zamówienia
+  wycenia tylko wybraną metodę, więc liczy to samo co jej opcja w kasie.
 - Wynik: linie, rabat koszykowy (`QuotedCartPromotion {name, kind, value, amountGross}`), rabat kodu, darmowa dostawa
   (nazwa promocji), powód odrzucenia kodu, sumy i koszty metod.
 

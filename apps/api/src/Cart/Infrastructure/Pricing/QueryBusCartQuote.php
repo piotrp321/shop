@@ -8,6 +8,7 @@ use App\Cart\Application\Port\CartDeliveryOption;
 use App\Cart\Application\Port\CartQuote;
 use App\Cart\Application\Port\CartQuoteLine;
 use App\Cart\Application\Port\CartQuoteResult;
+use App\Cart\Application\Port\QuotedCartDelivery;
 use App\Cart\Application\Port\QuotedCartLine;
 use App\Cart\Application\View\AppliedCartDiscount;
 use App\Cart\Application\View\CartPromotionView;
@@ -55,7 +56,7 @@ final class QueryBusCartQuote implements CartQuote
         $rejection = $quote->rejection;
         $deliveries = [];
         foreach ($quote->deliveries as $delivery) {
-            $deliveries[$delivery->methodId] = [$delivery->costGross, $delivery->missingToFreeGross];
+            $deliveries[$delivery->methodId] = new QuotedCartDelivery($delivery->costGross, $delivery->missingToFreeGross, $delivery->totalGross, self::promotion($delivery->cartPromotion), $delivery->codeDiscountGross, self::promotion($delivery->freeDelivery));
         }
 
         return new CartQuoteResult(

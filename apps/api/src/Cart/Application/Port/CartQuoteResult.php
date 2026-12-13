@@ -16,9 +16,9 @@ use App\Cart\Domain\Money;
 final readonly class CartQuoteResult
 {
     /**
-     * @param array<string, QuotedCartLine>       $lines         by variant id
-     * @param Money                               $discountGross the cart discount plus the code
-     * @param array<string, array{int, int|null}> $deliveries    the cost and the amount missing to free delivery by method id
+     * @param array<string, QuotedCartLine>     $lines         by variant id
+     * @param Money                             $discountGross the cart discount plus the code
+     * @param array<string, QuotedCartDelivery> $deliveries    by method id
      */
     public function __construct(
         public array $lines,

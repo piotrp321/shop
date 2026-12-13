@@ -259,7 +259,7 @@ final class CartViewBuilderTest extends TestCase
     {
         $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 20_000)], [self::stock(self::A, 5)]);
         $this->quote->price(self::A, 20_000)->discount(new AppliedCartDiscount('MINUS50', 5_000, 'amount', 5_000), 5_000)
-            ->promotions(null, null, ['m1' => [1_999, 12], 'm2' => [0, null]]);
+            ->promotions(null, null, ['m1' => [1_999, 12, 36_999], 'm2' => [0, null, 34_000]]);
         $this->delivery->answers([
             new CartDeliveryOption('m1', 'Kurier', 'W 2 dni', 1_999, 40_000),
             new CartDeliveryOption('m2', 'Paczkomat', '', 0, null),
@@ -272,20 +272,21 @@ final class CartViewBuilderTest extends TestCase
         self::assertNotNull($delivery);
         self::assertSame([0, null], [$delivery->fromGross, $delivery->missingToFreeGross], 'a free option leaves nothing missing');
         self::assertSame(['m1', 'm2'], array_map(static fn (CartDeliveryOptionView $o): string => $o->methodId, $delivery->options));
-        self::assertEquals(new CartDeliveryOptionView('m1', 'Kurier', 'W 2 dni', 1_999, 40_000, 12, 36_999), $delivery->options[0]);
-        self::assertEquals(new CartDeliveryOptionView('m2', 'Paczkomat', '', 0, null, null, 35_000), $delivery->options[1]);
+        self::assertEquals(new CartDeliveryOptionView('m1', 'Kurier', 'W 2 dni', 1_999, 40_000, 12, 36_999, 'courier', null, 5_000), $delivery->options[0]);
+        // The total of each option is the one of the quote: its own best combination with that method (R13).
+        self::assertEquals(new CartDeliveryOptionView('m2', 'Paczkomat', '', 0, null, null, 34_000, 'courier', null, 5_000), $delivery->options[1]);
     }
 
     public function testAFreeDeliveryPromotionOfTheQuoteMakesTheCostOfTheMethodZeroAndIsInTheView(): void
     {
         $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 20_000)], [self::stock(self::A, 5)]);
         $free = new CartPromotionView('Darmowa dostawa od 100 zł', 'free_delivery', null, null);
-        $this->quote->price(self::A, 20_000)->promotions(null, $free, ['m1' => [0, null]]);
+        $this->quote->price(self::A, 20_000)->promotions(null, $free, ['m1' => [0, null, 20_000]]);
         $this->delivery->answers([new CartDeliveryOption('m1', 'Kurier', '', 1_999, 40_000)]);
 
         $view = $this->builder()->build(null, [self::line(self::A, 1)], $data);
 
-        self::assertEquals(new CartDeliveryOptionView('m1', 'Kurier', '', 0, 40_000, null, 20_000), $view->delivery?->options[0]);
+        self::assertEquals(new CartDeliveryOptionView('m1', 'Kurier', '', 0, 40_000, null, 20_000, 'courier', null, null, $free), $view->delivery?->options[0]);
         self::assertSame($free, $view->freeDelivery);
         self::assertNull($view->cartPromotion);
     }

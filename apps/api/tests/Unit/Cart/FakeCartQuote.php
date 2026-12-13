@@ -8,6 +8,7 @@ use App\Cart\Application\Port\CartDeliveryOption;
 use App\Cart\Application\Port\CartQuote;
 use App\Cart\Application\Port\CartQuoteLine;
 use App\Cart\Application\Port\CartQuoteResult;
+use App\Cart\Application\Port\QuotedCartDelivery;
 use App\Cart\Application\Port\QuotedCartLine;
 use App\Cart\Application\View\AppliedCartDiscount;
 use App\Cart\Application\View\CartPromotionView;
@@ -31,7 +32,7 @@ final class FakeCartQuote implements CartQuote
     public array $methodCalls = [];
     private ?CartPromotionView $cartPromotion = null;
     private ?CartPromotionView $freeDelivery = null;
-    /** @var array<string, array{int, int|null}> */
+    /** @var array<string, array{int, int|null, int}> */
     private array $deliveries = [];
 
     public function price(string $variantId, int $unitGross): self
@@ -50,7 +51,7 @@ final class FakeCartQuote implements CartQuote
     }
 
     /**
-     * @param array<string, array{int, int|null}> $deliveries the cost and the amount missing to free delivery by method id
+     * @param array<string, array{int, int|null, int}> $deliveries the cost, the amount missing to free delivery and the total by method id
      */
     public function promotions(?CartPromotionView $cartPromotion, ?CartPromotionView $freeDelivery = null, array $deliveries = []): self
     {
@@ -83,7 +84,7 @@ final class FakeCartQuote implements CartQuote
             $this->discount,
             $this->cartPromotion,
             $this->freeDelivery,
-            $this->deliveries,
+            array_map(fn (array $delivery): QuotedCartDelivery => new QuotedCartDelivery($delivery[0], $delivery[1], $delivery[2], $this->cartPromotion, $this->discount instanceof AppliedCartDiscount ? $this->discount->amountGross : null, $this->freeDelivery), $this->deliveries),
         );
     }
 }
