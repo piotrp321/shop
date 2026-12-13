@@ -34,9 +34,6 @@ function toggled(value: boolean): void {
 }
 
 async function follow(notification: StaffNotification): Promise<void> {
-  if (!store.isRead(notification)) {
-    await store.markRead(notification.id);
-  }
   await router.push(notificationTarget(notification));
 }
 

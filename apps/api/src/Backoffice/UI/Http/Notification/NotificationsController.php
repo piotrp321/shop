@@ -6,7 +6,6 @@ namespace App\Backoffice\UI\Http\Notification;
 
 use App\Backoffice\Application\Notification\NotificationAudience;
 use App\Backoffice\Application\Notification\NotificationInbox;
-use App\Backoffice\Application\Notification\NotificationNotFound;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -77,37 +76,12 @@ final readonly class NotificationsController
         return new JsonResponse(new UnreadNotificationsResponse($this->inbox->unread($staffMember->id(), $this->audience->groupTypes())));
     }
 
-    #[Route('/api/v1/admin/notifications/{id}/read', name: 'backoffice_notification_read', methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'markStaffNotificationRead',
-        summary: 'Mark a notification as read',
-        description: 'Marks one notification the staff member sees; repeating it changes nothing. A notification they do not see is the same 404 as an unknown one.',
-        tags: ['Staff'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        responses: [
-            new OA\Response(response: 204, description: 'Marked.'),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The member has no staff role (problem details).'),
-            new ProblemResponse(404, 'No such notification among those the member sees (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
-    public function markRead(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): Response
-    {
-        if (!$this->inbox->markRead($staffMember->id(), $this->audience->groupTypes(), strtolower($id))) {
-            throw new NotificationNotFound();
-        }
-
-        return new Response(status: Response::HTTP_NO_CONTENT);
-    }
-
     #[Route('/api/v1/admin/notifications/read-all', name: 'backoffice_notifications_read_all', methods: ['POST'])]
     #[Security(name: 'backoffice')]
     #[OA\Post(
         operationId: 'markAllStaffNotificationsRead',
         summary: 'Mark all notifications as read',
-        description: 'Marks every notification the staff member sees at this moment; one written by a transaction still running stays unread.',
+        description: 'Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.',
         tags: ['Staff'],
         responses: [
             new OA\Response(response: 204, description: 'Marked.'),
@@ -118,7 +92,7 @@ final readonly class NotificationsController
     )]
     public function markAllRead(#[CurrentUser] AuthenticatedStaffMember $staffMember): Response
     {
-        $this->inbox->markAllRead($staffMember->id(), $this->audience->groupTypes());
+        $this->inbox->markAllRead($staffMember->id());
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

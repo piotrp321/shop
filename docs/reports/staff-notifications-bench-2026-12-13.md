@@ -53,5 +53,6 @@ po jednym wierszu na powiadomienie i pracownika.
 - **Przy 100 tys.:** licznik w przypadku „wszystko przeczytane” jest za drogi dla 500 aktywnych pracowników, a tabela
   przeczytań ma 5,4 GB.
 
-Zmiana modelu (na przykład znacznik „przeczytane do” na pracownika w miejsce wiersza na każde powiadomienie przy
-„Oznacz wszystkie”) wymaga decyzji właściciela.
+Właściciel zdecydował o zmianie modelu na jeden znacznik „przeczytane do” na pracownika (migawka transakcji,
+`docs/features/staff-profile/spec.md`). Tabela przeczytań zniknęła, a licznik czyta tylko powiadomienia zapisane po
+znaczniku. Nowego pomiaru z decyzji właściciela nie wykonano.

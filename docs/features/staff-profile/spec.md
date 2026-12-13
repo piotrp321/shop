@@ -43,15 +43,25 @@ Minimal (`docs/adr/ui-reference-templates.md`).
   `refund_required` → `MANAGE_PAYMENT_REFUNDS`); zmiana roli działa od razu. Powiadomienie własne
   (`recipient_staff_id`) widzi tylko odbiorca, także po zmianie swojej roli. Ten sam filtr obowiązuje listę, licznik, oznaczenie jednego (cudze albo
   niewidoczne to 404) i oznaczenie wszystkich.
-- Przeczytanie: wiersz `backoffice_notification_read` na pracownika. „Oznacz wszystkie” to jedno `INSERT … SELECT`
-  po widocznych: obejmuje tylko zatwierdzone powiadomienia, więc zapisane przez transakcję trwającą w tej chwili
-  zostają nieprzeczytane.
+- Przeczytanie: jeden znacznik na pracownika w `backoffice_notification_read_mark`, bez wiersza na powiadomienie.
+  Znacznik to migawka (`pg_current_snapshot()`) instrukcji „Oznacz wszystkie”, a powiadomienie zapisuje identyfikator
+  swojej transakcji. Przeczytane jest powiadomienie, którego transakcja była zatwierdzona przed migawką. Ani moment,
+  ani UUIDv7, ani kolejność identyfikatorów transakcji nie są kolejnością zatwierdzeń: powiadomienie zatwierdzone po
+  „Oznacz wszystkie” zostaje nieprzeczytane. Bez blokad zapisu powiadomień.
+- Znacznik się nie cofa: z dwóch równoczesnych „Oznacz wszystkie” zostaje późniejsza migawka. Obejmuje wszystko
+  zatwierdzone przed nim, także typy roli zyskanej później.
+- Kliknięcie powiadomienia tylko prowadzi do jego ekranu; pojedynczego oznaczania nie ma.
+- Licznik czyta przedział indeksu od najstarszej transakcji, której znacznik może nie obejmować (`xmin` migawki),
+  z limitem 100 („99+”). Długa transakcja trwająca w czasie „Oznacz wszystkie” wydłuża ten przedział, nie zmienia
+  wyniku. Pomiar modelu z wierszem na powiadomienie, który ten zastąpił: `docs/reports/staff-notifications-bench-2026-12-13.md`.
+- Wariant z outboxem odrzucony: kolejność wierszy outboxa też nie jest kolejnością zatwierdzeń, a numer nadany po
+  zatwierdzeniu wymagałby konsumenta i zdarzeń, których model nie ma.
 - Retencja 30 dni: odczyty pokazują ostatnie 30 dni, nocny CronJob `transfers-purge` (`backoffice:transfers:purge`)
-  usuwa starsze niż 31 dni, żeby oznaczenie widocznego powiadomienia nigdy nie trafiło na usunięty wiersz.
+  usuwa starsze niż 31 dni, żeby oznaczenie widocznego powiadomienia nigdy
+  nie trafiło na usunięty wiersz. Znacznik zostaje: to jeden wiersz na pracownika.
 - Panel: dzwonek z licznikiem (powyżej 99 „99+”), lista 10 ostatnich, „Oznacz wszystkie jako przeczytane”, strona
   `/notifications` (20 na stronę, „Pokaż starsze” z kursorem). Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
-  WebSocketów. Jeden store Pinia dla dzwonka i strony: przeczytanie w jednej liście widać w drugiej, „Oznacz
-  wszystkie” oznacza obie; odpowiedź licznika, która wyszła przed nowszym odczytem albo oznaczeniem, jest pomijana.
+  WebSocketów. Jeden store Pinia dla dzwonka i strony: „Oznacz wszystkie” oznacza obie listy; odpowiedź licznika, która wyszła przed nowszym odczytem albo oznaczeniem, jest pomijana.
   Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).
 
 ## API

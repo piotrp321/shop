@@ -32,19 +32,8 @@ interface NotificationInbox
      */
     public function unread(string $staffId, array $types): int;
 
-    /**
-     * @param list<NotificationType> $types
-     *
-     * @return bool false when the member does not see such a notification
-     */
-    public function markRead(string $staffId, array $types, string $id): bool;
-
-    /**
-     * Marks the notifications the member sees at the moment of the statement: one committed later stays unread.
-     *
-     * @param list<NotificationType> $types
-     */
-    public function markAllRead(string $staffId, array $types): void;
+    /** Marks every notification committed before the statement: one committed later stays unread. */
+    public function markAllRead(string $staffId): void;
 
     /** Removes the notifications older than the retention; returns how many. */
     public function purgeExpired(\DateTimeImmutable $now): int;

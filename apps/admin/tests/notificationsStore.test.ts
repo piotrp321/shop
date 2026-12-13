@@ -51,7 +51,7 @@ describe("notifications store", () => {
     expect(store.unread).toBe(2);
   });
 
-  it("a notification read in one list is read in the other, and marking all marks every list", async () => {
+  it("marking all marks every list that shows a notification", async () => {
     const store = useNotificationsStore();
     api.GET.mockResolvedValue({ data: { unread: 0 } });
     const inBell = notification("n1");
@@ -59,11 +59,9 @@ describe("notifications store", () => {
     store.remember([inBell]);
     store.remember(onPage);
 
-    await store.markRead("n1");
-    expect(store.isRead(onPage[0]!)).toBe(true);
-    expect(store.isRead(onPage[1]!)).toBe(false);
+    api.POST.mockResolvedValue({ response: { ok: true } });
 
     await store.markAllRead();
-    expect(store.isRead(onPage[1]!)).toBe(true);
+    expect([store.isRead(inBell), store.isRead(onPage[0]!), store.isRead(onPage[1]!)]).toEqual([true, true, true]);
   });
 });

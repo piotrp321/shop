@@ -76,7 +76,7 @@ describe("NotificationBell", () => {
     expect(unreadCalls()).toBe(3);
   });
 
-  it("lists the last ten on opening and a click marks the notification read and leads to its screen", async () => {
+  it("lists the last ten on opening and a click only leads to the screen of the notification", async () => {
     const { router } = await mountBell();
     await wrapper!.get("[data-testid=notifications]").trigger("keydown", { key: "Enter" });
     await flushPromises();
@@ -87,7 +87,7 @@ describe("NotificationBell", () => {
     item.click();
     await flushPromises();
 
-    expect(api.POST).toHaveBeenCalledWith("/api/v1/admin/notifications/{id}/read", { params: { path: { id: "n1" } } });
+    expect(api.POST).not.toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe("reviews");
   });
 

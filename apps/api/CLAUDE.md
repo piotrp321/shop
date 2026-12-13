@@ -80,7 +80,7 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`), Delivery
   (`DbalPickupPoints`: wyszukiwanie punktów odbioru i ich zasiew),
   `payment_webhook_event`, profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
-  z `ON CONFLICT DO NOTHING`, przeczytania `INSERT … SELECT`; `docs/features/staff-profile/spec.md`), znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
+  z `ON CONFLICT DO NOTHING`, znacznik przeczytania z migawką `pg_current_snapshot()`; `docs/features/staff-profile/spec.md`), znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
   `UPDATE … - 1`; zmiana bez odczytu i wersji,

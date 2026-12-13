@@ -1614,84 +1614,13 @@
                 ]
             }
         },
-        "/api/v1/admin/notifications/{id}/read": {
-            "post": {
-                "tags": [
-                    "Staff"
-                ],
-                "summary": "Mark a notification as read",
-                "description": "Marks one notification the staff member sees; repeating it changes nothing. A notification they do not see is the same 404 as an unknown one.",
-                "operationId": "markStaffNotificationRead",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Marked."
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "The member has no staff role (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "No such notification among those the member sees (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
         "/api/v1/admin/notifications/read-all": {
             "post": {
                 "tags": [
                     "Staff"
                 ],
                 "summary": "Mark all notifications as read",
-                "description": "Marks every notification the staff member sees at this moment; one written by a transaction still running stays unread.",
+                "description": "Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.",
                 "operationId": "markAllStaffNotificationsRead",
                 "responses": {
                     "204": {

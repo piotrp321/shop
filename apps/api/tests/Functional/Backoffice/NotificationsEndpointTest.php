@@ -76,31 +76,15 @@ final class NotificationsEndpointTest extends WebTestCase
         self::assertSame(\count($expected), $this->get('/api/v1/admin/notifications/unread', $roles)['unread']);
     }
 
-    public function testMarkingANotificationTheMemberDoesNotSeeIsNotFoundAndChangesNothing(): void
-    {
-        $review = $this->idOf('review_pending', ['admin']);
-        $others = $this->idOf('other', ['admin'], self::OTHER_STAFF);
-
-        $this->post("/api/v1/admin/notifications/{$review}/read", ['warehouse']);
-        self::assertResponseStatusCodeSame(404);
-        $this->post("/api/v1/admin/notifications/{$others}/read", ['admin']);
-        self::assertResponseStatusCodeSame(404);
-
-        $this->post("/api/v1/admin/notifications/{$review}/read", ['marketing']);
-        self::assertResponseStatusCodeSame(204);
-        self::assertSame(1, $this->get('/api/v1/admin/notifications/unread', ['marketing'])['unread']);
-        // The read is the member's own: another member still has it unread.
-        self::assertSame(4, $this->get('/api/v1/admin/notifications/unread', ['admin'], self::OTHER_STAFF)['unread']);
-    }
-
-    public function testMarkAllMarksOnlyWhatTheMemberSees(): void
+    public function testMarkAllIsTheMembersOwnMark(): void
     {
         $this->post('/api/v1/admin/notifications/read-all', ['support']);
         self::assertResponseStatusCodeSame(204);
 
         self::assertSame(0, $this->get('/api/v1/admin/notifications/unread', ['support'])['unread']);
-        // The same member with another role later still has the review they could not see unread.
-        self::assertSame(1, $this->get('/api/v1/admin/notifications/unread', ['marketing'])['unread']);
+        // One mark per member: what was committed before it is read under any later role too.
+        self::assertSame(0, $this->get('/api/v1/admin/notifications/unread', ['marketing'])['unread']);
+        self::assertSame(4, $this->get('/api/v1/admin/notifications/unread', ['admin'], self::OTHER_STAFF)['unread']);
     }
 
     public function testPagesFollowTheCursor(): void
@@ -134,18 +118,5 @@ final class NotificationsEndpointTest extends WebTestCase
     private function post(string $uri, array $roles): void
     {
         $this->client->request('POST', $uri, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff($roles)]);
-    }
-
-    /**
-     * @param list<string> $roles
-     */
-    private function idOf(string $key, array $roles, string $sub = TestTokenFactory::STAFF_ID): string
-    {
-        foreach ($this->get('/api/v1/admin/notifications?limit=50', $roles, $sub)['items'] as $item) {
-            if ($item['subjectId'] === $this->subjects[$key]) {
-                return $item['id'];
-            }
-        }
-        self::fail("No notification {$key}.");
     }
 }

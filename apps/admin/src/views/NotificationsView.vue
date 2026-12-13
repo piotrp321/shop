@@ -40,12 +40,6 @@ async function load(before: string | null): Promise<void> {
   }
 }
 
-async function open(notification: StaffNotification): Promise<void> {
-  if (!store.isRead(notification)) {
-    await store.markRead(notification.id);
-  }
-}
-
 async function markAll(): Promise<void> {
   if (!(await store.markAllRead())) {
     toast.error("Nie udało się oznaczyć powiadomień jako przeczytanych.");
@@ -118,7 +112,6 @@ onMounted(() => load(null));
           <RouterLink
             :to="notificationTarget(notification)"
             class="flex items-start gap-4 px-5 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-            @click="open(notification)"
           >
             <span
               :class="['mt-1.5 size-2.5 shrink-0 rounded-full', store.isRead(notification) ? 'bg-transparent' : 'bg-status-success']"

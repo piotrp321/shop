@@ -320,26 +320,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/notifications/{id}/read": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mark a notification as read
-         * @description Marks one notification the staff member sees; repeating it changes nothing. A notification they do not see is the same 404 as an unknown one.
-         */
-        post: operations["markStaffNotificationRead"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/notifications/read-all": {
         parameters: {
             query?: never;
@@ -351,7 +331,7 @@ export interface paths {
         put?: never;
         /**
          * Mark all notifications as read
-         * @description Marks every notification the staff member sees at this moment; one written by a transaction still running stays unread.
+         * @description Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.
          */
         post: operations["markAllStaffNotificationsRead"];
         delete?: never;
@@ -7867,62 +7847,6 @@ export interface operations {
             };
             /** @description The member has no staff role (problem details). */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    markStaffNotificationRead: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Marked. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The member has no staff role (problem details). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description No such notification among those the member sees (problem details). */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

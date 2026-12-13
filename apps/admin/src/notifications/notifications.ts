@@ -74,7 +74,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
   const recent = ref<StaffNotification[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
-  // One read state for the bell and the page of all: the ids marked here, whichever list shows them.
+  // One read state for the bell and the page of all: what "mark all" marked here, whichever list shows it (a click on
+  // a notification only leads to its screen; the API keeps one read mark per member).
   const readIds = ref(new Set<string>());
   const shown = new Set<string>();
   // A count answers only if nothing changed it since its request left: a late poll never undoes a newer mark.
@@ -132,25 +133,6 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
-  async function markRead(id: string): Promise<boolean> {
-    try {
-      const { response } = await getApiClient().POST("/api/v1/admin/notifications/{id}/read", { params: { path: { id } } });
-      if (response.ok) {
-        countToken();
-        if (!readIds.value.has(id)) {
-          readIds.value.add(id);
-          unread.value = Math.max(0, unread.value - 1);
-        }
-        // Then the count of the API, which a late poll that left before the mark cannot undo.
-        void refreshCount();
-        return true;
-      }
-    } catch {
-      // The notification stays unread; the click still leads to its screen.
-    }
-    return false;
-  }
-
   async function markAllRead(): Promise<boolean> {
     try {
       const { response } = await getApiClient().POST("/api/v1/admin/notifications/read-all");
@@ -185,5 +167,5 @@ export const useNotificationsStore = defineStore("notifications", () => {
     );
   }
 
-  return { unread, recent, loading, error, isRead, remember, countToken, applyCount, refreshCount, loadRecent, markRead, markAllRead, startPolling };
+  return { unread, recent, loading, error, isRead, remember, countToken, applyCount, refreshCount, loadRecent, markAllRead, startPolling };
 });

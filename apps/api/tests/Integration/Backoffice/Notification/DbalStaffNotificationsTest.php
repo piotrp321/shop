@@ -16,8 +16,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The guarantees of the notification table on real connections that commit (the rows are deleted after each test):
- * one row per occurrence, a later occurrence of the same subject is a new one, and "mark all" never marks a
- * notification whose transaction was still running.
+ * one row per occurrence, a later occurrence of the same subject is a new one, "mark all" never marks a notification
+ * whose transaction was still running, whatever its moment and transaction id.
  */
 final class DbalStaffNotificationsTest extends KernelTestCase
 {
@@ -45,6 +45,7 @@ final class DbalStaffNotificationsTest extends KernelTestCase
         if ($this->writer->isTransactionActive()) {
             $this->writer->rollBack();
         }
+        $this->reader->executeStatement('DELETE FROM backoffice_notification_read_mark WHERE staff_id = ?', [self::STAFF]);
         foreach ($this->subjects as $subject) {
             $this->reader->executeStatement('DELETE FROM backoffice_notification WHERE subject_id = ?', [$subject]);
         }
@@ -93,7 +94,7 @@ final class DbalStaffNotificationsTest extends KernelTestCase
         $this->writer->beginTransaction();
         $this->notifications($this->writer)->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $late, new \DateTimeImmutable('-5 minutes')));
         $inbox = $this->notifications($this->reader);
-        $inbox->markAllRead(self::STAFF, $types);
+        $inbox->markAllRead(self::STAFF);
         $this->writer->commit();
 
         $read = [];
@@ -103,6 +104,21 @@ final class DbalStaffNotificationsTest extends KernelTestCase
             }
         }
         self::assertSame([$seen => true, $late => false], [$seen => $read[$seen], $late => $read[$late]]);
+        self::assertSame(1, $inbox->unread(self::STAFF, $types));
+    }
+
+    public function testTheMarkCoversWhatWasCommittedBeforeItAndOwnOnesAfterARoleIsLost(): void
+    {
+        $admin = [NotificationType::ReviewPending];
+        $inbox = $this->notifications($this->reader);
+        $this->notify(NotificationType::ReviewPending, '-3 minutes');
+        $this->notifications($this->writer)->notify(StaffNotification::forMember(NotificationType::ExportFinished, $this->subject(), new \DateTimeImmutable('-2 minutes'), self::STAFF));
+
+        $inbox->markAllRead(self::STAFF);
+        $this->notify(NotificationType::ReviewPending, '-1 minute');
+
+        self::assertSame(1, $inbox->unread(self::STAFF, $admin), 'only the one written after the mark');
+        self::assertSame(0, $inbox->unread(self::STAFF, []), 'own ones stay read after the role is lost');
     }
 
     private function notifications(Connection $connection): DbalStaffNotifications
@@ -115,9 +131,23 @@ final class DbalStaffNotificationsTest extends KernelTestCase
         return $this->subjects[] = Uuid::v7()->toRfc4122();
     }
 
+    private function notify(NotificationType $type, string $ago): string
+    {
+        $subject = $this->subject();
+        $this->notifications($this->writer)->notify(StaffNotification::forStaff($type, $subject, new \DateTimeImmutable($ago)));
+
+        return $subject;
+    }
+
     private function rows(string $subject): int
     {
-        $count = $this->reader->fetchOne('SELECT count(*) FROM backoffice_notification WHERE subject_id = ?', [$subject]);
+        return $this->scalar('SELECT count(*) FROM backoffice_notification WHERE subject_id = ?', [$subject]);
+    }
+
+    /** @param list<string> $parameters */
+    private function scalar(string $sql, array $parameters): int
+    {
+        $count = $this->reader->fetchOne($sql, $parameters);
         \assert(\is_int($count) || \is_string($count));
 
         return (int) $count;
