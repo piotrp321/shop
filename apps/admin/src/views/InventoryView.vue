@@ -146,7 +146,7 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
     <PageHeader
       ref="header"
       title="Stany magazynowe"
-      :crumbs="[{ label: 'Katalog' }, { label: 'Stany magazynowe' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Stany magazynowe' }]"
     />
 
     <Card class="gap-0 py-0">
@@ -254,13 +254,6 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
           </div>
         </template>
         <template #actions>
-          <p
-            v-if="list.warehouse.value !== null && canExport(auth.staff, 'stock') && !forbidden"
-            data-testid="export-scope-note"
-            class="self-center text-xs text-muted-foreground"
-          >
-            Eksport CSV obejmuje wszystkie magazyny.
-          </p>
           <CsvExportButton
             v-if="canExport(auth.staff, 'stock') && !forbidden"
             type="stock"

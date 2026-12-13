@@ -73,7 +73,7 @@ const actionsOf = (transfer: StockTransferListItem): RowAction[] => [
     <PageHeader
       ref="header"
       title="Przesunięcia międzymagazynowe"
-      :crumbs="[{ label: 'Katalog' }, { label: 'Przesunięcia' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Przesunięcia' }]"
     />
 
     <Card class="gap-0 py-0">

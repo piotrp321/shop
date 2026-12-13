@@ -39,10 +39,11 @@ final class StubWarehouseDirectory implements WarehouseDirectory
         return [];
     }
 
-    public function unitsOf(array $variantIds): array
+    public function unitsOf(array $variantIds, ?WarehouseId $warehouse = null): array
     {
         $wanted = array_map(static fn (VariantId $id): string => $id->toString(), $variantIds);
+        $units = array_intersect_key($this->units, array_flip($wanted));
 
-        return array_intersect_key($this->units, array_flip($wanted));
+        return null === $warehouse ? $units : array_filter(array_map(static fn (array $byWarehouse): array => array_intersect_key($byWarehouse, [$warehouse->toString() => true]), $units));
     }
 }

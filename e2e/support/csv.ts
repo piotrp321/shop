@@ -24,14 +24,15 @@ export async function readCsv(file: Download): Promise<CsvFile> {
 }
 
 /**
- * Clicks „Eksportuj CSV” of the list on the page, follows the link of the message to „Eksporty”, waits until the
+ * Clicks the export button of the file `type` on the page („Eksportuj CSV”, „Eksportuj ceny”), follows the link of the message to „Eksporty”, waits until the
  * worker writes the file (the newest job is the first row) and downloads it through the signed address of Garage
  * (docs/features/csv-transfer/spec.md, P1, P2, S2).
  */
-export async function exportCsv(page: Page): Promise<CsvFile> {
-  await page.getByTestId("csv-export").click();
-  await expect(page.getByTestId("csv-export-status")).toContainText("Eksport dodany do kolejki.");
-  await page.getByTestId("csv-export-link").click();
+export async function exportCsv(page: Page, type: string): Promise<CsvFile> {
+  const button = page.locator(`[data-export="${type}"]`);
+  await button.getByTestId("csv-export").click();
+  await expect(button.getByTestId("csv-export-status")).toContainText("Eksport dodany do kolejki.");
+  await button.getByTestId("csv-export-link").click();
   const row = page.getByTestId("export-row").first();
   await expect(row.getByTestId("export-status")).toHaveText("Gotowy", { timeout: 60_000 });
   const download = page.waitForEvent("download");

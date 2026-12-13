@@ -95,7 +95,7 @@ function submit(draft: Parameters<typeof screen.create>[0]) {
     <PageHeader
       ref="header"
       title="Magazyny"
-      :crumbs="[{ label: 'Sklep' }, { label: 'Katalog' }, { label: 'Magazyny' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Magazyny' }]"
     />
 
     <Card class="gap-0 py-0">

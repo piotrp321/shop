@@ -18,9 +18,9 @@ export const buttonVariants = cva(
         interface:
           "bg-interface text-interface-foreground hover:bg-interface-hover",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground hover:bg-destructive-hover",
         outline:
-          "border border-separator bg-card text-foreground hover:bg-background hover:text-heading",
+          "border border-input bg-card text-foreground hover:border-input-border-hover hover:bg-background hover:text-heading",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-separator",
         ghost:

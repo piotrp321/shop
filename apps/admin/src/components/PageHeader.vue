@@ -40,7 +40,7 @@ defineExpose({ heading, focus: () => heading.value?.focus() });
       <h1
         ref="heading"
         tabindex="-1"
-        class="text-base font-bold text-heading focus:outline-none"
+        class="text-base font-bold text-foreground focus:outline-none"
       >
         {{ title }}
       </h1>

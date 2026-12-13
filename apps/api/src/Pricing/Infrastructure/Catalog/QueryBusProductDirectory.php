@@ -91,9 +91,9 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
         return null === $list ? null : self::described($list);
     }
 
-    public function read(?string $term, ?string $categoryId, ?array $cursor, int $limit): SnapshotPage
+    public function read(?string $term, ?string $categoryId, ?string $status, bool $withoutImages, ?array $cursor, int $limit): SnapshotPage
     {
-        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, null, false, $cursor, $limit));
+        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, $status, $withoutImages, $cursor, $limit));
         \assert($page instanceof ProductSnapshotPage);
 
         $described = [];

@@ -425,6 +425,8 @@ up the tracing of every request), nothing when the DSN is empty: without a DSN t
 {{- $paths := list -}}
 {{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/theme.properties" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
 {{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/resources/*/*" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
+{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/*.ftl" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
+{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/messages/*" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
 {{- $paths | sortAlpha | toJson -}}
 {{- end }}
 

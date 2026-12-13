@@ -73,13 +73,13 @@ async function submit() {
 }
 
 describe("WarehousesView: the screen and its states", () => {
-  it("has the H1 „Magazyny”, the crumbs „Pulpit › Sklep › Katalog › Magazyny” and a row per warehouse in the order of the API", async () => {
+  it("has the H1 „Magazyny”, the crumbs „Pulpit › Magazyn › Magazyny” and a row per warehouse in the order of the API", async () => {
     mocks.get.mockImplementation(async () => listed([MAIN, KRAKOW]));
     wrapper = await mountView();
 
     expect(wrapper.get("h1").text()).toBe("Magazyny");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-    expect(crumbs.text()).toMatch(/^Pulpit.*Sklep.*Katalog.*Magazyny$/);
+    expect(crumbs.text()).toMatch(/^Pulpit.*Magazyn.*Magazyny$/);
     expect(crumbs.get("[aria-current=page]").text()).toBe("Magazyny");
     expect(mocks.get).toHaveBeenCalledWith(LIST);
     expect(wrapper.get("[role=region]").attributes("aria-label")).toBe("Lista magazynów");

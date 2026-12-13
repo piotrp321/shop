@@ -11,18 +11,18 @@ import { urls } from "../support/urls";
 const PRODUCT = "Hantle regulowane Lumora Para 10";
 const FILE_NAME = (name: string) => new RegExp(`^${name}-\\d{4}-\\d{2}-\\d{2}-\\d{4}\\.csv$`);
 
-/** Opens a list of the panel searched by the name of the product and exports it. */
-async function exportList(page: Page, path: string): Promise<CsvFile> {
+/** Opens a list of the panel searched by the name of the product and exports the file `type` from it. */
+async function exportList(page: Page, path: string, type: string): Promise<CsvFile> {
   await page.goto(`${urls.admin}${path}?q=${encodeURIComponent(PRODUCT)}`);
   await expect(page.getByRole("main").getByText(PRODUCT).first()).toBeVisible();
-  return exportCsv(page);
+  return exportCsv(page, type);
 }
 
-test("„Eksportuj CSV” of the price list exports the prices of the products the list found", async ({ page }) => {
+test("„Eksportuj ceny” of the product list exports the prices of the products the list found", async ({ page }) => {
   test.setTimeout(120_000);
   await loginStaff(page, staff.admin);
 
-  const { name, lines } = await exportList(page, "/prices");
+  const { name, lines } = await exportList(page, "/products", "prices");
 
   expect(name).toMatch(FILE_NAME("ceny"));
   expect(lines[0]).toBe("sku;produkt;wariant;cena_brutto;id_wariantu");
@@ -35,7 +35,7 @@ test("a price file goes from the browser to Garage, is validated, approved and r
   // product comes back unchanged, so the import changes no data; the unknown SKU is the one invalid row.
   test.setTimeout(180_000);
   await loginStaff(page, staff.admin);
-  const exported = await exportList(page, "/prices");
+  const exported = await exportList(page, "/products", "prices");
   const [sku, , , price] = exported.lines[1]!.split(";");
   const file = `sku;cena_brutto\r\n${sku};${price}\r\nE2E-NIEZNANY-SKU;10,00\r\n`;
 

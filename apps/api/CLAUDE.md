@@ -203,7 +203,8 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   przerabiamy. Wykonanie wzorców (migracja nietransakcyjna z `CONCURRENTLY` odporna na ponowienie Joba `migrate`,
   CHECK `NOT VALID` z późniejszym `VALIDATE`) z wzorami w repo: skill `persistence`.
 - Listy panelu (`docs/features/admin-features/spec.md`): kursor keyset niosący klucz sortu, `sort` z zamkniętą listą
-  kluczy. Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
+  kluczy. Nowy filtr listy wchodzi w tym samym PR do jej eksportu CSV i stosuje go to samo zapytanie
+  (`docs/features/csv-transfer/spec.md`, E1; pilnuje `ExportDefinitionsCompletenessTest`). Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
   pierwszej strony bez węzła `Sort` (skill `persistence`). Licznik to `BoundedCounter`, wołany tylko na pierwszej
   stronie z następną. Liczba produktów nigdy nie jest `count(*)` (szacunek `pg_class.reltuples`).
 - Limity czasu bazy ustawia middleware DBAL `Shared\Infrastructure\Persistence\Timeout`. Nowy endpoint o koszcie

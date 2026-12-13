@@ -180,6 +180,12 @@ async function clearFilters() {
             type="products"
             :filters="list.exportFilters"
           />
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'prices') && !forbidden"
+            type="prices"
+            label="Eksportuj ceny"
+            :filters="list.exportFilters"
+          />
           <Button
             v-if="canAdd"
             as-child

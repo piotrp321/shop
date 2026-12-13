@@ -12,12 +12,16 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * The filters of the export of prices ({@see PriceExportSource}): those of the price list, without its paging, with the
- * list's rules and messages (BackofficePricesQuery). The sort of the list is accepted and has no effect: the file is in the
- * order of the product id (docs/features/csv-transfer/spec.md, E6).
+ * The filters of the export of prices ({@see PriceExportSource}), started from the product list: all the filters of that list
+ * (search, category, status, images) with its rules and messages, without its paging. The sort of the list is accepted and
+ * has no effect: the file is in the order of the product id (docs/features/csv-transfer/spec.md, E6). Pricing does not see
+ * Catalog's UI, so the messages of status and images repeat those of Catalog's product list.
  */
 final readonly class PriceExportQuery
 {
+    public const string BAD_STATUS = 'Status produktu musi być jednym z: draft, published.';
+    public const string BAD_IMAGES = 'Filtr zdjęć może mieć tylko wartość none.';
+
     public function __construct(
         #[Assert\Sequentially([
             new TextCharacters(message: BackofficePricesQuery::BAD_TERM),
@@ -27,9 +31,14 @@ final readonly class PriceExportQuery
         #[Assert\NotBlank(allowNull: true)]
         #[Assert\Uuid]
         public ?string $category = null,
+        #[Assert\Choice(choices: ['draft', 'published'], message: self::BAD_STATUS)]
+        public ?string $status = null,
         // A string checked by validateSort: a value of another kind (`sort[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: BackofficePricesQuery::SORTS, nullable: true)]
         public mixed $sort = null,
+        // A string checked by validateImages: a value of another kind (`images[]=…`) gets the same Polish message.
+        #[OA\Property(type: 'string', enum: ['none'], nullable: true)]
+        public mixed $images = null,
     ) {
     }
 
@@ -49,5 +58,18 @@ final readonly class PriceExportQuery
         if (null !== $this->sort && !\in_array($this->sort, BackofficePricesQuery::SORTS, true)) {
             $context->buildViolation(BackofficePricesQuery::BAD_SORT)->atPath('sort')->addViolation();
         }
+    }
+
+    #[Assert\Callback]
+    public function validateImages(ExecutionContextInterface $context): void
+    {
+        if (null !== $this->images && 'none' !== $this->images) {
+            $context->buildViolation(self::BAD_IMAGES)->atPath('images')->addViolation();
+        }
+    }
+
+    public function withoutImages(): bool
+    {
+        return 'none' === $this->images;
     }
 }

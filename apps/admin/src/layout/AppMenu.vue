@@ -48,23 +48,24 @@ provide(MENU_CONTEXT, {
 </script>
 
 <template>
+  <!-- The menu of Paces Minimal: 5 px between items, a section title 10 px below the last item of the section above. -->
   <nav
-    :class="['flex flex-col py-4', compact ? 'gap-2 px-2.5' : 'gap-5 px-3']"
+    :class="['flex flex-col gap-3.75 px-2.5 pb-4', compact && 'pt-2']"
     aria-label="Menu główne"
   >
     <div
       v-for="section in sections"
       :key="section.id"
-      class="flex flex-col gap-1"
+      class="flex flex-col gap-1.25"
     >
       <p
         v-show="!compact"
         data-testid="menu-section"
-        class="px-3 pb-1 text-2xs font-bold tracking-widest text-sidebar-section uppercase"
+        class="px-3.5 py-2 text-menu-title font-bold tracking-[0.1em] whitespace-nowrap text-sidebar-section uppercase"
       >
         {{ section.title }}
       </p>
-      <ul class="flex flex-col gap-1">
+      <ul class="flex flex-col gap-1.25">
         <AppMenuItem
           v-for="entry in section.entries"
           :key="entry.id"

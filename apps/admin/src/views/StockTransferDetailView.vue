@@ -47,7 +47,7 @@ const title = computed(() => {
   }
   return error.value ? "Nie udało się wczytać przesunięcia" : "Przesunięcie";
 });
-const crumbs = computed(() => [{ label: "Katalog" }, { label: "Przesunięcia", to: { name: "stock-transfers" } }, { label: transfer.value?.number ?? "Przesunięcie" }]);
+const crumbs = computed(() => [{ label: "Magazyn" }, { label: "Przesunięcia", to: { name: "stock-transfers" } }, { label: transfer.value?.number ?? "Przesunięcie" }]);
 const showSkeleton = computed(() => transfer.value === null && loading.value && error.value === null && !notFound.value);
 const status = computed(() => (transfer.value ? statusLabel(transfer.value.status) : null));
 
