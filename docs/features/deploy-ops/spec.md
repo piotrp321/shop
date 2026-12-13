@@ -70,7 +70,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 
   Metryki ograniczone listą dozwolonych, żeby zmieścić się w darmowym planie (10 tys. serii aktywnych). Do listy domyślnej chartu
   i metryk alertów dochodzą: `container_memory_rss` i `container_memory_cache` (nazwane w manifeście, żeby nowa wersja chartu nie
-  zabrała ich z listy domyślnej), `node_pressure_*` węzła (PSI procesora, dysku i pamięci z node-exportera) oraz metryki baz
+  zabrała ich z listy domyślnej), `node_pressure_*` węzła (PSI procesora, dysku i pamięci z node-exportera), `node_disk_*` węzła (8 metryk urządzenia blokowego: operacje, bajty, czasy, kolejka; domyślny filtr node-exportera pomija `loop`, `ram` i partycje) oraz metryki baz
   z dwóch eksporterów Alloy w `collectors.alloy.extraConfig` (`docs/features/runtime-config/spec.md`, D7):
   - `prometheus.exporter.postgres` łączy się rolą `exporter` (tylko `pg_monitor`, bez odczytu tabel sklepu) z `postgres.shop`
     i ma jawną listę kolektorów (`database`, `stat_bgwriter`, `stat_checkpointer`, `stat_database`, `wal`,
