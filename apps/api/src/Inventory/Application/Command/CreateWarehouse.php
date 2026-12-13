@@ -14,6 +14,12 @@ final readonly class CreateWarehouse
         public string $code,
         public string $name,
         public int $priority,
+        public ?string $street,
+        public ?string $postalCode,
+        public ?string $city,
+        public ?string $contactPerson,
+        public ?string $email,
+        public ?string $phone,
     ) {
     }
 }

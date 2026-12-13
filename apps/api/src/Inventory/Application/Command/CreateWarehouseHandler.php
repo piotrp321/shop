@@ -8,6 +8,7 @@ use App\Inventory\Domain\Warehouse\InvalidWarehouse;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseCode;
 use App\Inventory\Domain\Warehouse\WarehouseCodeTaken;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseLimitReached;
 use App\Inventory\Domain\Warehouse\WarehouseName;
@@ -38,6 +39,7 @@ final readonly class CreateWarehouseHandler
             WarehouseCode::fromString($command->code),
             WarehouseName::fromString($command->name),
             $command->priority,
+            WarehouseContact::of($command->street, $command->postalCode, $command->city, $command->contactPerson, $command->email, $command->phone),
         );
         if ($this->warehouses->lockAndCount() >= Warehouse::LIMIT) {
             throw new WarehouseLimitReached();

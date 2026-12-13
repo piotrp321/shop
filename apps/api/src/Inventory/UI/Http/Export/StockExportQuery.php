@@ -12,7 +12,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * The filters of the export of stock ({@see StockExportSource}): those of the stock list, without its paging, with the list's
+ * The filters of the export of stock ({@see StockExportSource}): all those of the stock list, without its paging, with the list's
  * rules and messages (BackofficeStockQuery). The sort of the list is accepted and has no effect: the file is in the order of
  * the product id (docs/features/csv-transfer/spec.md, E6).
  */
@@ -33,6 +33,9 @@ final readonly class StockExportQuery
         // A string checked by validateLevel: a value of another kind (`level[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: BackofficeStockQuery::LEVELS, nullable: true)]
         public mixed $level = null,
+        // A UUID checked by validateWarehouseId: a value of another kind (`warehouseId[]=…`) gets the same Polish message.
+        #[OA\Property(type: 'string', format: 'uuid', nullable: true)]
+        public mixed $warehouseId = null,
     ) {
     }
 
@@ -44,6 +47,11 @@ final readonly class StockExportQuery
     public function sort(): ?string
     {
         return \is_string($this->sort) ? $this->sort : null;
+    }
+
+    public function warehouseId(): ?string
+    {
+        return \is_string($this->warehouseId) ? $this->warehouseId : null;
     }
 
     public function level(): ?string
@@ -74,6 +82,24 @@ final readonly class StockExportQuery
             if (null !== $value) {
                 $context->buildViolation(BackofficeStockQuery::LEVEL_EXCLUDES)->atPath($path)->addViolation();
             }
+        }
+    }
+
+    /** The list's rule (BackofficeStockQuery::validateWarehouseId): a UUID, and not with the level. */
+    #[Assert\Callback]
+    public function validateWarehouseId(ExecutionContextInterface $context): void
+    {
+        if (null === $this->warehouseId) {
+            return;
+        }
+        if (!\is_string($this->warehouseId) || '' === $this->warehouseId) {
+            $context->buildViolation(BackofficeStockQuery::BAD_WAREHOUSE_ID)->atPath('warehouseId')->addViolation();
+
+            return;
+        }
+        $context->getValidator()->inContext($context)->atPath('warehouseId')->validate($this->warehouseId, new Assert\Uuid(message: BackofficeStockQuery::BAD_WAREHOUSE_ID));
+        if (null !== $this->level) {
+            $context->buildViolation(BackofficeStockQuery::LEVEL_EXCLUDES_WAREHOUSE)->atPath('level')->addViolation();
         }
     }
 }

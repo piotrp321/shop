@@ -17,7 +17,7 @@ use Doctrine\DBAL\Connection;
  */
 final readonly class DbalWarehouseDirectory implements WarehouseDirectory
 {
-    private const string COLUMNS = 'id, code, name, priority, version';
+    private const string COLUMNS = 'id, code, name, priority, street, postal_code, city, contact_person, email, phone, version';
 
     public function __construct(private Connection $connection)
     {
@@ -67,14 +67,16 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
     /**
      * One read by the primary key of the rows (variant_id first).
      */
-    public function unitsOf(array $variantIds): array
+    public function unitsOf(array $variantIds, ?WarehouseId $warehouse = null): array
     {
         if ([] === $variantIds) {
             return [];
         }
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT variant_id, warehouse_id, physical FROM inventory_warehouse_stock WHERE variant_id = ANY(CAST(:ids AS uuid[]))',
-            ['ids' => '{'.implode(',', array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)).'}'],
+            'SELECT variant_id, warehouse_id, physical FROM inventory_warehouse_stock WHERE variant_id = ANY(CAST(:ids AS uuid[]))'
+                .(null === $warehouse ? '' : ' AND warehouse_id = :warehouse'),
+            ['ids' => '{'.implode(',', array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)).'}']
+                + (null === $warehouse ? [] : ['warehouse' => $warehouse->toString()]),
         );
         $units = [];
         foreach ($rows as $row) {
@@ -92,6 +94,12 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
     {
         \assert(\is_string($row['id']) && \is_string($row['code']) && \is_string($row['name']) && \is_int($row['priority']) && \is_int($row['version']));
 
-        return new WarehouseSummary($row['id'], $row['code'], $row['name'], $row['priority'], $row['version']);
+        $text = static fn (string $column): ?string => \is_string($row[$column]) ? $row[$column] : null;
+
+        return new WarehouseSummary(
+            $row['id'], $row['code'], $row['name'], $row['priority'],
+            $text('street'), $text('postal_code'), $text('city'), $text('contact_person'), $text('email'), $text('phone'),
+            $row['version'],
+        );
     }
 }

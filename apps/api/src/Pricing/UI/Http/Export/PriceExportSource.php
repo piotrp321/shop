@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * The export of the price list (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): a row per variant, the products from
+ * The export of prices from the product list (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): a row per variant, the products from
  * a snapshot of Catalog's index in the order of the id and their variants in their order (E5); the prices are read from the
  * database with the page, so they may be newer than the snapshot. The gross price is in zloty with a decimal comma, empty
  * when the variant has none; the SKU is empty when the variant has none. The sort of the list is accepted and has no effect.
@@ -78,13 +78,19 @@ final class PriceExportSource implements ExportSource
         if (null !== $category) {
             $labels[] = 'Kategoria: '.$category;
         }
+        if (null !== $filters->status) {
+            $labels[] = 'Status: '.('draft' === $filters->status ? 'Szkic' : 'Opublikowany');
+        }
+        if ($filters->withoutImages()) {
+            $labels[] = 'Zdjęcia: Bez zdjęć';
+        }
 
         return $labels;
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
     {
-        $page = $this->handle(new ExportPrices($filters->term(), $filters->category, $cursor, $limit));
+        $page = $this->handle(new ExportPrices($filters->term(), $filters->category, $filters->status, $filters->withoutImages(), $cursor, $limit));
         \assert($page instanceof PriceExportPage);
         $rows = [];
         foreach ($page->items as $product) {

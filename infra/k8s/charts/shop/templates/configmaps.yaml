@@ -80,7 +80,7 @@ data:
 ---
 {{/*
 The login themes of the realms (infra/keycloak/themes: worf-store of shop, worf-panel of backoffice; files/keycloak-themes is a
-symlink to it): the text files under data, the fonts under binaryData. The key of a file is its path under the themes with "/" as
+symlink to it): the text files under data, the fonts and raster images under binaryData. The key of a file is its path under the themes with "/" as
 "__" (a key has no slash); the volume of the Keycloak pod puts each file back at its path (keycloak.yaml).
 */}}
 apiVersion: v1
@@ -93,13 +93,13 @@ metadata:
     {{- include "shop.wave" "-2" | nindent 4 }}
 data:
   {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
-  {{- if not (hasSuffix ".woff2" $path) }}
+  {{- if not (or (hasSuffix ".woff2" $path) (hasSuffix ".webp" $path)) }}
   {{ replace "/" "__" $path }}: {{ $.Files.Get (printf "files/keycloak-themes/%s" $path) | toJson }}
   {{- end }}
   {{- end }}
 binaryData:
   {{- range $path := include "shop.keycloak.themeFiles" . | fromJsonArray }}
-  {{- if hasSuffix ".woff2" $path }}
+  {{- if or (hasSuffix ".woff2" $path) (hasSuffix ".webp" $path) }}
   {{ replace "/" "__" $path }}: {{ $.Files.GetBytes (printf "files/keycloak-themes/%s" $path) | toString | b64enc }}
   {{- end }}
   {{- end }}

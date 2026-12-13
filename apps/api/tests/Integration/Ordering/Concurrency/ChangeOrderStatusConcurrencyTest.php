@@ -152,12 +152,16 @@ final class ChangeOrderStatusConcurrencyTest extends KernelTestCase
             if ('cancelled' === $status) {
                 self::assertSame(Outcome::SUCCESS, $outcomes[0]->kind, $message);
                 self::assertContains($outcomes[1]->kind, [Outcome::SUCCESS, OrderChangedConcurrently::class], $message.': the payment finds the order cancelled, or its webhook is retried');
+                if (Outcome::SUCCESS === $outcomes[1]->kind) {
+                    self::assertSame(['case' => 'OrderCancelled'], $outcomes[1]->result, $message);
+                }
                 self::assertSame(['staff', null, null], [$reason, $paidAt, $refund], $message.': nothing paid, nothing to refund in Ordering');
                 self::assertSame('released', $reservation, $message);
                 self::assertSame([10, 0], OrderingFixture::stock($this->control, $variant), $message);
             } else {
                 self::assertSame('paid', $status, $message);
                 self::assertSame([OrderModifiedConcurrently::class, Outcome::SUCCESS], [$outcomes[0]->kind, $outcomes[1]->kind], $message);
+                self::assertSame(['case' => 'Paid'], $outcomes[1]->result, $message);
                 self::assertSame('active', $reservation, $message.': the paid order keeps its reservation');
             }
         }

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Inventory\Domain\Warehouse;
 
 /**
- * A place stock is kept in (docs/features/warehouses/spec.md, D2). Its code is unique and never changes; the name and
- * the priority do. The priority orders the warehouses a shipment takes units from (lower first, then the code);
+ * A place stock is kept in (docs/features/warehouses/spec.md, D2). Its code is unique and never changes; the name, the priority and
+ * the optional address and contact data (WarehouseContact) do. The priority orders the warehouses a shipment takes units from (lower first, then the code);
  * several warehouses may share it. A warehouse is never deleted nor switched off.
  *
  * The version is the one the warehouse will have once saved; an edit from a view checks the version it is based on
@@ -26,6 +26,7 @@ final class Warehouse
         private readonly WarehouseCode $code,
         private WarehouseName $name,
         private int $priority,
+        private WarehouseContact $contact,
         private int $version,
     ) {
         self::guardPriority($priority);
@@ -34,14 +35,14 @@ final class Warehouse
     /**
      * @throws InvalidWarehouse
      */
-    public static function create(WarehouseId $id, WarehouseCode $code, WarehouseName $name, int $priority): self
+    public static function create(WarehouseId $id, WarehouseCode $code, WarehouseName $name, int $priority, WarehouseContact $contact): self
     {
-        return new self($id, $code, $name, $priority, 1);
+        return new self($id, $code, $name, $priority, $contact, 1);
     }
 
-    public static function reconstitute(WarehouseId $id, WarehouseCode $code, WarehouseName $name, int $priority, int $version): self
+    public static function reconstitute(WarehouseId $id, WarehouseCode $code, WarehouseName $name, int $priority, WarehouseContact $contact, int $version): self
     {
-        return new self($id, $code, $name, $priority, $version);
+        return new self($id, $code, $name, $priority, $contact, $version);
     }
 
     /**
@@ -49,14 +50,15 @@ final class Warehouse
      *
      * @throws InvalidWarehouse
      */
-    public function change(WarehouseName $name, int $priority): bool
+    public function change(WarehouseName $name, int $priority, WarehouseContact $contact): bool
     {
         self::guardPriority($priority);
-        if ($name->toString() === $this->name->toString() && $priority === $this->priority) {
+        if ($name->toString() === $this->name->toString() && $priority === $this->priority && $contact->equals($this->contact)) {
             return false;
         }
         $this->name = $name;
         $this->priority = $priority;
+        $this->contact = $contact;
         ++$this->version;
 
         return true;
@@ -80,6 +82,11 @@ final class Warehouse
     public function priority(): int
     {
         return $this->priority;
+    }
+
+    public function contact(): WarehouseContact
+    {
+        return $this->contact;
     }
 
     public function version(): int

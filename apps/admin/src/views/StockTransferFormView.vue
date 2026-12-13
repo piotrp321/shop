@@ -125,7 +125,7 @@ const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => dirty.value);
     <PageHeader
       ref="header"
       title="Nowe przesunięcie"
-      :crumbs="[{ label: 'Katalog' }, { label: 'Przesunięcia', to: { name: 'stock-transfers' } }, { label: 'Nowe przesunięcie' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Przesunięcia', to: { name: 'stock-transfers' } }, { label: 'Nowe przesunięcie' }]"
     />
 
     <Alert
@@ -144,243 +144,254 @@ const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => dirty.value);
 
     <!-- While the save runs nothing can be typed: the answer decides what the form is. The choice of variants is outside
          the fieldset (its scrolling region must stay focusable) and turns its controls off itself. -->
-    <div class="flex max-w-4xl min-w-0 flex-col gap-3">
-      <fieldset
-        :disabled="locked"
-        class="flex min-w-0 flex-col gap-3"
-      >
-        <FormSection title="Trasa">
-          <div class="grid gap-4 md:grid-cols-2">
-            <WarehouseField
-              v-model="data.sourceWarehouseId"
-              :control-id="ids.source"
-              label="Magazyn źródłowy"
-              :warehouses="warehouses.items.value"
-              :loading="warehouses.loading.value"
-              :loaded="warehouses.loaded.value"
-              :error="warehouses.error.value"
-              :errors="errorsAt('sourceWarehouseId')"
-              error-testid="source-error"
-              :retry="warehouses.load"
-              :disabled="locked"
-            />
-            <WarehouseField
-              v-model="data.destinationWarehouseId"
-              :control-id="ids.destination"
-              label="Magazyn docelowy"
-              :warehouses="warehouses.items.value"
-              :loading="warehouses.loading.value"
-              :loaded="warehouses.loaded.value"
-              :error="warehouses.error.value"
-              :errors="errorsAt('destinationWarehouseId')"
-              error-testid="destination-error"
-              :retry="warehouses.load"
-              :disabled="locked"
-            />
-          </div>
-        </FormSection>
-      </fieldset>
-
-      <FormSection title="Pozycje">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p
-            :id="ids.lines"
-            data-testid="lines-summary"
-            class="text-sm text-muted-foreground"
-          >
-            Pozycje: {{ data.lines.length }}
-          </p>
-          <Button
-            ref="opener"
-            type="button"
-            variant="outline"
-            data-testid="open-picker"
-            :disabled="locked"
-            :aria-expanded="pickerOpen"
-            @click="togglePicker"
-          >
-            <Plus aria-hidden="true" />
-            Dodaj warianty
-          </Button>
-        </div>
-        <p
-          v-for="text in errorsAt('lines')"
-          :key="text"
-          data-testid="lines-error"
-          data-form-error
-          class="text-sm text-status-danger"
+    <FormSection title="Utwórz przesunięcie">
+      <div class="flex min-w-0 flex-col gap-6">
+        <fieldset
+          :disabled="locked"
+          class="flex min-w-0 flex-col gap-3"
         >
-          {{ text }}
-        </p>
-
-        <StockTransferVariantPicker
-          v-if="pickerOpen"
-          ref="picker"
-          :chosen="chosenIds"
-          :locked="locked"
-          @add="addLine"
-          @close="closePicker"
-        />
-
-        <p
-          v-if="data.lines.length === 0"
-          data-testid="lines-empty"
-          class="py-4 text-center text-sm text-muted-foreground"
-        >
-          Nie dodano wariantów. Znajdź je po nazwie produktu albo SKU.
-        </p>
-        <div
-          v-else
-          role="region"
-          aria-label="Pozycje przesunięcia"
-          tabindex="0"
-          class="overflow-x-auto"
-        >
-          <table class="w-full caption-bottom text-sm">
-            <TableHeader>
-              <TableRow class="bg-muted hover:bg-muted">
-                <TableHead
-                  scope="col"
-                  :class="HEAD"
-                >
-                  Produkt
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  :class="[HEAD, 'hidden text-right sm:table-cell']"
-                >
-                  Fizycznie w źródle
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  :class="HEAD"
-                >
-                  Ilość
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  :class="[HEAD, 'text-right']"
-                >
-                  Akcje
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="(line, index) in data.lines"
-                :key="line.variantId"
-                data-testid="line-row"
-                :data-variant-id="line.variantId"
-              >
-                <TableCell class="px-2.5 py-3 align-top whitespace-normal">
-                  <span
-                    data-testid="line-name"
-                    class="font-bold break-words text-heading"
-                  >{{ line.productName }}</span>
-                  <span class="block text-xs text-muted-foreground">{{ line.label === "" ? "Wariant domyślny" : line.label }}</span>
-                  <span
-                    data-testid="line-sku"
-                    class="block text-xs break-all text-muted-foreground"
-                  >SKU: {{ line.sku === "" ? "—" : line.sku }}</span>
-                  <!-- Below 640 px the units in the source are a line of the product, not a column of their own. -->
-                  <span class="block text-xs text-muted-foreground sm:hidden">Fizycznie w źródle: {{ stockText(sourceStock(line.variantId)) }}</span>
-                  <p
-                    v-for="text in errorsAt(`lines[${index}].variantId`)"
-                    :key="text"
-                    data-testid="line-variant-error"
-                    data-form-error
-                    class="text-sm text-status-danger"
-                  >
-                    {{ text }}
-                  </p>
-                </TableCell>
-                <TableCell class="hidden px-2.5 py-3 text-right align-top whitespace-nowrap tabular-nums sm:table-cell">
-                  <span data-testid="line-source-stock">{{ stockText(sourceStock(line.variantId)) }}</span>
-                  <Button
-                    v-if="sourceStock(line.variantId).state === 'error'"
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    class="mt-1"
-                    data-testid="retry-stock"
-                    :disabled="locked"
-                    :aria-label="`Pobierz stan ponownie: ${lineName(line)}`"
-                    @click="retryStock(line.variantId)"
-                  >
-                    Spróbuj ponownie
-                  </Button>
-                </TableCell>
-                <TableCell class="w-28 min-w-24 px-2.5 py-3 align-top">
-                  <FormField
-                    :control-id="`${ids.lines}-q-${index}`"
-                    :errors="errorsAt(`lines[${index}].quantity`)"
-                    error-testid="line-quantity-error"
-                  >
-                    <template #default="{ describedBy, invalid }">
-                      <Input
-                        :id="`${ids.lines}-q-${index}`"
-                        v-model="line.quantity"
-                        data-testid="line-quantity"
-                        inputmode="numeric"
-                        autocomplete="off"
-                        class="text-right tabular-nums"
-                        :disabled="locked"
-                        :aria-label="`Ilość: ${lineName(line)}`"
-                        :aria-invalid="invalid ? 'true' : undefined"
-                        :aria-describedby="describedBy"
-                      />
-                    </template>
-                  </FormField>
-                </TableCell>
-                <TableCell class="px-2.5 py-3 text-right align-top">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="remove-line"
-                    :disabled="locked"
-                    :aria-label="`Usuń: ${lineName(line)}`"
-                    @click="removeChosen(line.variantId)"
-                  >
-                    <X aria-hidden="true" />
-                    <span class="hidden sm:inline">Usuń</span>
-                  </Button>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </table>
-        </div>
-      </FormSection>
-
-      <fieldset
-        :disabled="locked"
-        class="flex min-w-0 flex-col gap-3"
-      >
-        <FormSection title="Notatka">
-          <FormField
-            :control-id="ids.note"
-            label="Notatka (opcjonalnie)"
-            :errors="errorsAt('note')"
-            error-testid="note-error"
-          >
-            <template #default="{ describedBy, invalid }">
-              <Textarea
-                :id="ids.note"
-                v-model="data.note"
-                data-testid="note-input"
-                rows="3"
-                :maxlength="utf16MaxLength(NOTE_MAX_LENGTH)"
-                :aria-invalid="invalid ? 'true' : undefined"
-                :aria-describedby="describedBy"
+          <div class="flex flex-col gap-4">
+            <h3 class="text-base font-medium text-heading">
+              Trasa
+            </h3>
+            <div class="grid gap-4 md:grid-cols-2">
+              <WarehouseField
+                v-model="data.sourceWarehouseId"
+                :control-id="ids.source"
+                label="Magazyn źródłowy"
+                :warehouses="warehouses.items.value"
+                :loading="warehouses.loading.value"
+                :loaded="warehouses.loaded.value"
+                :error="warehouses.error.value"
+                :errors="errorsAt('sourceWarehouseId')"
+                error-testid="source-error"
+                :retry="warehouses.load"
+                :disabled="locked"
               />
-            </template>
-            <template #hint>
-              Najwyżej {{ NOTE_MAX_LENGTH }} znaków, np. powód przesunięcia.
-            </template>
-          </FormField>
-        </FormSection>
-      </fieldset>
-    </div>
+              <WarehouseField
+                v-model="data.destinationWarehouseId"
+                :control-id="ids.destination"
+                label="Magazyn docelowy"
+                :warehouses="warehouses.items.value"
+                :loading="warehouses.loading.value"
+                :loaded="warehouses.loaded.value"
+                :error="warehouses.error.value"
+                :errors="errorsAt('destinationWarehouseId')"
+                error-testid="destination-error"
+                :retry="warehouses.load"
+                :disabled="locked"
+              />
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="flex flex-col gap-4">
+          <h3 class="text-base font-medium text-heading">
+            Pozycje
+          </h3>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p
+              :id="ids.lines"
+              data-testid="lines-summary"
+              class="text-sm text-muted-foreground"
+            >
+              Pozycje: {{ data.lines.length }}
+            </p>
+            <Button
+              ref="opener"
+              type="button"
+              variant="outline"
+              data-testid="open-picker"
+              :disabled="locked"
+              :aria-expanded="pickerOpen"
+              @click="togglePicker"
+            >
+              <Plus aria-hidden="true" />
+              Dodaj warianty
+            </Button>
+          </div>
+          <p
+            v-for="text in errorsAt('lines')"
+            :key="text"
+            data-testid="lines-error"
+            data-form-error
+            class="text-sm text-status-danger"
+          >
+            {{ text }}
+          </p>
+
+          <StockTransferVariantPicker
+            v-if="pickerOpen"
+            ref="picker"
+            :chosen="chosenIds"
+            :locked="locked"
+            @add="addLine"
+            @close="closePicker"
+          />
+
+          <p
+            v-if="data.lines.length === 0"
+            data-testid="lines-empty"
+            class="py-4 text-center text-sm text-muted-foreground"
+          >
+            Nie dodano wariantów. Znajdź je po nazwie produktu albo SKU.
+          </p>
+          <div
+            v-else
+            role="region"
+            aria-label="Pozycje przesunięcia"
+            tabindex="0"
+            class="overflow-x-auto"
+          >
+            <table class="w-full caption-bottom text-sm">
+              <TableHeader>
+                <TableRow class="bg-muted hover:bg-muted">
+                  <TableHead
+                    scope="col"
+                    :class="HEAD"
+                  >
+                    Produkt
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    :class="[HEAD, 'hidden text-right sm:table-cell']"
+                  >
+                    Fizycznie w źródle
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    :class="HEAD"
+                  >
+                    Ilość
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    :class="[HEAD, 'text-right']"
+                  >
+                    Akcje
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow
+                  v-for="(line, index) in data.lines"
+                  :key="line.variantId"
+                  data-testid="line-row"
+                  :data-variant-id="line.variantId"
+                >
+                  <TableCell class="px-2.5 py-3 align-top whitespace-normal">
+                    <span
+                      data-testid="line-name"
+                      class="font-bold break-words text-heading"
+                    >{{ line.productName }}</span>
+                    <span class="block text-xs text-muted-foreground">{{ line.label === "" ? "Wariant domyślny" : line.label }}</span>
+                    <span
+                      data-testid="line-sku"
+                      class="block text-xs break-all text-muted-foreground"
+                    >SKU: {{ line.sku === "" ? "—" : line.sku }}</span>
+                    <!-- Below 640 px the units in the source are a line of the product, not a column of their own. -->
+                    <span class="block text-xs text-muted-foreground sm:hidden">Fizycznie w źródle: {{ stockText(sourceStock(line.variantId)) }}</span>
+                    <p
+                      v-for="text in errorsAt(`lines[${index}].variantId`)"
+                      :key="text"
+                      data-testid="line-variant-error"
+                      data-form-error
+                      class="text-sm text-status-danger"
+                    >
+                      {{ text }}
+                    </p>
+                  </TableCell>
+                  <TableCell class="hidden px-2.5 py-3 text-right align-top whitespace-nowrap tabular-nums sm:table-cell">
+                    <span data-testid="line-source-stock">{{ stockText(sourceStock(line.variantId)) }}</span>
+                    <Button
+                      v-if="sourceStock(line.variantId).state === 'error'"
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      class="mt-1"
+                      data-testid="retry-stock"
+                      :disabled="locked"
+                      :aria-label="`Pobierz stan ponownie: ${lineName(line)}`"
+                      @click="retryStock(line.variantId)"
+                    >
+                      Spróbuj ponownie
+                    </Button>
+                  </TableCell>
+                  <TableCell class="w-28 min-w-24 px-2.5 py-3 align-top">
+                    <FormField
+                      :control-id="`${ids.lines}-q-${index}`"
+                      :errors="errorsAt(`lines[${index}].quantity`)"
+                      error-testid="line-quantity-error"
+                    >
+                      <template #default="{ describedBy, invalid }">
+                        <Input
+                          :id="`${ids.lines}-q-${index}`"
+                          v-model="line.quantity"
+                          data-testid="line-quantity"
+                          inputmode="numeric"
+                          autocomplete="off"
+                          class="text-right tabular-nums"
+                          :disabled="locked"
+                          :aria-label="`Ilość: ${lineName(line)}`"
+                          :aria-invalid="invalid ? 'true' : undefined"
+                          :aria-describedby="describedBy"
+                        />
+                      </template>
+                    </FormField>
+                  </TableCell>
+                  <TableCell class="px-2.5 py-3 text-right align-top">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="remove-line"
+                      :disabled="locked"
+                      :aria-label="`Usuń: ${lineName(line)}`"
+                      @click="removeChosen(line.variantId)"
+                    >
+                      <X aria-hidden="true" />
+                      <span class="hidden sm:inline">Usuń</span>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </table>
+          </div>
+        </div>
+
+        <fieldset
+          :disabled="locked"
+          class="flex min-w-0 flex-col gap-3"
+        >
+          <div class="flex flex-col gap-4">
+            <h3 class="text-base font-medium text-heading">
+              Notatka
+            </h3>
+            <FormField
+              :control-id="ids.note"
+              label="Notatka (opcjonalnie)"
+              :errors="errorsAt('note')"
+              error-testid="note-error"
+            >
+              <template #default="{ describedBy, invalid }">
+                <Textarea
+                  :id="ids.note"
+                  v-model="data.note"
+                  data-testid="note-input"
+                  rows="3"
+                  :maxlength="utf16MaxLength(NOTE_MAX_LENGTH)"
+                  :aria-invalid="invalid ? 'true' : undefined"
+                  :aria-describedby="describedBy"
+                />
+              </template>
+              <template #hint>
+                Najwyżej {{ NOTE_MAX_LENGTH }} znaków, np. powód przesunięcia.
+              </template>
+            </FormField>
+          </div>
+        </fieldset>
+      </div>
+    </FormSection>
 
     <SaveBar
       creating

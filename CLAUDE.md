@@ -199,7 +199,8 @@ Wzorce wyglądu (`docs/adr/ui-reference-templates.md`): sklep to szablon **Framo
 zmieniany odtwarza odpowiadający ekran wzorca na istniejących komponentach i tokenach, razem z działaniem (przyklejanie
 i przewijanie, menu, wyszukiwarka, filtry, galeria, rozwijanie, najechanie, kliknięcie, animacje), z wartościami
 z CSS i computed styles wzorca. Własnej stylistyki ani własnych rozwiązań w miejsce rozwiązań wzorca nie wymyślamy.
-Odstępstwo tylko dla WCAG albo funkcji, za akceptacją właściciela, zapisane z powodem w specyfikacji wyglądu; zgodność
+WCAG 2.2 AA obowiązuje tylko sklep; panel zachowuje klawiaturę, etykiety i widoczny fokus.
+Odstępstwo tylko dla WCAG (sklep) albo funkcji, za akceptacją właściciela, zapisane z powodem w specyfikacji wyglądu; zgodność
 z wzorcem nie dodaje funkcji biznesowych. Każda nowa funkcja powstaje od razu w docelowym wyglądzie. Plików
 szablonów (archiwów, HTML, CSS, JS, grafik) nie ma w repo.
 

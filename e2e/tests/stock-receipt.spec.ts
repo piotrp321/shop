@@ -47,17 +47,17 @@ test("a warehouse added in the panel takes a stock receipt that makes the produc
   await loginStaff(page, staff.warehouse);
 
   // The warehouse worker adds a warehouse on the „Magazyny” screen.
-  await openMenuItem(page, "Magazyny", "Katalog");
+  await openMenuItem(page, "Magazyny", "Magazyn");
   await page.getByTestId("add-warehouse").click();
   const warehouseDialog = page.getByTestId("warehouse-dialog");
-  await warehouseDialog.getByLabel("Kod").fill(WAREHOUSE_CODE);
+  await warehouseDialog.getByLabel("Kod", { exact: true }).fill(WAREHOUSE_CODE);
   await warehouseDialog.getByLabel("Nazwa").fill(WAREHOUSE_NAME);
   await warehouseDialog.getByLabel("Priorytet").fill("500");
   await warehouseDialog.getByTestId("save-warehouse").click();
   await expect(warehouseDialog, "adding the warehouse was rejected (validation, permission or API error)").toBeHidden();
   await expect(page.getByTestId("warehouse-row").filter({ hasText: WAREHOUSE_CODE })).toHaveCount(1);
 
-  await openMenuItem(page, "Stany magazynowe", "Katalog");
+  await openMenuItem(page, "Stany magazynowe", "Magazyn");
   await page.getByRole("searchbox", { name: "Szukaj po nazwie produktu" }).fill(PRODUCT_NAME);
   // The unfiltered first page has many products: the product name as the only one (a name is shown in the row of each
   // product, the rows of its variants follow) means the (debounced) search has been applied. Changing the stock earlier

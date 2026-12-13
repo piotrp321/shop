@@ -63,7 +63,6 @@ describe("a staff member without a staff role", () => {
     "/products",
     "/products/new",
     `/products/${ID}`,
-    "/prices",
     "/promotions",
     "/promotions/new",
     `/promotions/${ID}`,

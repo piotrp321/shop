@@ -24,6 +24,7 @@ use App\Inventory\Application\Port\DirectoryProduct;
 use App\Inventory\Application\Port\DirectoryVariant;
 use App\Inventory\Application\Port\InvalidStockListCursor;
 use App\Inventory\Application\Port\ProductDirectory;
+use App\Inventory\Application\Port\ProductThumbnail;
 use App\Inventory\Application\Port\SnapshotPage;
 use App\Inventory\Domain\Stock\ProductId;
 use App\Inventory\Domain\Stock\VariantId;
@@ -74,10 +75,10 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
         return array_map(static fn (DescribedProduct $product): array => $product->variants, $this->describe($productIds));
     }
 
-    public function describe(array $productIds): array
+    public function describe(array $productIds, bool $withImages = false): array
     {
         // The panel lists drafts too: their prices and stock are set before the publication.
-        $lists = $this->handle(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $productIds), includeDrafts: true));
+        $lists = $this->handle(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $productIds), includeDrafts: true, withImages: $withImages));
         \assert(\is_array($lists));
 
         $described = [];
@@ -89,6 +90,7 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
                     static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
                     $list->variants,
                 ),
+                null === $list->image ? null : new ProductThumbnail($list->image->alt, $list->image->variants),
             );
         }
 

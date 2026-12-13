@@ -20,9 +20,11 @@ const props = withDefaults(
     type: ExportType;
     /** The filters of the list as the API takes them, without the paging. */
     filters: () => ExportFilters;
+    /** The text of the button, when a list exports more than one kind of file. */
+    label?: string;
     menu?: boolean;
   }>(),
-  { menu: false },
+  { label: "Eksportuj CSV", menu: false },
 );
 
 const busy = ref(false);
@@ -51,7 +53,10 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col items-end gap-1">
+  <div
+    class="flex flex-col items-end gap-1"
+    :data-export="type"
+  >
     <ListMenuButton
       v-if="menu"
       text="Eksportuj"
@@ -70,7 +75,7 @@ async function start(): Promise<void> {
       @click="start"
     >
       <Download aria-hidden="true" />
-      Eksportuj CSV
+      {{ label }}
     </Button>
     <p
       role="status"

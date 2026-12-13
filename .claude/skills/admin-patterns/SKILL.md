@@ -47,9 +47,9 @@ ogólna weryfikacja interfejsu w skillu `qa`. Tu jest to, jak istniejące elemen
 - `RowActions`: kwadratowe przyciski 34 px z ikoną i nazwą dostępną „Czasownik: nazwa obiektu” (zewnętrzny adres
   dopisuje „ (otwiera się w nowej karcie)”, `target="_blank"` `rel="noopener"`) oraz podpowiedzią z tą samą nazwą;
   zwykły link, nie `RouterLink` (router nie oznacza go `aria-current`), klik z modyfikatorem zostaje przeglądarce.
-- Lista cen (`src/prices/pricePage.ts`) i lista stanów (`src/inventory/stockPage.ts`, żądanie `GET /stock`) wysyłają
-  `perPage` do API zawsze, bo domyślne API to 25, a te listy zaczynają od 10.
-- Listy produktów, cen, stanów i wybór wariantów promocji dostają z API `degraded: true`, gdy strona przyszła z bazy
+- Strona cen (`src/prices/pricePage.ts`, wybór wariantów promocji) i lista stanów (`src/inventory/stockPage.ts`, żądanie
+  `GET /stock`) wysyłają `perPage` do API zawsze, bo domyślne API to 25, a te listy zaczynają od 10.
+- Listy produktów, stanów i wybór wariantów promocji dostają z API `degraded: true`, gdy strona przyszła z bazy
   zamiast z indeksu. Źródło strony przekazuje je w `PageResult` (`useCursorPager` zwraca `degraded`), a widok pokazuje
   `DegradedNotice` (`src/components/list/`): region `role="status"` jest zawsze w stronie, zmienia się tylko tekst.
 - Czekanie listy produktów na własny zapis: akcja zmieniająca produkt woła `ownWrites.record(id, version)` z wersją

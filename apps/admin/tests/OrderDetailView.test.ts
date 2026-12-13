@@ -117,8 +117,8 @@ let invoicesAnswer: () => Promise<unknown> = async () => ({ data: { items: [] },
 
 const PICKING_PLAN = "/api/v1/admin/reservations/{reservationKey}/picking-plan";
 const WAREHOUSES = "/api/v1/admin/warehouses";
-const MAIN = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 };
-const POZNAN = { warehouseId: "w-poz", code: "POZNAN", name: "Poznań", priority: 2, version: 1 };
+const MAIN = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
+const POZNAN = { warehouseId: "w-poz", code: "POZNAN", name: "Poznań", priority: 2, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
 // The picking plan of a paid order: one line from two warehouses (docs/features/warehouses/spec.md, R5).
 const PLAN_LINES = [
   {

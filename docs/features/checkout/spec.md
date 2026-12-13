@@ -784,11 +784,23 @@ z którego wyszło kliknięcie).
    między odczytem a kliknięciem daje kolejne 409 i kolejny odczyt.
 5. Odczyt nieudany albo 401: jak w punkcie 5 rozbieżności.
 
-Granica ochrony zamówienia: zamówienie powstaje tylko wtedy, gdy w chwili złożenia koszyk na serwerze ma te same
-pozycje i ilości co podsumowanie pokazane w kasie, ta sama jest kwota do zapłaty i ten sam kupujący (gość albo to samo
-konto); inaczej 409 (kasa konta bez sesji: 401), a kasa pokazuje, co się zmieniło. Kasa konta wysłana bez sesji nigdy
-nie staje się zamówieniem gościa. Poza gwarancją: `docs/features/cart-order-consistency/spec.md`, „Granica ochrony
-zamówienia”.
+Granica ochrony zamówienia (jedyny opis normatywny; inne specyfikacje odsyłają tutaj): zamówienie powstaje tylko wtedy,
+gdy w chwili złożenia koszyk na serwerze ma te same pozycje i ilości co podsumowanie pokazane w kasie, ta sama jest
+kwota do zapłaty i ten sam kupujący (gość albo to samo konto); inaczej 409 (kasa konta bez sesji: 401), a kasa pokazuje,
+co się zmieniło. Obejmuje każdą drogę otwarcia kasy (link, nowa karta albo okno, menu kontekstowe, adres wpisany ręcznie,
+wstecz i dalej) i zmianę z innej karty, przeglądarki albo urządzenia po wczytaniu kasy. Kasa konta wysłana bez sesji
+nigdy nie staje się zamówieniem gościa.
+
+Poza gwarancją:
+
+- Zmiana zlecona w innej karcie, która nie dotarła do serwera przed zamówieniem (R3): zapisy koszyka i zamówienie nie
+  mają wspólnej kolejności między kartami (`queueWrite` obejmuje zapisy koszyka, nie `placeOrder`), więc zamówienie jest
+  zgodne z kasą, a spóźniony zapis trafia w opróżniony koszyk (zmiana ilości: 404, usunięcie: 200 bez zmian, dodanie:
+  nowa pozycja w koszyku).
+- Dwie zmiany cen, które się znoszą przy tej samej kwocie i tych samych ilościach.
+- Przeładowanie albo zamknięcie karty koszyka w trakcie zapisu: akcje jeszcze niewysłane przepadają.
+
+Kasa czyta koszyk z serwera przy każdym wejściu, więc pokazuje stan faktyczny, także po nieudanym zapisie.
 
 Po odpowiedzi fokus zawsze przechodzi w określone miejsce: na komunikat nad formularzem (`role="alert"`,
 `tabIndex=-1`; po rozbieżności i zmianie kupującego dopiero po odczycie), po 422 z błędami pól na pierwsze błędne pole

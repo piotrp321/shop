@@ -91,7 +91,7 @@ describe("StockTransfersView", () => {
     expect(first.get("[data-testid=transfer-link]").text()).toBe("MM-000001");
     expect(first.get("[data-testid=transfer-link]").attributes("href")).toBe("/stock-transfers/t1");
     expect(first.get("[data-testid=transfer-route]").text()).toContain("MAIN → KRK");
-    expect(first.get("[data-testid=transfer-size]").text()).toBe("2 poz. / 15 szt.");
+    expect([first.get("[data-testid=transfer-lines]").text(), first.get("[data-testid=transfer-units]").text()]).toEqual(["2", "15"]);
     expect(first.get("[data-testid=transfer-status]").text()).toBe("Utworzone");
     // 23:30 UTC on 10 December is 00:30 on 11 December in Warsaw.
     expect(first.get("[data-testid=transfer-created]").text()).toContain("11.12.2026");

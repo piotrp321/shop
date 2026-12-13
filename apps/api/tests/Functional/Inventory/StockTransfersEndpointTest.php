@@ -153,6 +153,48 @@ final class StockTransfersEndpointTest extends WebTestCase
         self::assertSame([$transfer['number'], -4, Warehouse::MAIN_ID], [$out[0]['reference'], $out[0]['physicalDelta'], $out[0]['warehouse']['warehouseId']]);
     }
 
+    public function testTheStockListCountsTheUnitsOfDispatchedTransfersInTransitInAllAndInTheDestinationScope(): void
+    {
+        $destination = $this->warehouse();
+        $other = $this->warehouse();
+        $variant = $this->stocked(['main' => 9]);
+        $this->transfer($destination, [$variant => 1]);
+        $toDestination = $this->transfer($destination, [$variant => 4]);
+        $toOther = $this->transfer($other, [$variant => 2]);
+        $this->change($toDestination['transferId'], 'dispatch', 1);
+        $this->change($toOther['transferId'], 'dispatch', 1);
+        $productId = $this->connection->fetchOne('SELECT product_id FROM catalog_product_variant WHERE id = ?', [$variant]);
+        \assert(\is_string($productId));
+
+        $all = $this->send('GET', '/api/v1/admin/stock?productId='.$productId);
+        $main = $this->send('GET', '/api/v1/admin/stock?productId='.$productId.'&warehouseId='.Warehouse::MAIN_ID);
+        $inDestination = $this->send('GET', '/api/v1/admin/stock?productId='.$productId.'&warehouseId='.$destination);
+
+        // A created transfer is not on its way yet; the stock of all warehouses keeps its reservations (D7 B).
+        $variantOf = static function (array $list): array {
+            $items = $list['items'] ?? null;
+            \assert(\is_array($items) && \is_array($items[0] ?? null) && \is_array($items[0]['variants'] ?? null) && \is_array($items[0]['variants'][0] ?? null));
+
+            return $items[0]['variants'][0];
+        };
+        [$a, $m, $d] = [$variantOf($all), $variantOf($main), $variantOf($inDestination)];
+        self::assertSame([6, null, 3], [$a['inTransit'], $a['warehouse'], \is_array($a['stock']) ? $a['stock']['physical'] : null]);
+        self::assertSame([0, ['physical' => 3, 'level' => 'low_stock']], [$m['inTransit'], $m['warehouse']]);
+        self::assertSame([4, ['physical' => 0, 'level' => 'out_of_stock']], [$d['inTransit'], $d['warehouse']]);
+    }
+
+    public function testTheStockListRefusesAWarehouseWithALevelABadWarehouseIdAndAnUnknownWarehouse(): void
+    {
+        $this->send('GET', '/api/v1/admin/stock?level=low_stock&warehouseId='.Warehouse::MAIN_ID);
+        self::assertResponseStatusCodeSame(400);
+        $this->send('GET', '/api/v1/admin/stock?warehouseId=abc');
+        self::assertResponseStatusCodeSame(400);
+        $this->send('GET', '/api/v1/admin/stock?warehouseId[]=x');
+        self::assertResponseStatusCodeSame(400);
+        $this->send('GET', '/api/v1/admin/stock?warehouseId='.Uuid::v7());
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testCancellingATransferInTransitPutsTheUnitsBackIntoTheSource(): void
     {
         $variant = $this->stocked(['main' => 6]);

@@ -8,8 +8,11 @@ export const viewports = {
   reflow: { width: 320, height: 640 },
 } as const;
 
-/** The rules every screen of the panel has to pass (WCAG 2.2 AA). */
+/** The rule set used for the panel (WCAG 2.2 AA) minus `PANEL_DISABLED_RULES`. */
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** Axe rules disabled for the panel: it does not have to meet WCAG contrast (docs/adr/ui-reference-templates.md). */
+export const PANEL_DISABLED_RULES = ["color-contrast"];
 
 /** Waits until the fonts are loaded and the animations of dialogs, drawers and menus are over, so a measurement sees the final state. */
 export async function settle(page: Page): Promise<void> {

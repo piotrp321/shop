@@ -84,11 +84,13 @@ równoległe na PostgreSQL), reguły przejść i wydania `StockTransferTest`.
 
 Wzorzec Paces Minimal na istniejących komponentach panelu (`admin-patterns`).
 
-- **Lista** `/stock-transfers` (menu Katalog, po „Magazyny”): numer, trasa źródło → cel, liczba pozycji i sztuk,
-  status, data; filtr statusu i magazynu; „Nowe przesunięcie” dla `admin` i `warehouse`.
-- **Formularz** `/stock-transfers/new`: comboboxy magazynów, wyszukiwanie wariantu po nazwie produktu albo SKU (lista
+- **Lista** `/stock-transfers` (menu Magazyn, po „Stanach magazynowych”; układ Purchased Orders z Paces): numer, trasa
+  źródło → cel, pozycje, data utworzenia (dzień i godzina w dwóch liniach), sztuki, status; filtr statusu i magazynu; „Nowe przesunięcie” dla `admin` i `warehouse`.
+- **Formularz** `/stock-transfers/new` (jedna karta „Utwórz przesunięcie” jak Create Order z Paces; zapis we wspólnym
+  pasku zapisu panelu zamiast przycisków w karcie, jak w pozostałych formularzach): comboboxy magazynów, wyszukiwanie wariantu po nazwie produktu albo SKU (lista
   stanów, A6), wybór i pozycje z SKU wariantu, pozycje z ilością i stanem fizycznym w źródle (wydanie sprawdza jeszcze rezerwacje).
-- **Szczegół** `/stock-transfers/:id`: dane, pozycje, przebieg (utworzone, wydane, przyjęte, anulowane: kto i kiedy),
+- **Szczegół** `/stock-transfers/:id` (układ Order Details z Paces: karta z numerem, datą, statusem i akcjami po lewej,
+  karty magazynu źródłowego, docelowego i notatki po prawej): pozycje z wierszem „Razem”, przebieg (utworzone, wydane, przyjęte, anulowane: kto i kiedy),
   akcje „Wydaj”, „Przyjmij”, „Anuluj” w oknie potwierdzenia; 409 braków pokazuje listę braków.
 
 ## Dane demo

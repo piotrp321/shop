@@ -192,7 +192,7 @@ describe("AppTopbar: store link, menu button and account", () => {
     const button = topbar.get("[data-testid=account]");
     // The visible text is the initials, the login and the roles; a label of its own would have to repeat all of it.
     expect(button.attributes("aria-label")).toBeUndefined();
-    const words = button.get("[data-testid=username]").element.parentElement as HTMLElement;
+    const words = button.get("[data-testid=username]").element.closest(".sr-only") as HTMLElement;
     // Narrow screens hide the words from the eye but keep them in the name (`sr-only`), they do not remove them (`hidden`).
     expect(words.classList).toContain("sr-only");
     expect(words.classList).not.toContain("hidden");
@@ -232,6 +232,62 @@ describe("AppTopbar: store link, menu button and account", () => {
     await topbar.get("[data-testid=account]").trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(document.body.textContent).toContain("Wyloguj");
+  });
+});
+
+describe("AppTopbar: theme", () => {
+  let systemDark = false;
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.className = "";
+    systemDark = true;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-color-scheme: dark)" && systemDark,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    document.documentElement.className = "";
+  });
+
+  async function choose(topbar: VueWrapper, label: string) {
+    await topbar.get("[data-testid=theme]").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const item = [...document.body.querySelectorAll("[role=menuitemradio]")].find((candidate) => candidate.textContent?.includes(label));
+    expect(item).toBeDefined();
+    (item as HTMLElement).click();
+    await flushPromises();
+  }
+
+  const dark = () => document.documentElement.classList.contains("dark");
+
+  it("switches light, dark and the system's theme, remembers the choice and restores it after a reload", async () => {
+    const { wrapper: topbar } = await mountTopbar();
+
+    await choose(topbar, "Ciemny");
+    expect([dark(), localStorage.getItem("worf-admin-theme")]).toEqual([true, "dark"]);
+
+    await choose(topbar, "Jasny");
+    expect([dark(), localStorage.getItem("worf-admin-theme")]).toEqual([false, "light"]);
+
+    await choose(topbar, "Systemowy");
+    expect([dark(), localStorage.getItem("worf-admin-theme")]).toEqual([true, "auto"]);
+
+    localStorage.setItem("worf-admin-theme", "dark");
+    systemDark = false;
+    topbar.unmount();
+    document.documentElement.className = "";
+    await mountTopbar();
+    expect(dark()).toBe(true);
   });
 });
 

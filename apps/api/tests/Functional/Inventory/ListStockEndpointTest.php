@@ -60,12 +60,12 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertNull($body['next']);
         $items = $this->items($body);
         self::assertCount(2, $items);
-        self::assertSame(['productId' => $kayak->id()->toString(), 'name' => 'Kajak'], array_diff_key($items[0], ['variants' => 1]));
+        self::assertSame(['productId' => $kayak->id()->toString(), 'name' => 'Kajak', 'image' => null], array_diff_key($items[0], ['variants' => 1]));
         $variants = $items[0]['variants'];
         self::assertIsArray($variants);
         self::assertIsArray($variants[1]);
         self::assertSame(
-            [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'sku' => 'KAJ-ZIEL', 'label' => 'zielony', 'stock' => null, 'matchesLevel' => false], ['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'sku' => '', 'label' => 'pomarańczowy', 'matchesLevel' => false]],
+            [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'sku' => 'KAJ-ZIEL', 'label' => 'zielony', 'stock' => null, 'matchesLevel' => false, 'inTransit' => 0, 'warehouse' => null], ['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'sku' => '', 'label' => 'pomarańczowy', 'matchesLevel' => false, 'inTransit' => 0, 'warehouse' => null]],
             [$variants[0], array_diff_key($variants[1], ['stock' => 1])],
         );
         $stock = $variants[1]['stock'];
@@ -74,7 +74,7 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertUtcTimestamp($stock);
         self::assertNotSame($gel->id()->toString(), $gelVariant);
         self::assertSame(
-            ['productId' => $gel->id()->toString(), 'name' => 'Żel malinowy', 'variants' => [['variantId' => $gelVariant, 'sku' => '', 'label' => '', 'stock' => null, 'matchesLevel' => false]]],
+            ['productId' => $gel->id()->toString(), 'name' => 'Żel malinowy', 'variants' => [['variantId' => $gelVariant, 'sku' => '', 'label' => '', 'stock' => null, 'matchesLevel' => false, 'inTransit' => 0, 'warehouse' => null]], 'image' => null],
             $items[1],
         );
         $this->assertKeysMatchSchema($body, 'StockListResponse');

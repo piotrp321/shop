@@ -5852,6 +5852,16 @@
                         }
                     },
                     {
+                        "name": "warehouseId",
+                        "in": "query",
+                        "description": "Scope the stock to this warehouse: each variant carries `warehouse` (its physical units there and their level) and `inTransit` counts only the units on their way to it. Reservations are of the variant, not of a warehouse, so `stock` stays the stock of all warehouses. An unknown warehouse gives 404. Not with `level` (a 400).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
                         "name": "after",
                         "in": "query",
                         "description": "The `next` cursor of the previous page of the same sort (of the same level with `level`).",
@@ -5907,7 +5917,7 @@
                         }
                     },
                     "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
+                        "description": "The `category` filter names a category or `warehouseId` a warehouse that does not exist (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7086,7 +7096,7 @@
                     "Inventory"
                 ],
                 "summary": "Change a warehouse",
-                "description": "Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.",
+                "description": "Changes the name, the priority and the address and contact data (every key is required, none clears a part), based on the `version` seen. Administrators and the warehouse only. The code never changes.",
                 "operationId": "changeWarehouse",
                 "parameters": [
                     {
@@ -16398,6 +16408,11 @@
                         "type": "string",
                         "nullable": true,
                         "default": null
+                    },
+                    "warehouseId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -16615,7 +16630,13 @@
                 "required": [
                     "code",
                     "name",
-                    "priority"
+                    "priority",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "contactPerson",
+                    "email",
+                    "phone"
                 ],
                 "properties": {
                     "code": {
@@ -16636,15 +16657,63 @@
                         "example": 10,
                         "maximum": 10000,
                         "minimum": 1
+                    },
+                    "street": {
+                        "description": "Street with the number, at most 200 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "ul. Zakopia\u0144ska 62",
+                        "nullable": true,
+                        "maxLength": 200
+                    },
+                    "postalCode": {
+                        "description": "Postal code, at most 20 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "30-418",
+                        "nullable": true,
+                        "maxLength": 20
+                    },
+                    "city": {
+                        "description": "City, at most 100 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "Krak\u00f3w",
+                        "nullable": true,
+                        "maxLength": 100
+                    },
+                    "contactPerson": {
+                        "description": "Contact person, at most 100 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "Marek Nowicki",
+                        "nullable": true,
+                        "maxLength": 100
+                    },
+                    "email": {
+                        "description": "E-mail address of the contact, at most 254 characters, letter case kept; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "krakow@sklep.example",
+                        "nullable": true,
+                        "maxLength": 254
+                    },
+                    "phone": {
+                        "description": "Phone of the contact, at most 30 characters: digits, spaces, \"+\", \"-\" and parentheses; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "+48 12 555 01 02",
+                        "nullable": true,
+                        "maxLength": 30
                     }
                 },
                 "type": "object"
             },
             "ChangeWarehouseRequest": {
-                "description": "The name and the priority of a warehouse, based on the version seen.",
+                "description": "The name, the priority and the address and contact data of a warehouse, based on the version seen.",
                 "required": [
                     "name",
                     "priority",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "contactPerson",
+                    "email",
+                    "phone",
                     "version"
                 ],
                 "properties": {
@@ -16660,6 +16729,48 @@
                         "example": 10,
                         "maximum": 10000,
                         "minimum": 1
+                    },
+                    "street": {
+                        "description": "Street with the number, at most 200 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "ul. Zakopia\u0144ska 62",
+                        "nullable": true,
+                        "maxLength": 200
+                    },
+                    "postalCode": {
+                        "description": "Postal code, at most 20 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "30-418",
+                        "nullable": true,
+                        "maxLength": 20
+                    },
+                    "city": {
+                        "description": "City, at most 100 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "Krak\u00f3w",
+                        "nullable": true,
+                        "maxLength": 100
+                    },
+                    "contactPerson": {
+                        "description": "Contact person, at most 100 characters once trimmed; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "Marek Nowicki",
+                        "nullable": true,
+                        "maxLength": 100
+                    },
+                    "email": {
+                        "description": "E-mail address of the contact, at most 254 characters, letter case kept; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "krakow@sklep.example",
+                        "nullable": true,
+                        "maxLength": 254
+                    },
+                    "phone": {
+                        "description": "Phone of the contact, at most 30 characters: digits, spaces, \"+\", \"-\" and parentheses; a text empty by the rule of texts is none.",
+                        "type": "string",
+                        "example": "+48 12 555 01 02",
+                        "nullable": true,
+                        "maxLength": 30
                     },
                     "version": {
                         "description": "The `version` of the warehouse the change is based on.",
@@ -19904,6 +20015,31 @@
                 },
                 "type": "object"
             },
+            "WarehouseListedStockResponse": {
+                "description": "The stock of a variant in one warehouse: the physical units there. Reservations are of the variant, not of a warehouse, so there are neither reserved nor available units here.",
+                "required": [
+                    "physical",
+                    "level"
+                ],
+                "properties": {
+                    "physical": {
+                        "description": "The units on the shelf of the warehouse.",
+                        "type": "integer",
+                        "example": 7,
+                        "minimum": 0
+                    },
+                    "level": {
+                        "description": "The level of the physical units: `out_of_stock` (none), `low_stock` (1 to 5) or `in_stock`; not the availability for sale.",
+                        "type": "string",
+                        "enum": [
+                            "out_of_stock",
+                            "low_stock",
+                            "in_stock"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
             "StockListVariantResponse": {
                 "description": "A variant of a product with its stock.",
                 "required": [
@@ -19911,7 +20047,9 @@
                     "sku",
                     "label",
                     "stock",
-                    "matchesLevel"
+                    "matchesLevel",
+                    "inTransit",
+                    "warehouse"
                 ],
                 "properties": {
                     "variantId": {
@@ -19940,6 +20078,58 @@
                     "matchesLevel": {
                         "description": "The stock of the variant is at the level the list is filtered by (`level`); false when the list is not filtered by one.",
                         "type": "boolean"
+                    },
+                    "inTransit": {
+                        "description": "The units on their way in dispatched transfers (to the warehouse of `warehouseId` when given); they are not available for sale.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "warehouse": {
+                        "description": "The stock in the warehouse of `warehouseId`; null without it.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseListedStockResponse"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "StockListImageResponse": {
+                "description": "The thumbnail of a product with signed URLs of its variants.",
+                "required": [
+                    "alt",
+                    "variants"
+                ],
+                "properties": {
+                    "alt": {
+                        "description": "Alternative text.",
+                        "type": "string"
+                    },
+                    "variants": {
+                        "description": "Signed URLs by output format (the file extension), widths ascending.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "required": [
+                                    "width",
+                                    "url"
+                                ],
+                                "properties": {
+                                    "width": {
+                                        "type": "integer",
+                                        "example": 96
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "format": "uri"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
                     }
                 },
                 "type": "object"
@@ -19949,7 +20139,8 @@
                 "required": [
                     "productId",
                     "name",
-                    "variants"
+                    "variants",
+                    "image"
                 ],
                 "properties": {
                     "productId": {
@@ -19966,6 +20157,15 @@
                         "items": {
                             "$ref": "#/components/schemas/StockListVariantResponse"
                         }
+                    },
+                    "image": {
+                        "description": "The first image of the product in the `thumbnail` size; null when it has none.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StockListImageResponse"
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -20635,6 +20835,12 @@
                     "code",
                     "name",
                     "priority",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "contactPerson",
+                    "email",
+                    "phone",
                     "version"
                 ],
                 "properties": {
@@ -20656,6 +20862,42 @@
                         "description": "Shipments take units by ascending priority, then by code.",
                         "type": "integer",
                         "example": 1
+                    },
+                    "street": {
+                        "description": "Street with the number, none when not given.",
+                        "type": "string",
+                        "example": "ul. Zakopia\u0144ska 62",
+                        "nullable": true
+                    },
+                    "postalCode": {
+                        "description": "Postal code, none when not given.",
+                        "type": "string",
+                        "example": "30-418",
+                        "nullable": true
+                    },
+                    "city": {
+                        "description": "City, none when not given.",
+                        "type": "string",
+                        "example": "Krak\u00f3w",
+                        "nullable": true
+                    },
+                    "contactPerson": {
+                        "description": "Contact person, none when not given.",
+                        "type": "string",
+                        "example": "Marek Nowicki",
+                        "nullable": true
+                    },
+                    "email": {
+                        "description": "E-mail address of the contact, none when not given.",
+                        "type": "string",
+                        "example": "krakow@sklep.example",
+                        "nullable": true
+                    },
+                    "phone": {
+                        "description": "Phone of the contact, none when not given.",
+                        "type": "string",
+                        "example": "+48 12 555 01 02",
+                        "nullable": true
                     },
                     "version": {
                         "description": "Version, to send with a change.",

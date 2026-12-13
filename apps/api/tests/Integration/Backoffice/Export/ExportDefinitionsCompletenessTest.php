@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Backoffice\Export;
 
 use App\Backoffice\Application\Export\ExportTypes;
+use App\Backoffice\Infrastructure\Export\ModuleExportTypes;
 use App\Tests\Support\Export\NumbersExportSource;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
  * E1 of docs/features/csv-transfer/spec.md: every list of the panel has an export. The lists are the GET routes of the panel
  * API without a parameter in the path, taken from the router; each is a grid with its export type or one of the routes
- * that are not grids, named with the reason. A new list without an export, or without a line here, fails.
+ * that are not grids, named with the reason. A new list without an export, or without a line here, fails. E1 also: the export
+ * takes every filter of the list it is started from, so a new filter of a list without the same filter in its export fails.
  */
 final class ExportDefinitionsCompletenessTest extends KernelTestCase
 {
@@ -33,6 +36,12 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/reports/sales' => 'sales_report',
     ];
 
+    /** The exports started from a list other than their grid's: the prices from the product list (the panel has no price list). */
+    private const array STARTED_FROM = ['prices' => '/api/v1/admin/products'];
+
+    /** The query parameters of a list that are not its filters: the paging, the order (a file is in the order of the id, E6) and the stock of one product (a lookup of the product form). */
+    private const array NOT_FILTERS = ['after', 'perPage', 'sort', 'productId'];
+
     /** The GET routes of the panel that are not grids. */
     private const array NOT_GRIDS = [
         '/api/v1/admin/categories' => 'the category tree (the spec: no export)',
@@ -47,7 +56,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/imports' => 'the jobs of the imports themselves',
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
-        '/api/v1/admin/reviews/summary' => 'the counters of the reviews screen: not a list of records',
+        '/api/v1/admin/reviews/summary' => 'the counts of the ratings above the review list: numbers, not records',
         '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',
         '/api/v1/admin/shop-settings' => 'the settings of the shop (one object, not a list)',
         '/api/v1/admin/staff' => 'the staff accounts of the panel: not in the export spec',
@@ -84,5 +93,58 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         $expected = array_values(self::GRIDS);
         sort($expected);
         self::assertSame($expected, $registered);
+    }
+
+    public function testEachExportTakesEveryFilterOfTheListItIsStartedFrom(): void
+    {
+        $router = self::getContainer()->get('router');
+        self::assertInstanceOf(RouterInterface::class, $router);
+        $types = self::getContainer()->get(ExportTypes::class);
+        self::assertInstanceOf(ModuleExportTypes::class, $types);
+        $routes = [];
+        foreach ($router->getRouteCollection()->all() as $route) {
+            if ([] === $route->getMethods() || \in_array('GET', $route->getMethods(), true)) {
+                $routes[$route->getPath()] = $route;
+            }
+        }
+
+        foreach (self::GRIDS as $path => $type) {
+            $list = self::STARTED_FROM[$type] ?? $path;
+            $controller = $routes[$list]->getDefault('_controller');
+            self::assertIsString($controller);
+            $listFilters = array_values(array_diff(self::parameters(self::queryClassOf($controller)), self::NOT_FILTERS));
+            $exportFilters = self::parameters($types->source($type)->filtersClass());
+
+            self::assertSame([], array_values(array_diff($listFilters, $exportFilters)), \sprintf('The export %s lacks filters of the list %s.', $type, $list));
+        }
+    }
+
+    /**
+     * @return class-string|null the class of the #[MapQueryString] argument of the controller, null for a list without one
+     */
+    private static function queryClassOf(string $controller): ?string
+    {
+        $method = str_contains($controller, '::') ? \ReflectionMethod::createFromMethodName($controller) : new \ReflectionMethod($controller, '__invoke');
+        foreach ($method->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            if ([] !== $parameter->getAttributes(MapQueryString::class) && $type instanceof \ReflectionNamedType) {
+                /** @var class-string */
+                return $type->getName();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param class-string|null $class
+     *
+     * @return list<string> the names of the constructor parameters (the query parameters)
+     */
+    private static function parameters(?string $class): array
+    {
+        $constructor = null === $class ? null : new \ReflectionClass($class)->getConstructor();
+
+        return null === $constructor ? [] : array_map(static fn (\ReflectionParameter $parameter): string => $parameter->getName(), $constructor->getParameters());
     }
 }

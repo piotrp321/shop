@@ -12,6 +12,8 @@ use App\Inventory\Application\Port\WarehouseDirectory;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Warehouse\WarehouseId;
+use App\Inventory\Domain\Warehouse\WarehouseNotFound;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]
@@ -30,18 +32,30 @@ final readonly class ExportStockHandler
     }
 
     /**
-     * @throws InvalidStockList          when the level is unknown or comes with a name or a category
+     * @throws InvalidStockList          when the level is unknown or comes with a name, a category or a warehouse
+     * @throws WarehouseNotFound         when the warehouse does not exist
      * @throws \InvalidArgumentException when the cursor is not one of a page of this export
      */
     public function __invoke(ExportStock $query): StockExportPage
     {
         // A SKU is a row per warehouse: a page reads fewer products, so its rows stay near the limit.
         $warehouses = $this->warehouses->all();
+        $only = null;
+        if (null !== $query->warehouseId) {
+            if (null !== $query->level) {
+                throw InvalidStockList::levelWithWarehouse();
+            }
+            $only = WarehouseId::fromString($query->warehouseId);
+            $warehouses = array_values(array_filter($warehouses, static fn (WarehouseSummary $warehouse): bool => $warehouse->id === $only->toString()));
+            if ([] === $warehouses) {
+                throw new WarehouseNotFound();
+            }
+        }
         $limit = max(1, intdiv($query->limit, max(1, \count($warehouses))));
         if (null === $query->level) {
             $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $limit);
 
-            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended), $warehouses);
+            return $this->withWarehouses(new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended), $warehouses, $only);
         }
 
         $level = AvailabilityLevel::tryFrom($query->level);
@@ -62,7 +76,7 @@ final readonly class ExportStockHandler
         $products = array_values(array_filter(array_map(static fn (ProductId $id): ?DescribedProduct => $described[$id->toString()] ?? null, $ids)));
         $last = [] === $ids ? $after : $ids[array_key_last($ids)];
 
-        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $limit), $warehouses);
+        return $this->withWarehouses(new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $limit), $warehouses, $only);
     }
 
     /**
@@ -70,8 +84,9 @@ final readonly class ExportStockHandler
      * in the format of the import (I8); the list itself shows the sums.
      *
      * @param list<WarehouseSummary> $warehouses
+     * @param WarehouseId|null       $only       the warehouse of the filter: only its units are read
      */
-    private function withWarehouses(StockExportPage $page, array $warehouses): StockExportPage
+    private function withWarehouses(StockExportPage $page, array $warehouses, ?WarehouseId $only): StockExportPage
     {
         $variants = [];
         foreach ($page->items as $product) {
@@ -85,7 +100,7 @@ final readonly class ExportStockHandler
             $page->cursor,
             $page->ended,
             $warehouses,
-            [] === $variants ? [] : $this->warehouses->unitsOf($variants),
+            [] === $variants ? [] : $this->warehouses->unitsOf($variants, $only),
         );
     }
 

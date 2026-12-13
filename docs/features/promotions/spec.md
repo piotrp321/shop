@@ -307,7 +307,7 @@ produktów (jedno zapytanie Catalog).
 ## API
 
 Błędy w RFC 9457. Schemat `PricingConflictProblem` w panelu (`price-locked-by-promotion`, `promotion-not-editable`),
-który `PricesView` i widok promocji rozróżniają po `type` (`apps/api/CLAUDE.md`, „API”).
+który okna ceny (karta „Ceny i stany” formularza produktu) i widok promocji rozróżniają po `type` (`apps/api/CLAUDE.md`, „API”).
 
 Sklep (`apps/api/openapi.json`):
 - `GET /api/v1/product-offers`: wariant `regularGross`, `promotion {endsAt, lowestPriorGross: int} | null`; oferta
@@ -373,8 +373,8 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
   wariantów) i boczna „Status”. Łączenie to przełączniki `CombinationSwitches` (grupa z nazwą, każdy z etykietą):
   katalogowa, koszykowa, kod i darmowa dostawa; pomijany jest przełącznik własnego rodzaju promocji (API go ignoruje),
   a po starcie promocji przełączniki są zablokowane. Przy rabacie kwotowym panel wyjaśnia, że warianty z ceną równą albo niższą od
-  kwoty są pominięte (R2). Wybór wariantów: wyszukiwanie produktów z listy cen (`GET /api/v1/admin/prices`)
-  i zaznaczanie wariantów albo całego produktu, lista wybranych z możliwością usunięcia, widok z cenami katalogowymi
+  kwoty są pominięte (R2). Wybór wariantów: wyszukiwanie produktów (`GET /api/v1/admin/prices`, `fetchPricePage`)
+  i zaznaczanie wariantów albo całego produktu (przyciski mają nazwy z nazwą wariantu: „Dodaj: <produkt> <wariant>”), lista wybranych z możliwością usunięcia, widok z cenami katalogowymi
   i promocyjnymi z API (wariant usunięty z katalogu oznaczony „Wariant usunięty”). Zmiana pól pokazuje pasek zapisu,
   a opuszczenie formularza z niezapisanymi zmianami pyta w oknie; po zapisie toast „Promocja zapisana.” i fokus na
   nagłówku. „Zakończ teraz” (aktywna: `PUT` z `endsAt` = teraz) i „Usuń” (zaplanowana) są w karcie „Status” i pytają
@@ -397,7 +397,7 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
 - Zamówienie (`OrderDetailView`): rabat linii z promocji katalogowej jako procent albo kwota od ceny katalogowej;
   wiersze „Promocja koszykowa „<nazwa>” (<obniżka>): −<kwota>” i „Darmowa dostawa: promocja „<nazwa>”” z kopii na
   zamówieniu; kolumny rabatu pokazuje też sam rabat koszykowy bez kodu.
-- Ceny (`PricesView`): 409 `price-locked-by-promotion` pokazuje `detail` przy polu ceny bez komunikatu o zmianie
+- Okno „Zmień cenę” (`PriceDialogs.vue`, karta „Ceny i stany” formularza produktu): 409 `price-locked-by-promotion` pokazuje `detail` przy polu ceny bez komunikatu o zmianie
   w międzyczasie i bez odświeżania wiersza (pozostałe 409 jak dziś); rozróżnienie po `type`.
 
 ## Dane demo (`make seed` i generator)
@@ -477,7 +477,7 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
 - Vitest: sklep – kafelek i strona produktu z promocją i bez, `lowestPriorGross = null`, wybór wariantu w promocji
   w kafelku, JSON-LD z `priceValidUntil`; panel – lista, formularz (rodzaje, blokada pól aktywnej promocji, czasy
   w `Europe/Warsaw`, „Zakończ teraz” z ponownym odczytem), wybór wariantów, widoczność przycisków według ról, 409
-  (także `price-locked-by-promotion` w `PricesView`).
+  (także `price-locked-by-promotion` w oknie „Zmień cenę”).
 - E2E (Playwright): `promotions.spec.ts` na własnym produkcie demo, spoza innych testów i spoza promocji demo; da się
   go powtarzać na tym samym stosie: na początku kończy aktywną promocję tego produktu z poprzedniego uruchomienia
   (helper w `e2e/support` przez API panelu), a w `finally` kończy swoją. `marketing` tworzy w panelu promocję „od

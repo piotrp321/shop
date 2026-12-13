@@ -33,9 +33,17 @@ const headingElement = computed<HTMLElement | null>(() => header.value?.heading 
 const columns = computed<ListColumn<Warehouse>[]>(() => [
   { key: "code", header: "Kod" },
   { key: "name", header: "Nazwa", main: true },
+  { key: "location", header: "Lokalizacja", hideBelow: "lg", text: (warehouse) => locationOf(warehouse) ?? "—" },
+  { key: "contact", header: "Kontakt", hideBelow: "lg", text: (warehouse) => [warehouse.contactPerson, warehouse.email, warehouse.phone].filter(Boolean).join(", ") || "—" },
   { key: "priority", header: "Priorytet", align: "right", hideBelow: "md", text: (warehouse) => String(warehouse.priority) },
   ...(canManage.value ? [{ key: "actions", header: "Akcje", align: "right" as const }] : []),
 ]);
+
+/** The address of a warehouse on one line (street, postal code and city), null when it has none. */
+function locationOf(warehouse: Warehouse): string | null {
+  const place = [warehouse.postalCode, warehouse.city].filter(Boolean).join(" ");
+  return [warehouse.street, place].filter(Boolean).join(", ") || null;
+}
 
 const EDIT: RowAction[] = [{ key: "edit", label: "Edytuj", icon: Pencil }];
 
@@ -45,9 +53,20 @@ const dialogOpen = ref(false);
 const opener = ref<HTMLElement | null>(null);
 
 const mode = computed(() => (editing.value === null ? "create" : "edit"));
-const initial = computed<WarehouseDraft>(() =>
-  editing.value === null ? { code: "", name: "", priority: "" } : { code: editing.value.code, name: editing.value.name, priority: String(editing.value.priority) },
-);
+const initial = computed<WarehouseDraft>(() => {
+  const warehouse = editing.value;
+  return {
+    code: warehouse?.code ?? "",
+    name: warehouse?.name ?? "",
+    priority: warehouse === null ? "" : String(warehouse.priority),
+    street: warehouse?.street ?? "",
+    postalCode: warehouse?.postalCode ?? "",
+    city: warehouse?.city ?? "",
+    contactPerson: warehouse?.contactPerson ?? "",
+    email: warehouse?.email ?? "",
+    phone: warehouse?.phone ?? "",
+  };
+});
 
 function openAdd(event: MouseEvent) {
   opener.value = event.currentTarget as HTMLElement;
@@ -65,9 +84,9 @@ function onSaved(message: string) {
   toast.success(message);
 }
 
-function submit(draft: { code: string; name: string; priority: number }) {
+function submit(draft: Parameters<typeof screen.create>[0]) {
   const current = editing.value;
-  return current === null ? screen.create(draft) : screen.revise(current.warehouseId, current.version, { name: draft.name, priority: draft.priority });
+  return current === null ? screen.create(draft) : screen.revise(current.warehouseId, current.version, draft);
 }
 </script>
 
@@ -76,7 +95,7 @@ function submit(draft: { code: string; name: string; priority: number }) {
     <PageHeader
       ref="header"
       title="Magazyny"
-      :crumbs="[{ label: 'Sklep' }, { label: 'Katalog' }, { label: 'Magazyny' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Magazyny' }]"
     />
 
     <Card class="gap-0 py-0">
@@ -126,6 +145,36 @@ function submit(draft: { code: string; name: string; priority: number }) {
             data-testid="warehouse-name"
             class="wrap-anywhere"
           >{{ row.name }}</span>
+        </template>
+        <template #cell-location="{ row }">
+          <span
+            data-testid="warehouse-location"
+            class="break-words"
+          >{{ locationOf(row) ?? "—" }}</span>
+        </template>
+        <template #cell-contact="{ row }">
+          <span
+            v-if="row.contactPerson || row.email || row.phone"
+            data-testid="warehouse-contact"
+            class="flex flex-col"
+          >
+            <span
+              v-if="row.contactPerson"
+              class="font-medium text-heading"
+            >{{ row.contactPerson }}</span>
+            <span
+              v-if="row.email"
+              class="text-xs break-all text-muted-foreground"
+            >{{ row.email }}</span>
+            <span
+              v-if="row.phone"
+              class="text-xs text-muted-foreground"
+            >{{ row.phone }}</span>
+          </span>
+          <span
+            v-else
+            data-testid="warehouse-contact"
+          >—</span>
         </template>
         <template #cell-priority="{ row }">
           <span
