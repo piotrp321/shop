@@ -67,8 +67,9 @@ pominiętego joba z wyrażeniem nie jest udokumentowana). Skutki:
   `gh pr ready` uruchamia właściwy przebieg. Sesja otwiera PR do `develop` po zakończeniu pracy (implementacja,
   testy, przegląd, poprawki), od razu jako gotowy, i czeka na `quick` raz: na commit, który idzie do merge'a.
   Kolejne poprawki pushuje jednym wsadem; każdy push do gotowego PR anuluje poprzedni przebieg (`concurrency`).
-- PR w konflikcie z bazą nie dostaje przebiegu. `.github/scripts/ci-wait.sh <sha>` rozpoznaje to od razu (stan
-  `CONFLICTING` PR-a z tą głową), anuluje niezakończone przebiegi commitów tego PR-a i kończy kodem 5. Sesja rozwiązuje
+- PR w konflikcie z bazą nie dostaje przebiegu, a przebieg rozpoczęty przed konfliktem sprawdza merge, którego już
+  nie ma. `.github/scripts/ci-wait.sh <sha>` sprawdza stan PR-a z tą głową przy każdym odczycie, przed rejestracją
+  przebiegu i w jego trakcie: przy `CONFLICTING` anuluje niezakończone przebiegi commitów tego PR-a i kończy kodem 5. Sesja rozwiązuje
   konflikt na tej samej gałęzi (`git merge origin/develop`), kończy poprawki, pushuje i dopiero wtedy czeka; nowego
   PR-a nie otwiera. Kody skryptu: 0 sukces, 1 inny wynik, 2 złe użycie, 3 brak przebiegu w czasie oczekiwania, 4 błąd
   `gh`, 5 konflikt.

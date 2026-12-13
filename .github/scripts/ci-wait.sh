@@ -14,17 +14,18 @@
 # Prints one line `ci-wait: <conclusion> sha=<commit> run=<id> <url>` and, for a run that is not green, a line
 # `failed job: <name> (<conclusion>)` for every job that ended red: failure, timed_out, startup_failure,
 # action_required, or cancelled (a job cancelled by fail-fast or by its own timeout is part of the picture).
-# While no run is registered (event pull_request only), it also asks GitHub whether the open pull request whose head is
-# this commit conflicts with its base: GitHub starts no run for such a pull request, so waiting is pointless. Then it
-# cancels the runs of this pull request that are not over (runs of its earlier commits, found by the commits of the pull
-# request, not by the branch name alone) and ends with 5. An unknown answer, no open
-# pull request or a failing gh call of this check change nothing: the script keeps waiting.
+# At every look (event pull_request only), before the run is registered and while it runs, it also asks GitHub whether
+# the open pull request whose head is this commit conflicts with its base: GitHub starts no run for such a pull
+# request, and a run that started before the base moved tests a merge that no longer exists. Then it cancels the runs
+# of this pull request that are not over (found by the commits of the pull request, not by the branch name alone) and
+# ends with 5. An unknown answer, no open pull request or a failing gh call of this check change nothing: the script
+# keeps waiting.
 # Exit status: 0 the run succeeded, 1 it ended otherwise (failure, cancelled, a draft pull request whose run is green
 # but ran no tests: a job named `draft (no CI)`), 2 wrong usage, 3 no run of this
 # commit showed up in time (GitHub lost the event, or for a pull request its mergeability stayed unknown; a merge
 # commit on main cannot be pushed again: report it), 4 gh failed or its answer is not the run of this commit,
-# 5 the pull request conflicts with its base (no run will start: merge the base into the branch, finish the fixes,
-# push, then wait once for the new commit).
+# 5 the pull request conflicts with its base (no run will start and a running one was cancelled: merge the base into
+# the branch, finish the fixes, push, then wait once for the new commit).
 set -u
 
 usage() {
@@ -119,6 +120,15 @@ report_conflict() {
     echo "ci-wait: pull request #$pr_number conflicts with its base, $cancelled run(s) cancelled: resolve the conflict on the same branch (merge the base into it), finish the fixes, push, then wait once for the new commit" >&2
 }
 
+# Ends the wait with 5 when the pull request of this commit conflicts with its base.
+stop_on_conflict() {
+    [ "$event" = pull_request ] || return 0
+    check_pull_request
+    [ "$pr_state" = CONFLICTING ] || return 0
+    report_conflict
+    exit 5
+}
+
 # The newest run of the workflow for this commit and event, or nothing. The waited time is counted in intervals, not
 # read from the clock, so the limit does not depend on how long gh takes.
 waited=0
@@ -130,13 +140,7 @@ while :; do
         error=""
         run="$answer"
         [ -n "$run" ] && break
-        if [ "$event" = pull_request ]; then
-            check_pull_request
-            if [ "$pr_state" = CONFLICTING ]; then
-                report_conflict
-                exit 5
-            fi
-        fi
+        stop_on_conflict
     else
         error="$answer"
     fi
@@ -167,23 +171,22 @@ case "$run" in
         exit 4 ;;
 esac
 
-# `gh run watch` can end before the run does (a network error ends it like a red run), so its exit status is not the
-# result: the result is read from the run, and the watch is repeated while the run is not over.
-attempt=0
+# The run is looked at every interval until it is over; between two looks the pull request is checked for a conflict.
+# gh failing three times in a row ends the wait.
+view_failures=0
 while :; do
-    attempt=$((attempt + 1))
-    gh run watch "$run" --exit-status --interval "$interval" > /dev/null 2>&1
-    if ! state="$(gh run view "$run" --json status,conclusion,headSha,url,jobs -q \
+    if state="$(gh run view "$run" --json status,conclusion,headSha,url,jobs -q \
             '"\(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.headSha) \(.url)", (.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure" or .conclusion == "action_required" or .conclusion == "cancelled") | "\(.name) (\(.conclusion))")' 2>&1)"; then
-        echo "ci-wait: gh run view failed: $state" >&2
-        exit 4
-    fi
-    first="$(printf '%s\n' "$state" | head -n 1)"
-    status="${first%% *}"
-    [ "$status" = completed ] && break
-    if [ "$attempt" -ge 3 ]; then
-        echo "ci-wait: run $run is still $status after $attempt watches: gh run watch ended early" >&2
-        exit 4
+        view_failures=0
+        first="$(printf '%s\n' "$state" | head -n 1)"
+        [ "${first%% *}" = completed ] && break
+        stop_on_conflict
+    else
+        view_failures=$((view_failures + 1))
+        if [ "$view_failures" -ge 3 ]; then
+            echo "ci-wait: gh run view failed: $state" >&2
+            exit 4
+        fi
     fi
     sleep "$interval"
 done
