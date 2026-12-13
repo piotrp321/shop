@@ -174,11 +174,6 @@ final readonly class DbalVariantSource implements VariantSource
     }
 
     /**
-     * A PostgreSQL array literal of validated UUIDs (hex digits and dashes only), bound as one parameter.
-     *
-     * @param list<string> $ids
-     */
-    /**
      * The first image of the JSON list of the product (`images->0`), null for a product without images.
      *
      * @return array{key: string, alt: string}|null
@@ -194,6 +189,11 @@ final readonly class DbalVariantSource implements VariantSource
         return ['key' => $image['key'], 'alt' => $image['alt']];
     }
 
+    /**
+     * A PostgreSQL array literal of validated UUIDs (hex digits and dashes only), bound as one parameter.
+     *
+     * @param list<string> $ids
+     */
     private static function uuidArray(array $ids): string
     {
         return '{'.implode(',', $ids).'}';
