@@ -36,11 +36,6 @@ export function routeLabel(source: WarehouseRef, destination: WarehouseRef): str
   return `${source.code} → ${destination.code}`;
 }
 
-/** The lines and the units of a transfer as the API counted them. */
-export function formatSize(lineCount: number, totalQuantity: number): string {
-  return `${lineCount} poz. / ${totalQuantity} szt.`;
-}
-
 /** Who made a step; the demo data has no staff member. */
 export function actorLabel(actorName: string | null): string {
   return actorName ?? "Dane demo";

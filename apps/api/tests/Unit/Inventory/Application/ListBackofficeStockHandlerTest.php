@@ -15,9 +15,12 @@ use App\Inventory\Application\Query\StockListItems;
 use App\Inventory\Application\Query\StockListVariant;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
+use App\Inventory\Domain\Warehouse\WarehouseNotFound;
 use App\Tests\Unit\Inventory\InMemoryProductDirectory;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryStockLevelProducts;
+use App\Tests\Unit\Inventory\StubTransitReader;
+use App\Tests\Unit\Inventory\StubWarehouseDirectory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -33,7 +36,12 @@ final class ListBackofficeStockHandlerTest extends TestCase
     private const string UNSTORED = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b03';
     private const string EMPTY_STORED = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b04';
 
+    private const string WAREHOUSE = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c01';
+    private const string OTHER_WAREHOUSE = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c02';
+
     private InMemoryStockItemRepository $stock;
+    private StubWarehouseDirectory $warehouses;
+    private StubTransitReader $transit;
 
     protected function setUp(): void
     {
@@ -41,6 +49,9 @@ final class ListBackofficeStockHandlerTest extends TestCase
         $this->stock->store(self::IN_STOCK, 10, 4, version: 7);
         $this->stock->store(self::LOW_STOCK, 9, 4, version: 2);
         $this->stock->store(self::EMPTY_STORED, 0, 0, version: 0);
+        $this->warehouses = new StubWarehouseDirectory();
+        $this->warehouses->warehouseIds = [self::WAREHOUSE, self::OTHER_WAREHOUSE];
+        $this->transit = new StubTransitReader();
     }
 
     public function testPassesTheSortOfTheQueryToTheDirectoryAndNullWhenThereIsNone(): void
@@ -328,9 +339,48 @@ final class ListBackofficeStockHandlerTest extends TestCase
         $this->handler(new InMemoryProductDirectory())(new ListBackofficeStock(null, null, null, 25, null, 'low_stock', '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60'));
     }
 
+    public function testUnscopedTheVariantsCarryTheUnitsInTransitToAnyWarehouseAndNoWarehouseStock(): void
+    {
+        $this->transit->inTransit = [self::IN_STOCK => [self::WAREHOUSE => 3, self::OTHER_WAREHOUSE => 2]];
+        $directory = new InMemoryProductDirectory([$this->product(self::BACKPACK, 'Plecak')])
+            ->withVariants(self::BACKPACK, [self::IN_STOCK => 'zielony', self::UNSTORED => 'czarny']);
+
+        $variants = $this->handler($directory)(new ListBackofficeStock(null, null, null, 25))->items[0]->variants;
+
+        self::assertSame([[5, null], [0, null]], array_map(static fn (StockListVariant $v): array => [$v->inTransit, $v->inWarehouse], $variants));
+    }
+
+    public function testScopedToAWarehouseTheVariantsCarryItsPhysicalUnitsTheirLevelAndOnlyTheUnitsOnTheirWayToIt(): void
+    {
+        // The stock of all warehouses stays as it is: the reservations are of the variant (decision D7 B).
+        $this->warehouses->units = [self::IN_STOCK => [self::WAREHOUSE => 4, self::OTHER_WAREHOUSE => 6], self::LOW_STOCK => [self::OTHER_WAREHOUSE => 9]];
+        $this->transit->inTransit = [self::IN_STOCK => [self::WAREHOUSE => 3, self::OTHER_WAREHOUSE => 2]];
+        $directory = new InMemoryProductDirectory([$this->product(self::BACKPACK, 'Plecak')])
+            ->withVariants(self::BACKPACK, [self::IN_STOCK => 'zielony', self::LOW_STOCK => 'szary', self::UNSTORED => 'czarny']);
+
+        $variants = $this->handler($directory)(new ListBackofficeStock(null, null, null, 25, warehouseId: self::WAREHOUSE))->items[0]->variants;
+
+        self::assertSame(
+            [[4, 'low_stock', 3, 10], [0, 'out_of_stock', 0, 9], [0, 'out_of_stock', 0, null]],
+            array_map(static fn (StockListVariant $v): array => [$v->inWarehouse?->physical, $v->inWarehouse?->level, $v->inTransit, $v->stock?->physical], $variants),
+        );
+    }
+
+    public function testAnUnknownWarehouseIsNotFoundAndALevelWithAWarehouseIsRefused(): void
+    {
+        try {
+            $this->handler(new InMemoryProductDirectory())(new ListBackofficeStock(null, null, null, 25, warehouseId: '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c09'));
+            self::fail('Expected WarehouseNotFound.');
+        } catch (WarehouseNotFound) {
+        }
+
+        $this->expectException(InvalidStockList::class);
+        $this->handler(new InMemoryProductDirectory())(new ListBackofficeStock(null, null, null, 25, level: 'low_stock', warehouseId: self::WAREHOUSE));
+    }
+
     private function handler(InMemoryProductDirectory $directory, ?InMemoryStockLevelProducts $levels = null): ListBackofficeStockHandler
     {
-        return new ListBackofficeStockHandler($directory, new StockListItems($this->stock), $levels ?? new InMemoryStockLevelProducts());
+        return new ListBackofficeStockHandler($directory, new StockListItems($this->stock, $this->warehouses, $this->transit), $levels ?? new InMemoryStockLevelProducts(), $this->warehouses);
     }
 
     private function product(string $id, string $name): DirectoryProduct

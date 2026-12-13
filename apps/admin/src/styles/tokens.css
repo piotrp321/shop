@@ -7,8 +7,8 @@
  *    and the variable names that the shadcn-vue components use (--primary, --border, --ring, ...), all pointing at the
  *    palette. Components use only these; @theme inline turns them into classes (bg-card, text-muted-foreground).
  * 3. Shape and type: radii, shadows, the type scale and Hanken Grotesk (WOFF2 files in src/assets/fonts/).
- * tests/tokens.test.ts reads this file and checks the contrast of every pair of the spec (WCAG 2.x). The file is also
- * the entry point of the Tailwind class check in ESLint, so it imports Tailwind itself.
+ * The colours are those of Paces Minimal (light) and Paces Dark (`.dark`), without contrast corrections: the panel does
+ * not have to meet WCAG (docs/adr/ui-reference-templates.md). The file is also the entry point of the Tailwind class check in ESLint, so it imports Tailwind itself.
  */
 
 @import "tailwindcss";
@@ -47,14 +47,18 @@
   --palette-cloud: #e9e9ef;
   --palette-frost: #f9fafc;
   --palette-snow: #f7f8fd;
+  --palette-haze: #f6f7fb;
   --palette-hair: #eceef2;
   --palette-ash: #eef0f4;
 
   /* Text. */
   --palette-ink: #4c4c5c;
   --palette-ink-strong: #313a46;
-  --palette-slate: #5f6674;
-  --palette-steel: #878e9f;
+  --palette-slate: #9ba6b7;
+  --palette-steel: #e7e9eb;
+  --palette-steel-hover: #a1a9b1;
+  --palette-gray: #6c757d;
+  --palette-search-line: #e8e9ef;
 
   /* Navy: the main buttons, links, selection, the focus ring. */
   --palette-blue: #4557a3;
@@ -66,25 +70,31 @@
   --palette-logo-navy: #142038;
   --palette-logo-sky: #9db4f0;
 
-  /* Worf orange: the focus ring on the dark sidebar. */
+  /* Worf orange: the mark of Worf. */
   --palette-orange: #f68c36;
   --palette-star: #ffaa40;
   --palette-star-mist: #cfd8eb;
-  --palette-red: #c0283d;
+  --palette-red: #e5513e;
+  --palette-red-hover: #ac3d2f;
 
   /* Midnight: the sidebar. */
   --palette-midnight: #1b2e4a;
   --palette-midnight-soft: #243754;
-  --palette-fog: #94a3b8;
+  --palette-fog: #8495ab;
+  --palette-fog-hover: #bccee4;
   --palette-fog-light: #ced6df;
 
   /* Status labels: text and pastel background. */
-  --palette-green-text: #0f7a55;
-  --palette-green-soft: #dcf5ee;
-  --palette-amber-text: #8f5a0a;
-  --palette-amber-soft: #fdf1dc;
-  --palette-red-text: #b4233a;
-  --palette-red-soft: #fde4e7;
+  --palette-green-text: #8abe9f;
+  --palette-green-soft: rgb(138 190 159 / 15%);
+  --palette-amber-text: #ffaa40;
+  --palette-amber-soft: rgb(255 170 64 / 15%);
+  --palette-red-text: #e5513e;
+  --palette-red-soft: rgb(229 81 62 / 15%);
+  --palette-blue-tint: rgb(69 87 163 / 15%);
+  --palette-gray-soft: #eef2f7;
+  --palette-focus: rgb(69 87 163 / 40%);
+  --palette-focus-dark: rgb(188 206 228 / 60%);
 
   /* KPI tiles: icon colour and its pastel circle. */
   --palette-kpi-violet: #6d4fd8;
@@ -112,6 +122,10 @@
   --heading: var(--palette-ink-strong);
   --muted-foreground: var(--palette-slate);
   --input-border: var(--palette-steel);
+  --input-border-hover: var(--palette-steel-hover);
+  --search-border: var(--palette-search-line);
+  --topbar: var(--background);
+  --topbar-item: var(--palette-gray);
   --interface: var(--palette-blue);
   --interface-hover: var(--palette-blue-deep);
   --interface-soft: var(--palette-blue-soft);
@@ -127,24 +141,25 @@
   --logo-inverse: var(--palette-white);
   --logo-inverse-shade: var(--palette-logo-sky);
   --destructive: var(--palette-red);
+  --destructive-hover: var(--palette-red-hover);
   --destructive-foreground: var(--palette-white);
   --sidebar: var(--palette-midnight);
   --sidebar-accent: var(--palette-midnight-soft);
   --sidebar-foreground: var(--palette-fog);
   --sidebar-section: var(--palette-fog);
   --sidebar-active: var(--palette-fog-light);
+  --sidebar-hover: var(--palette-fog-hover);
   --status-success: var(--palette-green-text);
   --status-success-soft: var(--palette-green-soft);
   --status-warning: var(--palette-amber-text);
   --status-warning-soft: var(--palette-amber-soft);
   --status-danger: var(--palette-red-text);
   --status-danger-soft: var(--palette-red-soft);
-  --status-info: var(--palette-blue-deep);
-  --status-info-soft: var(--palette-blue-soft);
-  --status-neutral: var(--palette-ink);
-  --status-neutral-soft: var(--palette-ash);
-  --focus-ring: var(--interface);
-  --focus-ring-dark: var(--brand);
+  --status-info: var(--palette-blue);
+  --status-info-soft: var(--palette-blue-tint);
+  --status-neutral: var(--palette-gray);
+  --status-neutral-soft: var(--palette-gray-soft);
+  --focus-ring: var(--palette-focus);
   --kpi-blue: var(--palette-blue);
   --kpi-blue-soft: var(--palette-blue-soft);
   --kpi-violet: var(--palette-kpi-violet);
@@ -166,8 +181,8 @@
   --secondary: var(--background);
   --secondary-foreground: var(--foreground);
   --muted: var(--table-head);
-  --accent: var(--interface-soft);
-  --accent-foreground: var(--interface-hover);
+  --accent: var(--palette-haze);
+  --accent-foreground: var(--foreground);
   --border: var(--separator);
   --input: var(--input-border);
   --ring: var(--interface);
@@ -175,12 +190,42 @@
   --sidebar-primary-foreground: var(--sidebar);
   --sidebar-accent-foreground: var(--sidebar-active);
   --sidebar-border: var(--sidebar-accent);
-  --sidebar-ring: var(--focus-ring-dark);
+  --sidebar-ring: var(--sidebar-active);
 
   /* The backdrop of dialogs and drawers (instead of bg-black/50, which does not exist without the default palette). */
   --overlay: rgb(0 0 0 / 50%);
 
-  --radius: 0.5rem;
+  --radius: 0.625rem;
+}
+
+/* The dark theme of Paces Minimal (class `dark` on <html>, composables/useTheme.ts): only the tokens change. */
+.dark {
+  --focus-ring: var(--palette-focus-dark);
+  color-scheme: dark;
+  --background: #17181e;
+  --card: #1b1c22;
+  --search: #2d2e3c;
+  --search-border: #2d2e3c;
+  --topbar: #252630;
+  --topbar-item: #adb5bf;
+  --page-title: #252630;
+  --table-head: #272832;
+  --separator: #293036;
+  --foreground: #aab8c5;
+  --heading: #dce0fb;
+  --muted-foreground: #8391a2;
+  --input-border: #293036;
+  --interface-soft: rgb(69 87 163 / 20%);
+  --accent: #272832;
+  --sidebar: #1e1f27;
+  --sidebar-accent: #22232c;
+  --status-neutral: #adb5bf;
+  --status-neutral-soft: #272832;
+  --kpi-blue-soft: color-mix(in srgb, var(--kpi-blue) 15%, transparent);
+  --kpi-violet-soft: color-mix(in srgb, var(--kpi-violet) 15%, transparent);
+  --kpi-teal-soft: color-mix(in srgb, var(--kpi-teal) 15%, transparent);
+  --logo: var(--palette-white);
+  --logo-shade: var(--palette-logo-sky);
 }
 
 @theme inline {
@@ -194,6 +239,10 @@
   --color-heading: var(--heading);
   --color-muted-foreground: var(--muted-foreground);
   --color-input-border: var(--input-border);
+  --color-input-border-hover: var(--input-border-hover);
+  --color-search-border: var(--search-border);
+  --color-topbar: var(--topbar);
+  --color-topbar-item: var(--topbar-item);
   --color-interface: var(--interface);
   --color-interface-hover: var(--interface-hover);
   --color-interface-soft: var(--interface-soft);
@@ -209,12 +258,14 @@
   --color-logo-inverse: var(--logo-inverse);
   --color-logo-inverse-shade: var(--logo-inverse-shade);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-section: var(--sidebar-section);
   --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-hover: var(--sidebar-hover);
   --color-status-success: var(--status-success);
   --color-status-success-soft: var(--status-success-soft);
   --color-status-warning: var(--status-warning);
@@ -226,7 +277,6 @@
   --color-status-neutral: var(--status-neutral);
   --color-status-neutral-soft: var(--status-neutral-soft);
   --color-focus-ring: var(--focus-ring);
-  --color-focus-ring-dark: var(--focus-ring-dark);
   --color-kpi-blue: var(--kpi-blue);
   --color-kpi-blue-soft: var(--kpi-blue-soft);
   --color-kpi-violet: var(--kpi-violet);
@@ -259,7 +309,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-overlay: var(--overlay);
 
-  /* 4 px label of a status, 8 px controls, 10 px cards. */
+  /* 4 px label of a status and check boxes, 10 px controls, cards, dialogs and the page title (Paces Minimal). */
   --radius-xs: 0.25rem;
   --radius-sm: 0.25rem;
   --radius-md: var(--radius);
@@ -271,20 +321,24 @@
 @theme static {
   --font-sans: "Hanken Grotesk", system-ui, sans-serif;
 
-  /* Cards and the topbar are flat: white on the grey background, no shadow. Floating layers (menus, dialogs) keep a
+  /* Cards are flat: white on the grey background, no shadow; the topbar gets `topbar` once the page scrolls. Floating layers (menus, dialogs) keep a
      shadow; controls have none. */
   --shadow-*: initial;
   --shadow-2xs: 0 0 transparent;
   --shadow-xs: 0 0 transparent;
   --shadow-sm: 0 0 transparent;
-  --shadow-md: 0 4px 12px rgb(0 0 0 / 10%);
+  --shadow-md: 0 1px 4px rgb(130 143 163 / 15%);
+  --shadow-topbar: 0 1px 2px rgb(76 76 92 / 15%);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 12%);
   --shadow-xl: 0 8px 24px rgb(0 0 0 / 12%);
   --shadow-2xl: 0 8px 24px rgb(0 0 0 / 12%);
 
   /* The type scale (1 rem = 16 px): table headers 12 px, interface text 14 px, second lines and hints 13 px, card title
-     and H1 16 px, KPI number 26 px, the wordmark 27 px. */
+     and H1 16 px, KPI number and the wordmark 26 px. */
   --text-*: initial;
+  /* The section titles of the menu (Paces: 70% of the 14 px item). */
+  --text-menu-title: 0.6125rem;
+  --text-menu-title--line-height: 1.5;
   --text-2xs: 0.75rem;
   --text-2xs--line-height: 1.4;
   --text-xs: 0.8125rem;
@@ -299,8 +353,6 @@
   --text-xl--line-height: 1.4;
   --text-2xl: 1.625rem;
   --text-2xl--line-height: 1.2;
-  --text-3xl: 1.6875rem;
-  --text-3xl--line-height: 1.1;
 }
 
 @layer base {
@@ -317,17 +369,19 @@
   ::after {
     border-color: var(--separator);
   }
-  /* A visible focus ring on every interactive element: 2 px, `interface`, 2 px away (6.7:1 on white). */
+  /* A visible focus ring on every interactive element in the tint of the primary colour; fields show their focus with the
+     darker border of Paces instead (inputClass.ts). */
   :focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
   /* The H1 that the shell focuses after a change of page (also an H1 without a tabindex of its own) shows no ring. */
   main h1[tabindex="-1"]:focus-visible {
     outline: none;
   }
-  /* On the dark sidebar the ring is the Worf orange (5.7:1; `interface` has 2.1:1 there). */
+  /* On the dark sidebar a menu item shows its focus like the open item of Paces (AppMenuItem.vue, no ring); the other
+     controls (the collapse button, the mark) keep a ring in the light text colour of the sidebar. */
   [data-surface="sidebar"] :focus-visible {
-    outline-color: var(--focus-ring-dark);
+    outline-color: var(--sidebar-ring);
   }
 }

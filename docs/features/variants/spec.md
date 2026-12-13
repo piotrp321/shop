@@ -365,9 +365,10 @@ Nieznany wariant: 404.
 
 ## Panel (`apps/admin`)
 
-- „Ceny” i „Stany magazynowe”: wiersz na wariant, warianty pod nazwą swojego produktu (nazwa tylko w pierwszym wierszu
+- „Stany magazynowe”: wiersz na wariant, warianty pod nazwą swojego produktu (nazwa tylko w pierwszym wierszu
   produktu), kolumna „Wariant” (etykieta, pusta dla wariantu domyślnego); akcje i historia dotyczą wiersza wariantu.
-  Wyszukiwanie, filtr kategorii i stronicowanie po produktach.
+  Wyszukiwanie, filtr kategorii i stronicowanie po produktach. Ceny wariantów są w karcie „Ceny i stany” formularza
+  produktu (wiersz na wariant, akcje i historia dotyczą wariantu); osobnej listy cen nie ma.
 
 ## Scenariusze błędów
 

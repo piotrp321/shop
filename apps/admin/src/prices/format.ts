@@ -37,6 +37,21 @@ export function formatDateTime(moment: string): string {
   return Number.isNaN(date.getTime()) ? moment : dateTimeFormatter.format(date);
 }
 
+const dateFormatter = new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric" });
+const timeFormatter = new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** The day of a moment from the API in Polish time, for a cell that shows the day and the time on two lines. */
+export function formatDate(moment: string): string {
+  const date = new Date(moment);
+  return Number.isNaN(date.getTime()) ? moment : dateFormatter.format(date);
+}
+
+/** The hour and the minute of a moment from the API in Polish time; empty for a value that is not a moment. */
+export function formatTime(moment: string): string {
+  const date = new Date(moment);
+  return Number.isNaN(date.getTime()) ? "" : timeFormatter.format(date);
+}
+
 const sourceLabels: Record<string, string> = {
   staff: "Pracownik",
   seed: "Dane demo",

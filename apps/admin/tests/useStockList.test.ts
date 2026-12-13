@@ -30,7 +30,8 @@ function item(name: string, overrides: { stock?: ListedStock | null; variants?: 
   return {
     productId: `id-${name}`,
     name,
-    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? listed() : overrides.stock, matchesLevel: false }],
+    image: null,
+    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? listed() : overrides.stock, matchesLevel: false, inTransit: 0, warehouse: null }],
   };
 }
 
@@ -98,7 +99,7 @@ describe("useStockList", () => {
     const list = await start({
       "": {
         items: [
-          item("Kajak", { variants: [{ variantId: "v-green", sku: "", label: "zielony", stock: null, matchesLevel: false }, { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false }] }),
+          item("Kajak", { variants: [{ variantId: "v-green", sku: "", label: "zielony", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }, { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }] }),
           item("Bidon"),
         ],
         next: null,
@@ -125,7 +126,7 @@ describe("useStockList", () => {
   it("numbers the products of a page, not its variants, for „Pokazano produkty X–Y”", async () => {
     const page = (prefix: string, next: string | null): StockList => ({
       items: Array.from({ length: 10 }, (_, index) =>
-        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, sku: "", label: "a", stock: null, matchesLevel: false }, { variantId: `${prefix}${index}-b`, sku: "", label: "b", stock: null, matchesLevel: false }] }),
+        item(`${prefix}${index}`, { variants: [{ variantId: `${prefix}${index}-a`, sku: "", label: "a", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }, { variantId: `${prefix}${index}-b`, sku: "", label: "b", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }] }),
       ),
       next,
     });
@@ -146,7 +147,7 @@ describe("useStockList", () => {
 
       expect(queries()).toEqual([{ q: "bidon", category: "c-run", perPage: 25 }]);
       expect(list.search.value).toBe("bidon");
-      expect(list.query.value).toEqual({ q: "bidon", category: "c-run", level: null, perPage: 25, sort: "name" });
+      expect(list.query.value).toEqual({ q: "bidon", category: "c-run", level: null, perPage: 25, sort: "name", warehouse: null });
       expect(list.filtered.value).toBe(true);
     });
 
@@ -329,8 +330,8 @@ describe("useStockList", () => {
           items: [
             item("Kajak", {
               variants: [
-                { variantId: "v-green", sku: "", label: "zielony", stock: listed({ available: 0, level: "out_of_stock" }), matchesLevel: true },
-                { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: listed(), matchesLevel: false },
+                { variantId: "v-green", sku: "", label: "zielony", stock: listed({ available: 0, level: "out_of_stock" }), matchesLevel: true, inTransit: 0, warehouse: null },
+                { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: listed(), matchesLevel: false, inTransit: 0, warehouse: null },
               ],
             }),
           ],
@@ -434,7 +435,7 @@ describe("useStockList", () => {
     });
 
     it("drops the level mark of a variant whose saved stock wins, and keeps it on the other variants and on a newer stock of the list", async () => {
-      const marked = (name: string, stock: ListedStock) => item(name, { variants: [{ variantId: `var-${name}`, sku: "", label: "", stock, matchesLevel: true }] });
+      const marked = (name: string, stock: ListedStock) => item(name, { variants: [{ variantId: `var-${name}`, sku: "", label: "", stock, matchesLevel: true, inTransit: 0, warehouse: null }] });
       const list = await start(
         { "": { items: [marked("A", listed({ available: 0, level: "out_of_stock" })), marked("B", listed({ available: 0, level: "out_of_stock" }))], next: null } },
         undefined,

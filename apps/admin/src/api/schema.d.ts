@@ -1150,7 +1150,7 @@ export interface paths {
         get?: never;
         /**
          * Change a warehouse
-         * @description Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.
+         * @description Changes the name, the priority and the address and contact data (every key is required, none clears a part), based on the `version` seen. Administrators and the warehouse only. The code never changes.
          */
         put: operations["changeWarehouse"];
         post?: never;
@@ -3827,6 +3827,8 @@ export interface components {
             level: "out_of_stock" | "low_stock" | null;
             /** @default null */
             productId: string | null;
+            /** @default null */
+            warehouseId: string | null;
         };
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
@@ -3944,8 +3946,38 @@ export interface components {
              * @example 10
              */
             priority: number;
+            /**
+             * @description Street with the number, at most 200 characters once trimmed; a text empty by the rule of texts is none.
+             * @example ul. Zakopiańska 62
+             */
+            street: string | null;
+            /**
+             * @description Postal code, at most 20 characters once trimmed; a text empty by the rule of texts is none.
+             * @example 30-418
+             */
+            postalCode: string | null;
+            /**
+             * @description City, at most 100 characters once trimmed; a text empty by the rule of texts is none.
+             * @example Kraków
+             */
+            city: string | null;
+            /**
+             * @description Contact person, at most 100 characters once trimmed; a text empty by the rule of texts is none.
+             * @example Marek Nowicki
+             */
+            contactPerson: string | null;
+            /**
+             * @description E-mail address of the contact, at most 254 characters, letter case kept; a text empty by the rule of texts is none.
+             * @example krakow@sklep.example
+             */
+            email: string | null;
+            /**
+             * @description Phone of the contact, at most 30 characters: digits, spaces, "+", "-" and parentheses; a text empty by the rule of texts is none.
+             * @example +48 12 555 01 02
+             */
+            phone: string | null;
         };
-        /** @description The name and the priority of a warehouse, based on the version seen. */
+        /** @description The name, the priority and the address and contact data of a warehouse, based on the version seen. */
         ChangeWarehouseRequest: {
             /**
              * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
@@ -3957,6 +3989,36 @@ export interface components {
              * @example 10
              */
             priority: number;
+            /**
+             * @description Street with the number, at most 200 characters once trimmed; a text empty by the rule of texts is none.
+             * @example ul. Zakopiańska 62
+             */
+            street: string | null;
+            /**
+             * @description Postal code, at most 20 characters once trimmed; a text empty by the rule of texts is none.
+             * @example 30-418
+             */
+            postalCode: string | null;
+            /**
+             * @description City, at most 100 characters once trimmed; a text empty by the rule of texts is none.
+             * @example Kraków
+             */
+            city: string | null;
+            /**
+             * @description Contact person, at most 100 characters once trimmed; a text empty by the rule of texts is none.
+             * @example Marek Nowicki
+             */
+            contactPerson: string | null;
+            /**
+             * @description E-mail address of the contact, at most 254 characters, letter case kept; a text empty by the rule of texts is none.
+             * @example krakow@sklep.example
+             */
+            email: string | null;
+            /**
+             * @description Phone of the contact, at most 30 characters: digits, spaces, "+", "-" and parentheses; a text empty by the rule of texts is none.
+             * @example +48 12 555 01 02
+             */
+            phone: string | null;
             /**
              * @description The `version` of the warehouse the change is based on.
              * @example 1
@@ -5433,6 +5495,19 @@ export interface components {
              */
             updatedAt: string;
         };
+        /** @description The stock of a variant in one warehouse: the physical units there. Reservations are of the variant, not of a warehouse, so there are neither reserved nor available units here. */
+        WarehouseListedStockResponse: {
+            /**
+             * @description The units on the shelf of the warehouse.
+             * @example 7
+             */
+            physical: number;
+            /**
+             * @description The level of the physical units: `out_of_stock` (none), `low_stock` (1 to 5) or `in_stock`; not the availability for sale.
+             * @enum {string}
+             */
+            level: "out_of_stock" | "low_stock" | "in_stock";
+        };
         /** @description A variant of a product with its stock. */
         StockListVariantResponse: {
             /** Format: uuid */
@@ -5451,6 +5526,24 @@ export interface components {
             stock: components["schemas"]["ListedStockResponse"] | null;
             /** @description The stock of the variant is at the level the list is filtered by (`level`); false when the list is not filtered by one. */
             matchesLevel: boolean;
+            /** @description The units on their way in dispatched transfers (to the warehouse of `warehouseId` when given); they are not available for sale. */
+            inTransit: number;
+            /** @description The stock in the warehouse of `warehouseId`; null without it. */
+            warehouse: components["schemas"]["WarehouseListedStockResponse"] | null;
+        };
+        /** @description The thumbnail of a product with signed URLs of its variants. */
+        StockListImageResponse: {
+            /** @description Alternative text. */
+            alt: string;
+            /** @description Signed URLs by output format (the file extension), widths ascending. */
+            variants: {
+                [key: string]: {
+                    /** @example 96 */
+                    width: number;
+                    /** Format: uri */
+                    url: string;
+                }[];
+            };
         };
         /** @description A product with its variants and their stock. */
         StockListItemResponse: {
@@ -5460,6 +5553,8 @@ export interface components {
             name: string;
             /** @description The variants of the product in presentation order; one variant with an empty label for a product without variant axes. */
             variants: components["schemas"]["StockListVariantResponse"][];
+            /** @description The first image of the product in the `thumbnail` size; null when it has none. */
+            image: components["schemas"]["StockListImageResponse"] | null;
         };
         /** @description A page of the stock list. */
         StockListResponse: {
@@ -5778,6 +5873,36 @@ export interface components {
              * @example 1
              */
             priority: number;
+            /**
+             * @description Street with the number, none when not given.
+             * @example ul. Zakopiańska 62
+             */
+            street: string | null;
+            /**
+             * @description Postal code, none when not given.
+             * @example 30-418
+             */
+            postalCode: string | null;
+            /**
+             * @description City, none when not given.
+             * @example Kraków
+             */
+            city: string | null;
+            /**
+             * @description Contact person, none when not given.
+             * @example Marek Nowicki
+             */
+            contactPerson: string | null;
+            /**
+             * @description E-mail address of the contact, none when not given.
+             * @example krakow@sklep.example
+             */
+            email: string | null;
+            /**
+             * @description Phone of the contact, none when not given.
+             * @example +48 12 555 01 02
+             */
+            phone: string | null;
             /**
              * @description Version, to send with a change.
              * @example 1
@@ -10789,6 +10914,8 @@ export interface operations {
                 level?: "out_of_stock" | "low_stock";
                 /** @description Only this product (a draft too) with all its variants, as the first and only page (`next` is null, `total` is 1); an unknown product gives an empty list. Not with `q`, `category`, `level`, `sort` or `after` (a 400). */
                 productId?: string;
+                /** @description Scope the stock to this warehouse: each variant carries `warehouse` (its physical units there and their level) and `inTransit` counts only the units on their way to it. Reservations are of the variant, not of a warehouse, so `stock` stays the stock of all warehouses. An unknown warehouse gives 404. Not with `level` (a 400). */
+                warehouseId?: string;
                 /** @description The `next` cursor of the previous page of the same sort (of the same level with `level`). */
                 after?: string;
                 /** @description Page size. */
@@ -10827,7 +10954,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The `category` filter names a category that does not exist (problem details). */
+            /** @description The `category` filter names a category or `warehouseId` a warehouse that does not exist (problem details). */
             404: {
                 headers: {
                     [name: string]: unknown;

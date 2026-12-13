@@ -14,6 +14,7 @@ check: phpstan deptrac cs-check audit
 # only exception is a `config.audit.ignore` entry in composer.json with the advisory id and the reason.
 audit:
 	$(RUN) api composer audit --locked --no-dev --abandoned=report
+	$(RUN) api vendor/bin/phpunit --testsuite unit --filter ComposerAuditConfigTest
 
 phpstan:
 	$(RUN) api vendor/bin/phpstan analyse --memory-limit=1G --no-progress

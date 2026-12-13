@@ -10,7 +10,10 @@ use App\Inventory\Application\Query\StockTransferLineView;
 use App\Inventory\Application\Query\StockTransferStepView;
 use App\Inventory\Application\Query\StockTransferSummary;
 use App\Inventory\Application\Query\WarehouseRef;
+use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Transfer\StockTransfer;
+use App\Inventory\Domain\Transfer\TransferStatus;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
@@ -101,6 +104,33 @@ final readonly class DbalStockTransferReader implements StockTransferReader
             self::step($row, 'cancelled'),
             $lines,
         );
+    }
+
+    public function inTransitOf(array $variantIds, ?WarehouseId $destinationWarehouseId): array
+    {
+        if ([] === $variantIds) {
+            return [];
+        }
+        // By the index of the lines on the variant: the lines of a page of variants, then their transfers by key.
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT l.variant_id, SUM(l.quantity)::int AS units FROM inventory_stock_transfer_line l
+                JOIN inventory_stock_transfer t ON t.id = l.transfer_id
+                WHERE l.variant_id = ANY(CAST(:ids AS uuid[])) AND t.status = :status'
+                .(null === $destinationWarehouseId ? '' : ' AND t.destination_warehouse_id = :destination')
+                .' GROUP BY l.variant_id',
+            [
+                'ids' => '{'.implode(',', array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)).'}',
+                'status' => TransferStatus::InTransit->value,
+                ...(null === $destinationWarehouseId ? [] : ['destination' => $destinationWarehouseId->toString()]),
+            ],
+        );
+        $units = [];
+        foreach ($rows as $row) {
+            \assert(\is_string($row['variant_id']) && \is_int($row['units']));
+            $units[$row['variant_id']] = $row['units'];
+        }
+
+        return $units;
     }
 
     /**

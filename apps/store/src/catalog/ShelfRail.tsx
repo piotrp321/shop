@@ -14,7 +14,8 @@ const EDGE = 2;
  * (`scroll-snap`, so a swipe, the wheel and the keyboard focus move it natively), and the round arrows of the head, which
  * scroll by what is in view, smoothly unless the visitor asked for reduced motion. The arrows are shown from `md` (a phone
  * swipes), and an arrow at its end of the rail is `aria-disabled` and greyed, not hidden, so the focus is not lost.
- * `children` are the `<li>` cards, which size themselves from `--n` (cards in view) and `--gap`.
+ * The rail is `relative`: the absolutely positioned `sr-only` live regions of the cards are then clipped by it, not placed
+ * beyond it, where they widened the page on a phone. `children` are the `<li>` cards, which size themselves from `--n` (cards in view) and `--gap`.
  */
 export function ShelfRail({ title, titleId, children }: { title: string; titleId: string; children: ReactNode }) {
   const rail = useRef<HTMLUListElement>(null);
@@ -71,7 +72,7 @@ export function ShelfRail({ title, titleId, children }: { title: string; titleId
       <ul
         ref={rail}
         onScroll={measure}
-        className="flex items-start gap-(--gap) overflow-x-auto overscroll-x-contain snap-x snap-mandatory [--gap:0.75rem] [--n:1.6] [scrollbar-width:none] sm:[--gap:1rem] sm:[--n:2.6] lg:[--gap:1.25rem] lg:[--n:4] wide:[--gap:1.5rem] wide:[--n:5] [&::-webkit-scrollbar]:hidden"
+        className="relative flex items-start gap-(--gap) overflow-x-auto overscroll-x-contain snap-x snap-mandatory [--gap:0.75rem] [--n:1.6] [scrollbar-width:none] sm:[--gap:1rem] sm:[--n:2.6] lg:[--gap:1.25rem] lg:[--n:4] wide:[--gap:1.5rem] wide:[--n:5] [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </ul>

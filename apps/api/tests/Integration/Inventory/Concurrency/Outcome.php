@@ -6,7 +6,8 @@ namespace App\Tests\Integration\Inventory\Concurrency;
 
 /**
  * What one participant's command ended with, as passed from the child process to the parent: the result of the
- * handler (its public properties, as JSON gives them) or the class and message of the exception.
+ * handler (its public properties, as JSON gives them; an enum as its case name, since JSON has no form of a pure
+ * enum) or the class and message of the exception.
  */
 final readonly class Outcome
 {
@@ -25,6 +26,9 @@ final readonly class Outcome
 
     public static function success(mixed $result): self
     {
+        if ($result instanceof \UnitEnum) {
+            return new self(self::SUCCESS, ['case' => $result->name], null);
+        }
         $decoded = json_decode(json_encode($result, \JSON_THROW_ON_ERROR), true, 512, \JSON_THROW_ON_ERROR);
 
         return new self(self::SUCCESS, \is_array($decoded) ? $decoded : null, null);

@@ -10,7 +10,8 @@ Z katalogu głównego: `make -C apps/api <cel>`.
 - `audit` – `composer audit --locked --no-dev --abandoned=report`: każde ogłoszenie bezpieczeństwa dla pakietu
   produkcyjnego kończy cel błędem (ogłoszenia nie mają wagi), pakiety porzucone są tylko wypisywane; błąd narzędzia
   i brak sieci to też błąd. Wyjątek to wyłącznie wpis `config.audit.ignore` w `composer.json` z identyfikatorem
-  ogłoszenia i powodem; zwykle zależność się aktualizuje (`composer update <pakiet>`).
+  ogłoszenia i powodem (test `ComposerAuditConfigTest` w `check` zakazuje kluczy `config.policy` i innych kluczy
+  `config.audit` niż `ignore`, bo wyłączają audyt albo robią z braku sieci wynik „czysto”); zwykle zależność się aktualizuje (`composer update <pakiet>`).
 - `test` – wszystkie, `test-unit` – jednostkowe (bez Postgresa, Elasticsearch, RabbitMQ); argumenty w `PHPUNIT_ARGS`.
   CI uruchamia suity `unit`, `integration`, `functional` w macierzy `checks-part` w `ci.yml`: nowa suita wymaga
   nowej części. Suity `demo-data*` biegną tylko na żądanie (`demo-data.yml`); standardowe CI uruchamia grupę
@@ -203,7 +204,8 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   przerabiamy. Wykonanie wzorców (migracja nietransakcyjna z `CONCURRENTLY` odporna na ponowienie Joba `migrate`,
   CHECK `NOT VALID` z późniejszym `VALIDATE`) z wzorami w repo: skill `persistence`.
 - Listy panelu (`docs/features/admin-features/spec.md`): kursor keyset niosący klucz sortu, `sort` z zamkniętą listą
-  kluczy. Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
+  kluczy. Nowy filtr listy wchodzi w tym samym PR do jej eksportu CSV i stosuje go to samo zapytanie
+  (`docs/features/csv-transfer/spec.md`, E1; pilnuje `ExportDefinitionsCompletenessTest`). Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
   pierwszej strony bez węzła `Sort` (skill `persistence`). Licznik to `BoundedCounter`, wołany tylko na pierwszej
   stronie z następną. Liczba produktów nigdy nie jest `count(*)` (szacunek `pg_class.reltuples`).
 - Limity czasu bazy ustawia middleware DBAL `Shared\Infrastructure\Persistence\Timeout`. Nowy endpoint o koszcie

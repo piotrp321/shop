@@ -7,6 +7,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { clearLoginProblem, LOGIN_SERVER_MESSAGE, loginProblem, reportLoginProblem } from "@/auth/loginProblem";
 import { clearSigninAttempt } from "@/auth/signinAttempt";
 import { getUserManager } from "@/auth/userManager";
+import { useTheme } from "@/composables/useTheme";
+
+// The chosen theme applies on every screen, also before the sign-in.
+useTheme();
 
 // A manual sign-in starts a new login cycle, so the one-shot marker of the previous one no longer applies.
 async function signInAgain() {

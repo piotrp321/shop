@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ChevronDown, LogOut, Menu, Search, Store } from "lucide-vue-next";
+import { useFullscreen, useWindowScroll } from "@vueuse/core";
+import { ChevronDown, LogOut, Maximize, Menu, Minimize, Moon, Search, Store, Sun, SunMoon } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
+import { useTheme } from "@/composables/useTheme";
 import { readUrl } from "@/config";
 import { useAuthStore } from "@/stores/auth";
 import { initialsOf, roleLabel } from "./account";
@@ -27,6 +29,23 @@ const storeUrl = readUrl("VITE_STORE_URL");
 const phrase = ref("");
 const hinted = ref(false);
 const menuButton = ref<InstanceType<typeof Button> | null>(null);
+
+/** The topbar is flat at the top of the page and gets a thin shadow once the page scrolls (Paces `topbar-active`). */
+const { y: scrollY } = useWindowScroll();
+const scrolled = computed(() => scrollY.value > 0);
+
+const theme = useTheme();
+const THEMES = [
+  { value: "light", label: "Jasny", icon: Sun },
+  { value: "dark", label: "Ciemny", icon: Moon },
+  { value: "auto", label: "Systemowy", icon: SunMoon },
+] as const;
+const themeIcon = computed(() => THEMES.find((choice) => choice.value === theme.value)?.icon ?? SunMoon);
+
+const fullscreen = useFullscreen();
+
+/** A round icon button of the topbar: 32 px, the grey of Paces, the primary colour on hover. */
+const ICON_BUTTON = "flex size-8 items-center justify-center rounded-full text-topbar-item transition-colors hover:text-interface";
 
 const roles = computed(() => auth.staff?.roles.map(roleLabel).join(", ") ?? "");
 
@@ -54,8 +73,12 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
 </script>
 
 <template>
-  <!-- The topbar of the pattern (docs/features/admin-design/spec.md, „Wzorzec wyglądu”): the background colour, flat. -->
-  <header class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 bg-background px-4 lg:px-5">
+  <!-- The topbar of Paces Minimal (docs/features/admin-design/spec.md, „Topbar”): flat, with a shadow after a scroll. -->
+  <header
+    data-testid="topbar"
+    :data-scrolled="scrolled || undefined"
+    :class="['sticky top-0 z-30 flex h-16.25 shrink-0 items-center gap-3 bg-topbar px-4 transition-shadow lg:px-5', scrolled && 'shadow-topbar']"
+  >
     <Button
       v-if="menu"
       ref="menuButton"
@@ -73,13 +96,13 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
       @submit.prevent="search"
     >
       <Search
-        class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-topbar-item/50"
         aria-hidden="true"
       />
       <Input
         v-model="phrase"
         type="search"
-        class="rounded-full bg-search pl-10"
+        class="rounded-full border-search-border bg-search pl-10 text-topbar-item placeholder:text-topbar-item/50 hover:border-search-border"
         placeholder="Szukaj produktu…"
         aria-label="Szukaj produktu"
         :aria-describedby="hinted ? HINT_ID : undefined"
@@ -95,8 +118,61 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
       </p>
     </form>
 
-    <div class="ml-auto flex items-center gap-1 sm:gap-2">
+    <div class="ml-auto flex items-center gap-2.5">
       <TooltipProvider>
+        <DropdownMenu :modal="false">
+          <DropdownMenuTrigger
+            data-testid="theme"
+            aria-label="Motyw"
+            :class="ICON_BUTTON"
+          >
+            <component
+              :is="themeIcon"
+              class="size-5.5"
+              aria-hidden="true"
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            class="min-w-44"
+          >
+            <DropdownMenuRadioGroup v-model="theme">
+              <DropdownMenuRadioItem
+                v-for="choice in THEMES"
+                :key="choice.value"
+                :value="choice.value"
+              >
+                <component
+                  :is="choice.icon"
+                  class="mr-1"
+                  aria-hidden="true"
+                />
+                {{ choice.label }}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Tooltip v-if="fullscreen.isSupported.value">
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              data-testid="fullscreen"
+              aria-label="Pełny ekran"
+              :aria-pressed="fullscreen.isFullscreen.value"
+              :class="['hidden md:flex', ICON_BUTTON]"
+              @click="fullscreen.toggle()"
+            >
+              <component
+                :is="fullscreen.isFullscreen.value ? Minimize : Maximize"
+                class="size-5.5"
+                aria-hidden="true"
+              />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Pełny ekran</TooltipContent>
+        </Tooltip>
+
         <Tooltip>
           <TooltipTrigger as-child>
             <a
@@ -105,7 +181,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
               rel="noopener"
               data-testid="store-link"
               aria-label="Sklep (otwiera się w nowej karcie)"
-              class="flex size-10 items-center justify-center rounded-full text-foreground transition-colors hover:text-interface"
+              :class="ICON_BUTTON"
             >
               <Store
                 class="size-5.5"
@@ -118,18 +194,18 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
       </TooltipProvider>
 
       <span
-        class="mx-1 hidden h-8 w-px bg-input-border/40 sm:block"
+        class="hidden h-4.5 w-px bg-topbar-item/35 sm:block"
         aria-hidden="true"
       />
 
       <!-- Not modal: a modal menu hides the rest of the page with aria-hidden while its links and fields still take the focus
            (axe aria-hidden-focus); the menu keeps the focus anyway and closes on Escape and on a click outside. -->
       <DropdownMenu :modal="false">
-        <!-- The name comes from the content, so it holds every word the button shows (WCAG 2.5.3): below 1024 px the login and
-             the roles are only visually hidden (sr-only), not removed. -->
+        <!-- The name comes from the content, so it holds every word the button shows: below 1024 px the login and the roles
+             are only visually hidden (sr-only), not removed. -->
         <DropdownMenuTrigger
           data-testid="account"
-          class="group flex items-center gap-2.5 rounded-md p-1 text-left"
+          class="group flex items-center gap-3 rounded-md px-3 text-left text-topbar-item"
         >
           <span
             data-testid="initials"
@@ -138,36 +214,40 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
           >
             {{ auth.staff ? initialsOf(auth.staff.username) : "?" }}
           </span>
-          <span class="sr-only leading-tight lg:not-sr-only lg:flex lg:flex-col">
-            <template v-if="auth.staff">
-              <span class="sr-only">Konto: </span>
+          <span class="sr-only lg:not-sr-only lg:flex lg:items-center lg:gap-1.5">
+            <span class="flex flex-col items-start">
+              <template v-if="auth.staff">
+                <span class="sr-only">Konto: </span>
+                <span
+                  data-testid="username"
+                  class="block text-xs font-medium"
+                >{{ auth.staff.username }}</span>
+                <span
+                  data-testid="roles"
+                  class="mb-0.5 block text-xs leading-none"
+                >{{ roles }}</span>
+              </template>
               <span
-                data-testid="username"
-                class="block text-xs font-medium text-heading transition-colors group-hover:text-interface"
-              >{{ auth.staff.username }}</span>
-              <span
-                data-testid="roles"
-                class="block text-2xs text-muted-foreground"
-              >{{ roles }}</span>
-            </template>
-            <span
-              v-else
-              class="block text-xs font-medium text-heading"
-            >Konto</span>
+                v-else
+                class="block text-xs font-medium"
+              >Konto</span>
+            </span>
+            <ChevronDown
+              class="size-3.5"
+              aria-hidden="true"
+            />
           </span>
-          <ChevronDown
-            class="hidden size-4 text-muted-foreground transition-colors group-hover:text-interface lg:block"
-            aria-hidden="true"
-          />
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
           class="min-w-48"
         >
-          <DropdownMenuLabel class="text-2xs font-medium text-muted-foreground">
-            Witaj ponownie!
-          </DropdownMenuLabel>
-          <DropdownMenuItem @select="auth.logout()">
+          <DropdownMenuLabel>Witaj ponownie!</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            class="font-medium"
+            @select="auth.logout()"
+          >
             <LogOut aria-hidden="true" />
             Wyloguj
           </DropdownMenuItem>

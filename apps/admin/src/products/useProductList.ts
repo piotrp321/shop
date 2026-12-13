@@ -171,7 +171,10 @@ export function useProductList(categories?: CategoryLookup) {
     url.set({ perPage: size });
   }
 
-  /** The filters of the export: the search, the filters and the order the list has now (docs/features/csv-transfer/spec.md, P1). */
+  /**
+   * The filters of both exports of the list (products and prices): the search, the filters and the order the list has now
+   * (docs/features/csv-transfer/spec.md, P1).
+   */
   function filtersOfExport(): ExportFilters {
     return exportFilters(filterParams(url.query.value));
   }

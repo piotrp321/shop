@@ -7,6 +7,7 @@ namespace App\Inventory\Infrastructure\Persistence\Doctrine;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseCode;
 use App\Inventory\Domain\Warehouse\WarehouseCodeTaken;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseModifiedConcurrently;
 use App\Inventory\Domain\Warehouse\WarehouseName;
@@ -36,6 +37,7 @@ final readonly class DbalWarehouseRepository implements WarehouseRepository
                 'code' => $warehouse->code()->toString(),
                 'name' => $warehouse->name()->toString(),
                 'priority' => $warehouse->priority(),
+                ...self::contactColumns($warehouse->contact()),
                 'version' => $warehouse->version(),
             ]);
         } catch (UniqueConstraintViolationException $violation) {
@@ -50,19 +52,21 @@ final readonly class DbalWarehouseRepository implements WarehouseRepository
     public function lock(WarehouseId $id): ?Warehouse
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT id, code, name, priority, version FROM inventory_warehouse WHERE id = :id FOR UPDATE',
+            'SELECT id, code, name, priority, street, postal_code, city, contact_person, email, phone, version FROM inventory_warehouse WHERE id = :id FOR UPDATE',
             ['id' => $id->toString()],
         );
         if (false === $row) {
             return null;
         }
         \assert(\is_string($row['id']) && \is_string($row['code']) && \is_string($row['name']) && \is_int($row['priority']) && \is_int($row['version']));
+        $text = static fn (string $column): ?string => \is_string($row[$column]) ? $row[$column] : null;
 
         return Warehouse::reconstitute(
             WarehouseId::fromString($row['id']),
             WarehouseCode::fromString($row['code']),
             WarehouseName::fromString($row['name']),
             $row['priority'],
+            WarehouseContact::of($text('street'), $text('postal_code'), $text('city'), $text('contact_person'), $text('email'), $text('phone')),
             $row['version'],
         );
     }
@@ -73,10 +77,11 @@ final readonly class DbalWarehouseRepository implements WarehouseRepository
     public function save(Warehouse $warehouse): void
     {
         $updated = $this->connection->executeStatement(
-            'UPDATE inventory_warehouse SET name = :name, priority = :priority, version = :version WHERE id = :id AND version = :read_version',
+            'UPDATE inventory_warehouse SET name = :name, priority = :priority, street = :street, postal_code = :postal_code, city = :city, contact_person = :contact_person, email = :email, phone = :phone, version = :version WHERE id = :id AND version = :read_version',
             [
                 'name' => $warehouse->name()->toString(),
                 'priority' => $warehouse->priority(),
+                ...self::contactColumns($warehouse->contact()),
                 'version' => $warehouse->version(),
                 'id' => $warehouse->id()->toString(),
                 'read_version' => $warehouse->version() - 1,
@@ -99,5 +104,20 @@ final readonly class DbalWarehouseRepository implements WarehouseRepository
         \assert(\is_int($count));
 
         return $count;
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private static function contactColumns(WarehouseContact $contact): array
+    {
+        return [
+            'street' => $contact->street(),
+            'postal_code' => $contact->postalCode(),
+            'city' => $contact->city(),
+            'contact_person' => $contact->contactPerson(),
+            'email' => $contact->email(),
+            'phone' => $contact->phone(),
+        ];
     }
 }

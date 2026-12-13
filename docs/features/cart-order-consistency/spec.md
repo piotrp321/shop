@@ -218,16 +218,7 @@ adresu i znacznika drugiego konta.
 
 ## Granica ochrony zamówienia
 
-Gwarancja: zamówienie powstaje tylko wtedy, gdy koszyk na serwerze ma w chwili złożenia te same pozycje i ilości, co
-podsumowanie pokazane w kasie, ta sama jest kwota do zapłaty i ten sam kupujący (gość albo to samo konto). Obejmuje każdą drogę
-otwarcia kasy (link, nowa karta, wstecz i dalej) i zmianę z innej karty, przeglądarki albo urządzenia.
-
-Poza gwarancją:
-
-- Zmiana zlecona w innej karcie, która nie dotarła do serwera przed zamówieniem (R3): zamówienie jest zgodne z kasą,
-  a spóźniony zapis trafia w opróżniony koszyk (zmiana ilości: 404, usunięcie: 200 bez zmian, dodanie: nowa pozycja w koszyku).
-- Dwie zmiany cen, które się znoszą przy tej samej kwocie i tych samych ilościach.
-- Przeładowanie albo zamknięcie karty koszyka w trakcie zapisu: akcje jeszcze niewysłane przepadają (bez zmian).
+Opis gwarancji i jej wyłączeń: `docs/features/checkout/spec.md`, „Granica ochrony zamówienia”.
 
 ## Testy
 

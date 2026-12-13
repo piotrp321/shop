@@ -206,9 +206,8 @@ Kolejkę zwrotów płatności z części 2 można dodać tym samym wzorcem.
 - `GET /admin/prices?productId=<uuid>` i `GET /admin/stock?productId=<uuid>`: jeden produkt (także szkic) z wariantami,
   `next: null`; nieznany produkt to pusta lista. `productId` wyklucza `q`, `category`, `level`, `sort` i `after` (400).
 - Formularz istniejącego produktu ma kartę „Ceny i stany” (`FormSection` pod „Warianty”): wiersz na zapisany wariant
-  (etykieta, brutto, netto i VAT jak na liście cen, fizycznie, zarezerwowane, dostępne, poziom) z akcjami z list cen
-  i stanów („Zmień cenę” dla `admin`; „Przyjęcie” i „Korekta” dla `admin` i `warehouse`; „Historia ceny” i „Historia
-  stanu” dla każdego). Okna i ich zasady (wersje, `Idempotency-Key`, 409, fokus, toasty) są te same na listach
+  (etykieta, brutto, netto i VAT, fizycznie, zarezerwowane, dostępne, poziom) z akcjami cen i stanów („Zmień cenę” dla `admin`; „Przyjęcie” i „Korekta” dla `admin` i `warehouse`; „Historia ceny” i „Historia
+  stanu” dla każdego). Okna i ich zasady (wersje, `Idempotency-Key`, 409, fokus, toasty) są te same na liście stanów
   i w karcie: to wspólne komponenty `PriceDialogs.vue` i `StockDialogs.vue` w `src/prices/` i `src/inventory/`. Zapis
   w oknie nie zmienia `dirty` formularza produktu ani jego pól.
 - Karta pokazuje tylko warianty zapisane w API; dodany, niezapisany wiersz edytora wariantów: „Zapisz produkt, żeby

@@ -1,6 +1,8 @@
 /*
- * The look of the panel on the stock login pages: the values are those of apps/admin/src/styles/tokens.css (the palette
- * and the shape), the layout a centred card on the grey page. Hanken Grotesk: SIL OFL 1.1, apps/admin/THIRD_PARTY_NOTICES.md.
+ * The look of the login pages of the panel, after the screens auth-card-sign-in and auth-card-reset-pass of the template Paces
+ * (docs/adr/ui-reference-templates.md; the values are its computed styles, the shapes and the picture are our own): a white card
+ * with the form and a photo, on the grey page with decorations. Over the stock markup of keycloak.v2 (template.ftl, field.ftl).
+ * Hanken Grotesk: SIL OFL 1.1, apps/admin/THIRD_PARTY_NOTICES.md; the photo: the same file.
  */
 @font-face {
   font-family: "Hanken Grotesk";
@@ -24,15 +26,16 @@
   --worf-background: #f1f1f5;
   --worf-ink: #4c4c5c;
   --worf-heading: #313a46;
-  --worf-muted: #5f6674;
-  --worf-line: #878e9f;
+  --worf-muted: #9ba6b7;
+  --worf-line: #e7e9eb;
+  --worf-line-focus: #a1a9b1;
   --worf-blue: #4557a3;
   --worf-blue-deep: #34417a;
-  --worf-red: #b4233a;
-  --worf-orange: #f68c36;
+  --worf-red: #e5513e;
 
-  --pf-v5-global--FontFamily--text: "Hanken Grotesk", system-ui, sans-serif;
-  --pf-v5-global--FontFamily--heading: "Hanken Grotesk", system-ui, sans-serif;
+  --pf-v5-global--FontFamily--text: "Hanken Grotesk", sans-serif;
+  --pf-v5-global--FontFamily--heading: "Hanken Grotesk", sans-serif;
+  --pf-v5-global--FontSize--md: 14px;
   --pf-v5-global--primary-color--100: var(--worf-blue);
   --pf-v5-global--primary-color--200: var(--worf-blue-deep);
   --pf-v5-global--link--Color: var(--worf-blue);
@@ -41,43 +44,116 @@
   --pf-v5-global--danger-color--100: var(--worf-red);
   --pf-v5-global--Color--100: var(--worf-ink);
   --pf-v5-global--BorderColor--100: var(--worf-line);
-  --pf-v5-global--BorderRadius--sm: 0.5rem;
 }
 
 html.login-pf body {
   background: var(--worf-background);
   color: var(--worf-ink);
+  font-family: "Hanken Grotesk", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
-.pf-v5-c-login__container {
-  max-width: 28rem;
-  margin: auto;
-  padding: 1.5rem 1rem;
-}
-
-/* The name of the realm above the card, in dark ink on the grey page (the stock page has white text on a photo). */
-#kc-header-wrapper {
+/* The page: the card in the middle, the decorations in two corners. */
+.worf-auth {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.625rem;
-  font-size: 1.125rem;
+  min-height: 100vh;
+  padding: 50px;
+  overflow: hidden;
+}
+
+.worf-auth-bg {
+  position: absolute;
+  width: 600px;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.worf-auth-bg-top {
+  top: 0;
+  right: 0;
+}
+
+.worf-auth-bg-bottom {
+  bottom: 0;
+  left: 0;
+  transform: rotate(180deg);
+}
+
+.worf-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 1088px;
+  overflow: hidden;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.worf-card-form {
+  padding: 50px;
+}
+
+.worf-card-photo {
+  display: none;
+  background:
+    linear-gradient(to top, #313a46, rgb(49 58 70 / 80%), rgb(49 58 70 / 50%)),
+    url("../img/auth-photo.webp") center / cover no-repeat;
+}
+
+@media (min-width: 992px) {
+  .worf-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .worf-card-photo {
+    display: block;
+  }
+}
+
+/* The pattern gives the card 50 px of padding on every width; on a phone that leaves 175 px for the form. */
+@media (max-width: 575px) {
+  .worf-auth {
+    padding: 16px;
+  }
+
+  .worf-card-form {
+    padding: 24px;
+  }
+}
+
+/* The mark of Worf (the sign and the word), as BrandMark.vue of the panel. */
+.worf-brand {
+  display: flex;
+  justify-content: center;
+}
+
+.worf-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--worf-heading);
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: -0.025em;
+  line-height: 1;
 }
 
-#kc-header-wrapper::before {
-  content: "";
-  width: 0.75rem;
-  height: 0.75rem;
-  background: var(--worf-orange);
-  transform: rotate(45deg);
+.worf-brand-mark svg {
+  display: block;
+  width: auto;
+  height: 28px;
 }
 
+/* The stock blocks of the page are no cards here: the card is .worf-card. */
 .pf-v5-c-login__main {
-  border-radius: 1rem;
-  box-shadow: 0 1px 3px rgb(49 58 70 / 12%);
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .pf-v5-c-login__main::before,
@@ -85,93 +161,377 @@ html.login-pf body {
   display: none;
 }
 
-.pf-v5-c-login__main-header,
-.pf-v5-c-login__main-body {
-  padding-inline: 2rem;
-}
-
 .pf-v5-c-login__main-header {
-  padding-top: 2rem;
+  display: block;
+  padding: 0;
+  border-top: 0;
   text-align: center;
 }
 
-#kc-page-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--worf-heading);
+.pf-v5-c-form {
+  --pf-v5-c-form--GridGap: 20px;
 }
 
 .pf-v5-c-login__main-body {
-  padding-bottom: 2rem;
+  padding: 0;
+}
+
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-footer {
+  margin: 0;
+}
+
+.pf-v5-c-login__main-footer {
+  padding: 0;
+}
+
+#kc-page-title {
+  margin: 20px 0 8px;
+  color: var(--worf-heading);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.worf-subtitle {
+  width: 75%;
+  margin: 0 auto 30px;
+  color: var(--worf-muted);
+}
+
+.worf-brand + .pf-v5-c-login__main .pf-v5-c-login__main-header:not(:has(.worf-subtitle)) #kc-page-title {
+  margin-bottom: 30px;
+}
+
+@media (max-width: 575px) {
+  .worf-subtitle {
+    width: 100%;
+  }
+}
+
+.worf-copyright {
+  margin: 30px 0 0;
+  color: var(--worf-muted);
+  text-align: center;
+}
+
+/* Labels and fields. */
+.pf-v5-c-form__group-label {
+  padding-bottom: 0 !important; /* the stock markup has the utility pf-v5-u-pb-xs */
+}
+
+.pf-v5-c-form__label {
+  display: inline-block;
+  margin-bottom: 8px;
+  line-height: 21px;
 }
 
 .pf-v5-c-form__label-text {
-  font-weight: 600;
-  color: var(--worf-heading);
+  color: var(--worf-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pf-v5-c-form__label-required {
+  margin-inline-start: 0.25em;
+  color: var(--worf-red);
 }
 
 .pf-v5-c-form-control {
-  border-radius: 0.5rem;
   --pf-v5-c-form-control--BorderColor: var(--worf-line);
   --pf-v5-c-form-control--BorderTopColor: var(--worf-line);
   --pf-v5-c-form-control--BorderRightColor: var(--worf-line);
   --pf-v5-c-form-control--BorderBottomColor: var(--worf-line);
   --pf-v5-c-form-control--BorderLeftColor: var(--worf-line);
+  position: relative;
+  box-sizing: border-box;
+  min-height: 37.5px;
+  padding: 0;
   border: 1px solid var(--worf-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--worf-ink);
+  font-size: 14px;
+  line-height: 21px;
 }
 
+.pf-v5-c-form-control::before,
 .pf-v5-c-form-control::after {
   display: none;
 }
 
+.pf-v5-c-form-control input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7.25px 12.3px;
+  color: var(--worf-ink);
+  font: inherit;
+}
+
+.pf-v5-c-form-control input::placeholder {
+  color: var(--worf-muted);
+  opacity: 1;
+}
+
+.pf-v5-c-form-control input:focus,
+.pf-v5-c-form-control input:focus-visible {
+  outline: 0; /* the border of the field shows the focus, as in the pattern */
+}
+
 .pf-v5-c-form-control:focus-within {
-  outline: 2px solid var(--worf-blue);
-  outline-offset: 1px;
+  border-color: var(--worf-line-focus);
+  outline: 0;
 }
 
-.pf-v5-c-button.pf-m-primary {
-  border-radius: 0.5rem;
-  padding-block: 0.75rem;
-  font-weight: 600;
-  background: var(--worf-blue);
+.pf-v5-c-form-control.pf-m-error {
+  border-color: var(--worf-red);
 }
 
-.pf-v5-c-button.pf-m-primary:hover,
-.pf-v5-c-button.pf-m-primary:focus {
-  background: var(--worf-blue-deep);
+.pf-v5-c-form-control.pf-m-readonly {
+  background: #f1f1f5;
 }
 
-a {
-  text-underline-offset: 0.25em;
+/* The icon in front of the text (the pattern: 40 px for the icon, 18 px of the glyph, muted). */
+.worf-field-icon {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--worf-muted);
+  pointer-events: none;
 }
 
-.pf-v5-c-login__main-footer-band {
-  background: transparent;
+.pf-v5-c-form-control:has(.worf-field-icon) input {
+  padding-left: 40px;
 }
 
-#kc-header-wrapper {
-  color: var(--worf-heading) !important; /* the stock rule is !important (white on the photo) */
+/* The field of the password and its button of "show": one field, the button inside at the right. */
+.pf-v5-c-input-group {
+  position: relative;
+  display: flex;
 }
 
-.pf-v5-c-login__main-header {
-  border-top: 0;
+.pf-v5-c-input-group__item.pf-m-fill {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-/* The field of the password and its button of "show" are one control. */
-.pf-v5-c-input-group .pf-v5-c-form-control {
-  border-end-end-radius: 0;
-  border-start-end-radius: 0;
+.pf-v5-c-input-group__item:last-child:not(.pf-m-fill) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control input {
+  padding-right: 40px;
 }
 
 .pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
-  border: 1px solid var(--worf-line);
-  border-inline-start: 0;
-  border-radius: 0 0.5rem 0.5rem 0;
-  background: #fff;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+  background: transparent;
   color: var(--worf-muted);
 }
 
 .pf-v5-c-input-group .pf-v5-c-button.pf-m-control::before,
 .pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
   display: none;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:hover {
+  color: var(--worf-ink);
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:focus-visible {
+  color: var(--worf-ink);
+  outline: 2px solid var(--worf-line-focus);
+  outline-offset: -4px;
+}
+
+/* "Nie pamiętasz hasła?" under the password at the right: muted and underlined. */
+.pf-v5-c-input-group + .pf-v5-c-form__helper-text {
+  margin-top: 0;
+}
+
+.pf-v5-c-input-group + .pf-v5-c-form__helper-text:has(.pf-v5-c-helper-text__item) {
+  margin-top: 20px;
+}
+
+.pf-v5-c-input-group + .pf-v5-c-form__helper-text .pf-v5-c-helper-text {
+  justify-content: flex-end !important; /* the stock markup has the utility pf-v5-u-justify-content-space-between */
+}
+
+.pf-v5-c-helper-text__item-text {
+  font-size: 14px;
+}
+
+.pf-v5-c-helper-text__item-text a {
+  color: var(--worf-muted);
+  text-decoration: underline;
+  text-underline-offset: 0.375em;
+}
+
+.pf-v5-c-helper-text__item-text a:hover {
+  color: var(--worf-ink);
+}
+
+.pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text,
+.pf-v5-c-helper-text__item-text.pf-m-error {
+  color: var(--worf-red);
+}
+
+/* The checkbox of the pattern: 17.5 px, 3.5 px of radius, the border of the field, the colour of the button when checked. */
+.pf-v5-c-check__input {
+  appearance: none;
+  width: 17.5px;
+  height: 17.5px;
+  margin: 0;
+  border: 1px solid var(--worf-line);
+  border-radius: 3.5px;
+  background: #fff center / contain no-repeat;
+}
+
+.pf-v5-c-check__input:checked {
+  border-color: var(--worf-blue);
+  background-color: var(--worf-blue);
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+}
+
+.pf-v5-c-check__input:focus-visible {
+  border-color: var(--worf-line-focus);
+  outline: 2px solid var(--worf-line-focus);
+  outline-offset: 2px;
+}
+
+.pf-v5-c-check__label {
+  color: var(--worf-ink);
+  font-size: 14px;
+}
+
+/* Buttons: the primary one of the pattern (14 px, 500, 43 px high, 10 px of radius, the colour of the skin, darker on hover). */
+.pf-v5-c-button {
+  font-family: "Hanken Grotesk", sans-serif;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  padding: 10px 17.6px;
+  border: 1px solid var(--worf-blue);
+  border-radius: 10px;
+  background: var(--worf-blue);
+  color: #fff;
+  font-weight: 500;
+  transition:
+    color 0.15s ease-in-out,
+    background-color 0.15s ease-in-out,
+    border-color 0.15s ease-in-out,
+    box-shadow 0.15s ease-in-out;
+}
+
+.pf-v5-c-button.pf-m-primary::after {
+  display: none;
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:active {
+  border-color: var(--worf-blue-deep);
+  background: var(--worf-blue-deep);
+}
+
+/* The pattern gives the focus of a button no ring (the shadow of 0 px); a keyboard needs one. */
+.pf-v5-c-button.pf-m-primary:focus-visible {
+  border-color: var(--worf-blue-deep);
+  background: var(--worf-blue-deep);
+  box-shadow: 0 0 0 3px rgb(69 87 163 / 40%);
+  outline: 0;
+}
+
+/* The secondary buttons of the stock pages ("back to login", "try another way") are links in the pattern ("Return to Sign in"). */
+.pf-v5-c-button.pf-m-secondary {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--worf-blue);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.375em;
+}
+
+.pf-v5-c-button.pf-m-secondary::after {
+  display: none;
+}
+
+.pf-v5-c-button.pf-m-secondary:hover {
+  color: var(--worf-blue-deep);
+}
+
+.pf-v5-c-button.pf-m-secondary:focus-visible,
+a:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--worf-line-focus);
+  outline-offset: 3px;
+}
+
+#try-another-way,
+#switch-organization {
+  margin-top: 30px;
+}
+
+.pf-v5-c-form__actions {
+  margin: 0;
+  padding: 0 !important; /* the stock markup has the utility pf-v5-u-pt-xs */
+  gap: 30px;
+}
+
+.pf-v5-c-form__actions > * {
+  margin: 0;
+}
+
+a {
+  text-underline-offset: 0.375em;
+}
+
+/* Messages and the information under the form. */
+.pf-v5-c-alert {
+  margin-bottom: 20px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.pf-v5-c-login__main-footer-band {
+  margin-top: 20px;
+  padding: 0;
+  background: transparent;
+  color: var(--worf-muted);
+  text-align: center;
+}
+
+.pf-v5-c-login__main-footer-band:first-child {
+  margin-block-start: 20px;
+}
+
+.pf-v5-c-login__main-footer-band-item {
+  padding: 0;
+}
+
+/* The line under the heading of the reminder page says what the stock text under the form would. */
+[data-page-id="login-login-reset-password"] #kc-info {
+  display: none;
+}
+
+#kc-header-wrapper {
+  color: var(--worf-heading) !important; /* the stock rule is !important (white on the photo) */
+  font-size: 30px;
+  letter-spacing: -0.025em;
+  text-transform: none;
+}
+
+#kc-code pre code,
+.pf-v5-c-form__helper-text,
+.pf-v5-c-login__main-body .pf-v5-c-content {
+  font-size: 14px;
 }
