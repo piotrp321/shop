@@ -120,7 +120,7 @@ export function DepartmentsMenu({ departments }: { departments: MenuDepartment[]
         Wszystkie działy
         <ChevronDownIcon aria-hidden className="ml-auto size-4 opacity-80 transition-transform group-aria-expanded/button:rotate-180" />
       </Button>
-      <div id={panelId} hidden={!open} className="pointer-events-none absolute inset-x-gutter top-full z-40 mt-px @container">
+      <div id={panelId} hidden={!open} className="pointer-events-none absolute inset-x-(--page-side) top-full z-40 mt-px @container">
         <ul className={`pointer-events-auto relative flex w-70 scrim-below flex-col rounded-b-lg bg-card p-2 ${activeId ? "rounded-br-none" : ""}`}>
           {departments.map((department) => {
             const active = department.id === activeId;

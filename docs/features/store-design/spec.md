@@ -163,7 +163,7 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
 - **Przyklejanie** (jak `[data-header]` wzorca, `position: sticky`): od `lg` pasek górny i rząd główny (118 px)
   odjeżdżają, a rząd nawigacji zostaje u góry; poniżej `lg` zostaje cały nagłówek. Przyklejony nagłówek (`data-stuck`,
   `is-stuck` wzorca) ma cień 0 6 16 -12 i od `lg` przenosi konto (sama ikona 48 px) i koszyk (42 px) na koniec rzędu
-  nawigacji z pojawieniem w 240 ms; „O demo” ustępuje im wtedy miejsca. `scroll-padding-top` (72 px od `lg`, 80 px
+  nawigacji z pojawieniem w 240 ms: dostają osobną kolumnę siatki nagłówka (rząd główny i rząd nawigacji to od `lg` jedna siatka `grid-page`), szeroką tyle, ile zajmują, a „O demo” znika, żeby zostawić miejsce linkom działów. Wysokość nagłówka się nie zmienia. `scroll-padding-top` (72 px od `lg`, 80 px
   niżej) nie pozwala, by nagłówek zasłonił cel linku albo fokus (WCAG 2.4.11). Na 1024–1439 px konto jest samą ikoną
   (etykieta dla czytników ekranu), jak we wzorcu.
 
@@ -174,7 +174,7 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
   przycisk primary 48 px z ikoną, licznikiem i słowem „Koszyk”.
 - **Rząd nawigacji** (56 px): przycisk „Wszystkie działy” (primary 280×44, promień 10, ikona listy) otwiera panel
   działów: lista działów po lewej (wiersze 42 px), po prawej kategorie 2. i 3. poziomu działu wskazanego najechaniem
-  albo fokusem, link „Wszystko z działu”. Obok, od `xl`, linki działów (15/500, `text-soft`; dział bieżącej strony 600 z kreską
+  albo fokusem, link „Wszystko z działu”. Obok linki działów, gdy rząd ma na nie miejsce (container query na rzędzie: od 69 rem szerokości, a w przyklejonym nagłówku od 62 rem, bo konto i koszyk zabierają kolumnę; inaczej zostaje sam przycisk; 15/500, `text-soft`; dział bieżącej strony 600 z kreską
   primary; przy 1024 px zawijały się w drugi rząd), po prawej link „O demo”. Długie nazwy zawijają się w swoim miejscu i nie nachodzą na sąsiadów (#851).
 - **Telefon i tablet** (< 1024 px, 68 px): znak (słowo 21 px), przycisk wyszukiwarki, koszyk (primary 50×44
   z licznikiem), przycisk menu (44 px, okrągły), odstęp 12 px, ikony 20 px. Wyszukiwarka otwiera się jak `.site-search`
@@ -359,8 +359,8 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | szerokość tekstu regulaminu i polityki | pełna szerokość karty | do 48rem | czytelność długiego tekstu (wzorem WCAG 1.4.8, kryterium AAA) |
 | wejście bloków (`data-anim="fade-up"`) | animacja 1,1 s po wejściu w widok (skrypt), z rozjaśnieniem | ruch o 32 px związany z przewijaniem (`animation-timeline: view()`), bez skryptu i bez rozjaśnienia | bez skryptu i bez ukrywania treści przed jego uruchomieniem (LCP); przewijanie zatrzymane w trakcie wejścia nie zostawia półprzezroczystego tekstu (WCAG 1.4.3) |
 | slajd hero | karuzela promocji z kropkami | jeden slajd (odstęp 84 px u dołu jak wzorzec) | sklep ma jedną treść hero; bez nowej funkcji |
-| linki działów w rzędzie nawigacji | od 1024 px | od 1280 px | przy 1024 px przyklejony koszyk zasłaniał linki (we wzorcu też) |
-| „O demo” w przyklejonym nagłówku | wzorzec nie ma linku w tym miejscu | ukryte, gdy konto i koszyk zajmują koniec rzędu | funkcja: link „O demo” |
+| linki działów w rzędzie nawigacji | od 1024 px | tylko gdy rząd ma na nie miejsce (od 69 rem, przyklejony od 62 rem) | przyklejony klaster konta i koszyka zasłaniał linki (we wzorcu też); progi dla obecnej liczby działów (7), więcej działów zawija się w swoim miejscu |
+| „O demo” w przyklejonym nagłówku | wzorzec nie ma linku w tym miejscu | ukryte (`hidden`), gdy konto i koszyk zajmują koniec rzędu | funkcja: link „O demo” |
 | sekcja działu w stopce telefonu | nazwa działu jest przyciskiem | przycisk i link „Wszystko z działu” na początku listy | funkcja: strona działu dostępna z telefonu |
 | szuflada filtrów od `lg` | `aside` | ten sam `<dialog>` pokazany w stronie | jeden formularz filtrów na każdej szerokości |
 | napis „Clear All” w stopce szuflady filtrów | „Clear All” | „Wyczyść” (czytnik ekranu: „Wyczyść wszystko”) | „Wyczyść wszystko” nie mieści się obok „Pokaż N produktów” na 375 px |

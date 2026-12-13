@@ -327,6 +327,17 @@
   }
 }
 
+/* The columns of the header from `lg` (SiteHeader): the sides of `container-page` (gutter included) with its content
+   between them, as the brand, the search and the account with the cart. The sides take what the container leaves
+   beyond its maximum width, so the content lines up with `container-page`. */
+@utility grid-page {
+  --page-side: max(var(--gutter), (100% - 64rem) / 2 + var(--gutter));
+  @media (min-width: 80rem) {
+    --page-side: max(var(--gutter), (100% - clamp(1600px, 91.7vw, 1760px)) / 2 + var(--gutter));
+  }
+  grid-template-columns: var(--page-side) auto minmax(0, 1fr) auto var(--page-side);
+}
+
 /* The entrance of the template (`data-anim="fade-up"`): a block rises 32 px as it enters the view. Tied to the scroll
    (no script): a block already in view is shown at once, and without support or with reduced motion it is simply
    there. No fade: a scroll that stops mid-entrance would leave the text half transparent. */
