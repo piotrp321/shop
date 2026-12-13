@@ -43,7 +43,7 @@ final readonly class GetProductLabelsHandler
             $image = $row['mainImage'];
             $labels[$row['productId']] = new ProductLabel(
                 $row['name'],
-                null === $image ? null : SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $image['key'], $image['alt']),
+                null === $image || !$query->thumbnails ? null : SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $image['key'], $image['alt']),
             );
         }
 

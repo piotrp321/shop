@@ -106,6 +106,8 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
       break;
     }
     case "conflict":
+      // The list was loaded again; the ratings may have changed with the decision of someone else.
+      void ratings.refresh();
       conflict.value = result.message;
       await nextTick();
       (conflictAlert.value?.$el as HTMLElement | undefined)?.focus();
@@ -198,7 +200,7 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
             sizes="44px"
             width="44"
             height="44"
-            :alt="row.productImage!.alt"
+            alt=""
           >
           <span
             v-else

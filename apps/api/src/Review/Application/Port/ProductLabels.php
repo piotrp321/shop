@@ -12,8 +12,9 @@ interface ProductLabels
 {
     /**
      * @param list<string> $productIds UUIDs in lower case
+     * @param bool         $thumbnails false for the export, which shows the names only (no image URL is signed)
      *
      * @return array<string, ProductLabel> by product id; a product Catalog does not know is missing
      */
-    public function of(array $productIds): array;
+    public function of(array $productIds, bool $thumbnails = true): array;
 }

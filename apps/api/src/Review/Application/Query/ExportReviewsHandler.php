@@ -36,7 +36,7 @@ final readonly class ExportReviewsHandler
         $rows = $this->reader->exportPage($query->status, \is_string($after) ? $after : null, $query->startedAt, $query->limit + 1);
         $ended = \count($rows) <= $query->limit;
         $rows = \array_slice($rows, 0, $query->limit);
-        $labels = [] === $rows ? [] : $this->labels->of(array_values(array_unique(array_map(static fn ($row): string => $row->productId, $rows))));
+        $labels = [] === $rows ? [] : $this->labels->of(array_values(array_unique(array_map(static fn ($row): string => $row->productId, $rows))), thumbnails: false);
         $last = array_last($rows);
 
         return new ReviewExportPage(

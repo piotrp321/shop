@@ -21,12 +21,12 @@ final class QueryBusProductLabels implements ProductLabels
         $this->messageBus = $queryBus;
     }
 
-    public function of(array $productIds): array
+    public function of(array $productIds, bool $thumbnails = true): array
     {
         $result = [];
         // A page of the export holds more products than one query of Catalog takes.
         foreach (array_chunk(array_values(array_unique($productIds)), GetProductLabels::MAX_PRODUCTS) as $batch) {
-            $labels = $this->handle(new GetProductLabels($batch));
+            $labels = $this->handle(new GetProductLabels($batch, $thumbnails));
             \assert(\is_array($labels));
             foreach ($labels as $id => $label) {
                 \assert($label instanceof CatalogProductLabel);

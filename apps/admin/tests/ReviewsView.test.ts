@@ -224,7 +224,8 @@ describe("ReviewsView", () => {
     const image = row().get("[data-testid=review-product-image]");
     expect(image.attributes("src")).toBe("https://img/w96");
     expect(image.attributes("srcset")).toBe("https://img/w96 96w, https://img/w192 192w");
-    expect(image.attributes("alt")).toBe("Kurtka na wieszaku");
+    // The name of the product stands next to it: the thumbnail is decoration.
+    expect(image.attributes("alt")).toBe("");
   });
 
   it("offers only the decisions that change the review", async () => {
@@ -330,6 +331,7 @@ describe("ReviewsView", () => {
       await flushPromises();
 
       expect(queries()).toHaveLength(2);
+      expect(summaryRequests()).toBe(2);
       const conflict = wrapper.get("[data-testid=reviews-conflict]");
       expect(conflict.text()).toBe(message);
       expect(document.activeElement).toBe(conflict.element);
