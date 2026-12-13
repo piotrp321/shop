@@ -48,6 +48,7 @@ import StaffView from "@/views/StaffView.vue";
 import ReportsSalesView from "@/views/ReportsSalesView.vue";
 import SystemView from "@/views/SystemView.vue";
 import WarehousesView from "@/views/WarehousesView.vue";
+import FilterableParametersView from "@/views/FilterableParametersView.vue";
 
 type SessionManager = Pick<UserManager, "getUser" | "signinRedirect">;
 
@@ -140,6 +141,8 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               { path: ":id", name: "discount-code", component: DiscountCodeFormView },
             ],
           },
+          // Every staff member with a role reads the list; the actions are hidden for the others and the API checks who changes it.
+          { path: "filterable-parameters", name: "filterable-parameters", component: FilterableParametersView },
           { path: "inventory", name: "inventory", component: InventoryView },
           // Every staff member with a role reads the warehouses; the actions are hidden for the others and the API checks who changes them.
           { path: "warehouses", name: "warehouses", component: WarehousesView },
