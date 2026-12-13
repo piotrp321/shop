@@ -57,8 +57,11 @@ class Shop(unittest.TestCase):
         self.assertEqual("shop", spec["destination"]["namespace"])
         self.assertEqual("shop", source["helm"]["releaseName"])
 
-    def test_no_exceptions_of_the_sync(self):
-        self.assertNotIn("ignoreDifferences", self.shop["spec"])
+    def test_the_only_exception_of_the_sync_is_the_switch_of_make_close(self):
+        # scripts/shop-closed.sh switches the podSelector of public-entry; a sync must keep it (docs/features/cluster-isolation/spec.md).
+        self.assertEqual([{"group": "networking.k8s.io", "kind": "NetworkPolicy", "name": "public-entry", "jsonPointers": ["/spec/podSelector"]}],
+                         self.shop["spec"]["ignoreDifferences"])
+        self.assertIn("RespectIgnoreDifferences=true", self.shop["spec"]["syncPolicy"]["syncOptions"])
 
     def test_the_values_are_the_profile_and_the_images_file_in_this_order_and_nothing_else(self):
         helm = self.shop["spec"]["source"]["helm"]
