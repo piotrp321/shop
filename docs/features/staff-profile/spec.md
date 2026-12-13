@@ -28,7 +28,9 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 
 - Zdarzenia: opinia trafia do moderacji (nowa albo zmieniona po moderacji; zmiana opinii wciąż czekającej nie jest
   nowym zdarzeniem), zgłoszenie zwrotu lub reklamacji, zwrot płatności do wykonania, koniec własnego eksportu,
-  własny import czeka na zatwierdzenie, koniec własnego importu. Bez niskich stanów magazynowych.
+  własny import czeka na zatwierdzenie, koniec własnego importu. Koniec to też porażka, odrzucenie pliku i anulowanie,
+  niezależnie od tego, kto anulował (właściciel, administrator, porzucenie przez `transfers-purge`); typy
+  `export_finished` i `import_finished`, moment `finished_at`. Bez niskich stanów magazynowych.
 - Zapis synchroniczny w transakcji zmiany: port `StaffAlerts` modułu (Review, Ordering, Payment) z adapterem
   wołającym port `StaffNotifications` Backoffice; eksport i import zapisują w transakcji zmiany statusu. Bez zdarzeń,
   konsumentów i transportów.
@@ -39,7 +41,7 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 - Odbiorcy: powiadomienie grupowe nie przechowuje ról. Widzi je pracownik, któremu voter właściciela pozwala działać
   na obiekcie (`review_pending` → `MODERATE_REVIEWS`, `return_request_submitted` → `DECIDE_RETURN_REQUEST`,
   `refund_required` → `MANAGE_PAYMENT_REFUNDS`); zmiana roli działa od razu. Powiadomienie własne
-  (`recipient_staff_id`) widzi tylko odbiorca. Ten sam filtr obowiązuje listę, licznik, oznaczenie jednego (cudze albo
+  (`recipient_staff_id`) widzi tylko odbiorca, także po zmianie swojej roli. Ten sam filtr obowiązuje listę, licznik, oznaczenie jednego (cudze albo
   niewidoczne to 404) i oznaczenie wszystkich.
 - Przeczytanie: wiersz `backoffice_notification_read` na pracownika. „Oznacz wszystkie” to jedno `INSERT … SELECT`
   po widocznych: obejmuje tylko zatwierdzone powiadomienia, więc zapisane przez transakcję trwającą w tej chwili
@@ -48,7 +50,9 @@ Minimal (`docs/adr/ui-reference-templates.md`).
   usuwa starsze niż 31 dni, żeby oznaczenie widocznego powiadomienia nigdy nie trafiło na usunięty wiersz.
 - Panel: dzwonek z licznikiem (powyżej 99 „99+”), lista 10 ostatnich, „Oznacz wszystkie jako przeczytane”, strona
   `/notifications` (20 na stronę, „Pokaż starsze” z kursorem). Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
-  WebSocketów. Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).
+  WebSocketów. Jeden store Pinia dla dzwonka i strony: przeczytanie w jednej liście widać w drugiej, „Oznacz
+  wszystkie” oznacza obie; odpowiedź licznika, która wyszła przed nowszym odczytem albo oznaczeniem, jest pomijana.
+  Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).
 
 ## API
 

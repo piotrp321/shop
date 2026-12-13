@@ -112,11 +112,19 @@ final readonly class DbalExportJobs implements ExportJobs
             return false;
         }
 
-        return 1 === $this->connection->executeStatement(
-            "UPDATE backoffice_export SET status = 'cancelled', finished_at = ?, claimed_until = NULL WHERE id = ? AND status IN ('pending', 'running')",
-            [$at, $id],
-            [Types::DATETIMETZ_IMMUTABLE],
-        );
+        // The owner is told, whoever cancelled it.
+        return $this->connection->transactional(function () use ($id, $at): bool {
+            $cancelled = 1 === $this->connection->executeStatement(
+                "UPDATE backoffice_export SET status = 'cancelled', finished_at = ?, claimed_until = NULL WHERE id = ? AND status IN ('pending', 'running')",
+                [$at, $id],
+                [Types::DATETIMETZ_IMMUTABLE],
+            );
+            if ($cancelled) {
+                $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
+            }
+
+            return $cancelled;
+        });
     }
 
     public function uploadOf(string $id): ?string

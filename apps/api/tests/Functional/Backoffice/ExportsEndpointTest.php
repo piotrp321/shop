@@ -192,6 +192,19 @@ final class ExportsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testTheOwnerIsToldOnceOfACancelByAnotherStaffMember(): void
+    {
+        $id = $this->startId(['count' => '3']);
+
+        $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff(['admin'], self::OTHER_STAFF));
+        self::assertResponseStatusCodeSame(200);
+        $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff(['admin'], self::OTHER_STAFF));
+        self::assertResponseStatusCodeSame(409);
+
+        $recipients = $this->connection()->fetchFirstColumn("SELECT recipient_staff_id FROM backoffice_notification WHERE type = 'export_finished' AND subject_id = ?", [$id]);
+        self::assertSame([TestTokenFactory::STAFF_ID], $recipients);
+    }
+
     public function testACompletedExportIsDeletedWithItsFile(): void
     {
         $id = $this->completed(['count' => '1']);

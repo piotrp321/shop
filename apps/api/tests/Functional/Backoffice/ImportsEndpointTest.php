@@ -356,6 +356,7 @@ final class ImportsEndpointTest extends WebTestCase
         self::assertSame('cancelled', $this->job($id)['status']);
         $this->send('POST', self::PATH.'/'.$id.'/cancel');
         self::assertResponseStatusCodeSame(409);
+        self::assertSame(1, $this->rowCount("SELECT count(*) FROM backoffice_notification WHERE type = 'import_finished' AND subject_id = ? AND recipient_staff_id IS NOT NULL", [$id]), 'the owner is told once');
 
         $this->send('DELETE', self::PATH.'/'.$id);
         self::assertResponseStatusCodeSame(204);
