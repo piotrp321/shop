@@ -51,8 +51,8 @@ class FilesTest(unittest.TestCase):
             for theme in ("worf-panel", "worf-store"):
                 css = f"{theme}/login/resources/css/worf.css"
                 self.assertEqual((themes / css).read_text(), keys[css.replace("/", "__")], case)
-            font = "worf-panel/login/resources/fonts/hanken-grotesk-latin-wght.woff2"
-            self.assertEqual((themes / font).read_bytes(), base64.b64decode(keys[font.replace("/", "__")]), case)
+            for binary in ("worf-panel/login/resources/fonts/hanken-grotesk-latin-wght.woff2", "worf-panel/login/resources/img/auth-photo.webp"):
+                self.assertEqual((themes / binary).read_bytes(), base64.b64decode(keys[binary.replace("/", "__")]), case)
             keycloak = next(d for d in of_kind(case, "Deployment") if name(d) == "keycloak")
             items = next(v for v in pod_spec(keycloak)["volumes"] if v["name"] == "theme")["configMap"]["items"]
             self.assertEqual({(path.replace("/", "__"), path) for path in expected}, {(i["key"], i["path"]) for i in items}, case)
