@@ -474,25 +474,28 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
      */
     private function inOrder(string $cartId, array $commands): array
     {
-        $held = sys_get_temp_dir().'/place-order-cart-held-'.bin2hex(random_bytes(8));
+        $tag = 'place-order-'.bin2hex(random_bytes(8));
+        $held = sys_get_temp_dir().'/'.$tag;
         $count = \count($commands);
-        $participants = [static function (ContainerInterface $container) use ($cartId, $count, $held): string {
+        $participants = [static function (ContainerInterface $container) use ($cartId, $count, $held, $tag): array {
             $connection = $container->get('doctrine.dbal.default_connection');
             \assert($connection instanceof Connection);
             $connection->beginTransaction();
             $connection->executeQuery('SELECT id FROM cart_cart WHERE id = ? FOR UPDATE', [$cartId]);
             touch($held);
-            $allWait = self::await(static fn (): bool => self::waiting($connection) === $count);
+            $allWaited = self::await(static fn (): bool => self::waiting($connection, $tag) === $count);
             $connection->commit();
 
-            return $allWait ? 'held till all waited' : 'released before all waited';
+            return ['allWaited' => $allWaited];
         }];
         foreach ($commands as $index => $command) {
-            $participants[] = static function (ContainerInterface $container) use ($command, $index, $held): mixed {
+            $participants[] = static function (ContainerInterface $container) use ($command, $index, $held, $tag): mixed {
                 $connection = $container->get('doctrine.dbal.default_connection');
                 $bus = $container->get('command.bus');
                 \assert($connection instanceof Connection && $bus instanceof MessageBusInterface);
-                if (!self::await(static fn (): bool => is_file($held) && self::waiting($connection) === $index)) {
+                // The tag names the backends of this run, so a lock waited on elsewhere in the database does not count.
+                $connection->executeStatement(\sprintf("SET application_name = '%s'", $tag));
+                if (!self::await(static fn (): bool => is_file($held) && self::waiting($connection, $tag) === $index)) {
                     throw new \RuntimeException(\sprintf('Command %d did not find the %d commands before it waiting.', $index, $index));
                 }
 
@@ -510,14 +513,15 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
         $holder = array_shift($outcomes);
         self::assertNotNull($holder);
         self::assertSame(Outcome::SUCCESS, $holder->kind, (string) $holder->message);
+        self::assertSame(['allWaited' => true], $holder->result, 'the cart was held until every command waited for it');
 
         return $outcomes;
     }
 
-    /** The backends of this database other than this one that wait for a lock of a row or a transaction (not an advisory one). */
-    private static function waiting(Connection $connection): int
+    /** The backends of this run (`$tag`) other than this one that wait for a lock of a row or a transaction (not an advisory one). */
+    private static function waiting(Connection $connection, string $tag): int
     {
-        return OrderingFixture::count($connection, "SELECT COUNT(DISTINCT l.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND l.locktype <> 'advisory' AND a.datname = current_database() AND l.pid <> pg_backend_pid()");
+        return OrderingFixture::count($connection, "SELECT COUNT(DISTINCT l.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND l.locktype <> 'advisory' AND a.application_name = ? AND l.pid <> pg_backend_pid()", [$tag]);
     }
 
     /**

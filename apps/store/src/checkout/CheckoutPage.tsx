@@ -62,7 +62,8 @@ type ChangeReason = "cart_changed" | "total_changed" | "refreshed";
 /** Why the last order was not placed; each is shown above the form (the UI table of the checkout spec). */
 type Failure =
   | { kind: "conflict"; detail: string; offersCart: boolean }
-  | { kind: "changed"; reason: ChangeReason; changes: CartChange[] }
+  /** `changes` is null when the summary the order was sent with is not known (an attempt restored after a reload). */
+  | { kind: "changed"; reason: ChangeReason; changes: CartChange[] | null }
   /** The buyer changed: `email` is the account of the session read, null when it is signed out. */
   | { kind: "buyer"; email: string | null }
   | { kind: "not_found" }
@@ -255,6 +256,9 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const [codeStatus, setCodeStatus] = useState("");
   /** The details for the invoice a pickup point filled (D12), cleared when the customer goes back to a courier untouched. */
   const pointBilling = useRef<Billing | null>(null);
+  // The summary an uncertain attempt of this page was sent with, to tell what changed when its retry is refused; an
+  // attempt restored after a reload has none (the page read the summary of now).
+  const attemptSummary = useRef<CartView | null>(null);
   // Where the focus goes after an answer: the message, a field, the code.
   const [attention, setAttention] = useState<{ id: string; seq: number } | null>(null);
   // The order attempt: what is on its way, its key, the uncertain attempt and the stale summary (`order-attempt.ts`).
@@ -645,6 +649,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     }
     if (result.status === "failed") {
       // The order may have been placed (the answer was lost): the attempt is kept for its retry with the same key.
+      attemptSummary.current = loaded.cart;
       attempt.keepUncertain(request);
       moveFocusTo(FAILURE_ID);
       return;
@@ -662,6 +667,9 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     const stale = attempt.stale;
     if (loaded.status !== "ready" || stale === null || !attempt.free) return;
     if (!attempt.begin("refreshing")) return;
+    // The statuses empty while the summary is read, so that the same text set again is announced again.
+    setSummaryStatus("");
+    if (stale.refreshFailed) attempt.markStale({ ...stale, refreshFailed: false });
     const preview = await loadPreview(stale.code);
     attempt.finish();
     if (preview.status === "unauthorized") {
@@ -718,7 +726,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       setFailure({ kind: "message", text: ATTEMPT_PLACED });
     } else if (loaded.status === "ready") {
       attempt.enter("reading-changes");
-      target = await showFailure(refusal, loaded.session, loaded.cart, pending.input.deliveryMethodId);
+      target = await showFailure(refusal, loaded.session, attemptSummary.current, pending.input.deliveryMethodId);
     } else {
       setFailure({ kind: "message", text: refusal.detail || SUBMIT_FAILED });
     }
@@ -745,12 +753,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   /**
    * Shows why the order was not placed; answers the id of the element that gets the focus. `shown` is the summary the
-   * order was sent with and `chosenId` its delivery method.
+   * order was sent with (null: not known) and `chosenId` its delivery method.
    */
   async function showFailure(
     result: Refusal,
     session: AccountSession,
-    shown: CartView,
+    shown: CartView | null,
     chosenId: string,
   ): Promise<string> {
     switch (result.status) {
@@ -769,7 +777,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             pointMessage ??= violation.title;
             continue;
           }
-          const billingField = billingFieldOf(violation.propertyPath, billing, chosenOption(shown, chosenId)?.kind === "pickup_point");
+          const billingField = billingFieldOf(violation.propertyPath, billing, shown !== null && chosenOption(shown, chosenId)?.kind === "pickup_point");
           if (billingField !== null) {
             billingFieldErrors[billingField] ??= violation.title;
             continue;
@@ -844,7 +852,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           setFailure(
             result.reason === "buyer_changed"
               ? { kind: "buyer", email: read.session?.email ?? null }
-              : { kind: "changed", reason: result.reason, changes: cartChanges(shown, read.preview.cart, chosenId) },
+              : { kind: "changed", reason: result.reason, changes: shown === null ? null : cartChanges(shown, read.preview.cart, chosenId) },
           );
           return FAILURE_ID;
         }
@@ -1150,7 +1158,7 @@ function FailureMessage({ failure, cartLinkShown }: { failure: Failure; cartLink
         ) : failure.kind === "changed" ? (
           <>
             <p>{CHANGED[failure.reason]}</p>
-            {failure.changes.length > 0 ? (
+            {failure.changes === null ? null : failure.changes.length > 0 ? (
               <ul className="list-disc pl-5 not-last:mb-4">
                 {/* Two lines without a known product can say the same: the position is the key. */}
                 {failure.changes.map(({ subject, change }, index) => (

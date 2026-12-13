@@ -30,6 +30,21 @@ export function createApiClient(options: {
 }
 
 /**
+ * Ends every request of `client` when `deadline` aborts, and lets none start after it: the deadline of one request of
+ * the BFF (`withCartDeps`, `withAuthDeps`), whatever number of API calls it makes.
+ */
+export function abortWith(client: ApiClient, deadline: AbortSignal): ApiClient {
+  client.use({
+    onRequest: ({ request }) => {
+      // Past the deadline the request is not sent at all.
+      deadline.throwIfAborted();
+      return new Request(request, { signal: AbortSignal.any([request.signal, deadline]) });
+    },
+  });
+  return client;
+}
+
+/**
  * The limit of every catalog read of a page through `API_CATALOG_URL` (list, offers, tree, category redirect, product),
  * without retries (docs/features/overload-protection/spec.md, R3, D7): a search that hangs does not hold the render of
  * the store.
@@ -40,7 +55,9 @@ export const CATALOG_READ_TIMEOUT_MS = 5000;
  * The limit of every call of the BFF and the login through `API_INTERNAL_URL` (cart, checkout, payment, account,
  * docs/features/ops-guards/spec.md, D9), without retries: an API that hangs gives the browser a 503 (the BFF turns
  * the `TimeoutError` into it like any other failure) instead of holding the request of the store. A write that timed
- * out may still have been done: the checkout repeats an uncertain order with the same `Idempotency-Key`.
+ * out may still have been done: the checkout repeats an uncertain order with the same `Idempotency-Key`. It is also the
+ * deadline of one request of the BFF (`abortWith`): all its API calls together, so that none of them is still running,
+ * or starts, when the browser gives the request up after `BROWSER_TIMEOUT_MS` (docs/features/kasa-fixes/spec.md, K1).
  */
 export const BFF_TIMEOUT_MS = 15_000;
 
@@ -323,7 +340,9 @@ export type InvoicePdfResult = { status: "ok"; file: Blob; fileName: string } | 
 /** For the browser: the PDF of a document of the customer from the store's BFF, with its file name. Never rejects. */
 export async function downloadInvoicePdf(invoiceId: string): Promise<InvoicePdfResult> {
   try {
-    const response = await fetchBff(`/api/account/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
+    // Without `BROWSER_TIMEOUT_MS`: the limit would also cut the reading of a large file that is still coming. A read
+    // locks nothing on the page.
+    const response = await fetch(`/api/account/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",

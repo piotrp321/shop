@@ -1090,6 +1090,16 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(stored()).toBeNull();
     });
 
+    it("after a reload does not say the cart is the same when the retry is refused for a changed cart: the summary sent is not known", async () => {
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      await clickInMessage("Spróbuj ponownie", { status: "conflict", reason: "cart_changed", detail: "Koszyk się zmienił." });
+      await act(async () => {});
+
+      expect(stored()).toBeNull();
+      expect(message().textContent).toContain("Nie złożyliśmy zamówienia.");
+      expect(message().textContent).not.toContain("Teraz koszyk i kwoty są takie same");
+    });
+
     it("reads the summary with the code of the request kept, and shows the code", async () => {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ key: SAVED_KEY, input: { ...SAVED, discountCode: "witaj10" } }));
       const discounted: CartView = {
@@ -2241,6 +2251,16 @@ describe("CheckoutPage delivery method", () => {
       expect(screen.getByText(STALE)).toBeTruthy();
       expect(screen.getByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.").getAttribute("role")).toBe("status");
       expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+
+      // A second failure empties the status while it reads and sets the text again, so a screen reader says it again.
+      let answer: (read: Awaited<ReturnType<typeof loadCart>>) => void = () => {};
+      vi.mocked(loadCart).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        fireEvent.click(refreshButton());
+      });
+      expect(screen.queryByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.")).toBeNull();
+      await act(async () => answer({ status: "failed" }));
+      expect(screen.getByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.")).toBeTruthy();
       await act(async () => {
         fireEvent.click(submitButton());
       });

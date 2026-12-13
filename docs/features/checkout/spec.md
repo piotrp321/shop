@@ -645,8 +645,10 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   tabela niżej. Przycisk zamówienia przy braku sposobów dostawy jest `disabled` (stan trwały, nie żądanie w drodze).
   Stan próby zamówienia trzyma jeden reduktor (`src/checkout/order-attempt.ts`): żądanie zajmuje próbę od razu,
   a zwalnia ją dopiero zatwierdzony render po odpowiedzi, więc zdarzenie przed tym renderem nic nie wysyła.
-- Każde wywołanie BFF z przeglądarki kończy się po 20 s (`BROWSER_TIMEOUT_MS` w `src/api/client.ts`, powyżej limitu
-  BFF → API) wynikiem `failed`: dla złożenia to niepewna próba (niżej).
+- Każde wywołanie BFF z przeglądarki kończy się po 20 s (`BROWSER_TIMEOUT_MS` w `src/api/client.ts`) wynikiem
+  `failed`: dla złożenia to niepewna próba (niżej). Żądanie BFF ma termin 15 s od przyjścia (`BFF_TIMEOUT_MS`,
+  `withRequestDeadline` w `src/auth/responses.ts`), wspólny dla wszystkich jego wywołań API: po nim żadne się nie
+  zaczyna, a trwające jest przerywane, więc żądanie porzucone przez przeglądarkę nie dociera do API później.
 - Nieaktualne podsumowanie: gdy odczyt podsumowania po 409 (kod rabatowy, niedostępna metoda dostawy, `CartEmpty`,
   `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder`) się nie uda, pod podsumowaniem jest nota
   „Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.” z przyciskiem
@@ -700,8 +702,11 @@ w stronie). Dopóki próba zostaje:
   Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
   Rozstrzyga też 409 API, którego API udziela dopiero po sprawdzeniu klucza (każdy znany `type` poza `CartEmpty`
   i zmianą kupującego, np. `CartContentChanged`, `OrderTotalChanged`, `InsufficientStockForOrder`, kod rabatowy,
-  dostawa): ten klucz niczego nie złożył, próba jest usuwana, a odrzucenie obsłużone jak przy nowym zamówieniu (tabela
-  wyżej). Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby
+  dostawa): ten klucz niczego nie złożył (pierwsze żądanie nie dotrze do API po ponowieniu: termin żądania BFF jest
+  krótszy niż limit przeglądarki, a żądanie już w API trzyma blokadę koszyka, pod którą ponowienie widzi jego
+  zamówienie), próba jest usuwana, a odrzucenie obsłużone jak przy nowym zamówieniu (tabela
+  wyżej; lista zmian tylko wtedy, gdy strona zna podsumowanie, z którym wysłała próbę, czyli nie po przeładowaniu).
+  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby
   nie rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza, albo API przed nim (401, 409 zmiany
   kupującego, 409 pustego koszyka, 404 koszyka, 422, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
   przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
@@ -878,11 +883,12 @@ błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie 
 - `ordering:seed-demo`: czyści zamówienia, linie i powiadomienia; w `prod` bez `--force-reset` odmowa bez zmian; `make seed` po
   złożonych zamówieniach zostawia zero zamówień i zero rezerwacji.
 
-### Współbieżność (`Ordering/Concurrency/PlaceOrderConcurrencyTest`, jak C1–C6 i K1–K8, 5 rund)
+### Współbieżność (`Ordering/Concurrency/PlaceOrderConcurrencyTest`, jak C1–C6 i K1–K8)
 
-O5, O8–O10 i O12 mają wynik zależny od tego, która komenda pierwsza zablokuje koszyk, więc zamiast rund wymuszają tę
-kolejność: uczestnik blokuje wiersz koszyka, każda następna komenda startuje dopiero, gdy poprzednia czeka na blokadę
-(`pg_locks`), a blokada puszcza, gdy czekają wszystkie. Każdy scenariusz przechodzi obie kolejności i sprawdza wynik
+Scenariusze bez kolejności biegną w 5 rundach. O5, O8–O10 i O12 mają wynik zależny od tego, która komenda pierwsza
+zablokuje koszyk, więc wymuszają tę kolejność: uczestnik blokuje wiersz koszyka, każda następna komenda startuje
+dopiero, gdy poprzednia czeka na blokadę (`pg_locks` procesów tego przebiegu, po `application_name`), a blokada
+puszcza, gdy czekają wszystkie; test sprawdza, że tak było. Każdy scenariusz przechodzi obie kolejności i sprawdza wynik
 właściwej gałęzi.
 
 | ID | Scenariusz | Oczekiwany wynik |
