@@ -28,6 +28,11 @@ podpowiedzi popularnych fraz (D5), nowe mechanizmy cache i unieważniania (D2, D
 
 Decyzje D2–D6 kontraktu indeksu (`docs/features/es-index/spec.md`) obowiązują bez zmian.
 
+Każde wyszukiwanie API (strona, fasety, podpowiedzi, podobne, panel, reindeks poddrzewa) prosi Elasticsearcha
+o odpowiedź bez częściowych wyników (`allow_partial_search_results: false`), a odpowiedź z nieudanym shardem albo
+`timed_out` to przejściowa niedostępność wyszukiwarki (`SearchUnavailable`, 503), nigdy wynik z brakującymi
+produktami albo fasetami.
+
 ## API
 
 ### `GET /api/v1/products` (strona)

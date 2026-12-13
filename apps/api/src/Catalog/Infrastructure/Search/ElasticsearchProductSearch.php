@@ -159,7 +159,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      */
     private function searchOne(array $body): array
     {
-        return self::map(ElasticsearchErrorClassifier::request('search', fn () => $this->client->search(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray());
+        return self::map(ElasticsearchErrorClassifier::whole('search', ElasticsearchErrorClassifier::request('search', fn () => $this->client->search(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'allow_partial_search_results' => false, 'body' => $body]))->asArray()));
     }
 
     /**
@@ -410,7 +410,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             // Every search asks for the request cache (M6) unless its header says otherwise: the facets of the same
             // listing again are answered from it until the next refresh, a page of results is not cached (its entry is
             // large and seldom repeated before Varnish answers it).
-            $body[] = $header + ['request_cache' => true];
+            $body[] = $header + ['request_cache' => true, 'allow_partial_search_results' => false];
             $body[] = $search;
         }
         $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();
@@ -428,7 +428,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
                 throw ElasticsearchErrorClassifier::isTransient($status, ElasticsearchErrorClassifier::errorType($part['error'])) ? new SearchUnavailable($message) : new SearchIndexError($message);
             }
-            $responses[] = $part;
+            $responses[] = self::map(ElasticsearchErrorClassifier::whole('search', $part));
         }
 
         return $responses;
