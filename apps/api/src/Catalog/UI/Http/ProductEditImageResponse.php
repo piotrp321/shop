@@ -8,7 +8,7 @@ use App\Catalog\Application\Query\ProductEditImage;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'An image of a product in the edit view.', required: ['key', 'alt', 'preview'])]
+#[OA\Schema(description: 'An image of a product in the edit view.', required: ['key', 'alt', 'preview', 'large'])]
 final readonly class ProductEditImageResponse
 {
     public function __construct(
@@ -18,11 +18,13 @@ final readonly class ProductEditImageResponse
         public string $alt,
         #[OA\Property(ref: new Model(type: ImageViewResponse::class))]
         public ImageViewResponse $preview,
+        #[OA\Property(ref: new Model(type: ImageViewResponse::class), description: 'The image in the `product` size, for the gallery of the preview.')]
+        public ImageViewResponse $large,
     ) {
     }
 
     public static function of(ProductEditImage $image): self
     {
-        return new self($image->key, $image->alt, ImageViewResponse::of($image->preview));
+        return new self($image->key, $image->alt, ImageViewResponse::of($image->preview), ImageViewResponse::of($image->large));
     }
 }

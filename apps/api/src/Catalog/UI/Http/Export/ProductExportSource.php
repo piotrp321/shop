@@ -107,13 +107,13 @@ final class ProductExportSource implements ExportSource
             $labels[] = 'Zdjęcia: Bez zdjęć';
         }
 
-        return $labels;
+        return [...$labels, ...$filters->offerLabels()];
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
     {
         /** @var ProductSnapshotPage $snapshot */
-        $snapshot = $this->handle(new ReadProductSnapshot($filters->term(), $filters->category, $filters->status, 'none' === $filters->images, $cursor, $limit));
+        $snapshot = $this->handle(new ReadProductSnapshot($filters->term(), $filters->category, $filters->status, 'none' === $filters->images, $cursor, $limit, $filters->offer()));
         $rows = [];
         foreach (array_chunk($snapshot->productIds, GetProductExportRecords::MAX_IDS) as $ids) {
             /** @var list<ProductExportRecord> $records */

@@ -121,6 +121,21 @@ final class PriceExportSourceTest extends KernelTestCase
         self::assertSame(['MB-1'], $skus(new PriceExportQuery(q: 'mapa', category: $category, status: 'published', images: 'none')));
     }
 
+    public function testTheOfferFiltersOfTheProductListLimitTheFileAndAreDescribed(): void
+    {
+        $halny = $this->saveProduct('Mapa Halny', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MH-1']], axes: [], brand: 'Halny');
+        $kross = $this->saveProduct('Mapa Kross', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MK-1']], axes: [], brand: 'Kross');
+        $this->indexProducts([$halny, $kross]);
+        $category = $this->category->id()->toString();
+
+        self::assertSame(['MH-1'], array_column($this->export(new PriceExportQuery(category: $category, brand: 'Halny'), 10), 0));
+        self::assertSame([], $this->export(new PriceExportQuery(category: $category, availability: 'available'), 10), 'a product without a price is not available');
+        self::assertSame(
+            ['Dostępność: Niedostępne', 'Cena: od 10,00 zł', 'Marka: Halny, Kross'],
+            $this->source->describe(new PriceExportQuery(availability: 'unavailable', priceMin: '1000', brand: "Halny\nKross")),
+        );
+    }
+
     public function testAnUnknownCategoryIsNotFoundAndTheFiltersAreDescribedInPolish(): void
     {
         try {
@@ -160,9 +175,9 @@ final class PriceExportSourceTest extends KernelTestCase
      * @param list<string>                                                $axes
      * @param list<string>                                                $imageAlts
      */
-    private function saveProduct(string $name, array $variants, array $axes = ['Oprawa'], ProductStatus $status = ProductStatus::Published, array $imageAlts = []): string
+    private function saveProduct(string $name, array $variants, array $axes = ['Oprawa'], ProductStatus $status = ProductStatus::Published, array $imageAlts = [], string $brand = ''): string
     {
-        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'name' => $name, 'taxClass' => TaxClassCode::Standard, 'variantAxes' => $axes, 'variants' => $variants, 'status' => $status, 'imageAlts' => $imageAlts]);
+        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'name' => $name, 'taxClass' => TaxClassCode::Standard, 'variantAxes' => $axes, 'variants' => $variants, 'status' => $status, 'imageAlts' => $imageAlts, 'brand' => $brand]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         return $product->id()->toString();

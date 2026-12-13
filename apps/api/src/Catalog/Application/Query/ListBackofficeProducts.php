@@ -25,6 +25,9 @@ final readonly class ListBackofficeProducts
         public int $perPage = self::DEFAULT_PER_PAGE,
         public ?string $sort = null,
         public bool $withoutImages = false,
+        public BackofficeOfferFilter $offer = new BackofficeOfferFilter(),
+        /** The size of the image of an item: a thumbnail for the table, the listing size for the tiles of the grid. */
+        public bool $listingImages = false,
     ) {
     }
 }

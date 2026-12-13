@@ -20,6 +20,16 @@ final readonly class RepeatedQueryKey
     {
     }
 
+    /**
+     * Values that came another way than a query string (e.g. the lines of an export filter).
+     *
+     * @param list<string> $values
+     */
+    public static function of(array $values): self
+    {
+        return new self($values, false);
+    }
+
     public static function read(string $queryString, string $key, int $limit): self
     {
         $values = [];

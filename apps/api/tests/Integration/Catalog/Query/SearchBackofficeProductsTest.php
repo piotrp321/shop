@@ -60,9 +60,9 @@ final class SearchBackofficeProductsTest extends KernelTestCase
 
         self::assertSame(
             [
-                ['00000000-0000-4000-8000-00000000000b', 'Alfa', 'energy_gel'],
-                ['00000000-0000-4000-8000-00000000000c', 'Alfa', 'printed_book'],
-                ['00000000-0000-4000-8000-00000000000a', 'Zeta', 'standard'],
+                ['00000000-0000-4000-8000-00000000000b', 'Alfa'],
+                ['00000000-0000-4000-8000-00000000000c', 'Alfa'],
+                ['00000000-0000-4000-8000-00000000000a', 'Zeta'],
             ],
             $this->rows($page),
         );
@@ -422,11 +422,11 @@ final class SearchBackofficeProductsTest extends KernelTestCase
     }
 
     /**
-     * @return list<array{string, string, string}>
+     * @return list<array{string, string}>
      */
     private function rows(BackofficeProductPage $page): array
     {
-        return array_map(static fn (BackofficeProduct $item): array => [$item->id, $item->name, $item->taxClass], $page->items);
+        return array_map(static fn (BackofficeProduct $item): array => [$item->id, $item->name], $page->items);
     }
 
     private function category(?string $name = null, ?Category $parent = null): Category

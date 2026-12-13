@@ -32,6 +32,11 @@ final readonly class ProductDocument
      * @param string|null                              $brand                the brand as in Catalog, null without one
      * @param list<array{name: string, value: string}> $filterableParameters the parameters on the global list of filterable parameters,
      *                                                                       written as tokens and never read back
+     * @param string                                   $code                 the code of the product, the code of its id when it is stored without one (K3);
+     *                                                                       found by the search of the panel's product list, written and never read back here
+     * @param string                                   $mainCategoryName     the name of the main category, shown by the panel's product list
+     * @param list<string>                             $skus                 the SKUs of the variants, found by the search of the panel's product list; never
+     *                                                                       in the _source
      */
     public function __construct(
         public string $id,
@@ -54,6 +59,9 @@ final readonly class ProductDocument
         public ?ProductRatingFacts $rating = null,
         public ?string $brand = null,
         public array $filterableParameters = [],
+        public string $code = '',
+        public string $mainCategoryName = '',
+        public array $skus = [],
     ) {
     }
 }

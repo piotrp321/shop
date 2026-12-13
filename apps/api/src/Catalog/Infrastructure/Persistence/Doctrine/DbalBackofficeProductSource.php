@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Persistence\Doctrine;
 
 use App\Catalog\Application\Port\BackofficeProductSource;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
+use App\Catalog\Application\Query\BackofficeOfferFilterUnavailable;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
@@ -51,11 +53,12 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
     {
     }
 
-    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
+    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
+        self::assertWithoutOffer($offer, $sort);
 
         [$conditions, $parameters] = $this->filter($term, $category, $status, $withoutImages);
         $parameters['limit'] = $limit;
@@ -71,23 +74,37 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
             $parameters['after_id'] = $after->id;
         }
 
-        $sql = 'SELECT p.id, p.code, p.name, p.tax_class, p.updated_at FROM catalog_product p'
+        $sql = 'SELECT p.id, p.code, p.name, p.updated_at FROM catalog_product p'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
             ." ORDER BY {$column} {$direction}, p.id {$direction} LIMIT :limit";
 
         return array_map(static function (array $row): BackofficeProduct {
-            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['tax_class']) && \is_string($row['updated_at']));
+            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['updated_at']));
             \assert(null === $row['code'] || \is_string($row['code']));
 
-            return new BackofficeProduct($row['id'], self::code($row['id'], $row['code']), $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
+            return new BackofficeProduct($row['id'], self::code($row['id'], $row['code']), $row['name'], new \DateTimeImmutable($row['updated_at']));
         }, $this->connection->executeQuery($sql, $parameters, $types)->fetchAllAssociative());
     }
 
-    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = BoundedCounter::DEFAULT_LIMIT): BoundedCount
+    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = BoundedCounter::DEFAULT_LIMIT, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): BoundedCount
     {
+        self::assertWithoutOffer($offer, ProductSort::Name);
         [$conditions, $parameters] = $this->filter($term, $category, $status, $withoutImages);
 
         return $this->counter->count('catalog_product p', $conditions, $parameters, limit: $limit);
+    }
+
+    /**
+     * The offer, the brand and the price are fields of the search index only: the fallback refuses them instead of
+     * a page that ignores them.
+     *
+     * @throws BackofficeOfferFilterUnavailable
+     */
+    private static function assertWithoutOffer(BackofficeOfferFilter $offer, ProductSort $sort): void
+    {
+        if (!$offer->isEmpty() || $sort->byPrice()) {
+            throw new BackofficeOfferFilterUnavailable();
+        }
     }
 
     public function summaries(array $ids): array
@@ -99,7 +116,7 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
         // One row per product: the main category by its key, the number of variants by the index of the product, the
         // first image of the JSON list.
         $rows = $this->connection->fetchAllAssociative(
-            "SELECT p.id, p.public_id, p.status, p.updated_at, c.id AS category_id, c.name AS category_name,
+            "SELECT p.id, p.public_id, p.status, p.updated_at, p.brand, p.first_published_at, c.id AS category_id, c.name AS category_name,
                 (SELECT COUNT(*) FROM catalog_product_variant v WHERE v.product_id = p.id) AS variant_count,
                 p.images -> 0 ->> 'key' AS image_key, p.images -> 0 ->> 'alt' AS image_alt
              FROM catalog_product p
@@ -114,6 +131,7 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
             \assert(\is_string($row['category_id']) && \is_string($row['category_name']) && \is_int($row['variant_count']));
             \assert(null === $row['image_key'] || \is_string($row['image_key']));
             \assert(null === $row['image_alt'] || \is_string($row['image_alt']));
+            \assert(\is_string($row['brand']) && (null === $row['first_published_at'] || \is_string($row['first_published_at'])));
             $summaries[$row['id']] = [
                 'publicId' => $row['public_id'],
                 'status' => $row['status'],
@@ -123,6 +141,8 @@ final readonly class DbalBackofficeProductSource implements BackofficeProductSou
                 'imageKey' => $row['image_key'],
                 'imageAlt' => $row['image_alt'],
                 'updatedAt' => new \DateTimeImmutable($row['updated_at']),
+                'brand' => '' === $row['brand'] ? null : $row['brand'],
+                'publishedAt' => null === $row['first_published_at'] ? null : new \DateTimeImmutable($row['first_published_at']),
             ];
         }
 

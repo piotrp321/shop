@@ -39,8 +39,11 @@ final readonly class ProductIndexDefinition
      * Version 4: the public number of the product (public_id) instead of the stored slug.
      * Version 5: the published ratings of the product (rating).
      * Version 6: the brand and the filterable parameters of the product (brand, attrs; docs/features/es-index/spec.md).
+     * Version 7: the prices and the availability of drafts too, the code, the SKUs, the name of the main category and the
+     * number of variants (code, skus, main_category_name, variant_count): the panel's product list reads its rows from the
+     * hits alone (docs/features/admin-products/spec.md).
      */
-    public const int DOCUMENT_VERSION = 6;
+    public const int DOCUMENT_VERSION = 7;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
@@ -181,6 +184,11 @@ final readonly class ProductIndexDefinition
             ...(null === $tokens->maxGross ? [] : ['max_gross' => $tokens->maxGross]),
             ...(null === $document->fromGross ? [] : ['from_gross' => $document->fromGross]),
             'status' => $document->status->value,
+            // The fields of the panel's product list: its search by the code or a SKU and the columns of a row.
+            'code' => $document->code,
+            'skus' => $document->skus,
+            'main_category_name' => $document->mainCategoryName,
+            'variant_count' => \count($document->variants),
             ...(null === $document->publishedAt ? [] : ['published_at' => $document->publishedAt]),
             // No published rating, no field.
             ...(null === $document->rating ? [] : ['rating' => ['average_tenths' => $document->rating->averageTenths, 'count' => $document->rating->count]]),
@@ -344,7 +352,7 @@ final readonly class ProductIndexDefinition
             // Never read back from the _source ({@see document()}), which every hit of the store carries: the sort keys
             // (read from the doc values), the tokens and the prices to filter by. A smaller _source is a smaller index
             // (ES-INDEX, variant S2); the index is only ever rebuilt from the database.
-            '_source' => ['excludes' => ['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices']],
+            '_source' => ['excludes' => ['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices', 'skus']],
             'properties' => [
                 'id' => $keyword,
                 // The id as two numbers in its order ({@see idOrder()}): the tie-break of the listing sort, never searched.
@@ -414,6 +422,15 @@ final readonly class ProductIndexDefinition
                         'axes' => ['type' => 'keyword', 'index' => false],
                     ],
                 ],
+                // The code of the product exactly as stored, or that of its id (CSV-TRANSFER, K3): the search of the panel's
+                // product list by the code (a term after the rule of the code), shown in its rows; never sorted.
+                'code' => ['type' => 'keyword', 'doc_values' => false],
+                // The SKUs of the variants exactly as stored: the search of the panel's list by a SKU (a term after the rule of
+                // the SKU). Flat, not in `variants`: no condition needs the SKU and another field of one variant; not in the _source.
+                'skus' => ['type' => 'keyword', 'doc_values' => false],
+                // Shown by the rows of the panel's product list only, from the _source.
+                'main_category_name' => ['type' => 'keyword', 'index' => false, 'doc_values' => false],
+                'variant_count' => ['type' => 'integer', 'index' => false, 'doc_values' => false],
                 // The tokens of the product for conditions and facets in one pass (see ProductFacetTokens): `facets` of
                 // all variants, `buy_facets` of the purchasable ones; `pair_*` pair the options of one variant.
                 'facets' => $keyword,

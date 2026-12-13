@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleCheck, CircleX, ImageIcon, Star } from "lucide-vue-next";
+import { CircleCheck, CircleX, ImageIcon, Star, X } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { toast } from "vue-sonner";
@@ -13,6 +13,7 @@ import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { canExport } from "@/csv/csvExport";
 import { focusAfterAction } from "@/lib/focus";
@@ -33,10 +34,15 @@ const auth = useAuthStore();
 const list = useReviewList();
 const ratings = useReviewSummary();
 onMounted(() => void ratings.refresh());
-const { query, status, filtered, saving, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+const { query, status, product, filtered, saving, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 const statusText = computed(() => STATUS_OPTIONS.find((option) => option.value === status.value)?.label ?? "");
 const emptyText = computed(() => (status.value === "pending" ? EMPTY_PENDING_MESSAGE : EMPTY_MESSAGE));
+// The name of the product of the address comes with the rows (the API sends it in every review); without rows the chip only says „Produkt”.
+const productChip = computed(() => {
+  const name = items.value.find((review) => review.productId === product.value)?.productName;
+  return name ? `Produkt: ${name}` : "Produkt";
+});
 const STARS = [1, 2, 3, 4, 5];
 const DELETED_PRODUCT = "Produkt usunięty";
 
@@ -155,11 +161,28 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
       />
 
       <ListToolbar
-        :filtered="false"
+        :filtered="filtered"
         :per-page="query.perPage"
         @update:per-page="list.setPerPage"
+        @clear="clearFilters"
       >
+        <template
+          v-if="product !== null"
+          #filters
+        >
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="product-chip"
+            :aria-label="`Usuń filtr: ${productChip}`"
+            @click="list.clearProduct"
+          >
+            {{ productChip }}
+            <X aria-hidden="true" />
+          </Button>
+        </template>
         <template #actions>
+          <!-- The export has no filter of a product: it would export all the reviews of the status. -->
           <CsvExportButton
             v-if="canExport(auth.staff, 'reviews') && !forbidden"
             type="reviews"

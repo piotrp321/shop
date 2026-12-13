@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Port\ProductSearchSource;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
+use App\Catalog\Application\Search\ProductFacts;
+use App\Catalog\Application\Search\ProductSearchSnapshot;
+use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource;
@@ -57,7 +61,7 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         $this->maintenance()->setup();
         $this->seed();
         $this->indexEverything();
-        $this->index = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0), $this->connection);
+        $this->index = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0));
     }
 
     public function testPagesAndCountsAreThoseOfTheDatabaseForEveryCombinationOfTheFilters(): void
@@ -65,7 +69,9 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         $categories = ['none' => null, 'root' => self::path(self::ROOT), 'leaf' => self::path(self::ROOT, self::LEFT, self::LEAF), 'right' => self::path(self::RIGHT), 'empty' => self::path(self::EMPTY)];
         $statuses = ['both' => null, 'published' => ProductStatus::Published, 'draft' => ProductStatus::Draft];
         $compared = 0;
-        foreach (['ter', 'ŁÓDŹ', '#!#', '0%', null] as $term) {
+        // Besides the phrases: a code by the rule of the code (stored KOD-8), the code of the id of a product stored without one,
+        // a SKU by its rule (stored SKU-10) and the code of a product that also has the phrase in the name of others.
+        foreach (['ter', 'ŁÓDŹ', '#!#', '0%', null, 'kod-8', '00000000000040008000000000000001', ' sku-10 ', 'KOD-16'] as $term) {
             foreach ($categories as $categoryLabel => $category) {
                 foreach ($statuses as $statusLabel => $status) {
                     foreach ([false, true] as $withoutImages) {
@@ -77,7 +83,7 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
                                 'count to '.$limit.' of '.$where,
                             );
                         }
-                        foreach (ProductSort::cases() as $sort) {
+                        foreach (array_filter(ProductSort::cases(), static fn (ProductSort $sort): bool => !$sort->byPrice()) as $sort) {
                             $this->assertSamePages($term, $category, $status, $sort, $withoutImages, $where);
                             ++$compared;
                         }
@@ -85,7 +91,81 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
                 }
             }
         }
-        self::assertSame(5 * 5 * 3 * 2 * 4, $compared);
+        self::assertSame(9 * 5 * 3 * 2 * 4, $compared);
+        // The terms of the codes find their products (the comparison above holds for empty pages too).
+        foreach (['kod-8' => 8, '00000000000040008000000000000001' => 1, ' sku-10 ' => 10] as $term => $number) {
+            self::assertContains(\sprintf('00000000-0000-4000-8000-%012d', $number), array_map(static fn (BackofficeProduct $product): string => $product->id, $this->index->page((string) $term, null, null, null, ProductSort::Name, 10)), (string) $term);
+        }
+    }
+
+    public function testTheOfferFiltersAndThePriceSortCoverTheDraftsAndWalkByTheCursor(): void
+    {
+        // Two drafts (7, 14) and two published products (1, 2) with offers; every other product has none.
+        $cheapDraft = $this->offer(7, 'Halny', 5000, true);
+        $published = $this->offer(1, 'Halny', 19900, true);
+        $other = $this->offer(2, 'Kross', 12000, true);
+        $notForSale = $this->offer(14, 'Kross', 30000, false);
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+        $page = fn (BackofficeOfferFilter $offer, ProductSort $sort = ProductSort::Name): array => self::ids($this->index->page(null, null, null, null, $sort, 100, false, $offer));
+
+        self::assertSame([$cheapDraft, $other, $published], $page(new BackofficeOfferFilter(purchasable: true), ProductSort::Price));
+        self::assertEqualsCanonicalizing([$cheapDraft, $published], $page(new BackofficeOfferFilter(brands: ['Halny'])));
+        self::assertEqualsCanonicalizing([$other, $published], $page(new BackofficeOfferFilter(priceMin: 10000)));
+        // The price of a variant that cannot be bought is no price to filter by.
+        self::assertSame([], $page(new BackofficeOfferFilter(priceMin: 25000)));
+        self::assertNotContains($notForSale, $page(new BackofficeOfferFilter(brands: ['Kross'], purchasable: true)));
+        self::assertEquals(new BoundedCount(87, false), $this->index->count(null, null, null, false, 10_000, new BackofficeOfferFilter(purchasable: false)));
+        self::assertEquals(new BoundedCount(1, false), $this->index->count(null, null, ProductStatus::Draft, false, 10_000, new BackofficeOfferFilter(purchasable: true)));
+        // The snapshot of the exports takes the same filters.
+        $snapshot = $this->index->read(null, null, null, false, null, 100, new BackofficeOfferFilter(brands: ['Halny']));
+        $this->index->release($snapshot->cursor);
+        self::assertEqualsCanonicalizing([$cheapDraft, $published], $snapshot->productIds);
+
+        foreach ([[ProductSort::Price, [$cheapDraft, $other, $published]], [ProductSort::PriceDescending, [$published, $other, $cheapDraft]]] as [$sort, $priced]) {
+            // Walking by the cursor through the products without a price (the last ones) gives every product once.
+            $walked = [];
+            $after = null;
+            do {
+                $rows = $this->index->page(null, null, null, $after, $sort, self::PAGE);
+                $walked = [...$walked, ...self::ids($rows)];
+                $after = [] === $rows ? null : ProductCursor::decode(ProductCursor::after($rows[array_key_last($rows)], $sort)->encode(), $sort);
+            } while (null !== $after && \count($walked) < 200);
+            self::assertSame($priced, \array_slice($walked, 0, 3), $sort->value);
+            self::assertCount(90, $walked, $sort->value);
+            self::assertCount(90, array_unique($walked), $sort->value);
+        }
+    }
+
+    /**
+     * @param list<BackofficeProduct> $products
+     *
+     * @return list<string>
+     */
+    private static function ids(array $products): array
+    {
+        return array_map(static fn (BackofficeProduct $p): string => $p->id, $products);
+    }
+
+    /**
+     * Rewrites the document of the n-th product of the corpus with a brand and one variant of the offer.
+     */
+    private function offer(int $number, string $brand, int $gross, bool $purchasable): string
+    {
+        $id = \sprintf('00000000-0000-4000-8000-%012d', $number);
+        $source = self::getContainer()->get(ProductSearchSource::class);
+        \assert($source instanceof ProductSearchSource);
+        $snapshot = $source->find($id);
+        \assert(null !== $snapshot);
+        $variant = '0195f3a0-0000-7000-8000-'.\sprintf('%012d', $number);
+        $snapshot = new ProductSearchSnapshot(
+            $snapshot->id, $snapshot->name, $snapshot->publicId, $snapshot->shortDescription, $snapshot->mainCategoryId, $snapshot->additionalCategoryIds,
+            $snapshot->categoryPaths, $snapshot->mainImage, $snapshot->categoryNames, [], [['id' => $variant, 'values' => []]], $snapshot->status,
+            $snapshot->updatedAt, $snapshot->productVersion, $snapshot->firstPublishedAt, $brand,
+        );
+        $facts = new ProductFacts($purchasable ? $gross : null, [$variant => new VariantFacts($gross, $purchasable)]);
+        new ElasticsearchProductIndexer(self::clientFactory()->create(10.0), $this->alias())->index(new ProductDocumentBuilder()->build($snapshot, $facts, 2_000_000 + $number));
+
+        return $id;
     }
 
     /**
@@ -104,14 +184,14 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         foreach ([10_000, 2] as $limit) {
             self::assertEquals($this->database->count($phrase, null, null, false, $limit), $this->index->count($phrase, null, null, false, $limit), 'count to '.$limit);
         }
-        foreach (ProductSort::cases() as $sort) {
+        foreach (array_filter(ProductSort::cases(), static fn (ProductSort $sort): bool => !$sort->byPrice()) as $sort) {
             $this->assertSamePages($phrase, null, null, $sort, false, 'phrase '.json_encode($phrase, \JSON_UNESCAPED_UNICODE));
         }
     }
 
     public function testACursorIssuedByOneSourceContinuesOnTheOtherInTheSamePlace(): void
     {
-        foreach (ProductSort::cases() as $sort) {
+        foreach (array_filter(ProductSort::cases(), static fn (ProductSort $sort): bool => !$sort->byPrice()) as $sort) {
             $whole = $this->database->page(null, null, null, null, $sort, 500);
             self::assertGreaterThan(30, \count($whole));
 
@@ -132,15 +212,34 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         }
     }
 
-    public function testThePageOfTheIndexCarriesTheNameTheMomentAndTheTaxClassOfTheProducts(): void
+    public function testThePageOfTheIndexCarriesTheNameTheCodeAndTheMomentOfTheProducts(): void
     {
         $page = $this->index->page('termos', null, null, null, ProductSort::Name, 3);
 
         self::assertCount(3, $page);
         foreach ($page as $product) {
             self::assertSame($this->connection->fetchOne('SELECT name FROM catalog_product WHERE id = ?', [$product->id]), $product->name);
-            self::assertSame($this->connection->fetchOne('SELECT tax_class FROM catalog_product WHERE id = ?', [$product->id]), $product->taxClass);
+            $code = $this->connection->fetchOne('SELECT code FROM catalog_product WHERE id = ?', [$product->id]);
+            self::assertSame(DbalBackofficeProductSource::code($product->id, \is_string($code) ? $code : null), $product->code);
             self::assertSame($this->connection->fetchOne("SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM catalog_product WHERE id = ?", [$product->id]), $product->updatedAt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u'));
+        }
+    }
+
+    public function testTheRowOfAHitIsTheRowOfTheDatabase(): void
+    {
+        $page = $this->index->page(null, null, null, null, ProductSort::Name, 100);
+        $summaries = $this->database->summaries(array_map(static fn (BackofficeProduct $product): string => $product->id, $page));
+
+        self::assertCount(\count($summaries), $page);
+        foreach ($page as $product) {
+            $summary = $summaries[$product->id];
+            $row = $product->row;
+            self::assertNotNull($row);
+            self::assertSame(
+                [$summary['publicId'], $summary['status'], $summary['mainCategoryId'], $summary['mainCategoryName'], $summary['variantCount'], $summary['imageKey'], $summary['imageAlt'], $summary['brand'], $summary['publishedAt']?->format('Y-m-d H:i:s.u')],
+                [$row->publicId, $row->status, $row->mainCategoryId, $row->mainCategoryName, $row->variantCount, $row->imageKey, $row->imageAlt, $row->brand, $row->publishedAt?->format('Y-m-d H:i:s.u')],
+                $product->name,
+            );
         }
     }
 
@@ -218,7 +317,7 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
      */
     private static function describe(array $products): array
     {
-        return array_map(static fn (BackofficeProduct $p): string => $p->id.'|'.$p->name.'|'.$p->taxClass.'|'.$p->updatedAt->format('Y-m-d H:i:s.uP'), $products);
+        return array_map(static fn (BackofficeProduct $p): string => $p->id.'|'.$p->name.'|'.$p->updatedAt->format('Y-m-d H:i:s.uP'), $products);
     }
 
     private static function path(string ...$ids): CategoryPath
@@ -254,6 +353,13 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
                     [$id, $name, 0 === $number % 3 ? 'printed_book' : 'standard', 0 === $number % 5 ? '[]' : '[{"key": "originals/a.jpg", "alt": "a"}]', $main, 0 === $number % 7 ? 'draft' : 'published', $moments[$number % 4].'+00'],
                     array_fill(0, 6, ParameterType::STRING),
                 );
+                // Every eighth product has a code, every tenth a default variant with a SKU (the others have no variant).
+                if (0 === $number % 8) {
+                    $this->connection->executeStatement('UPDATE catalog_product SET code = ? WHERE id = ?', ['KOD-'.$number, $id]);
+                }
+                if (0 === $number % 10) {
+                    $this->connection->executeStatement("INSERT INTO catalog_product_variant (id, product_id, position, option_values, sku) VALUES (?, ?, 0, '[]'::jsonb, ?)", [\sprintf('10000000-0000-4000-8000-%012d', $number), $id, 'SKU-'.$number]);
+                }
                 // Every fourth product is also in the leaf (so twice in the subtree of the root when it is of the root), every sixth in the right category.
                 foreach (array_unique(array_filter([0 === $number % 4 ? self::LEAF : null, 0 === $number % 6 ? self::ROOT : null, 0 === $number % 9 ? self::RIGHT : null])) as $additional) {
                     if ($additional !== $main) {

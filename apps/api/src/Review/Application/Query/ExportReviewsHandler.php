@@ -33,7 +33,7 @@ final readonly class ExportReviewsHandler
             throw new InvalidReviewCursor();
         }
 
-        $rows = $this->reader->exportPage($query->status, \is_string($after) ? $after : null, $query->startedAt, $query->limit + 1);
+        $rows = $this->reader->exportPage($query->status, \is_string($after) ? $after : null, $query->startedAt, $query->limit + 1, $query->productId);
         $ended = \count($rows) <= $query->limit;
         $rows = \array_slice($rows, 0, $query->limit);
         $labels = [] === $rows ? [] : $this->labels->of(array_values(array_unique(array_map(static fn ($row): string => $row->productId, $rows))), thumbnails: false);

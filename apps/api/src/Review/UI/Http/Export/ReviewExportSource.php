@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Review\UI\Http\Export;
 
+use App\Review\Application\Port\ProductLabels;
 use App\Review\Application\Query\ExportReviews;
 use App\Review\Application\Query\ReviewExportPage;
 use App\Review\Application\View\BackofficeReviewView;
@@ -32,7 +33,7 @@ final class ReviewExportSource implements ExportSource
     private const array STATUS_LABELS = ['pending' => 'Do moderacji', 'approved' => 'Opublikowana', 'rejected' => 'Odrzucona'];
     private const array FILTER_LABELS = ['pending' => 'Do moderacji', 'approved' => 'Opublikowane', 'rejected' => 'Odrzucone'];
 
-    public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
+    public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus, private readonly ProductLabels $labels)
     {
         $this->messageBus = $queryBus;
     }
@@ -69,13 +70,20 @@ final class ReviewExportSource implements ExportSource
 
     public function describe(object $filters): array
     {
-        return \is_string($filters->status) ? ['Status: '.(self::FILTER_LABELS[$filters->status] ?? $filters->status)] : [];
+        $labels = \is_string($filters->status) ? ['Status: '.(self::FILTER_LABELS[$filters->status] ?? $filters->status)] : [];
+        $product = $filters->product();
+        if (null !== $product) {
+            // A product Catalog no longer has matches nothing; the tab still names the filter.
+            $labels[] = 'Produkt: '.($this->labels->of([$product], thumbnails: false)[$product]->name ?? 'usunięty');
+        }
+
+        return $labels;
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
     {
         // The validation has accepted only the values of the list.
-        $page = $this->handle(new ExportReviews(\is_string($filters->status) ? ReviewStatus::from($filters->status) : null, $startedAt, $cursor, $limit));
+        $page = $this->handle(new ExportReviews(\is_string($filters->status) ? ReviewStatus::from($filters->status) : null, $startedAt, $cursor, $limit, $filters->product()));
         \assert($page instanceof ReviewExportPage);
 
         return new ExportPage(array_map(self::row(...), $page->items), $page->cursor, $page->ended);

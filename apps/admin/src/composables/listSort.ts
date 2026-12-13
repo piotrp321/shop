@@ -22,8 +22,11 @@ export function ariaSortOf(sort: string | null, key: string): "ascending" | "des
   return sort === key ? "ascending" : sort === `-${key}` ? "descending" : undefined;
 }
 
-/** The keys of `sort` of the product, price and stock lists, which all page the products of the catalog. */
-export type ProductSort = NonNullable<NonNullable<operations["listBackofficeProducts"]["parameters"]["query"]>["sort"]>;
+/** The keys of `sort` of the product list of the panel: the four by name and by the last change, and the two by price (the product list only). */
+export type ProductListSort = NonNullable<NonNullable<operations["listBackofficeProducts"]["parameters"]["query"]>["sort"]>;
+
+/** The keys of `sort` the product, price and stock lists have in common, which all page the products of the catalog. */
+export type ProductSort = Exclude<ProductListSort, "price" | "-price">;
 
 export const DEFAULT_PRODUCT_SORT: ProductSort = "name";
 

@@ -55,12 +55,12 @@ final readonly class DbalReviewReader implements ReviewReader
         return false === $row ? null : self::listed($row);
     }
 
-    public function page(?ReviewStatus $status, ?BackofficeReviewCursor $after, int $limit): array
+    public function page(?ReviewStatus $status, ?BackofficeReviewCursor $after, int $limit, ?string $productId = null): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
-        [$conditions, $parameters] = self::filter($status);
+        [$conditions, $parameters] = self::filter($status, $productId);
         if (null !== $after) {
             $conditions[] = '(submitted_at, id) < (:after_at, :after_id)';
             $parameters['after_at'] = $after->submittedAt->format('Y-m-d H:i:sP');
@@ -73,12 +73,12 @@ final readonly class DbalReviewReader implements ReviewReader
         return array_map(self::listed(...), $this->connection->fetchAllAssociative($sql, $parameters));
     }
 
-    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit): array
+    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit, ?string $productId = null): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
-        [$conditions, $parameters] = self::filter($status);
+        [$conditions, $parameters] = self::filter($status, $productId);
         // The moment of a UUIDv7 is the first write of the review (ProductReview::submit, the generator alike).
         $conditions[] = 'uuid_extract_timestamp(id) <= :started_at';
         $parameters['started_at'] = $startedAt->format('Y-m-d H:i:s.uP');
@@ -93,9 +93,9 @@ final readonly class DbalReviewReader implements ReviewReader
         ));
     }
 
-    public function count(?ReviewStatus $status, int $limit = 10_000): BoundedCount
+    public function count(?ReviewStatus $status, int $limit = 10_000, ?string $productId = null): BoundedCount
     {
-        [$conditions, $parameters] = self::filter($status);
+        [$conditions, $parameters] = self::filter($status, $productId);
 
         return $this->counter->count('review_product_review', $conditions, $parameters, limit: $limit);
     }
@@ -103,9 +103,21 @@ final readonly class DbalReviewReader implements ReviewReader
     /**
      * @return array{list<string>, array<string, string>}
      */
-    private static function filter(?ReviewStatus $status): array
+    private static function filter(?ReviewStatus $status, ?string $productId = null): array
     {
-        return null === $status ? [[], []] : [['status = :status'], ['status' => $status->value]];
+        $conditions = [];
+        $parameters = [];
+        if (null !== $status) {
+            $conditions[] = 'status = :status';
+            $parameters['status'] = $status->value;
+        }
+        if (null !== $productId) {
+            // By review_product_review_product_submitted_idx.
+            $conditions[] = 'product_id = :product_id';
+            $parameters['product_id'] = $productId;
+        }
+
+        return [$conditions, $parameters];
     }
 
     /**

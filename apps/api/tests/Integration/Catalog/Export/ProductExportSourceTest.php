@@ -15,6 +15,7 @@ use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * The export of products (docs/features/csv-transfer/spec.md, I5, E5) on shop_test (rolled back after each test) and the
@@ -164,7 +165,33 @@ final class ProductExportSourceTest extends KernelTestCase
             $this->source->describe(new ProductExportQuery(q: ' kajak ', category: $this->child, status: 'published', sort: 'name', images: 'none')),
         );
         self::assertSame(['Status: Szkic'], $this->source->describe(new ProductExportQuery(status: 'draft')));
+        self::assertSame(
+            ['Dostępność: Niedostępne', 'Cena: 10,00 zł – 129,99 zł', 'Marka: Halny, Kross'],
+            $this->source->describe(new ProductExportQuery(availability: 'unavailable', priceMin: '1000', priceMax: '12999', brand: "Halny\nKross\nHalny")),
+        );
+        self::assertSame(['Cena: od 5,00 zł'], $this->source->describe(new ProductExportQuery(priceMin: '500')));
         self::assertSame([], $this->source->describe(new ProductExportQuery()));
+    }
+
+    public function testTheOfferFiltersHaveTheRulesOfTheList(): void
+    {
+        $validator = self::getContainer()->get(ValidatorInterface::class);
+        \assert($validator instanceof ValidatorInterface);
+        $paths = static function (ProductExportQuery $filters) use ($validator): array {
+            $found = [];
+            foreach ($validator->validate($filters) as $violation) {
+                $found[] = $violation->getPropertyPath();
+            }
+
+            return $found;
+        };
+
+        self::assertSame([], $paths(new ProductExportQuery(availability: 'available', priceMin: '100', priceMax: '200', brand: "Halny\nKross")));
+        self::assertSame(['availability'], $paths(new ProductExportQuery(availability: 'soon')));
+        self::assertSame(['priceMin'], $paths(new ProductExportQuery(priceMin: '-1')));
+        self::assertSame(['priceMin'], $paths(new ProductExportQuery(priceMin: '300', priceMax: '200')));
+        self::assertSame(['brand'], $paths(new ProductExportQuery(brand: "Halny\n")));
+        self::assertSame(['brand'], $paths(new ProductExportQuery(brand: implode("\n", array_map(strval(...), range(1, 21))))));
     }
 
     /**
