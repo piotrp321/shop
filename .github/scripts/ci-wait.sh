@@ -16,7 +16,8 @@
 # action_required, or cancelled (a job cancelled by fail-fast or by its own timeout is part of the picture).
 # While no run is registered (event pull_request only), it also asks GitHub whether the open pull request whose head is
 # this commit conflicts with its base: GitHub starts no run for such a pull request, so waiting is pointless. Then it
-# cancels the runs of the same branch that are not over (earlier commits) and ends with 5. An unknown answer, no open
+# cancels the runs of this pull request that are not over (runs of its earlier commits, found by the commits of the pull
+# request, not by the branch name alone) and ends with 5. An unknown answer, no open
 # pull request or a failing gh call of this check change nothing: the script keeps waiting.
 # Exit status: 0 the run succeeded, 1 it ended otherwise (failure, cancelled, a draft pull request whose run is green
 # but ran no tests: a job named `draft (no CI)`), 2 wrong usage, 3 no run of this
@@ -91,13 +92,21 @@ check_pull_request() {
     return 0
 }
 
-# Cancels the runs of the waited workflow for the pull request branch that are not over, prints the one-line advice.
+# Cancels the runs of the waited workflow for the pull request branch that are not over and belong to this pull request
+# (their head commit is one of its commits: a pull request from a fork may have the same branch name), prints the
+# one-line advice.
 report_conflict() {
     cancelled=0
-    if ids="$(gh run list --branch "$pr_branch" ${workflow:+--workflow} ${workflow:+"$workflow"} --event pull_request --limit 50 \
-            --json databaseId,status -q '.[] | select(.status != "completed") | .databaseId' 2>&1)"; then
-        for id in $ids; do
+    if ! commits="$(gh pr view "$pr_number" --json commits -q '.commits[].oid' 2>&1)" || [ -z "$commits" ]; then
+        echo "ci-wait: gh pr view for the commits of pull request #$pr_number failed or answered nothing, no run cancelled: $commits" >&2
+    elif ids="$(gh run list --branch "$pr_branch" ${workflow:+--workflow} ${workflow:+"$workflow"} --event pull_request --limit 50 \
+            --json databaseId,status,headSha -q '.[] | select(.status != "completed") | "\(.databaseId):\(.headSha)"' 2>&1)"; then
+        commits=" $(printf '%s' "$commits" | tr '\n' ' ') "
+        for entry in $ids; do
+            id="${entry%%:*}"
+            head="${entry#*:}"
             case "$id" in ''|*[!0-9]*) continue ;; esac
+            case "$commits" in *" $head "*) ;; *) continue ;; esac
             if cancel_error="$(gh run cancel "$id" 2>&1)"; then
                 cancelled=$((cancelled + 1))
             else
@@ -146,6 +155,7 @@ if [ -z "$run" ]; then
         hint="the event may be lost and this commit cannot be pushed again: report it, the result of CI stays unknown"
     else
         hint="the event may be lost (push again)"
+        [ -n "$pr_state" ] || hint="$hint, or the open pull request of this commit was not found (or the lookup failed) and a pull request in conflict with its base gets no run (see 'gh pr view')"
         [ "$pr_state" = UNKNOWN ] && hint="$hint, or GitHub could not tell whether the pull request conflicts with its base (no run starts while it does; see 'gh pr view')"
     fi
     echo "ci-wait: no CI run of $event for $sha within $timeout s: $hint; check 'gh run list --commit $sha'" >&2

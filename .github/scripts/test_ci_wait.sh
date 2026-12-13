@@ -10,11 +10,13 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 failures=0
 sha=0123456789abcdef0123456789abcdef01234567
+sha_old=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+sha_fork=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'GH'
 #!/bin/sh
-# Fake gh: logs the call; `run list`, `run view` and `pr list` print the next file of their sequence, `run watch` exits
+# Fake gh: logs the call; `run list`, `run view`, `pr list` and `pr view` print the next file of their sequence, `run watch` exits
 # with the code in watch.rc. A `run list --branch` (the runs to cancel) is its own kind, run-list-branch. A file
 # `<kind>.fail` makes that kind of call fail (`run cancel` too).
 echo "$*" >> "$CASE/calls"
@@ -32,7 +34,7 @@ if [ -f "$CASE/$kind.json" ]; then
     exec jq -r "$filter" "$CASE/$kind.json"
 fi
 case "$kind" in
-    run-list|run-list-branch|run-view|pr-list)
+    run-list|run-list-branch|run-view|pr-list|pr-view)
         n=$(cat "$CASE/$kind.n" 2>/dev/null || echo 1)
         file="$CASE/$kind.$n"
         [ -f "$file" ] || file="$CASE/$kind.last"
@@ -197,6 +199,7 @@ new_case never-pr
 : > "$CASE/run-list.last"
 run_script --register-timeout 10 --interval 10 "$sha"
 expect "no pull request run and no pull request found: the event may be lost" 3 "event may be lost"
+expect "no pull request found: the hint says a conflicting pull request gets no run" 3 "pull request of this commit was not found.*in conflict with its base gets no run"
 expect_calls "a pull request is asked for its mergeability by the commit" "pr list --state open --search $sha "
 
 new_case never-pr-mergeable
@@ -204,6 +207,8 @@ new_case never-pr-mergeable
 echo "1405 MERGEABLE epic/x" > "$CASE/pr-list.last"
 run_script --register-timeout 30 --interval 10 "$sha"
 expect "a mergeable pull request without a run: the old result after the time limit" 3 "no CI run .* for $sha within 30 s"
+if grep -q "was not found" "$CASE/err"; then echo "FAIL a mergeable pull request keeps the old hint"; failures=$((failures + 1)); else
+    echo "ok   a mergeable pull request keeps the old hint"; fi
 
 new_case pr-unknown-late
 : > "$CASE/run-list.1"
@@ -238,12 +243,16 @@ expect "a failing mergeability call does not hide the run" 0 "success sha=$sha r
 new_case pr-conflict
 : > "$CASE/run-list.last"
 echo "1405 CONFLICTING epic/x" > "$CASE/pr-list.last"
-printf '71\n72\n' > "$CASE/run-list-branch.last"
+printf '%s\n%s\n' "$sha_old" "$sha" > "$CASE/pr-view.last"
+printf '71:%s\n72:%s\n' "$sha_old" "$sha" > "$CASE/run-list-branch.last"
 run_script --register-timeout 300 --interval 10 "$sha"
 expect "a conflicting pull request ends at once" 5 "pull request #1405 conflicts with its base, 2 run(s) cancelled"
 expect_calls "the runs of the branch are looked up" "run list --branch epic/x .*--event pull_request"
 expect_calls "a run that is not over is cancelled" "run cancel 71"
 expect_calls "every run that is not over is cancelled" "run cancel 72"
+expect_calls "the commits of the pull request are asked for once" "pr view 1405 --json commits"
+if [ "$(grep -c '^pr view' "$CASE/calls")" = 1 ]; then echo "ok   the commits of the pull request are fetched once"; else
+    echo "FAIL the commits of the pull request are fetched once: $(cat "$CASE/calls" | tr '\n' '|')"; failures=$((failures + 1)); fi
 if [ ! -s "$CASE/sleeps" ]; then echo "ok   a conflict is not waited for"; else
     echo "FAIL a conflict is not waited for: $(cat "$CASE/sleeps" | tr '\n' ' ')"; failures=$((failures + 1)); fi
 
@@ -259,15 +268,48 @@ if [ "$(wc -l < "$CASE/sleeps" | tr -d ' ')" = 1 ]; then echo "ok   it waited on
 new_case pr-conflict-cancel-error
 : > "$CASE/run-list.last"
 echo "1405 CONFLICTING epic/x" > "$CASE/pr-list.last"
-echo 71 > "$CASE/run-list-branch.last"
+echo "$sha" > "$CASE/pr-view.last"
+echo "71:$sha" > "$CASE/run-list-branch.last"
 : > "$CASE/run-cancel.fail"
 run_script "$sha"
 expect "a failing cancel keeps the exit code" 5 "pull request #1405 conflicts with its base, 0 run(s) cancelled"
 expect "a failing cancel is reported" 5 "gh run cancel 71 failed"
 
+new_case pr-conflict-fork
+: > "$CASE/run-list.last"
+echo "1405 CONFLICTING epic/x" > "$CASE/pr-list.last"
+printf '%s\n%s\n' "$sha_old" "$sha" > "$CASE/pr-view.last"
+printf '71:%s\n73:%s\n72:%s\n' "$sha_old" "$sha_fork" "$sha" > "$CASE/run-list-branch.last"
+run_script "$sha"
+expect "a run of a same-named branch from a fork is not cancelled, the count is right" 5 "pull request #1405 conflicts with its base, 2 run(s) cancelled"
+expect_calls "the run of the pull request is cancelled" "run cancel 71"
+if grep -q "run cancel 73" "$CASE/calls"; then echo "FAIL a run whose head is not a commit of the pull request is not cancelled"; failures=$((failures + 1)); else
+    echo "ok   a run whose head is not a commit of the pull request is not cancelled"; fi
+
+new_case pr-conflict-view-error
+: > "$CASE/run-list.last"
+echo "1405 CONFLICTING epic/x" > "$CASE/pr-list.last"
+echo "71:$sha" > "$CASE/run-list-branch.last"
+: > "$CASE/pr-view.fail"
+run_script "$sha"
+expect "commits of the pull request unknown: still a conflict, nothing cancelled" 5 "pull request #1405 conflicts with its base, 0 run(s) cancelled"
+expect "the failed commit lookup is reported" 5 "gh pr view .*no run cancelled"
+if grep -q "run cancel" "$CASE/calls"; then echo "FAIL nothing is cancelled when the commits are unknown"; failures=$((failures + 1)); else
+    echo "ok   nothing is cancelled when the commits are unknown"; fi
+
+new_case pr-conflict-view-empty
+: > "$CASE/run-list.last"
+echo "1405 CONFLICTING epic/x" > "$CASE/pr-list.last"
+echo "71:$sha" > "$CASE/run-list-branch.last"
+run_script "$sha"
+expect "an empty list of commits cancels nothing" 5 "pull request #1405 conflicts with its base, 0 run(s) cancelled"
+if grep -q "run cancel" "$CASE/calls"; then echo "FAIL nothing is cancelled with an empty list of commits"; failures=$((failures + 1)); else
+    echo "ok   nothing is cancelled with an empty list of commits"; fi
+
 new_case pr-conflict-list-error
 : > "$CASE/run-list.last"
 echo "1405 CONFLICTING epic/x" > "$CASE/pr-list.last"
+echo "$sha" > "$CASE/pr-view.last"
 : > "$CASE/run-list-branch.fail"
 run_script "$sha"
 expect "runs of the branch cannot be listed: still a conflict" 5 "pull request #1405 conflicts with its base, 0 run(s) cancelled"
@@ -367,9 +409,13 @@ JSON
 [{"number": 1400, "mergeable": "MERGEABLE", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other"},
  {"number": 1405, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "epic/admin-x"}]
 JSON
-    cat > "$CASE/run-list-branch.json" <<'JSON'
-[{"databaseId": 81, "status": "completed"}, {"databaseId": 82, "status": "in_progress"},
- {"databaseId": 83, "status": "queued"}, {"databaseId": 84, "status": "completed"}]
+    cat > "$CASE/run-list-branch.json" <<JSON
+[{"databaseId": 81, "status": "completed", "headSha": "$sha_old"}, {"databaseId": 82, "status": "in_progress", "headSha": "$sha_old"},
+ {"databaseId": 83, "status": "queued", "headSha": "$sha"}, {"databaseId": 84, "status": "completed", "headSha": "$sha"},
+ {"databaseId": 85, "status": "in_progress", "headSha": "$sha_fork"}]
+JSON
+    cat > "$CASE/pr-view.json" <<JSON
+{"commits": [{"oid": "$sha_old", "messageHeadline": "first"}, {"oid": "$sha", "messageHeadline": "second"}]}
 JSON
     run_script --register-timeout 300 "$sha"
     expect "the queries on the JSON of a conflicting pull request" 5 "pull request #1405 conflicts with its base, 2 run(s) cancelled"
@@ -379,6 +425,9 @@ JSON
     if grep -q -e "run cancel 81" -e "run cancel 84" "$CASE/calls"; then
         echo "FAIL a completed run is not cancelled"; failures=$((failures + 1)); else
         echo "ok   a completed run is not cancelled"; fi
+    if grep -q "run cancel 85" "$CASE/calls"; then
+        echo "FAIL a run of another head commit (a fork) is not cancelled"; failures=$((failures + 1)); else
+        echo "ok   a run of another head commit (a fork) is not cancelled"; fi
 
     new_case jq-other-pr
     echo '[]' > "$CASE/run-list.json"
