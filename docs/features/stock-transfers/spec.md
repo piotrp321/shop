@@ -84,7 +84,7 @@ równoległe na PostgreSQL), reguły przejść i wydania `StockTransferTest`.
 
 Wzorzec Paces Minimal na istniejących komponentach panelu (`admin-patterns`).
 
-- **Lista** `/stock-transfers` (menu Katalog, po „Magazyny”): numer, trasa źródło → cel, liczba pozycji i sztuk,
+- **Lista** `/stock-transfers` (menu Magazyn, po „Stanach magazynowych”): numer, trasa źródło → cel, liczba pozycji i sztuk,
   status, data; filtr statusu i magazynu; „Nowe przesunięcie” dla `admin` i `warehouse`.
 - **Formularz** `/stock-transfers/new`: comboboxy magazynów, wyszukiwanie wariantu po nazwie produktu albo SKU (lista
   stanów, A6), wybór i pozycje z SKU wariantu, pozycje z ilością i stanem fizycznym w źródle (wydanie sprawdza jeszcze rezerwacje).

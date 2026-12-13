@@ -91,7 +91,7 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
     <PageHeader
       ref="header"
       title="Stany magazynowe"
-      :crumbs="[{ label: 'Katalog' }, { label: 'Stany magazynowe' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Stany magazynowe' }]"
     />
 
     <Card class="gap-0 py-0">

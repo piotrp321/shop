@@ -192,7 +192,7 @@ describe("AppTopbar: store link, menu button and account", () => {
     const button = topbar.get("[data-testid=account]");
     // The visible text is the initials, the login and the roles; a label of its own would have to repeat all of it.
     expect(button.attributes("aria-label")).toBeUndefined();
-    const words = button.get("[data-testid=username]").element.parentElement as HTMLElement;
+    const words = button.get("[data-testid=username]").element.closest(".sr-only") as HTMLElement;
     // Narrow screens hide the words from the eye but keep them in the name (`sr-only`), they do not remove them (`hidden`).
     expect(words.classList).toContain("sr-only");
     expect(words.classList).not.toContain("hidden");

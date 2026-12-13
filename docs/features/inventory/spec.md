@@ -363,7 +363,7 @@ z tokenem realmu `shop`: 401):
 ## Panel (`apps/admin`)
 
 - Pozycja menu „Stany magazynowe” i trasa `/inventory`.
-- Lista (H1 „Stany magazynowe”, okruszki „Pulpit › Katalog › Stany magazynowe”, standard listy panelu:
+- Lista (H1 „Stany magazynowe”, okruszki „Pulpit › Magazyn › Stany magazynowe”, standard listy panelu:
   `docs/features/admin-design/spec.md`): wyszukiwanie po nazwie produktu (od 2 do 100 znaków po przycięciu regułą tekstu, bez znaków sterujących, z opóźnieniem), filtr
   kategorii `CategoryCombobox` (z podkategoriami), `Select` „Sortuj” produktów („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio
   zmienione”, „Najdawniej zmienione”; nazwa jest w wierszu grupy, więc nagłówki kolumn nie mają `aria-sort`), rozmiar

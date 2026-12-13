@@ -33,26 +33,21 @@ function choose(event: MouseEvent, navigate: (event?: MouseEvent) => Promise<unk
 
 // Indentation by level: the items of the second and the third level are set in under their group, the second level
 // in line with the label of its group.
-const INDENT = ["pl-3", "pl-10", "pl-13"];
-const indent = (depth: number) => INDENT[Math.min(depth, INDENT.length - 1)];
+/* The values of Paces Minimal (dark sidebar): items 14 px with a 1.25 line height, 5 px radius; sub-items indented by 30 px. */
 const ITEM =
-  "flex w-full items-center gap-2.5 rounded-md text-left text-sm text-sidebar-foreground transition-colors hover:text-sidebar-active";
-// Collapsed to icons: a top-level item is a square bar with a larger icon, its label only for screen readers.
+  "flex w-full items-center gap-2.5 rounded-[5px] text-left text-sm leading-[1.25] whitespace-nowrap text-sidebar-foreground transition-all hover:text-sidebar-hover focus-visible:text-sidebar-active";
 const COMPACT = "justify-center px-0";
 const itemClass = (depth: number, state: string[]) =>
-  menu.compact.value ? cn(ITEM, level(depth), byLevel(state, depth), COMPACT) : cn(ITEM, indent(depth), level(depth), byLevel(state, depth));
+  menu.compact.value ? cn(ITEM, level(depth), byLevel(state, depth), COMPACT) : cn(ITEM, level(depth), byLevel(state, depth));
 const iconClass = () => (menu.compact.value ? "size-5 shrink-0" : "size-4.5 shrink-0");
 const labelClass = (grow: boolean) => (menu.compact.value ? "sr-only" : grow ? "flex-1" : "");
-// A top-level item is a bar; an item inside a group is plain text.
-const LEVEL = ["py-2 pr-3 font-medium", "py-1.75 pr-2.5 font-normal"];
+const LEVEL = ["px-3 py-2 font-medium focus-visible:bg-sidebar-accent", "px-2.5 py-1.75 font-normal"];
 const level = (depth: number) => LEVEL[Math.min(depth, LEVEL.length - 1)];
-// The current item and an open group: a top-level one gets the lighter bar, one inside a group only the light text.
 const CURRENT = [
   "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-active",
-  "aria-[current=page]:font-medium aria-[current=page]:text-sidebar-active",
+  "aria-[current=page]:font-medium aria-[current=page]:text-sidebar-hover",
 ];
-// The open group keeps its look in the collapsed sidebar too, where its items are hidden and it is not „expanded”.
-const OPEN = ["data-open:bg-sidebar-accent data-open:text-sidebar-active", "data-open:text-sidebar-active"];
+const OPEN = ["data-open:bg-sidebar-accent data-open:text-sidebar-active", "data-open:text-sidebar-hover"];
 const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, classes.length - 1)];
 </script>
 
@@ -76,14 +71,14 @@ const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, cl
         <span :class="labelClass(true)">{{ entry.label }}</span>
         <ChevronDown
           v-if="!menu.compact.value"
-          :class="cn('size-4 shrink-0 transition-transform', menu.isOpen(entry.id) && 'rotate-180')"
+          :class="cn('size-3.5 shrink-0 transition-transform', menu.isOpen(entry.id) && 'rotate-180')"
           aria-hidden="true"
         />
       </button>
       <ul
         v-show="menu.isOpen(entry.id) && !menu.compact.value"
         :id="menu.regionId(entry.id)"
-        class="mt-1 flex flex-col gap-1"
+        class="mt-1 flex flex-col gap-1 pl-7.5"
       >
         <AppMenuItem
           v-for="child in entry.children"

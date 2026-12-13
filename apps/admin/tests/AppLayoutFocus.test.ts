@@ -35,7 +35,6 @@ const routes = [
       // Targets of the menu that the tests do not visit.
       { path: "products/new", name: "product-new", component: page("Nowy produkt") },
       { path: "categories", name: "categories", component: page("Kategorie") },
-      { path: "prices", name: "prices", component: page("Ceny") },
       { path: "inventory", name: "inventory", component: page("Stany") },
       { path: "warehouses", name: "warehouses", component: page("Magazyny") },
       { path: "stock-transfers", name: "stock-transfers", component: page("Przesunięcia") },

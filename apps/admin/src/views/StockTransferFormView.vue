@@ -125,7 +125,7 @@ const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => dirty.value);
     <PageHeader
       ref="header"
       title="Nowe przesunięcie"
-      :crumbs="[{ label: 'Katalog' }, { label: 'Przesunięcia', to: { name: 'stock-transfers' } }, { label: 'Nowe przesunięcie' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Przesunięcia', to: { name: 'stock-transfers' } }, { label: 'Nowe przesunięcie' }]"
     />
 
     <Alert
