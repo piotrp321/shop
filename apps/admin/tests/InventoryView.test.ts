@@ -242,6 +242,26 @@ describe("InventoryView", () => {
       expect(wrapper.get("[data-testid=level-hint]").text()).toBe("Filtr poziomu jest niedostępny po wybraniu magazynu.");
     });
 
+    it("shows the loading state, not the rows of the old scope, until the answer for a newly chosen warehouse", async () => {
+      serve({ pages: { "": { items: [item("Bidon", { stock: stock({ physical: 9 }) })], next: null } } });
+      wrapper = await mountView(["admin"]);
+      expect(wrapper.get("[data-testid=physical]").text()).toBe("9");
+      expect(wrapper.find("[data-testid=export-scope-note]").exists()).toBe(false);
+
+      let answer: (value: unknown) => void = () => undefined;
+      mocks.get.mockImplementation(async (path: string) => (path === STOCK ? new Promise((resolve) => (answer = resolve)) : { data: { items: [WAREHOUSE] }, response: { status: 200 } }));
+      await wrapper.router.push(`/inventory?warehouse=${WAREHOUSE.warehouseId}`);
+      await settle();
+
+      expect(wrapper.findAll("[data-testid=stock-row]")).toHaveLength(0);
+      expect(wrapper.find("[data-testid=list-loading]").exists()).toBe(true);
+      expect(wrapper.get("[data-testid=export-scope-note]").text()).toBe("Eksport CSV obejmuje wszystkie magazyny.");
+
+      answer({ data: { items: [{ productId: "p-1", name: "Bidon", image: null, variants: [variant({ warehouse: { physical: 2, level: "low_stock" } })] }], next: null }, response: { status: 200 } });
+      await settle();
+      expect(wrapper.get("[data-testid=physical]").text()).toBe("2");
+    });
+
     it("drops the warehouse when a level is in the address, the level being of all warehouses", async () => {
       serve({ pages: { "": { items: [item("Bidon")], next: null } } });
       wrapper = await mountView(["support"], "/inventory?warehouse=0193a000-0000-7000-8000-000000000001&level=low_stock");

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { canChangeStock as mayChangeStock } from "@/auth/permissions";
 import { ClipboardPen, History, PackagePlus, Warehouse } from "lucide-vue-next";
-import { computed, nextTick, onMounted, ref, useId } from "vue";
+import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -78,6 +78,18 @@ async function clearFilters() {
   await nextTick();
   toolbar.value?.focusSearch();
 }
+
+// The pager keeps the old rows until the answer to a new query, but the columns and the cells follow the chosen
+// warehouse at once: rows of another scope would show its numbers under the headers of this one, so until the answer
+// the table shows its loading state instead.
+const shownWarehouse = ref(list.warehouse.value);
+watch(loading, (now) => {
+  if (!now) {
+    shownWarehouse.value = list.warehouse.value;
+  }
+});
+const scopeChanging = computed(() => loading.value && list.warehouse.value !== shownWarehouse.value);
+const shownRows = computed(() => (scopeChanging.value ? [] : rows.value));
 
 // The reservations are of the variant, not of a warehouse: scoped to one, the list shows its physical units, the units on
 // their way to it and their level, without the reserved and the available ones (decision D7 B).
@@ -242,6 +254,13 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
           </div>
         </template>
         <template #actions>
+          <p
+            v-if="list.warehouse.value !== null && canExport(auth.staff, 'stock') && !forbidden"
+            data-testid="export-scope-note"
+            class="self-center text-xs text-muted-foreground"
+          >
+            Eksport CSV obejmuje wszystkie magazyny.
+          </p>
           <CsvExportButton
             v-if="canExport(auth.staff, 'stock') && !forbidden"
             type="stock"
@@ -263,14 +282,14 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
       <DataTable
         label="Lista stanów magazynowych"
         :columns="columns"
-        :rows="rows"
+        :rows="shownRows"
         :row-key="(row: StockRow) => row.variantId"
         row-testid="stock-row"
         :group-key="(row: StockRow) => row.productId"
         group-testid="product-row"
         error-testid="stock-error"
         :loading="loading"
-        :loaded="loaded"
+        :loaded="loaded && !scopeChanging"
         :error="error"
         :forbidden="forbidden"
         :retry="list.retry"
