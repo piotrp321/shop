@@ -214,6 +214,8 @@ Elasticsearcha.
   (`docs/features/overload-protection/spec.md`, R1: zapytania listy do indeksu biorą te same S miejsc co listingi
   sklepu) albo alias wskazujący indeks starszej definicji (zapytanie o brakujące pole dałoby po cichu złe wyniki): lista idzie istniejącym kodem PostgreSQL
   (`DbalBackofficeProductSource`), z tym samym kursorem i semantyką.
+- Filtry dostępności, ceny i marki oraz sort po cenie listy Produkty (`docs/features/admin-products/spec.md`) istnieją
+  tylko w indeksie: z nimi ścieżka awaryjna nie czyta bazy, tylko odpowiada 503 z `Retry-After`.
 - Ochrona bazy: najwyżej 2 jednoczesne zapytania awaryjne na całe API (blokady doradcze PostgreSQL, bez nowej usługi)
   i `statement_timeout` żądania HTTP z PERF-1 (3 s). Trasy list opartych na `BackofficeProductSource` (Produkty, Ceny,
   Stany) wypadają z `long_routes`, bo zwykła droga jest ograniczona indeksem wyszukiwania, a ścieżka awaryjna nie może

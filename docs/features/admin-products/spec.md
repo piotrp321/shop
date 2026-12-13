@@ -1,0 +1,75 @@
+# Produkty w panelu: lista, siatka, podgląd, dodawanie i edycja
+
+Wzorzec: Paces Tailwind, skórka Minimal, ekrany `apps-ecommerce-products`, `-products-grid`, `-product-details`,
+`-product-add` (kopia lokalna: `docs/adr/ui-reference-templates.md`). Ekrany odtwarzają wygląd i zachowanie wzorca
+na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
+
+## Trasy
+
+| Trasa | Nazwa | Ekran |
+|-------|-------|-------|
+| `/products` | `products` | lista (tabela), `?view=grid` siatka |
+| `/products/new` | `product-new` | dodawanie (tylko `canManageProducts`) |
+| `/products/:id` | `product` | podgląd tylko do odczytu |
+| `/products/:id/edit` | `product-edit` | edycja |
+
+## Lista i siatka
+
+- **Karty KPI** (tylko w widoku tabeli, jak wzorzec) z istniejącego `GET /admin/dashboard`, pobierane raz przy
+  wejściu, z własnym stanem ładowania i błędu (tabela na nie nie czeka); karta bez danych dla roli się nie pokazuje.
+  - „Produkty”: szacunek ze statystyk bazy, oznaczony „≈” i „szacunek”; dół: liczba kategorii.
+  - „Bez zdjęć” (admin, marketing): dół „Pokaż na liście” (`?images=none`).
+  - „Warianty bez stanu” (admin, magazyn): liczy warianty, nie produkty; dół: warianty z niskim stanem.
+- **Kolumny tabeli:** Produkt (zdjęcie, nazwa, marka), Kod, Kategoria, Dostępność, Cena, Warianty, Ocena, Status,
+  Opublikowano, Ostatnia zmiana, Akcje (Zobacz, Edytuj, Podgląd w sklepie). Sortowalne nagłówki: nazwa, cena,
+  ostatnia zmiana.
+- **Siatka:** kafle (zdjęcie w rozmiarze `listing`, nazwa, ocena, cena, status, „Edytuj”) i lewy panel filtrów,
+  poniżej `lg` w szufladzie.
+- **Filtry** (stan w adresie): fraza, kategoria, status, zdjęcia, oraz dostępność (`availability`), cena od–do
+  w groszach (`priceMin`, `priceMax`), marka (`brand`, do 20) i sort `price`/`-price`.
+- **Dane pozycji** API dokłada zbiorczo dla całej strony, po jednym odczycie na stronę: marka i data publikacji
+  (jedno zapytanie `summaries`), cena i dostępność z oferty Cart (`ProductOfferFacts`, z wariantami szkiców), ocena
+  z `ProductRatingSource`. Działa tak samo z indeksu i z fallbacku PostgreSQL.
+- **Cena** to zakres cen wariantów, które można kupić (reguła sklepu i pól indeksu `from_gross`, `max_gross`,
+  `buy_prices`); produkt bez takiego wariantu ma „—”, jest „Niedostępny” i przy sorcie po cenie stoi na końcu.
+  Filtr ceny i sort używają tej samej reguły, więc lista, filtr i sort są zgodne.
+- **Nowe filtry działają tylko w indeksie**, na pełnym aliasie (szkice i opublikowane), klauzulami wspólnymi
+  z listingiem sklepu (`ProductOfferClauses`). Gdy indeks nie odpowiada, a żądanie ma nowy filtr albo sort po cenie,
+  API zwraca 503 z polskim komunikatem i `Retry-After`; panel pokazuje błąd z „Spróbuj ponownie” i „Wyczyść
+  filtry”. Bez nich lista spada do PostgreSQL jak dotąd (`degraded`).
+- **Eksport CSV** nie obsługuje nowych filtrów ani sortu po cenie: przycisk jest wtedy wyłączony z wyjaśnieniem.
+- Dokument szkicu ma cenę i dostępność od przebudowy indeksu po tej zmianie (wcześniej indeksowane szkice ich nie
+  mają, dopóki dokument nie zostanie zapisany ponownie).
+
+## Podgląd
+
+- Galeria (zdjęcia w rozmiarze `product`, miniatury, strzałki i klawiatura), akcje: Edytuj, Opublikuj / Wycofaj
+  z publikacji (wycofanie przez `ConfirmDialog`; tylko `canManageProducts`), Podgląd w sklepie (opublikowany).
+- Dostępność, ocena z „(N opinii)” jako link do opublikowanych opinii tego produktu
+  (`/reviews?product=<id>&status=approved`), fakty (kod, kategoria, marka, dostępne sztuki, opublikowano, warianty),
+  cena od–do, opisy z „Pokaż więcej”, parametry i tabela wariantów.
+- Dane z `GET /admin/products/{id}` (z `rating` i zdjęciem `large`), `/prices` i `/stock?productId=`.
+
+## Dodawanie i edycja
+
+Układ `product-add`: lewa kolumna z kartami „Dane produktu”, „Zdjęcia”, „Warianty”, „Ceny i stany”, „Parametry”,
+prawa z „Organizacja” (kategorie, klasa podatkowa, marka) i „Status”. Logika zapisu, blokada pól i ochrona szkicu
+bez zmian.
+
+## Opinie produktu
+
+`GET /admin/reviews?productId=<uuid>` (łączony ze `status`, ten sam kursor) czyta indeks
+`(product_id, submitted_at, id)`. Panel: parametr adresu `product` z czipem nazwy, „Wyczyść filtry” go czyści,
+eksport opinii jest przy nim ukryty.
+
+## Odstępstwa od wzorca
+
+| Odstępstwo | Powód |
+|------------|-------|
+| Paginacja kursorowa (poprzednia/następna) zamiast numerów stron | skala 10 mln produktów |
+| Mniej niż 5 kart KPI, bez sprzedaży i przychodu, bez animacji liczb | tylko istniejące statystyki katalogu; bez nowej zależności |
+| Brak kolumn Orders i Stock, liczników przy filtrach siatki i zaznaczania wierszy | wymagałyby nowych agregacji; brak akcji zbiorczych |
+| Cena od–do dwoma polami zamiast suwaka | bez nowej zależności, kwoty dokładne do grosza |
+| Kafle siatki 4 kolumny od `xl`, nie od `lg` | obok sidenava kafle przy `lg` miałyby ok. 140 px |
+| Kolumna „Ostatnia zmiana” | sort po ostatniej zmianie potrzebuje nagłówka |
+| „Opublikuj” formularza w karcie „Status”, nie w stopce | stopka (`SaveBar`) pokazuje się tylko przy niezapisanych zmianach, a wtedy publikacja jest zablokowana |
