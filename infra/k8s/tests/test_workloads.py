@@ -105,7 +105,7 @@ class WorkloadsTest(unittest.TestCase):
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
         self.assertRegex(compose_service("keycloak"), r"\n    build:\n      context: \./infra/keycloak\n")
         self.assertEqual([], [image for image in used if "docker.elastic.co" in image or "quay.io/keycloak" in image])
-        self.assertEqual({"api", "store", "admin", "elasticsearch", "keycloak", "profiler"}, {image.split("/")[-1].split(":")[0] for image in own})
+        self.assertEqual({"api", "store", "admin", "elasticsearch", "keycloak", "profiler"}, {image.split("/")[-1].split(":")[0].split("@")[0] for image in own})
 
     def test_every_image_of_ci_is_pinned_but_ours_which_smoke_imports_by_tag(self):
         for workload in of_kind("ci", "Deployment", "StatefulSet", "Job", "CronJob"):
@@ -126,7 +126,8 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_keycloak_runs_the_image_built_from_its_dockerfile(self):
         for case, image, policy in (
-            ("prod", f"ghcr.io/piotrp321/shop/keycloak:{REVISION}@{DIGESTS['keycloak']}", "IfNotPresent"),
+            # By the digest alone: a deployment that did not change Keycloak must not restart it (Recreate).
+            ("prod", f"ghcr.io/piotrp321/shop/keycloak@{DIGESTS['keycloak']}", "IfNotPresent"),
             ("ci", f"shop-smoke/keycloak:{REVISION}", "Never"),
         ):
             container = containers(by_logical(case, "Deployment")["keycloak"])[0]

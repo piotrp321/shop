@@ -29,10 +29,15 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 
-1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu pakiety `shop/api`, `shop/store`, `shop/admin`,
-   `shop/elasticsearch`, `shop/keycloak` (i `shop/profiler`, jeśli powstał) ustaw na **publiczne** (Packages → pakiet → Package settings →
-   Change visibility), żeby k3s pobierało je bez `imagePullSecret`. Nie włączaj retencji ani czyszczenia wersji pakietów:
-   obrazy z digestami, do których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji.
+1. Widoczność pakietów GHCR (pakiet powstaje przy pierwszym pushu obrazu i jest prywatny, a k3s pobiera obrazy bez
+   `imagePullSecret`): pierwsze wdrożenie uruchom (`gh workflow run deploy.yml --ref main`), a gdy job `images` wypchnie obrazy,
+   **od razu** ustaw pakiety `shop/api`, `shop/store`, `shop/admin`, `shop/elasticsearch`, `shop/keycloak` (i `shop/profiler`,
+   jeśli powstał) na **publiczne** (Packages → pakiet → Package settings → Change visibility); GitHub nie udostępnia tego
+   w API. Do tego czasu pody z nowymi obrazami czekają w `ImagePullBackOff` i ruszają same po zmianie widoczności, a job `deploy`
+   czeka na gotową rewizję do 35 minut. Publiczność jest zgodna z licencjami: repozytorium jest publiczne, a zasoby motywów
+   Keycloaka to fonty SIL OFL i zdjęcie z `THIRD_PARTY_NOTICES.md` aplikacji (`apps/admin`, `apps/store`). Nie włączaj retencji
+   ani czyszczenia wersji pakietów: obrazy z digestami, do których odwołują się snapshoty `deploy-images`, są potrzebne do
+   cofnięcia wersji.
 2. Rulesety (każdy plik osobno; oba obejmują `deploy-images`):
 
    ```sh
