@@ -12,7 +12,7 @@ Elasticsearcha i Postgresa, `cpu.stat` kontenera ES. Linia bazowa: `docs/reports
   tej gałęzi (suity `demo-data` i `functional` na stosie `promotions-2-8e4577`). Czasy są tylko porównawcze.
 - Stos `esidx` (dane i indeks raportu ES-INDEX), ES z limitami serwera (sterta 1 GB, limit 2 GiB, 8 CPU,
   `docs/reports/es-index-2026-12-12/measure.override.yaml`). API i workery z kodem gałęzi przez bind mount
-  `apps/api` tego worktree; sklep i panel bez zmian (kod `develop` z SEARCH-COMPLETENESS), sklep w trybie `dev`.
+  `apps/api` tego worktree; sklep i panel bez zmian (kod `develop` z SEARCH-COMPLETENESS), sklep w trybie `dev` (M1–M5; M6 ma własny opis).
   Jedna replika `worker-indexing`, chyba że wariant mówi inaczej.
 - Okno pomiarowe uzgodnione z sesją CLUSTER-ISOLATION (#773): nic z jej pracy nie działało na `esidx`, klaster k3d
   był usunięty; do ok. 17:30 na jej stosie compose `catstree` biegły testy API i `make -C apps/api check` (pierwsze
@@ -127,19 +127,72 @@ i działanie cache, nie budżet W1.
 
 Przy aktywnej promocji (ten sam host, równolegle z testami) gałąź: koszyk p50 8,3–12,1, oferty p50 8,1–11,2.
 
+### M6: propagacja przy ruchu listingów, sklep `production`, 1 i 4 repliki (19:59–20:48)
+
+Drugie okno na `esidx` po poprawkach przeglądu. Sklep w trybie `production` (`next build`), API, workery i sklep
+z kodem epiku sprzed scalenia `develop` (df913c9c8, dokument v6): kod z `develop` buduje dokument v7 z polem `code`,
+którego indeks v6 (mapping `strict`) nie przyjmuje (pierwszy przebieg na tym kodzie odrzucił zapisy i przerwałem go;
+jego wiadomości usunięte z kolejki i `failed`). Kod promocji i indeksowania jest ten sam co na gałęzi. Host: ok. 100
+kontenerów innych stosów, load average ok. 5–6. Ta sama promocja 10% na „Sporty wodne” (1 076 227 produktów).
+Ruch: `baseline.py --mode open`, fazy po 15 s 10, 20 i 40 listingów/s na stronach sklepu, każde żądanie na
+nieużytym adresie z `baseline.py urls` (strony katalogu na zimno w Varnishu, wspólne odczyty API częściowo
+trafiają), powtarzane do końca propagacji; Varnish z `varnishstat` przed i po fazie.
+
+| Przebieg | Repliki | Cache PG | Ruch | Czas do ostatniego | Średnio | CPU PG / ES / workery (rdzenie) | Zapis ES | `failed` |
+|---|---|---|---|---|---|---|---|---|
+| r1 koniec | 1 | zimny | brak¹ | 650 s (10,8 min) | 1 658/s | 0,39 / 0,59 / – | 20 MB/s | 0 |
+| r3 koniec | 1 | ciepły | brak¹ | 445 s (7,4 min) | 2 417/s | 0,44 / 0,77 / – | 32 MB/s | 0 |
+| r6 start | 1 | ciepły | 10/20/40/s | 463 s (7,7 min) | 2 324/s | 0,49 / 1,29 / – | 28 MB/s | 0 |
+| r2 start | 4 | ciepły | brak¹ | 172 s (2,9 min) | 6 239/s | 1,63 / 2,07 / – | 68 MB/s | 0 |
+| r4 start | 4 | ciepły | 10/20/40/s | 163 s (2,7 min) | 6 615/s | 1,61 / 3,23 / 1,24 | 68 MB/s | 0 |
+| r5 koniec | 4 | ciepły | 10/20/40/s | 146 s (2,4 min) | 7 356/s | 1,41 / 3,77 / 1,22 | 83 MB/s | 0 |
+| r7 koniec | 4 | ciepły | brak | 135 s (2,2 min) | 7 984/s | 1,40 / 2,39 / 1,21 | 81 MB/s | 0 |
+
+¹ Ruch w r1–r3 nie poszedł: tryb `open` wymaga osobnego adresu na żądanie, a lista miała 132 adresy (narzędzie
+kończyło fazę od razu); r4–r6 powtórzone z 10 704 i 8 244 nieużytymi adresami. Partie `jobs` (215) zawsze ok.
+25–30 s. CPU workerów w r1–r3 i r6 nie zmierzone (licznik jednej repliki zerował się przy skalowaniu).
+
+Strony sklepu w trakcie (p50 / p95 / p99 ms, błędy 5xx):
+
+| Faza | 10/s | 20/s | 40/s | 5xx | Trafienia Varnisha |
+|---|---|---|---|---|---|
+| przed (adresy 1–1050) | 31 / 146 / 186 | 30 / 146 / 198 | 30 / 117 / 187 | 0 z 1050 | 35–37% |
+| r4 start, 4 repliki | 32 / 146 / 228 | 36 / 150 / 226 | 43 / 184 / 304 | 0 z 3600 | 37–38% |
+| r5 koniec, 4 repliki | 32 / 139 / 213 | 38 / 175 / 240 | 47 / 358 / 919 | 22 z 3300 (0,7%) | 38–40% |
+| po (adresy 28–30) | 28 / 157 / 558 | 20 / 132 / 171 | 23 / 113 / 185 | 0 z 1050 | 35–39% |
+| r6 start, 1 replika² | 17 / 96 / 205 | 17 / 93 / 186 | 16 / 85 / 197 | 0 z 7800 | 34% |
+
+² Inna pula adresów (bez głębokich stron fraz, które dają 404 poza liczbą wyników), więc porównywalna tylko
+z własną fazą, nie z wierszem „przed”. 404 (26 z 9000 w r4–r5) to te głębokie strony fraz, ta sama odpowiedź
+poza propagacją.
+
+- **Błędy przy 4 replikach:** 22 odpowiedzi 500/503 sklepu w r5 (40/s), przyczyna w API:
+  `circuit_breaking_exception` (429, `[parent] Data too large`) ES ze stertą 1 GB, gdy 4 workery piszą paczki
+  (zapis 83 MB/s, CPU ES 3,8 rdzenia) równolegle z fasetami listingów; sklep zgłasza `CatalogUnavailableError`, Varnish
+  nie zapisuje 5xx. p99 przy 40/s rośnie z 187 do 919 ms. Przy 1 replice (r6) 0 błędów z 7800 i bez wzrostu
+  opóźnień w trakcie.
+- **Start i koniec:** strona `/sporty-wodne` po propagacji startu: „od 150,00 zł” → „od 135,00 zł”, 139,99 → 126,00
+  zł; po końcu z powrotem 150,00 i 139,99 (unieważnienie xkey po zapisie w indeksie). `failed` 0 we wszystkich
+  przebiegach, kolejki puste po każdym.
+- **Indeks:** po r1–r7 (+7 odświeżeń po 1,08 mln) 8 694 594 usuniętych dokumentów Lucene (z 5 711 384), 70 segmentów
+  (z 20), 15,48 GB (z 12,70 GB); `_count` 10 000 191, alias, `definition_hash` i wersja 6 bez zmian.
+
 ## Wnioski
 
-- **Cel R9 spełniony na granicy:** 1,08 mln produktów w 13,9 min przy 1 replice `worker-indexing`, bez błędów,
-  na obciążonym hoście. Wąskim gardłem jest odczyt Postgresa z dysku przy budowie dokumentów, nie ES ani partie
-  `jobs` (30 s). Więcej replik pomaga (4,9 min w wariancie 4 replik, z rozgrzanym cache), więc zapas jest w skalowaniu
-  workera, bez zmiany kodu. Nie sprawdzałem 10 mln produktów naraz ani serwera produkcyjnego.
+- **Cel R9 spełniony z zapasem przy 1 replice:** 1,08 mln produktów w 7,4–7,7 min z rozgrzanym cache Postgresa (także
+  przy ruchu 10–40 listingów/s), 10,8 min na zimno, 13,9 min na zimno przy mocno obciążonym hoście (M1); bez błędów.
+  Wąskim gardłem przy 1 replice jest odczyt Postgresa przy budowie dokumentów, nie ES ani partie `jobs`.
+- **Liczba replik `worker-indexing`: zostaje 1.** 4 repliki skracają propagację 2,7–3 razy (2,2–2,9 min), ale przy
+  ES ze stertą 1 GB (limit serwera) i ruchu 40 listingów/s wybijają wyłącznik pamięci ES: 0,7% stron sklepu 5xx
+  i p99 919 ms. Cel 15 min nie wymaga więcej niż 1 repliki; 2 repliki nie mierzyłem. Nie sprawdzałem 10 mln
+  produktów naraz ani serwera produkcyjnego.
 - **Listingi i wyszukiwanie:** zapytania bez zmian; fasety na zimno +4–21% i więcej CPU ES po masowym odświeżeniu,
   co przypisuję usuniętym dokumentom i segmentom (nierozdzielone od obciążenia hosta). Masowa promocja zostawia
   w indeksie usunięte dokumenty proporcjonalne do liczby produktów; strojenie łączenia segmentów to #781.
 - **Koszyk:** wycena kombinacji promocji dla każdej metody dostawy (R13) kosztuje ok. +2,5 ms na odczyt koszyka
   (p50 ok. 8 ms wobec 5,5 ms); budżet W5 to p50 50 ms. Odczyt ofert bez mierzalnej różnicy.
-- **Nie zmierzone:** budżety stron sklepu (sklep w trybie `dev`), test obciążeniowy k6 całego ruchu (W10) i wpływ
-  propagacji na listingi w trakcie jej trwania.
+- **Nie zmierzone:** budżety stron sklepu W1 (M6 porównuje opóźnienia w trakcie propagacji, nie jest pomiarem budżetu),
+  test obciążeniowy k6 całego ruchu (W10), 2 repliki `worker-indexing`.
 
 ## Polecenia
 
@@ -159,6 +212,10 @@ python3 load/baseline.py urls http://localhost:48302 http://localhost:48300 mix.
 python3 load/baseline.py run mix-store.json m4.jsonl --mode single;  varnishstat -1 przed i po
 # M5
 python3 load/baseline.py run m5.json m5.jsonl --mode single          # 3× na kodzie gałęzi, 3× na kodzie es-index
+# M6 (kod df913c9c8 przez bind mount api, workerów i sklepu; STORE_MODE=production)
+python3 load/baseline.py urls http://localhost:48302 http://localhost:48300 urls.json --listings 4000 --products 0 --seed 1365
+python3 load/baseline.py run slice-NNN.json tr.jsonl --mode open --rate 10|20|40 --duration 15   # w pętli do końca propagacji
+POST /api/v1/admin/promotions … / PUT … (endsAt = teraz);  --scale worker-indexing=1|4
 # powrót
 bin/console doctrine:migrations:migrate 'DoctrineMigrations\Version20261213100000AddParameterReindexRuns'
 docker compose -f compose.yaml -f docs/reports/es-index-2026-12-12/measure.override.yaml up -d --no-deps --no-build --scale worker-indexing=1 <usługi>
