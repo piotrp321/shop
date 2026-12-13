@@ -264,9 +264,9 @@ final readonly class OrdersVerifier
         $rows = $this->connection->iterateAssociative(
             'SELECT o.number, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.regular_unit_gross,
                     (SELECT h.gross_amount FROM pricing_price_history h WHERE h.variant_id = l.variant_id AND h.changed_at <= o.placed_at ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS regular,
-                    p.id AS active_id, p.percent_off AS active_percent
+                    p.id AS active_id, p.benefit_value AS active_percent
              FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id
-             LEFT JOIN LATERAL (SELECT pr.id, pr.percent_off FROM pricing_promotion_variant pv JOIN pricing_promotion pr ON pr.id = pv.promotion_id
+             LEFT JOIN LATERAL (SELECT pr.id, pr.benefit_value FROM pricing_promotion_variant pv JOIN pricing_promotion pr ON pr.id = pv.promotion_id
                                 WHERE pv.variant_id = l.variant_id AND pr.starts_at <= o.placed_at AND o.placed_at < pr.ends_at LIMIT 1) p ON true'.$sample.'
              ORDER BY o.number, l.position',
         );

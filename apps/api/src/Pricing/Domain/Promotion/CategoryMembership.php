@@ -15,7 +15,7 @@ final readonly class CategoryMembership
 {
     /**
      * @param array<string, list<string>>                                                  $productCategories the main and additional categories of each product now
-     * @param list<array{productId: string, before: list<string>, at: \DateTimeImmutable}>  $productChanges    oldest first
+     * @param list<array{productId: string, before: list<string>, at: \DateTimeImmutable}> $productChanges    oldest first
      * @param array<string, string|null>                                                   $parents           the parent of each known category now
      * @param list<array{categoryId: string, before: string|null, at: \DateTimeImmutable}> $parentChanges     oldest first
      */

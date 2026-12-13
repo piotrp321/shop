@@ -25,8 +25,7 @@ final readonly class PromotionBenefit
         return match ($kind) {
             BenefitKind::Percent => self::percent(PercentOff::of($value ?? 0)),
             BenefitKind::Amount => null === $value || $value < self::MIN_AMOUNT || $value > self::MAX_AMOUNT
-                ? throw InvalidPromotion::amountOff()
-                : new self($kind, $value),
+                ? throw InvalidPromotion::amountOff() : new self($kind, $value),
             BenefitKind::FreeDelivery => null === $value ? new self($kind, null) : throw InvalidPromotion::benefitValueForFreeDelivery(),
         };
     }

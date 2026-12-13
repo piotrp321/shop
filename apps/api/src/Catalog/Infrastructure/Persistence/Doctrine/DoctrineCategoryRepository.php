@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Persistence\Doctrine;
 
+use App\Catalog\Application\Port\Clock;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Category\CategoryAlreadyExists;
 use App\Catalog\Domain\Category\CategoryId;
@@ -13,7 +14,6 @@ use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Catalog\Domain\Category\CategorySlugTaken;
-use App\Catalog\Application\Port\Clock;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryParentChangeRecord;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;

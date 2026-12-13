@@ -84,10 +84,10 @@ final class Order
     /**
      * A new order in the status new, to be paid by PAYMENT_TIME from now; records OrderPlaced.
      *
-     * @param ?AccessToken    $accessToken    of a guest order; a customer order has none
-     * @param list<OrderLine> $lines          in the order of the cart
-     * @param ?OrderDiscount  $discount       the code the order was placed with, if any
-     * @param OrderDelivery   $delivery       the chosen method and its cost; every new order has one (P19)
+     * @param ?AccessToken       $accessToken    of a guest order; a customer order has none
+     * @param list<OrderLine>    $lines          in the order of the cart
+     * @param ?OrderDiscount     $discount       the code the order was placed with, if any
+     * @param OrderDelivery      $delivery       the chosen method and its cost; every new order has one (P19)
      * @param ?BillingDetails    $billingDetails other details for the invoice than the contact and the address, if given
      * @param ?CartPromotionCopy $cartPromotion  the cart discount the order was placed with (R14)
      * @param ?CartPromotionCopy $freeDelivery   the free delivery promotion that made the delivery free

@@ -42,7 +42,7 @@ final readonly class OrdersLoader
     private const array LINE_COLUMNS = [
         'id', 'order_id', 'position', 'variant_id', 'product_id', 'product_name', 'variant_label', 'quantity', 'unit_net', 'unit_vat', 'unit_gross',
         'vat_rate_bp', 'tax_class', 'line_net', 'line_vat', 'line_gross', 'discount_gross', 'promotion_id', 'promotion_name', 'promotion_percent_off',
-        'regular_unit_gross',
+        'promotion_amount_off', 'regular_unit_gross',
     ];
 
     public function __construct(
@@ -143,7 +143,7 @@ final readonly class OrdersLoader
                 yield [
                     $l->id, $order->id, $l->position, $l->variantId, $l->productId, $l->productName, $l->variantLabel, $l->quantity, $l->unitNet, $l->unitVat, $l->unitGross,
                     $l->vatRateBp, $l->taxClass, $l->lineNet, $l->lineVat, $l->lineGross, $l->discountGross, $l->promotionId, $l->promotionName, $l->promotionPercentOff,
-                    $l->regularUnitGross,
+                    $l->promotionAmountOff, $l->regularUnitGross,
                 ];
             }
         }

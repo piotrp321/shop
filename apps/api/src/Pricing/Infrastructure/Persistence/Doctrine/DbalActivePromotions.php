@@ -78,11 +78,11 @@ final readonly class DbalActivePromotions implements ActivePromotions
             .'AND p.starts_at <= CAST(:at AS timestamptz) AND p.ends_at > CAST(:at AS timestamptz) ORDER BY p.id',
             ['at' => $moment->format(self::MOMENT)],
         ) as $row) {
-            \assert(\is_string($row['name']) && \is_int($row['minimum_order_gross']));
+            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_int($row['minimum_order_gross']));
             $benefit = PromotionColumns::catalogPromotion($row)->benefit;
             $own = Promotion::discountTypeOf(PromotionType::Cart, $benefit);
             $promotions[] = new CartPromotion(
-                PromotionId::fromString((string) $row['id']),
+                PromotionId::fromString($row['id']),
                 $row['name'],
                 $benefit,
                 $row['minimum_order_gross'],

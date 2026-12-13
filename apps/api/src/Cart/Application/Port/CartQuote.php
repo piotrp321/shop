@@ -11,7 +11,7 @@ namespace App\Cart\Application\Port;
 interface CartQuote
 {
     /**
-     * @param list<CartQuoteLine> $lines        1 to 50 lines of distinct variants, in the order of the cart
+     * @param list<CartQuoteLine>      $lines        1 to 50 lines of distinct variants, in the order of the cart
      * @param string|null              $discountCode the code as the customer typed it (blank: no code), at most 64 characters
      * @param list<CartDeliveryOption> $methods      the delivery methods to price (the active ones)
      */

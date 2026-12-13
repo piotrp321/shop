@@ -324,7 +324,7 @@ final readonly class BasketQuote
 
         $codeAmount = 0;
         if (null !== $code) {
-            [$codeAmount, $taken] = self::apply($priced, $values, $code->combinations(), static fn (int $base): int => self::discountOf($code->value(), $base));
+            [$codeAmount, $taken] = self::apply($priced, array_values($values), $code->combinations(), static fn (int $base): int => self::discountOf($code->value(), $base));
             if (0 === $codeAmount) {
                 return null;
             }
@@ -352,7 +352,7 @@ final readonly class BasketQuote
             'discountAmount' => $discountAmount,
             'code' => $code,
             'codeAmount' => $codeAmount,
-            'shares' => $shares,
+            'shares' => array_values($shares),
             'freeDelivery' => $freeDelivery,
             'deliveries' => $deliveries,
         ];
@@ -363,14 +363,17 @@ final readonly class BasketQuote
      */
     private static function withoutFreeDelivery(array $options, int $subtotal): int
     {
-        return min(array_map(static fn (BasketDeliveryOption $option): int => null !== $option->freeFromGross && $subtotal >= $option->freeFromGross ? 0 : $option->priceGross, $options));
+        $costs = array_map(static fn (BasketDeliveryOption $option): int => null !== $option->freeFromGross && $subtotal >= $option->freeFromGross ? 0 : $option->priceGross, $options);
+        \assert([] !== $costs);
+
+        return min($costs);
     }
 
     /**
      * A discount over the lines that take it: its amount on their value and its shares by line index.
      *
      * @param list<array{line: BasketLine, price: BasketPrice, gross: int}> $priced
-     * @param list<int>                                                     $values the values of the lines before this discount
+     * @param list<int>                                                     $values   the values of the lines before this discount
      * @param callable(int): int                                            $amountOf
      *
      * @return array{int, array<int, int>}
@@ -393,7 +396,7 @@ final readonly class BasketQuote
     }
 
     /**
-     * @param list<array{line: BasketLine, price: BasketPrice, gross: int}>                                                                                                                                                           $priced
+     * @param list<array{line: BasketLine, price: BasketPrice, gross: int}>                                                                                                                                                       $priced
      * @param array{key: array{int, int, string, string}, discount: ?CartPromotion, discountAmount: int, code: ?DiscountCode, codeAmount: int, shares: list<int>, freeDelivery: ?CartPromotion, deliveries: list<QuotedDelivery>} $best
      */
     private static function quote(array $priced, int $subtotal, array $best, ?DiscountCodeRejection $rejection): self

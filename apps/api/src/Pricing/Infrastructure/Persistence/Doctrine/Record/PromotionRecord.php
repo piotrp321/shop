@@ -17,6 +17,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'pricing_promotion')]
 #[ORM\Index(name: 'pricing_promotion_starts_at_id_idx', columns: ['starts_at', 'id'])]
+#[ORM\Index(name: 'pricing_promotion_category_ends_at_idx', columns: ['ends_at'], options: ['where' => '(category_id IS NOT NULL)'])]
+#[ORM\Index(name: 'pricing_promotion_cart_ends_at_idx', columns: ['ends_at'], options: ['where' => "((type)::text = 'cart'::text)"])]
 class PromotionRecord
 {
     #[ORM\Column(length: 100)]

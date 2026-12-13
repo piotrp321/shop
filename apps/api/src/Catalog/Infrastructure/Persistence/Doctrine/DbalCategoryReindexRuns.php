@@ -43,6 +43,17 @@ final readonly class DbalCategoryReindexRuns implements CategoryReindexRuns
         return $runId;
     }
 
+    public function startPriceRefresh(CategoryId $categoryId): string
+    {
+        $runId = Uuid::v7()->toRfc4122();
+        $this->connection->executeStatement(
+            'INSERT INTO catalog_category_reindex (id, category_id, price_refresh, cursor, next_batch, finished_at) VALUES (?, ?, true, NULL, 0, NULL)',
+            [$runId, $categoryId->toString()],
+        );
+
+        return $runId;
+    }
+
     public function lock(string $runId): ?CategoryReindexRun
     {
         // Outside a transaction the lock would end with its own statement and guard nothing.
@@ -50,7 +61,7 @@ final readonly class DbalCategoryReindexRuns implements CategoryReindexRuns
             throw new \LogicException('The lock of a reindexing run needs the transaction of its batch.');
         }
         $row = $this->connection->fetchAssociative(
-            'SELECT id, category_id, parameter_key, cursor, next_batch, finished_at IS NOT NULL AS finished FROM catalog_category_reindex WHERE id = ? FOR UPDATE',
+            'SELECT id, category_id, parameter_key, price_refresh, cursor, next_batch, finished_at IS NOT NULL AS finished FROM catalog_category_reindex WHERE id = ? FOR UPDATE',
             [$runId],
         );
         if (false === $row) {
@@ -58,9 +69,9 @@ final readonly class DbalCategoryReindexRuns implements CategoryReindexRuns
         }
         \assert(\is_string($row['id']) && (null === $row['category_id'] || \is_string($row['category_id'])) && (null === $row['cursor'] || \is_string($row['cursor'])));
         \assert(null === $row['parameter_key'] || \is_string($row['parameter_key']));
-        \assert(\is_int($row['next_batch']) && \is_bool($row['finished']));
+        \assert(\is_int($row['next_batch']) && \is_bool($row['finished']) && \is_bool($row['price_refresh']));
 
-        return new CategoryReindexRun($row['id'], $row['category_id'], $row['cursor'], $row['next_batch'], $row['finished'], $row['parameter_key']);
+        return new CategoryReindexRun($row['id'], $row['category_id'], $row['cursor'], $row['next_batch'], $row['finished'], $row['parameter_key'], $row['price_refresh']);
     }
 
     public function advance(string $runId, string $cursor, int $nextBatch): void

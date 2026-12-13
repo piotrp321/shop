@@ -96,7 +96,7 @@ final class LowestPriorPrice
     }
 
     /**
-     * @param list<PriorPrice>     $history ordered by the moment of the change
+     * @param list<PriorPrice>     $history    ordered by the moment of the change
      * @param list<PriorPromotion> $promotions
      */
     private static function effectiveAt(\DateTimeImmutable $moment, array $history, array $promotions, ?CategoryMembership $membership, string $productId): ?GrossPrice

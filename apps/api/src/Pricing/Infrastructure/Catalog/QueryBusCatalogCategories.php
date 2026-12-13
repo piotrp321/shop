@@ -55,6 +55,13 @@ final class QueryBusCatalogCategories implements CatalogCategories
         $names = $this->handle(new GetCategoryNames(array_map(static fn (CategoryId $id): string => $id->toString(), $categoryIds)));
         \assert(\is_array($names));
 
-        return array_filter($names, '\is_string');
+        $result = [];
+        foreach ($names as $id => $name) {
+            if (\is_string($id) && \is_string($name)) {
+                $result[$id] = $name;
+            }
+        }
+
+        return $result;
     }
 }

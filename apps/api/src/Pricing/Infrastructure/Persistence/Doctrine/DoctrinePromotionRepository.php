@@ -10,10 +10,10 @@ use App\Pricing\Domain\Promotion\BenefitKind;
 use App\Pricing\Domain\Promotion\CategoryId;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionActor;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
-use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionRepository;
 use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\Record\PromotionRecord;
@@ -100,7 +100,7 @@ final readonly class DoctrinePromotionRepository implements PromotionRepository
     public function isInActivePromotion(VariantId $variantId, array $categoryIds, \DateTimeImmutable $at): bool
     {
         return true === $this->entityManager->getConnection()->fetchOne(
-            "SELECT EXISTS (SELECT 1 FROM pricing_promotion_variant pv JOIN pricing_promotion p ON p.id = pv.promotion_id "
+            'SELECT EXISTS (SELECT 1 FROM pricing_promotion_variant pv JOIN pricing_promotion p ON p.id = pv.promotion_id '
             .'WHERE pv.variant_id = CAST(:variantId AS uuid) AND p.starts_at <= CAST(:at AS timestamptz) AND p.ends_at > CAST(:at AS timestamptz)) '
             ."OR EXISTS (SELECT 1 FROM pricing_promotion p WHERE p.type = 'catalog' AND p.category_id = ANY(CAST(:categories AS uuid[])) "
             .'AND p.starts_at <= CAST(:at AS timestamptz) AND p.ends_at > CAST(:at AS timestamptz))',

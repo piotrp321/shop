@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Query;
 
-use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\ActivePromotions;
+use App\Pricing\Application\Port\Clock;
 use App\Pricing\Domain\Basket\BasketDeliveryOption;
 use App\Pricing\Domain\Basket\BasketLine;
-use App\Pricing\Domain\Basket\QuotedDelivery;
 use App\Pricing\Domain\Basket\BasketPrice;
 use App\Pricing\Domain\Basket\BasketPromotion;
 use App\Pricing\Domain\Basket\BasketQuote;
+use App\Pricing\Domain\Basket\QuotedDelivery;
 use App\Pricing\Domain\Basket\QuotedLine;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeRepository;

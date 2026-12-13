@@ -35,6 +35,9 @@ class CategoryReindexRunRecord
         /** The comparison key of the parameter (ProductParameter::keyOfName()). */
         #[ORM\Column(type: Types::TEXT, nullable: true)]
         public readonly ?string $parameterKey = null,
+        /** A price refresh of the subtree of category_id: its products go to `indexing` in batches (R9). */
+        #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+        public readonly bool $priceRefresh = false,
     ) {
     }
 }

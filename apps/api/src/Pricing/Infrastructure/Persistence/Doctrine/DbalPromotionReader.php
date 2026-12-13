@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Persistence\Doctrine;
 
 use App\Pricing\Application\Port\ListedPromotion;
-use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Application\Port\PromotionReader;
 use App\Pricing\Application\Query\PromotionCursor;
+use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Domain\Promotion\PromotionStatus;
 use App\Shared\Domain\BoundedCount;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;

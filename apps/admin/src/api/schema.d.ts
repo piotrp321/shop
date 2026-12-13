@@ -1778,7 +1778,7 @@ export interface paths {
         get: operations["getDiscountCode"];
         /**
          * Change a discount code
-         * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
+         * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum, start or combination, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
          */
         put: operations["reviseDiscountCode"];
         post?: never;
@@ -1822,7 +1822,7 @@ export interface paths {
         get: operations["getPromotion"];
         /**
          * Change a promotion
-         * @description Sends the whole promotion as it should be, based on the `version` seen. Administrators and marketing only. A planned promotion changes everything. An active one changes only its name and its end: any other value different from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once (the next whole second; "end now" sends the time of the browser). An ended promotion changes no more. A period overlapping another promotion with a common variant is a 409 `promotion-overlap`; a variant the promotion gains must exist in the catalog and have a current price.
+         * @description Sends the whole promotion as it should be, based on the `version` seen. Administrators and marketing only. A planned promotion changes everything. An active one changes only its name and its end: any other value different from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once (the next whole second; "end now" sends the time of the browser). An ended promotion changes no more, and the type never changes. A variant the promotion gains must exist in the catalog and have a current price, a new category must exist.
          */
         put: operations["revisePromotion"];
         post?: never;
@@ -1851,7 +1851,7 @@ export interface paths {
         put?: never;
         /**
          * Plan a promotion
-         * @description Plans a percent off on a list of variants for a period. Administrators and marketing only. A variant is in at most one promotion at any moment: a period overlapping another promotion with a common variant is a 409 that lists the variants. Every variant must exist in the catalog and have a current price. The promotion names the staff member of the token.
+         * @description Plans a promotion for a period. Administrators and marketing only. A catalog promotion lowers by a percent or an amount the prices of a list of variants or of a category with its subcategories; promotions may overlap and of those of a variant the lowest price wins. A cart promotion gives an automatic discount or the free delivery to an order from its minimum value. Every variant must exist in the catalog and have a current price, the category must exist. The promotion names the staff member of the token.
          */
         post: operations["planPromotion"];
         delete?: never;
@@ -2097,6 +2097,10 @@ export interface components {
             lines: components["schemas"]["BackofficeOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["BackofficeOrderDiscount"] | null;
+            /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
+            cartPromotion: components["schemas"]["BackofficeOrderCartPromotion"] | null;
+            /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
+            freeDelivery: components["schemas"]["BackofficeOrderCartPromotion"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
             delivery: components["schemas"]["BackofficeOrderDelivery"] | null;
             /** @description The shipment, only once a tracking number is written (at the shipment or afterwards); null without one. */
@@ -2348,17 +2352,36 @@ export interface components {
             /** @description The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance). */
             returnableQuantity: number;
         };
-        /** @description The copy of a promotion in a line of an order. */
+        /** @description The copy of a promotion in a line of an order; one of `percentOff` and `amountOff`. */
         BackofficeOrderLinePromotion: {
             /** @example Jesienna wyprzedaż */
             name: string;
             /** @example 20 */
-            percentOff: number;
+            percentOff: number | null;
+            /** @description The amount in grosze taken off the catalog unit gross; null for a percent. */
+            amountOff: number | null;
             /**
-             * @description The catalog gross price of one unit the percent was taken off, in grosze.
+             * @description The catalog gross price of one unit the discount was taken off, in grosze.
              * @example 24999
              */
             regularUnitGross: number;
+        };
+        /** @description The copy of a cart promotion of an order (R14). */
+        BackofficeOrderCartPromotion: {
+            /** @example Rabat od 300 zł */
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+             * @example 10
+             */
+            value: number | null;
+            /**
+             * @description The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+             * @example 3000
+             */
+            amountGross: number | null;
         };
         /** @description The copy of the discount code of an order, as it was when the order was placed. */
         BackofficeOrderDiscount: {
@@ -2710,18 +2733,16 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
-        /** @description A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), variants are in another promotion of an overlapping period (listed in `conflictingVariantIds`), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed. */
+        /** @description A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed. */
         PricingConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion" | "tag:piotrp321.github.io,2026:shop/problems/promotion-overlap" | "tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable" | "tag:piotrp321.github.io,2026:shop/problems/discount-code-taken" | "tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion" | "tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable" | "tag:piotrp321.github.io,2026:shop/problems/discount-code-taken" | "tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable" | "about:blank";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
             status: 409;
             /** @description Polish text for the staff member. */
             detail: string;
-            /** @description Only with `promotion-overlap`. The variants of the request that are in another promotion of an overlapping period, ordered by id. */
-            conflictingVariantIds?: string[];
         };
         /** @description A 409 of a correction of the stock of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the stock changed since the `version` sent, or was created since the null version (`stock-modified`); or less was counted than active reservations hold, `detail` names the reserved units (`correction-below-reserved`). Nothing is changed. */
         StockCorrectionConflictProblem: {
@@ -4373,10 +4394,22 @@ export interface components {
              */
             name: string;
             /**
-             * @description The discount of every variant, in percent.
+             * @description `catalog` lowers the prices of variants or of a category; `cart` gives an automatic discount or the free delivery to an order from its minimum value.
+             * @example catalog
+             * @enum {string}
+             */
+            type: "catalog" | "cart";
+            /**
+             * @description `percent` or `amount`; `free_delivery` only for a cart promotion.
+             * @example percent
+             * @enum {string}
+             */
+            benefitKind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description A whole percent from 1 to 90, an amount in grosze from 1 to 1000000, null for the free delivery. A catalog amount passes over every variant whose price is at or below it.
              * @example 20
              */
-            percentOff: number;
+            benefitValue: number | null;
             /**
              * Format: date-time
              * @description RFC 3339 with a time zone. Null, now or a moment before now: the promotion starts now (at the next whole second). A fraction of a second is cut.
@@ -4389,8 +4422,26 @@ export interface components {
              * @example 2026-11-21T00:00:00+01:00
              */
             endsAt: string;
-            /** @description 1 to 1000 variants, each once; every one must exist in the catalog and have a current price. */
+            /** @description A catalog promotion of variants: 1 to 1000 variants, each once; every added one must exist in the catalog and have a current price. Empty for a promotion of a category and a cart promotion. */
             variantIds: string[];
+            /**
+             * Format: uuid
+             * @description A catalog promotion of a category: the category, which covers its subcategories; the products it holds at each moment are in the promotion. Null otherwise.
+             */
+            categoryId: string | null;
+            /**
+             * @description A cart promotion: the minimum gross value of the goods in grosze (after the catalog promotions, before a code and the delivery), above the amount of an amount discount. Null for a catalog promotion.
+             * @example 20000
+             */
+            minimumOrderGross: number | null;
+            /** @description May be used with a catalog promotion (ignored for a catalog promotion). */
+            combinesWithCatalog: boolean;
+            /** @description May be used with a cart discount (ignored for a cart discount). */
+            combinesWithCart: boolean;
+            /** @description May be used with a discount code. */
+            combinesWithCode: boolean;
+            /** @description May be used with the free delivery (ignored for the free delivery). */
+            combinesWithFreeDelivery: boolean;
         };
         /** @description A promotion as it should be. Once started only the name and the end may differ from the stored values. */
         RevisePromotionRequest: {
@@ -4400,10 +4451,22 @@ export interface components {
              */
             name: string;
             /**
-             * @description The discount of every variant, in percent. Fixed once the promotion started.
+             * @description `catalog` lowers the prices of variants or of a category; `cart` gives an automatic discount or the free delivery to an order from its minimum value. Never changes.
+             * @example catalog
+             * @enum {string}
+             */
+            type: "catalog" | "cart";
+            /**
+             * @description `percent` or `amount`; `free_delivery` only for a cart promotion. Fixed once the promotion started.
+             * @example percent
+             * @enum {string}
+             */
+            benefitKind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description A whole percent from 1 to 90, an amount in grosze from 1 to 1000000, null for the free delivery. A catalog amount passes over every variant whose price is at or below it. Fixed once the promotion started.
              * @example 20
              */
-            percentOff: number;
+            benefitValue: number | null;
             /**
              * Format: date-time
              * @description RFC 3339 with a time zone; null, now or before now starts a planned promotion now. Fixed once the promotion started (send the stored one).
@@ -4416,8 +4479,26 @@ export interface components {
              * @example 2026-11-21T00:00:00+01:00
              */
             endsAt: string;
-            /** @description 1 to 1000 variants, each once. Fixed once the promotion started; an added one must exist in the catalog and have a current price. */
+            /** @description A catalog promotion of variants: 1 to 1000 variants, each once; every added one must exist in the catalog and have a current price. Empty for a promotion of a category and a cart promotion. Fixed once the promotion started. */
             variantIds: string[];
+            /**
+             * Format: uuid
+             * @description A catalog promotion of a category: the category, which covers its subcategories; the products it holds at each moment are in the promotion. Null otherwise. Fixed once the promotion started.
+             */
+            categoryId: string | null;
+            /**
+             * @description A cart promotion: the minimum gross value of the goods in grosze (after the catalog promotions, before a code and the delivery), above the amount of an amount discount. Null for a catalog promotion. Fixed once the promotion started.
+             * @example 20000
+             */
+            minimumOrderGross: number | null;
+            /** @description May be used with a catalog promotion (ignored for a catalog promotion). Fixed once the promotion started. */
+            combinesWithCatalog: boolean;
+            /** @description May be used with a cart discount (ignored for a cart discount). Fixed once the promotion started. */
+            combinesWithCart: boolean;
+            /** @description May be used with a discount code. Fixed once the promotion started. */
+            combinesWithCode: boolean;
+            /** @description May be used with the free delivery (ignored for the free delivery). Fixed once the promotion started. */
+            combinesWithFreeDelivery: boolean;
             /**
              * @description The `version` of the promotion the change is based on.
              * @example 1
@@ -6129,6 +6210,12 @@ export interface components {
              * @example 1
              */
             version: number;
+            /** @example true */
+            combinesWithCatalog: boolean;
+            /** @example false */
+            combinesWithCart: boolean;
+            /** @example true */
+            combinesWithFreeDelivery: boolean;
         };
         /** @description A page of the discount codes, newest first. */
         DiscountCodeListResponse: {
@@ -6183,8 +6270,23 @@ export interface components {
              * @example true
              */
             enabled: boolean;
+            /**
+             * @description Whether the code also works with a catalog promotion of a line (R5, default true); a line in a promotion the code does not combine with is left out of the base of its discount (R10).
+             * @example true
+             */
+            combinesWithCatalog: boolean;
+            /**
+             * @description Whether the code works together with an automatic cart discount (default false); otherwise the cheaper of the two is applied.
+             * @example false
+             */
+            combinesWithCart: boolean;
+            /**
+             * @description Whether the code works together with a free delivery promotion (default true).
+             * @example true
+             */
+            combinesWithFreeDelivery: boolean;
         };
-        /** @description A discount code as it should be. Once started only the end, `enabled` and an existing limit may differ from the stored values. */
+        /** @description A discount code as it should be. Once started only the end, `enabled` and an existing limit may differ (not the combinations either) from the stored values. */
         ReviseDiscountCodeRequest: {
             /**
              * @description A percent of the order or an amount. Fixed once the code started.
@@ -6221,6 +6323,21 @@ export interface components {
             usageLimit: number | null;
             /** @example true */
             enabled: boolean;
+            /**
+             * @description Whether the code also works with a catalog promotion of a line (R5, default true); a line in a promotion the code does not combine with is left out of the base of its discount (R10).
+             * @example true
+             */
+            combinesWithCatalog: boolean;
+            /**
+             * @description Whether the code works together with an automatic cart discount (default false); otherwise the cheaper of the two is applied.
+             * @example false
+             */
+            combinesWithCart: boolean;
+            /**
+             * @description Whether the code works together with a free delivery promotion (default true).
+             * @example true
+             */
+            combinesWithFreeDelivery: boolean;
             /**
              * @description The `version` of the code the change is based on.
              * @example 1
@@ -6321,8 +6438,28 @@ export interface components {
             id: string;
             /** @example Jesień w górach */
             name: string;
-            /** @example 20 */
-            percentOff: number;
+            /** @enum {string} */
+            type: "catalog" | "cart";
+            /** @enum {string} */
+            benefitKind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent, the amount in grosze, null for the free delivery.
+             * @example 20
+             */
+            benefitValue?: number | null;
+            /**
+             * Format: uuid
+             * @description The category of a catalog promotion of a category.
+             */
+            categoryId?: string | null;
+            /** @description The name of the category; null without a category or when it no longer exists. */
+            categoryName?: string | null;
+            /** @description The minimum gross value of the goods of a cart promotion, in grosze. */
+            minimumOrderGross?: number | null;
+            combinesWithCatalog: boolean;
+            combinesWithCart: boolean;
+            combinesWithCode: boolean;
+            combinesWithFreeDelivery: boolean;
             /**
              * Format: date-time
              * @example 2026-11-10T23:00:00+00:00
@@ -6364,8 +6501,28 @@ export interface components {
             id: string;
             /** @example Jesień w górach */
             name: string;
-            /** @example 20 */
-            percentOff: number;
+            /** @enum {string} */
+            type: "catalog" | "cart";
+            /** @enum {string} */
+            benefitKind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent, the amount in grosze, null for the free delivery.
+             * @example 20
+             */
+            benefitValue?: number | null;
+            /**
+             * Format: uuid
+             * @description The category of a catalog promotion of a category.
+             */
+            categoryId?: string | null;
+            /** @description The name of the category; null without a category or when it no longer exists. */
+            categoryName?: string | null;
+            /** @description The minimum gross value of the goods of a cart promotion, in grosze. */
+            minimumOrderGross?: number | null;
+            combinesWithCatalog: boolean;
+            combinesWithCart: boolean;
+            combinesWithCode: boolean;
+            combinesWithFreeDelivery: boolean;
             /**
              * Format: date-time
              * @example 2026-11-10T23:00:00+00:00
@@ -14520,7 +14677,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The promotion changed since the given version (`about:blank`), its status does not allow the change (`promotion-not-editable`), or variants are in another promotion of an overlapping period (`promotion-overlap`); see `PricingConflictProblem`. Nothing is changed. */
+            /** @description The promotion changed since the given version (`about:blank`) or its status does not allow the change (`promotion-not-editable`); see `PricingConflictProblem`. Nothing is changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14748,15 +14905,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Variants are in another promotion of an overlapping period (`promotion-overlap` with `conflictingVariantIds`, see `PricingConflictProblem`). Nothing is changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["PricingConflictProblem"];
-                };
-            };
             /** @description The body is not JSON (problem details). */
             415: {
                 headers: {
@@ -14766,7 +14914,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A field is invalid, a key is missing or of a wrong type, or a variant does not exist or has no current price (problem details with `violations`, each at the path of its field, a variant at `variantIds[<index>]`). */
+            /** @description A field is invalid, a key is missing or of a wrong type, a variant does not exist or has no current price, or the category does not exist (problem details with `violations`, each at the path of its field, a variant at `variantIds[<index>]`). */
             422: {
                 headers: {
                     [name: string]: unknown;

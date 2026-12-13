@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
-use App\Ordering\Application\View\OrderDeliveryView;
 use App\Ordering\Application\View\OrderCartPromotionView;
+use App\Ordering\Application\View\OrderDeliveryView;
 use App\Ordering\Application\View\OrderDiscountView;
 use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderPickupPointView;
@@ -52,6 +52,9 @@ final class OrderLineJson
         ];
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public static function discount(?OrderDiscountView $discount): ?array
     {
         return null === $discount ? null : [
