@@ -267,3 +267,8 @@ kontraktem:
 - Zmiana zbioru parametrów filtrowalnych zmienia tokeny `attrs` wielu produktów: wymaga reindeksu produktów, które
   parametr mają.
 - Nowe pola podnoszą rozmiar indeksu i czas przebudowy; W19 (60 min) po zmianie mierzy ES-INDEX.
+- Wersja 6 zmienia definicję indeksu, więc wdrożenie na klaster to okno serwisowe M7 (`docs/features/search/spec.md`).
+  Stary indeks (`dynamic: strict`) odrzuca dokumenty z `brand` i `attrs`, a wiadomości reindeksacji z tego czasu trafiają
+  do `failed`. Kolejność: wdrożenie (migracja zakłada pustą listę parametrów filtrowalnych), potem `generate` albo seed,
+  które wypełniają listę i kończą się przebudową indeksu, na końcu ponowienie `failed`. Sam `reindex` bez wypełnionej
+  listy buduje dokumenty bez `attrs`.
