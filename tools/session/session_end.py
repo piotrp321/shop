@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""The end of an agent session (`make session-end`). Python 3.9+, standard library only.
+
+  session_end.py           from the worktree of the session; the session is CLAUDE_CODE_SESSION_ID
+  session_end.py --hook    PreToolUse hook of the tool that archives a session: the hook input is read from stdin
+
+Does what a session owes before it is archived and says what is left:
+
+- stops the Docker Compose stacks started from this worktree (`docker compose -p <project> down`; the containers are
+  found by the label of their working directory, so a stack of another worktree with the same project name is never
+  touched); the volumes stay, the line says how to remove them;
+- writes the session file of the telemetry (`tools/telemetry/telemetry.py session`);
+- reports what would be lost or is not finished: uncommitted files, commits that are on no remote or not in the pull
+  request, a pull request of the branch that is still open.
+
+Every finding is one line `session-end: ...`; the last line is `session-end: OK` (exit 0) or
+`session-end: BRAKI (n): ...` (exit 1).
+
+--hook: for the archiving of the session itself (`session_id` "self") it runs the same steps in the directory of the
+session and, when something is left, answers with the permission decision `ask` and the list, so the owner decides
+on the approval card. It prints nothing when all is done, and nothing for the archiving of another session (that
+session ran its own end). The hook is configured in .claude/settings.json; a desktop session in a worktree runs the
+copy of the main checkout with the worktree as `cwd` of the input.
+"""
+import json
+import os
+import subprocess
+import sys
+
+TRUNK = ('main', 'develop', 'HEAD')
+DOWN_TIMEOUT = 300
+LABEL = 'com.docker.compose.project.working_dir'
+
+
+def sh(args, cwd, timeout=60):
+    """(exit code, stdout, stderr) of a command; a missing program or a timeout is exit code 127 with the reason."""
+    try:
+        done = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as error:
+        return 127, '', '%s: %s' % (args[0], type(error).__name__)
+    return done.returncode, done.stdout.strip(), done.stderr.strip()
+
+
+def _last_line(text):
+    return (text.splitlines() or [''])[-1]
+
+
+def work(cwd, run):
+    """(notes, gaps) of the branch: what is uncommitted, on no remote, or waits in an open pull request."""
+    notes, gaps = [], []
+    code, out, err = run(['git', 'status', '--porcelain'], cwd)
+    if code != 0:
+        return notes, ['git status nie działa (%s)' % _last_line(err)]
+    if out:
+        gaps.append('niezacommitowane pliki: %d' % len(out.splitlines()))
+    code, branch, _ = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd)
+    if code != 0 or branch in TRUNK:
+        notes.append('gałąź %s: bez gałęzi roboczej, PR nie dotyczy' % (branch or '?'))
+        return notes, gaps
+    _, head, _ = run(['git', 'rev-parse', 'HEAD'], cwd)
+    _, local, _ = run(['git', 'rev-list', '--count', 'HEAD', '--not', '--remotes'], cwd)
+    code, out, err = run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--limit', '1', '--json',
+                          'number,state,headRefOid,closingIssuesReferences'], cwd)
+    try:
+        found = json.loads(out) if code == 0 else None
+    except ValueError:
+        found = None
+    if found is None:
+        gaps.append('nie sprawdzono PR gałęzi %s (gh: %s)' % (branch, _last_line(err) or 'zła odpowiedź'))
+        return notes, gaps
+    if not found:
+        if local.isdigit() and int(local) > 0:
+            gaps.append('gałąź %s: %s commitów poza zdalnym repozytorium i bez PR' % (branch, local))
+        else:
+            notes.append('gałąź %s: bez PR, bez niewypchniętych commitów' % branch)
+        return notes, gaps
+    pr = found[0]
+    issues = ', '.join('#%s %s' % (i.get('number'), i.get('state')) for i in pr.get('closingIssuesReferences') or [])
+    notes.append('PR #%s %s%s' % (pr['number'], pr['state'], '; zgłoszenia: ' + issues if issues else ''))
+    if pr['state'] == 'OPEN':
+        gaps.append('PR #%s jest otwarty: zadanie nie jest skończone, dopóki czeka na merge' % pr['number'])
+    if pr['state'] != 'CLOSED' and pr.get('headRefOid') != head:
+        code, ahead, _ = run(['git', 'rev-list', '--count', '%s..HEAD' % pr.get('headRefOid')], cwd)
+        if code != 0 or ahead != '0':
+            gaps.append('gałąź %s ma commity, których nie ma w PR #%s' % (branch, pr['number']))
+    return notes, gaps
+
+
+def stack(cwd, run):
+    """Stops the stacks of this worktree. (notes, gaps)."""
+    listing = ['docker', 'ps', '-a', '--filter', 'label=%s=%s' % (LABEL, cwd), '--format',
+               '{{.Label "com.docker.compose.project"}}']
+    code, out, err = run(listing, cwd)
+    if code != 0:
+        return [], ['nie sprawdzono stosu Dockera (%s)' % _last_line(err)]
+    projects = sorted(set(out.split()))
+    if not projects:
+        return ['stos: brak kontenerów tego worktree'], []
+    notes, gaps = [], []
+    for project in projects:
+        code, _, err = run(['docker', 'compose', '-p', project, 'down'], cwd, DOWN_TIMEOUT)
+        if code != 0:
+            gaps.append('stos %s nie został zatrzymany (%s)' % (project, _last_line(err)))
+        else:
+            notes.append('stos %s zatrzymany; wolumeny zostają (dane niepotrzebne: docker compose -p %s down -v)'
+                         % (project, project))
+    code, out, _ = run(listing, cwd)
+    if code == 0 and out and not gaps:
+        gaps.append('po zatrzymaniu zostały kontenery: %s' % ', '.join(sorted(set(out.split()))))
+    return notes, gaps
+
+
+def telemetry(cwd, session_id, run):
+    """Writes the session file of the telemetry. (notes, gaps)."""
+    if not session_id:
+        return [], ['telemetria: nie ustalono sesji (brak CLAUDE_CODE_SESSION_ID)']
+    script = os.path.join(cwd, 'tools', 'telemetry', 'telemetry.py')
+    if not os.path.isfile(script):
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'telemetry', 'telemetry.py')
+    code, out, err = run([sys.executable, script, 'session', '--session', session_id], cwd, 120)
+    if code != 0:
+        return [], ['telemetria: %s' % (_last_line(err) or 'kod %d' % code)]
+    return [_last_line(out)], []
+
+
+def session_end(cwd, session_id, run=sh):
+    """(lines, gaps): every step runs, also after a gap of an earlier one."""
+    cwd = os.path.realpath(cwd)
+    code, top, _ = run(['git', 'rev-parse', '--show-toplevel'], cwd)
+    if code != 0:
+        return [], ['%s nie jest repozytorium git' % cwd]
+    lines, gaps = [], []
+    for step in (work(top, run), stack(top, run), telemetry(top, session_id, run)):
+        lines += step[0]
+        gaps += step[1]
+    return lines, gaps
+
+
+def report(lines, gaps):
+    text = ['session-end: %s' % line for line in lines]
+    text.append('session-end: BRAKI (%d): %s' % (len(gaps), '; '.join(gaps)) if gaps else 'session-end: OK')
+    return '\n'.join(text)
+
+
+def hook(stream, run=sh):
+    """The answer of the PreToolUse hook as text ('' = no opinion, the archiving goes on as usual)."""
+    try:
+        data = json.load(stream)
+        if (data.get('tool_input') or {}).get('session_id') != 'self':
+            return ''
+        lines, gaps = session_end(data['cwd'], data.get('session_id'), run)
+    except Exception as error:   # a broken hook must not decide silently: the owner sees why and decides
+        lines, gaps = [], ['hook session-end nie zadziałał (%s: %s)' % (type(error).__name__, error)]
+    if not gaps:
+        return ''
+    return json.dumps({'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse', 'permissionDecision': 'ask',
+        'permissionDecisionReason': report(lines, gaps) + '\nArchiwizacja mimo braków to decyzja właściciela.'}},
+        ensure_ascii=False)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ['--hook']:
+        answer = hook(sys.stdin)
+        if answer:
+            print(answer)
+        return 0
+    if argv:
+        print('usage: session_end.py [--hook]', file=sys.stderr)
+        return 2
+    lines, gaps = session_end(os.getcwd(), os.environ.get('CLAUDE_CODE_SESSION_ID'))
+    print(report(lines, gaps))
+    return 1 if gaps else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
