@@ -469,6 +469,12 @@ spec:
               prometheus.exporter.elasticsearch "shop" {
                 address = "http://elasticsearch.shop.svc.cluster.local:9200"
                 all     = true
+
+                // The user exporter (role shop_exporter: cluster monitor only); its password is the third value of the Secret shop-exporter.
+                basic_auth {
+                  username = "exporter"
+                  password = remote.kubernetes.secret.shop_exporter.data["ELASTICSEARCH_EXPORTER_PASSWORD"]
+                }
               }
 
               prometheus.scrape "shop_elasticsearch" {

@@ -68,7 +68,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - Asynchroniczna wysyłka zdarzeń błędów w api (własny transport buforujący).
 - Lokalny Sentry w compose (np. self-hosted) i Sentry w panelu w trybie `vite dev`.
 - Reguły alertów Sentry i powiadomienia poza domyślnymi z konta (użytkownik ustawia je w Sentry).
-- NetworkPolicy dla ruchu wychodzącego (klaster jej nie ma; przy jej dodaniu ruch do Sentry trzeba będzie dopuścić).
+- Osobna reguła sieci dla Sentry: ruch do niego dopuszcza wiersz internetu na porcie 443 w tabeli przepływów chartu.
 
 ## Decyzje
 

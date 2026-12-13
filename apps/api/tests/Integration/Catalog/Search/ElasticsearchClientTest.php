@@ -11,6 +11,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
 use App\Tests\Support\Monotonic;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 use Elastic\Elasticsearch\Client;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -53,6 +54,25 @@ final class ElasticsearchClientTest extends TestCase
             self::assertStringContainsString('Could not resolve host: elasticsearch', $e->getMessage());
             self::assertStringNotContainsString('Exceeded maximum number of retries', $e->getMessage());
         }
+    }
+
+    public function testTheCredentialsAuthenticateWithoutEnteringTheUriOfTheRequest(): void
+    {
+        $client = EnvElasticsearchFactory::create()->create(2.0);
+
+        $client->info();
+
+        $request = $client->getTransport()->getLastRequest();
+        self::assertNotNull($request);
+        self::assertSame('', $request->getUri()->getUserInfo());
+        self::assertFalse($request->hasHeader('Authorization'), 'the HTTP client adds the header, after the logs of the transport');
+    }
+
+    public function testAUserWithoutAPasswordIsAConfigurationError(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        new ElasticsearchClientFactory('http://elasticsearch:9200', 1.0, false, 'shop', '');
     }
 
     /**

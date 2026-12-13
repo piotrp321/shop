@@ -20,7 +20,7 @@ each named in the message of an error with its components:
               CronJob without a deadline runs all the time);
   reindex     ordinary and the Job of the suspended CronJob reindex (`make reindex`: the shop is open);
   generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The pods of
-              the shop run on, open or closed (the NetworkPolicy shop-closed). make reindex refuses while it runs, so the two are no scenario;
+              the shop run on, open or closed (the NetworkPolicy public-entry). make reindex refuses while it runs, so the two are no scenario;
   deployment  ordinary, the Job of make reindex (a deployment may run during a rebuild), the Jobs of a version of one sync wave (migrate, ...
               run in parallel) and the extra pod of every Deployment of that wave (rollingUpdate maxSurge), one scenario for every wave that has
               any.

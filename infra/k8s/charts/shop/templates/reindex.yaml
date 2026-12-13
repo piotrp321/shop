@@ -40,6 +40,7 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          {{- include "shop.podSecurity" (dict "root" . "user" "api") | nindent 10 }}
           serviceAccountName: shop-indexing-scale
           # The grace period is shared: the container reindex stops first, then the preStop of indexing-scale-back runs one kubectl scale.
           terminationGracePeriodSeconds: 60
@@ -61,6 +62,7 @@ spec:
                   readOnly: true
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 16 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}
             - name: indexing-scale-up
               image: {{ .Values.images.kubectl }}
               args: ["scale", "deployment/worker-indexing", "--replicas={{ int .Values.workers.indexing.rebuildReplicas }}"]
@@ -70,6 +72,7 @@ spec:
                   readOnly: true
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 16 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}
             {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "elasticsearch" "rabbitmq")) | nindent 12 }}
           containers:
             - name: reindex
@@ -81,3 +84,4 @@ spec:
                 {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 16 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}

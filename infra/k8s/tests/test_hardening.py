@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 
-from support import REPO, WORKLOADS, by_logical, containers, of_kind, pod_spec
+from support import REPO, WORKLOADS, by_logical, containers, logical, of_kind, pod_spec
 
 TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount"
 KUBECTL = "registry.k8s.io/kubectl:"
@@ -51,6 +51,29 @@ class TokenTest(unittest.TestCase):
         volumes = {v["name"]: v for v in pod_spec(initialize)["volumes"]}
         sources = volumes["kube-api-access"]["projected"]["sources"]
         self.assertTrue(any("serviceAccountToken" in s for s in sources))
+
+
+class SecurityContextTest(unittest.TestCase):
+    """Security audit SA-33: every pod runs as a non-root user with the default seccomp profile, every container drops all."""
+
+    GARAGE_ROOT = ("garage",)  # the image runs as root and its volumes belong to root
+
+    def test_every_pod_is_restricted_and_every_container_drops_all_capabilities(self):
+        for case in ("prod", "ci", "load"):
+            for workload in of_kind(case, *WORKLOADS):
+                spec = pod_spec(workload)
+                where = f"{case} {workload['metadata']['name']}"
+                context = spec.get("securityContext", {})
+                self.assertEqual({"type": "RuntimeDefault"}, context.get("seccompProfile"), where)
+                if logical(workload) in self.GARAGE_ROOT:
+                    self.assertNotIn("runAsUser", context, where)
+                else:
+                    self.assertIs(True, context.get("runAsNonRoot"), where)
+                    self.assertGreater(context.get("runAsUser", 0), 0, where)
+                for container in spec["containers"] + spec.get("initContainers", []):
+                    security = container.get("securityContext", {})
+                    self.assertIs(False, security.get("allowPrivilegeEscalation"), f"{where}/{container['name']}")
+                    self.assertEqual(["ALL"], security.get("capabilities", {}).get("drop"), f"{where}/{container['name']}")
 
 
 if __name__ == "__main__":

@@ -64,9 +64,9 @@
 	# also give the large limit to requests that the application does not route to the upload.
 	# The diagnostic API in the cluster (APP_ENV profiler, templates/api-profiler.yaml: the API, the Symfony Profiler and SPX) answers
 	# only the pod itself, where a kubectl port-forward arrives (127.0.0.1): DIAGNOSTIC_FROM of the chart. A NetworkPolicy alone does
-	# not hold it while the shop is closed (shop-closed lets every pod of the namespace in) nor against the node. The one exception is
-	# /health exactly as sent (the probes of the kubelet come from the node), so no variant of a path passes. Without DIAGNOSTIC_FROM
-	# (the API of the shop, the local stack) every address passes.
+	# not hold it: other pods of the namespace reach the API through the rows of the flow table, and the node is not a pod.
+	# The one exception is /health exactly as sent (the probes of the kubelet come from the node), so no variant of a path
+	# passes. Without DIAGNOSTIC_FROM (the API of the shop, the local stack) every address passes.
 	@diagnosticFromOutside {
 		not expression `{http.request.orig_uri.path} == '/health'`
 		not remote_ip {$DIAGNOSTIC_FROM:0.0.0.0/0 ::/0}

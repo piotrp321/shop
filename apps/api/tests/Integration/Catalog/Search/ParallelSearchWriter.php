@@ -9,13 +9,13 @@ use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ProductSearchSnapshot;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Product\ProductStatus;
-use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Support\InMemory\CallbackProductSearchSource;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\Monotonic;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 
 /**
  * A process of its own (pcntl_fork) that changes products and reindexes every change through the real indexer, in
@@ -35,7 +35,6 @@ final class ParallelSearchWriter
     private const string CATEGORY = '0198a1f0-0000-7000-8000-0000000000c1';
 
     private string $directory;
-    private string $url;
     private ?int $pid = null;
 
     /**
@@ -46,11 +45,6 @@ final class ParallelSearchWriter
         if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
             throw new \RuntimeException('The concurrency test needs the pcntl and posix extensions.');
         }
-        $url = $_SERVER['ELASTICSEARCH_URL'] ?? getenv('ELASTICSEARCH_URL');
-        if (!\is_string($url)) {
-            throw new \RuntimeException('ELASTICSEARCH_URL is not set.');
-        }
-        $this->url = $url;
         $this->directory = sys_get_temp_dir().'/search-writer-'.bin2hex(random_bytes(8));
         if (!mkdir($this->directory, 0o700)) {
             throw new \RuntimeException('Cannot create the directory of the writer.');
@@ -169,7 +163,7 @@ final class ParallelSearchWriter
             $indexing = new ProductIndexing(
                 new CallbackProductSearchSource($this->ids, $this->snapshotOf(...)),
                 new InMemoryProductOfferFacts(),
-                new ElasticsearchProductIndexer(new ElasticsearchClientFactory($this->url, 1.0)->create(2.0), $this->alias),
+                new ElasticsearchProductIndexer(EnvElasticsearchFactory::create()->create(2.0), $this->alias),
                 new ProductDocumentBuilder(),
                 new SystemClock(),
                 new InMemoryProductRatings(),

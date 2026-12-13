@@ -129,9 +129,10 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   udało i gdy po wczorajszym błędzie dziś jest sukces; `NodeDiskFull` milczy przy 85% i krótkim skoku;
   `WorkloadNotReady` odpala przy niedostępnej replice i przy zniknięciu workloadu, milczy przy niedostępności krótszej niż
   10 min, przy workloadzie zeskalowanym do zera i przy ciszy całego klastra.
-  Sklep zamknięty (`make -C infra/k8s close`, NetworkPolicy `shop-closed`) nie odpala
-  `WorkloadNotReady`: pody działają i są gotowe, a reguła odcina tylko ruch z Traefika (hosty odpowiadają 502); przepuszcza też Alloy z `monitoring` na TCP portów jego celów
-  (5432, 9200, 6379, 15692, 9180 i 9464: metryki okna generatora, reindeksu i pomiaru programu PERF). Miejsce
+  Sklep zamknięty (`make -C infra/k8s close`, przełączenie polityki `public-entry`) nie odpala
+  `WorkloadNotReady`: pody działają i są gotowe, a polityka odcina tylko ruch z Traefika do API, Varnisha i sklepu (hosty
+  odpowiadają 502); Alloy z `monitoring` sięga do portów swoich celów (5432, 9200, 6379, 15692, 9180 i 9464) przez wiersze
+  tabeli przepływów zawsze (metryki okna generatora, reindeksu i pomiaru programu PERF). Miejsce
   sprawdza tylko `generate` przed startem, więc pełny dysk w trakcie generowania może uruchomić `NodeDiskFull` (85% zajętego
   miejsca); ewentualne wyciszenie alertów na czas przebiegu robi ręcznie użytkownik.
 - **O7. Logi bez sekretów i danych klientów.** Alloy przetwarza każdą linię przed wysłaniem: te same etapy
@@ -280,7 +281,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 - **Sieć klastra.** Usługi danych przyjmują połączenia tylko od podów ze swojej listy w
   `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis sesji
   (`REDIS_PASSWORD`) wymaga w klastrze własnego hasła. Elasticsearch
-  działa bez security: każdy pod z listy jego klientów i Alloy (port 9200) czyta i zmienia indeks. Tymczasowa reguła
-  `shop-closed` zamyka sklep na czas generowania danych (`docs/features/demo-scale/spec.md`).
+  wymaga uwierzytelnienia (konta `shop`, `exporter`, `elastic`), a pod spoza jego wierszy tabeli nie sięga portu 9200.
+  Przełączenie polityki `public-entry` zamyka sklep na czas generowania danych (`docs/features/demo-scale/spec.md`).
 - **Zależności w ruchu.** Interfejs chartu `k8s-monitoring` zmienia się między głównymi wersjami (operator od 3.x,
   `destinations` w 4.x); wersja przypięta, aktualizacja to osobna zmiana.

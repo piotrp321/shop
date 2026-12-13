@@ -75,7 +75,7 @@ so the old pod stops before the new one starts. Login does not work until the ne
         path: {{ $path }}
       {{- end }}
 {{- end }}
-{{ include "shop.deployment" (dict "root" . "name" "keycloak" "wave" "-1" "image" .Values.images.keycloak "recreate" true
+{{ include "shop.deployment" (dict "root" . "name" "keycloak" "user" "keycloak" "wave" "-1" "image" .Values.images.keycloak "recreate" true
   "podAnnotations" (dict "checksum/theme" (include "shop.keycloak.themeChecksum" .))
   "volumes" (include "shop.keycloak.themeVolume" .)
   "initContainers" (include "shop.wait" (dict "root" . "name" "postgres" "check" "nc -z -w 2 postgres 5432"))

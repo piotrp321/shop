@@ -47,6 +47,10 @@ secrets:
     REDIS_PASSWORD: smoke-redis-password
     BACKOFFICE_API_CLIENT_SECRET: smoke-backoffice-api-client-secret
     PANEL_TEST_PASSWORD: smoke-panel-test-password
+    ELASTIC_PASSWORD: smoke-elastic-password
+    ELASTICSEARCH_PASSWORD: smoke-elasticsearch-password
+    ELASTICSEARCH_EXPORTER_PASSWORD: smoke-elasticsearch-exporter-password
+    KEYCLOAK_ACCOUNTS_CLIENT_SECRET: smoke-accounts-client-secret
 
 # The suspended CronJob of the demo data generator (docs/features/demo-data/spec.md): the smoke test and make -C infra/k8s load create
 # Jobs from it. Every profile takes its photos from the photo pool; the profiles of make load take the Secret of the read access (photosSecretName).

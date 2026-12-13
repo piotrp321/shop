@@ -75,7 +75,7 @@ server="$(kubectl config view --minify -o 'jsonpath={.clusters[0].cluster.server
 cat <<EOT
 accounts: the cluster $server ($KUBECONFIG), namespace $namespace
   - RECONCILED now: the generated accounts in Keycloak (realms shop and backoffice) with PROFILE=$profile (a Job $job of the CronJob demo-data); accounts of the group demo-data-generated that are not in the profile are deleted, missing ones created; no other account is changed
-  - the data of the shop, the shop itself and the rule shop-closed are not touched
+  - the data of the shop, the shop itself and the policy public-entry are not touched
 EOT
 
 # 3. The run. Right before the Job, once more: a Job started since the checks stops the run before anything changes.
