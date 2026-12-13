@@ -139,9 +139,10 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
 
 ## Ryzyka
 
-- Fasety marki i parametrów zwiększają koszt zimnego żądania faset o ok. 70–80% (ES-INDEX, wariant F); żądanie
-  faset nie blokuje już strony produktów w API, ale sklep czeka na oba, więc pełny czas listingu na zimno wyznacza
-  dłuższe z nich. Pomiar: `docs/reports/`.
+- Fasety marki i parametrów to najdroższa część zimnego listingu: sklep czeka na stronę i fasety, więc pełny czas
+  zimnego listingu wyznaczają fasety. Na 10 mln produktów wzrósł o 18–102% wobec listingu bez nowych faset (cały
+  katalog 245 → 466 ms, kategoria 2 mln 59 → 107 ms), a CPU Elasticsearcha na zimny listing 1,8–2,5 raza; czas ciepły
+  się nie zmienił (`docs/reports/search-completeness-2026-12-13.md`).
 - Przy przepełnieniu tokenów `attrs` ranking parametrów jest przybliżony.
 - Reindeks po zmianie listy przechodzi cały katalog w jednym łańcuchu (10 mln wierszy w paczkach po 5 000, ok. 2 000
   paczek); do jego końca część dokumentów ma tokeny starej listy.
