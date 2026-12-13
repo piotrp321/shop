@@ -65,7 +65,8 @@ else
 fi
 
 printf '\n== demo data (policy public-entry, job demo-data-run, active jobs, secret of the photo pool, job initialize)\n'
-if selectors="$(remote_root k3s kubectl -n shop get networkpolicy public-entry -o jsonpath='{.spec.podSelector}{"\n"}{.metadata.annotations.shop/open-selector}')"; then
+selectors_path='{.spec.podSelector}{"\n"}{.metadata.annotations.shop/open-selector}'
+if selectors="$(remote_root k3s kubectl -n shop get networkpolicy public-entry -o "jsonpath='$selectors_path'")"; then
   current="$(printf '%s\n' "$selectors" | sed -n 1p)" open_selector="$(printf '%s\n' "$selectors" | sed -n 2p)"
   if [ "$current" = '{"matchLabels":{"shop/closed":"true"}}' ]; then
     echo "shop: closed (the podSelector of NetworkPolicy public-entry selects no pod; the API and the store answer 502)"

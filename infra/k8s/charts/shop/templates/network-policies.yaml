@@ -51,7 +51,7 @@ the panel, the panel, imgproxy and the files of Garage stay reachable while the 
   (dict "to" "traefik" "ports" (list 8000 8443) "from" (list "smoke-tools"))
   (dict "to" "alloy" "ports" (list 9091) "from" (list "perf-measure"))
   (dict "to" "internet" "ports" (list 443 587) "from" $api)
-  (dict "to" "internet" "ports" (list 443) "from" (list "store" "store-checkout"))
+  (dict "to" "internet" "ports" (list 443) "from" (list "store" "store-checkout" "perf-measure"))
   (dict "to" "internet" "ports" (list 587) "from" (list "keycloak"))
   (dict "to" "kube-api" "ports" (list 443 6443) "from" (list "initialize" "purge-caches" "reindex"))
 -}}

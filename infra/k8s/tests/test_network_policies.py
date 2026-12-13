@@ -15,7 +15,7 @@ PEERS = {"traefik": "kube-system", "alloy": "monitoring"}
 PUBLIC = {"api": 80, "varnish": 80, "store": 3000, "store-checkout": 3000}
 PRIVATE = {"10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"}
 # The pods that may leave the cluster: Sentry, the pool of demo photos, Brevo (SMTP 587).
-INTERNET = {"store": {443}, "store-checkout": {443}, "keycloak": {587}}
+INTERNET = {"store": {443}, "store-checkout": {443}, "keycloak": {587}, "perf-measure": {443}}  # perf-measure: apk add curl
 # The pods that run kubectl (shop.waitRollout and the Job reindex): the only ones that mount a token (test_hardening.py).
 KUBE_API = {"initialize", "purge-caches", "reindex"}
 
