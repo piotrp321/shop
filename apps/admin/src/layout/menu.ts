@@ -76,6 +76,14 @@ export const MENU: MenuSection[] = [
             ],
           },
           { kind: "leaf", id: "categories", label: "Kategorie", to: { name: "categories" }, matches: named("categories") },
+          // Every staff member reads the list of filterable parameters; changing it is for admin and marketing (the view hides it).
+          {
+            kind: "leaf",
+            id: "filterable-parameters",
+            label: "Parametry filtrowalne",
+            to: { name: "filterable-parameters" },
+            matches: named("filterable-parameters"),
+          },
           { kind: "leaf", id: "prices", label: "Ceny", to: { name: "prices" }, matches: named("prices") },
           { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory") },
           // Every staff member reads the warehouses; adding and editing them is for admin and warehouse (the view hides it).

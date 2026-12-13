@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/site", () => ({ STORE_NAME: "Sklep Próbny" }));
 
 import { metadata as layoutMetadata } from "../app/layout";
-import { EMPTY_FACETS, makeDetails, makeProduct } from "./catalog/fixtures";
+import { makeDetails, makeProduct } from "./catalog/fixtures";
 import { buildCatalogMetadata, buildCategoryMetadata, buildSearchMetadata } from "./catalog/page-metadata";
 import { buildProductMetadata } from "./catalog/product-metadata";
 import { SiteHeader } from "./catalog/SiteHeader";
 import { buildHomeJsonLd } from "./seo/home-json-ld";
 
 const STORE = "http://store.test";
-const ok = { kind: "ok" as const, products: { items: [makeProduct(1)], page: 1, perPage: 24, total: 1, pageCount: 1, facets: EMPTY_FACETS }, offers: {} };
+const ok = { kind: "ok" as const, products: { items: [makeProduct(1)], page: 1, perPage: 24, total: 1, pageCount: 1 }, offers: {} };
 
 // The store name is one constant (`STORE_NAME`); changing it changes every place that shows it.
 describe("STORE_NAME", () => {

@@ -16,7 +16,6 @@ final readonly class SearchResult
         public array $items,
         public int $total,
         public int $reachable,
-        public SearchFacets $facets,
     ) {
     }
 }

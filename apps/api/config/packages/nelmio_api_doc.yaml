@@ -20,7 +20,7 @@ nelmio_api_doc:
                         # Application layer stays free of OpenAPI; ProductsEndpointTest checks them against real responses.
                         ProductPage:
                             type: object
-                            required: [items, page, perPage, total, pageCount, facets]
+                            required: [items, page, perPage, total, pageCount]
                             properties:
                                 items:
                                     type: array
@@ -46,8 +46,6 @@ nelmio_api_doc:
                                         search reads only the first part of the results, so for a large result this is fewer
                                         pages than `total` would suggest; a page past it is empty.
                                     example: 18
-                                facets:
-                                    $ref: '#/components/schemas/ProductFacets'
                         ProductFacets:
                             type: object
                             description: >-
@@ -56,7 +54,7 @@ nelmio_api_doc:
                                 that value meeting the other variant conditions (other axes, price, availability). For an axis
                                 without a selection it is the `total` the search would return after adding that value; for an
                                 axis with a selection it is the result of selecting only that value of the axis.
-                            required: [categories, options, price, availableCount]
+                            required: [categories, options, brands, parameters, price, availableCount]
                             properties:
                                 categories:
                                     type: array
@@ -73,6 +71,21 @@ nelmio_api_doc:
                                         of 0 when nothing matches.
                                     items:
                                         $ref: '#/components/schemas/OptionFacet'
+                                brands:
+                                    type: array
+                                    description: >-
+                                        The brands of the products found without the `brand` condition, most products first, then
+                                        by name (at most 20; the selected brands are always listed, beyond that limit, with a count
+                                        of 0 when nothing matches). The count is the number of products of the brand.
+                                    items:
+                                        $ref: '#/components/schemas/OptionValue'
+                                parameters:
+                                    type: array
+                                    description: >-
+                                        The filterable parameters of the products found, most products first (at most 10; the
+                                        selected parameters are always listed, beyond that limit).
+                                    items:
+                                        $ref: '#/components/schemas/ParameterFacet'
                                 price:
                                     nullable: true
                                     description: >-
@@ -117,6 +130,21 @@ nelmio_api_doc:
                                     description: >-
                                         Most products first, then by value (at most 30; the selected values are always listed,
                                         beyond that limit).
+                                    items:
+                                        $ref: '#/components/schemas/OptionValue'
+                        ParameterFacet:
+                            type: object
+                            required: [name, values]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Materiał
+                                values:
+                                    type: array
+                                    description: >-
+                                        Most products first, then by value (at most 30; the selected values are always listed,
+                                        beyond that limit, with a count of 0 when nothing matches). The count of a value is the
+                                        number of products with it, with every condition but the one of this parameter.
                                     items:
                                         $ref: '#/components/schemas/OptionValue'
                         OptionValue:
@@ -178,6 +206,77 @@ nelmio_api_doc:
                                     description: The published ratings of the product, null without one.
                                     allOf:
                                         - $ref: '#/components/schemas/ProductRatingBrief'
+                        SimilarProducts:
+                            type: object
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    maxItems: 8
+                                    items:
+                                        $ref: '#/components/schemas/ProductListItem'
+                        SearchSuggestions:
+                            type: object
+                            required: [products, categories]
+                            properties:
+                                products:
+                                    type: array
+                                    maxItems: 8
+                                    description: Best match first.
+                                    items:
+                                        $ref: '#/components/schemas/SuggestedProduct'
+                                categories:
+                                    type: array
+                                    maxItems: 5
+                                    description: In the order of the category tree.
+                                    items:
+                                        $ref: '#/components/schemas/SuggestedCategory'
+                        SuggestedProduct:
+                            type: object
+                            required: [id, publicId, name, slug, brand, image]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                publicId:
+                                    type: integer
+                                    format: int64
+                                    minimum: 1
+                                    maximum: 9007199254740991
+                                    description: The address of the store page is `/p<publicId>-<slug>`.
+                                    example: 123456
+                                name:
+                                    type: string
+                                    example: Buty do biegania Puls 2 granatowe
+                                slug:
+                                    type: string
+                                    example: buty-do-biegania-puls-2-granatowe
+                                brand:
+                                    type: string
+                                    nullable: true
+                                    example: Puls
+                                image:
+                                    nullable: true
+                                    description: The main image, null when the product has no images.
+                                    allOf:
+                                        - $ref: '#/components/schemas/ProductImage'
+                        SuggestedCategory:
+                            type: object
+                            required: [id, name, slug, path]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                name:
+                                    type: string
+                                    example: Buty
+                                slug:
+                                    type: string
+                                    example: buty
+                                path:
+                                    type: string
+                                    description: The slugs from the top-level category joined with `/`.
+                                    example: bieganie/buty
                         ProductRatingBrief:
                             type: object
                             required: [average, count]
@@ -2637,6 +2736,41 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
+                        FilterableParameterList:
+                            type: object
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    maxItems: 50
+                                    items:
+                                        type: object
+                                        required: [name]
+                                        properties:
+                                            name:
+                                                type: string
+                                                example: Materiał
+                        FilterableParameterConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the list of filterable parameters. `type` names the cause (the `detail` is Polish
+                                text for people and may change): the name is on the list without regard to case, or the
+                                list is full. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/filterable-parameter-exists'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/filterable-parameters-full'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
                         CategoryConflictProblem:
                             type: object
                             description: >-

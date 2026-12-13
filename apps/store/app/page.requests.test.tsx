@@ -32,7 +32,7 @@ import Home, { generateMetadata } from "./page";
 import SearchPage, { generateMetadata as searchMetadata } from "./szukaj/[phrase]/[[...page]]/page";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
-const PAGE = { items: [makeProduct(1)], page: 2, perPage: 24, total: 40, pageCount: 2, facets: EMPTY_FACETS };
+const PAGE = { items: [makeProduct(1)], page: 2, perPage: 24, total: 40, pageCount: 2 };
 
 let requested: string[];
 
@@ -49,8 +49,10 @@ beforeEach(() => {
       if (url.pathname === "/api/v1/categories") return json(TREE);
       if (url.pathname === "/api/v1/content/home") return json({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie"] });
       if (url.pathname.endsWith("/reviews")) return json(makeReviews());
+      if (url.pathname.endsWith("/similar")) return json({ items: [makeProduct(2)] });
+      if (url.pathname === "/api/v1/product-facets") return json(EMPTY_FACETS);
       if (url.pathname.startsWith("/api/v1/products/")) return json(makeDetails(1));
-      if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 })] });
+      if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 }), makeOffer(2, { fromGross: 5490 })] });
       return json(PAGE);
     }),
   );
@@ -68,14 +70,15 @@ const catalogProps = (path: string[], query: Record<string, string | string[]> =
 const searchProps = (phrase: string, page?: string[], query: Record<string, string | string[]> = {}) =>
   ({ params: Promise.resolve({ phrase, page }), searchParams: Promise.resolve(query) }) as unknown as Parameters<typeof SearchPage>[0];
 
-const THREE = ["/api/v1/categories", "/api/v1/product-offers", "/api/v1/products"];
+// The list, its facets and the offers of the page, and the tree of the header.
+const THREE = ["/api/v1/categories", "/api/v1/product-facets", "/api/v1/product-offers", "/api/v1/products"];
 
 // The root layout reads the tree through `loadMenuCategories`, in parallel with the page.
 describe("catalogue page requests", () => {
   it("makes one request per endpoint for the home page, which shows the hero and the tiles from the content and the tree the layout reads", async () => {
     const request = props({});
     const [, , page] = await Promise.all([loadMenuCategories(), generateMetadata(request), Home(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/content/home", "/api/v1/product-offers", "/api/v1/products"]);
+    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/content/home", "/api/v1/product-facets", "/api/v1/product-offers", "/api/v1/products"]);
     const markup = renderToStaticMarkup(page);
     expect(markup).toContain("Baner 1");
     expect(markup).toContain('href="/bieganie"');
@@ -99,10 +102,18 @@ describe("catalogue page requests", () => {
     expect(requested.sort()).toEqual(THREE);
   });
 
-  it("makes one details, one offers, one reviews and one categories request for a product page", async () => {
+  it("makes one details, one offers, one reviews, one similar products and one categories request for a product page", async () => {
     const request = catalogProps(["p1-produkt-1"]);
     await Promise.all([loadMenuCategories(), catalogMetadata(request as never), CatalogPage(request)]);
-    expect(requested.sort()).toEqual(["/api/v1/categories", "/api/v1/product-offers", `/api/v1/products/${makeDetails(1).id}/reviews`, "/api/v1/products/1"]);
+    // The offers are read twice: the product page reads its own, the shelf the offers of the similar products.
+    expect(requested.sort()).toEqual([
+      "/api/v1/categories",
+      "/api/v1/product-offers",
+      "/api/v1/product-offers",
+      `/api/v1/products/${makeDetails(1).id}/reviews`,
+      `/api/v1/products/${makeDetails(1).id}/similar`,
+      "/api/v1/products/1",
+    ]);
   });
 
   it("makes one request per endpoint for the search page, with filters, also a later one", async () => {
@@ -138,6 +149,6 @@ describe("catalogue page requests", () => {
     await generateMetadata(props({}));
     memo.newRequest();
     await generateMetadata(props({}));
-    expect(requested).toHaveLength(4);
+    expect(requested).toHaveLength(6); // the list, its facets and its offers, twice
   });
 });

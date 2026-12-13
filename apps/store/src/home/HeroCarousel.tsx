@@ -3,6 +3,7 @@
 import { ArrowLeftIcon, ArrowRightIcon, MountainIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { NAV_BUTTON } from "@/components/nav-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HERO_SIZES, type Slide } from "./home-data";
@@ -26,9 +27,6 @@ function useAutoplayAllowed(): boolean {
     () => false,
   );
 }
-
-const NAV_BUTTON =
-  "grid size-10 place-items-center rounded-full border border-line bg-card text-foreground transition-colors hover:border-inverse hover:bg-inverse hover:text-inverse-foreground active:scale-95";
 
 /** The copy and the photo of one banner, in the two columns of the template's slide (the photo above the copy on a phone). */
 function SlideView({ slide, first }: { slide: Slide; first: boolean }) {

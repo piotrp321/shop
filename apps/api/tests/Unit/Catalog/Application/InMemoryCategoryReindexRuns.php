@@ -30,6 +30,15 @@ final class InMemoryCategoryReindexRuns implements CategoryReindexRuns
         return $id;
     }
 
+    public function startForParameter(string $parameterKey): string
+    {
+        $this->calls[] = 'start';
+        $id = \sprintf('00000000-0000-4000-8000-%012d', ++$this->next);
+        $this->runs[$id] = new CategoryReindexRun($id, null, null, 0, false, $parameterKey);
+
+        return $id;
+    }
+
     public function lock(string $runId): ?CategoryReindexRun
     {
         $this->calls[] = 'lock';
@@ -41,14 +50,14 @@ final class InMemoryCategoryReindexRuns implements CategoryReindexRuns
     {
         $this->calls[] = 'advance';
         $run = $this->runs[$runId];
-        $this->runs[$runId] = new CategoryReindexRun($run->id, $run->categoryId, $cursor, $nextBatch, false);
+        $this->runs[$runId] = new CategoryReindexRun($run->id, $run->categoryId, $cursor, $nextBatch, false, $run->parameterKey);
     }
 
     public function finish(string $runId, \DateTimeImmutable $at): void
     {
         $this->calls[] = 'finish';
         $run = $this->runs[$runId];
-        $this->runs[$runId] = new CategoryReindexRun($run->id, $run->categoryId, $run->cursor, $run->nextBatch, true);
+        $this->runs[$runId] = new CategoryReindexRun($run->id, $run->categoryId, $run->cursor, $run->nextBatch, true, $run->parameterKey);
         $this->finishedAt[$runId] = $at;
     }
 }

@@ -11,6 +11,7 @@ use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\ReindexOutcome;
+use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
@@ -96,11 +97,11 @@ final class ProductIndexingTest extends KernelTestCase
 
         self::assertSame($draft, $this->stored($productId));
         self::assertSame('draft', $draft['status']);
-        $result = $this->search();
-        self::assertSame(0, $result->total);
-        self::assertSame([], $result->facets->options);
-        self::assertSame(0, $result->facets->availableCount);
-        self::assertNull($result->facets->price);
+        self::assertSame(0, $this->search()->total);
+        $facets = $this->facets();
+        self::assertSame([], $facets->options);
+        self::assertSame(0, $facets->availableCount);
+        self::assertNull($facets->price);
     }
 
     /**
@@ -141,7 +142,7 @@ final class ProductIndexingTest extends KernelTestCase
         self::assertSame(ReindexOutcome::Indexed, $this->indexing()->reindex($productId));
 
         self::assertSame([$productId], $this->found());
-        self::assertSame(1, $this->search()->facets->availableCount);
+        self::assertSame(1, $this->facets()->availableCount);
     }
 
     public function testAProductThatIsNotInTheDatabaseIsProductNotFound(): void
@@ -199,6 +200,13 @@ final class ProductIndexingTest extends KernelTestCase
         self::esClient()->indices()->refresh(['index' => $this->alias()]);
 
         return new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias())->search(new ProductSearchCriteria(1, 24));
+    }
+
+    private function facets(): SearchFacets
+    {
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        return new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias())->facets(new ProductSearchCriteria(1, 24));
     }
 
     private function rename(string $productId, string $name): void

@@ -524,6 +524,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/filterable-parameters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Filterable parameters
+         * @description The names of the parameters the store offers as filters, at most 500, in the order of their names without regard to case.
+         */
+        get: operations["listFilterableParameters"];
+        put?: never;
+        /**
+         * Add a filterable parameter
+         * @description Puts the name on the list and starts the reindexing of the products with a parameter of that name in the background: the store offers the filter once it ends (minutes on the full catalog). Administrators and marketing only.
+         */
+        post: operations["addFilterableParameter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/filterable-parameters/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a filterable parameter
+         * @description Takes the name off the list and starts the reindexing of the products with it in the background: the store stops offering the filter once it ends. Administrators and marketing only.
+         */
+        delete: operations["removeFilterableParameter"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tax-classes": {
         parameters: {
             query?: never;
@@ -2681,6 +2725,22 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        FilterableParameterList: {
+            items: {
+                /** @example Materiał */
+                name: string;
+            }[];
+        };
+        /** @description A 409 of the list of filterable parameters. `type` names the cause (the `detail` is Polish text for people and may change): the name is on the list without regard to case, or the list is full. Nothing is changed. */
+        FilterableParameterConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/filterable-parameter-exists" | "tag:piotrp321.github.io,2026:shop/problems/filterable-parameters-full";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            detail: string;
+        };
         /** @description A 409 of the category endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the category changed since the `version` sent, a sibling has the slug, the tree would have more than 4 levels, the new parent is the category or one of its descendants, a root would take an address of the store, or the category has subcategories or products (counted in `subcategoryCount` and `productCount`). Nothing is changed. */
         CategoryConflictProblem: {
             /** @enum {string} */
@@ -3298,6 +3358,14 @@ export interface components {
                  */
                 ean: string;
             }[] | null;
+        };
+        /** @description A parameter to put on the list of filterable parameters. */
+        FilterableParameterRequest: {
+            /**
+             * @description The name of a parameter of products: 1 to 60 characters once trimmed of white space and invisible characters at the ends, without control characters, line separators or a colon. Compared with the names of the parameters without regard to case.
+             * @example Materiał
+             */
+            name: string;
         };
         BackofficeProductsQuery: {
             /** @default null */
@@ -8546,6 +8614,199 @@ export interface operations {
                 };
             };
             /** @description The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listFilterableParameters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterableParameterList"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see products (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addFilterableParameter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterableParameterRequest"];
+            };
+        };
+        responses: {
+            /** @description The list after the change. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterableParameterList"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not change products (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is on the list without regard to case (`filterable-parameter-exists`) or the list has 500 names (`filterable-parameters-full`); see `FilterableParameterConflictProblem`. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["FilterableParameterConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is invalid or missing (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeFilterableParameter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The name, URL-encoded; compared without regard to case. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterableParameterList"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not change products (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is not on the list (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;

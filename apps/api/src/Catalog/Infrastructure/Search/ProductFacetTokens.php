@@ -207,6 +207,29 @@ final readonly class ProductFacetTokens
     }
 
     /**
+     * The `include` that selects the values of one filterable parameter from `attrs`: not those of a parameter whose
+     * name begins with the same text.
+     */
+    public static function attributesOfNamePattern(string $name): string
+    {
+        return self::escapeForRegexp(self::attributeToken($name, '')).'.*';
+    }
+
+    /**
+     * The name and the value of a token of `attrs`.
+     *
+     * @return array{string, string}
+     *
+     * @throws SearchIndexError when the token has no separator
+     */
+    public static function readAttribute(string $token): array
+    {
+        $parts = explode(VariantDocument::OPTION_SEPARATOR, $token, 2);
+
+        return 2 === \count($parts) ? [$parts[0], $parts[1]] : throw new SearchIndexError('Elasticsearch returned a token of a parameter without a separator.');
+    }
+
+    /**
      * The `include` that selects the options of one axis from a field of tokens: not the options of an axis that
      * begins with the same text, not a token of another kind.
      */

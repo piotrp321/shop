@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\ProductSort;
+use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
@@ -34,7 +35,7 @@ final class ListingRequestTest extends TestCase
         self::esClient()->indices()->refresh(['index' => $this->alias()]);
     }
 
-    public function testAListingIsOneMultiSearchWithThePageAndFacetSearchesOfSizeZero(): void
+    public function testAListingIsOneMultiSearchWithThePageAndTheSearchOfSizeZeroThatCounts(): void
     {
         $http = $this->recording();
 
@@ -42,13 +43,29 @@ final class ListingRequestTest extends TestCase
 
         self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
         [$searches] = $http->multiSearches();
-        [$page, $facets, $lowest, $highest] = $searches;
-        self::assertCount(4, $searches);
+        [$page, $count] = $searches;
+        self::assertCount(2, $searches);
         self::assertSame(4, $page['size']);
         self::assertArrayNotHasKey('aggs', $page);
         self::assertArrayNotHasKey('post_filter', $page);
-        // Categories, axes, values and availability from one terms aggregation over the tokens.
+        self::assertSame([0, true], [$count['size'], $count['track_total_hits']]);
+    }
+
+    public function testTheFacetsAreOneMultiSearchOfSearchesOfSizeZeroAndThePriceRange(): void
+    {
+        $http = $this->recording();
+
+        $this->search($http)->facets(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+
+        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
+        [$searches] = $http->multiSearches();
+        // The groups of facets, then the lowest and the highest price.
+        [$facets] = $searches;
+        [$lowest, $highest] = \array_slice($searches, -2);
+        self::assertGreaterThan(2, \count($searches));
         self::assertSame(0, $facets['size']);
+        // Categories, axes, values and availability from one terms aggregation over the tokens; the brands and the
+        // parameters in a search of their own, so this one stays the same body as without them.
         self::assertSame(['tokens'], array_keys(self::map($facets['aggs'])));
         // The price range without options: the lowest "from" price and the highest price of a buyable product.
         self::assertSame([1, [['from_gross' => 'asc']]], [$lowest['size'], $lowest['sort']]);
@@ -58,19 +75,18 @@ final class ListingRequestTest extends TestCase
     public function testTheFacetsOfASelectedAxisAloneAreTheSearchOfTheListingWithoutOptions(): void
     {
         $withoutOptions = $this->recording();
-        $this->search($withoutOptions)->search(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $this->search($withoutOptions)->facets(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
         $withAnAxis = $this->recording();
 
-        $this->search($withAnAxis)->search(new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $this->search($withAnAxis)->facets(new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
 
         self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $withAnAxis->paths());
         [$searches] = $withAnAxis->multiSearches();
-        self::assertArrayNotHasKey('aggs', $searches[0]);
-        foreach (\array_slice($searches, 1) as $facets) {
+        foreach ($searches as $facets) {
             self::assertSame(0, $facets['size']);
         }
         // The same request, so the same entry of the request cache.
-        self::assertContains($withoutOptions->multiSearches()[0][1], \array_slice($searches, 1));
+        self::assertContains($withoutOptions->multiSearches()[0][0], $searches);
     }
 
     /**
@@ -122,18 +138,22 @@ final class ListingRequestTest extends TestCase
         $criteria = new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
         $first = $this->recording();
         $this->search($first)->search($criteria);
+        $this->search($first)->facets($criteria);
         $hits = $this->requestCacheHits();
+        $page = $this->recording();
         $http = $this->recording();
 
-        $this->search($http)->search($criteria);
+        $this->search($page)->search($criteria);
+        $this->search($http)->facets($criteria);
 
+        [$pageHeaders] = $page->multiSearchHeaders();
         [$headers] = $http->multiSearchHeaders();
-        self::assertGreaterThan(3, \count($headers));
-        self::assertFalse($headers[0]['request_cache']);
-        foreach (\array_slice($headers, 1) as $header) {
+        self::assertGreaterThan(2, \count($headers));
+        self::assertSame([false, true], [$pageHeaders[0]['request_cache'], $pageHeaders[1]['request_cache']]);
+        foreach ($headers as $header) {
             self::assertTrue($header['request_cache']);
         }
-        self::assertSame(\count($headers) - 1, $this->requestCacheHits() - $hits);
+        self::assertSame(\count($headers) + 1, $this->requestCacheHits() - $hits);
     }
 
     /**
@@ -195,23 +215,28 @@ final class ListingRequestTest extends TestCase
     public function testAPhraseWithoutExactMatchesIsSearchedAgainWithTypos(): void
     {
         $http = $this->recording();
+        $facetsHttp = $this->recording();
         $overflowing = $this->recording();
         $typo = substr(EdgeCaseCatalog::PHRASE, 0, -1).'q';
+        $criteria = new ProductSearchCriteria(1, 4, phrase: $typo, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
 
-        $result = $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: $typo, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
-        $counted = $this->search($overflowing, termsSize: 1)->search(new ProductSearchCriteria(1, 4, phrase: $typo, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $result = $this->search($http)->search($criteria);
+        $facets = $this->search($facetsHttp)->facets($criteria);
+        $counted = $this->search($overflowing, termsSize: 1)->facets($criteria);
 
         self::assertGreaterThan(0, $result->total);
         self::assertSame(array_fill(0, 2, 'POST /'.$this->alias().'-published/_msearch'), $http->paths());
         [$exact, $typos] = $http->multiSearches();
         self::assertStringNotContainsString('fuzziness', json_encode($exact, \JSON_THROW_ON_ERROR));
         self::assertStringContainsString('fuzziness', json_encode($typos, \JSON_THROW_ON_ERROR));
-        // The overflow of the facets is counted with the typos too: the exact search, then three of the typos.
-        self::assertSame(array_fill(0, 4, 'POST /'.$this->alias().'-published/_msearch'), $overflowing->paths());
+        self::assertSame(array_fill(0, 2, 'POST /'.$this->alias().'-published/_msearch'), $facetsHttp->paths());
+        // The overflow of the facets is counted with the typos too: the exact search, then the ones of the typos.
+        self::assertGreaterThan(2, \count($overflowing->paths()));
+        self::assertStringNotContainsString('fuzziness', json_encode($overflowing->multiSearches()[0], \JSON_THROW_ON_ERROR));
         foreach (\array_slice($overflowing->multiSearches(), 1) as $searches) {
             self::assertStringContainsString('fuzziness', json_encode($searches, \JSON_THROW_ON_ERROR));
         }
-        self::assertEquals($result, $counted);
+        self::assertEquals(self::withoutParameters($facets), self::withoutParameters($counted));
     }
 
     /**
@@ -236,41 +261,44 @@ final class ListingRequestTest extends TestCase
         $exact = $this->recording();
         $overflowing = $this->recording();
 
-        $expected = $this->search($exact)->search($criteria);
-        $result = $this->search($overflowing, termsSize: 1)->search($criteria);
+        $expected = $this->search($exact)->facets($criteria);
+        $result = $this->search($overflowing, termsSize: 1)->facets($criteria);
 
         self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $exact->paths());
-        self::assertSame(array_fill(0, 3, 'POST /'.$this->alias().'-published/_msearch'), $overflowing->paths());
-        self::assertEquals($expected, $result);
+        self::assertGreaterThanOrEqual(3, \count($overflowing->paths()));
+        self::assertEquals(self::withoutParameters($expected), self::withoutParameters($result));
     }
 
     /**
-     * @return iterable<string, array{int, int, int, string, class-string<\Throwable>}>
+     * @return iterable<string, array{bool, int, int, int, string, class-string<\Throwable>}>
      */
     public static function failedParts(): iterable
     {
-        foreach (['page' => 0, 'facets' => 1, 'price' => 3] as $name => $part) {
-            yield $name.', rejected' => [1, $part, 429, 'es_rejected_execution_exception', SearchUnavailable::class];
-            yield $name.', unavailable' => [1, $part, 503, 'unavailable_shards_exception', SearchUnavailable::class];
-            yield $name.', refused' => [1, $part, 400, 'search_phase_execution_exception', SearchIndexError::class];
+        // The page: the page and the count; the facets: the only group without conditions, then two searches of the price.
+        foreach ([[true, 0, 'page'], [true, 1, 'count'], [false, 0, 'facets'], [false, 1, 'lowest price'], [false, 2, 'highest price']] as [$page, $part, $name]) {
+            yield $name.', rejected' => [$page, 1, $part, 429, 'es_rejected_execution_exception', SearchUnavailable::class];
+            yield $name.', unavailable' => [$page, 1, $part, 503, 'unavailable_shards_exception', SearchUnavailable::class];
+            yield $name.', refused' => [$page, 1, $part, 400, 'search_phase_execution_exception', SearchIndexError::class];
         }
-        yield 'axes of an overflow' => [2, 0, 429, 'es_rejected_execution_exception', SearchUnavailable::class];
-        yield 'values of an overflow' => [3, 0, 500, 'illegal_state_exception', SearchIndexError::class];
+        yield 'axes of an overflow' => [false, 2, 0, 429, 'es_rejected_execution_exception', SearchUnavailable::class];
+        yield 'values of an overflow' => [false, 3, 0, 500, 'illegal_state_exception', SearchIndexError::class];
     }
 
     /**
      * @param class-string<\Throwable> $failure
      */
     #[DataProvider('failedParts')]
-    public function testAFailedPartFailsTheWholeListing(int $request, int $part, int $status, string $type, string $failure): void
+    public function testAFailedPartFailsTheWholeListing(bool $page, int $request, int $part, int $status, string $type, string $failure): void
     {
         $http = new RecordingSearchHttpClient(self::clientFactory()->httpClient(10.0), ['request' => $request, 'part' => $part, 'status' => $status, 'type' => $type]);
 
         $this->expectException($failure);
 
-        // Without conditions: the page, the facets and two searches of the price; the size of terms makes the facets
-        // overflow, so the second and the third multi search are sent.
-        $this->search($http, termsSize: 1 === $request ? null : 1)->search(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        // Without conditions the facets are the search of one group and two searches of the price; the size of terms
+        // makes them overflow, so the second and the third multi search are sent.
+        $search = $this->search($http, termsSize: 1 === $request ? null : 1);
+        $criteria = new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
+        $page ? $search->search($criteria) : $search->facets($criteria);
     }
 
     /**
@@ -296,6 +324,15 @@ final class ListingRequestTest extends TestCase
         $this->expectException($failure);
 
         $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: substr(EdgeCaseCatalog::PHRASE, 0, -1).'q'));
+    }
+
+    /**
+     * The ranking of the parameters without selection is approximate past the size of terms (spec search-completeness,
+     * "Ryzyka"), and {@see ListingEquivalenceTest} checks them there; these tests are about the searches of the axes.
+     */
+    private static function withoutParameters(SearchFacets $facets): SearchFacets
+    {
+        return new SearchFacets($facets->categoryCounts, $facets->options, $facets->price, $facets->availableCount, $facets->brands);
     }
 
     private function requestCacheHits(): int

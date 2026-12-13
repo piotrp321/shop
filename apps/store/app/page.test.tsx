@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 vi.mock("@/content/load-content", () => ({ loadHomeContentForRequest: vi.fn() }));
 
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
+import { loadCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets } from "@/catalog/load-catalog";
 import { makeBanner, makeSection } from "@/content/fixtures";
 import { loadHomeContentForRequest as loadContent } from "@/content/load-content";
 import Home, { generateMetadata } from "./page";
@@ -20,13 +20,14 @@ const metaProps = (query: Query = {}) => props(query) as unknown as Parameters<t
 
 const okPage = (page = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
-  products: { items, page, perPage: 24, total: items.length, pageCount: 1, facets: EMPTY_FACETS },
+  products: { items, page, perPage: 24, total: items.length, pageCount: 1 },
   offers: { [makeProduct(1).id]: makeOffer(1) },
 });
 
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
+  vi.mocked(loadFacets).mockReset().mockResolvedValue(EMPTY_FACETS);
   vi.mocked(loadContent).mockReset().mockResolvedValue({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie", "rower"] });
   vi.stubEnv("STORE_URL", "http://store.test");
 });
