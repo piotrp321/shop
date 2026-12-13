@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { urls } from "./urls";
 
 /** The address of a product page (docs/features/storefront-urls/spec.md): `/p<publicId>-<slug>`. */
@@ -23,3 +23,9 @@ export async function findProduct(request: APIRequestContext, name: string): Pro
 export async function productPath(request: APIRequestContext, name: string): Promise<string> {
   return productHref(await findProduct(request, name));
 }
+
+/** An element of the product itself: the tiles of "Podobne produkty" carry the same test ids (price, availability). */
+export const mainTestId = (page: Page, id: "price" | "availability"): Locator =>
+  page.locator(`[data-testid="${id}"]:not([data-testid="similar-products"] *)`);
+
+export const mainPrice = (page: Page): Locator => mainTestId(page, "price");

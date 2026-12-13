@@ -50,7 +50,7 @@ test("a warehouse added in the panel takes a stock receipt that makes the produc
   await openMenuItem(page, "Magazyny", "Magazyn");
   await page.getByTestId("add-warehouse").click();
   const warehouseDialog = page.getByTestId("warehouse-dialog");
-  await warehouseDialog.getByLabel("Kod").fill(WAREHOUSE_CODE);
+  await warehouseDialog.getByLabel("Kod", { exact: true }).fill(WAREHOUSE_CODE);
   await warehouseDialog.getByLabel("Nazwa").fill(WAREHOUSE_NAME);
   await warehouseDialog.getByLabel("Priorytet").fill("500");
   await warehouseDialog.getByTestId("save-warehouse").click();

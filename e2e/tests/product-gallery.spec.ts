@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectTabOrderIsVisualOrder, focusablesInDomOrder } from "../support/focus-order";
-import { productPath } from "../support/product-path";
+import { mainPrice, productPath } from "../support/product-path";
 import { urls } from "../support/urls";
 
 
@@ -94,7 +94,7 @@ test.describe("on a desktop", () => {
     const boxes = async (target: Page) => ({
       heading: await target.getByRole("heading", { level: 1 }).boundingBox(),
       buy: await target.getByRole("button", { name: "Do koszyka" }).boundingBox(),
-      price: await target.getByTestId("price").boundingBox(),
+      price: await mainPrice(target).boundingBox(),
     });
     const before = await boxes(plainPage);
     await plain.close();
