@@ -148,7 +148,8 @@ ready); optional: secret (the set of keys of the secret it reads, shop.secretEnv
 The initContainer network-ready of a Job or CronJob pod whose containers connect to services of this namespace as soon as they start
 (issue #1081). The NetworkPolicy controller of k3s (kube-router) admits a new pod into each policy that selects a server only ~200 ms
 after its first container starts; until then it rejects the pod's connections, which a client sees as "Connection refused" (every
-<service>-clients policy of network-policies.yaml and the rule shop-closed, which selects every pod). The containers of a pod share
+<server>-ingress and <client>-egress policy of network-policies.yaml, and default-deny, which selects every pod). The
+containers of a pod share
 its address: once a TCP connection from this container to each service succeeds, the pod is admitted and the next containers'
 connections pass. Each service is tried every 0.2 s up to 60 s after the start; then the container, and so the pod, fails with
 the service it could not reach. The script is files/scripts/network-ready.sh (the Jobs of scripts/measure.sh run the same file),

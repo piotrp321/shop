@@ -6,7 +6,7 @@ from it (kubectl create job --from=cronjob/load), so a run uses the scripts and 
 ConfigMap load-scripts (configmaps.yaml) mounted at /load, with the subdirectory lib. The settings are those of load/lib/config.js: the
 origin of the writes is the public address of the store (the BFF of the store refuses another Origin). The pod has no secret and no
 token of the Kubernetes API. A failed run is reported, never repeated; the checkout of a run stays in the data as an order of
-load-<n>@example.com. An init container waits until the API answers from the pod (the NetworkPolicy shop-closed refuses the first
+load-<n>@example.com. An init container waits until the API answers from the pod (the NetworkPolicies refuse the first
 connections of a new pod).
 */ -}}
 apiVersion: batch/v1
@@ -38,7 +38,7 @@ spec:
           enableServiceLinks: false
           automountServiceAccountToken: false
           {{- include "shop.podSecurity" (dict "root" . "user" "load") | nindent 10 }}
-          # The Job of make generate runs while the shop is closed: under the NetworkPolicy shop-closed the first connections of a
+          # The Job of make generate runs while the shop is closed: under the NetworkPolicies the first connections of a
           # pod that was just created are refused (until the controller of the policies knows its address), and k6 asks the API
           # once in its setup. k6 starts once the API answered from this pod. It is no wait-for-<workload> of the waves of Argo CD:
           # the CronJob is suspended, so a synchronization starts no pod of it; the limit is activeDeadlineSeconds of the Job.
