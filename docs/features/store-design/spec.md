@@ -408,9 +408,9 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | #861 | naprawione: „Zapłać” z `aria-disabled`, fokus zostaje |
 | #879 | naprawione: fokus przenoszony w `useLayoutEffect` (ten sam wzorzec w koszyku, kasie, potwierdzeniu, danych do faktury i kafelku) |
 | #901 | naprawione: długie nazwy i warianty zawijają się przy 320 px |
-| #902 | punkty 1–4 (wygląd i komunikaty) naprawione; punkty 5–7 (zachowanie) zostają otwarte |
+| #902 | punkty 1–4 (wygląd i komunikaty) naprawione; punkty 3, 5–7 dalej w `docs/features/kasa-fixes/spec.md` |
 | #1368 | naprawione w części 1 (#1367): `visual-foundation.spec.ts` zgodny z nowym nagłówkiem |
-| #865, #887 | poza epikiem |
+| #865, #887 | `docs/features/kasa-fixes/spec.md` |
 
 ## Weryfikacja
 

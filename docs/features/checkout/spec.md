@@ -622,7 +622,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   inne linie, które należą do odcisku żądania, a nic nie zostało złożone), po 409 `checkout-buyer-changed` (inny
   kupujący), po 409 kodu rabatowego i po „Zacznij od nowa” niepewnej próby. Odrzucony podgląd kodu klucza nie zmienia (żądanie
   zostaje, jakie było). Po 409 `CartEmpty`, `CartNotOrderable`,
-  `InsufficientStockForOrder` i po nieznanym 409 klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
+  `InsufficientStockForOrder` klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
   da powtórzenie 200, nie drugie zamówienie. Strona niczego nie ponawia sama: każdy POST to kliknięcie klienta.
 - `expectedTotalGross` = `totalGross` wybranej opcji dostawy z ostatnio wczytanego podsumowania, `deliveryMethodId` =
   jej `methodId`, `expectedLines` = `variantId` i `quantity` każdej linii tego samego podsumowania, w jego kolejności
@@ -637,10 +637,28 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   formularz jest zablokowany i nic w nim się nie zmienia. Pola formularza i pole kodu są tylko do odczytu
   z `aria-disabled="true"` i wyglądem nieaktywnym; wybór dostawy i płatności ma `aria-disabled="true"` bez `disabled`
   i nie zmienia się po kliknięciu, dotyku, strzałkach ani Spacji; „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
-  `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania. Każda z tych kontrolek zachowuje fokus. Enter w polu,
+  `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania; linki wyjścia z kasy (ścieżka, etapy zamówienia,
+  „Zaloguj się”, „Edytuj koszyk”) mają `aria-disabled="true"` i nie nawigują, żeby klient zobaczył wynik (nagłówek
+  sklepu bez zmian). Każda z tych kontrolek zachowuje fokus. Enter w polu,
   kliknięcie i Spacja na przycisku dają jedno żądanie; region statusu mówi „Składamy zamówienie…”. Po błędzie kontrolki
   są odblokowane, a wartości pól zostają; dostawa, płatność, kod i podsumowanie zmieniają się tylko tak, jak opisuje
   tabela niżej. Przycisk zamówienia przy braku sposobów dostawy jest `disabled` (stan trwały, nie żądanie w drodze).
+  Stan próby zamówienia trzyma jeden reduktor (`src/checkout/order-attempt.ts`): żądanie zajmuje próbę od razu,
+  a zwalnia ją dopiero zatwierdzony render po odpowiedzi, więc zdarzenie przed tym renderem nic nie wysyła.
+- Każde wywołanie BFF z przeglądarki kończy się po 20 s (`BROWSER_TIMEOUT_MS` w `src/api/client.ts`) wynikiem
+  `failed`: dla złożenia to niepewna próba (niżej). Żądanie BFF ma termin 15 s od przyjścia (`BFF_TIMEOUT_MS`,
+  `withRequestDeadline` w `src/auth/responses.ts`), wspólny dla wszystkich jego wywołań API: po nim żadne się nie
+  zaczyna, a trwające jest przerywane, więc żądanie porzucone przez przeglądarkę nie dociera do API później.
+- Nieaktualne podsumowanie: gdy odczyt podsumowania po 409 (kod rabatowy, niedostępna metoda dostawy, `CartEmpty`,
+  `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder`) się nie uda, pod podsumowaniem jest nota
+  „Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.” z przyciskiem
+  „Odśwież podsumowanie”; przycisk zamówienia ma wtedy `aria-disabled="true"`, a kliknięcie niczego nie wysyła i przenosi
+  fokus na odświeżenie. Nieudane odświeżenie: „Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.”
+  (`role="status"` w nocie). Każdy udany odczyt (odświeżenie, zastosowanie albo usunięcie kodu) zdejmuje notę.
+  Odświeżenie, które znajdzie inne podsumowanie, pokazuje komunikat „Podsumowanie zmieniło się od ostatniego odczytu.
+  Nie złożyliśmy zamówienia.” z listą zmian (jak po 409 rozbieżności) i nowy klucz; zamówienie składa dopiero kolejne
+  kliknięcie. To samo podsumowanie: „Podsumowanie jest aktualne.” w regionie podsumowania i fokus na przycisku
+  zamówienia.
 - Sukces: licznik koszyka 0 (zdarzenie `src/cart/events.ts`), przejście na stronę dostawcy (`redirectUrl`) albo,
   bez niego, na `/checkout/confirmation`.
 - `/checkout/confirmation` (`noindex, nofollow`, Server Component czytający podpisane `store_order_confirmation`
@@ -660,13 +678,15 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | 409 `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (Q6) | `detail` przy polu kodu, kod zdjęty, podsumowanie wczytane bez kodu (nowa kwota), nowy klucz, nic nie składa się samo: zamówienie składa dopiero kolejne kliknięcie; gdy podsumowania nie da się wczytać, ekran zostaje taki jak był (kod zastosowany, „Usuń kod” z fokusem) z `detail` i komunikatem o odświeżeniu, a 401 pokazuje komunikat sesji |
 | 409 `CartEmpty`, `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder` | `detail` i link „Wróć do koszyka”, ponowne wczytanie podsumowania, klucz zostaje; gdy przeładowane podsumowanie zastępuje formularz komunikatem z własnym linkiem, bez drugiego linku |
 | 409 `IdempotencyKeyReused` | `detail`, nowy klucz, formularz zostaje, bez linku do koszyka (kolejne kliknięcie składa zamówienie z nowym kluczem) |
-| 409 nieznany (inny `type` albo brak) | `detail` (bez niego „Nie udało się złożyć zamówienia. Spróbuj ponownie.”) i link „Wróć do koszyka”, klucz zostaje, bez automatycznego ponawiania |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
 | 401 | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem (`returnTo=/checkout`) |
-| 403, 503, 5xx, błąd sieci, odpowiedź bez numeru zamówienia | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
+| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 401, 404, 409, 422 i 429 bez `Content-Type: application/problem+json` (np. strona proxy; BFF kasy odpowiada na każde odrzucenie problemem RFC 9457), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
 
-Niepewna próba (wynik 403, 503, 5xx, błąd sieci, odpowiedź bez numeru: zamówienie mogło powstać). Kasa zapisuje próbę,
-klucz i dokładne żądanie (`PlaceOrderInput`, bez tokenów), w stanie strony i w `sessionStorage` karty pod jednym kluczem
+Niepewna próba (wynik z ostatniego wiersza tabeli: zamówienie mogło powstać). Jednoznaczne odrzucenie bez `detail`
+pokazuje „Nie udało się złożyć zamówienia. Spróbuj ponownie.”. Kasa zapisuje klucz
+i dokładne żądanie (`PlaceOrderInput`, bez tokenów) w `sessionStorage` karty już przed wysłaniem (przeładowanie
+w trakcie żądania odtwarza je jako niepewną próbę; własna odpowiedź żądania, zamówienie albo odrzucenie, usuwa wpis),
+a przy wyniku niepewnym także w stanie strony; wpis jest pod jednym kluczem
 (`src/checkout/pending-order.ts`; zapis, odczyt i usunięcie w `try/catch`: bez dostępu do magazynu próba żyje tylko
 w stronie). Dopóki próba zostaje:
 
@@ -682,9 +702,10 @@ w stronie). Dopóki próba zostaje:
   przejście dalej jak po każdym sukcesie. 409 `IdempotencyKeyReused` też dowodzi, że zamówienie z kluczem próby
   istnieje: próba jest usuwana, komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie.
   Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
-  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby nie
-  rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza (401, 409 zmiany kupującego, 409 pustego
-  koszyka i 404 bez ciasteczka koszyka, 422 dostawcy, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
+  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Żadne odrzucenie ponowienia
+  nie rozstrzyga próby, także 409, którego API udziela po sprawdzeniu klucza: termin żądania BFF nie gwarantuje, że
+  pierwsze żądanie nie dotrze do API albo nie skończy się w nim później, a odrzucenie mógł też dać BFF albo limit bez
+  sprawdzenia klucza (401, 409, 404 koszyka, 422, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
   przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
   konto, z którego zamawiałeś, i spróbuj ponownie.”; „Koszyk nie jest już dostępny.”; komunikat limitu; w pozostałych
   `detail` odpowiedzi). Znowu wynik niepewny: próba zostaje bez przyczyny. Fokus na komunikacie;
@@ -859,7 +880,13 @@ błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie 
 - `ordering:seed-demo`: czyści zamówienia, linie i powiadomienia; w `prod` bez `--force-reset` odmowa bez zmian; `make seed` po
   złożonych zamówieniach zostawia zero zamówień i zero rezerwacji.
 
-### Współbieżność (`Ordering/Concurrency/PlaceOrderConcurrencyTest`, jak C1–C6 i K1–K8, 5 rund)
+### Współbieżność (`Ordering/Concurrency/PlaceOrderConcurrencyTest`, jak C1–C6 i K1–K8)
+
+Scenariusze bez kolejności biegną w 5 rundach. O5, O8–O10 i O12 mają wynik zależny od tego, która komenda pierwsza
+zablokuje koszyk, więc wymuszają tę kolejność: uczestnik blokuje wiersz koszyka, każda następna komenda startuje
+dopiero, gdy poprzednia czeka na blokadę (`pg_locks` procesów tego przebiegu, po `application_name`), a blokada
+puszcza, gdy czekają wszystkie; test sprawdza, że tak było. Każdy scenariusz przechodzi obie kolejności i sprawdza wynik
+właściwej gałęzi.
 
 | ID | Scenariusz | Oczekiwany wynik |
 |---|---|---|
@@ -867,16 +894,16 @@ błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie 
 | O2 | 10 równoległych złożeń z tym samym kluczem i koszykiem | 1 zamówienie, 1 × 201 i 9 × powtórzenie z tym samym `orderId`, rezerwacja raz |
 | O3 | 2 równoległe złożenia z różnymi kluczami z jednego koszyka | 1 zamówienie, 1 × `CartEmpty` |
 | O4 | 2 koszyki `[A, B]` i `[B, A]` równolegle, stan A = B = 1 | dokładnie 1 zamówienie, brak zakleszczeń |
-| O5 | złożenie klienta równolegle ze scaleniem koszyka gościa do tego klienta; nieparzyste rundy z listą sprzed scalenia, parzyste z listą po scaleniu | brak zakleszczeń; albo zamówienie dokładnie z listy (sprzed scalenia: linie gościa zostają w koszyku; po scaleniu: wszystkie linie w zamówieniu), albo `CartContentChanged` i wszystkie linie w koszyku; linie nigdy utracone |
+| O5 | złożenie klienta równolegle ze scaleniem koszyka gościa do tego klienta, z listą sprzed scalenia i z listą po scaleniu, w obu kolejnościach | brak zakleszczeń; zamówienie dokładnie z listy, gdy koszyk przy złożeniu jest tą listą (sprzed scalenia: złożenie pierwsze, linie gościa zostają w koszyku; po scaleniu: scalenie pierwsze, wszystkie linie w zamówieniu), inaczej `CartContentChanged` i wszystkie linie w koszyku; linie nigdy utracone |
 | O6 | po złożeniu koszyk gościa scalony do konta (osobna runda: wygasły); 10 równoległych powtórzeń z tym samym kluczem, `cartId` i treścią | 10 × powtórzenie z tym samym `orderId`, żadnego 404, żadnej nowej rezerwacji |
 | O7 | ten sam klucz równolegle z dwóch różnych koszyków gości (osobna runda: dwóch klientów), te same dane | 1 zamówienie, 1 × `IdempotencyKeyReused` bez danych zamówienia; koszyk przegranego z liniami, jedna rezerwacja |
 | O8 | złożenie z listą sprzed zmiany równolegle ze zmianą ilości tej linii | albo zamówienie z ilością z listy i `CartLineNotFound` zmiany, albo `CartContentChanged`, brak zamówienia i koszyk z nową ilością; nigdy zamówienie z nową ilością |
 | O9 | złożenie równolegle z dodaniem innego wariantu | albo zamówienie z liniami z listy i koszyk z samą nową linią, albo `CartContentChanged` i koszyk z obiema; nigdy zamówienie z dodaną linią ani utracona linia |
 | O10 | złożenie koszyka z dwiema liniami równolegle z usunięciem jednej | albo zamówienie z obiema (usunięcie spóźnione niczego nie zmienia: `RemoveCartItem` brakującej linii to sukces), albo `CartContentChanged` i koszyk z jedną linią |
 | O11 | dwa złożenia z różnymi kluczami z jednego koszyka: lista aktualna i lista nieaktualna | dokładnie jedno zamówienie, z listą aktualną; nieaktualne dostaje `CartContentChanged` albo `CartEmpty` |
-| O12 | dwa warianty w tej samej cenie; złożenie z listą A × 2, B × 1 równolegle ze zmianami ilości w innej karcie na A × 1, B × 2 (ta sama kwota). Nieparzyste rundy: zmiana B przed rundą (koszyk startuje z A × 2, B × 2), równolegle tylko zmiana A; parzyste: obie zmiany równolegle od A × 2, B × 1 | albo zamówienie dokładnie z listy i obie zmiany trafiają w opróżniony koszyk (`CartLineNotFound`), albo `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
+| O12 | dwa warianty w tej samej cenie; złożenie z listą A × 2, B × 1 równolegle ze zmianami ilości w innej karcie na A × 1, B × 2 (ta sama kwota). Wariant pierwszy: zmiana B przed uruchomieniem (koszyk startuje z A × 2, B × 2), równolegle tylko zmiana A; drugi: obie zmiany równolegle od A × 2, B × 1; każdy w obu kolejnościach | zamówienie dokładnie z listy tylko przy złożeniu pierwszym od A × 2, B × 1 (zmiany trafiają w opróżniony koszyk, `CartLineNotFound`); inaczej `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
 
-Po każdej rundzie: `reserved` każdego wariantu = suma ilości aktywnych rezerwacji, każde zamówienie ma rezerwację
+Po każdej rundzie i każdej kolejności: `reserved` każdego wariantu = suma ilości aktywnych rezerwacji, każde zamówienie ma rezerwację
 o kluczu `orderId` z tymi samymi liniami, a jego linie są równe `expectedLines` żądania, które je złożyło.
 
 ### Funkcjonalne API (`apps/api/tests/Functional/Ordering`)

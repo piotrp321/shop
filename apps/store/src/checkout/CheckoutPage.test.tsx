@@ -736,11 +736,11 @@ describe("CheckoutPage placing the order", () => {
   it.each<[string, string | undefined, string]>([
     ["with a detail", "Coś poszło nie tak.", "Coś poszło nie tak."],
     ["without a detail", undefined, SUBMIT_FAILED],
-  ])("on a 409 of an unknown type %s shows the text with a link back to the cart and keeps the key; it does not order again by itself", async (_name, detail, shown) => {
+  ])("on a 409 the cart has to fix (insufficient stock) %s shows the text with a link back to the cart and keeps the key; it does not order again by itself", async (_name, detail, shown) => {
     await renderCheckout();
     fillGuestForm();
     const used = key(keys);
-    await submit({ status: "conflict", reason: "unknown", detail });
+    await submit({ status: "conflict", reason: "insufficient_stock", detail });
     await act(async () => {});
 
     const alert = screen.getByRole("alert");
@@ -945,7 +945,9 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
   it.each<[string, PlaceOrderResult, string]>([
     ["an empty cart", { status: "conflict", reason: "cart_empty", detail: "Koszyk jest pusty." }, "Koszyk jest pusty."],
     ["a 422", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] }, "Nieprawidłowe dane."],
-  ])("keeps the attempt on %s too, which the BFF can give itself, and shows the answer next to it", async (_name, result, text) => {
+    ["insufficient stock", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }, "Brak wystarczającej liczby sztuk."],
+    ["a changed total", { status: "conflict", reason: "total_changed", detail: "Kwota się zmieniła." }, "Kwota się zmieniła."],
+  ])("keeps the attempt on %s, which does not prove the first request placed nothing, and shows the answer next to it (K12)", async (_name, result, text) => {
     await guestUncertain();
     await clickInMessage("Spróbuj ponownie", result);
     await act(async () => {});
@@ -955,6 +957,50 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
     expect(message().textContent).toContain(UNCERTAIN_RESULT);
     expect(document.activeElement).toBe(message());
     expect(inMessage("Zacznij od nowa")).toBeTruthy();
+  });
+
+
+  it("changes neither the delivery method nor the code after an uncertain result; the retry sends the request kept (K13)", async () => {
+    await renderCheckout({ ...cart(), delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 39998), option(EXPRESS, "Kurier ekspresowy", 1999, 41997)]) });
+    fillGuestForm();
+    const sent = key(keys);
+    await submit({ status: "failed" });
+    const reads = vi.mocked(loadCart).mock.calls.length;
+
+    fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+    fireEvent.change(field("Kod rabatowy"), { target: { value: "LATO15" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Zastosuj" }));
+    });
+
+    expect(deliveryRadio("Kurier standardowy").checked).toBe(true);
+    expect(vi.mocked(loadCart).mock.calls.length).toBe(reads);
+    await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
+    expect(vi.mocked(placeOrder).mock.calls).toEqual([
+      [GUEST_INPUT, sent],
+      [GUEST_INPUT, sent],
+    ]);
+  });
+
+  it("keeps a field as it was after two uncertain results; only a start again lets it change, with a new key (K13)", async () => {
+    const sent = await guestUncertain();
+    await clickInMessage("Spróbuj ponownie", { status: "failed" });
+
+    type("Telefon", "600 100 201");
+    expect(field("Telefon").value).toBe(GUEST_INPUT.phone);
+    await clickInMessage("Spróbuj ponownie", { status: "failed" });
+    expect(vi.mocked(placeOrder).mock.calls).toEqual([
+      [GUEST_INPUT, sent],
+      [GUEST_INPUT, sent],
+      [GUEST_INPUT, sent],
+    ]);
+
+    await clickInMessage("Zacznij od nowa");
+    type("Telefon", "600 100 201");
+    await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+    const [input, used] = vi.mocked(placeOrder).mock.calls[3];
+    expect(input).toEqual({ ...GUEST_INPUT, phone: "600 100 201" });
+    expect(used).not.toBe(sent);
   });
 
   it("on a 409 of a reused key, which proves an order with the key exists, says the attempt placed it and orders anew only with a new key", async () => {
@@ -1006,6 +1052,54 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(deliveryRadio("Kurier standardowy").checked).toBe(true);
       expect(providerRadio("Karta płatnicza (demo)").checked).toBe(true);
       expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it.each<[string, PlaceOrderResult]>([
+      ["a refusal", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }],
+      ["the order", { status: "ok", number: "R-100001", redirectUrl: null }],
+    ])("ignores %s that comes to a page already gone: the attempt kept stays for the next page, which nothing changes or leaves (K12)", async (_name, late) => {
+      sessionStorage.clear();
+      await renderCheckout();
+      fillGuestForm();
+      const sent = key(keys);
+      let answer: (result: PlaceOrderResult) => void = () => {};
+      vi.mocked(placeOrder).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      cleanup();
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      await act(async () => answer(late));
+
+      expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+      expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("keeps the request before it is sent: a reload while it is on its way shows it as uncertain, and a refusal of its own forgets it", async () => {
+      sessionStorage.clear();
+      await renderCheckout();
+      fillGuestForm();
+      const sent = key(keys);
+      vi.mocked(placeOrder).mockReturnValueOnce(new Promise(() => {}));
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+
+      cleanup();
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
+      expect(vi.mocked(placeOrder).mock.calls.map(([, used]) => used)).toEqual([sent, sent]);
+      expect(stored()).toBeNull();
+
+      cleanup();
+      await renderCheckout();
+      fillGuestForm();
+      await submit({ status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." });
+      expect(stored()).toBeNull();
     });
 
     it("retries the request kept with its key", async () => {
@@ -1761,6 +1855,25 @@ describe("CheckoutPage while the order is being placed", () => {
     }
   });
 
+  it("blocks the links out of the checkout while the request runs, so the customer sees its result (K2)", async () => {
+    const answer = await placeHeld();
+    const links = [
+      screen.getByRole("link", { name: "Zaloguj się" }),
+      screen.getByRole("link", { name: "Edytuj koszyk" }),
+      within(screen.getByRole("navigation", { name: "Ścieżka" })).getByRole("link", { name: "Koszyk" }),
+      within(screen.getByRole("navigation", { name: "Etapy zamówienia" })).getByRole("link", { name: /Koszyk/ }),
+    ];
+
+    for (const link of links) {
+      expect(link.getAttribute("aria-disabled")).toBe("true");
+      expect(fireEvent.click(link)).toBe(false);
+    }
+    await answer({ status: "rate_limited" });
+    for (const link of links) {
+      expect(link.getAttribute("aria-disabled")).toBeNull();
+    }
+  });
+
   it("keeps the delivery method and the provider as they were: a click, the arrows and Space change nothing", async () => {
     await placeHeld();
 
@@ -2108,6 +2221,108 @@ describe("CheckoutPage delivery method", () => {
     const [first, second] = vi.mocked(placeOrder).mock.calls;
     expect(second[1]).not.toBe(first[1]);
     expect(second[0]).toMatchObject({ deliveryMethodId: EXPRESS, expectedTotalGross: 39998 });
+  });
+
+  describe("when the summary cannot be read after a 409 of an unavailable method (K8)", () => {
+    const STALE = "Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.";
+    const refreshButton = () => screen.getByRole("button", { name: "Odśwież podsumowanie" });
+    const withoutStandard = (): CartView => ({ ...twoMethods(), delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 0, 39998)]) });
+
+    async function refuseUnread() {
+      await renderCheckout(twoMethods(), null, undefined, false);
+      fillGuestForm();
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      vi.mocked(loadCart).mockResolvedValueOnce({ status: "failed" });
+      await submit({ status: "conflict", reason: "delivery_method_unavailable", detail: UNAVAILABLE });
+    }
+
+    async function refresh(read: Awaited<ReturnType<typeof loadCart>>) {
+      vi.mocked(loadCart).mockResolvedValueOnce(read);
+      await act(async () => {
+        fireEvent.click(refreshButton());
+      });
+    }
+
+    it("says the summary may be out of date and blocks the order till it is read: a click orders nothing and goes to the refresh", async () => {
+      await refuseUnread();
+
+      expect(screen.getByText(STALE)).toBeTruthy();
+      expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(refreshButton());
+    });
+
+    it("keeps the order blocked when the refresh fails too, and says so where the customer pressed", async () => {
+      await refuseUnread();
+      await refresh({ status: "failed" });
+
+      expect(screen.getByText(STALE)).toBeTruthy();
+      expect(screen.getByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.").getAttribute("role")).toBe("status");
+      expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+
+      // A second failure empties the status while it reads and sets the text again, so a screen reader says it again.
+      let answer: (read: Awaited<ReturnType<typeof loadCart>>) => void = () => {};
+      vi.mocked(loadCart).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        fireEvent.click(refreshButton());
+      });
+      expect(screen.queryByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.")).toBeNull();
+      await act(async () => answer({ status: "failed" }));
+      expect(screen.getByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.")).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+    });
+
+    it("after a refresh that finds another summary tells the changes, and orders what was read only on the next click, with a new key", async () => {
+      await refuseUnread();
+      await refresh({ status: "ok", data: withoutStandard() });
+
+      expect(screen.queryByText(STALE)).toBeNull();
+      expect(screen.getByRole("alert").textContent).toContain("Podsumowanie zmieniło się od ostatniego odczytu. Nie złożyliśmy zamówienia.");
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+      const [first, second] = vi.mocked(placeOrder).mock.calls;
+      expect(second[0]).toMatchObject({ deliveryMethodId: EXPRESS, expectedTotalGross: 39998 });
+      expect(second[1]).not.toBe(first[1]);
+    });
+
+    it("after a refresh that finds the same summary says it is current and puts the focus on the order button", async () => {
+      await refuseUnread();
+      await refresh({ status: "ok", data: twoMethods() });
+
+      expect(screen.queryByText(STALE)).toBeNull();
+      expect(within(summary()).getByTestId("checkout-summary-status").textContent).toBe("Podsumowanie jest aktualne.");
+      expect(document.activeElement).toBe(submitButton());
+      expect(submitButton().getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("unblocks the order with a code applied in the stale checkout: the summary read with it is the one ordered (K13)", async () => {
+      await refuseUnread();
+      const withCode: CartView = {
+        ...withoutStandard(),
+        totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
+        discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
+        delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 0, 35998)]),
+      };
+      vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: withCode });
+      fireEvent.change(screen.getByLabelText("Kod rabatowy"), { target: { value: "witaj10" } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Zastosuj" }));
+      });
+
+      expect(screen.queryByText(STALE)).toBeNull();
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+      const [first, second] = vi.mocked(placeOrder).mock.calls;
+      expect(second[0]).toMatchObject({ discountCode: "witaj10", deliveryMethodId: EXPRESS, expectedTotalGross: 35998 });
+      expect(second[1]).not.toBe(first[1]);
+    });
   });
 
   it("shows a 422 at the delivery method (a checkout from before the delivery) in the message above the form", async () => {
