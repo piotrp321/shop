@@ -7,8 +7,8 @@ namespace App\Review\Application\View;
 use App\Review\Domain\ProductRating;
 
 /**
- * The published ratings of a product as the store shows them: the count, the average with one decimal (null without
- * ratings) and the number and share of each rating, 5 to 1.
+ * The published ratings of a product (the store) or of the whole shop (the panel): the count, the average with one
+ * decimal (null without ratings) and the number and share of each rating, 5 to 1.
  */
 final readonly class RatingSummaryView
 {

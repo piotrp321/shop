@@ -10,6 +10,7 @@ import {
   loadCustomerOrder,
   loadCustomerOrders,
   loadGuestOrder,
+  loadSearchSuggestions,
   loadCartSummary,
   loadSiteSwitches,
   placeOrder,
@@ -748,5 +749,32 @@ describe("createApiClient with a limit of time", () => {
     await createApiClient({ baseUrl: "http://api.test" }).GET("/api/v1/categories");
     const request = (fetch.mock.calls as unknown as [Request][])[0][0];
     expect(request.signal.aborted).toBe(false);
+  });
+});
+
+describe("loadSearchSuggestions", () => {
+  const ANSWER = { products: [], categories: [{ id: "c", name: "Buty", slug: "buty", path: "bieganie/buty" }] };
+
+  it("asks the store's own route with the encoded phrase and the signal, and returns the answer", async () => {
+    const fetch = stubFetch(async () => Response.json(ANSWER));
+    const controller = new AbortController();
+    expect(await loadSearchSuggestions("żółw & co", controller.signal)).toEqual(ANSWER);
+    expect(fetch).toHaveBeenCalledWith("/api/search-suggestions?q=%C5%BC%C3%B3%C5%82w%20%26%20co", { credentials: "same-origin", signal: controller.signal });
+  });
+
+  it.each([
+    ["an error status", () => Response.json({ detail: "x" }, { status: 503 })],
+    ["a body of another shape", () => Response.json({ products: "x" })],
+    ["a body that is not JSON", () => new Response("<html>", { status: 200 })],
+  ])("is null for %s", async (_name, answer) => {
+    stubFetch(async () => answer());
+    expect(await loadSearchSuggestions("buty")).toBeNull();
+  });
+
+  it("is null for a network failure and for a cancelled request, never rejecting", async () => {
+    stubFetch(async () => {
+      throw new DOMException("aborted", "AbortError");
+    });
+    expect(await loadSearchSuggestions("buty")).toBeNull();
   });
 });

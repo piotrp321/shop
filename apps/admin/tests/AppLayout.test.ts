@@ -28,6 +28,7 @@ async function mountLayout(path = "/", attach = false) {
           { path: "promotions", name: "promotions", component: { template: "<div />" } },
           { path: "discount-codes", name: "discount-codes", component: { template: "<div />" } },
           { path: "inventory", name: "inventory", component: { template: "<div />" } },
+          { path: "filterable-parameters", name: "filterable-parameters", component: { template: "<div />" } },
           { path: "warehouses", name: "warehouses", component: { template: "<div />" } },
           { path: "stock-transfers", name: "stock-transfers", component: { template: "<div />" } },
           { path: "reviews", name: "reviews", component: { template: "<div />" } },

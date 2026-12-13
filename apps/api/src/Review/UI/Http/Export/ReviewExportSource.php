@@ -94,7 +94,7 @@ final class ReviewExportSource implements ExportSource
         $review = $view->review;
 
         return [
-            $view->productName,
+            $view->product?->name,
             $review->rating,
             $review->body,
             $review->authorName,

@@ -2,7 +2,8 @@ import { apiGetAll } from './http.js';
 import { RESULT_WINDOW } from './write-state.js';
 
 // The facets of the listings the visitors filter (lib/mix.js): what the store offers to narrow a search of a phrase or the
-// listing of a category to, as the API counts it for that listing (GET /api/v1/products, `facets`). Read once before the
+// listing of a category to, as the API counts it for that listing (GET /api/v1/product-facets, with the pages from
+// GET /api/v1/products). Read once before the
 // traffic (load/pool.js into the file of the pool, or the setup without one), so the filters of a run are those of the listing
 // and the run asks for nothing to choose them.
 //
@@ -18,6 +19,7 @@ export const PER_PAGE = 24;
 const VALUES = 10;
 const CATEGORIES = 10;
 
+// listing: { pageCount, facets } (the pages of the list and the answer of the facets).
 export function shortFacets(listing) {
   const facets = listing.facets || {};
   const readable = Math.min(listing.pageCount || 0, RESULT_WINDOW);
@@ -39,10 +41,8 @@ export function shortFacets(listing) {
 // The facets of the search of every phrase and of the listing of every category (ids), in their order. perPage=1: one product
 // is enough for the counts, and the address is not one the store asks for, so it warms no page of the store.
 export function readFacets(phrases, categoryIds) {
-  const paths = [
-    ...phrases.map((phrase) => `/api/v1/products?q=${encodeURIComponent(phrase)}&perPage=1`),
-    ...categoryIds.map((id) => `/api/v1/products?category=${id}&perPage=1`),
-  ];
-  const all = apiGetAll(paths).map(shortFacets);
+  const filters = [...phrases.map((phrase) => `q=${encodeURIComponent(phrase)}`), ...categoryIds.map((id) => `category=${id}`)];
+  const answers = apiGetAll([...filters.map((filter) => `/api/v1/products?${filter}&perPage=1`), ...filters.map((filter) => `/api/v1/product-facets?${filter}`)]);
+  const all = filters.map((_, i) => shortFacets({ pageCount: answers[i].pageCount, facets: answers[filters.length + i] }));
   return { phrases: all.slice(0, phrases.length), categories: all.slice(phrases.length) };
 }

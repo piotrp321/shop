@@ -27,7 +27,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const field = () => screen.getByRole("searchbox", { name: "Szukaj produktów" }) as HTMLInputElement;
+const field = () => screen.getByRole("combobox", { name: "Szukaj produktów" }) as HTMLInputElement;
 
 describe("SearchBox", () => {
   it("is a plain GET search form to /szukaj with the phrase in `q` (the target of a browser without JavaScript)", () => {

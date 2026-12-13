@@ -9,10 +9,10 @@ eksportu są stałymi w `telemetry.py`.
 ```
 python3 tools/telemetry/telemetry.py snippet [--endpoint URL]
 python3 tools/telemetry/telemetry.py check [--endpoint URL] [--grafana URL] [--timeout S]
-python3 tools/telemetry/telemetry.py session [--epic NAME] [--session ID] [--grafana URL] [--timeout S]
+python3 tools/telemetry/telemetry.py session [--session ID]
 ```
 
-Kody wyjścia: `0` sukces, `1` niepowodzenie sprawdzenia (jedna linia z przyczyną na stderr), `2` błąd użycia (zły adres
+Kody wyjścia: `0` sukces, `1` niepowodzenie (jedna linia z przyczyną na stderr; w `session`: nie ustalono sesji albo jej transkryptu), `2` błąd użycia (zły adres
 albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłącznie
 `http://127.0.0.1:<port>` (port 1–65535, bez ścieżki, użytkownika, zapytania i fragmentu): dane zostają na Macu.
 
@@ -28,24 +28,20 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   Dwa `check` uruchomione naraz mogą dać fałszywy kod `1`: oba piszą do tej samej serii (te same etykiety), więc
   późniejszy punkt zastępuje wcześniejszy, a wcześniejszy `check` nie zobaczy swojej wartości. Uruchamiaj je po kolei.
 
-- `session`: polecenie, które sesja uruchamia przed archiwizacją. Sesja to `CLAUDE_CODE_SESSION_ID` (albo `--session`),
-  jej transkrypt to `~/.claude/projects/*/<id>.jsonl`. Epik to `--epic`, a bez niego ostatnia gałąź robocza z transkryptu
-  (`gitBranch`: `claude/<nazwa>-<hash>` i `epic/<nazwa>` dają `<nazwa>`; `main`, `develop`, `promote/*` i odłączony HEAD
-  nie są gałęziami roboczymi), na końcu nazwa worktree bez hasha (aplikacja potrafi uruchomić sesję w worktree innego
-  zadania, więc nazwa katalogu jest ostatnia).
+- `session`: polecenie, które uruchamia się przy końcu sesji (cel `make session-end` repozytorium); nie wymaga stosu.
+  Sesja to `CLAUDE_CODE_SESSION_ID` (albo `--session`), jej transkrypt to `~/.claude/projects/*/<id>.jsonl`. Epik to
+  `<nazwa>` ostatniej gałęzi `epic/<nazwa>` z transkryptu (`gitBranch`); każda inna gałąź (`claude/*`, `fix/*`, `main`,
+  `develop`, `promote/*`, odłączony HEAD) nie daje epiku, a sesja jest „bez epiku” (`"epic": null`).
   Zapisuje `sessions/<id>.json` w katalogu stanu `shop-metrics` (epik oraz policzone z transkryptu i transkryptów
   subagentów: tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, czas pracy jako suma odstępów między
   kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym planie; wiadomość strumieniowana
-  liczy się raz), robi to samo dla sesji z ostatnich 45 dni bez pliku (epik już zapisany zostaje; sesja innego projektu
-  Claude, czyli z katalogu transkryptu, który nie zaczyna się od ścieżki głównego checkoutu tego repozytorium, dostaje
-  plik bez epiku), po czym do `--timeout`
-  sprawdza w Grafanie: epik, zgodność tokenów
-  sesji głównej i subagentów z transkryptem (±10%; telemetria sumowana `increase(... anchored)`, bo ostatnia wartość
-  licznika zaniża sesję po restarcie), aktualność (ostatnia próbka nie wcześniej niż 10 minut przed ostatnią wiadomością),
-  obecność modelu, wartości i effortu. Wartość USD pochodzi z liczników Prometheusa i nie ma niezależnego źródła: komenda
-  ją pokazuje i pisze, że nie jest zweryfikowana. Licznika czasu aktywnego klienta komenda nie czyta, bo dolicza czas
-  uśpienia komputera. Danych Prometheusa nie da się uzupełnić wstecz: brak albo rozbieżność kończy komendę
-  kodem 1, a dashboard pokazuje tokeny takiej sesji z transkryptu (bez wartości USD).
+  liczy się raz), a następnie robi to samo dla sesji z ostatnich 45 dni, które nie mają pliku albo mają plik starszy od
+  transkryptu. Epik takiej sesji wynika zawsze z jej transkryptu, tą samą regułą; dostają go tylko sesje tego
+  repozytorium (katalog transkryptu zaczyna się od ścieżki głównego checkoutu), sesja innego projektu Claude dostaje
+  plik bez epiku. Wypisuje jedną linię, np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`,
+  i kończy kodem `0`; kod `1` (jedna linia na stderr) tylko wtedy, gdy nie da się ustalić sesji albo jej transkryptu.
+  Zgodności tokenów z telemetrią komenda nie sprawdza: pokazują ją panele „Zgodność tokenów” i „Sesje bez telemetrii”
+  dashboardu „ASH: sesje”. Licznika czasu aktywnego klienta komenda nie czyta, bo dolicza czas uśpienia komputera.
 
 ## Ograniczenia sesji interaktywnych
 

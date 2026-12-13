@@ -218,7 +218,7 @@ final class ProductIndexDefinitionTest extends TestCase
         sort($ids, \SORT_STRING);
 
         foreach ([ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Relevance] as $sort) {
-            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->multiSearch(0, 10);
+            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
             $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
             \assert($response instanceof Elasticsearch);
             $hits = self::at($response->asArray(), 'hits', 'hits');
@@ -247,7 +247,7 @@ final class ProductIndexDefinitionTest extends TestCase
         }
 
         foreach (ProductSort::cases() as $sort) {
-            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->multiSearch(0, 10);
+            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
             $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
             \assert($response instanceof Elasticsearch);
 

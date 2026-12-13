@@ -1,5 +1,5 @@
 import type { components } from "@/api/schema";
-import { categoryHref, searchHref, withPage } from "./catalog-href";
+import { appendFilterParams, categoryHref, readFilterParams, repeated, searchHref, withPage } from "./catalog-href";
 
 type ProductSort = NonNullable<
   NonNullable<import("@/api/schema").operations["listProducts"]["parameters"]["query"]>["sort"]
@@ -26,6 +26,10 @@ export type ListingState = {
   available?: string;
   /** `o`, repeated: `<axis>:<value>`. */
   options: string[];
+  /** `marka`, repeated: the brand as it is. */
+  brands: string[];
+  /** `parametr`, repeated: `<name>:<value>` (`splitParameterToken`). */
+  parameters: string[];
   /** `kategoria`: the slug path of a category. Only on a search. */
   category?: string;
   /** The page of the path (`/<listing>/<n>`), from 2; absent on the first page. */
@@ -37,6 +41,8 @@ export type ApiListQuery = {
   category?: string;
   q?: string;
   option?: string[];
+  parameter?: string[];
+  brand?: string[];
   priceMin?: string;
   priceMax?: string;
   available?: true;
@@ -63,10 +69,6 @@ const SORTS: Record<string, ProductSort> = {
 function first(value: string | string[] | undefined): string | undefined {
   const one = Array.isArray(value) ? value[0] : value;
   return one === undefined || one === "" ? undefined : one;
-}
-
-function all(value: string | string[] | undefined): string[] {
-  return (Array.isArray(value) ? value : [value]).filter((item): item is string => item !== undefined && item !== "");
 }
 
 // The front trims the white space and NUL from the ends of the phrase before it counts the characters. The API trims by
@@ -98,7 +100,7 @@ export function normalizePhrase(phrase: string): string {
  * gives them already checked). The query's own `page` and `q` are not read: they are not parameters of a listing.
  */
 export function readListingState(query: SearchParams, mode: ListingMode, path: { phrase?: string; page?: number } = {}): ListingState {
-  const state: ListingState = { options: all(query.o) };
+  const state: ListingState = { options: repeated(query.o), ...readFilterParams(query) };
   const sort = first(query.sort);
   const priceFrom = first(query["cena-od"]);
   const priceTo = first(query["cena-do"]);
@@ -141,6 +143,8 @@ export function toApiQuery(state: ListingState, categoryId?: string): ApiListQue
   if (categoryId !== undefined) query.category = categoryId;
   if (state.q !== undefined) query.q = state.q;
   if (state.options.length > 0) query.option = state.options;
+  if (state.parameters.length > 0) query.parameter = state.parameters;
+  if (state.brands.length > 0) query.brand = state.brands;
   if (state.priceFrom !== undefined) query.priceMin = toGrosze(state.priceFrom);
   if (state.priceTo !== undefined) query.priceMax = toGrosze(state.priceTo);
   if (state.available !== undefined) query.available = true;
@@ -165,7 +169,7 @@ export function invalidFilterExit(basePath: string, state: ListingState): { href
   if (badPrice && toApiQuery(withoutBadPrice) !== null) {
     return { href: listingHref(basePath, withoutBadPrice), label: "Pokaż wyniki bez błędnej ceny" };
   }
-  const plain = listingHref(basePath, { q: state.q, options: [] });
+  const plain = listingHref(basePath, { q: state.q, options: [], brands: [], parameters: [] });
   return plain === "/" ? undefined : { href: plain, label: "Pokaż wyniki bez filtrów" };
 }
 
@@ -182,33 +186,62 @@ export function listingHref(basePath: string, state: ListingState, patch: Partia
   if (next.priceTo !== undefined) params.append("cena-do", next.priceTo);
   if (next.available !== undefined) params.append("dostepne", next.available);
   for (const option of next.options) params.append("o", option);
+  appendFilterParams(params, next);
   if (next.category !== undefined) params.append("kategoria", next.category);
   const path = withPage(basePath, next.page);
   const search = params.toString();
   return search ? `${path}?${search}` : path;
 }
 
+const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
+
 export function toggleOption(state: ListingState, option: string): ListingState {
-  const options = state.options.includes(option) ? state.options.filter((item) => item !== option) : [...state.options, option];
-  return { ...state, options, page: undefined };
+  return { ...state, options: toggled(state.options, option), page: undefined };
+}
+
+export function toggleBrand(state: ListingState, brand: string): ListingState {
+  return { ...state, brands: toggled(state.brands, brand), page: undefined };
+}
+
+// The limits of the filters in the API (`BrandFilter::MAX_BRANDS`, `PairFilter::MAX_ENTRIES` and `MAX_NAMES`): a
+// listing past them is a 400, so the filters offer no more.
+const MAX_BRANDS = 20;
+const MAX_PAIRS = 50;
+const MAX_PAIR_NAMES = 5;
+
+/** Whether one more brand may be chosen. */
+export function canAddBrand(state: ListingState): boolean {
+  return state.brands.length < MAX_BRANDS;
+}
+
+/** Whether the token `<name>:<value>` of an option or a parameter may join `chosen` (the tokens of its key). */
+export function canAddPair(chosen: string[], token: string): boolean {
+  const nameOf = (pair: string) => pair.slice(0, pair.indexOf(":"));
+  const names = new Set(chosen.map(nameOf));
+  return chosen.length < MAX_PAIRS && (names.has(nameOf(token)) || names.size < MAX_PAIR_NAMES);
+}
+
+/** `parameter` is the token `<name>:<value>`. */
+export function toggleParameter(state: ListingState, parameter: string): ListingState {
+  return { ...state, parameters: toggled(state.parameters, parameter), page: undefined };
 }
 
 /** No filters, but the phrase and the sort stay: they are not filters. */
 export function clearedFilters(state: ListingState): ListingState {
-  const cleared: ListingState = { options: [] };
+  const cleared: ListingState = { options: [], brands: [], parameters: [] };
   if (state.q !== undefined) cleared.q = state.q;
   if (state.sort !== undefined) cleared.sort = state.sort;
   return cleared;
 }
 
-/** Filters (the ones „Wyczyść filtry” removes): axis values, price, availability, the category of the search. */
+/** Filters (the ones „Wyczyść filtry” removes): axis values, brands, parameters, price, availability, the category of the search. */
 export function hasFilters(state: ListingState): boolean {
-  return state.options.length > 0 || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined || state.category !== undefined;
+  return state.options.length > 0 || state.brands.length > 0 || state.parameters.length > 0 || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined || state.category !== undefined;
 }
 
 /** A sort or a filter other than the category: the page is `noindex` and its canonical address is the plain listing. */
 export function isRefined(state: ListingState): boolean {
-  return state.sort !== undefined || state.options.length > 0 || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined;
+  return state.sort !== undefined || state.options.length > 0 || state.brands.length > 0 || state.parameters.length > 0 || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined;
 }
 
 /** The sort the list has without `sort`: by relevance with a phrase, by name otherwise (what the API does too). */

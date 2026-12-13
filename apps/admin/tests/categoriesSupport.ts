@@ -37,7 +37,7 @@ export async function mountView(roles: StaffMe["roles"] = ["admin"]) {
   setActivePinia(pinia);
   useAuthStore().staff = { id: "u1", username: "anna", roles };
   const empty = { template: "<div />" };
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/categories", name: "categories", component: empty }, { path: "/", name: "dashboard", component: empty }] });
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/categories", name: "categories", component: empty }, { path: "/products", name: "products", component: empty }, { path: "/", name: "dashboard", component: empty }] });
   await router.push("/categories");
   const wrapper = mount(CategoriesView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();

@@ -10,11 +10,12 @@ use App\Review\Application\View\BackofficeReviewView;
 use App\Review\Application\View\OwnReviewStateView;
 use App\Review\Application\View\OwnReviewView;
 use App\Review\Application\View\ProductReviewsView;
+use App\Review\Application\View\RatingSummaryView;
 use App\Shared\UI\Http\BoundedCountResponse;
 
 /**
  * The bodies of the review endpoints, in the schemas of nelmio_api_doc.yaml: ProductReviews, OwnReviewState and
- * OwnReview (store), BackofficeReviewList and BackofficeReview (panel). Moments in RFC 3339 and UTC.
+ * OwnReview (store), BackofficeReviewList, BackofficeReview and RatingSummary (panel). Moments in RFC 3339 and UTC.
  */
 final class ReviewJson
 {
@@ -24,11 +25,7 @@ final class ReviewJson
     public static function productReviews(ProductReviewsView $view): array
     {
         return [
-            'summary' => [
-                'average' => $view->summary->average,
-                'count' => $view->summary->count,
-                'stars' => $view->summary->stars,
-            ],
+            'summary' => self::summary($view->summary),
             'items' => array_map(static fn (PublishedReview $review): array => [
                 'id' => $review->id,
                 'authorName' => $review->authorName,
@@ -39,6 +36,14 @@ final class ReviewJson
             ], $view->items),
             'nextPage' => $view->nextPage,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function summary(RatingSummaryView $summary): array
+    {
+        return ['average' => $summary->average, 'count' => $summary->count, 'stars' => $summary->stars];
     }
 
     /**
@@ -85,7 +90,8 @@ final class ReviewJson
             'id' => $review->id,
             'version' => $review->version,
             'productId' => $review->productId,
-            'productName' => $view->productName,
+            'productName' => $view->product?->name,
+            'productImage' => $view->product?->thumbnail,
             'authorName' => $review->authorName,
             'rating' => $review->rating,
             'body' => $review->body,

@@ -20,6 +20,15 @@ server s1 -listen 127.0.0.1:80 {
 	rxreq
 	expect req.url == "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/reviews?page=2"
 	txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -hdr "xkey: catalog product-a" -body "reviews"
+	rxreq
+	expect req.url == "/api/v1/product-facets?brand=Puls"
+	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog" -body "facets"
+	rxreq
+	expect req.url == "/api/v1/search-suggestions?q=bu"
+	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog" -body "suggestions"
+	rxreq
+	expect req.url == "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/similar"
+	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog product-b" -body "similar"
 } -start
 
 setenv VARNISH_PURGE_SECRET "s3cret"
@@ -80,8 +89,31 @@ client c1 {
 	rxresp
 	expect resp.body == "reviews"
 	expect resp.http.X-Cache == "HIT"
+
+	# The facets of a listing, the suggestions and the similar products (docs/features/search-completeness/spec.md).
+	txreq -url "/api/v1/product-facets?brand=Puls"
+	rxresp
+	expect resp.http.X-Cache == "MISS"
+	txreq -url "/api/v1/product-facets?brand=Puls"
+	rxresp
+	expect resp.body == "facets"
+	expect resp.http.X-Cache == "HIT"
+	txreq -url "/api/v1/search-suggestions?q=bu"
+	rxresp
+	expect resp.http.X-Cache == "MISS"
+	txreq -url "/api/v1/search-suggestions?q=bu"
+	rxresp
+	expect resp.body == "suggestions"
+	expect resp.http.X-Cache == "HIT"
+	txreq -url "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/similar"
+	rxresp
+	expect resp.http.X-Cache == "MISS"
+	txreq -url "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/similar"
+	rxresp
+	expect resp.body == "similar"
+	expect resp.http.X-Cache == "HIT"
 } -run
 
-# Six objects fetched once each; everything else came from the cache.
-varnish v1 -expect cache_hit == 5
-varnish v1 -expect backend_req == 6
+# Nine objects fetched once each; everything else came from the cache.
+varnish v1 -expect cache_hit == 8
+varnish v1 -expect backend_req == 9

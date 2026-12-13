@@ -44,6 +44,9 @@ server s1 -listen 127.0.0.1:3000 {
 	rxreq
 	expect req.url == "/sport/buty/2"
 	txresp -hdr "Content-Type: text/html" -body "l-2"
+	rxreq
+	expect req.url == "/sport/buty?marka=Alfa&marka=Puls&o=a&parametr=Materia%C5%82%3Abawe%C5%82na&parametr=Materia%C5%82%3Alen"
+	txresp -hdr "Content-Type: text/html" -body "brands and parameters"
 
 	rxreq
 	expect req.url == "/szukaj/buty?kategoria=sport"
@@ -171,6 +174,15 @@ client c1 {
 	rxresp
 	expect resp.http.X-Cache == "HIT"
 
+	# The brands and the parameters repeat like the options: sorted into one key, in any order of the request.
+	txreq -url "/sport/buty?parametr=Materia%C5%82%3Alen&marka=Puls&o=a&parametr=Materia%C5%82%3Abawe%C5%82na&marka=Alfa"
+	rxresp
+	expect resp.body == "brands and parameters"
+	expect resp.http.X-Cache == "MISS"
+	txreq -url "/sport/buty?marka=Alfa&o=a&marka=Puls&parametr=Materia%C5%82%3Abawe%C5%82na&parametr=Materia%C5%82%3Alen&utm_source=x"
+	rxresp
+	expect resp.http.X-Cache == "HIT"
+
 	# On a search with a phrase the default sort is by relevance; without one, by name.
 	txreq -url "/szukaj/buty?sort=trafnosc&kategoria=sport"
 	rxresp
@@ -234,7 +246,7 @@ client c1 {
 client c2 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: listing-sport/buty" -hdr "X-Purge-Token: s3cret"
 	rxresp
-	expect resp.reason == "Purged 2"
+	expect resp.reason == "Purged 3"
 	txreq -req PURGE -url "/" -hdr "xkey-purge: product-page-12" -hdr "X-Purge-Token: s3cret"
 	rxresp
 	expect resp.reason == "Purged 1"
@@ -265,5 +277,5 @@ client c5 {
 	expect resp.body == "h2"
 } -run
 
-varnish v1 -expect cache_hit == 6
-varnish v1 -expect backend_req == 30
+varnish v1 -expect cache_hit == 7
+varnish v1 -expect backend_req == 31

@@ -201,6 +201,8 @@ Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z
 | `status-danger` | `#e5513e` na 15% | — | „Niedostępny”, „Anulowane”, „Po terminie”, błędy |
 | `status-info` | `#4557a3` na 15% | — | „Opłacone”, „Dostarczone” |
 | `status-neutral` | `#6c757d` na `#eef2f7` | `#adb5bf` na `#272832` | „Zakończona”, „Wyłączony”, „Zwrócone” |
+| `rating`, `rating-muted` | `#ffaa40`, `#cfd8eb` | — | gwiazdki ocen i ilustracja podsumowania ocen |
+| `tree-folder`, `tree-leaf`, `tree-guide` | `#f8ac59`, `#587581`, `#9ba6b7` | — | drzewo kategorii: folder, liść, kropkowane linie poziomów (skórka jsTree wzorca) |
 | `focus-ring` | 2 px granat 40%, odsunięcie 1 px | — | fokus klawiatury elementów bez własnego stanu fokusu |
 | `kpi-*` | pary pastelowe: granatowa, fioletowa, zielona, turkusowa, bursztynowa | tło 15% koloru ikony | ikony kafli KPI i kropki stopki |
 | `shadow-md`, `shadow-topbar` | `0 1px 4px` szarość 15%, `0 1px 2px` szarość 15% | — | menu i listy wyskakujące; topbar po przewinięciu |
@@ -362,6 +364,8 @@ do adresu trafia dopiero zastosowana fraza.
   albo wyszukiwanie jest ustawione (kolejność nie jest filtrem), `Select` „Sortuj” (listy produktów, cen, stanów
   i zamówień), wybór liczby wierszy i przycisk główny listy (np. „Dodaj produkt”) po prawej. Opcja kolejności
   niedozwolona przy bieżących filtrach jest wyłączona z opisem powodu przy opcji i w tekście statusu pod polem.
+  Lista, której ekran wzorca ma w pasku menu rozwijane (opinie: „Eksportuj ▾”, menu statusu), używa `ListMenuButton`
+  (przycisk drugorzędny z ikoną, tekstem i strzałką, menu pod nim); `CsvExportButton` z `menu` jest takim menu.
 - **Stan w adresie URL**: wyszukiwanie (`q`), filtry (np. `category`, `status`, `refund`), kolejność (`sort`, klucz
   API) i rozmiar strony (`perPage`) są w query stringu (`router.replace`, bez nowego wpisu historii przy każdym znaku); wartość domyślna (`perPage` 25) nie
   trafia do adresu, a do żądania API tylko wtedy, gdy to nie 25 (domyślne API). Pozycja w stronicowaniu (kursor)
@@ -623,7 +627,7 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   `useCategoryTree` w kolejności drzewa, każda z wcięciem według poziomu i pełną ścieżką w nazwie dostępnej
   („Turystyka › Biwak › Namioty”); wpisywanie filtruje po nazwie i ścieżce. Tryb wielokrotny (kategorie dodatkowe
   w formularzu) pokazuje wybrane jako etykiety z przyciskiem „Usuń: Namioty”. Brak nienazwanych przycisków (#250 F13).
-  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś do…” zostaje w oknie). Pole ma
+  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś…” zostaje w oknie). Pole ma
   `aria-activedescendant` tylko przy otwartej liście z podświetloną opcją, nigdy z identyfikatorem elementu spoza DOM.
   Filtr listy (`deselectable`, tryb pojedynczy) nie ma przycisku czyszczenia: wybraną kategorię zdejmuje ponowny wybór
   tej samej albo „Wyczyść filtry”.
@@ -645,6 +649,19 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   Usunięcie istniejącego wariantu i ostatniej osi („Usunąć oś Kolor?”) pyta przez `ConfirmDialog` z nazwą wariantu
   („Usunąć wariant czarny / 42?”) i polskim „Zamknij” (#251 F12); nowy, niezapisany wiersz znika bez pytania. Po
   usunięciu wiersza albo osi fokus trafia na nagłówek „Warianty”.
+
+## Kategorie
+
+Ekran `/categories` (działanie: `docs/features/admin-features/spec.md`, „Ekran „Kategorie””) łączy trzy ekrany wzorca:
+ramę, pasek narzędzi, kolumny i przyciski akcji listy kategorii (`apps-ecommerce-categories`), węzeł drzewa ze skórki
+jsTree (`plugins-tree-view`: kropkowane linie poziomów, trójkąt rozwijania, folder wypełniony i otwarty, dokument dla
+liścia, zaznaczenie i cel „do środka” na tle `interface`/15 z promieniem 4 px, menu kontekstowe) i uchwyt przeciągania
+(`plugins-sortable`, 16 px, kursor przesuwania, najechanie w kolorze `interface`). Okna dodania, edycji i przeniesienia
+mają układ „Add New Category” (48 rem, nagłówek nad przerywaną linią, pola po dwa w rzędzie, stopka nad linią).
+
+Odstępstwo (funkcja, zaakceptowane przez właściciela 2026-12-13, D3 planu drzewa): zamiast trójkątnego znacznika jsTree
+linia 2 px w kolorze `interface` z kółkiem na początku, zaczynająca się na wcięciu poziomu docelowego, bo przy
+przenoszeniu na wyższy poziom trójkąt nie pokazuje, na którym poziomie kategoria wyląduje.
 
 ## Ekrany cen, stanów, promocji, kodów i zamówień
 

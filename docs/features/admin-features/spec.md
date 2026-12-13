@@ -362,19 +362,37 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 
 ### Ekran „Kategorie” (`/categories`, menu Sklep › Katalog › Kategorie)
 
-- Drzewo z Reka UI `Tree` (`role="tree"`, strzałki, rozwijanie) z nazwą, slugiem i liczbą produktów przypisanych
-  bezpośrednio (główna albo dodatkowa; `BoundedCount` do 1000) z `GET /admin/categories?withCounts=true` (bez
-  parametru drzewo bez liczenia: używają go filtry list).
-- Akcje węzła (`RowActions`, tylko `MANAGE_CATEGORIES`): „Dodaj podkategorię”, „Edytuj” (okno: nazwa, slug),
-  „Przenieś do…” (okno z `CategoryCombobox` z opcją „Poziom główny”, poddrzewo wyłączone), „W górę”, „W dół”, „Usuń”
-  (`ConfirmDialog`). Przeciąganie węzła (natywne HTML5 drag and drop) zmienia rodzica albo kolejność; klawiatura
-  i czytnik ekranu używają menu, przeciąganie jest skrótem.
-- „Dodaj kategorię” nad drzewem (korzeń). Okno dodania i edycji ma pola „Nazwa” i „Slug” (oba wymagane; slug wpisuje
-  pracownik, format i unikalność sprawdza API, podpowiedź z formatem pod polem; slug złożony z samych cyfr to 422).
-  Błędy: 409 sluga przy polu (zajęty, a w korzeniu `category-slug-reserved`: trasa sklepu albo wzorzec adresu produktu,
-  `docs/features/storefront-urls/spec.md`), 409 wersji („Kategoria została w międzyczasie
-  zmieniona – odśwież”, z odświeżeniem drzewa), 409 głębokości, cyklu i niepustej kategorii z `detail` w oknie.
-- Toast po zmianie; po zmianie sluga albo przeniesieniu „Stary adres przekierowuje na nowy.”.
+- Drzewo z Reka UI `Tree` (`role="tree"`, strzałki, rozwijanie) w kolumnach Kategoria, Slug, Produkty, Akcje; liczba
+  produktów przypisanych bezpośrednio (główna albo dodatkowa; `BoundedCount` do 1000) z
+  `GET /admin/categories?withCounts=true` (bez parametru drzewo bez liczenia: używają go filtry list) jest linkiem do
+  listy produktów z filtrem tej kategorii. Na starcie rozwinięte kategorie główne; „Rozwiń wszystko”, „Zwiń wszystko”.
+  Całe drzewo przychodzi jednym żądaniem, bez stronicowania i wirtualizacji.
+- Wyszukiwanie („Szukaj kategorii…”, fraza `q` w adresie) filtruje wczytane drzewo po nazwie i slugu (bez wielkości
+  liter i formy Unicode), pokazuje trafienia z przodkami i rozwija przodków; w stopce „Kategorie: N” albo „Pasuje: M
+  z N kategorii”.
+- Akcje (tylko `MANAGE_CATEGORIES`): w wierszu „Dodaj podkategorię”, „Edytuj”, „Usuń” (od 640 px), w menu „Więcej”
+  i w menu kontekstowym wiersza (prawy przycisk, Shift+F10) wszystkie: także „Przenieś…”, „W górę”, „W dół” (gdy
+  możliwe) i „Zobacz w sklepie” (dla każdej roli, nowa karta). „Usuń” przez `ConfirmDialog`.
+- Okno dodania i edycji: pola „Nazwa” i „Slug” obok siebie (oba wymagane; slug wpisuje pracownik, format i unikalność
+  sprawdza API, podpowiedź z formatem pod polem; slug złożony z samych cyfr to 422). Okno „Przenieś…”: kategoria
+  nadrzędna (`CategoryCombobox` z opcją „Poziom główny”, poddrzewo wyłączone) i pozycja wśród jej podkategorii („Na
+  początku”, „Za: …”, domyślnie na końcu); otwiera się na obecnym miejscu.
+- Przeciąganie za uchwyt (Pragmatic drag and drop z hitboxem drzewa) daje to samo polecenie co „Przenieś…”: przed, za
+  albo do środka węzła (pierwsze dziecko otwartego, ostatnie zamkniętego), a na lewo od ostatniego wiersza grupy na
+  wyższy poziom. Linia upuszczenia zaczyna się na wcięciu poziomu docelowego, pomocnik przy wskaźniku pokazuje ✓ albo ✗
+  z powodem (cykl, więcej niż 4 poziomy), zamknięty węzeł otwiera się po 500 ms, region i okno przewijają się przy
+  krawędzi, Escape anuluje. Zmiana kolejności w obrębie rodzica zapisuje się od razu, zmiana rodzica po potwierdzeniu
+  (zmienią się adresy, produkty poddrzewa zostaną przeindeksowane). Przy aktywnym wyszukiwaniu przeciąganie jest
+  wyłączone. Klawiatura i czytnik ekranu używają menu, przeciąganie jest skrótem.
+- Błędy: 409 sluga przy polu (zajęty, a w korzeniu `category-slug-reserved`: trasa sklepu albo wzorzec adresu produktu,
+  `docs/features/storefront-urls/spec.md`); 409 wersji: panel przeładowuje drzewo i mówi „Kategoria została
+  w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie.” (przy edycji w oknie, przy
+  przeniesieniu i usunięciu okno się zamyka, a komunikat stoi w alercie nad drzewem: operację zaczyna się od nowa na
+  aktualnych danych); 409 głębokości, cyklu i niepustej
+  kategorii z `detail` w oknie albo w alercie nad drzewem. Wersja kategorii rośnie przy edycji i każdym przeniesieniu;
+  przenumerowanie rodzeństwa jej nie zmienia, więc równoległa zmiana kolejności nie daje konfliktu (ostatnia wygrywa).
+- Toast po zmianie; po zmianie sluga albo rodzica „Stary adres przekierowuje na nowy.”. Po „W górę” i „W dół” fokus
+  wraca na „Więcej” wiersza, po upuszczeniu na wiersz.
 
 ## 5. Klienci (decyzje A4, P11)
 

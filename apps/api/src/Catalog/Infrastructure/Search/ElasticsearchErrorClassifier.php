@@ -62,6 +62,29 @@ final class ElasticsearchErrorClassifier
         return $response;
     }
 
+    /**
+     * The response of a search (or of a part of a multi search) when every shard answered in time, else
+     * {@see SearchUnavailable}: a partial answer (a failed shard, a timed out search) never passes for a whole one. The
+     * searches ask for no partial results (`allow_partial_search_results: false`), so Elasticsearch fails them itself;
+     * this guards a response that still came partial.
+     *
+     * @param array<mixed> $response
+     *
+     * @return array<mixed>
+     *
+     * @throws SearchUnavailable
+     */
+    public static function whole(string $operation, array $response): array
+    {
+        $shards = $response['_shards'] ?? null;
+        $failed = \is_array($shards) && \is_int($shards['failed'] ?? null) ? $shards['failed'] : 0;
+        if ($failed > 0 || true === ($response['timed_out'] ?? false)) {
+            throw new SearchUnavailable(\sprintf('Elasticsearch answered only a part of the search (%s): %s.', $operation, $failed > 0 ? $failed.' failed shards' : 'timed out'));
+        }
+
+        return $response;
+    }
+
     public static function isTransient(int $status, ?string $errorType): bool
     {
         return \in_array($status, self::TRANSIENT_STATUSES, true) || self::REJECTED_EXECUTION === $errorType;

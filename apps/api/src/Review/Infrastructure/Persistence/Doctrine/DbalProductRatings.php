@@ -64,4 +64,23 @@ final readonly class DbalProductRatings implements ProductRatings
 
         return $ratings;
     }
+
+    public function total(): ProductRating
+    {
+        // One row per product with published ratings: 0.1 s per 2 million of them (docs/features/reviews/spec.md, „Panel”).
+        $row = $this->connection->fetchAssociative(
+            'SELECT COALESCE(SUM(stars_1), 0) AS stars_1, COALESCE(SUM(stars_2), 0) AS stars_2, COALESCE(SUM(stars_3), 0) AS stars_3,
+                    COALESCE(SUM(stars_4), 0) AS stars_4, COALESCE(SUM(stars_5), 0) AS stars_5
+             FROM review_product_rating',
+        );
+        \assert(\is_array($row));
+        $stars = [];
+        for ($rating = 1; $rating <= 5; ++$rating) {
+            // SUM of an integer column is a bigint, which PDO gives as an int.
+            \assert(\is_int($row['stars_'.$rating]));
+            $stars[$rating] = $row['stars_'.$rating];
+        }
+
+        return ProductRating::of($stars);
+    }
 }

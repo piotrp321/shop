@@ -68,6 +68,14 @@ export const MENU: MenuSection[] = [
         children: [
           { kind: "leaf", id: "product-list", label: "Produkty", to: { name: "products" }, matches: named("products", "product", "product-new") },
           { kind: "leaf", id: "categories", label: "Kategorie", to: { name: "categories" }, matches: named("categories") },
+          // Every staff member reads the list of filterable parameters; changing it is for admin and marketing (the view hides it).
+          {
+            kind: "leaf",
+            id: "filterable-parameters",
+            label: "Parametry filtrowalne",
+            to: { name: "filterable-parameters" },
+            matches: named("filterable-parameters"),
+          },
           { kind: "leaf", id: "reviews", label: "Opinie", to: { name: "reviews" }, matches: named("reviews"), visible: canModerateReviews },
         ],
       },
