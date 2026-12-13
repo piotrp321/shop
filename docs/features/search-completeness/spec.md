@@ -23,6 +23,7 @@ podpowiedzi popularnych fraz (D5), nowe mechanizmy cache i unieważniania (D2, D
 | Nr | Decyzja | Brzmienie |
 |---|---|---|
 | D1 | Wariant A: strona produktów i fasety to dwa żądania API, pobierane równolegle (także podczas SSR). Fasety to osobne zapytanie Elasticsearcha (`size: 0`) z niezależnym cache w Varnishu, bez numeru strony i sortowania w kluczu; unieważnia je istniejący mechanizm. Uzasadniony wzrost kosztu zimnych faset z nowej funkcji jest akceptowany, a raport podaje pełny czas listingu na zimno i ciepło, skuteczność cache i wpływ na przepustowość pod obciążeniem, bez ukrywania regresji całkowitego czasu odpowiedzi. | „Akceptuję wariant A. Produkty i fasety pobieraj równolegle, również podczas SSR. Fasety w osobnym zapytaniu Elasticsearch (size: 0), z niezależnym cache w Varnishu, bez numeru strony i sortowania w kluczu. Wykorzystaj istniejące mechanizmy invalidacji. Bez zmian mappingu i architektury cache. Akceptuję uzasadniony wzrost kosztu zimnych faset wynikający z nowej funkcjonalności, ale zmierz również pełny czas listingu przy zimnym i ciepłym cache, skuteczność cache oraz wpływ na przepustowość pod obciążeniem. Nie ukrywaj regresji całkowitego czasu odpowiedzi. Rozwiązanie ma być proste, zgodne ze standardowymi praktykami e-commerce, bez dodatkowej infrastruktury i overengineeringu.” |
+| D2 | Zmierzony wzrost kosztu zimnych faset (sekcja „Ryzyka”) jest przyjęty bez samplera, bez usuwania faset z całego katalogu i bez zmian mappingu, architektury cache i reindeksacji. TTL faset zostaje 60 s; docelowy TTL, brakujące pomiary wydajności i końcowe strojenie należą do #781. | „Akceptuję zmierzony wzrost kosztu zimnych faset. Nie wdrażaj samplera, nie usuwaj faset z całego katalogu, nie zmieniaj mappingu, architektury cache ani mechanizmu reindeksacji. Na razie pozostaw TTL faset 60 s. Dobór docelowego TTL, brakujące pomiary wydajności i końcowe strojenie przenieś do #781.” |
 
 Decyzje D2–D6 kontraktu indeksu (`docs/features/es-index/spec.md`) obowiązują bez zmian.
 
@@ -127,7 +128,7 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
 
 - Listing (`/`, kategoria, `/szukaj/<fraza>`) pobiera stronę i fasety równolegle (`Promise.all` dwóch loaderów
   w `React.cache`), jedno żądanie na endpoint na wejście; oba odczyty są ścisłe (błąd to wyjątek, Varnish podaje starą
-  kopię albo 503).
+  kopię albo 503). Fasety żyją w Varnishu 60 s (D2).
 - Parametry adresu: `marka=<marka>` i `parametr=<nazwa>:<wartość>` (powtarzane), na liście parametrów VCL i w teście
   VTC; adresy składa `catalog-href.ts`.
 - Filtry: grupa „Marka” i grupa na każdy parametr w kolumnie filtrów, z liczbami, w aktywnych filtrach (chipy)
@@ -143,7 +144,8 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
 - Fasety marki i parametrów to najdroższa część zimnego listingu: sklep czeka na stronę i fasety, więc pełny czas
   zimnego listingu wyznaczają fasety. Na 10 mln produktów wzrósł o 18–102% wobec listingu bez nowych faset (cały
   katalog 245 → 466 ms, kategoria 2 mln 59 → 107 ms), a CPU Elasticsearcha na zimny listing 1,8–2,5 raza; czas ciepły
-  się nie zmienił (`docs/reports/search-completeness-2026-12-13.md`).
+  się nie zmienił (`docs/reports/search-completeness-2026-12-13.md`). Koszt jest przyjęty (D2); TTL, pomiary
+  i strojenie w #781.
 - Przy przepełnieniu tokenów `attrs` ranking parametrów jest przybliżony.
 - Reindeks po zmianie listy przechodzi cały katalog w jednym łańcuchu (10 mln wierszy, co najmniej 2 000 paczek
   po 5 000 przejrzanych, więcej przy parametrze na ponad 10% produktów); do jego końca część dokumentów ma tokeny starej listy.
