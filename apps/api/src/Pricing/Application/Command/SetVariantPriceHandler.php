@@ -45,7 +45,7 @@ final readonly class SetVariantPriceHandler
      * nothing.
      *
      * The price of a variant in a catalog promotion active at the moment of the change does not change (Q13), whatever
-     * the version: one that lists it, or one of a category of its product (also when an amount passes the variant over). The change holds the lock of the promotion writes shared and reads the clock only then, and is written
+     * the version, while a variant without a price may get its first one (R3): one that lists it, or one of a category of its product (also when an amount passes the variant over). The change holds the lock of the promotion writes shared and reads the clock only then, and is written
      * at that moment: a promotion "from now" written concurrently starts after it, or is written first and refuses
      * it once active.
      *
@@ -70,11 +70,12 @@ final readonly class SetVariantPriceHandler
 
         $this->lock->shared();
         $now = $this->clock->now();
-        if ($this->promotions->isInActivePromotion($variantId, $categoryIds, $now)) {
+        $price = $this->prices->find($variantId);
+        // The first price of a variant is allowed in a promotion (R3): there is no price yet that the promotion holds.
+        if (null !== $price && $this->promotions->isInActivePromotion($variantId, $categoryIds, $now)) {
             throw new PriceLockedByPromotion();
         }
 
-        $price = $this->prices->find($variantId);
         if (null === $price) {
             if (null !== $command->expectedVersion) {
                 throw new PriceModifiedConcurrently();

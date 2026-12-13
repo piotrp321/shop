@@ -114,6 +114,45 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertSame([], $this->history($variantId));
     }
 
+    public function testAVariantWithoutAPriceGetsItsFirstOneInAnActiveCategoryPromotionAndTheExistingOneStaysLocked(): void
+    {
+        $category = CategoryFactory::createOne();
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
+        $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => TaxClassCode::PrintedBook]);
+        new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
+        $variantId = $product->variants()->toList()[0]->id()->toString();
+        new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Książki -20%',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable('-1 day'),
+            new \DateTimeImmutable('+1 day'),
+            [],
+            \App\Pricing\Domain\Promotion\CategoryId::fromString($category->id()->toString()),
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
+        ));
+        $this->entityManager->clear();
+
+        $this->put($variantId, ['gross' => 5000, 'version' => null]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['gross_amount' => 5000, 'version' => 1], $this->storedPrice($variantId));
+        $bus = self::getContainer()->get('query.bus');
+        self::assertInstanceOf(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
+        $snapshot = $bus->dispatch(new \App\Pricing\Application\Query\GetCurrentPrices([$variantId]))->last(\Symfony\Component\Messenger\Stamp\HandledStamp::class)?->getResult()[0] ?? null;
+        self::assertInstanceOf(\App\Pricing\Application\Query\PriceSnapshot::class, $snapshot);
+        self::assertSame([5000, 4000, 'Książki -20%'], [$snapshot->regularGross, $snapshot->gross, $snapshot->promotion?->name], 'the new variant is in the promotion of its category');
+
+        $this->put($variantId, ['gross' => 6000, 'version' => 1]);
+
+        self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $this->assertProblem(409)['type']);
+        self::assertSame(['gross_amount' => 5000, 'version' => 1], $this->storedPrice($variantId));
+    }
+
     public function testTheActorOfTheHistoryEntryComesFromTheTokenNeverFromTheBody(): void
     {
         $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
