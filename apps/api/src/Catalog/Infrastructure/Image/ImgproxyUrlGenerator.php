@@ -28,7 +28,8 @@ final readonly class ImgproxyUrlGenerator implements ImageUrlGenerator
 
     public function url(string $imageKey, ImageSize $size, int $width, ImageFormat $format): string
     {
-        $imageKey = ImageKey::fromString($imageKey)->toString();
+        // An avatar is cropped only from an avatar original, any other size only from a product original.
+        $imageKey = ImageSize::Avatar === $size ? FlysystemProductImageStorage::avatarKey($imageKey) : ImageKey::fromString($imageKey)->toString();
 
         if (!\in_array($width, $size->widths(), true)) {
             throw new \InvalidArgumentException('Width is not defined for the image size.');

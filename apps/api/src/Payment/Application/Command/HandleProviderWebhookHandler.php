@@ -8,6 +8,7 @@ use App\Payment\Application\OrderBusy;
 use App\Payment\Application\PaymentNotFound;
 use App\Payment\Application\Port\Clock;
 use App\Payment\Application\Port\OrderPayments;
+use App\Payment\Application\Port\StaffAlerts;
 use App\Payment\Application\WebhookOutcome;
 use App\Payment\Domain\PaymentAmountMismatch;
 use App\Payment\Domain\PaymentRepository;
@@ -36,6 +37,7 @@ final readonly class HandleProviderWebhookHandler
         private OrderPayments $orders,
         private Clock $clock,
         private LoggerInterface $logger,
+        private StaffAlerts $alerts,
     ) {
     }
 
@@ -79,6 +81,7 @@ final readonly class HandleProviderWebhookHandler
             $refund = $this->orders->markPaid($payment->orderId(), $payment->id(), $payment->amount(), $executedAt)->refundReason();
             if (null !== $refund) {
                 $payment->requireRefund($refund, $now);
+                $this->alerts->refundRequired($payment->id()->toString(), $now);
                 $this->logger->error('Payment webhook: the payment cannot pay its order and requires a manual refund.', [
                     'provider' => $command->provider->value,
                     'paymentId' => $payment->id()->toString(),

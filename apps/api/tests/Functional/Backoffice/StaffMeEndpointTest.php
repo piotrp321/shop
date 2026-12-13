@@ -22,10 +22,21 @@ final class StaffMeEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('application/json', (string) $client->getResponse()->headers->get('Content-Type'));
         self::assertSame(
-            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'roles' => ['admin']],
+            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'roles' => ['admin'], 'name' => null, 'email' => null, 'avatar' => null],
             $this->json($client->getResponse()),
         );
         self::assertSame('no-store, private', $client->getResponse()->headers->get('Cache-Control'));
+    }
+
+    public function testNameAndEmailComeFromTheClaimsOfTheToken(): void
+    {
+        $client = $this->requestStaffMe(TestTokenFactory::staff(['support'], ['name' => '  Anna Zielińska ', 'email' => 'anna@example.com']));
+
+        self::assertResponseStatusCodeSame(200);
+        $me = $this->json($client->getResponse());
+        self::assertSame('Anna Zielińska', $me['name']);
+        self::assertSame('anna@example.com', $me['email']);
+        self::assertNull($me['avatar']);
     }
 
     /**

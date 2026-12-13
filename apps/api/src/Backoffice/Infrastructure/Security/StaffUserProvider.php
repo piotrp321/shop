@@ -28,7 +28,7 @@ final class StaffUserProvider implements AttributesBasedUserProviderInterface
             throw new UserNotFoundException('The access token does not identify a staff member.');
         }
 
-        return new StaffUser($identifier, $username, $this->staffRoles($attributes['realm_access'] ?? null));
+        return new StaffUser($identifier, $username, $this->staffRoles($attributes['realm_access'] ?? null), self::claim($attributes, 'name'), self::claim($attributes, 'email'));
     }
 
     public function refreshUser(UserInterface $user): UserInterface
@@ -40,6 +40,16 @@ final class StaffUserProvider implements AttributesBasedUserProviderInterface
     public function supportsClass(string $class): bool
     {
         return StaffUser::class === $class;
+    }
+
+    /**
+     * @param array<array-key, mixed> $attributes
+     */
+    private static function claim(array $attributes, string $name): ?string
+    {
+        $value = $attributes[$name] ?? null;
+
+        return \is_string($value) && '' !== trim($value) ? mb_substr(trim($value), 0, 255) : null;
     }
 
     /**

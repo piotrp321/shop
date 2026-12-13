@@ -280,6 +280,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notifications of the staff member
+         * @description The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their role lets them act on (a review to moderate: administrators and marketing; a return or complaint request: administrators and support; a refund to make: administrators and support), from the last 30 days. Pages of `limit` (10 by default) follow `next`.
+         */
+        get: operations["listStaffNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unread counter of the bell
+         * @description The unread notifications the staff member sees, up to 100; the panel asks every 60 s while its tab is visible.
+         */
+        get: operations["countUnreadStaffNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a notification as read
+         * @description Marks one notification the staff member sees; repeating it changes nothing. A notification they do not see is the same 404 as an unknown one.
+         */
+        post: operations["markStaffNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark all notifications as read
+         * @description Marks every notification the staff member sees at this moment; one written by a transaction still running stays unread.
+         */
+        post: operations["markAllStaffNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the own avatar
+         * @description Stores one image as the avatar of the staff member of the token, replacing the earlier one; any staff role. One file in the `file` field of a `multipart/form-data` body: JPEG, PNG, WebP, AVIF or HEIC decided by the content, up to 10 MB and 50 megapixels. It is shown cropped to a square. The `detail` of a 422 is a Polish text for the staff member.
+         */
+        post: operations["uploadStaffAvatar"];
+        /**
+         * Bring back the default avatar
+         * @description Removes the own avatar of the staff member of the token from the profile; the panel shows the default avatar again. Repeating it changes nothing. Any staff role.
+         */
+        delete: operations["removeStaffAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/login": {
         parameters: {
             query?: never;
@@ -397,7 +501,7 @@ export interface paths {
         };
         /**
          * Current staff member
-         * @description The staff member identified by the access token of the `backoffice` realm, with any staff role.
+         * @description The staff member identified by the access token of the `backoffice` realm, with any staff role, with the name and e-mail of the account and the own avatar.
          */
         get: operations["getStaffMe"];
         put?: never;
@@ -3125,6 +3229,16 @@ export interface components {
                 etag: string;
             }[];
         };
+        NotificationListQuery: {
+            /**
+             * Format: uuid
+             * @description The id of the last notification of the previous page; the next page follows it.
+             * @default null
+             */
+            before: string | null;
+            /** @default 10 */
+            limit: number;
+        };
         /** @description The login of the staff to the panel. */
         LoginSettingsRequest: {
             /**
@@ -4890,6 +5004,55 @@ export interface components {
              */
             url: string;
         };
+        /** @description A panel notification; the panel words it and links it by its type and subject. */
+        NotificationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "review_pending" | "return_request_submitted" | "refund_required" | "export_finished" | "import_awaiting_approval" | "import_finished";
+            /**
+             * Format: uuid
+             * @description The review, return request, payment, export or import the notification is about.
+             */
+            subjectId: string;
+            /**
+             * @description A short name of the subject (the order number of a return request, the type of an export or import), null when none.
+             * @example ZAM/2026/000123
+             */
+            label?: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            read: boolean;
+        };
+        /** @description The newest notifications the staff member sees, with the unread counter. */
+        NotificationListResponse: {
+            items: components["schemas"]["NotificationResponse"][];
+            /** @description Unread notifications, up to 100 (the panel shows "99+" above 99). */
+            unread: number;
+            /**
+             * Format: uuid
+             * @description The `before` of the next page, null on the last one.
+             */
+            next?: string | null;
+        };
+        /** @description The unread counter of the bell. */
+        UnreadNotificationsResponse: {
+            /** @description Unread notifications, up to 100 (the panel shows "99+" above 99). */
+            unread: number;
+        };
+        /** @description The signed imgproxy addresses of an own avatar, square WebP. */
+        AvatarResponse: {
+            /**
+             * @description 96 px square.
+             * @example https://images.example.com/sig/rs:fill:96:96/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp
+             */
+            url: string;
+            /**
+             * @description 192 px square, for dense screens.
+             * @example https://images.example.com/sig/rs:fill:192:192/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp
+             */
+            url2x: string;
+        };
         /** @description The login of the staff to the panel. */
         LoginSettingsResponse: {
             /** @description Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay. */
@@ -4951,6 +5114,18 @@ export interface components {
              *     ]
              */
             roles: ("admin" | "support" | "warehouse" | "marketing")[];
+            /**
+             * @description Full name of the account in Keycloak, null when it has none.
+             * @example Adam Administrator
+             */
+            name?: string | null;
+            /**
+             * @description E-mail of the account in Keycloak, null when it has none.
+             * @example admin@example.com
+             */
+            email?: string | null;
+            /** @description The own avatar; null: the panel shows the default avatar. */
+            avatar?: components["schemas"]["AvatarResponse"] | (never | null);
         };
         /** @description A category as the change saved it. */
         BackofficeCategoryResponse: {
@@ -7585,6 +7760,325 @@ export interface operations {
             };
             /** @description No such type (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStaffNotifications: {
+        parameters: {
+            query?: {
+                /** @description The id of the last notification of the previous page; the next page follows it. */
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of notifications. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    countUnreadStaffNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadNotificationsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    markStaffNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such notification among those the member sees (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    markAllStaffNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    uploadStaffAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The image file.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The avatar is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No file, a file too large, of an unsupported type, of unreadable dimensions or of too high a resolution (problem details with a Polish `detail`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing changed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeStaffAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The default avatar is back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

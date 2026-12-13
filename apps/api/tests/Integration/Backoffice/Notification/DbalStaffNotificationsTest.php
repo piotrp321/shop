@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Backoffice\Notification;
+
+use App\Backoffice\Application\Notification\NotificationType;
+use App\Backoffice\Application\Notification\StaffNotification;
+use App\Backoffice\Infrastructure\Notification\DbalStaffNotifications;
+use Doctrine\DBAL\Configuration as DbalConfiguration;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * The guarantees of the notification table on real connections that commit (the rows are deleted after each test):
+ * one row per occurrence, a later occurrence of the same subject is a new one, and "mark all" never marks a
+ * notification whose transaction was still running.
+ */
+final class DbalStaffNotificationsTest extends KernelTestCase
+{
+    private const string STAFF = 'kc-staff-notifications-test';
+
+    private Connection $writer;
+    private Connection $reader;
+    /** @var list<string> */
+    private array $subjects = [];
+
+    protected function setUp(): void
+    {
+        $kernelConnection = self::getContainer()->get('doctrine.dbal.default_connection');
+        \assert($kernelConnection instanceof Connection);
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $kernelConnection->getParams();
+        $this->writer = DriverManager::getConnection($params, new DbalConfiguration());
+        $this->reader = DriverManager::getConnection($params, new DbalConfiguration());
+        $this->writer->executeStatement("SET lock_timeout = '10s'");
+        $this->reader->executeStatement("SET lock_timeout = '10s'");
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->writer->isTransactionActive()) {
+            $this->writer->rollBack();
+        }
+        foreach ($this->subjects as $subject) {
+            $this->reader->executeStatement('DELETE FROM backoffice_notification WHERE subject_id = ?', [$subject]);
+        }
+        $this->writer->close();
+        $this->reader->close();
+        parent::tearDown();
+    }
+
+    public function testTheSameOccurrenceIsOneNotificationAndALaterOneIsAnother(): void
+    {
+        $notifications = $this->notifications($this->writer);
+        $subject = $this->subject();
+        $at = new \DateTimeImmutable('-1 hour');
+
+        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $subject, $at));
+        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $subject, $at));
+        self::assertSame(1, $this->rows($subject));
+
+        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $subject, $at->modify('+10 minutes')));
+        self::assertSame(2, $this->rows($subject));
+    }
+
+    public function testMarkAllLeavesUnreadANotificationCommittedAfterIt(): void
+    {
+        $types = [NotificationType::ReviewPending];
+        $seen = $this->subject();
+        $late = $this->subject();
+        $this->notifications($this->writer)->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $seen, new \DateTimeImmutable('-2 minutes')));
+
+        // A transaction writes a notification of an earlier moment and is still running while the member marks all.
+        $this->writer->beginTransaction();
+        $this->notifications($this->writer)->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $late, new \DateTimeImmutable('-5 minutes')));
+        $inbox = $this->notifications($this->reader);
+        $inbox->markAllRead(self::STAFF, $types);
+        $this->writer->commit();
+
+        $read = [];
+        foreach ($inbox->recent(self::STAFF, $types, 50) as $view) {
+            if (\in_array($view->subjectId, [$seen, $late], true)) {
+                $read[$view->subjectId] = $view->read;
+            }
+        }
+        self::assertSame([$seen => true, $late => false], [$seen => $read[$seen], $late => $read[$late]]);
+    }
+
+    private function notifications(Connection $connection): DbalStaffNotifications
+    {
+        return new DbalStaffNotifications($connection, new MockClock());
+    }
+
+    private function subject(): string
+    {
+        return $this->subjects[] = Uuid::v7()->toRfc4122();
+    }
+
+    private function rows(string $subject): int
+    {
+        return (int) $this->reader->fetchOne('SELECT count(*) FROM backoffice_notification WHERE subject_id = ?', [$subject]);
+    }
+}

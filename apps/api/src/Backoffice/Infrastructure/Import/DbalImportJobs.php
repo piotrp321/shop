@@ -9,6 +9,9 @@ use App\Backoffice\Application\Import\ImportJob;
 use App\Backoffice\Application\Import\ImportJobs;
 use App\Backoffice\Application\Import\ImportPhase;
 use App\Backoffice\Application\Import\ImportStatus;
+use App\Backoffice\Application\Notification\NotificationType;
+use App\Backoffice\Application\Notification\StaffNotification;
+use App\Backoffice\Application\Notification\StaffNotifications;
 use App\Backoffice\Infrastructure\Export\LeaseState;
 use App\Shared\Infrastructure\Import\ImportKey;
 use App\Shared\Infrastructure\Import\ImportOutcome;
@@ -34,7 +37,7 @@ final readonly class DbalImportJobs implements ImportJobs
     private const string ADD_REASON = "ON CONFLICT (import_id, row, column_name) DO UPDATE SET reason = backoffice_import_error.reason || ' ' || EXCLUDED.reason
              WHERE strpos(backoffice_import_error.reason, EXCLUDED.reason) = 0";
 
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private StaffNotifications $notifications)
     {
     }
 
@@ -559,6 +562,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if (LeaseState::Held === $state) {
                 $this->connection->executeStatement('DELETE FROM backoffice_import_error WHERE import_id = ?', [$id]);
+                $this->notifyOwner($id, NotificationType::ImportAwaitingApproval, 'validated_at');
             }
 
             return $state;
@@ -582,6 +586,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if (LeaseState::Held === $state) {
                 $this->clearWork($id);
+                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
             }
 
             return $state;
@@ -607,6 +612,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if ($failed) {
                 $this->clearWork($id);
+                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
             }
 
             return $failed;
@@ -712,5 +718,17 @@ final readonly class DbalImportJobs implements ImportJobs
         \assert(null === $converted || $converted instanceof \DateTimeImmutable);
 
         return $converted;
+    }
+
+    /**
+     * The own notification of the end of a phase, in the transaction of the change of status (staff-profile spec).
+     */
+    private function notifyOwner(string $id, NotificationType $type, string $atColumn): void
+    {
+        $row = $this->connection->fetchAssociative('SELECT type, staff_id, '.$atColumn.' AS at FROM backoffice_import WHERE id = ?', [$id]);
+        if (false === $row || null === $row['at']) {
+            return;
+        }
+        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable((string) $row['at']), (string) $row['staff_id'], (string) $row['type']));
     }
 }

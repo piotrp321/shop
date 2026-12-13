@@ -1,0 +1,56 @@
+# STAFF-PROFILE: profil pracownika, awatar i powiadomienia panelu
+
+Decyzje właściciela D10–D12 (`docs/features/admin-shell/plan.md`) z doprecyzowaniami z 2026-12-13. Wygląd według Paces
+Minimal (`docs/adr/ui-reference-templates.md`).
+
+## Profil `/profile`
+
+- Wejście z menu konta w topbarze („Profil”). Strona pokazuje awatar, imię i nazwisko, login, e-mail i role (tylko
+  odczyt), zmianę hasła i ponowną konfigurację TOTP przez akcje Keycloaka (`kc_action=UPDATE_PASSWORD`,
+  `kc_action=CONFIGURE_TOTP`) oraz wybór motywu (Jasny, Ciemny, Systemowy).
+- Imię i nazwisko (`name`) i e-mail (`email`) pochodzą z claimów tokena `backoffice`, role z `/me`. Topbar pokazuje
+  imię i nazwisko, a bez niego login.
+
+## Awatar
+
+- Obowiązkowy: pracownik bez własnego zdjęcia ma awatar domyślny, graficzny (sylwetka w kółku, SVG panelu, bez pliku
+  w Garage).
+- Własne zdjęcie: `POST /api/v1/admin/profile/avatar` (multipart, dowolna rola pracownika, JPEG, PNG, WebP, AVIF, HEIC,
+  do 10 MB i 50 MP). Klucz oryginału wynika z treści i trafia wprost do profilu właściciela tokena: żądanie nie niesie
+  ani klucza, ani identyfikatora pracownika, więc nie da się ustawić cudzego awatara. `DELETE` przywraca domyślny.
+- Przechowywanie: mechanizm zdjęć Catalog (te same kontrole i podpisane adresy imgproxy), ale osobna instancja
+  magazynu z katalogiem `avatars/` w prywatnym buckecie. Rozmiar imgproxy `avatar` (kwadrat 96 i 192 px) przyjmuje
+  tylko klucze `avatars/`, a zapis produktu tylko `originals/`, więc awatar nie trafi do produktu, a czyszczenie
+  oryginałów produktów (reset katalogu) nie usuwa awatarów. Oryginałów awatarów nic nie usuwa.
+- Tabela `backoffice_staff_profile` (`staff_id` = `sub`, `avatar_key`); wiersz powstaje przy pierwszej zmianie.
+
+## Powiadomienia
+
+- Zdarzenia: opinia trafia do moderacji (nowa albo zmieniona po moderacji; zmiana opinii wciąż czekającej nie jest
+  nowym zdarzeniem), zgłoszenie zwrotu lub reklamacji, zwrot płatności do wykonania, koniec własnego eksportu,
+  własny import czeka na zatwierdzenie, koniec własnego importu. Bez niskich stanów magazynowych.
+- Zapis synchroniczny w transakcji zmiany: port `StaffAlerts` modułu (Review, Ordering, Payment) z adapterem
+  wołającym port `StaffNotifications` Backoffice; eksport i import zapisują w transakcji zmiany statusu. Bez zdarzeń,
+  konsumentów i transportów.
+- Brak duplikatów: jeden wiersz na wystąpienie, unikalne `(type, subject_id, occurred_at)` z `ON CONFLICT DO
+  NOTHING`. Kolejne prawidłowe wystąpienie tego samego obiektu (opinia wraca do moderacji) ma inny moment, więc jest
+  nowym powiadomieniem.
+- Odbiorcy: powiadomienie grupowe nie przechowuje ról. Widzi je pracownik, któremu voter właściciela pozwala działać
+  na obiekcie (`review_pending` → `MODERATE_REVIEWS`, `return_request_submitted` → `DECIDE_RETURN_REQUEST`,
+  `refund_required` → `MANAGE_PAYMENT_REFUNDS`); zmiana roli działa od razu. Powiadomienie własne
+  (`recipient_staff_id`) widzi tylko odbiorca. Ten sam filtr obowiązuje listę, licznik, oznaczenie jednego (cudze albo
+  niewidoczne to 404) i oznaczenie wszystkich.
+- Przeczytanie: wiersz `backoffice_notification_read` na pracownika. „Oznacz wszystkie” to jedno `INSERT … SELECT`
+  po widocznych: obejmuje tylko zatwierdzone powiadomienia, więc zapisane przez transakcję trwającą w tej chwili
+  zostają nieprzeczytane.
+- Retencja 30 dni: odczyty pokazują ostatnie 30 dni, starsze usuwa nocny CronJob `transfers-purge`
+  (`backoffice:transfers:purge`).
+- Panel: dzwonek z licznikiem (powyżej 99 „99+”), lista 10 ostatnich, „Oznacz wszystkie jako przeczytane”, strona
+  `/notifications` z kursorem. Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
+  WebSocketów. Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).
+
+## API
+
+`GET /api/v1/admin/me` (z `name`, `email`, `avatar`), `POST|DELETE /api/v1/admin/profile/avatar`,
+`GET /api/v1/admin/notifications` (`limit`, `before`), `GET /api/v1/admin/notifications/unread`,
+`POST /api/v1/admin/notifications/{id}/read`, `POST /api/v1/admin/notifications/read-all`.

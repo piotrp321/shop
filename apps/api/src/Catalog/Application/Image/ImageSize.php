@@ -16,6 +16,8 @@ enum ImageSize: string
     case Zoom = 'zoom';
     /** The banners of the home page (Content): a tall crop, the hero of the template shows it beside the list of departments. */
     case Banner = 'banner';
+    /** The avatar of a staff member (Backoffice): a square crop of an original under `avatars/`, never of a product image. */
+    case Avatar = 'avatar';
 
     /**
      * Width:height of every variant, null for a size that keeps the proportions of the original (the height follows
@@ -24,7 +26,7 @@ enum ImageSize: string
     public function aspectRatio(): ?string
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail => '1:1',
+            self::Listing, self::Product, self::Thumbnail, self::Avatar => '1:1',
             self::Banner => '4:5',
             self::Zoom => null,
         };
@@ -39,6 +41,7 @@ enum ImageSize: string
             self::Thumbnail => [96, 192],
             self::Zoom => [1280, 1920, 2560],
             self::Banner => [320, 480, 768],
+            self::Avatar => [96, 192],
         };
     }
 
@@ -46,14 +49,14 @@ enum ImageSize: string
     public function formats(): array
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail, self::Zoom, self::Banner => [ImageFormat::Webp],
+            self::Listing, self::Product, self::Thumbnail, self::Zoom, self::Banner, self::Avatar => [ImageFormat::Webp],
         };
     }
 
     public function resize(): string
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail, self::Banner => 'fill',
+            self::Listing, self::Product, self::Thumbnail, self::Banner, self::Avatar => 'fill',
             self::Zoom => 'fit',
         };
     }
@@ -61,7 +64,7 @@ enum ImageSize: string
     public function gravity(): string
     {
         return match ($this) {
-            self::Listing, self::Product, self::Thumbnail, self::Zoom, self::Banner => 'sm',
+            self::Listing, self::Product, self::Thumbnail, self::Zoom, self::Banner, self::Avatar => 'sm',
         };
     }
 }
