@@ -140,6 +140,11 @@ export function SearchBox({ phrase }: { phrase?: string }) {
     return () => document.removeEventListener("mousedown", closeOutside);
   }, []);
 
+  // A closed panel (the cross, Escape, another panel, a press outside) closes its list and cancels its request.
+  useEffect(() => {
+    if (!open) closeList.current();
+  }, [open]);
+
   // One panel of the header at a time: the menu drawer and this panel close each other.
   useEffect(() => {
     if (!open) return;

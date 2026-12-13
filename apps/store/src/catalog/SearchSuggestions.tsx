@@ -30,8 +30,8 @@ const rowClass = "block rounded-sm px-3.5 text-ui data-[active=true]:bg-soft hov
  * and of the active row; `navigate` is what Enter on a row does with its address, `onPick` what a click on a row (a link
  * that navigates itself) does besides.
  *
- * `field` goes to the input (its handlers and ARIA), `popup` is the list to put in a `relative` box under the field, and
- * `reset` closes everything (a submit).
+ * `field` goes to the input (its handlers and ARIA), `popup` is the list to put in a `relative` box under the field,
+ * `reset` closes everything (a submit) and `close` closes the list, cancelling the pause and the request.
  */
 export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: string) => void; onPick: () => void }) {
   const [state, setState] = useState<State>(IDLE);
@@ -70,6 +70,15 @@ export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: st
     setActive(-1);
   };
 
+  // Closes the list and cancels the pause and the request of a phrase: neither may open it again. The rows of an
+  // answer stay for the arrows; a cancelled request leaves nothing to show.
+  const close = () => {
+    stop();
+    setState((previous) => (previous.status === "loading" ? IDLE : previous));
+    setOpen(false);
+    setActive(-1);
+  };
+
   const rows: Row[] = [];
   if (state.status === "error") {
     rows.push({ id: `${listId}-retry`, kind: "retry" });
@@ -103,8 +112,8 @@ export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: st
   const visible = open && state.status !== "idle";
 
   const onInput = (value: string) => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
+    // The answer of the phrase that was in the field is stale once it changes, even before the pause ends.
+    stop();
     const phrase = normalizePhrase(value);
     if (isShortPhrase(phrase)) {
       reset();
@@ -118,12 +127,13 @@ export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: st
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape" && visible) {
+    if (event.key === "Escape") {
+      // A pause or a request in progress never opens the list after an Escape.
+      close();
+      if (!visible) return;
       // Closes the list only: the panel of a phone (and the field's own clearing) wait for the next Escape.
       event.preventDefault();
       event.stopPropagation();
-      setOpen(false);
-      setActive(-1);
       return;
     }
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -234,10 +244,7 @@ export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: st
     },
     popup,
     reset,
-    close: () => {
-      setOpen(false);
-      setActive(-1);
-    },
+    close,
   };
 }
 

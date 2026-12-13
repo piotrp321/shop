@@ -204,6 +204,48 @@ describe("search suggestions", () => {
     expect(screen.getAllByRole("option")).toHaveLength(3);
   });
 
+  it("drops the answer of the phrase that changed before the pause of the new one ends", async () => {
+    let resolveFirst: (value: unknown) => void = () => {};
+    api.load.mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)));
+    render(<SearchBox />);
+    type("buty");
+    await settle();
+    type("kurtki");
+    expect((api.load.mock.calls[0][1] as AbortSignal).aborted).toBe(true);
+    await act(async () => resolveFirst({ categories: [], products: [{ ...ANSWER.products[0], name: "Stara" }] }));
+    expect(screen.queryByText("Stara")).toBeNull();
+  });
+
+  it("does not open the list again after Escape or a press outside, from the pause or from the open request", async () => {
+    render(<SearchBox />);
+    type("buty");
+    press("Escape");
+    await settle(1000);
+    expect(api.load).not.toHaveBeenCalled();
+
+    let resolve: (value: unknown) => void = () => {};
+    api.load.mockImplementationOnce(() => new Promise((done) => (resolve = done)));
+    type("kurtki");
+    await settle();
+    fireEvent.mouseDown(document.body);
+    expect((api.load.mock.calls[0][1] as AbortSignal).aborted).toBe(true);
+    await act(async () => resolve(ANSWER));
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(live()).toBe("");
+    // The arrows have nothing to open: the cancelled request left no rows.
+    press("ArrowDown");
+    expect(screen.queryByRole("option")).toBeNull();
+  });
+
+  it("asks for nothing once the panel of a phone is closed with its cross during the pause", async () => {
+    render(<SearchBox />);
+    fireEvent.click(screen.getByRole("button", { name: "Wyszukiwarka" }));
+    type("buty");
+    fireEvent.click(screen.getByRole("button", { name: "Zamknij wyszukiwarkę" }));
+    await settle(1000);
+    expect(api.load).not.toHaveBeenCalled();
+  });
+
   it("closes and forgets the list when the form is sent", async () => {
     render(<SearchBox />);
     type("buty");
