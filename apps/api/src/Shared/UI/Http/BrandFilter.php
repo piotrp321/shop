@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Catalog\UI\Http;
+namespace App\Shared\UI\Http;
 
 use App\Shared\Domain\Text;
-use App\Shared\UI\Http\RepeatedQueryKey;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 

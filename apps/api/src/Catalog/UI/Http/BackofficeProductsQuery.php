@@ -8,6 +8,7 @@ use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\ListBackofficeProducts;
 use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\ProductOfferFilterRules;
 use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -23,9 +24,9 @@ final readonly class BackofficeProductsQuery
     /** The values of ProductSort. */
     public const array SORTS = ['name', '-name', '-updatedAt', 'updatedAt', 'price', '-price'];
     public const string BAD_SORT = 'Sortowanie może mieć tylko wartość name, -name, -updatedAt, updatedAt, price albo -price.';
-    public const string AVAILABLE = 'available';
-    public const string UNAVAILABLE = 'unavailable';
-    public const string BAD_AVAILABILITY = 'Filtr dostępności może mieć tylko wartość available albo unavailable.';
+    public const string AVAILABLE = ProductOfferFilterRules::AVAILABLE;
+    public const string UNAVAILABLE = ProductOfferFilterRules::UNAVAILABLE;
+    public const string BAD_AVAILABILITY = ProductOfferFilterRules::BAD_AVAILABILITY;
     public const string LISTING_IMAGES = 'listing';
     public const string BAD_IMAGE_SIZE = 'Rozmiar zdjęcia może mieć tylko wartość listing.';
     public const string BAD_IMAGES = 'Filtr zdjęć może mieć tylko wartość none.';

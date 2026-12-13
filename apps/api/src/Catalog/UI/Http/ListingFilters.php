@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Shared\UI\Http\BrandFilter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;

@@ -14,8 +14,6 @@ use App\Catalog\Application\Query\ReleaseProductSnapshot;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Product\ProductParameters;
 use App\Catalog\Domain\Product\VariantAxes;
-use App\Catalog\UI\Http\BackofficeProductsQuery;
-use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportFilterNotFound;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -108,17 +106,8 @@ final class ProductExportSource implements ExportSource
         if ('none' === $filters->images) {
             $labels[] = 'Zdjęcia: Bez zdjęć';
         }
-        if (null !== $filters->availability) {
-            $labels[] = 'Dostępność: '.(BackofficeProductsQuery::AVAILABLE === $filters->availability ? 'Dostępne' : 'Niedostępne');
-        }
-        if (null !== $filters->priceMin || null !== $filters->priceMax) {
-            $labels[] = 'Cena: '.self::priceRange($filters->priceMin, $filters->priceMax);
-        }
-        if ([] !== $filters->brands()) {
-            $labels[] = 'Marka: '.implode(', ', $filters->brands());
-        }
 
-        return $labels;
+        return [...$labels, ...$filters->offerLabels()];
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
@@ -172,16 +161,6 @@ final class ProductExportSource implements ExportSource
         }
 
         return $rows;
-    }
-
-    private static function priceRange(?string $min, ?string $max): string
-    {
-        $amount = static fn (string $grosze): string => CsvFormat::amount((int) $grosze).' zł';
-        if (null === $max) {
-            return 'od '.$amount((string) $min);
-        }
-
-        return null === $min ? 'do '.$amount($max) : $amount($min).' – '.$amount($max);
     }
 
     /**

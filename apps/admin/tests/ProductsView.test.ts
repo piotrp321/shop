@@ -968,19 +968,22 @@ describe("ProductsView", () => {
   describe("the filters of the search index", () => {
     const one = { "": { items: [item("Buty")], next: null } };
 
-    it("asks for the availability and exports with it", async () => {
+    it("asks for the availability and both exports take it", async () => {
       serve(one);
       wrapper = await mountView();
-      expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
+      expect(wrapper.get("[data-export=products] [data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
 
       availabilitySelect().vm.$emit("update:modelValue", "available");
       await settle();
 
       expect(productQueries().at(-1)).toEqual({ availability: "available" });
-      expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
-      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      expect(wrapper.get("[data-export=products] [data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
+      await wrapper.get("[data-export=products] [data-testid=csv-export]").trigger("click");
       await settle();
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "products", filters: { availability: "available" } } });
+      await wrapper.get("[data-export=prices] [data-testid=csv-export]").trigger("click");
+      await settle();
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "prices", filters: { availability: "available" } } });
     });
 
     it("shows the 503 of a new filter with „Spróbuj ponownie” and „Wyczyść filtry”, and clearing loads the list again", async () => {

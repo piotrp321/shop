@@ -7,6 +7,7 @@ namespace App\Catalog\UI\Http;
 use App\Catalog\Application\Query\BackofficeProductList;
 use App\Catalog\Application\Query\InvalidProductCursor;
 use App\Catalog\Application\Query\ListBackofficeProducts;
+use App\Shared\UI\Http\BrandFilter;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;

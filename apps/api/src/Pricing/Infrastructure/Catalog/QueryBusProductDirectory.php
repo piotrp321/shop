@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Catalog;
 
 use App\Catalog\Application\Query\BackofficeCategoryView;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\BackofficeProductPage;
 use App\Catalog\Application\Query\GetBackofficeCategory;
@@ -91,9 +92,9 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
         return null === $list ? null : self::described($list);
     }
 
-    public function read(?string $term, ?string $categoryId, ?string $status, bool $withoutImages, ?array $cursor, int $limit): SnapshotPage
+    public function read(?string $term, ?string $categoryId, ?string $status, bool $withoutImages, ?array $cursor, int $limit, ?bool $purchasable = null, ?int $priceMin = null, ?int $priceMax = null, array $brands = []): SnapshotPage
     {
-        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, $status, $withoutImages, $cursor, $limit));
+        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, $status, $withoutImages, $cursor, $limit, new BackofficeOfferFilter($purchasable, $priceMin, $priceMax, $brands)));
         \assert($page instanceof ProductSnapshotPage);
 
         $described = [];
