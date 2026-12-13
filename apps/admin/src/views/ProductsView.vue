@@ -89,11 +89,11 @@ const columns = computed<ListColumn<ProductListItem>[]>(() => [
   { key: "category", header: "Kategoria", hideBelow: "xl", text: (product) => product.mainCategory.name },
   { key: "availability", header: "Dostępność" },
   { key: "price", header: "Cena", sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.price!) },
-  { key: "variants", header: "Warianty", align: "right", hideBelow: "2xl", text: (product) => String(product.variantCount) },
+  { key: "variants", header: "Warianty", align: "right", hideBelow: "xl", text: (product) => String(product.variantCount) },
   { key: "rating", header: "Ocena", hideBelow: "xl", text: (product) => (product.rating ? `${RATING.format(product.rating.average)} (${product.rating.count})` : "—") },
   { key: "status", header: "Status" },
-  { key: "published", header: "Opublikowano", hideBelow: "2xl", text: (product) => plainDate(product.publishedAt) },
-  { key: "updated", header: "Ostatnia zmiana", hideBelow: "2xl", text: (product) => formatDateTime(product.updatedAt), sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.updated!) },
+  { key: "published", header: "Opublikowano", hideBelow: "xl", text: (product) => plainDate(product.publishedAt) },
+  { key: "updated", header: "Ostatnia zmiana", hideBelow: "xl", text: (product) => formatDateTime(product.updatedAt), sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.updated!) },
   { key: "actions", header: "Akcje", align: "right" },
 ]);
 

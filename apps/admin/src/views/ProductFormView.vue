@@ -348,6 +348,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     id="product-long-description"
                     v-model="data.description"
                     data-testid="description"
+                    class="min-h-48"
                     :maxlength="utf16MaxLength(5000)"
                     rows="10"
                     :readonly="readOnly"

@@ -79,7 +79,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
   <header
     data-testid="topbar"
     :data-scrolled="scrolled || undefined"
-    :class="['sticky top-0 z-30 flex h-16.25 shrink-0 items-center gap-3 bg-topbar px-4 transition-shadow lg:px-5', scrolled && 'shadow-topbar']"
+    :class="['sticky top-0 z-30 flex h-16.25 shrink-0 items-center gap-2 bg-topbar px-3 transition-shadow sm:gap-3 sm:px-4 lg:px-5', scrolled && 'shadow-topbar']"
   >
     <Button
       v-if="menu"
@@ -98,14 +98,14 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
       @submit.prevent="search"
     >
       <Search
-        class="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-topbar-item/50"
+        class="pointer-events-none absolute top-1/2 left-2.5 size-4.5 sm:left-3 -translate-y-1/2 text-topbar-item/50"
         aria-hidden="true"
       />
       <Input
         v-model="phrase"
         type="search"
-        class="rounded-full border-search-border bg-search pl-10 text-topbar-item placeholder:text-topbar-item/50 hover:border-search-border"
-        placeholder="Szukaj produktu…"
+        class="rounded-full border-search-border bg-search pr-2 pl-9 text-topbar-item sm:pr-3 sm:pl-10 placeholder:text-topbar-item/50 hover:border-search-border"
+        placeholder="Szukaj…"
         aria-label="Szukaj produktu"
         :aria-describedby="hinted ? HINT_ID : undefined"
         @input="hinted = false"
@@ -120,7 +120,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
       </p>
     </form>
 
-    <div class="ml-auto flex items-center gap-2.5">
+    <div class="ml-auto flex items-center gap-1.5 sm:gap-2.5">
       <NotificationBell
         v-if="auth.staff && auth.staff.roles.length > 0"
         :button-class="ICON_BUTTON"
@@ -187,7 +187,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
               rel="noopener"
               data-testid="store-link"
               aria-label="Sklep (otwiera się w nowej karcie)"
-              :class="ICON_BUTTON"
+              :class="['hidden sm:flex', ICON_BUTTON]"
             >
               <Store
                 class="size-5.5"

@@ -57,7 +57,7 @@ describe("AppTopbar: search", () => {
 
     const input = topbar.get("form[role=search] input[type=search]");
     expect(input.attributes("aria-label") ?? topbar.get(`label[for='${input.attributes("id")}']`).text()).toBe("Szukaj produktu");
-    expect(input.attributes("placeholder")).toBe("Szukaj produktu…");
+    expect(input.attributes("placeholder")).toBe("Szukaj…");
   });
 
   it("goes to the product list with the trimmed phrase of 2 to 100 characters", async () => {

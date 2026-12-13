@@ -41,9 +41,10 @@ const props = withDefaults(
     sort?: string | null;
     sortPlaceholder?: string;
     /**
-     * `paces` is the toolbar of the product screen of Paces: on the left the search with the actions (slot `actions`) under
-     * it, on the right „Filtruj:”, the filters, the order (a compact „Sortuj” like the filters: its name while `sort` is
-     * null, the chosen order alone otherwise) and the page size.
+     * `paces` is the toolbar of the product screen of Paces: the search on the left and the actions (slot `actions`) on the
+     * right of one row, under them „Filtruj:”, the filters, the order (a compact „Sortuj” like the filters: its name while
+     * `sort` is null, the chosen order alone otherwise) and the page size, wrapping over the whole width (two columns
+     * below 768 px).
      */
     variant?: "default" | "paces";
   }>(),
@@ -84,7 +85,7 @@ defineExpose({
 <template>
   <!-- One row from 1024 px; narrower it wraps, and below 768 px every control has a row of its own (the main action of the
        list first). `paces`: a grid of two columns, the search and the actions in the left one, the filters in the right one. -->
-  <div :class="['flex flex-col gap-3 border-b border-dashed border-separator px-5 py-4', variant === 'paces' ? 'md:grid md:grid-cols-[auto_1fr] md:items-start md:gap-x-2.5' : 'md:flex-row md:flex-wrap md:items-start']">
+  <div :class="['flex flex-col gap-3 border-b border-dashed border-separator px-5 py-4', variant === 'paces' ? 'md:grid md:grid-cols-[auto_1fr] md:items-center md:gap-2.5' : 'md:flex-row md:flex-wrap md:items-start']">
     <div
       v-if="search !== undefined"
       :class="['flex w-full min-w-0 flex-col gap-1 md:shrink-0', variant === 'paces' ? 'md:col-start-1 md:row-start-1 md:w-72' : 'md:w-64']"
@@ -125,9 +126,9 @@ defineExpose({
     </div>
     <div
       v-if="variant === 'paces'"
-      class="flex flex-wrap items-center gap-2.5 md:col-start-2 md:row-span-2 md:row-start-1 md:min-h-9.25 md:justify-end"
+      class="grid grid-cols-2 items-center gap-2.5 md:col-span-2 md:row-start-2 md:flex md:flex-wrap"
     >
-      <span class="text-sm font-semibold text-heading">Filtruj:</span>
+      <span class="col-span-2 text-sm font-semibold text-heading md:col-auto">Filtruj:</span>
       <slot name="filters" />
       <ListSelect
         v-if="sortOptions !== undefined"
@@ -191,7 +192,7 @@ defineExpose({
     </template>
     <div
       v-if="variant === 'paces' && $slots.actions"
-      class="flex flex-col gap-3 md:col-start-1 md:row-start-2 md:flex-row md:items-center md:gap-2.5"
+      class="flex flex-wrap items-center gap-2.5 md:col-start-2 md:row-start-1 md:justify-end"
     >
       <slot name="actions" />
     </div>

@@ -63,7 +63,11 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
 
 Układ `product-add`: lewa kolumna z kartami „Dane produktu”, „Zdjęcia”, „Warianty”, „Ceny i stany”, „Parametry”,
 prawa z „Organizacja” (kategorie, klasa podatkowa, marka) i „Status”. Logika zapisu, blokada pól i ochrona szkicu
-bez zmian.
+bez zmian. Pole „Opis” ma wysokość edytora wzorca (192 px), a „Zdjęcia” to strefa upuszczania jak we wzorcu:
+przerywana ramka z ikoną, wezwaniem i przyciskiem „Dodaj zdjęcia”; pliki upuszczone na strefę trafiają tą samą drogą
+co wybrane (przy limicie zdjęć nic).
+Kolumny „Warianty”, „Opublikowano” i „Ostatnia zmiana” listy są kolumnami od 1280 px (tabela przewija się w swoim
+regionie), poniżej wierszami komórki produktu.
 
 ## Opinie produktu
 

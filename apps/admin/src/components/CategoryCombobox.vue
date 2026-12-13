@@ -240,7 +240,7 @@ async function remove(id: string) {
           :aria-describedby="describedBy"
           :placeholder="placeholder"
           :display-value="(value: unknown) => (multiple ? '' : (nameById.get(String(value)) ?? ''))"
-          class="min-w-24 flex-1 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
+          class="min-w-16 flex-1 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
           autocomplete="off"
           v-bind="activeDescendantWhenClosed"
           @input="onInput"
