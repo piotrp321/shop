@@ -28,8 +28,8 @@ import { type ActionResult, usePromotionForm } from "@/promotions/usePromotionFo
 import { useAuthStore } from "@/stores/auth";
 
 // What a failed save moves the focus to: the first error mark or field marked invalid, in the order of the document;
-// a disabled field cannot take focus.
-const FIRST_ERROR = '[data-form-error], [aria-invalid="true"]:not(:disabled)';
+// a disabled field cannot take focus, and a read-only one cannot be corrected, so its message is the target.
+const FIRST_ERROR = '[data-form-error], [aria-invalid="true"]:not(:disabled):not([readonly])';
 // A field the staff member types in: an action of the card „Status” that ends while the focus is in one leaves it there
 // (#250 F16). A save cannot: the fields are off while it runs.
 const EDITABLE_FIELD = 'input:not([type="file"]), textarea, select, [role="combobox"]';
@@ -190,7 +190,6 @@ const deleteOpen = ref(false);
 const pickerOpen = ref(false);
 const variantsLocked = computed(() => readOnly.value || scheduleLocked.value);
 const chosenIds = computed(() => data.value.variants.map((variant) => variant.variantId));
-const startDisabled = computed(() => variantsLocked.value || data.value.startNow);
 
 async function togglePicker(): Promise<void> {
   pickerOpen.value = !pickerOpen.value;
@@ -466,7 +465,7 @@ const readError = computed(() => endError.value ?? startError.value);
                     data-testid="name-input"
                     :maxlength="utf16MaxLength(100)"
                     autocomplete="off"
-                    :disabled="readOnly"
+                    :readonly="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
@@ -487,7 +486,7 @@ const readError = computed(() => endError.value ?? startError.value);
                       data-testid="percent-input"
                       inputmode="numeric"
                       autocomplete="off"
-                      :disabled="variantsLocked"
+                      :readonly="variantsLocked"
                       :aria-invalid="invalid ? 'true' : undefined"
                       :aria-describedby="describedBy"
                     />
@@ -510,7 +509,8 @@ const readError = computed(() => endError.value ?? startError.value);
                         data-testid="starts-input"
                         type="datetime-local"
                         class="w-auto"
-                        :disabled="startDisabled"
+                        :readonly="variantsLocked"
+                        :disabled="data.startNow"
                         :aria-invalid="invalid ? 'true' : undefined"
                         :aria-describedby="describedBy"
                       />
@@ -542,7 +542,7 @@ const readError = computed(() => endError.value ?? startError.value);
                       data-testid="ends-input"
                       type="datetime-local"
                       class="w-auto"
-                      :disabled="readOnly"
+                      :readonly="readOnly"
                       :aria-invalid="invalid ? 'true' : undefined"
                       :aria-describedby="describedBy"
                     />

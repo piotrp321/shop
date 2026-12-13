@@ -147,6 +147,7 @@ describe("PromotionFormView", () => {
   };
   const input = (wrapper: Wrapper, testid: string) => wrapper.get(`[data-testid=${testid}]`).element as HTMLInputElement;
   const disabled = (wrapper: Wrapper, testid: string) => wrapper.get(`[data-testid=${testid}]`).attributes("disabled") !== undefined;
+  const readonly = (wrapper: Wrapper, testid: string) => wrapper.get(`[data-testid=${testid}]`).attributes("readonly") !== undefined;
   const isOn = (wrapper: Wrapper) => wrapper.get("[data-testid=start-now]").attributes("aria-checked") === "true";
   const saveBar = () => document.body.querySelector("section[aria-label='Zapis formularza']");
   const barButton = (name: string) => [...(saveBar()?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.trim() === name) as HTMLButtonElement | undefined;
@@ -428,13 +429,13 @@ describe("PromotionFormView", () => {
     it("locks the percent, the start and the variants but not the name and the end, and says so in the card „Dane promocji”", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, active());
 
-      expect(disabled(wrapper, "percent-input")).toBe(true);
-      expect(disabled(wrapper, "starts-input")).toBe(true);
+      expect(readonly(wrapper, "percent-input")).toBe(true);
+      expect(readonly(wrapper, "starts-input")).toBe(true);
       expect(disabled(wrapper, "start-now")).toBe(true);
       expect(wrapper.find("[data-testid=open-picker]").exists()).toBe(false);
       expect(wrapper.find("[data-testid=remove-variant]").exists()).toBe(false);
-      expect(disabled(wrapper, "name-input")).toBe(false);
-      expect(disabled(wrapper, "ends-input")).toBe(false);
+      expect(readonly(wrapper, "name-input")).toBe(false);
+      expect(readonly(wrapper, "ends-input")).toBe(false);
       const note = wrapper.get("[data-testid=schedule-locked-note]");
       expect(note.text()).toContain("nazwę i koniec");
       expect(card("Dane promocji").contains(note.element)).toBe(true);
@@ -509,7 +510,7 @@ describe("PromotionFormView", () => {
       expect(text(card("Status").querySelector("[data-testid=promotion-status]"))).toBe("Zakończona");
       expect(wrapper.find("[data-testid=end-now]").exists()).toBe(false);
       expect(wrapper.get("[data-testid=read-only-note]").text()).toContain("tylko do odczytu");
-      expect(disabled(wrapper, "name-input")).toBe(true);
+      expect(readonly(wrapper, "name-input")).toBe(true);
       expect(saveBar()).toBeNull();
       expect(dialog()).toBeNull();
       expect(document.activeElement).toBe(heading("h2", "Status"));
@@ -566,7 +567,7 @@ describe("PromotionFormView", () => {
         expect(text(card("Status").querySelector("[data-testid=promotion-status]"))).toBe("Zakończona");
         expect(wrapper.get("[data-testid=read-only-note]").text()).toContain("tylko do odczytu");
         expect(card("Status").contains(wrapper.get("[data-testid=read-only-note]").element)).toBe(true);
-        expect(disabled(wrapper, "name-input")).toBe(true);
+        expect(readonly(wrapper, "name-input")).toBe(true);
         expect(wrapper.find("[data-testid=end-now]").exists()).toBe(false);
         expect(wrapper.find("[data-testid=ending-note]").exists()).toBe(false);
         expect(saveBar()).toBeNull();
@@ -793,9 +794,11 @@ describe("PromotionFormView", () => {
     it("is read-only, with the note in the card „Status”, without any action or save bar", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, promotion({ status: "ended" }));
 
-      for (const field of ["name-input", "percent-input", "starts-input", "ends-input", "start-now"]) {
-        expect(disabled(wrapper, field), field).toBe(true);
+      for (const field of ["name-input", "percent-input", "starts-input", "ends-input"]) {
+        expect(readonly(wrapper, field), field).toBe(true);
+        expect(disabled(wrapper, field), field).toBe(false);
       }
+      expect(disabled(wrapper, "start-now")).toBe(true);
       for (const action of ["save", "end-now", "delete", "open-picker", "remove-variant"]) {
         expect(wrapper.find(`[data-testid=${action}]`).exists(), action).toBe(false);
       }
@@ -803,6 +806,22 @@ describe("PromotionFormView", () => {
       expect(card("Status").contains(wrapper.get("[data-testid=read-only-note]").element)).toBe(true);
       expect(wrapper.get("[data-testid=read-only-note]").text()).toBe("Zakończonej promocji nie można zmienić. Widok jest tylko do odczytu.");
       expect(wrapper.find("[data-testid=schedule-locked-note]").exists()).toBe(false);
+    });
+  });
+
+  describe("read-only for a role that cannot change promotions", () => {
+    it.each([["support"], ["warehouse"]] as StaffMe["roles"][])("keeps the text and date fields of %s focusable and read-only, the switch disabled", async (...roles) => {
+      const wrapper = await open("/promotions/promo-1", roles, promotion());
+
+      for (const field of ["name-input", "percent-input", "starts-input", "ends-input"]) {
+        const element = input(wrapper, field);
+        expect(readonly(wrapper, field), field).toBe(true);
+        expect(element.matches(":disabled"), field).toBe(false);
+        element.focus();
+        expect(document.activeElement, field).toBe(element);
+      }
+      expect(disabled(wrapper, "start-now")).toBe(true);
+      expect(input(wrapper, "name-input").value).toBe("Jesień w górach");
     });
   });
 
@@ -1291,7 +1310,7 @@ describe("PromotionFormView", () => {
           expect(wrapper.find(`[data-testid=${action}]`).exists(), action).toBe(false);
         }
         for (const field of ["name-input", "percent-input", "starts-input", "ends-input"]) {
-          expect(disabled(wrapper, field), field).toBe(true);
+          expect(readonly(wrapper, field), field).toBe(true);
         }
         expect(saveBar()).toBeNull();
         expect(card("Status").contains(wrapper.get("[data-testid=read-only-note]").element)).toBe(true);
