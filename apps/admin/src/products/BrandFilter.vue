@@ -8,7 +8,14 @@ import FilterPopover from "./FilterPopover.vue";
 const props = defineProps<{ brands: string[]; inline?: boolean }>();
 defineEmits<{ change: [brands: string[]] }>();
 
-const valueText = computed(() => (props.brands.length === 0 ? "Wszystkie" : props.brands.length === 1 ? props.brands[0]! : `${props.brands.length} marki`));
+/** „2 marki”, „5 marek”, „12 marek”, „22 marki”. */
+function brandsText(count: number): string {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  return `${count} ${last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "marki" : "marek"}`;
+}
+
+const valueText = computed(() => (props.brands.length === 0 ? "Wszystkie" : props.brands.length === 1 ? props.brands[0]! : brandsText(props.brands.length)));
 </script>
 
 <template>

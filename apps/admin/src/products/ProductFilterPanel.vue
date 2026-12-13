@@ -129,6 +129,26 @@ const SECTION = "border-b border-dashed border-separator p-5 last:border-b-0";
         </SelectItem>
       </ListSelect>
     </div>
+    <div :class="SECTION">
+      <h3 class="mb-3 text-sm font-semibold text-heading">
+        Sortuj
+      </h3>
+      <ListSelect
+        label="Sortuj"
+        :model-value="query.sort"
+        :value-text="list.sortOptions.find((option) => option.value === query.sort)?.label ?? ''"
+        testid="panel-sort"
+        @update:model-value="list.setSort"
+      >
+        <SelectItem
+          v-for="option in list.sortOptions"
+          :key="option.value"
+          :value="option.value"
+        >
+          {{ option.label }}
+        </SelectItem>
+      </ListSelect>
+    </div>
     <div
       v-if="filtered"
       class="p-5"

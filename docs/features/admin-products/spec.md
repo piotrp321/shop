@@ -37,7 +37,9 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
   z listingiem sklepu (`ProductOfferClauses`). Gdy indeks nie odpowiada, a żądanie ma nowy filtr albo sort po cenie,
   API zwraca 503 z polskim komunikatem i `Retry-After`; panel pokazuje błąd z „Spróbuj ponownie” i „Wyczyść
   filtry”. Bez nich lista spada do PostgreSQL jak dotąd (`degraded`).
-- **Eksport CSV** nie obsługuje nowych filtrów ani sortu po cenie: przycisk jest wtedy wyłączony z wyjaśnieniem.
+- **Eksport CSV** bierze wszystkie filtry listy, także dostępność, cenę i marki (`docs/features/csv-transfer/spec.md`);
+  sort listy przyjmuje bez wpływu na plik (E6).
+- **Sortowanie:** nagłówki tabeli oraz „Sortuj” w rzędzie filtrów (tabela) i w panelu filtrów (siatka).
 - Dokument szkicu ma cenę i dostępność od przebudowy indeksu po tej zmianie (wcześniej indeksowane szkice ich nie
   mają, dopóki dokument nie zostanie zapisany ponownie).
 
@@ -45,10 +47,11 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
 
 - Galeria (zdjęcia w rozmiarze `product`, miniatury, strzałki i klawiatura), akcje: Edytuj, Opublikuj / Wycofaj
   z publikacji (wycofanie przez `ConfirmDialog`; tylko `canManageProducts`), Podgląd w sklepie (opublikowany).
-- Dostępność, ocena z „(N opinii)” jako link do opublikowanych opinii tego produktu
-  (`/reviews?product=<id>&status=approved`), fakty (kod, kategoria, marka, dostępne sztuki, opublikowano, warianty),
-  cena od–do, opisy z „Pokaż więcej”, parametry i tabela wariantów.
-- Dane z `GET /admin/products/{id}` (z `rating` i zdjęciem `large`), `/prices` i `/stock?productId=`.
+- Dostępność i cena od–do z API (`purchasable`, `price` w `GET /admin/products/{id}`, ta sama reguła co na liście),
+  ocena z „(N opinii)” jako link do opublikowanych opinii tego produktu
+  (`/reviews?product=<id>&status=approved`), fakty (kod, kategoria, marka, opublikowano, warianty), opisy z „Pokaż więcej”, parametry i tabela wariantów.
+- Dane z `GET /admin/products/{id}` (z `rating`, `price`, `purchasable` i zdjęciem `large`); ceny i stany wariantów
+  w tabeli z `/prices` i `/stock?productId=`.
 
 ## Dodawanie i edycja
 
@@ -60,7 +63,7 @@ bez zmian.
 
 `GET /admin/reviews?productId=<uuid>` (łączony ze `status`, ten sam kursor) czyta indeks
 `(product_id, submitted_at, id)`. Panel: parametr adresu `product` z czipem nazwy, „Wyczyść filtry” go czyści,
-eksport opinii jest przy nim ukryty.
+eksport opinii bierze go jako filtr `productId`.
 
 ## Odstępstwa od wzorca
 
@@ -71,5 +74,6 @@ eksport opinii jest przy nim ukryty.
 | Brak kolumn Orders i Stock, liczników przy filtrach siatki i zaznaczania wierszy | wymagałyby nowych agregacji; brak akcji zbiorczych |
 | Cena od–do dwoma polami zamiast suwaka | bez nowej zależności, kwoty dokładne do grosza |
 | Kafle siatki 4 kolumny od `xl`, nie od `lg` | obok sidenava kafle przy `lg` miałyby ok. 140 px |
+| Brak faktu „Stock” (suma sztuk) w podglądzie | panel nie liczy sum; sztuki każdego wariantu są w tabeli wariantów |
 | Kolumna „Ostatnia zmiana” | sort po ostatniej zmianie potrzebuje nagłówka |
 | „Opublikuj” formularza w karcie „Status”, nie w stopce | stopka (`SaveBar`) pokazuje się tylko przy niezapisanych zmianach, a wtedy publikacja jest zablokowana |

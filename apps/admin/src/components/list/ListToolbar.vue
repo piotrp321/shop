@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search } from "lucide-vue-next";
+import { ArrowUpDown, Search } from "lucide-vue-next";
 import { computed, ref, useId } from "vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,8 +42,8 @@ const props = withDefaults(
     sortPlaceholder?: string;
     /**
      * `paces` is the toolbar of the product screen of Paces: on the left the search with the actions (slot `actions`) under
-     * it, on the right „Filtruj:”, the filters and the page size; the order is chosen in the headers of the table, so there
-     * is no „Sortuj”.
+     * it, on the right „Filtruj:”, the filters, the order (a compact „Sortuj” like the filters: its name while `sort` is
+     * null, the chosen order alone otherwise) and the page size.
      */
     variant?: "default" | "paces";
   }>(),
@@ -129,6 +129,27 @@ defineExpose({
     >
       <span class="text-sm font-semibold text-heading">Filtruj:</span>
       <slot name="filters" />
+      <ListSelect
+        v-if="sortOptions !== undefined"
+        label="Sortuj"
+        :icon="ArrowUpDown"
+        empty-value=""
+        :model-value="sort ?? ''"
+        :value-text="sortLabel"
+        testid="sort"
+        class="w-full md:w-44"
+        @update:model-value="$emit('update:sort', $event)"
+      >
+        <SelectItem
+          v-for="option in sortOptions"
+          :key="option.value"
+          :value="option.value"
+          :disabled="option.disabledReason !== undefined"
+          data-testid="sort-option"
+        >
+          {{ option.label }}
+        </SelectItem>
+      </ListSelect>
       <Button
         v-if="filtered"
         type="button"

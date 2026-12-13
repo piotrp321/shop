@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { ariaSortOf } from "@/composables/listSort";
+import { ariaSortOf, DEFAULT_PRODUCT_SORT } from "@/composables/listSort";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { formatDateTime, formatMoneyRange } from "@/prices/format";
@@ -64,7 +64,8 @@ const storeUrl = readUrl("VITE_STORE_URL");
 
 const statusLabels: Record<ProductStatus, string> = { draft: "Szkic", published: "Opublikowany" };
 
-const EXPORT_BLOCKED = "Eksport nie obsługuje filtrów dostępności, ceny i marki ani sortowania po cenie. Wyczyść je, żeby wyeksportować listę.";
+
+const RATING = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // The headers that sort the list: the first press gives the first order, the next one the opposite.
 const SORT_ORDERS: Record<string, [string, string]> = { product: ["name", "-name"], price: ["price", "-price"], updated: ["-updatedAt", "updatedAt"] };
@@ -89,7 +90,7 @@ const columns = computed<ListColumn<ProductListItem>[]>(() => [
   { key: "availability", header: "Dostępność" },
   { key: "price", header: "Cena", sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.price!) },
   { key: "variants", header: "Warianty", align: "right", hideBelow: "2xl", text: (product) => String(product.variantCount) },
-  { key: "rating", header: "Ocena", hideBelow: "xl", text: (product) => (product.rating ? `${product.rating.average} (${product.rating.count})` : "—") },
+  { key: "rating", header: "Ocena", hideBelow: "xl", text: (product) => (product.rating ? `${RATING.format(product.rating.average)} (${product.rating.count})` : "—") },
   { key: "status", header: "Status" },
   { key: "published", header: "Opublikowano", hideBelow: "2xl", text: (product) => plainDate(product.publishedAt) },
   { key: "updated", header: "Ostatnia zmiana", hideBelow: "2xl", text: (product) => formatDateTime(product.updatedAt), sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.updated!) },
@@ -370,6 +371,9 @@ async function clearFilters() {
         :search-hint="searchHint"
         :filtered="filtered"
         :per-page="query.perPage"
+        :sort-options="list.sortOptions"
+        :sort="query.sort === DEFAULT_PRODUCT_SORT ? null : query.sort"
+        @update:sort="list.setSort"
         @update:per-page="list.setPerPage"
         @clear="clearFilters"
       >
@@ -477,7 +481,6 @@ async function clearFilters() {
             v-if="canExport(auth.staff, 'products') && !forbidden"
             type="products"
             :filters="list.exportFilters"
-            :disabled-reason="list.exportBlocked.value ? EXPORT_BLOCKED : undefined"
           />
         </template>
       </ListToolbar>

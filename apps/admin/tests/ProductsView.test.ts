@@ -145,7 +145,7 @@ describe("ProductsView", () => {
   const statusSelect = () => wrapper!.findAllComponents(Select)[0]!;
   const availabilitySelect = () => wrapper!.findAllComponents(Select)[1]!;
   const imagesSelect = () => wrapper!.findAllComponents(Select)[2]!;
-  const perPageSelect = () => wrapper!.findAllComponents(Select)[3]!;
+  const perPageSelect = () => wrapper!.findAllComponents(Select)[4]!;
 
   describe("a list read from the database", () => {
     it("says in a live region that the list comes from the database when the API says it degraded, and says nothing otherwise", async () => {
@@ -212,15 +212,33 @@ describe("ProductsView", () => {
     const head = (title: string) => wrapper!.findAll("th").find((th) => th.text() === title)!;
     const one = { "": { items: [item("Buty")], next: null } };
 
-    it("has no Select „Sortuj”: the headers of the name, the price and the last change are the buttons that sort", async () => {
+    it("has the Select „Sortuj” in the row of the filters that sets the order, besides the sorting headers", async () => {
       serve(one);
       wrapper = await mountView();
 
-      expect(wrapper.find("[data-testid=sort]").exists()).toBe(false);
+      const sort = wrapper.get("[data-testid=sort]");
+      expect(sort.text()).toBe("Sortuj");
+      expect(sort.attributes("aria-label")).toBeUndefined();
+      wrapper.findAllComponents(Select)[3]!.vm.$emit("update:modelValue", "-updatedAt");
+      await settle();
+
+      expect(productQueries().at(-1)).toEqual({ sort: "-updatedAt" });
+      expect(wrapper.get("[data-testid=sort]").text()).toBe("Ostatnio zmienione");
+      expect(wrapper.get("[data-testid=sort]").attributes("aria-label")).toBe("Sortuj: Ostatnio zmienione");
       expect(wrapper.find("[data-testid=sort-product]").exists()).toBe(true);
-      expect(wrapper.find("[data-testid=sort-price]").exists()).toBe(true);
-      expect(wrapper.find("[data-testid=sort-updated]").exists()).toBe(true);
-      expect(wrapper.find("[data-testid=sort-code]").exists()).toBe(false);
+    });
+
+    it("has the order in the filter panel of the grid", async () => {
+      serve(one);
+      wrapper = await mountView(["admin"], "/products?view=grid");
+      await wrapper.get("[data-testid=open-filters]").trigger("click");
+      await settle();
+
+      wrapper.findAllComponents(Select).find((select) => select.props("modelValue") === "name")!.vm.$emit("update:modelValue", "price");
+      await settle();
+
+      expect(productQueries().at(-1)).toEqual({ sort: "price", imageSize: "listing" });
+      expect(document.body.querySelector("[data-testid=panel-sort]")?.textContent).toContain("Cena rosnąco");
     });
 
     it("sets the sort in the address with one request from the first page, and marks the sorted column with aria-sort", async () => {
@@ -314,6 +332,7 @@ describe("ProductsView", () => {
       expect(rows[0]!.get("[data-testid=product-availability]").text()).toBe("Dostępny");
       expect(rows[0]!.get("[data-testid=product-price]").text()).toBe("199,00–249,00\u00a0zł");
       expect(rows[0]!.get("[data-testid=product-rating]").text()).toContain("(128)");
+      expect(rows[0]!.text()).toContain("Ocena: 4,7 (128)");
       expect(rows[0]!.get("[data-testid=product-published]").text()).toContain("20.10.2026");
       expect(rows[0]!.get("[data-testid=product-category]").text()).toBe("Sport");
       expect(rows[0]!.get("[data-testid=variant-count]").text()).toBe("3");
@@ -930,7 +949,7 @@ describe("ProductsView", () => {
   describe("the filters of the search index", () => {
     const one = { "": { items: [item("Buty")], next: null } };
 
-    it("asks for the availability and disables the export, which does not have it, with the reason", async () => {
+    it("asks for the availability and exports with it", async () => {
       serve(one);
       wrapper = await mountView();
       expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
@@ -939,10 +958,10 @@ describe("ProductsView", () => {
       await settle();
 
       expect(productQueries().at(-1)).toEqual({ availability: "available" });
-      expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBe("true");
-      expect(wrapper.get("[data-testid=csv-export]").attributes("title")).toContain("Eksport nie obsługuje");
+      expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
       await wrapper.get("[data-testid=csv-export]").trigger("click");
-      expect(mocks.post).not.toHaveBeenCalled();
+      await settle();
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "products", filters: { availability: "available" } } });
     });
 
     it("shows the 503 of a new filter with „Spróbuj ponownie” and „Wyczyść filtry”, and clearing loads the list again", async () => {

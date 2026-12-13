@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Plus, X } from "lucide-vue-next";
-import { ref, useId } from "vue";
+import { ref, useId, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,8 @@ const inputId = useId();
 const hintId = useId();
 const draft = ref("");
 const hint = ref<string | null>(null);
+const chips = ref<HTMLElement | null>(null);
+const input = ref<InstanceType<typeof Input> | null>(null);
 
 function add(): void {
   const brand = validBrand(draft.value);
@@ -36,12 +38,30 @@ function add(): void {
   }
 }
 
+// The × that is pressed goes away with its chip, so once the brands change the focus goes to the × that takes its place,
+// or to the field when there is none.
+let focusIndex: number | null = null;
+
 function remove(brand: string): void {
+  focusIndex = props.brands.indexOf(brand);
   emit(
     "change",
     props.brands.filter((candidate) => candidate !== brand),
   );
 }
+
+watch(
+  () => props.brands,
+  () => {
+    if (focusIndex === null) {
+      return;
+    }
+    const buttons = chips.value?.querySelectorAll<HTMLElement>("button") ?? [];
+    (buttons[Math.min(focusIndex, buttons.length - 1)] ?? (input.value?.$el as HTMLElement | undefined))?.focus();
+    focusIndex = null;
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -53,6 +73,7 @@ function remove(brand: string): void {
       >Dodaj markę</Label>
       <Input
         :id="inputId"
+        ref="input"
         v-model="draft"
         data-testid="brand-input"
         placeholder="Nazwa marki"
@@ -80,6 +101,7 @@ function remove(brand: string): void {
     </p>
     <ul
       v-if="brands.length > 0"
+      ref="chips"
       aria-label="Wybrane marki"
       class="flex flex-wrap gap-1.5"
     >
