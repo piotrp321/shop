@@ -13,12 +13,12 @@ namespace App\Pricing\Application\Port;
 interface CatalogSnapshots
 {
     /**
-     * @param string|null               $term       a literal part of the name or a product code, normalized
-     * @param string|null               $categoryId a category (UUID) with its subcategories, as the main or an additional one
-     * @param string|null               $status     'draft' or 'published', null for both
+     * @param string|null               $term          a literal part of the name or a product code, normalized
+     * @param string|null               $categoryId    a category (UUID) with its subcategories, as the main or an additional one
+     * @param string|null               $status        'draft' or 'published', null for both
      * @param bool                      $withoutImages only the products without images
-     * @param array<string, mixed>|null $cursor     the cursor of the previous page, null to open the snapshot
-     * @param positive-int              $limit      the most products of the page
+     * @param array<string, mixed>|null $cursor        the cursor of the previous page, null to open the snapshot
+     * @param positive-int              $limit         the most products of the page
      */
     public function read(?string $term, ?string $categoryId, ?string $status, bool $withoutImages, ?array $cursor, int $limit): SnapshotPage;
 

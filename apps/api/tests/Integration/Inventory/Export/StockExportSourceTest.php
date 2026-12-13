@@ -57,7 +57,8 @@ final class StockExportSourceTest extends KernelTestCase
 
     public function testEachSkuIsARowPerWarehouseInTheFormatOfTheImportAndAVariantWithoutASkuIsLeftOut(): void
     {
-        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'KRAKOW', 'Kraków', 2, 1)", [Uuid::v7()->toRfc4122()]);
+        $krakow = Uuid::v7()->toRfc4122();
+        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'KRAKOW', 'Kraków', 2, 1)", [$krakow]);
         $kayak = $this->saveProduct('Kajak', [['values' => ['zielony'], 'sku' => 'KAJ-Z'], ['values' => ['niebieski'], 'sku' => 'KAJ-N'], ['values' => ['żółty']]]);
         [$green, $blue, $yellow] = $this->variantsOf($kayak);
         $this->record($kayak, $green, 10, 4);
@@ -71,6 +72,12 @@ final class StockExportSourceTest extends KernelTestCase
             ],
             $this->export(new StockExportQuery(category: $this->category->id()->toString(), sort: '-name'), 10),
         );
+        self::assertSame(
+            [['KAJ-Z', 'Kajak', 'zielony', 'KRAKOW', 0, $green], ['KAJ-N', 'Kajak', 'niebieski', 'KRAKOW', 0, $blue]],
+            $this->export(new StockExportQuery(category: $this->category->id()->toString(), warehouseId: strtoupper($krakow)), 10),
+            'the list scoped to a warehouse exports the rows of that warehouse only',
+        );
+        self::assertSame(['Magazyn: Kraków'], $this->source->describe(new StockExportQuery(warehouseId: $krakow)));
         self::assertSame(['sku', 'produkt', 'wariant', 'magazyn', 'stan_fizyczny', 'id_wariantu'], $this->source->header());
         self::assertSame(['stock', 'stany', 'EXPORT_STOCK'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
@@ -123,6 +130,12 @@ final class StockExportSourceTest extends KernelTestCase
             self::fail('An unknown category passed the check.');
         } catch (ExportFilterNotFound $e) {
             self::assertSame('Kategoria nie istnieje.', $e->polishMessage);
+        }
+        try {
+            $this->source->check(new StockExportQuery(warehouseId: Uuid::v4()->toRfc4122()));
+            self::fail('An unknown warehouse passed the check.');
+        } catch (ExportFilterNotFound $e) {
+            self::assertSame('Magazyn nie istnieje.', $e->polishMessage);
         }
 
         self::assertSame(['Szukaj: kajak', 'Kategoria: Kajaki'], $this->source->describe(new StockExportQuery(q: 'kajak', category: $this->category->id()->toString())));

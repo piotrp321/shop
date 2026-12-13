@@ -386,8 +386,7 @@ z tokenem realmu `shop`: 401):
   W zakresie magazynu: wariant, fizycznie (w magazynie), w drodze (do magazynu), „Stan fizyczny” (Na stanie, Niski stan,
   Brak), akcje; zarezerwowane i dostępne są ukryte, bo rezerwacje nie należą do magazynu. Zapis stanu w zakresie
   magazynu odświeża stronę. Zmiana zakresu magazynu pokazuje stan ładowania tabeli zamiast wierszy poprzedniego zakresu. Eksport CSV z listy
-  nie zawęża się do magazynu: plik ma już wiersz na SKU i każdy magazyn (`docs/features/csv-transfer/spec.md`), a przy
-  wybranym magazynie obok przycisku stoi „Eksport CSV obejmuje wszystkie magazyny.”. Filtr magazynu ma stan błędu wczytania z „Spróbuj ponownie”; wartość
+  ma jej filtry, także magazyn: plik ma wtedy wiersze tylko tego magazynu (`docs/features/csv-transfer/spec.md`). Filtr magazynu ma stan błędu wczytania z „Spróbuj ponownie”; wartość
   `warehouse` w adresie, która nie jest UUID, nie zawęża listy. Wariant bez rekordu
   stanu: „—” w liczbach i w komórce poziomu, bez etykiety poziomu. Poniżej 1024 px zarezerwowane jest linią komórki wariantu.
   Błąd przy zmianie zapytania ukrywa tabelę i pager do udanego ponowienia; 403 nie ma ponowienia. Stan zapisany z odpowiedzi

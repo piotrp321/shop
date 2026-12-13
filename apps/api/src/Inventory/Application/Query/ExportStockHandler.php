@@ -12,6 +12,8 @@ use App\Inventory\Application\Port\WarehouseDirectory;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Warehouse\WarehouseId;
+use App\Inventory\Domain\Warehouse\WarehouseNotFound;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]
@@ -30,13 +32,24 @@ final readonly class ExportStockHandler
     }
 
     /**
-     * @throws InvalidStockList          when the level is unknown or comes with a name or a category
+     * @throws InvalidStockList          when the level is unknown or comes with a name, a category or a warehouse
+     * @throws WarehouseNotFound         when the warehouse does not exist
      * @throws \InvalidArgumentException when the cursor is not one of a page of this export
      */
     public function __invoke(ExportStock $query): StockExportPage
     {
         // A SKU is a row per warehouse: a page reads fewer products, so its rows stay near the limit.
         $warehouses = $this->warehouses->all();
+        if (null !== $query->warehouseId) {
+            if (null !== $query->level) {
+                throw InvalidStockList::levelWithWarehouse();
+            }
+            $id = WarehouseId::fromString($query->warehouseId)->toString();
+            $warehouses = array_values(array_filter($warehouses, static fn (WarehouseSummary $warehouse): bool => $warehouse->id === $id));
+            if ([] === $warehouses) {
+                throw new WarehouseNotFound();
+            }
+        }
         $limit = max(1, intdiv($query->limit, max(1, \count($warehouses))));
         if (null === $query->level) {
             $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $limit);

@@ -131,6 +131,17 @@ describe("InventoryView", () => {
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "stock", filters: { level: "low_stock" } } });
       expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
+
+    it("starts the export of a list scoped to a warehouse with that warehouse, like the list's query", async () => {
+      serve({ pages: { "": { items: [item("Bidon")], next: null } } });
+      wrapper = await mountView(["support"], `/inventory?q=tatry&warehouse=${WAREHOUSE.warehouseId}`);
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await settle();
+
+      expect(stockQueries().at(-1)).toMatchObject({ q: "tatry", warehouseId: WAREHOUSE.warehouseId });
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "stock", filters: { q: "tatry", warehouseId: WAREHOUSE.warehouseId } } });
+    });
   });
 
   it("loads the first page of 10 products and shows physical, reserved, available and the level the API gave", async () => {
@@ -246,7 +257,6 @@ describe("InventoryView", () => {
       serve({ pages: { "": { items: [item("Bidon", { stock: stock({ physical: 9 }) })], next: null } } });
       wrapper = await mountView(["admin"]);
       expect(wrapper.get("[data-testid=physical]").text()).toBe("9");
-      expect(wrapper.find("[data-testid=export-scope-note]").exists()).toBe(false);
 
       let answer: (value: unknown) => void = () => undefined;
       mocks.get.mockImplementation(async (path: string) => (path === STOCK ? new Promise((resolve) => (answer = resolve)) : { data: { items: [WAREHOUSE] }, response: { status: 200 } }));
@@ -255,7 +265,6 @@ describe("InventoryView", () => {
 
       expect(wrapper.findAll("[data-testid=stock-row]")).toHaveLength(0);
       expect(wrapper.find("[data-testid=list-loading]").exists()).toBe(true);
-      expect(wrapper.get("[data-testid=export-scope-note]").text()).toBe("Eksport CSV obejmuje wszystkie magazyny.");
 
       answer({ data: { items: [{ productId: "p-1", name: "Bidon", image: null, variants: [variant({ warehouse: { physical: 2, level: "low_stock" } })] }], next: null }, response: { status: 200 } });
       await settle();

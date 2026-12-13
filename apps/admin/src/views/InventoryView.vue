@@ -254,13 +254,6 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
           </div>
         </template>
         <template #actions>
-          <p
-            v-if="list.warehouse.value !== null && canExport(auth.staff, 'stock') && !forbidden"
-            data-testid="export-scope-note"
-            class="self-center text-xs text-muted-foreground"
-          >
-            Eksport CSV obejmuje wszystkie magazyny.
-          </p>
           <CsvExportButton
             v-if="canExport(auth.staff, 'stock') && !forbidden"
             type="stock"

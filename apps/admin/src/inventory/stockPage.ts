@@ -70,9 +70,13 @@ interface StockFilters {
   category?: string;
   sort?: ProductSort;
   level?: StockLevelFilter;
+  warehouseId?: string;
 }
 
-/** The filters and the order of the list as the API takes them: a level alone, the default order not sent. */
+/**
+ * The filters and the order of the list as the API takes them, for the list and its export: a level alone, the default
+ * order not sent.
+ */
 function stockFilters(query: StockQuery): StockFilters {
   const filters: StockFilters = {};
   if (query.level) {
@@ -88,6 +92,9 @@ function stockFilters(query: StockQuery): StockFilters {
   if (query.sort !== undefined && query.sort !== "name") {
     filters.sort = query.sort;
   }
+  if (query.warehouse) {
+    filters.warehouseId = query.warehouse;
+  }
   return filters;
 }
 
@@ -102,10 +109,7 @@ export function stockExportFilters(query: StockQuery): ExportFilters {
  * page source of `useCursorPager` for the stock list.
  */
 export async function fetchStockPage({ query, after, signal }: PageRequest<StockQuery>): Promise<PageResult<StockListItem>> {
-  const apiQuery: StockFilters & { after?: string; perPage: number; warehouseId?: string } = { ...stockFilters(query), perPage: query.perPage };
-  if (query.warehouse && !query.level) {
-    apiQuery.warehouseId = query.warehouse;
-  }
+  const apiQuery: StockFilters & { after?: string; perPage: number } = { ...stockFilters(query), perPage: query.perPage };
   if (after) {
     apiQuery.after = after;
   }

@@ -110,7 +110,9 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
 
         foreach (self::GRIDS as $path => $type) {
             $list = self::STARTED_FROM[$type] ?? $path;
-            $listFilters = array_values(array_diff(self::parameters(self::queryClassOf((string) $routes[$list]->getDefault('_controller'))), self::NOT_FILTERS));
+            $controller = $routes[$list]->getDefault('_controller');
+            self::assertIsString($controller);
+            $listFilters = array_values(array_diff(self::parameters(self::queryClassOf($controller)), self::NOT_FILTERS));
             $exportFilters = self::parameters($types->source($type)->filtersClass());
 
             self::assertSame([], array_values(array_diff($listFilters, $exportFilters)), \sprintf('The export %s lacks filters of the list %s.', $type, $list));
