@@ -945,7 +945,9 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
   it.each<[string, PlaceOrderResult, string]>([
     ["an empty cart", { status: "conflict", reason: "cart_empty", detail: "Koszyk jest pusty." }, "Koszyk jest pusty."],
     ["a 422", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] }, "Nieprawidłowe dane."],
-  ])("keeps the attempt on %s too, which the BFF can give itself, and shows the answer next to it", async (_name, result, text) => {
+    ["insufficient stock", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }, "Brak wystarczającej liczby sztuk."],
+    ["a changed total", { status: "conflict", reason: "total_changed", detail: "Kwota się zmieniła." }, "Kwota się zmieniła."],
+  ])("keeps the attempt on %s, which does not prove the first request placed nothing, and shows the answer next to it (K12)", async (_name, result, text) => {
     await guestUncertain();
     await clickInMessage("Spróbuj ponownie", result);
     await act(async () => {});
@@ -957,35 +959,6 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
     expect(inMessage("Zacznij od nowa")).toBeTruthy();
   });
 
-  it.each<[string, PlaceOrderResult]>([
-    ["insufficient stock", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }],
-    ["too many unpaid orders", { status: "conflict", reason: "too_many_unpaid_orders", detail: "Masz za dużo nieopłaconych zamówień." }],
-  ])("settles the attempt on a 409 of %s, which the API gives only after it checked the key, and shows it as a refusal (K12)", async (_name, result) => {
-    await guestUncertain();
-    await clickInMessage("Spróbuj ponownie", result);
-    await act(async () => {});
-
-    expect(stored()).toBeNull();
-    expect(message().textContent).toContain((result as { detail: string }).detail);
-    expect(message().textContent).not.toContain(UNCERTAIN_RESULT);
-    expect(document.activeElement).toBe(message());
-    expect(field("Telefon").getAttribute("aria-disabled")).toBeNull();
-    expect(field("Telefon").value).toBe(GUEST_INPUT.phone);
-  });
-
-  it("settles the attempt on a 409 of a changed total and reads the summary as after a new order: the changes, and a new key next (K12)", async () => {
-    const sent = await guestUncertain();
-    vi.mocked(loadCart).mockResolvedValue({ status: "ok", data: cart(41998, [line(A, "Buty trailowe", "czarne, 42", 2, 41998)]) });
-    await clickInMessage("Spróbuj ponownie", { status: "conflict", reason: "total_changed", detail: "Kwota się zmieniła." });
-    await act(async () => {});
-
-    expect(stored()).toBeNull();
-    expect(message().textContent).toContain("Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.");
-    await submit({ status: "ok", number: "R-100001", redirectUrl: null });
-    const used = vi.mocked(placeOrder).mock.calls.map(([, k]) => k);
-    expect(used.slice(0, 2)).toEqual([sent, sent]);
-    expect(used[2]).not.toBe(sent);
-  });
 
   it("changes neither the delivery method nor the code after an uncertain result; the retry sends the request kept (K13)", async () => {
     await renderCheckout({ ...cart(), delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 39998), option(EXPRESS, "Kurier ekspresowy", 1999, 41997)]) });
@@ -1081,6 +1054,31 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(submitButton().getAttribute("aria-disabled")).toBe("true");
     });
 
+    it("keeps the request before it is sent: a reload while it is on its way shows it as uncertain, and a refusal of its own forgets it", async () => {
+      sessionStorage.clear();
+      await renderCheckout();
+      fillGuestForm();
+      const sent = key(keys);
+      vi.mocked(placeOrder).mockReturnValueOnce(new Promise(() => {}));
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+
+      cleanup();
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
+      expect(vi.mocked(placeOrder).mock.calls.map(([, used]) => used)).toEqual([sent, sent]);
+      expect(stored()).toBeNull();
+
+      cleanup();
+      await renderCheckout();
+      fillGuestForm();
+      await submit({ status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." });
+      expect(stored()).toBeNull();
+    });
+
     it("retries the request kept with its key", async () => {
       await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
       await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
@@ -1088,16 +1086,6 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(placeOrder).toHaveBeenCalledWith(SAVED, SAVED_KEY);
       expect(push).toHaveBeenCalledWith("/checkout/confirmation");
       expect(stored()).toBeNull();
-    });
-
-    it("after a reload does not say the cart is the same when the retry is refused for a changed cart: the summary sent is not known", async () => {
-      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
-      await clickInMessage("Spróbuj ponownie", { status: "conflict", reason: "cart_changed", detail: "Koszyk się zmienił." });
-      await act(async () => {});
-
-      expect(stored()).toBeNull();
-      expect(message().textContent).toContain("Nie złożyliśmy zamówienia.");
-      expect(message().textContent).not.toContain("Teraz koszyk i kwoty są takie same");
     });
 
     it("reads the summary with the code of the request kept, and shows the code", async () => {

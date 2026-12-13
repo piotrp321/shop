@@ -423,6 +423,13 @@ describe("the lock across the tabs of the browser", () => {
   });
 });
 
+/** An answer of the checkout BFF to a refusal: a problem by its media type (RFC 9457). */
+function problemResponse(body: unknown, status: number): Response {
+  const response = Response.json(body, { status });
+  if (status >= 400) response.headers.set("Content-Type", "application/problem+json");
+  return response;
+}
+
 describe("placeOrder", () => {
   const KEY = "5f0c3c1e-8d7a-4b55-9b0a-0e8e3c1d2a11";
   const input = {
@@ -492,8 +499,8 @@ describe("placeOrder", () => {
     [409, { type: "constructor", detail: "x" }, { status: "failed" }],
     [409, { detail: "Koszyk jest pusty." }, { status: "failed" }],
     [409, {}, { status: "failed" }],
-    [404, {}, { status: "failed" }],
-    [422, {}, { status: "failed" }],
+    [404, {}, { status: "not_found", detail: undefined }],
+    [422, {}, { status: "invalid", detail: undefined, violations: [] }],
     [404, { detail: "Koszyk nie jest już dostępny." }, { status: "not_found", detail: "Koszyk nie jest już dostępny." }],
     [401, {}, { status: "unauthorized" }],
     [403, {}, { status: "failed" }],
@@ -502,7 +509,7 @@ describe("placeOrder", () => {
     [500, {}, { status: "failed" }],
     [503, {}, { status: "failed" }],
   ])("maps a %s with %j to %j", async (status, body, expected) => {
-    stubFetch(async () => Response.json(body, { status }));
+    stubFetch(async () => problemResponse(body, status));
 
     expect(await placeOrder(input, KEY)).toEqual(expected);
   });
@@ -510,6 +517,15 @@ describe("placeOrder", () => {
   it("reports a success without a number as failed", async () => {
     stubFetch(async () => Response.json({}, { status: 201 }));
 
+    expect(await placeOrder(input, KEY)).toEqual({ status: "failed" });
+  });
+
+  it.each([
+    [404, { detail: "Koszyk nie jest już dostępny." }],
+    [409, { type: `${PROBLEMS}insufficient-stock-for-order`, detail: "x" }],
+    [422, { violations: [{ propertyPath: "phone", title: "x" }] }],
+  ])("reports a %i whose body looks like a problem but whose media type is not one (a proxy) as failed (K14)", async (status, body) => {
+    stubFetch(async () => Response.json(body, { status }));
     expect(await placeOrder(input, KEY)).toEqual({ status: "failed" });
   });
 

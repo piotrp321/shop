@@ -623,7 +623,8 @@ zwracana.
   tekst, a tekst nie występuje w DOM nigdzie indziej. Mówi: „Wczytywanie koszyka…” (pierwsze wczytanie i ponowienie),
   „Usunięto z koszyka: <nazwa pozycji>.” (nazwa z etykietą wariantu tak, jak w etykiecie pola ilości: „Buty, czarne, 42”;
   pozycja bez nazwy: „Usunięto pozycję z koszyka.”), „Pozycja została już usunięta” (404 linii, której nie ma
-  w koszyku) i „Zapisujemy zmiany w koszyku…” (na czas zamiaru przejścia do kasy, który czyści wcześniejszy tekst). Tekst zostaje do startu następnej operacji, którą zlecił klient po zakończeniu poprzednich: ta go czyści,
+  w koszyku), „Koszyk zmienił się w międzyczasie i jest teraz pusty.” (zamiast poprzedniego, gdy koszyk odczytany
+  ponownie jest pusty, np. po zamówieniu z innej karty) i „Zapisujemy zmiany w koszyku…” (na czas zamiaru przejścia do kasy, który czyści wcześniejszy tekst). Tekst zostaje do startu następnej operacji, którą zlecił klient po zakończeniu poprzednich: ta go czyści,
   więc taki sam tekst po kolejnej operacji jest ogłaszany ponownie. Operacja, która czekała na inną (wysłana z kolejki akcji
   czekających), czyści tekst tylko wtedy, gdy zastępuje go własnym, więc „Pozycja została już usunięta” zostaje do końca
   następnej akcji. Nazwę usuniętej pozycji i następną pozycję strona czyta z ostatniego widoku, nie z widoku sprzed

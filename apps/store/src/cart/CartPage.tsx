@@ -63,6 +63,8 @@ const quantityId = (variantId: string) => `${QUANTITY_ID_PREFIX}${variantId}`;
 // What the status region says. The region is one element for every state of the screen and only its text changes.
 const LOADING = "Wczytywanie koszyka…";
 const LINE_GONE = "Pozycja została już usunięta";
+// The cart read again is empty: it may have become an order in another tab, which the page cannot know (K11).
+const CART_NOW_EMPTY = "Koszyk zmienił się w międzyczasie i jest teraz pusty.";
 const REMOVED_UNNAMED = "Usunięto pozycję z koszyka.";
 const SAVING = "Zapisujemy zmiany w koszyku…";
 // At "Przejdź do kasy" when a change it waited for was not saved.
@@ -369,7 +371,7 @@ export function CartPage() {
         if (done || line === undefined) {
           showLineError(variantId, null);
           resetQuantityField(variantId);
-          setStatus(done && action.kind === "remove" ? removedText(before, variantId) : done ? "" : LINE_GONE);
+          setStatus(done && action.kind === "remove" ? removedText(before, variantId) : done ? "" : reloaded.data.lines.length === 0 ? CART_NOW_EMPTY : LINE_GONE);
           moveFocusFromGoneLine(operation, before, reloaded.data);
           return done ? "saved" : "gone";
         }

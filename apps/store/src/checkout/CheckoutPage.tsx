@@ -62,8 +62,7 @@ type ChangeReason = "cart_changed" | "total_changed" | "refreshed";
 /** Why the last order was not placed; each is shown above the form (the UI table of the checkout spec). */
 type Failure =
   | { kind: "conflict"; detail: string; offersCart: boolean }
-  /** `changes` is null when the summary the order was sent with is not known (an attempt restored after a reload). */
-  | { kind: "changed"; reason: ChangeReason; changes: CartChange[] | null }
+  | { kind: "changed"; reason: ChangeReason; changes: CartChange[] }
   /** The buyer changed: `email` is the account of the session read, null when it is signed out. */
   | { kind: "buyer"; email: string | null }
   | { kind: "not_found" }
@@ -256,9 +255,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   const [codeStatus, setCodeStatus] = useState("");
   /** The details for the invoice a pickup point filled (D12), cleared when the customer goes back to a courier untouched. */
   const pointBilling = useRef<Billing | null>(null);
-  // The summary an uncertain attempt of this page was sent with, to tell what changed when its retry is refused; an
-  // attempt restored after a reload has none (the page read the summary of now).
-  const attemptSummary = useRef<CartView | null>(null);
   // Where the focus goes after an answer: the message, a field, the code.
   const [attention, setAttention] = useState<{ id: string; seq: number } | null>(null);
   // The order attempt: what is on its way, its key, the uncertain attempt and the stale summary (`order-attempt.ts`).
@@ -642,18 +638,22 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     };
     // The key of this request: the one of the render the click came from, which nothing changes while the form is locked.
     const request: PendingOrder = point === null ? { key: attempt.key, input } : { key: attempt.key, input, pickupPoint: point };
+    // Kept before it is sent: a reload while it is on its way finds it as an uncertain attempt (K12).
+    attempt.sending(request);
     const result = await placeOrder(request.input, request.key);
     if (result.status === "ok") {
+      attempt.forget();
       leave(result);
       return;
     }
     if (result.status === "failed") {
       // The order may have been placed (the answer was lost): the attempt is kept for its retry with the same key.
-      attemptSummary.current = loaded.cart;
       attempt.keepUncertain(request);
       moveFocusTo(FAILURE_ID);
       return;
     }
+    // This request's own refusal: it placed nothing.
+    attempt.forget();
     const target = await showFailure(result, loaded.session, loaded.cart, delivery.methodId);
     attempt.finish();
     moveFocusTo(target);
@@ -696,18 +696,16 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   /**
    * Sends the attempt whose result is uncertain again, the same request with the same key: the API answers the order
    * it placed, or places it now. An answer that proves the order exists settles the attempt: the order itself, or 409
-   * `IdempotencyKeyReused` (an order with this key was sent with another request). So does a 409 of the API that comes
-   * after its check of the key (`settledByRefusal`, K12): this key placed nothing, and the refusal is shown as one
-   * of a new order. Any other answer may come from the BFF or the limit, which never checked the key, so the attempt
-   * stays with that answer next to it.
+   * `IdempotencyKeyReused` (an order with this key was sent with another request). No refusal settles it (K12): the first
+   * request may still reach the API or finish there after the refusal, so the attempt stays with the answer next to it,
+   * and only "Zacznij od nowa" leaves it knowingly.
    */
   async function retryPending() {
     if (pending === null || !attempt.free) return;
     if (!attempt.begin("placing")) return;
     const result = await placeOrder(pending.input, pending.key);
     const placed = result.status === "ok" || (result.status === "conflict" && result.reason === "key_reused");
-    const refusal = settledByRefusal(result) ? result : null;
-    if (!placed && refusal === null) {
+    if (!placed) {
       if (result.status === "unauthorized") announceSession(null);
       attempt.unsettled(noteOf(result));
       moveFocusTo(FAILURE_ID);
@@ -720,18 +718,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       leave(result);
       return;
     }
-    let target = FAILURE_ID;
-    if (refusal === null) {
-      renewKey();
-      setFailure({ kind: "message", text: ATTEMPT_PLACED });
-    } else if (loaded.status === "ready") {
-      attempt.enter("reading-changes");
-      target = await showFailure(refusal, loaded.session, attemptSummary.current, pending.input.deliveryMethodId);
-    } else {
-      setFailure({ kind: "message", text: refusal.detail || SUBMIT_FAILED });
-    }
+    renewKey();
+    setFailure({ kind: "message", text: ATTEMPT_PLACED });
     attempt.finish();
-    moveFocusTo(target);
+    moveFocusTo(FAILURE_ID);
   }
 
   /** Starts again knowingly: forgets the attempt whose result is uncertain and unlocks the form with a new key. */
@@ -753,12 +743,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   /**
    * Shows why the order was not placed; answers the id of the element that gets the focus. `shown` is the summary the
-   * order was sent with (null: not known) and `chosenId` its delivery method.
+   * order was sent with and `chosenId` its delivery method.
    */
   async function showFailure(
     result: Refusal,
     session: AccountSession,
-    shown: CartView | null,
+    shown: CartView,
     chosenId: string,
   ): Promise<string> {
     switch (result.status) {
@@ -777,7 +767,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             pointMessage ??= violation.title;
             continue;
           }
-          const billingField = billingFieldOf(violation.propertyPath, billing, shown !== null && chosenOption(shown, chosenId)?.kind === "pickup_point");
+          const billingField = billingFieldOf(violation.propertyPath, billing, chosenOption(shown, chosenId)?.kind === "pickup_point");
           if (billingField !== null) {
             billingFieldErrors[billingField] ??= violation.title;
             continue;
@@ -852,7 +842,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           setFailure(
             result.reason === "buyer_changed"
               ? { kind: "buyer", email: read.session?.email ?? null }
-              : { kind: "changed", reason: result.reason, changes: shown === null ? null : cartChanges(shown, read.preview.cart, chosenId) },
+              : { kind: "changed", reason: result.reason, changes: cartChanges(shown, read.preview.cart, chosenId) },
           );
           return FAILURE_ID;
         }
@@ -1076,15 +1066,6 @@ function prefilled(session: AccountSession): Form {
 /** A refusal of the order: an answer of the API or the BFF that placed nothing. */
 type Refusal = Exclude<PlaceOrderResult, { status: "ok" | "failed" }>;
 
-/**
- * Whether the answer to the retry of an uncertain attempt is a refusal that proves the attempt placed nothing (K12): a
- * 409 the API gives only after its check of the key, which answers first with an order placed with this key. Not an own
- * 409 of the BFF, given before the API sees the key (no cart cookie, another buyer), nor a 404 (the API finds the cart
- * before the key), 401, 422 or 429, which may come before the check too.
- */
-function settledByRefusal(result: PlaceOrderResult): result is Extract<Refusal, { status: "conflict" }> {
-  return result.status === "conflict" && result.reason !== "cart_empty" && result.reason !== "buyer_changed" && result.reason !== "key_reused";
-}
 
 /** Why a retry that did not settle the uncertain attempt failed; nothing for one more uncertain result. */
 function noteOf(result: Exclude<PlaceOrderResult, { status: "ok" }>): PendingNote | null {
@@ -1158,7 +1139,7 @@ function FailureMessage({ failure, cartLinkShown }: { failure: Failure; cartLink
         ) : failure.kind === "changed" ? (
           <>
             <p>{CHANGED[failure.reason]}</p>
-            {failure.changes === null ? null : failure.changes.length > 0 ? (
+            {failure.changes.length > 0 ? (
               <ul className="list-disc pl-5 not-last:mb-4">
                 {/* Two lines without a known product can say the same: the position is the key. */}
                 {failure.changes.map(({ subject, change }, index) => (

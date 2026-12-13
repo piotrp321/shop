@@ -729,6 +729,8 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
       violations?: unknown;
     } | null;
     const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    // The refusals of the checkout BFF are problems (RFC 9457) by their media type.
+    const problem = response.headers.get("content-type")?.split(";")[0]?.trim() === "application/problem+json";
     if (response.ok) {
       return typeof body?.number === "string"
         ? { status: "ok", number: body.number, redirectUrl: typeof body.redirectUrl === "string" ? body.redirectUrl : null }
@@ -737,18 +739,18 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
     switch (response.status) {
       case 401:
         return { status: "unauthorized" };
-      // A refusal is told by what the answer says, not by its status alone (docs/features/kasa-fixes/spec.md, K14): the
-      // API and the BFF name the cause of a 409 in a `type` they know and send a problem with a 404 or 422. Any other
-      // answer did not come from them (a proxy, an ingress) and proves nothing about the order: an uncertain result.
+      // A refusal is told by the contract of the BFF, not by its status alone (docs/features/kasa-fixes/spec.md, K14): the
+      // BFF answers a refusal as a problem, and a 409 with a `type` it knows. Any other answer did not come from it (a
+      // proxy, an ingress) and proves nothing about the order: an uncertain result.
       case 404:
-        return isProblem(body) ? { status: "not_found", detail } : { status: "failed" };
+        return problem ? { status: "not_found", detail } : { status: "failed" };
       case 409: {
         const reason = conflictReason(body?.type);
-        return reason === "unknown" ? { status: "failed" } : { status: "conflict", reason, detail };
+        return !problem || reason === "unknown" ? { status: "failed" } : { status: "conflict", reason, detail };
       }
       case 422:
-        return isProblem(body)
-          ? { status: "invalid", detail, violations: Array.isArray(body.violations) ? (body.violations as OrderViolation[]) : [] }
+        return problem
+          ? { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] }
           : { status: "failed" };
       case 429:
         return { status: "rate_limited" };
@@ -760,10 +762,6 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
   }
 }
 
-/** Whether a body is a problem of the API or the BFF: it has a `detail` or `violations`. */
-function isProblem(body: { detail?: unknown; violations?: unknown } | null): body is { detail?: unknown; violations?: unknown } {
-  return body !== null && (typeof body.detail === "string" || Array.isArray(body.violations));
-}
 
 /**
  * How a call to the store's `/api/checkout/payment` ended. `redirectUrl` is the page of the provider; it is null when

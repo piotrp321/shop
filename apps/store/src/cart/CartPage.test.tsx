@@ -1392,6 +1392,18 @@ describe("CartPage status region", () => {
     expect(statusRegion().textContent).toBe("Usunięto z koszyka: Produkt B.");
   });
 
+  it("says neutrally that the cart changed and is empty when a change gets a 404 and the reloaded cart is empty (K11)", async () => {
+    await renderWith(view([line(A, "Produkt A", 2)], { gross: 2000, itemCount: 2 }));
+    vi.mocked(changeCartItemQuantity).mockResolvedValue({ status: "not_found", detail: "Tej pozycji nie ma w koszyku." });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([], { gross: 0, itemCount: 0 })));
+
+    setQuantity("Produkt A", "3");
+
+    await vi.waitFor(() => expect(statusRegion().textContent).toBe("Koszyk zmienił się w międzyczasie i jest teraz pusty."));
+    expect(screen.queryByText("Pozycja została już usunięta")).toBeNull();
+    expect(loadCart).toHaveBeenCalledTimes(2);
+  });
+
   it("says the line is gone when its removal gets a 404 and the reloaded cart does not have it", async () => {
     await renderWith(threeLines());
     vi.mocked(removeCartItem).mockResolvedValue({ status: "not_found" });

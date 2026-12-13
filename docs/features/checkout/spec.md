@@ -680,11 +680,13 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | 409 `IdempotencyKeyReused` | `detail`, nowy klucz, formularz zostaje, bez linku do koszyka (kolejne kliknięcie składa zamówienie z nowym kluczem) |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
 | 401 | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem (`returnTo=/checkout`) |
-| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 404 i 422, które nie są problemem RFC 9457 (bez `detail` i `violations`, np. strona proxy), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
+| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 404, 409 i 422 bez `Content-Type: application/problem+json` (np. strona proxy; BFF kasy odpowiada na każde odrzucenie problemem RFC 9457), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
 
 Niepewna próba (wynik z ostatniego wiersza tabeli: zamówienie mogło powstać). Jednoznaczne odrzucenie bez `detail`
-pokazuje „Nie udało się złożyć zamówienia. Spróbuj ponownie.”. Kasa zapisuje próbę,
-klucz i dokładne żądanie (`PlaceOrderInput`, bez tokenów), w stanie strony i w `sessionStorage` karty pod jednym kluczem
+pokazuje „Nie udało się złożyć zamówienia. Spróbuj ponownie.”. Kasa zapisuje klucz
+i dokładne żądanie (`PlaceOrderInput`, bez tokenów) w `sessionStorage` karty już przed wysłaniem (przeładowanie
+w trakcie żądania odtwarza je jako niepewną próbę; własna odpowiedź żądania, zamówienie albo odrzucenie, usuwa wpis),
+a przy wyniku niepewnym także w stanie strony; wpis jest pod jednym kluczem
 (`src/checkout/pending-order.ts`; zapis, odczyt i usunięcie w `try/catch`: bez dostępu do magazynu próba żyje tylko
 w stronie). Dopóki próba zostaje:
 
@@ -700,15 +702,10 @@ w stronie). Dopóki próba zostaje:
   przejście dalej jak po każdym sukcesie. 409 `IdempotencyKeyReused` też dowodzi, że zamówienie z kluczem próby
   istnieje: próba jest usuwana, komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie.
   Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
-  Rozstrzyga też 409 API, którego API udziela dopiero po sprawdzeniu klucza (każdy znany `type` poza `CartEmpty`
-  i zmianą kupującego, np. `CartContentChanged`, `OrderTotalChanged`, `InsufficientStockForOrder`, kod rabatowy,
-  dostawa): ten klucz niczego nie złożył (pierwsze żądanie nie dotrze do API po ponowieniu: termin żądania BFF jest
-  krótszy niż limit przeglądarki, a żądanie już w API trzyma blokadę koszyka, pod którą ponowienie widzi jego
-  zamówienie), próba jest usuwana, a odrzucenie obsłużone jak przy nowym zamówieniu (tabela
-  wyżej; lista zmian tylko wtedy, gdy strona zna podsumowanie, z którym wysłała próbę, czyli nie po przeładowaniu).
-  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby
-  nie rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza, albo API przed nim (401, 409 zmiany
-  kupującego, 409 pustego koszyka, 404 koszyka, 422, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
+  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Żadne odrzucenie ponowienia
+  nie rozstrzyga próby, także 409, którego API udziela po sprawdzeniu klucza: termin żądania BFF nie gwarantuje, że
+  pierwsze żądanie nie dotrze do API albo nie skończy się w nim później, a odrzucenie mógł też dać BFF albo limit bez
+  sprawdzenia klucza (401, 409, 404 koszyka, 422, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
   przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
   konto, z którego zamawiałeś, i spróbuj ponownie.”; „Koszyk nie jest już dostępny.”; komunikat limitu; w pozostałych
   `detail` odpowiedzi). Znowu wynik niepewny: próba zostaje bez przyczyny. Fokus na komunikacie;

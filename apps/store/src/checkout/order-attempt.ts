@@ -112,6 +112,10 @@ export function useOrderAttempt() {
       finish: () => dispatch({ type: "phase", phase: "idle" }),
       /** Starts a new attempt with a new key; nothing while an uncertain attempt is left. */
       renewKey: () => dispatch({ type: "renew", key: newIdempotencyKey() }),
+      /** Keeps the request in the tab before it is sent: a reload while it is on its way shows it as uncertain. */
+      sending: (attempt: PendingOrder) => savePendingOrder(attempt),
+      /** Forgets the request kept by `sending` once its own answer settled it (the order, or its refusal). */
+      forget: () => clearPendingOrder(),
       /** Keeps the attempt whose result is uncertain for its retry, also over a reload of the page. */
       keepUncertain: (attempt: PendingOrder) => {
         savePendingOrder(attempt);
@@ -121,7 +125,7 @@ export function useOrderAttempt() {
       restore: (attempt: PendingOrder) => dispatch({ type: "restore", attempt }),
       /** A retry that did not settle the uncertain attempt; the attempt stays with `note`. */
       unsettled: (note: PendingNote | null) => dispatch({ type: "unsettled", note }),
-      /** An answer settled the uncertain attempt: the order exists, or the API proved this key placed none. */
+      /** An answer settled the uncertain attempt: the order with its key exists. */
       settle: () => {
         clearPendingOrder();
         dispatch({ type: "settled" });
