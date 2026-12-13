@@ -14,6 +14,12 @@ final readonly class DemoWarehouse
         public string $code,
         public string $name,
         public int $priority,
+        public ?string $street = null,
+        public ?string $postalCode = null,
+        public ?string $city = null,
+        public ?string $contactPerson = null,
+        public ?string $email = null,
+        public ?string $phone = null,
     ) {
     }
 }

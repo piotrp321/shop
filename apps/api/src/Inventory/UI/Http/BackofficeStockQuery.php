@@ -24,6 +24,8 @@ final readonly class BackofficeStockQuery
     public const array LEVELS = ['out_of_stock', 'low_stock'];
     public const string BAD_LEVEL = 'Poziom stanu musi być jednym z: out_of_stock, low_stock.';
     public const string LEVEL_EXCLUDES = 'Filtr poziomu nie łączy się z wyszukiwaniem, kategorią ani sortowaniem.';
+    public const string LEVEL_EXCLUDES_WAREHOUSE = 'Filtr poziomu nie łączy się z wyborem magazynu.';
+    public const string BAD_WAREHOUSE_ID = 'Identyfikator magazynu musi być poprawnym UUID.';
 
     public const string BAD_SORT = 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.';
     public const string BAD_PRODUCT_ID = 'Identyfikator produktu musi być poprawnym UUID.';
@@ -56,6 +58,9 @@ final readonly class BackofficeStockQuery
         // A UUID checked by validateProductId: a value of another kind (`productId[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', nullable: true)]
         public mixed $productId = null,
+        // A UUID checked by validateWarehouseId: a value of another kind (`warehouseId[]=…`) gets the same Polish message.
+        #[OA\Property(type: 'string', nullable: true)]
+        public mixed $warehouseId = null,
     ) {
     }
 
@@ -93,6 +98,27 @@ final readonly class BackofficeStockQuery
             return;
         }
         $context->getValidator()->inContext($context)->atPath('productId')->validate($this->productId, new Assert\Uuid(message: self::BAD_PRODUCT_ID));
+    }
+
+    /**
+     * The warehouse is a UUID: not empty, and a text. The level is paged by the stock records of the variant, which
+     * have no warehouse: the two do not go together, the violation is on the level.
+     */
+    #[Assert\Callback]
+    public function validateWarehouseId(ExecutionContextInterface $context): void
+    {
+        if (null === $this->warehouseId) {
+            return;
+        }
+        if (!\is_string($this->warehouseId) || '' === $this->warehouseId) {
+            $context->buildViolation(self::BAD_WAREHOUSE_ID)->atPath('warehouseId')->addViolation();
+
+            return;
+        }
+        $context->getValidator()->inContext($context)->atPath('warehouseId')->validate($this->warehouseId, new Assert\Uuid(message: self::BAD_WAREHOUSE_ID));
+        if (null !== $this->level) {
+            $context->buildViolation(self::LEVEL_EXCLUDES_WAREHOUSE)->atPath('level')->addViolation();
+        }
     }
 
     /**

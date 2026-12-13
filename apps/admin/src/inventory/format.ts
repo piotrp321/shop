@@ -14,6 +14,21 @@ export function levelLabel(level: Level): { label: string; variant: "success" | 
   }
 }
 
+/**
+ * The label and the `Badge` variant of the level of the physical units in one warehouse (the list scoped to a warehouse,
+ * decision D7 B): it does not speak of availability, the reservations being of the variant, not of a warehouse.
+ */
+export function physicalLevelLabel(level: Level): { label: string; variant: "success" | "warning" | "danger" } {
+  switch (level) {
+    case "in_stock":
+      return { label: "Na stanie", variant: "success" };
+    case "low_stock":
+      return { label: "Niski stan", variant: "warning" };
+    case "out_of_stock":
+      return { label: "Brak", variant: "danger" };
+  }
+}
+
 type MovementType = components["schemas"]["StockHistoryItemResponse"]["type"];
 type MovementReason = NonNullable<components["schemas"]["StockHistoryItemResponse"]["reason"]>;
 type MovementSource = components["schemas"]["StockHistoryItemResponse"]["source"];

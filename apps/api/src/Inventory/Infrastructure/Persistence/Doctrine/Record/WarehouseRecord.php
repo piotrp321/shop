@@ -30,6 +30,24 @@ class WarehouseRecord
     #[ORM\Column]
     public int $priority;
 
+    #[ORM\Column(length: 200, nullable: true)]
+    public ?string $street = null;
+
+    #[ORM\Column(length: 20, nullable: true)]
+    public ?string $postalCode = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $city = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $contactPerson = null;
+
+    #[ORM\Column(length: 254, nullable: true)]
+    public ?string $email = null;
+
+    #[ORM\Column(length: 30, nullable: true)]
+    public ?string $phone = null;
+
     #[ORM\Column]
     public int $version;
 

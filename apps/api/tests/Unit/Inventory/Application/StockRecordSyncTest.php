@@ -93,7 +93,7 @@ final class PagedDirectory implements ProductDirectory
         return [];
     }
 
-    public function describe(array $productIds): array
+    public function describe(array $productIds, bool $withImages = false): array
     {
         throw new \LogicException('Not used by the sync.');
     }

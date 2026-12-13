@@ -8,6 +8,7 @@ use App\Inventory\Domain\Stock\StockItem;
 use App\Inventory\Domain\Warehouse\InvalidWarehouse;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseCode;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseName;
 
@@ -112,7 +113,7 @@ final readonly class DemoStockList
     private static function checked(DemoWarehouse $warehouse): string
     {
         try {
-            $created = Warehouse::create(WarehouseId::fromString($warehouse->id), WarehouseCode::fromString($warehouse->code), WarehouseName::fromString($warehouse->name), $warehouse->priority);
+            $created = Warehouse::create(WarehouseId::fromString($warehouse->id), WarehouseCode::fromString($warehouse->code), WarehouseName::fromString($warehouse->name), $warehouse->priority, WarehouseContact::of($warehouse->street, $warehouse->postalCode, $warehouse->city, $warehouse->contactPerson, $warehouse->email, $warehouse->phone));
         } catch (InvalidWarehouse|\InvalidArgumentException $invalid) {
             throw new \InvalidArgumentException(\sprintf('The demo warehouse "%s" (%s) is invalid: %s', $warehouse->code, $warehouse->id, $invalid->getMessage()), 0, $invalid);
         }

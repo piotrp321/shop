@@ -73,9 +73,10 @@ function stockItem(): StockListItem {
   return {
     productId: "p-1",
     name: "Buty biegowe",
+    image: null,
     variants: [
-      { variantId: "v-1", sku: "", label: "czarne", stock: stock(10, 4), matchesLevel: false },
-      { variantId: "v-2", sku: "", label: "białe", stock: null, matchesLevel: false },
+      { variantId: "v-1", sku: "", label: "czarne", stock: stock(10, 4), matchesLevel: false, inTransit: 0, warehouse: null },
+      { variantId: "v-2", sku: "", label: "białe", stock: null, matchesLevel: false, inTransit: 0, warehouse: null },
     ],
   };
 }
@@ -96,7 +97,7 @@ function serve({ product: shown = product(), prices = [priceItem()], stocks = [s
       return { data: [], response: { status: 200 } };
     }
     if (path === "/api/v1/admin/warehouses") {
-      return { data: { items: [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 }] }, response: { status: 200 } };
+      return { data: { items: [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 }] }, response: { status: 200 } };
     }
     if (path === "/api/v1/admin/tax-classes") {
       return { data: taxClasses, response: { status: 200 } };

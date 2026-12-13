@@ -49,7 +49,7 @@ final class WarehouseExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['kod', 'nazwa', 'priorytet', 'id_magazynu'];
+        return ['kod', 'nazwa', 'priorytet', 'ulica', 'kod_pocztowy', 'miejscowosc', 'osoba_kontaktowa', 'email', 'telefon', 'id_magazynu'];
     }
 
     public function filtersClass(): string
@@ -85,6 +85,6 @@ final class WarehouseExportSource implements ExportSource
      */
     private static function row(WarehouseSummary $warehouse): array
     {
-        return [$warehouse->code, $warehouse->name, $warehouse->priority, $warehouse->id];
+        return [$warehouse->code, $warehouse->name, $warehouse->priority, $warehouse->street, $warehouse->postalCode, $warehouse->city, $warehouse->contactPerson, $warehouse->email, $warehouse->phone, $warehouse->id];
     }
 }

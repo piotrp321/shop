@@ -25,9 +25,9 @@ const CORRECTIONS = "/api/v1/admin/variants/{variantId}/stock/corrections";
 const WAREHOUSES = "/api/v1/admin/warehouses";
 const VARIANT_WAREHOUSES = "/api/v1/admin/variants/{variantId}/stock/warehouses";
 
-const MAIN: Warehouse = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 };
-const POZNAN: Warehouse = { warehouseId: "w-poz", code: "POZNAN", name: "Magazyn Poznań", priority: 2, version: 1 };
-const GDANSK: Warehouse = { warehouseId: "w-gda", code: "GDANSK", name: "Magazyn Gdańsk", priority: 3, version: 1 };
+const MAIN: Warehouse = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
+const POZNAN: Warehouse = { warehouseId: "w-poz", code: "POZNAN", name: "Magazyn Poznań", priority: 2, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
+const GDANSK: Warehouse = { warehouseId: "w-gda", code: "GDANSK", name: "Magazyn Gdańsk", priority: 3, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
 
 function stock(overrides: Partial<ListedStock> = {}): ListedStock {
   return { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00", ...overrides };
@@ -53,7 +53,7 @@ function serve({ list, warehouses, variantStock }: Served = {}) {
   mocks.get.mockImplementation(async (path: string) => {
     switch (path) {
       case STOCK:
-        return ok(list?.() ?? { items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", sku: "", label: "", stock: stock(), matchesLevel: false }] }], next: null });
+        return ok(list?.() ?? { items: [{ productId: "p-A", name: "Namiot", image: null, variants: [{ variantId: "var-A", sku: "", label: "", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] }], next: null });
       case WAREHOUSES:
         return warehouses?.() ?? ok({ items: [MAIN, POZNAN, GDANSK] });
       case VARIANT_WAREHOUSES:
@@ -137,11 +137,12 @@ describe("the warehouse of a receipt and a correction", () => {
   it("is a required combobox „Magazyn” of the receipt, read when the window opens and offered by code and name", async () => {
     serve();
     wrapper = await mountView();
-    expect(mocks.get.mock.calls.filter(([path]) => path === WAREHOUSES)).toHaveLength(0);
+    // The filter „Magazyn” of the list reads them once on mounting; the window reads them again when it opens.
+    expect(mocks.get.mock.calls.filter(([path]) => path === WAREHOUSES)).toHaveLength(1);
 
     await open("receive-stock");
 
-    expect(mocks.get.mock.calls.filter(([path]) => path === WAREHOUSES)).toHaveLength(1);
+    expect(mocks.get.mock.calls.filter(([path]) => path === WAREHOUSES)).toHaveLength(2);
     const input = page().get("#receive-warehouse");
     expect(input.attributes("role")).toBe("combobox");
     expect(input.attributes("aria-required")).toBe("true");
@@ -221,7 +222,7 @@ describe("the warehouse of a receipt and a correction", () => {
     mocks.get.mockImplementation(async (path: string) =>
       path === WAREHOUSES
         ? new Promise((done) => (respond = done))
-        : ok({ items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", sku: "", label: "", stock: stock(), matchesLevel: false }] }], next: null }),
+        : ok({ items: [{ productId: "p-A", name: "Namiot", image: null, variants: [{ variantId: "var-A", sku: "", label: "", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] }], next: null }),
     );
     wrapper = await mountView();
 
@@ -326,7 +327,7 @@ describe("the warehouse of a receipt and a correction", () => {
       let items = SPLIT;
       let version = 3;
       serve({
-        list: () => ({ items: [{ productId: "p-A", name: "Namiot", variants: [{ variantId: "var-A", sku: "", label: "", stock: stock({ version }), matchesLevel: false }] }], next: null }),
+        list: () => ({ items: [{ productId: "p-A", name: "Namiot", image: null, variants: [{ variantId: "var-A", sku: "", label: "", stock: stock({ version }), matchesLevel: false, inTransit: 0, warehouse: null }] }], next: null }),
         variantStock: () => ok({ items }),
       });
       wrapper = await mountView();
