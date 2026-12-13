@@ -506,7 +506,14 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       if (preview.appliedCode !== null) {
         // The request now carries a code and another total; a rejected code leaves it as it was.
         renewKey();
-        setCodeStatus(`Zastosowano kod ${preview.cart.discount?.code ?? preview.appliedCode}.`);
+        const shownCode = preview.cart.discount?.code ?? preview.appliedCode;
+        const option = chosenOption(preview.cart, deliveryMethodId);
+        // The same words as the summary: a kept code that this method does not use is announced as such.
+        setCodeStatus(
+          (option === null ? preview.cart.discount?.status === "applied" : option.codeDiscountGross !== null)
+            ? `Zastosowano kod ${shownCode}.`
+            : unusedCodeText(shownCode, option),
+        );
         target = CODE_REMOVE_ID;
       }
     } else if (preview.status === "unauthorized") {
@@ -986,12 +993,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 /**
  * The summary with the preview of `code` (none: the plain summary). A code the API refuses outright (400) leaves the
  * plain summary and the API's text for the field, a 429 of the limit of code checks the plain summary and the text of
- * the limit; a rejected one gives the summary without a discount and its `detail`.
+ * the limit; a rejected one gives the summary without a discount and its `detail`, unless some delivery method applies
+ * it (R13): the API gives a method a code discount only for a valid code that wins with that method.
  * Nothing is computed here: whether a code applies, and what it takes off, is the API's.
  */
-/** The rejections of a valid code that only does not apply to this combination; the API places an order with it. */
-const SOFT_REJECTIONS: ReadonlySet<string> = new Set(["not_combinable", "no_eligible_items"]);
-
 async function loadPreview(code: string | null): Promise<Preview> {
   const result = await loadCart(...(code === null ? [] : [code]));
   if (result.status === "unauthorized") return { status: "unauthorized" };
@@ -1007,7 +1012,7 @@ async function loadPreview(code: string | null): Promise<Preview> {
   if (discount?.status === "applied") return { status: "ok", cart: result.data, appliedCode: code, codeError: null };
   // A valid code that loses with the cheapest method may win with another one (R13): the API priced each method on
   // its own, so the code stays applied (the order sends it and the API redeems it only with a method that uses it).
-  if (discount?.status === "rejected" && SOFT_REJECTIONS.has(discount.reason) && result.data.delivery?.options.some((option) => option.codeDiscountGross !== null)) {
+  if (result.data.delivery?.options.some((option) => option.codeDiscountGross !== null) === true) {
     return { status: "ok", cart: result.data, appliedCode: code, codeError: null };
   }
   return { status: "ok", cart: result.data, appliedCode: null, codeError: discount?.status === "rejected" ? discount.detail : CODE_BLANK };
@@ -1023,6 +1028,13 @@ function focusInCode(): boolean {
 }
 
 type DeliveryOption = NonNullable<CartView["delivery"]>["options"][number];
+
+/** The note on a kept code that does not lower the price: without a chosen method, or with the chosen one. */
+function unusedCodeText(code: string, delivery: DeliveryOption | null): string {
+  return delivery === null
+    ? `Kod ${code} obniża cenę tylko z niektórymi metodami dostawy.`
+    : `Kod ${code} nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.`;
+}
 
 /** The option of the chosen method in the summary shown; none without a choice or when the method is not offered. */
 function chosenOption(cart: CartView, methodId: string | null): DeliveryOption | null {
@@ -2003,7 +2015,7 @@ function OrderSummary({
         ) : null}
         {code !== null && codeDiscountGross === null ? (
           <p data-testid="checkout-code-unused" className="border-b border-border py-3.5 text-sm text-muted-foreground wrap-anywhere">
-            {delivery === null ? `Kod ${code} obniża cenę tylko z niektórymi metodami dostawy.` : `Kod ${code} nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.`}
+            {unusedCodeText(code, delivery)}
           </p>
         ) : null}
         {offersDelivery ? (

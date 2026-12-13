@@ -2854,6 +2854,8 @@ describe("CheckoutPage discount code", () => {
 
       expect(screen.queryByRole("alert")).toBeNull();
       expect(removeButton()).toBeTruthy();
+      // Announced as the summary says it, not as a discount taken off.
+      expect(screen.getByTestId("checkout-code-status").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
       fireEvent.click(deliveryRadio("Kurier standardowy"));
       expect(screen.queryByTestId("checkout-discount")).toBeNull();
       expect(screen.getByTestId("checkout-code-unused").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
