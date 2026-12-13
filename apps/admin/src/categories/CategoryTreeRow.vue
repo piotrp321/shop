@@ -4,6 +4,7 @@ import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-d
 import { disableNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview";
 import { attachInstruction, extractInstruction, type ItemMode } from "@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item";
 import { EllipsisVertical, FileText, Folder, FolderOpen, GripVertical, Play } from "lucide-vue-next";
+import { useMediaQuery } from "@vueuse/core";
 import { TreeItem } from "reka-ui";
 import { type ComponentPublicInstance, computed, inject, onBeforeUnmount, ref, watch } from "vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
@@ -52,7 +53,11 @@ const rowElement = () => (item.value?.$el as HTMLElement | undefined) ?? null;
 const actions = computed(() => categoryActions(props.rows, props.row, props.storeUrl, props.canManage));
 const inline = computed<RowAction[]>(() => actions.value.filter((action) => action.inline).map(({ key, label, icon }) => ({ key, label, icon })));
 // The menu items in two groups: everything else, then delete apart, as in the context menu of the template.
-const menuGroups = computed(() => [actions.value.filter((action) => !action.destructive), actions.value.filter((action) => action.destructive)].filter((group) => group.length > 0));
+const groupsOf = (list: CategoryAction[]) => [list.filter((action) => !action.destructive), list.filter((action) => action.destructive)].filter((group) => group.length > 0);
+const menuGroups = computed(() => groupsOf(actions.value));
+// From 640 px the row shows the inline actions as buttons, so the "more" menu leaves them out.
+const wide = useMediaQuery("(min-width: 640px)");
+const moreGroups = computed(() => groupsOf(wide.value ? actions.value.filter((action) => !action.inline) : actions.value));
 
 function choose(action: CategoryAction, trigger: HTMLElement | null) {
   if (action.href === undefined) {
@@ -133,6 +138,7 @@ watch(
         getData: ({ input }) =>
           attachInstruction({ id: props.row.id }, { input, element: hitbox, currentLevel: props.level - 1, indentPerLevel: INDENT, mode: mode.value }),
         onDragEnter: (args) => {
+          stopExpanding();
           if (props.hasChildren && !props.expanded && drag.id !== props.row.id) {
             expandTimer = setTimeout(() => emit("expand", props.row.id), 500);
           }
@@ -289,7 +295,7 @@ onBeforeUnmount(unregister);
               data-testid="row-menu"
             >
               <template
-                v-for="(group, groupIndex) in menuGroups"
+                v-for="(group, groupIndex) in moreGroups"
                 :key="groupIndex"
               >
                 <DropdownMenuSeparator v-if="groupIndex > 0" />
@@ -319,7 +325,6 @@ onBeforeUnmount(unregister);
                     v-else
                     :data-testid="`menu-${action.key}`"
                     :variant="action.destructive ? 'destructive' : 'default'"
-                    :class="action.inline && 'sm:hidden'"
                     @select="choose(action, more)"
                   >
                     <component

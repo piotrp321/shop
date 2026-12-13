@@ -37,6 +37,7 @@ const position = ref(0);
 const message = ref<string | null>(null);
 const saving = ref(false);
 const alert = ref<InstanceType<typeof Alert> | null>(null);
+const submitButton = ref<InstanceType<typeof Button> | null>(null);
 let session = 0;
 const positionId = useId();
 
@@ -67,6 +68,9 @@ function chooseParent(value: string | string[] | null) {
   if (typeof value !== "string") {
     return;
   }
+  if (value === parent.value) {
+    return;
+  }
   parent.value = value;
   // A new parent: the end of its children.
   position.value = positions.value[positions.value.length - 1]?.position ?? 0;
@@ -82,6 +86,8 @@ async function save() {
     return;
   }
   message.value = null;
+  // The fieldset is disabled while saving, which would drop the focus of its control on the body.
+  (submitButton.value?.$el as HTMLElement | undefined)?.focus();
   saving.value = true;
   const current = session;
   const outcome = await props.submit(command.value);
@@ -170,6 +176,7 @@ async function save() {
             Anuluj
           </Button>
           <Button
+            ref="submitButton"
             type="submit"
             variant="interface"
             data-testid="move-category"

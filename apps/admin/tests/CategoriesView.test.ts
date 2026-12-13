@@ -367,6 +367,17 @@ describe("CategoriesView: move to…", () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
+  it("keeps the place when the current parent is chosen again", async () => {
+    wrapper = await mountView();
+    await menuAction("Biwak", "move");
+    expect(document.querySelector("[data-testid=move-position]")?.textContent).toContain("Na początku");
+
+    await choose("Turystyka");
+
+    expect(document.querySelector("[data-testid=move-position]")?.textContent).toContain("Na początku");
+    expect(document.querySelector("[data-testid=move-category]")?.getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("moves to the chosen place among the children of the parent", async () => {
     wrapper = await mountView();
     await menuAction("Plecaki", "move");

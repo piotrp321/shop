@@ -73,9 +73,10 @@ const treeExpanded = computed({
     }
   },
 });
+// Opens the parent of a changed category in the tree on screen (the search tree while searching).
 const reveal = (id: string | null) => {
-  if (id !== null && !expanded.value.includes(id)) {
-    expanded.value = [...expanded.value, id];
+  if (id !== null && !treeExpanded.value.includes(id)) {
+    treeExpanded.value = [...treeExpanded.value, id];
   }
 };
 const expandAll = () => (treeExpanded.value = parentIds(shownRows.value));
