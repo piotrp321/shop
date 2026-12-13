@@ -30,7 +30,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  *   the products, one of their offers and one _bulk (the external version of the documents makes a repeated write
  *   harmless); a product the database no longer has is passed over; the products with a parameter come from the
  *   database instead (ParameterProductIds: the index has only the filterable ones), a page of $scanSize products
- *   scanned per batch, the cursor being the last one scanned;
+ *   scanned per batch, at most $batchSize of them written, the cursor being the last one scanned;
  * - the cursor and the number of the next batch are saved and its message sent in the same transaction;
  * - the empty batch finishes the run and invalidates the catalog in the store again (the first invalidation came
  *   with the change, before the documents were rewritten). A failed invalidation throws, so the finish is rolled back
@@ -77,7 +77,7 @@ final readonly class ReindexCategoryBatchHandler
                 $productIds = $this->subtree->after(CategoryId::fromString($run->categoryId), $run->cursor, $this->batchSize);
                 $cursor = [] === $productIds ? null : $productIds[\count($productIds) - 1];
             } else {
-                [$productIds, $cursor] = $this->withParameter->after($run->parameterKey, $run->cursor, $this->scanSize);
+                [$productIds, $cursor] = $this->withParameter->after($run->parameterKey, $run->cursor, $this->scanSize, $this->batchSize);
             }
             if ([] !== $productIds) {
                 // A stale document ends like a written one: the index holds a newer read.

@@ -115,8 +115,9 @@ i produktów z listy; HTML strony produktu żyje w Varnishu jak dotąd (D6: do 2
 Zmiana w jednej transakcji `command.bus`: blokada listy (`LOCK TABLE … IN EXCLUSIVE MODE`, zmiany idą po kolei, limit
 trzyma się przy współbieżności), zapis listy, nowy przebieg reindeksu i jego pierwsza paczka na transporcie `jobs`.
 Przebieg to ten sam łańcuch co reindeks poddrzewa kategorii (`catalog_category_reindex` z kolumną `parameter_key`
-zamiast `category_id`, `ReindexCategoryBatchHandler`): paczka przechodzi 5 000 produktów z bazy w kolejności id,
-porównuje nazwy parametrów kluczem w PHP, przepisuje dokumenty produktów z parametrem (`ProductIndexing::reindexMany`),
+zamiast `category_id`, `ReindexCategoryBatchHandler`): paczka przechodzi do 5 000 produktów z bazy w kolejności id,
+porównuje nazwy parametrów kluczem w PHP, przepisuje dokumenty najwyżej 500 produktów z parametrem
+(`ProductIndexing::reindexMany`, tyle co paczka poddrzewa; przegląd zatrzymuje się przed 501. trafieniem),
 zapisuje kursor (ostatni przejrzany id) i wysyła następną paczkę; pusta paczka kończy przebieg i czyści katalog
 w Varnishu, więc sklep pokazuje zmianę po jego końcu. Dokument czyta listę przy zapisie z wersją z zegara, więc
 nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DBAL jak dotąd (nazwy bez reguł agregatu,
@@ -144,5 +145,5 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
   katalog 245 → 466 ms, kategoria 2 mln 59 → 107 ms), a CPU Elasticsearcha na zimny listing 1,8–2,5 raza; czas ciepły
   się nie zmienił (`docs/reports/search-completeness-2026-12-13.md`).
 - Przy przepełnieniu tokenów `attrs` ranking parametrów jest przybliżony.
-- Reindeks po zmianie listy przechodzi cały katalog w jednym łańcuchu (10 mln wierszy w paczkach po 5 000, ok. 2 000
-  paczek); do jego końca część dokumentów ma tokeny starej listy.
+- Reindeks po zmianie listy przechodzi cały katalog w jednym łańcuchu (10 mln wierszy, co najmniej 2 000 paczek
+  po 5 000 przejrzanych, więcej przy parametrze na ponad 10% produktów); do jego końca część dokumentów ma tokeny starej listy.

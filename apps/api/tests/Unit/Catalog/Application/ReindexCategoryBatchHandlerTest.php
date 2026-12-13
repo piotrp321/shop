@@ -261,6 +261,23 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         self::assertSame([[self::RUN, 1]], $this->batches->sent);
     }
 
+    public function testAParameterRunWritesAtMostTheBatchSizeAndTheCursorStopsBeforeTheNextMatch(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [
+            self::SUBTREE[0] => ['kolor'],
+            self::SUBTREE[1] => ['kolor'],
+            self::SUBTREE[2] => ['kolor'],
+            self::SUBTREE[3] => ['kolor'],
+        ];
+
+        $this->handle(0);
+
+        // A scan of three with a batch of two: the third match waits for the next batch.
+        self::assertSame([self::SUBTREE[0], self::SUBTREE[1]], $this->indexedIds());
+        self::assertEquals(new CategoryReindexRun(self::RUN, null, self::SUBTREE[1], 1, false, 'kolor'), $this->runs->runs[self::RUN]);
+    }
+
     public function testAParameterRunScanWithoutMatchesStillAdvancesAndTheNullCursorFinishesIt(): void
     {
         $this->startParameterRun();

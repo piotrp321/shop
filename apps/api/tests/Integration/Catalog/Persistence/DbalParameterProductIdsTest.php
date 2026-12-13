@@ -50,22 +50,34 @@ final class DbalParameterProductIdsTest extends TestCase
         $key = ProductParameter::keyOfName('Materiał');
 
         // Three products scanned (1, 2, 3): two of them have the parameter, the cursor is 3.
-        self::assertSame([[self::id(1), self::id(3)], self::id(3)], $ids->after($key, self::START, 3));
+        self::assertSame([[self::id(1), self::id(3)], self::id(3)], $ids->after($key, self::START, 3, 10));
         // Then 4 and 5: only the last has it.
-        self::assertSame([[self::id(5)], self::id(5)], $ids->after($key, self::id(3), 3));
+        self::assertSame([[self::id(5)], self::id(5)], $ids->after($key, self::id(3), 3, 10));
         // A page without a match still moves the cursor.
-        self::assertSame([[], self::id(4)], $ids->after($key, self::id(3), 1));
+        self::assertSame([[], self::id(4)], $ids->after($key, self::id(3), 1, 10));
         // Nothing left: no cursor.
-        self::assertSame([[], null], $ids->after($key, self::id(5), 3));
+        self::assertSame([[], null], $ids->after($key, self::id(5), 3, 10));
+    }
+
+    public function testTheScanStopsBeforeTheMatchPastTheLimit(): void
+    {
+        $ids = new DbalParameterProductIds($this->connection);
+        $key = ProductParameter::keyOfName('Materiał');
+
+        // Products 1, 3 and 5 have the parameter: with a limit of one the scan stops before 3, the next one before 5.
+        self::assertSame([[self::id(1)], self::id(2)], $ids->after($key, self::START, 5, 1));
+        self::assertSame([[self::id(3)], self::id(4)], $ids->after($key, self::id(2), 5, 1));
+        // Exactly the limit: the scan goes on to the end of the page.
+        self::assertSame([[self::id(1), self::id(3), self::id(5)], self::id(5)], $ids->after($key, self::START, 5, 3));
     }
 
     public function testTheNameIsComparedByTheKeyOfTheName(): void
     {
         $ids = new DbalParameterProductIds($this->connection);
 
-        self::assertSame([[self::id(1), self::id(3), self::id(5)], self::id(5)], $ids->after(ProductParameter::keyOfName('  materiał '), self::START, 5));
-        self::assertSame([[self::id(3), self::id(4)], self::id(5)], $ids->after(ProductParameter::keyOfName('KRAJ'), self::START, 5));
-        self::assertSame([[], self::id(5)], $ids->after(ProductParameter::keyOfName('Nieznany'), self::START, 5));
+        self::assertSame([[self::id(1), self::id(3), self::id(5)], self::id(5)], $ids->after(ProductParameter::keyOfName('  materiał '), self::START, 5, 10));
+        self::assertSame([[self::id(3), self::id(4)], self::id(5)], $ids->after(ProductParameter::keyOfName('KRAJ'), self::START, 5, 10));
+        self::assertSame([[], self::id(5)], $ids->after(ProductParameter::keyOfName('Nieznany'), self::START, 5, 10));
     }
 
     /**

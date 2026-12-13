@@ -19,7 +19,7 @@ final readonly class DbalParameterProductIds implements ParameterProductIds
     {
     }
 
-    public function after(string $parameterKey, ?string $afterId, int $scan): array
+    public function after(string $parameterKey, ?string $afterId, int $scan, int $limit): array
     {
         $rows = null === $afterId
             ? $this->connection->fetchAllAssociative('SELECT id, parameters FROM catalog_product ORDER BY id LIMIT ?', [$scan])
@@ -29,16 +29,29 @@ final readonly class DbalParameterProductIds implements ParameterProductIds
         }
 
         $ids = [];
+        $last = $afterId;
         foreach ($rows as $row) {
             \assert(\is_string($row['id']));
-            foreach (ProductJsonColumns::parameters($row['parameters']) as $parameter) {
-                if (ProductParameter::keyOfName($parameter['name']) === $parameterKey) {
-                    $ids[] = $row['id'];
+            if ($this->hasParameter($row['parameters'], $parameterKey)) {
+                if (\count($ids) >= $limit) {
                     break;
                 }
+                $ids[] = $row['id'];
+            }
+            $last = $row['id'];
+        }
+
+        return [$ids, $last];
+    }
+
+    private function hasParameter(mixed $parameters, string $parameterKey): bool
+    {
+        foreach (ProductJsonColumns::parameters($parameters) as $parameter) {
+            if (ProductParameter::keyOfName($parameter['name']) === $parameterKey) {
+                return true;
             }
         }
 
-        return [$ids, $row['id']];
+        return false;
     }
 }

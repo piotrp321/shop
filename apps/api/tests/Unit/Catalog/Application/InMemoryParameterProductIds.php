@@ -15,7 +15,7 @@ final class InMemoryParameterProductIds implements ParameterProductIds
     {
     }
 
-    public function after(string $parameterKey, ?string $afterId, int $scan): array
+    public function after(string $parameterKey, ?string $afterId, int $scan, int $limit): array
     {
         $ids = array_keys($this->keysById);
         sort($ids);
@@ -24,9 +24,18 @@ final class InMemoryParameterProductIds implements ParameterProductIds
             return [[], null];
         }
 
-        return [
-            array_values(array_filter($page, fn (string $id): bool => \in_array($parameterKey, $this->keysById[$id], true))),
-            $page[\count($page) - 1],
-        ];
+        $matching = [];
+        $last = $afterId;
+        foreach ($page as $id) {
+            if (\in_array($parameterKey, $this->keysById[$id], true)) {
+                if (\count($matching) >= $limit) {
+                    break;
+                }
+                $matching[] = $id;
+            }
+            $last = $id;
+        }
+
+        return [$matching, $last];
     }
 }

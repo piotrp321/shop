@@ -11,7 +11,8 @@ namespace App\Catalog\Application\Port;
 interface ParameterProductIds
 {
     /**
-     * The next $scan products after $afterId, of which those with the parameter.
+     * The next $scan products after $afterId, of which those with the parameter, at most $limit of them: the scan
+     * stops before the product of the next match.
      *
      * @param string      $parameterKey the comparison key of the name (ProductParameter::keyOfName())
      * @param string|null $afterId      the last id scanned before; null for the first page
@@ -19,5 +20,5 @@ interface ParameterProductIds
      * @return array{list<string>, string|null} the ids with the parameter, ascending, and the last id scanned (null when
      *                                          there was none left)
      */
-    public function after(string $parameterKey, ?string $afterId, int $scan): array;
+    public function after(string $parameterKey, ?string $afterId, int $scan, int $limit): array;
 }
