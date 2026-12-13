@@ -14,11 +14,16 @@
 # Prints one line `ci-wait: <conclusion> sha=<commit> run=<id> <url>` and, for a run that is not green, a line
 # `failed job: <name> (<conclusion>)` for every job that ended red: failure, timed_out, startup_failure,
 # action_required, or cancelled (a job cancelled by fail-fast or by its own timeout is part of the picture).
+# While no run is registered (event pull_request only), it also asks GitHub whether the open pull request whose head is
+# this commit conflicts with its base: GitHub starts no run for such a pull request, so waiting is pointless. Then it
+# cancels the runs of the same branch that are not over (earlier commits) and ends with 5. An unknown answer, no open
+# pull request or a failing gh call of this check change nothing: the script keeps waiting.
 # Exit status: 0 the run succeeded, 1 it ended otherwise (failure, cancelled, a draft pull request whose run is green
 # but ran no tests: a job named `draft (no CI)`), 2 wrong usage, 3 no run of this
-# commit showed up in time (GitHub lost the event, or the pull request conflicts with its base and gets no run until
-# the conflict is resolved; a merge commit on main cannot be pushed again: report it), 4 gh failed or its answer is
-# not the run of this commit.
+# commit showed up in time (GitHub lost the event, or for a pull request its mergeability stayed unknown; a merge
+# commit on main cannot be pushed again: report it), 4 gh failed or its answer is not the run of this commit,
+# 5 the pull request conflicts with its base (no run will start: merge the base into the branch, finish the fixes,
+# push, then wait once for the new commit).
 set -u
 
 usage() {
@@ -67,6 +72,44 @@ done
 
 [ -n "$workflow" ] || [ "$event" = pull_request ] || workflow=ci.yml
 
+# Mergeability of the open pull request whose head is this commit. Sets pr_state to MERGEABLE, CONFLICTING, UNKNOWN, or
+# "" (no such pull request or gh failed: the answer is unknown, errors of this check are never reported) and, with a
+# pull request, pr_number and pr_branch.
+pr_state=""
+pr_number=""
+pr_branch=""
+check_pull_request() {
+    pr_state=""
+    line="$(gh pr list --state open --search "$sha" --limit 10 --json number,mergeable,headRefOid,headRefName \
+        -q '.[] | select(.headRefOid == "'"$sha"'") | "\(.number) \(.mergeable) \(.headRefName)"' 2>/dev/null | head -n 1)" || return 0
+    [ -n "$line" ] || return 0
+    pr_number="${line%% *}"
+    line="${line#* }"
+    pr_state="${line%% *}"
+    pr_branch="${line#* }"
+    case "$pr_number" in ''|*[!0-9]*) pr_state="" ;; esac
+    return 0
+}
+
+# Cancels the runs of the waited workflow for the pull request branch that are not over, prints the one-line advice.
+report_conflict() {
+    cancelled=0
+    if ids="$(gh run list --branch "$pr_branch" ${workflow:+--workflow} ${workflow:+"$workflow"} --event pull_request --limit 50 \
+            --json databaseId,status -q '.[] | select(.status != "completed") | .databaseId' 2>&1)"; then
+        for id in $ids; do
+            case "$id" in ''|*[!0-9]*) continue ;; esac
+            if cancel_error="$(gh run cancel "$id" 2>&1)"; then
+                cancelled=$((cancelled + 1))
+            else
+                echo "ci-wait: gh run cancel $id failed: $cancel_error" >&2
+            fi
+        done
+    else
+        echo "ci-wait: gh run list for branch $pr_branch failed, no run cancelled: $ids" >&2
+    fi
+    echo "ci-wait: pull request #$pr_number conflicts with its base, $cancelled run(s) cancelled: resolve the conflict on the same branch (merge the base into it), finish the fixes, push, then wait once for the new commit" >&2
+}
+
 # The newest run of the workflow for this commit and event, or nothing. The waited time is counted in intervals, not
 # read from the clock, so the limit does not depend on how long gh takes.
 waited=0
@@ -78,6 +121,13 @@ while :; do
         error=""
         run="$answer"
         [ -n "$run" ] && break
+        if [ "$event" = pull_request ]; then
+            check_pull_request
+            if [ "$pr_state" = CONFLICTING ]; then
+                report_conflict
+                exit 5
+            fi
+        fi
     else
         error="$answer"
     fi
@@ -95,7 +145,8 @@ if [ -z "$run" ]; then
     elif [ "$event" = push ]; then
         hint="the event may be lost and this commit cannot be pushed again: report it, the result of CI stays unknown"
     else
-        hint="the event may be lost (push again), or the pull request has a conflict with its base (GitHub starts no run until it is resolved)"
+        hint="the event may be lost (push again)"
+        [ "$pr_state" = UNKNOWN ] && hint="$hint, or GitHub could not tell whether the pull request conflicts with its base (no run starts while it does; see 'gh pr view')"
     fi
     echo "ci-wait: no CI run of $event for $sha within $timeout s: $hint; check 'gh run list --commit $sha'" >&2
     exit 3
