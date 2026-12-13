@@ -11,6 +11,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
 use App\Tests\Support\Monotonic;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 use Elastic\Elasticsearch\Client;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -55,20 +56,23 @@ final class ElasticsearchClientTest extends TestCase
         }
     }
 
-    public function testCredentialsGoInTheAuthorizationHeaderNeverInTheUrl(): void
+    public function testTheCredentialsAuthenticateWithoutEnteringTheUriOfTheRequest(): void
     {
-        $seen = ['url' => '', 'headers' => []];
-        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
-            $normalized = $options['normalized_headers'] ?? [];
-            $seen = ['url' => $url, 'headers' => \is_array($normalized) ? ($normalized['authorization'] ?? []) : []];
+        $client = EnvElasticsearchFactory::create()->create(2.0);
 
-            return new MockResponse('{}', ['response_headers' => ['content-type: application/json', 'x-elastic-product: Elasticsearch']]);
-        });
+        $client->info();
 
-        new ElasticsearchClientFactory('http://elasticsearch:9200', 1.0, false, 'shop', 'pa55')->createWith(new Psr18Client($http))->info();
+        $request = $client->getTransport()->getLastRequest();
+        self::assertNotNull($request);
+        self::assertSame('', $request->getUri()->getUserInfo());
+        self::assertFalse($request->hasHeader('Authorization'), 'the HTTP client adds the header, after the logs of the transport');
+    }
 
-        self::assertSame(['Authorization: Basic '.base64_encode('shop:pa55')], $seen['headers']);
-        self::assertStringNotContainsString('pa55', $seen['url']);
+    public function testAUserWithoutAPasswordIsAConfigurationError(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        new ElasticsearchClientFactory('http://elasticsearch:9200', 1.0, false, 'shop', '');
     }
 
     /**
