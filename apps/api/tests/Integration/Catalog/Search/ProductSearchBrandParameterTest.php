@@ -128,6 +128,38 @@ final class ProductSearchBrandParameterTest extends TestCase
         self::assertCount(30, $series[0]->values);
     }
 
+    public function testPastTheSizeOfTermsOnlyTheParametersCountedAgainAreListed(): void
+    {
+        $documents = [];
+        for ($i = 1; $i <= 40; ++$i) {
+            // Nine names on all 40 products, Seria on all 40 with a value each, K on 35, Z on 5 with a value each.
+            $parameters = ['Seria' => \sprintf('s%02d', $i)];
+            for ($n = 1; $n <= 9; ++$n) {
+                $parameters[\sprintf('P%02d', $n)] = 'v';
+            }
+            if ($i <= 35) {
+                $parameters['K'] = 'v';
+            }
+            if ($i <= 5) {
+                $parameters['Z'] = 'z'.$i;
+            }
+            $documents[] = self::product('Produkt '.$i, parameters: $parameters);
+        }
+        $this->index(...$documents);
+
+        // Terms of 50 tokens keep the nine names, K and the 40 values of Seria and leave out Z: the ten names with most
+        // products (the nine and Seria, 40 each) are counted again, Seria to its thirty values (30 products). K (35
+        // products, never counted again) is still not listed in place of Seria, which is on more products.
+        $search = new ElasticsearchProductSearch(self::clientFactory()->create(5.0), $this->alias(), termsSize: 50);
+        $facets = $search->facets(new ProductSearchCriteria(1, 24))->parameters;
+
+        self::assertSame(
+            ['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P09', 'Seria'],
+            array_map(static fn (OptionFacet $facet): string => $facet->axis, $facets),
+        );
+        self::assertCount(30, $facets[9]->values);
+    }
+
     public function testThePhraseMatchesTheBrand(): void
     {
         $this->index(

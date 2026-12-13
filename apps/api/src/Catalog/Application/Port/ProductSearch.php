@@ -15,8 +15,8 @@ use App\Catalog\Application\Search\SearchUnavailable;
 interface ProductSearch
 {
     /**
-     * The page of products matching the criteria, with the total and the facets. A page past the end gives an empty
-     * list with the real total.
+     * The page of products matching the criteria, with the total; the facets are {@see facets()}. A page past the end
+     * gives an empty list with the real total.
      *
      * @throws SearchUnavailable
      * @throws SearchIndexError

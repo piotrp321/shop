@@ -72,8 +72,8 @@ czyszczenie katalogu (`StorefrontCatalogCache`). Klucz Varnisha to adres żądan
   osobne wyszukiwanie `size: 0` w tym samym `_msearch` (ES wykonuje je równolegle). Grupa, która liczy tylko produkty,
   marki albo wartości jednego parametru, nie agreguje tokenów.
 - Przepełnienie (więcej niż 10 000 tokenów `attrs` w grupie): drugie wyszukiwanie liczy na nowo wartości
-  10 pierwszych parametrów (wyrażenie `include` po nazwie); ranking parametrów jest wtedy przybliżony do 10 000
-  najczęstszych tokenów (ograniczenie zapisane w „Ryzykach”).
+  10 pierwszych parametrów (wyrażenie `include` po nazwie) i tylko te trafiają do odpowiedzi; wybór i kolejność
+  parametrów są wtedy przybliżone do 10 000 najczęstszych tokenów (ograniczenie zapisane w „Ryzykach”).
 
 ### Fraza (Z5)
 

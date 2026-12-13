@@ -19,9 +19,10 @@ use App\Catalog\Domain\Product\ProductStatus;
 use Elastic\Elasticsearch\Client;
 
 /**
- * A listing is one `_msearch` ({@see ProductSearchQuery}); a group of facets with more tokens than the size of terms
- * takes two more, and a phrase that matches nothing exactly is searched again with typos. An error of any part is the
- * error of the whole listing (503 for a transient one, 500 otherwise), never a listing with some facets missing.
+ * The page of a listing is one search and its facets one `_msearch` ({@see ProductSearchQuery}), two requests made in
+ * parallel by the store; a group of facets with more tokens than the size of terms takes more searches, and a phrase
+ * that matches nothing exactly is searched again with typos. An error of any part is the error of the whole request
+ * (503 for a transient one, 500 otherwise), never facets with some groups missing.
  *
  * Reads only through the published alias of the alias, only with searches: its filter (`status: published`) is applied by
  * Elasticsearch to every search, while a read by id (GET, mget) would bypass it (docs/features/admin-queries/spec.md, D13).
@@ -294,8 +295,10 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
     /**
      * The values of the ten parameters without selection with most products, counted again in a group whose terms
-     * aggregation over `attrs` left tokens out. The parameters are ranked by the tokens that aggregation returned, so
-     * their order is then only near the true one (docs/features/search-completeness/spec.md, "Ryzyka").
+     * aggregation over `attrs` left tokens out. The parameters are chosen by the tokens that aggregation returned, so
+     * the choice and the order are then only near the true ones (docs/features/search-completeness/spec.md, "Ryzyka").
+     * Only the names counted again stay: another name has the values of the cut aggregation, which may be incomplete,
+     * and a name counted again to its thirty values could fall behind it.
      *
      * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}> $facts
      */
@@ -312,13 +315,15 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             $names = array_map(strval(...), $names);
             $responses = $this->multiSearch(self::withoutHeaders($query->parameterSearches($index, $names)));
             $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[0]);
+            $counted = [];
             foreach ($names as $position => $name) {
                 $values = [];
                 foreach (self::buckets($aggregations['values_'.$position] ?? null) as $bucket) {
                     $values[ProductFacetTokens::readAttribute(self::string($bucket['key'] ?? null))[1]] = self::int($bucket['doc_count'] ?? null);
                 }
-                $facts[$index]['attributes'][$name] = $values;
+                $counted[$name] = $values;
             }
+            $facts[$index]['attributes'] = $counted;
         }
     }
 
