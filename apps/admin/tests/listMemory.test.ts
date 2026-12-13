@@ -64,6 +64,7 @@ describe("listMemory: the return to a list", () => {
         { path: "/", name: "dashboard", component: empty },
         { path: "/items", name: "items", component: List, meta: { list: true } },
         { path: "/items/:id", name: "item", component: empty },
+        { path: "/cards/:id", name: "card", component: List, meta: { list: true } },
       ],
     });
     installListMemory(router);
@@ -127,6 +128,49 @@ describe("listMemory: the return to a list", () => {
     expect(afters(fetchPage)).toEqual([null]);
     expect(pager().pageNumber.value).toBe(1);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("a link with the very parameters the list was left with is no return: first page, at the top", async () => {
+    const { router, fetchPage, pager } = await open("/items?status=paid");
+    await leaveOnPageThree(router, pager);
+    fetchPage.mockClear();
+
+    await router.push({ name: "items", query: { status: "paid" } });
+    await flushPromises();
+
+    expect(afters(fetchPage)).toEqual([null]);
+    expect(pager().pageNumber.value).toBe(1);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("a return whose rows never came does not scroll the filter chosen after it", async () => {
+    let failing = false;
+    const { router, pager } = await open("/items?status=paid", (after, query) =>
+      failing && query.status === "paid" ? { error: "Nie udało się pobrać danych." } : after === null ? FIRST : { items: [{ name: after }], next: `${after}+` },
+    );
+    await leaveOnPageThree(router, pager);
+    failing = true;
+    router.back();
+    await flushPromises();
+    expect(pager().error.value).not.toBeNull();
+
+    await router.replace({ name: "items", query: { status: "new" } });
+    await flushPromises();
+
+    expect(pager().loaded.value).toBe(true);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("the parameters of a list go back only to the same path: the card of another record starts afresh", async () => {
+    const { router, fetchPage } = await open("/cards/a?perPage=50");
+    await router.push({ name: "item", params: { id: "r-1" } });
+    fetchPage.mockClear();
+
+    await router.push({ name: "card", params: { id: "b" } });
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe("/cards/b");
+    expect(fetchPage.mock.calls.map(([request]) => (request as PageRequest<Query>).query.perPage)).toEqual([25]);
   });
 
   it("Back to an older entry of the list keeps its own address (no filters) and opens it on the first page", async () => {

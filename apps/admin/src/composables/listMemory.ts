@@ -27,6 +27,7 @@ interface RememberedScroll {
 }
 
 interface ListEntry {
+  path: string;
   keys: string[];
   params: Record<string, string>;
 }
@@ -34,12 +35,26 @@ interface ListEntry {
 const lists = new Map<string, ListEntry>();
 const pages = new Map<string, RememberedPage>();
 const scrolls = new Map<string, RememberedScroll>();
-// The list the last navigation returned to, with the position to scroll to once its rows are shown.
+// The list the last navigation to another screen returned to (null: it opened something else), and the position to
+// scroll to once its rows are shown.
+let returnedTo: string | null = null;
 let pendingScroll: { top: number } | null = null;
 
-/** The parameters `params` of the address of the list `name` (only those that are not the fallback), out of its `keys`. */
-export function rememberParams(name: string, keys: string[], params: Record<string, string>): void {
-  lists.set(name, { keys, params });
+/**
+ * The parameters `params` of the address of the list `name` at `path` (only those that are not the fallback), out of its
+ * `keys`. Only a return to the same path gets them back: the card of another customer starts afresh.
+ */
+export function rememberParams(name: string, path: string, keys: string[], params: Record<string, string>): void {
+  lists.set(name, { path, keys, params });
+}
+
+/**
+ * Whether the screen of the route `name` was opened by a return to it (Back or Forward, or a navigation of the panel
+ * without any parameter of the list): only then the pager opens on the kept page. A link with parameters of its own
+ * (a task of the dashboard) opens them from the first page.
+ */
+export function isReturnTo(name: string): boolean {
+  return returnedTo === name;
 }
 
 /** The page the list `name` shows for the query of `signature`: its cursor stack and the total of the first page. */
@@ -77,14 +92,17 @@ export function resetListMemory(): void {
   lists.clear();
   pages.clear();
   scrolls.clear();
+  returnedTo = null;
   pendingScroll = null;
 }
 
 const nameOf = (route: RouteLocationNormalized) => (typeof route.name === "string" ? route.name : null);
 
-// The router of the panel (one per tab; the tests install a new one each) and whether a navigation of it runs now.
+// The router of the panel (one per tab; the tests install a new one each), the target of the navigation that runs now
+// (null when none runs) and the list a guard has just redirected to the parameters it had.
 let installed: Router | null = null;
-let navigating = false;
+let navigating: RouteLocationNormalized | null = null;
+let redirectedTo: string | null = null;
 
 if (typeof window !== "undefined") {
   window.addEventListener(
@@ -92,7 +110,7 @@ if (typeof window !== "undefined") {
     () => {
       const route = installed?.currentRoute.value;
       const name = route === undefined ? null : nameOf(route);
-      if (!navigating && route !== undefined && name !== null && route.meta.list === true) {
+      if (navigating === null && route !== undefined && name !== null && route.meta.list === true) {
         scrolls.set(name, { fullPath: route.fullPath, top: window.scrollY });
       }
     },
@@ -103,49 +121,66 @@ if (typeof window !== "undefined") {
 /**
  * The guards of the memory, installed before any other guard of the router.
  *
- * - A navigation to a list from another route, without any of the parameters of the list, gets the parameters the list
- *   had: by a redirect, so that the address says them, as if the staff member had come back with Back. Back and Forward
- *   are left alone: their address is the one of their own history entry (the router reports it as the current location
- *   of the history before the guards run, a navigation of the panel only after them).
+ * - A navigation to a list from another route is a return when it is Back or Forward (the router reports its address
+ *   as the current location of the history before the guards run, a navigation of the panel only after them) or when
+ *   it carries none of the parameters of the list (crumbs, links, the menu). Such a navigation of the panel gets the
+ *   parameters the list had at the same path by a redirect, so that the address says them as after Back; Back and
+ *   Forward keep the address of their own history entry. A navigation with parameters of the list is no return.
  * - The position of the window is kept for the list on the screen (a route with `meta.list`) while no navigation runs:
  *   the browser may move the window when Back starts, and the next screen moves it when it focuses its heading. A
  *   return to the list at the same address scrolls it back there once its rows are shown (`restoreListScroll`).
  */
 export function installListMemory(router: Router): void {
   installed = router;
-  navigating = false;
+  navigating = null;
+  redirectedTo = null;
+  let returning = false;
+
   router.beforeEach((to, from) => {
-    navigating = true;
+    navigating = to;
     const target = nameOf(to);
     if (target === null || target === nameOf(from)) {
       return true;
     }
+    const redirected = redirectedTo === target;
+    redirectedTo = null;
     const entry = lists.get(target);
     const back = router.options.history.location === to.fullPath;
-    if (back || entry === undefined || Object.keys(entry.params).length === 0 || entry.keys.some((key) => key in to.query)) {
+    const bare = entry === undefined || !entry.keys.some((key) => key in to.query);
+    returning = redirected || back || bare;
+    if (back || !bare || entry === undefined || entry.path !== to.path || Object.keys(entry.params).length === 0) {
       return true;
     }
+    redirectedTo = target;
     return { path: to.path, query: { ...to.query, ...entry.params } as LocationQueryRaw, hash: to.hash };
   });
 
   router.afterEach((to, from, failure) => {
-    navigating = false;
+    if (navigating === to) {
+      navigating = null;
+    }
     if (failure) {
       return;
     }
     const target = nameOf(to);
-    if (target === null) {
-      pendingScroll = null;
-      return;
-    }
-    if (target === nameOf(from)) {
-      // The list changed its own address (a filter): the position belongs to the new one.
-      if (to.meta.list === true) {
-        scrolls.set(target, { fullPath: to.fullPath, top: window.scrollY });
+    if (target !== null && target === nameOf(from)) {
+      if (to.fullPath !== from.fullPath) {
+        // The list changed its own address (a filter): the position belongs to the new one, and a return that never
+        // showed its rows (a failure) does not scroll the new query.
+        pendingScroll = null;
+        if (to.meta.list === true) {
+          scrolls.set(target, { fullPath: to.fullPath, top: window.scrollY });
+        }
       }
       return;
     }
-    const scroll = scrolls.get(target);
-    pendingScroll = to.meta.list === true && scroll !== undefined && scroll.fullPath === to.fullPath ? { top: scroll.top } : null;
+    returnedTo = target !== null && returning ? target : null;
+    const scroll = target === null ? undefined : scrolls.get(target);
+    pendingScroll = returnedTo !== null && to.meta.list === true && scroll !== undefined && scroll.fullPath === to.fullPath ? { top: scroll.top } : null;
+  });
+
+  // A guard that threw ends the navigation without `afterEach`.
+  router.onError(() => {
+    navigating = null;
   });
 }

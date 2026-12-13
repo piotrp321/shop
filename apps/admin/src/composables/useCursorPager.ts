@@ -1,6 +1,6 @@
 import { computed, onUnmounted, type Ref, ref, shallowRef, watch } from "vue";
 import type { components } from "@/api/schema";
-import { forgetPage, rememberedPage, rememberPage } from "./listMemory";
+import { forgetPage, isReturnTo, rememberedPage, rememberPage } from "./listMemory";
 
 /**
  * What a list asks of its page source: the query it shows, the cursor of the page (`after`, null for the first) and the
@@ -60,7 +60,7 @@ type Kind = "query" | "page";
  *   usually the failure of an aborted `fetch`, is ignored like any other late one.
  * - `retry` repeats the request that failed; `refresh` loads the current page again (after a write that moved it).
  * - With `memory`, every page shown is kept in the memory of the lists with its query (its cursor stack and the total
- *   of its first page). A list that is mounted again with the same query (a return from a record, Back) asks for that
+ *   of its first page). A list that the staff member returned to (`isReturnTo`: Back, crumbs, the menu) with the same query asks for that
  *   page at once, with the cursor of the API, so the return costs one request like any page; the total of the first page
  *   is shown again with it. When the API refuses that page (a cursor no longer valid), the list opens on its first page.
  */
@@ -185,8 +185,9 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
       if (key === null) {
         return;
       }
-      // Only the first query of the list opens on a kept page: a query chosen on the screen starts from the first page.
-      const page = memory === null || !opening ? null : rememberedPage(memory, key);
+      // Only the first query of a list the staff member returned to opens on a kept page: a query chosen on the screen, or
+      // brought by a link with parameters of its own, starts from the first page.
+      const page = memory === null || !opening || !isReturnTo(memory) ? null : rememberedPage(memory, key);
       opening = false;
       if (page !== null && page.cursors.length > 1) {
         void load(page.cursors, "query", true, page.total);

@@ -61,6 +61,7 @@ export function useListUrlState<S extends ListSchema>(schema: S) {
   const router = useRouter();
   // The view is mounted while the route already is the next one: only an address of its own route is read.
   const routeName = route.name;
+  const routePath = route.path;
   const keys = Object.keys(schema) as (keyof S & string)[];
 
   function rawsOf(address: LocationQuery): Raws<S> {
@@ -196,7 +197,7 @@ export function useListUrlState<S extends ListSchema>(schema: S) {
       query,
       (values) => {
         const raws = serialize(values);
-        rememberParams(memory, keys, Object.fromEntries(keys.filter((key) => raws[key] !== null).map((key) => [key, raws[key]!])));
+        rememberParams(memory, routePath, keys, Object.fromEntries(keys.filter((key) => raws[key] !== null).map((key) => [key, raws[key]!])));
       },
       { immediate: true },
     );
