@@ -81,7 +81,12 @@ final class ProductIndexDefinitionTest extends TestCase
         self::assertSame(['type' => 'long', 'index' => false], self::at($properties, 'product_version'));
         // The sort reads the doc values and the conditions the indexed terms, so neither is kept in the _source that every
         // hit of the store would carry.
-        self::assertSame(['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
+        self::assertSame(['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices', 'skus'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
+        // The search by a code or a SKU matches the indexed terms; the row of the list reads the rest from the _source only.
+        self::assertSame(['type' => 'keyword', 'doc_values' => false], self::at($properties, 'code'));
+        self::assertSame(['type' => 'keyword', 'doc_values' => false], self::at($properties, 'skus'));
+        self::assertSame(['type' => 'keyword', 'index' => false, 'doc_values' => false], self::at($properties, 'main_category_name'));
+        self::assertSame(['type' => 'integer', 'index' => false, 'doc_values' => false], self::at($properties, 'variant_count'));
         $ngram = self::at($properties, 'name', 'fields', 'ng');
         self::assertIsArray($ngram);
         self::assertSame('text', $ngram['type'] ?? null);
