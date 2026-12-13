@@ -43,7 +43,7 @@ final readonly class ListProductVariantsHandler
         }
 
         $found = [];
-        foreach ($this->source->ofProducts(array_values($ids), $query->withImages) as $row) {
+        foreach ($this->source->ofProducts(array_values($ids)) as $row) {
             $found[$row['productId']] = $row;
         }
 
@@ -66,7 +66,7 @@ final readonly class ListProductVariantsHandler
                 ),
                 $row['taxClass'],
                 $row['name'],
-                $query->withImages && null !== $row['imageKey'] ? SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $row['imageKey'], $row['imageAlt'] ?? '') : null,
+                $query->withImages && null !== $row['mainImage'] ? SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $row['mainImage']['key'], $row['mainImage']['alt']) : null,
             );
         }
 

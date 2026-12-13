@@ -61,6 +61,39 @@ final class EdgeCaseCatalog
     public const string DLUGOSC = 'Długość';
     public const string WERSJA = 'Wersja';
 
+    // The filterable parameters of the edge cases: a name that is also an axis, a name with the characters of regular
+    // expressions, a name with a colon (never a facet: it could not be sent back as a filter), a value with a colon.
+    public const string PARAM_MATERIAL = 'Materiał';
+    public const string PARAM_COUNTRY = 'Kraj';
+    public const string PARAM_COLON = 'Skala 1:50';
+
+    /** The brand of the products by key: a brand in another case is another brand, and some products have none. */
+    private const array BRANDS = [
+        'k01' => 'Tarvik', 'k02' => 'Tarvik', 'k03' => 'Górski Szlak', 'k04' => 'Tarvik', 'k05' => 'Górski Szlak',
+        'k06' => 'Nord', 'k07' => 'Nord', 'k08' => 'Rowerex', 'k09' => 'Rowerex', 'k10' => 'Żbik', 'k11' => 'Żbik',
+        'k13' => 'tarvik', 'k14' => 'Tarvik', 'k18' => 'Rowerex', 'k19' => 'Nord', 'k21' => 'Górski Szlak', 'k15' => 'Tarvik',
+    ];
+
+    /** @var array<string, array<string, string>> the filterable parameters of the products by key: name => value */
+    private const array PARAMETERS = [
+        'k01' => [self::PARAM_MATERIAL => 'nylon', self::PARAM_COUNTRY => 'Polska'],
+        'k02' => [self::PARAM_MATERIAL => 'płótno', self::PARAM_COUNTRY => 'Polska'],
+        'k03' => [self::PARAM_MATERIAL => 'nylon', self::PARAM_COUNTRY => 'Niemcy'],
+        'k04' => [self::PARAM_MATERIAL => 'skóra', self::PARAM_COUNTRY => 'Włochy', self::PARAM_COLON => 'x'],
+        'k05' => [self::PARAM_MATERIAL => 'skóra', self::KOLOR => 'czarny'],
+        'k06' => [self::PARAM_MATERIAL => 'skóra', self::PARAM_COUNTRY => 'Polska'],
+        'k07' => [self::PARAM_COUNTRY => 'Niemcy', self::WYMIAR => '1:2'],
+        'k08' => [self::PARAM_MATERIAL => 'aluminium', self::PARAM_COUNTRY => 'Niemcy'],
+        'k09' => [self::PARAM_MATERIAL => 'aluminium'],
+        'k10' => [self::PARAM_COUNTRY => 'Polska', self::KOLOR => 'czarny'],
+        'k13' => [self::PARAM_MATERIAL => 'len'],
+        'k14' => [self::PARAM_MATERIAL => 'len', self::PARAM_COUNTRY => 'Polska'],
+        'k18' => [self::PARAM_COUNTRY => 'Włochy'],
+        'k19' => [self::PARAM_MATERIAL => 'nylon', self::KOLOR => 'biały'],
+        'k21' => [self::PARAM_MATERIAL => 'skóra', self::PARAM_COUNTRY => 'Polska'],
+        'k15' => [self::PARAM_MATERIAL => 'skóra'],
+    ];
+
     private const string DESCRIBED = 'Zestaw testowy';
     private const string OTHER_DESCRIPTION = 'Opis testowy';
 
@@ -213,6 +246,27 @@ final class EdgeCaseCatalog
                 $criteria[] = self::criterion($options, $price, $available, $category, $withPhrase, $n++);
             }
         }
+        // The brand and the parameters: alone and with options, a price, availability, a category and the phrase.
+        $optionSets = [[], [self::KOLOR => ['czarny']], [self::KOLOR => ['czarny', 'biały'], self::ROZMIAR => ['42']]];
+        $categories = [null, self::TURYSTYKA, self::DUZE, self::KUCHNIA];
+        $m = 0;
+        foreach (self::productConditions() as [$brands, $parameters]) {
+            foreach ([false, true] as $withPhrase) {
+                foreach ($optionSets as $options) {
+                    $criteria[] = self::criterion(
+                        $options,
+                        0 === $m % 3 ? [null, 15000] : [null, null],
+                        0 === $m % 4,
+                        $categories[$m % 4],
+                        $withPhrase,
+                        $n++,
+                        $brands,
+                        $parameters,
+                    );
+                    ++$m;
+                }
+            }
+        }
         foreach ([null, self::TURYSTYKA, self::DUZE] as $category) {
             $criteria[] = new ProductSearchCriteria(1, 6, $category, sort: ProductSort::Newest, facetCategoryIds: self::facetCategories($category));
         }
@@ -244,14 +298,18 @@ final class EdgeCaseCatalog
             'price' => [$criteria->priceMin, $criteria->priceMax],
             'available' => $criteria->availableOnly,
             'sort' => $criteria->sort()->value,
+            'brands' => $criteria->brands,
+            'parameters' => $criteria->parameters,
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
     }
 
     /**
      * @param array<int|string, list<string>> $options
      * @param array{int|null, int|null}       $price
+     * @param list<string>                    $brands
+     * @param array<int|string, list<string>> $parameters
      */
-    private static function criterion(array $options, array $price, bool $available, ?string $category, bool $withPhrase, int $n): ProductSearchCriteria
+    private static function criterion(array $options, array $price, bool $available, ?string $category, bool $withPhrase, int $n, array $brands = [], array $parameters = []): ProductSearchCriteria
     {
         $sorts = $withPhrase
             ? [null, ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Newest]
@@ -268,7 +326,34 @@ final class EdgeCaseCatalog
             $available,
             $sorts[$n % \count($sorts)],
             self::facetCategories($category),
+            $brands,
+            $parameters,
         );
+    }
+
+    /**
+     * @return list<array{list<string>, array<int|string, list<string>>}> the brands and the parameters of a criterion
+     */
+    private static function productConditions(): array
+    {
+        return [
+            [['Tarvik'], []],
+            [['Tarvik', 'Nord'], []],
+            [['tarvik'], []],
+            [['Nieznana marka'], []],
+            [['Górski Szlak', 'Rowerex', 'Żbik'], []],
+            [[], [self::PARAM_MATERIAL => ['skóra']]],
+            [[], [self::PARAM_MATERIAL => ['skóra', 'nylon']]],
+            [[], [self::PARAM_MATERIAL => ['skóra'], self::PARAM_COUNTRY => ['Polska']]],
+            [[], [self::KOLOR => ['czarny']]],
+            [[], ['Nieznany' => ['x']]],
+            [[], [self::WYMIAR => ['1:2']]],
+            [['Tarvik', 'Rowerex'], [self::PARAM_MATERIAL => ['skóra', 'aluminium'], self::PARAM_COUNTRY => ['Polska', 'Niemcy']]],
+            [['Żbik'], [self::PARAM_COUNTRY => ['Włochy']]],
+            [[], ['Seria' => ['s00', 's33', 's99']]],
+            [[], ['Q01' => ['v0'], 'Seria' => ['s00', 's12']]],
+            [['Tarvik'], ['Q05' => ['v1']]],
+        ];
     }
 
     /**
@@ -388,7 +473,7 @@ final class EdgeCaseCatalog
                 // Every seventh variant cannot be bought; the prices are 5000, 5500 or 6500.
                 $variants[] = [['h', $value], 5000 + [0, 500, 1500][$position % 3], 0 !== $position % 7 || 0 === $position];
             }
-            $products[] = self::product('o-dl-'.$i, 'Duzy dlugi '.$i, [self::WEZEL], 1 === $i % 2, [self::HUB, self::DLUGOSC], $variants);
+            $products[] = self::product('o-dl-'.$i, 'Duzy dlugi '.$i, [self::WEZEL], 1 === $i % 2, [self::HUB, self::DLUGOSC], $variants, parameters: self::overflowParameters(\count($products)));
         }
         foreach (self::PARTNERS as $axis => $count) {
             for ($i = 1; $i <= $count; ++$i) {
@@ -396,7 +481,7 @@ final class EdgeCaseCatalog
                 if (1 === $i % 2) {
                     $variants[] = [['g', 'v1'], 4000, true];
                 }
-                $products[] = self::product(\sprintf('o-%s-%d', $axis, $i), \sprintf('Duzy %s %d', $axis, $i), [self::WEZEL], 0 === $i % 2, [self::HUB, $axis], $variants);
+                $products[] = self::product(\sprintf('o-%s-%d', $axis, $i), \sprintf('Duzy %s %d', $axis, $i), [self::WEZEL], 0 === $i % 2, [self::HUB, $axis], $variants, parameters: self::overflowParameters(\count($products)));
             }
         }
         $products[] = self::product('o-wiele', 'Duzy wielowariant', [self::INNE], true, [self::DLUGOSC, self::WERSJA], array_map(
@@ -408,11 +493,26 @@ final class EdgeCaseCatalog
     }
 
     /**
+     * The parameters of the overflow: twelve names Q01-Q12 of 3 or 4 products each (a tie at the tenth), and the name
+     * Seria with 34 values on 39 products (a tie at the thirtieth).
+     *
+     * @return array<string, string>
+     */
+    private static function overflowParameters(int $position): array
+    {
+        return [
+            \sprintf('Q%02d', 1 + $position % 12) => 'v'.($position % 3),
+            'Seria' => \sprintf('s%02d', $position % 34),
+        ];
+    }
+
+    /**
      * @param list<string>                              $categories the main category first
      * @param list<string>                              $axes
      * @param list<array{list<string>, int|null, bool}> $variants   values, gross, purchasable
+     * @param array<string, string>                     $parameters the filterable parameters (name => value); those of {@see PARAMETERS} by key when empty
      */
-    private static function product(string $key, string $name, array $categories, bool $described, array $axes, array $variants, ProductStatus $status = ProductStatus::Published, int $version = 1): ProductDocument
+    private static function product(string $key, string $name, array $categories, bool $described, array $axes, array $variants, ProductStatus $status = ProductStatus::Published, int $version = 1, array $parameters = []): ProductDocument
     {
         self::assertTheRulesOfTheDomain($key, $axes, $variants);
 
@@ -455,6 +555,12 @@ final class EdgeCaseCatalog
             $fromGross,
             $status,
             publishedAt: self::publishedAt($key),
+            brand: self::BRANDS[$key] ?? null,
+            filterableParameters: array_map(
+                static fn (string $name, string $value): array => ['name' => $name, 'value' => $value],
+                array_map(strval(...), array_keys([] === $parameters ? self::PARAMETERS[$key] ?? [] : $parameters)),
+                array_values([] === $parameters ? self::PARAMETERS[$key] ?? [] : $parameters),
+            ),
         );
     }
 

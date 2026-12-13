@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
+
+afterEach(cleanup);
 
 describe("LoadFailedAlert", () => {
   it("moves the focus to the title of the screen before the retry removes its button", () => {

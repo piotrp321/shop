@@ -6,6 +6,7 @@ import { formatPrice } from "./format-price";
 import { ProductGallery } from "./ProductGallery";
 import { ProductPrice } from "./ProductPrice";
 import { ProductTabs } from "./ProductTabs";
+import { SimilarProducts } from "./SimilarProducts";
 import { ProductDescription, ProductParameters } from "./ProductTexts";
 import { VariantCodes } from "./VariantCodes";
 import { VariantChoice } from "./VariantChoice";
@@ -16,6 +17,7 @@ import { RatingLink, REVIEWS_ANCHOR } from "@/reviews/RatingLink";
 type ProductDetails = components["schemas"]["ProductDetails"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
 type Reviews = components["schemas"]["ProductReviews"];
+type ProductListItem = components["schemas"]["ProductListItem"];
 
 /**
  * The product page: the path, then the gallery (`ProductGallery`: a strip of photos with thumbnails, a counter and the
@@ -27,11 +29,22 @@ type Reviews = components["schemas"]["ProductReviews"];
  * A product with published ratings has the stars, the average and the count under the name, a link to the reviews.
  * Under the photos and the data, over the whole width, is one panel with the tabs „Opis” and „Parametry”, each only with
  * content, and „Opinie (n)” (`ProductReviews`: the summary, the first page of reviews and the form of the customer,
- * which is loaded in the browser). A product without a purchasable variant
+ * which is loaded in the browser). After them comes the shelf „Podobne produkty” (`SimilarProducts`, hidden when the API
+ * gives no similar products). A product without a purchasable variant
  * (`fromGross = null`) is „Niedostępny” without a price, a choice and a button. Nothing here depends on the session, so
  * Varnish can share the HTML.
  */
-export function ProductDetailsView({ details, offer, reviews }: { details: ProductDetails; offer: ProductOffer; reviews: Reviews }) {
+export function ProductDetailsView({
+  details,
+  offer,
+  reviews,
+  similar = { products: [], offers: {} },
+}: {
+  details: ProductDetails;
+  offer: ProductOffer;
+  reviews: Reviews;
+  similar?: { products: ProductListItem[]; offers: Record<string, ProductOffer> };
+}) {
   const { average, count } = reviews.summary;
   const tabs = [
     ...(details.description.trim() !== "" ? [{ id: "description", label: "Opis", content: <ProductDescription description={details.description} /> }] : []),
@@ -77,6 +90,7 @@ export function ProductDetailsView({ details, offer, reviews }: { details: Produ
         </div>
       </div>
       <ProductTabs tabs={tabs} />
+      <SimilarProducts products={similar.products} offers={similar.offers} />
     </main>
   );
 }

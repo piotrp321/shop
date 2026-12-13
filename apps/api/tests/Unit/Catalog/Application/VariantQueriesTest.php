@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Catalog\Application;
 use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
+use App\Catalog\Application\Query\GetProductLabels;
+use App\Catalog\Application\Query\GetProductLabelsHandler;
 use App\Catalog\Application\Query\GetVariant;
 use App\Catalog\Application\Query\GetVariantHandler;
 use App\Catalog\Application\Query\GetVariantSummaries;
@@ -139,6 +141,36 @@ final class VariantQueriesTest extends TestCase
         self::assertStringStartsWith('https://img.test/originals/', $with[0]->image->variants['webp'][0]['url']);
         self::assertNull($with[1]->image, 'a product without images has no thumbnail');
         self::assertNull($without[0]->image);
+    }
+
+    public function testProductLabelsGiveTheNameAndTheSignedThumbnailOfTheMainImageInOneRead(): void
+    {
+        $handler = new GetProductLabelsHandler($this->source, self::urls());
+
+        $labels = $handler(new GetProductLabels([self::BOOTS, strtoupper(self::CAP), self::ABSENT]));
+
+        self::assertEqualsCanonicalizing([self::BOOTS, self::CAP], array_keys($labels));
+        self::assertSame('Buty Puls', $labels[self::BOOTS]->name);
+        self::assertNotNull($labels[self::BOOTS]->thumbnail);
+        self::assertSame(['Biegaczka', 'thumbnail'], [$labels[self::BOOTS]->thumbnail->alt, $labels[self::BOOTS]->thumbnail->size]);
+        self::assertStringStartsWith('https://img.test/originals/', $labels[self::BOOTS]->thumbnail->variants['webp'][0]['url'] ?? '');
+        self::assertNull($labels[self::CAP]->thumbnail, 'a product without images');
+        self::assertSame(['ofProducts'], $this->source->calls);
+    }
+
+    public function testProductLabelsWithoutThumbnailsSignNoImage(): void
+    {
+        $handler = new GetProductLabelsHandler($this->source, new class implements ImageUrlGenerator {
+            public function url(string $imageKey, ImageSize $size, int $width, ImageFormat $format): string
+            {
+                throw new \LogicException('No URL is signed for an export.');
+            }
+        });
+
+        $labels = $handler(new GetProductLabels([self::BOOTS], thumbnails: false));
+
+        self::assertSame('Buty Puls', $labels[self::BOOTS]->name);
+        self::assertNull($labels[self::BOOTS]->thumbnail);
     }
 
     public function testListProductVariantsRefusesNoIdMoreThanAHundredAndANonUuid(): void

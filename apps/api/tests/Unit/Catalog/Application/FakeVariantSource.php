@@ -95,7 +95,7 @@ final class FakeVariantSource implements VariantSource
         return [];
     }
 
-    public function ofProducts(array $ids, bool $withImages = false): array
+    public function ofProducts(array $ids): array
     {
         $this->calls[] = 'ofProducts';
         $wanted = array_map(static fn (ProductId $id): string => $id->toString(), $ids);
@@ -108,8 +108,7 @@ final class FakeVariantSource implements VariantSource
                     'axes' => $product['axes'],
                     'taxClass' => $product['taxClass'],
                     'published' => self::published($product),
-                    'imageKey' => $product['mainImage']['key'] ?? null,
-                    'imageAlt' => $product['mainImage']['alt'] ?? null,
+                    'mainImage' => $product['mainImage'],
                     'variants' => array_map(static fn (array $variant): array => [...$variant, 'sku' => ''], $product['variants']),
                 ];
             }

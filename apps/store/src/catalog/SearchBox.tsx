@@ -9,6 +9,7 @@ import { searchHref } from "./catalog-href";
 import { announcePanel, onOtherPanel } from "./header-panels";
 import { normalizePhrase } from "./listing-query";
 import { parseSearchPath } from "./search-path";
+import { useSearchSuggestions } from "./SearchSuggestions";
 
 const FIELD_ID = "header-search";
 const FORM_ID = "header-search-form";
@@ -83,6 +84,27 @@ export function SearchBox({ phrase }: { phrase?: string }) {
   const focusField = useRef(false);
   const router = useRouter();
 
+  // Leaves the open panel of a phone for `target`, as a submit does (see `submittedTo`).
+  const leavePanel = (target: string) => {
+    if (!open) return;
+    setOpen(false);
+    toggle.current?.focus();
+    submittedTo = target === location.pathname ? null : target;
+  };
+  const suggestions = useSearchSuggestions({
+    navigate: (href) => {
+      leavePanel(href);
+      router.push(href);
+    },
+    // A click on a row is a link that navigates itself.
+    onPick: () => {
+      if (open) {
+        setOpen(false);
+        toggle.current?.focus();
+      }
+    },
+  });
+
   // The box was mounted by the submit of the one before it: its button gets the focus.
   useEffect(() => {
     const target = submittedTo;
@@ -105,6 +127,24 @@ export function SearchBox({ phrase }: { phrase?: string }) {
     return () => document.removeEventListener("mousedown", closeOutside);
   }, [open]);
 
+  // A press anywhere outside the form closes the list of suggestions (also when it moves no focus), the way it closes the panel.
+  const closeList = useRef(suggestions.close);
+  useEffect(() => {
+    closeList.current = suggestions.close;
+  });
+  useEffect(() => {
+    const closeOutside = (event: MouseEvent) => {
+      if (!form.current?.contains(event.target as Node)) closeList.current();
+    };
+    document.addEventListener("mousedown", closeOutside);
+    return () => document.removeEventListener("mousedown", closeOutside);
+  }, []);
+
+  // A closed panel (the cross, Escape, another panel, a press outside) closes its list and cancels its request.
+  useEffect(() => {
+    if (!open) closeList.current();
+  }, [open]);
+
   // One panel of the header at a time: the menu drawer and this panel close each other.
   useEffect(() => {
     if (!open) return;
@@ -117,11 +157,8 @@ export function SearchBox({ phrase }: { phrase?: string }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const target = searchHref(normalizePhrase(String(new FormData(event.currentTarget).get("q") ?? "")));
-    if (open) {
-      setOpen(false);
-      toggle.current?.focus();
-      submittedTo = target === location.pathname ? null : target;
-    }
+    suggestions.reset();
+    leavePanel(target);
     router.push(target);
   };
 
@@ -134,7 +171,10 @@ export function SearchBox({ phrase }: { phrase?: string }) {
   // Only a move of the focus to an element outside the button and the form closes the panel.
   const closeOnLeave = (event: FocusEvent) => {
     const next = event.relatedTarget;
-    if (next instanceof Node && !form.current?.contains(next) && !toggle.current?.contains(next)) setOpen(false);
+    if (next instanceof Node && !form.current?.contains(next) && !toggle.current?.contains(next)) {
+      setOpen(false);
+      suggestions.close();
+    }
   };
 
   return (
@@ -190,25 +230,29 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         <p data-panel-only aria-hidden="true" className="mb-9 text-center text-search-title font-semibold tracking-tight lg:hidden">
           Szukaj w sklepie
         </p>
-        <div className="relative flex w-full min-w-0 items-center max-lg:max-w-176">
-          <label htmlFor={FIELD_ID} className="sr-only">
-            Szukaj produktów
-          </label>
-          <Input
-            id={FIELD_ID}
-            type="search"
-            name="q"
-            defaultValue={phrase}
-            placeholder="Czego szukasz?"
-            className="h-13 flex-1 pr-17 pl-4.75 md:text-base max-lg:h-14 max-lg:rounded-none max-lg:border-0 max-lg:border-b max-lg:bg-transparent max-lg:pr-12 max-lg:pl-0 max-lg:text-search"
-          />
-          <Button
-            type="submit"
-            className="absolute right-1.5 h-10 w-13 rounded-inset px-0 max-lg:right-0 max-lg:w-10 max-lg:rounded-full max-lg:border-0 max-lg:bg-transparent max-lg:text-muted-foreground max-lg:hover:bg-soft max-lg:hover:text-foreground"
-          >
-            <SearchIcon aria-hidden className="size-5 max-lg:size-5.5" />
-            <span className="sr-only">Szukaj</span>
-          </Button>
+        <div className="relative w-full min-w-0 max-lg:max-w-176">
+          <div className="relative flex items-center">
+            <label htmlFor={FIELD_ID} className="sr-only">
+              Szukaj produktów
+            </label>
+            <Input
+              id={FIELD_ID}
+              type="search"
+              name="q"
+              defaultValue={phrase}
+              placeholder="Czego szukasz?"
+              {...suggestions.field}
+              className="h-13 flex-1 pr-17 pl-4.75 md:text-base max-lg:h-14 max-lg:rounded-none max-lg:border-0 max-lg:border-b max-lg:bg-transparent max-lg:pr-12 max-lg:pl-0 max-lg:text-search"
+            />
+            <Button
+              type="submit"
+              className="absolute right-1.5 h-10 w-13 rounded-inset px-0 max-lg:right-0 max-lg:w-10 max-lg:rounded-full max-lg:border-0 max-lg:bg-transparent max-lg:text-muted-foreground max-lg:hover:bg-soft max-lg:hover:text-foreground"
+            >
+              <SearchIcon aria-hidden className="size-5 max-lg:size-5.5" />
+              <span className="sr-only">Szukaj</span>
+            </Button>
+          </div>
+          {suggestions.popup}
         </div>
         <noscript>
           <style>{COMPACT_CSS}</style>

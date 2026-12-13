@@ -22,17 +22,22 @@ use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * Scenarios O1 to O12 of the Checkout specification ("Testy – Współbieżność") on PostgreSQL: every participant is
  * a process of its own dispatching PlaceOrder (or MergeGuestCart) on command.bus (ConcurrentCommands of the Inventory
- * tests), all start at once. Each scenario runs 5 rounds on fresh variants, carts and keys; after every round the
+ * tests), all start at once. The scenarios whose result depends on which command takes the cart first (O5, O8–O10,
+ * O12) fix that order (inOrder) and run each order. The others run 5 rounds on fresh variants, carts and keys. After every run the
  * reserved units of every variant of the test are the sum of its active reservations, and every order of the test
  * has a reservation with its id as the key and the same lines, the delivery method of the test with its cost
  * (docs/features/delivery/spec.md, W5) and the lines of the `expectedLines` of the request that placed it. The rows commit, so they are deleted after the test.
@@ -173,31 +178,33 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
     }
 
     /**
-     * Odd rounds: the placement expects the list and the total the checkout showed before the merge (the customer's own
-     * line), so it places an order of exactly that line when it runs first and finds the content changed after the
-     * merge. Even rounds: the list and the total of a checkout read after the merge (both lines), so it finds the
-     * content changed when it runs first and places an order of both lines after the merge. The guest line is never
-     * lost and an order always has the lines of its list.
+     * O5: a placement of a customer and a merge of a guest cart into that customer, both on their way, in both orders
+     * of the lock of the customer cart (inOrder) and with the list of the checkout from before and after the merge.
+     * No line is lost and an order always has the lines of its list: a placement first orders its list when the cart
+     * still is that list (before) or is refused (after); a merge first leaves the cart of both lists, so the placement
+     * orders the list from after the merge or is refused.
      */
     public function testO5APlacementOfACustomerAtOnceWithAMergeIntoThatCustomerLosesNoLine(): void
     {
-        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+        foreach ([[true, true], [true, false], [false, true], [false, false]] as [$listBefore, $placementFirst]) {
             $customer = $this->customer();
             $own = $this->variant(10);
             $guestVariant = $this->variant(10);
-            $this->carts[] = CartFixture::cart($this->control, customerId: $customer, expiresAt: '+180 days', lines: [[$own, 1]]);
+            $cart = CartFixture::cart($this->control, customerId: $customer, expiresAt: '+180 days', lines: [[$own, 1]]);
+            $this->carts[] = $cart;
             $guest = $this->guestCart([[$guestVariant, 2]]);
-            $placement = 1 === $round % 2
+            $placement = $listBefore
                 ? $this->place(CartReference::customer($customer), self::GROSS, [[$own, 1]])
                 : $this->place(CartReference::customer($customer), 3 * self::GROSS, [[$own, 1], [$guestVariant, 2]]);
+            $merge = new MergeGuestCart($customer, $guest);
 
-            $outcomes = ConcurrentCommands::run($this->control, [$placement, new MergeGuestCart($customer, $guest)]);
+            $outcomes = $this->inOrder($cart, $placementFirst ? [$placement, $merge] : [$merge, $placement]);
 
-            $message = 'O5 round '.$round.(1 === $round % 2 ? ' (list before the merge)' : ' (list after the merge)');
-            [$placed, $merge] = $outcomes;
-            self::assertSame(Outcome::SUCCESS, $merge->kind, $message.': '.$merge->message);
-            self::assertSame('merged', $merge->result['result'] ?? null, $message);
-            self::assertContains($placed->kind, [Outcome::SUCCESS, CartContentChanged::class], $message.': '.$placed->message);
+            $message = 'O5 '.($listBefore ? 'list before the merge' : 'list after the merge').', '.($placementFirst ? 'placement first' : 'merge first');
+            [$placed, $merged] = $placementFirst ? $outcomes : [$outcomes[1], $outcomes[0]];
+            self::assertSame(Outcome::SUCCESS, $merged->kind, $message.': '.$merged->message);
+            self::assertSame('merged', $merged->result['result'] ?? null, $message);
+            self::assertSame($listBefore === $placementFirst ? Outcome::SUCCESS : CartContentChanged::class, $placed->kind, $message.': '.$placed->message);
             $ordered = [];
             if (Outcome::SUCCESS === $placed->kind) {
                 $orderId = self::orderIdOf($placed);
@@ -287,29 +294,31 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
     }
 
     /**
-     * O8: the list of the checkout is from before a change of the quantity of its line in another tab. Either the
-     * order is placed with the quantity of the list and the late change finds no line, or the change comes first and
-     * the placement is refused with the new quantity in the cart; never an order with the new quantity.
+     * O8: the list of the checkout is from before a change of the quantity of its line in another tab, both on their
+     * way, in both orders of the lock of the cart (inOrder). A placement first orders the quantity of the list and the
+     * late change finds no line; a change first leaves the new quantity in the cart and the placement is refused.
+     * Never an order with the new quantity.
      */
     public function testO8APlacementWithTheListFromBeforeAChangeOfTheQuantityNeverOrdersTheNewQuantity(): void
     {
-        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+        foreach ([true, false] as $placementFirst) {
             $variant = $this->variant(10);
             $cart = $this->guestCart([[$variant, 1]]);
+            $placement = $this->place(CartReference::guest($cart), self::GROSS, [[$variant, 1]]);
+            $change = new ChangeCartItemQuantity(CartRef::guest($cart), $variant, 3);
 
-            [$placed, $change] = ConcurrentCommands::run($this->control, [
-                $this->place(CartReference::guest($cart), self::GROSS, [[$variant, 1]]),
-                new ChangeCartItemQuantity(CartRef::guest($cart), $variant, 3),
-            ]);
+            $outcomes = $this->inOrder($cart, $placementFirst ? [$placement, $change] : [$change, $placement]);
 
-            $message = 'O8 round '.$round;
-            if (Outcome::SUCCESS === $placed->kind) {
-                self::assertSame(CartLineNotFound::class, $change->kind, $message.': the late change finds the emptied cart: '.$change->message);
+            $message = 'O8 '.($placementFirst ? 'placement first' : 'change first');
+            [$placed, $changed] = $placementFirst ? $outcomes : [$outcomes[1], $outcomes[0]];
+            if ($placementFirst) {
+                self::assertSame(Outcome::SUCCESS, $placed->kind, $message.': '.$placed->message);
+                self::assertSame(CartLineNotFound::class, $changed->kind, $message.': the late change finds the emptied cart: '.$changed->message);
                 self::assertSame([$variant => 1], OrderingFixture::orderLines($this->control, (string) self::orderIdOf($placed)), $message);
                 self::assertSame([], CartFixture::lines($this->control, $cart), $message);
             } else {
                 self::assertSame(CartContentChanged::class, $placed->kind, $message.': '.$placed->message);
-                self::assertSame(Outcome::SUCCESS, $change->kind, $message.': '.$change->message);
+                self::assertSame(Outcome::SUCCESS, $changed->kind, $message.': '.$changed->message);
                 self::assertSame([[$variant, 3]], CartFixture::lines($this->control, $cart), $message.': the new quantity stays in the cart');
             }
             $this->assertInvariant($message);
@@ -317,25 +326,27 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
     }
 
     /**
-     * O9: another variant is added in another tab while the checkout places the order. Either the order has the lines
-     * of the list and the cart only the new line, or the placement is refused and the cart has both; the added line is
-     * never ordered and never lost.
+     * O9: another variant is added in another tab while the checkout places the order, in both orders of the lock of
+     * the cart (inOrder). A placement first orders the lines of the list and leaves the cart only the new line; an
+     * addition first makes the placement refused with both lines in the cart. The added line is never ordered and
+     * never lost.
      */
     public function testO9APlacementAtOnceWithAnAdditionOfAnotherVariantNeverOrdersTheAddedLine(): void
     {
-        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+        foreach ([true, false] as $placementFirst) {
             $variant = $this->variant(10);
             $added = $this->variant(10);
             $cart = $this->guestCart([[$variant, 1]]);
+            $placement = $this->place(CartReference::guest($cart), self::GROSS, [[$variant, 1]]);
+            $addition = new AddCartItem(CartRef::guest($cart), $added, 2);
 
-            [$placed, $addition] = ConcurrentCommands::run($this->control, [
-                $this->place(CartReference::guest($cart), self::GROSS, [[$variant, 1]]),
-                new AddCartItem(CartRef::guest($cart), $added, 2),
-            ]);
+            $outcomes = $this->inOrder($cart, $placementFirst ? [$placement, $addition] : [$addition, $placement]);
 
-            $message = 'O9 round '.$round;
-            self::assertSame(Outcome::SUCCESS, $addition->kind, $message.': '.$addition->message);
-            if (Outcome::SUCCESS === $placed->kind) {
+            $message = 'O9 '.($placementFirst ? 'placement first' : 'addition first');
+            [$placed, $addedOutcome] = $placementFirst ? $outcomes : [$outcomes[1], $outcomes[0]];
+            self::assertSame(Outcome::SUCCESS, $addedOutcome->kind, $message.': '.$addedOutcome->message);
+            if ($placementFirst) {
+                self::assertSame(Outcome::SUCCESS, $placed->kind, $message.': '.$placed->message);
                 self::assertSame([$variant => 1], OrderingFixture::orderLines($this->control, (string) self::orderIdOf($placed)), $message);
                 self::assertSame([[$added, 2]], CartFixture::lines($this->control, $cart), $message.': the cart has only the new line');
             } else {
@@ -347,25 +358,27 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
     }
 
     /**
-     * O10: one of two lines is removed in another tab while the checkout places the order of both. Either the order
-     * has both lines and the late removal changes nothing (RemoveCartItem takes a missing line as done), or the
-     * placement is refused and the cart has the other line.
+     * O10: one of two lines is removed in another tab while the checkout places the order of both, in both orders of
+     * the lock of the cart (inOrder). A placement first orders both lines and the late removal changes nothing
+     * (RemoveCartItem takes a missing line as done); a removal first makes the placement refused with the other line
+     * in the cart.
      */
     public function testO10APlacementOfTwoLinesAtOnceWithARemovalOfOneOrdersBothOrNone(): void
     {
-        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+        foreach ([true, false] as $placementFirst) {
             $a = $this->variant(10);
             $b = $this->variant(10);
             $cart = $this->guestCart([[$a, 1], [$b, 1]]);
+            $placement = $this->place(CartReference::guest($cart), 2 * self::GROSS, [[$a, 1], [$b, 1]]);
+            $removal = new RemoveCartItem(CartRef::guest($cart), $b);
 
-            [$placed, $removal] = ConcurrentCommands::run($this->control, [
-                $this->place(CartReference::guest($cart), 2 * self::GROSS, [[$a, 1], [$b, 1]]),
-                new RemoveCartItem(CartRef::guest($cart), $b),
-            ]);
+            $outcomes = $this->inOrder($cart, $placementFirst ? [$placement, $removal] : [$removal, $placement]);
 
-            $message = 'O10 round '.$round;
-            self::assertSame(Outcome::SUCCESS, $removal->kind, $message.': '.$removal->message);
-            if (Outcome::SUCCESS === $placed->kind) {
+            $message = 'O10 '.($placementFirst ? 'placement first' : 'removal first');
+            [$placed, $removed] = $placementFirst ? $outcomes : [$outcomes[1], $outcomes[0]];
+            self::assertSame(Outcome::SUCCESS, $removed->kind, $message.': '.$removed->message);
+            if ($placementFirst) {
+                self::assertSame(Outcome::SUCCESS, $placed->kind, $message.': '.$placed->message);
                 self::assertSame(self::sorted([$a => 1, $b => 1]), OrderingFixture::orderLines($this->control, (string) self::orderIdOf($placed)), $message);
                 self::assertSame([], CartFixture::lines($this->control, $cart), $message);
             } else {
@@ -407,46 +420,124 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
      * O12: the gap the expected lines close (R1 of docs/features/cart-order-consistency/spec.md). Two variants of the same
      * price; the checkout showed A × 2 and B × 1, and another tab turns the cart into A × 1 and B × 2, the same total.
      * The change takes two commands (B to 2, A to 1) and the state between them has another total, which the total
-     * check alone would catch; so in odd rounds B is changed before the round (the cart is A × 2, B × 2 when it starts)
-     * and only the change of A runs at once with the placement: the placement sees either the state between or the
-     * final state with the same total. Even rounds run both changes at once with the placement from A × 2, B × 1, so
-     * the placement can also come first. Whatever runs first, an order has exactly the lines of the list and both
-     * changes then find the emptied cart, or the placement is refused as changed and both changes are in the cart;
-     * never an order of A × 1 and B × 2.
+     * check alone would catch; so one setup changes B before the run (the cart is A × 2, B × 2 when it starts) and only
+     * the change of A runs with the placement: the placement sees the state between (first) or the final state with the
+     * same total (after the change). The other runs both changes with the placement from A × 2, B × 1. Each runs in both
+     * orders of the lock of the cart (inOrder). Only a placement first from the cart of its list orders, exactly the
+     * lines of the list, and the changes then find the emptied cart; every other placement is refused as changed and
+     * the changes are in the cart. Never an order of A × 1 and B × 2.
      */
     public function testO12SwappedQuantitiesAtTheSameTotalInAnotherTabNeverGiveAnOrderOfOtherLines(): void
     {
-        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+        foreach ([[true, true], [true, false], [false, true], [false, false]] as [$bChangedBefore, $placementFirst]) {
             $a = $this->variant(10);
             $b = $this->variant(10);
-            $odd = 1 === $round % 2;
-            $cart = $this->guestCart($odd ? [[$a, 2], [$b, 2]] : [[$a, 2], [$b, 1]]);
-            $changes = $odd
+            $cart = $this->guestCart($bChangedBefore ? [[$a, 2], [$b, 2]] : [[$a, 2], [$b, 1]]);
+            $changes = $bChangedBefore
                 ? [new ChangeCartItemQuantity(CartRef::guest($cart), $a, 1)]
-                : [new ChangeCartItemQuantity(CartRef::guest($cart), $a, 1), new ChangeCartItemQuantity(CartRef::guest($cart), $b, 2)];
+                : [new ChangeCartItemQuantity(CartRef::guest($cart), $b, 2), new ChangeCartItemQuantity(CartRef::guest($cart), $a, 1)];
+            $placement = $this->place(CartReference::guest($cart), 3 * self::GROSS, [[$a, 2], [$b, 1]]);
 
-            $outcomes = ConcurrentCommands::run($this->control, [$this->place(CartReference::guest($cart), 3 * self::GROSS, [[$a, 2], [$b, 1]]), ...$changes]);
+            $outcomes = $this->inOrder($cart, $placementFirst ? [$placement, ...$changes] : [...$changes, $placement]);
 
-            $message = 'O12 round '.$round.($odd ? ' (B changed before, A at once)' : ' (A and B at once)');
-            $placed = $outcomes[0];
-            $outcomes = \array_slice($outcomes, 1);
-            if (Outcome::SUCCESS === $placed->kind) {
-                self::assertSame(self::sorted([$a => 2, $b => 1]), OrderingFixture::orderLines($this->control, (string) self::orderIdOf($placed)), $message.': an order of other lines than the list');
-            }
-            self::assertContains($placed->kind, [Outcome::SUCCESS, CartContentChanged::class], $message.': '.$placed->message);
-            if (Outcome::SUCCESS === $placed->kind) {
-                foreach ($outcomes as $change) {
+            $message = 'O12 '.($bChangedBefore ? 'B changed before, A at once' : 'A and B at once').', '.($placementFirst ? 'placement first' : 'changes first');
+            $placed = $placementFirst ? $outcomes[0] : $outcomes[\count($outcomes) - 1];
+            $changed = $placementFirst ? \array_slice($outcomes, 1) : \array_slice($outcomes, 0, -1);
+            if ($placementFirst && !$bChangedBefore) {
+                self::assertSame(Outcome::SUCCESS, $placed->kind, $message.': '.$placed->message);
+                self::assertSame(self::sorted([$a => 2, $b => 1]), OrderingFixture::orderLines($this->control, (string) self::orderIdOf($placed)), $message.': the order has the lines of the list');
+                foreach ($changed as $change) {
                     self::assertSame(CartLineNotFound::class, $change->kind, $message.': a change after the order finds the emptied cart: '.$change->message);
                 }
                 self::assertSame([], CartFixture::lines($this->control, $cart), $message);
             } else {
-                foreach ($outcomes as $change) {
+                self::assertSame(CartContentChanged::class, $placed->kind, $message.': '.$placed->message);
+                foreach ($changed as $change) {
                     self::assertSame(Outcome::SUCCESS, $change->kind, $message.': '.$change->message);
                 }
                 self::assertSame([[$a, 1], [$b, 2]], CartFixture::lines($this->control, $cart), $message.': the changes are in the cart');
             }
             $this->assertInvariant($message);
         }
+    }
+
+    /**
+     * Runs the commands while all of them are on their way, in a fixed order of the lock of the cart (#899): a
+     * participant locks the row of the cart; the first command starts and waits for it, each next one starts only once
+     * the one before it waits too, and the holder commits when all of them wait. PostgreSQL grants a row to its waiters
+     * in the order they came, so the commands take the cart in the order given and both branches of a scenario are
+     * tested on purpose, not by chance. The waiting is read from pg_locks, never timed.
+     *
+     * @param list<object> $commands
+     *
+     * @return list<Outcome> in the order of the commands
+     */
+    private function inOrder(string $cartId, array $commands): array
+    {
+        $tag = 'place-order-'.bin2hex(random_bytes(8));
+        $held = sys_get_temp_dir().'/'.$tag;
+        $count = \count($commands);
+        $participants = [static function (ContainerInterface $container) use ($cartId, $count, $held, $tag): array {
+            $connection = $container->get('doctrine.dbal.default_connection');
+            \assert($connection instanceof Connection);
+            $connection->beginTransaction();
+            $connection->executeQuery('SELECT id FROM cart_cart WHERE id = ? FOR UPDATE', [$cartId]);
+            touch($held);
+            $allWaited = self::await(static fn (): bool => self::waiting($connection, $tag) === $count);
+            $connection->commit();
+
+            return ['allWaited' => $allWaited];
+        }];
+        foreach ($commands as $index => $command) {
+            $participants[] = static function (ContainerInterface $container) use ($command, $index, $held, $tag): mixed {
+                $connection = $container->get('doctrine.dbal.default_connection');
+                $bus = $container->get('command.bus');
+                \assert($connection instanceof Connection && $bus instanceof MessageBusInterface);
+                // The tag names the backends of this run, so a lock waited on elsewhere in the database does not count.
+                $connection->executeStatement(\sprintf("SET application_name = '%s'", $tag));
+                if (!self::await(static fn (): bool => is_file($held) && self::waiting($connection, $tag) === $index)) {
+                    throw new \RuntimeException(\sprintf('Command %d did not find the %d commands before it waiting.', $index, $index));
+                }
+
+                return $bus->dispatch($command)->last(HandledStamp::class)?->getResult();
+            };
+        }
+
+        try {
+            $outcomes = ConcurrentCommands::run($this->control, $participants);
+        } finally {
+            if (is_file($held)) {
+                unlink($held);
+            }
+        }
+        $holder = array_shift($outcomes);
+        self::assertNotNull($holder);
+        self::assertSame(Outcome::SUCCESS, $holder->kind, (string) $holder->message);
+        self::assertSame(['allWaited' => true], $holder->result, 'the cart was held until every command waited for it');
+
+        return $outcomes;
+    }
+
+    /** The backends of this run (`$tag`) other than this one that wait for a lock of a row or a transaction (not an advisory one). */
+    private static function waiting(Connection $connection, string $tag): int
+    {
+        return OrderingFixture::count($connection, "SELECT COUNT(DISTINCT l.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND l.locktype <> 'advisory' AND a.application_name = ? AND l.pid <> pg_backend_pid()", [$tag]);
+    }
+
+    /**
+     * @param \Closure(): bool $condition
+     */
+    private static function await(\Closure $condition): bool
+    {
+        $deadline = Monotonic::seconds() + 10.0;
+        while (!$condition()) {
+            if (Monotonic::seconds() > $deadline) {
+                return false;
+            }
+            usleep(5000);
+        }
+
+        return true;
     }
 
     /**

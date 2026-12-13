@@ -24,6 +24,14 @@ use App\Catalog\Domain\Product\ProductStatus;
  * searches: the axes (with the categories, the availability and the values of the selected axes), then the values of
  * every axis found ({@see axesSearches()}, {@see valuesSearches()}).
  *
+ * The page and the facets are two requests (docs/features/search-completeness/spec.md, D1): {@see pageSearches()} gives
+ * the page with a search of size 0 counting the total, {@see facetSearches()} the groups and the price range, without
+ * the page, its number or its sort.
+ *
+ * The brand and the filterable parameters are conditions on the product (`brand`, `attrs`), in every query beside the
+ * variant conditions; their facets are aggregations of the groups ({@see FacetGroup::$brands},
+ * {@see FacetGroup::$parameters}, {@see FacetGroup::$withoutParameter}).
+ *
  * The status is in every query, so no search ever sees a draft. The phrase matches exactly, or with typos in the second
  * search of a listing whose phrase matches nothing exactly ({@see ElasticsearchProductSearch}).
  */
@@ -31,6 +39,8 @@ final readonly class ProductSearchQuery
 {
     public const int MAX_AXES = 10;
     public const int MAX_VALUES_PER_AXIS = 30;
+    /** The brands of the brand facet; one shard counts the largest ones exactly. */
+    public const int MAX_BRANDS = 20;
     /**
      * The aggregation of the search of the facets of a listing with a phrase and variant conditions that counts the
      * products with the conditions of the page: the total. The hits of that search count the products the phrase
@@ -67,7 +77,7 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * Whether the facets are one search after the page (with a phrase): the groups are aggregations of it, named by
+     * Whether the facets are one search (with a phrase): the groups are aggregations of it, named by
      * {@see groupName()}.
      */
     public function facetsInOneSearch(): bool
@@ -81,30 +91,19 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * The searches of the first multi search: the page, then a search per group, then (without options) the lowest and
-     * the highest price; with a phrase the page and one search with all of them as aggregations ("prices" for the
-     * price range).
+     * The multi search of a page: the page, then a search of size 0 that counts. Without a phrase it counts the total;
+     * with a phrase its hits are the products the phrase matches in the category (whether to search again with typos)
+     * and its aggregation {@see TOTAL} the total, when there are other conditions.
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{array<string, mixed>, array<string, mixed>}> the header and the body of every search (the
+     *                                                                 multi search adds the request cache of
+     *                                                                 Elasticsearch to every header)
      */
-    public function searches(int $from, int $size): array
+    public function pageSearches(int $from, int $size): array
     {
-        return array_map(static fn (array $search): array => $search[1], $this->multiSearch($from, $size));
-    }
-
-    /**
-     * The searches of {@see searches()}, each with the header line of the multi search that sends it (the multi search
-     * adds the request cache of Elasticsearch to every header).
-     *
-     * @return list<array{array<string, mixed>, array<string, mixed>}> the header and the body of every search
-     */
-    public function multiSearch(int $from, int $size): array
-    {
-        $options = self::options($this->criteria);
-        $all = $this->productFilters($options, $this->criteria->availableOnly || $this->priced(), $this->priced());
+        $all = $this->allFilters();
         // The page does not count: the exact total makes Elasticsearch visit, score and sort every match, while a
-        // search of size 0 counts them without scoring (the group with the conditions of the page, or the search of
-        // the facets of a phrase).
+        // search of size 0 counts them without scoring.
         $page = [
             'sort' => self::sort($this->criteria->sort()),
             'track_total_hits' => false,
@@ -116,7 +115,25 @@ final readonly class ProductSearchQuery
         // push out the facets, which every page and sort of the listing shares.
         $pageHeader = ['request_cache' => false];
 
-        $searches = [[$pageHeader, ['query' => $this->query($all), ...$page]]];
+        $count = ['query' => $this->query(null === $this->criteria->phrase ? $all : []), 'size' => 0, 'track_total_hits' => true];
+        if (null !== $this->criteria->phrase && [] !== $all) {
+            $count['aggs'] = [self::TOTAL => ['filter' => self::filterOf($all)]];
+        }
+
+        return [[$pageHeader, ['query' => $this->query($all), ...$page]], [[], $count]];
+    }
+
+    /**
+     * The multi search of the facets: a search per group, then (without options) the lowest and the highest price;
+     * with a phrase one search with all of them as aggregations ("prices" for the price range, {@see TOTAL} for the
+     * total). Every search is of size 0, in the request cache.
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}> the header and the body of every search
+     */
+    public function facetSearches(): array
+    {
+        $all = $this->allFilters();
+        $searches = [];
         if ($this->facetsInOneSearch()) {
             $aggregations = [];
             foreach ($this->groups as $index => $group) {
@@ -124,7 +141,7 @@ final readonly class ProductSearchQuery
             }
             if ($this->priceOfProducts) {
                 $aggregations['prices'] = [
-                    'filter' => ['term' => ['purchasable' => true]],
+                    'filter' => self::filterOf([['term' => ['purchasable' => true]], ...$this->productConditions(false, null)]),
                     'aggs' => ['min' => ['min' => ['field' => 'from_gross']], 'max' => ['max' => ['field' => 'max_gross']]],
                 ];
             }
@@ -142,7 +159,7 @@ final readonly class ProductSearchQuery
         if ($this->priceOfProducts) {
             foreach (['from_gross' => 'asc', 'max_gross' => 'desc'] as $field => $order) {
                 $searches[] = [[], [
-                    'query' => $this->query([['term' => ['purchasable' => true]]]),
+                    'query' => $this->query([['term' => ['purchasable' => true]], ...$this->productConditions(false, null)]),
                     'size' => 1,
                     '_source' => false,
                     'track_total_hits' => false,
@@ -183,6 +200,39 @@ final readonly class ProductSearchQuery
         }
 
         return $this->overflowSearches($parts);
+    }
+
+    /**
+     * The searches counting the thirty values of the given parameters in a group whose terms aggregation over `attrs`
+     * left tokens out.
+     *
+     * @param list<string> $names
+     *
+     * @return list<array<string, mixed>> one search
+     */
+    public function parameterSearches(int $group, array $names): array
+    {
+        $aggregations = [];
+        foreach ($names as $position => $name) {
+            $aggregations['values_'.$position] = self::terms('attrs', self::MAX_VALUES_PER_AXIS, ProductFacetTokens::attributesOfNamePattern($name));
+        }
+
+        return $this->overflowSearches([[$group, $aggregations]]);
+    }
+
+    /**
+     * The filterable parameters of the criteria with the names as strings (PHP turns a numeric name into an int key).
+     *
+     * @return list<array{string, list<string>}>
+     */
+    public static function parameters(ProductSearchCriteria $criteria): array
+    {
+        $parameters = [];
+        foreach ($criteria->parameters as $name => $values) {
+            $parameters[] = [(string) $name, $values];
+        }
+
+        return $parameters;
     }
 
     /**
@@ -233,15 +283,27 @@ final readonly class ProductSearchQuery
         }
         // The total of a listing without a phrase: the group with the conditions of the page, or a search that only
         // counts when no facet has them (two axes without the category facet, three axes).
+        $kind = self::kind($options, $priced);
         if (null === $criteria->phrase) {
-            self::need($groups, new FacetGroup(self::kind($options, $priced), $options, $buyable, $priced, total: true));
+            self::need($groups, new FacetGroup($kind, $options, $buyable, $priced, total: true));
+        }
+        // The brands without a brand condition and the parameters without selection count with the conditions of the
+        // page; the brands with one without it, and each selected parameter without its own condition.
+        self::need($groups, new FacetGroup($kind, $options, $buyable, $priced, brands: [] === $criteria->brands, parameters: true));
+        if ([] !== $criteria->brands) {
+            self::need($groups, new FacetGroup($kind, $options, $buyable, $priced, withoutBrand: true, brands: true));
+        }
+        foreach (self::parameters($criteria) as [$name]) {
+            self::need($groups, new FacetGroup($kind, $options, $buyable, $priced, withoutParameter: $name));
         }
 
         return array_values($groups);
     }
 
     /**
-     * Adds what a group counts to the group of the same conditions.
+     * Adds what a group counts to the group of the same conditions. The brands and the parameters never join a group of
+     * tokens: the search of the tokens stays the same body as without them, so it shares its entry of the request cache
+     * with the same search of other listings (the axis alone of a listing with one option is the listing without it).
      *
      * @param array<string, FacetGroup> $groups
      */
@@ -254,7 +316,7 @@ final readonly class ProductSearchQuery
             sort($values, \SORT_STRING);
 
             return [$option[0], $values];
-        }, $sorted), $group->buyable, $group->priced], \JSON_THROW_ON_ERROR);
+        }, $sorted), $group->buyable, $group->priced, $group->withoutBrand, $group->withoutParameter, $group->brands || $group->parameters], \JSON_THROW_ON_ERROR);
 
         $groups[$key] = isset($groups[$key]) ? $groups[$key]->with($group) : $group;
     }
@@ -302,8 +364,51 @@ final readonly class ProductSearchQuery
      */
     private function firstAggregations(FacetGroup $group): array
     {
+        return [...$this->variantAggregations($group), ...$this->productAggregations($group)];
+    }
+
+    /**
+     * The brands and the parameters a group counts: the twenty brands with most products (and the selected ones), every
+     * token of `attrs` up to the size of terms, or the thirty values of the selected parameter of the group (and the
+     * selected ones).
+     *
+     * @return array<string, mixed>
+     */
+    private function productAggregations(FacetGroup $group): array
+    {
+        $aggregations = [];
+        $brands = $this->criteria->brands;
+        if ($group->brands) {
+            $aggregations['brands'] = ['terms' => ['field' => 'brand', 'size' => self::MAX_BRANDS, 'order' => self::BY_COUNT]];
+            if ([] !== $brands) {
+                $aggregations['chosen_brands'] = self::terms('brand', \count($brands), $brands);
+            }
+        }
+        if ($group->parameters) {
+            $aggregations['attrs'] = ['terms' => ['field' => 'attrs', 'size' => $this->termsSize, 'order' => self::BY_COUNT]];
+        }
+        if (null !== $group->withoutParameter) {
+            $name = $group->withoutParameter;
+            $values = $this->criteria->parameters[$name] ?? [];
+            $aggregations['parameter'] = self::terms('attrs', self::MAX_VALUES_PER_AXIS, ProductFacetTokens::attributesOfNamePattern($name));
+            $aggregations['chosen_parameter'] = self::terms('attrs', max(1, \count($values)), array_map(
+                static fn (string $value): string => ProductFacetTokens::attributeToken($name, $value),
+                $values,
+            ));
+        }
+
+        return $aggregations;
+    }
+
+    /**
+     * The aggregations of the variant conditions of a group.
+     *
+     * @return array<string, mixed>
+     */
+    private function variantAggregations(FacetGroup $group): array
+    {
         if (FacetGroup::TOKENS === $group->kind) {
-            return ['tokens' => ['terms' => ['field' => self::tokenField($group), 'size' => $this->termsSize, 'order' => self::BY_COUNT]]];
+            return !$group->countsTokens() ? [] : ['tokens' => ['terms' => ['field' => self::tokenField($group), 'size' => $this->termsSize, 'order' => self::BY_COUNT]]];
         }
 
         $aggregations = [];
@@ -460,7 +565,43 @@ final readonly class ProductSearchQuery
      */
     private function groupFilters(FacetGroup $group): array
     {
-        return $this->productFilters($group->options, $group->buyable, $group->priced);
+        return [
+            ...$this->productFilters($group->options, $group->buyable, $group->priced),
+            ...$this->productConditions($group->withoutBrand, $group->withoutParameter),
+        ];
+    }
+
+    /**
+     * Every condition of the page but the category and the phrase.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function allFilters(): array
+    {
+        return [
+            ...$this->productFilters(self::options($this->criteria), $this->criteria->availableOnly || $this->priced(), $this->priced()),
+            ...$this->productConditions(false, null),
+        ];
+    }
+
+    /**
+     * The brand and the filterable parameters (Z6): any of the brands, and per parameter any of its values.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function productConditions(bool $withoutBrand, ?string $withoutParameter): array
+    {
+        $filters = [];
+        if ([] !== $this->criteria->brands && !$withoutBrand) {
+            $filters[] = ['terms' => ['brand' => $this->criteria->brands]];
+        }
+        foreach (self::parameters($this->criteria) as [$name, $values]) {
+            if ($name !== $withoutParameter) {
+                $filters[] = ['terms' => ['attrs' => array_map(static fn (string $value): string => ProductFacetTokens::attributeToken($name, $value), $values)]];
+            }
+        }
+
+        return $filters;
     }
 
     /**
@@ -591,23 +732,22 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * Every word must match: exactly also across fields, or with typos, which needs the words in one field
-     * (cross_fields takes no fuzziness). The typo search runs only when nothing matches exactly, so it has no exact
-     * branch to rank above it.
+     * Every word must match (Z5): exactly also across fields, the brand among them, or with typos in the field that
+     * joins the name, the category names, the short description and the brand (`typo`, ES-INDEX variant L2), as
+     * cross_fields takes no fuzziness. The typo search runs only when nothing matches exactly, so it has no exact branch
+     * to rank above it; its matches are ranked by the same words with typos in the name and the category names, so a
+     * match in the name comes before one in the description only.
      *
      * @return array<string, mixed>
      */
     private static function phrase(string $phrase, bool $typos): array
     {
         if ($typos) {
-            return ['multi_match' => [
-                'query' => $phrase,
-                'type' => 'most_fields',
-                'operator' => 'and',
-                'fuzziness' => 'AUTO',
-                'prefix_length' => 1,
-                'max_expansions' => 20,
-                'fields' => ['name.folded^3', 'category_names.folded^2', 'short_description.folded'],
+            $fuzzy = ['fuzziness' => 'AUTO', 'prefix_length' => 1, 'max_expansions' => 20];
+
+            return ['bool' => [
+                'must' => [['match' => ['typo' => ['query' => $phrase, 'operator' => 'and', ...$fuzzy]]]],
+                'should' => [['multi_match' => ['query' => $phrase, 'type' => 'most_fields', 'fields' => ['name.folded^3', 'category_names.folded^2'], ...$fuzzy]]],
             ]];
         }
 
@@ -615,7 +755,7 @@ final readonly class ProductSearchQuery
             'query' => $phrase,
             'type' => 'cross_fields',
             'operator' => 'and',
-            'fields' => ['name^3', 'name.folded^3', 'category_names^2', 'category_names.folded^2', 'short_description', 'short_description.folded'],
+            'fields' => ['name^3', 'name.folded^3', 'category_names^2', 'category_names.folded^2', 'brand.folded^3', 'short_description', 'short_description.folded'],
         ]];
     }
 

@@ -39,14 +39,13 @@ interface VariantSource
 
     /**
      * A product that does not exist is left out, the order of products is unspecified; the variants of a product
-     * are in position order.
+     * are in position order. The main image is the first of the images of the product.
      *
      * @param list<ProductId> $ids
-     * @param bool            $withImages whether the first image is read; without it both image keys are null
      *
-     * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, imageKey: string|null, imageAlt: string|null, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none; the key and the alternative text of the first image of the product, null without images
+     * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, mainImage: array{key: string, alt: string}|null, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none
      */
-    public function ofProducts(array $ids, bool $withImages = false): array;
+    public function ofProducts(array $ids): array;
 
     /**
      * The variants of SKUs as stored (CodeText), of drafts too; a SKU of no variant is left out.

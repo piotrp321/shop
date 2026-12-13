@@ -10,7 +10,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Query string of GET /api/v1/products, without the repeated `option` key (see {@see OptionFilter}). The violation
+ * Query string of GET /api/v1/products, without the repeated keys (see {@see ListingFilters}). The violation
  * messages never contain the submitted value.
  */
 final class ListProductsQuery
@@ -23,8 +23,8 @@ final class ListProductsQuery
     public const string AVAILABLE = 'true';
     public const string BAD_PHRASE = 'Szukana fraza zawiera niedozwolone znaki.';
     // Strings, not ints: the query-string denormalizer would silently cut "10.5" to 10 (and deprecate doing so).
-    private const string GROSZE_PATTERN = '/^\d{1,12}\z/';
-    private const string BAD_PRICE = 'Cena musi być liczbą całkowitą groszy, 0 albo więcej.';
+    public const string GROSZE_PATTERN = '/^\d{1,12}\z/';
+    public const string BAD_PRICE = 'Cena musi być liczbą całkowitą groszy, 0 albo więcej.';
 
     public function __construct(
         #[Assert\NotBlank(allowNull: true)]
@@ -75,12 +75,20 @@ final class ListProductsQuery
         return null === $this->priceMax ? null : (int) $this->priceMax;
     }
 
+    /**
+     * The price range of a listing filter, shared with {@see ProductFacetsQuery}.
+     */
+    public static function validatePriceRange(ExecutionContextInterface $context, ?string $priceMin, ?string $priceMax): void
+    {
+        if (1 === preg_match(self::GROSZE_PATTERN, $priceMin ?? '') && 1 === preg_match(self::GROSZE_PATTERN, $priceMax ?? '') && (int) $priceMin > (int) $priceMax) {
+            $context->buildViolation('Cena minimalna nie może być wyższa niż maksymalna.')->atPath('priceMin')->addViolation();
+        }
+    }
+
     #[Assert\Callback]
     public function validateCombinations(ExecutionContextInterface $context): void
     {
-        if (1 === preg_match(self::GROSZE_PATTERN, $this->priceMin ?? '') && 1 === preg_match(self::GROSZE_PATTERN, $this->priceMax ?? '') && $this->priceMin() > $this->priceMax()) {
-            $context->buildViolation('Cena minimalna nie może być wyższa niż maksymalna.')->atPath('priceMin')->addViolation();
-        }
+        self::validatePriceRange($context, $this->priceMin, $this->priceMax);
         if (self::SORT_RELEVANCE === $this->sort && null === $this->q) {
             $context->buildViolation('To sortowanie wymaga szukanej frazy.')->atPath('sort')->addViolation();
         }

@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { type BreadcrumbItem, Breadcrumbs } from "@/catalog/Breadcrumbs";
+import { blockedLink } from "@/components/LockableFields";
 import { cn } from "@/lib/utils";
 
 /** The page of the cart, checkout, confirmation and account screens: the head (`ScreenHead`) and the body (`ScreenBody`). */
@@ -18,21 +19,24 @@ export function ScreenHead({
   crumbs,
   lead,
   step,
+  locked = false,
   children,
 }: {
   crumbs: BreadcrumbItem[];
   lead?: ReactNode;
   step?: CheckoutStep;
+  /** The links of the path and of the steps are blocked (`blockedLink`): the order of the screen is on its way. */
+  locked?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="container-page pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)] pb-[clamp(2rem,1.25rem+1.6vw,2.75rem)]">
-      <Breadcrumbs items={[{ name: "Strona główna", href: "/" }, ...crumbs]} />
+      <Breadcrumbs items={[{ name: "Strona główna", href: "/" }, ...crumbs]} locked={locked} />
       <div className="mt-5 grid gap-x-16 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:items-end">
         {children}
         {lead !== undefined && <div className="max-w-[40rem] text-lg text-pretty text-soft-foreground">{lead}</div>}
       </div>
-      {step !== undefined && <CheckoutSteps current={step} />}
+      {step !== undefined && <CheckoutSteps current={step} locked={locked} />}
     </div>
   );
 }
@@ -76,7 +80,8 @@ const STEPS = [
  * them; the current step is filled primary, a done step tinted with a check and a link back. A later step is text: going forward
  * belongs to the buttons of the screen. Below 640 px only the label of the current step shows.
  */
-export function CheckoutSteps({ current }: { current: CheckoutStep }) {
+export function CheckoutSteps({ current, locked = false }: { current: CheckoutStep; locked?: boolean }) {
+  const blocked = blockedLink(locked);
   return (
     <nav aria-label="Etapy zamówienia" className="mt-8">
       <ol className="flex flex-wrap items-center justify-center gap-y-3">
@@ -111,7 +116,7 @@ export function CheckoutSteps({ current }: { current: CheckoutStep }) {
               className="flex items-center before:mx-3.5 before:size-2 before:shrink-0 before:rotate-45 before:border-t-2 before:border-r-2 before:border-muted-foreground before:opacity-60 first:before:hidden sm:before:mx-7"
             >
               {state === "done" && step.href !== undefined ? (
-                <Link href={step.href} prefetch={false} className="group inline-flex items-center gap-3.5">
+                <Link href={step.href} prefetch={false} {...blocked} className={cn("group inline-flex items-center gap-3.5", blocked.className)}>
                   {content}
                 </Link>
               ) : (

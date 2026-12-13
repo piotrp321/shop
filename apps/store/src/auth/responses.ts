@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { abortWith, BFF_TIMEOUT_MS } from "@/api/client";
 import { cookieOptions, LOGIN_COOKIE, loginCookieOptions, SESSION_COOKIE } from "./cookies";
 import { type AuthDeps, getAuthDeps } from "./deps";
 
@@ -37,6 +38,14 @@ export function logFailure(context: string, error: unknown) {
 }
 
 /**
+ * The dependencies of one request of the BFF: its API calls end, and none starts, `BFF_TIMEOUT_MS` after the request came
+ * (`abortWith`), so a write the browser gave up on cannot land later than that.
+ */
+export function withRequestDeadline<Deps extends Pick<AuthDeps, "api">>(deps: Deps, deadline = AbortSignal.timeout(BFF_TIMEOUT_MS)): Deps {
+  return { ...deps, api: (accessToken?: string) => abortWith(deps.api(accessToken), deadline) };
+}
+
+/**
  * Runs a `/auth/*` handler with its dependencies. When they cannot be set up (missing configuration, for
  * example) the answer is still a 503 with `no-store` instead of Next's bare 500.
  */
@@ -50,6 +59,6 @@ export function withAuthDeps<Context = void>(handler: (request: NextRequest, dep
       logFailure("Login is not configured", error);
       return noStore(new Response(null, { status: 503 }));
     }
-    return handler(request, deps, context as Context);
+    return handler(request, withRequestDeadline(deps), context as Context);
   };
 }

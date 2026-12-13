@@ -68,6 +68,8 @@
 
   /* Worf orange: the focus ring on the dark sidebar. */
   --palette-orange: #f68c36;
+  --palette-star: #ffaa40;
+  --palette-star-mist: #cfd8eb;
   --palette-red: #c0283d;
 
   /* Midnight: the sidebar. */
@@ -113,6 +115,8 @@
   --primary-hover: var(--interface-hover);
   --primary-foreground: var(--interface-foreground);
   --brand: var(--palette-orange);
+  --rating: var(--palette-star);
+  --rating-muted: var(--palette-star-mist);
   --logo: var(--palette-logo-blue);
   --logo-shade: var(--palette-logo-navy);
   --logo-inverse: var(--palette-white);
@@ -190,6 +194,8 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-brand: var(--brand);
+  --color-rating: var(--rating);
+  --color-rating-muted: var(--rating-muted);
   --color-logo: var(--logo);
   --color-logo-shade: var(--logo-shade);
   --color-logo-inverse: var(--logo-inverse);

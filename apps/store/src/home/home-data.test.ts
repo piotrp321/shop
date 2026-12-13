@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadOffersOf: vi.fn() }));
 vi.mock("@/content/load-content", () => ({ loadHomeContentForRequest: vi.fn() }));
 
-import { EMPTY_FACETS, makeOffer, makeProduct, node } from "@/catalog/fixtures";
+import { makeOffer, makeProduct, node } from "@/catalog/fixtures";
 import { loadCatalogForRequest as loadCatalog, loadOffersOf } from "@/catalog/load-catalog";
 import { makeBanner, makeSection } from "@/content/fixtures";
 import { loadHomeContentForRequest as loadContent } from "@/content/load-content";
 import { loadHomeIntro, slidesOf } from "./home-data";
 
 const TREE = [node("bieganie", "Bieganie", [node("buty", "Buty")]), node("turystyka", "Turystyka", [node("biwak", "Biwak")])];
-const okPage = (n: number) => ({ kind: "ok" as const, products: { items: [makeProduct(n)], page: 1, perPage: 8, total: 1, pageCount: 1, facets: EMPTY_FACETS }, offers: { [makeProduct(n).id]: makeOffer(n) } });
-const EMPTY = { kind: "ok" as const, products: { items: [], page: 1, perPage: 8, total: 0, pageCount: 0, facets: EMPTY_FACETS }, offers: {} };
+const okPage = (n: number) => ({ kind: "ok" as const, products: { items: [makeProduct(n)], page: 1, perPage: 8, total: 1, pageCount: 1 }, offers: { [makeProduct(n).id]: makeOffer(n) } });
+const EMPTY = { kind: "ok" as const, products: { items: [], page: 1, perPage: 8, total: 0, pageCount: 0 }, offers: {} };
 
 beforeEach(() => {
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage(1));

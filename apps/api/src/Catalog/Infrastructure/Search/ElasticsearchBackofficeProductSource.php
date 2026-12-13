@@ -162,7 +162,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
         if (null !== $after) {
             $body['search_after'] = $after;
         }
-        $response = ElasticsearchErrorClassifier::request('read a point in time of the product index', fn () => $this->client->search(['body' => $body]), [404, 503]);
+        $response = ElasticsearchErrorClassifier::request('read a point in time of the product index', fn () => $this->client->search(['allow_partial_search_results' => false, 'body' => $body]), [404, 503]);
         $result = $response->asArray();
         if (404 === $response->getStatusCode()) {
             throw new ExportSnapshotLost('The point in time of the product index is gone (expired or closed).');
@@ -175,6 +175,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
 
             throw new SearchUnavailable('Elasticsearch rejected the request (read a point in time of the product index): 503 '.ElasticsearchErrorClassifier::describe($result['error'] ?? null));
         }
+        $result = ElasticsearchErrorClassifier::whole('read a point in time of the product index', $result);
         $hits = \is_array($result['hits'] ?? null) ? ($result['hits']['hits'] ?? null) : null;
         if (!\is_array($hits)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
@@ -246,7 +247,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
     private function search(string $operation, array $body): array
     {
         /** @var array<string, mixed> $response */
-        $response = ElasticsearchErrorClassifier::request($operation, fn () => $this->client->search(['index' => $this->alias, 'body' => $body]))->asArray();
+        $response = ElasticsearchErrorClassifier::whole($operation, ElasticsearchErrorClassifier::request($operation, fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => $body]))->asArray());
 
         return $response;
     }
