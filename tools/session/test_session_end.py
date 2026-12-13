@@ -24,6 +24,7 @@ class Runner:
     def __init__(self, **changed):
         self.calls = []
         self.containers = changed.pop('containers', [])   # project names, one per container of this worktree
+        self.docker = None                                 # the answer of `docker ps` when Docker does not work
         defaults = {
             'status --porcelain': (0, '', ''),
             'rev-parse --show-toplevel': (0, CWD, ''),
@@ -38,11 +39,11 @@ class Runner:
         self.rules = dict(changed)   # a rule of the test is tried before the defaults
         self.rules.update((words, answer) for words, answer in defaults.items() if words not in changed)
 
-    def __call__(self, args, cwd, timeout=60):
+    def __call__(self, args, cwd, timeout=session_end.TIMEOUT):
         line = ' '.join(args)
         self.calls.append(line)
         if line.startswith('docker ps'):
-            return 0, '\n'.join(self.containers), ''
+            return self.docker or (0, '\n'.join(self.containers), '')
         for words, answer in self.rules.items():
             if all(word in line for word in words.split()):
                 if 'compose' in words and answer[0] == 0:
@@ -86,6 +87,15 @@ class SessionEndTest(unittest.TestCase):
     def test_head_behind_the_merged_pull_request_is_no_gap(self):
         runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), ''), 'rev-list --count b': (0, '0', '')})
         self.assertEqual(self.end(runner)[1], [])
+
+    def test_commits_after_a_pull_request_closed_without_a_merge_are_a_gap(self):
+        runner = Runner(**{'pr list': (0, pull_request('CLOSED', head='b' * 40), ''), 'rev-list --count b': (0, '3', '')})
+        self.assertIn('commity, których nie ma w PR #7', self.end(runner)[1][0])
+        self.assertEqual(self.end(Runner(**{'pr list': (0, pull_request('CLOSED'), '')}))[1], [])
+
+    def test_pull_request_head_unknown_locally_is_a_gap_that_says_so(self):
+        runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), ''), 'rev-list --count b': (128, '', 'bad revision')})
+        self.assertEqual(self.end(runner)[1], ['nie porównano gałęzi epic/wishlist z PR #7: brak jego commita lokalnie (git fetch)'])
 
     def test_local_commits_without_a_pull_request_are_a_gap(self):
         gaps = self.end(Runner(**{'pr list': (0, '[]', ''), '--not --remotes': (0, '3', '')}))[1]
@@ -144,6 +154,28 @@ class HookTest(unittest.TestCase):
         self.assertEqual(answer['permissionDecision'], 'ask')
         self.assertEqual(answer['hookEventName'], 'PreToolUse')
         self.assertIn('session-end: BRAKI (1): PR #7 jest otwarty', answer['permissionDecisionReason'])
+
+    def test_running_stack_denies_and_nothing_is_stopped_or_written(self):
+        runner = Runner(containers=['wish1'], **{'pr list': (0, pull_request('OPEN'), '')})
+        answer = json.loads(self.answer(runner))['hookSpecificOutput']
+        self.assertEqual(answer['permissionDecision'], 'deny')
+        self.assertIn('wish1', answer['permissionDecisionReason'])
+        self.assertIn('make session-end', answer['permissionDecisionReason'])
+        self.assertEqual(runner.ran('docker compose') + runner.ran('telemetry.py'), [])
+
+    def test_the_look_stays_below_the_time_limit_of_the_hook(self):
+        runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), '')})
+        self.answer(runner)
+        with open(os.path.join(CWD, '..', '..', '.claude', 'settings.json'), encoding='utf-8') as file:
+            limit = json.load(file)['hooks']['PreToolUse'][0]['hooks'][0]['timeout']
+        self.assertLess(len(runner.calls) * session_end.TIMEOUT, limit)
+
+    def test_docker_that_does_not_answer_asks(self):
+        runner = Runner()
+        runner.docker = (1, '', 'Cannot connect to the Docker daemon')
+        answer = json.loads(self.answer(runner))['hookSpecificOutput']
+        self.assertEqual(answer['permissionDecision'], 'ask')
+        self.assertIn('nie sprawdzono stosu Dockera', answer['permissionDecisionReason'])
 
     def test_archiving_another_session_is_not_checked(self):
         runner = Runner(**{'status --porcelain': (0, ' M a', '')})

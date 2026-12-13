@@ -16,11 +16,15 @@ Does what a session owes before it is archived and says what is left:
 Every finding is one line `session-end: ...`; the last line is `session-end: OK` (exit 0) or
 `session-end: BRAKI (n): ...` (exit 1).
 
---hook: for the archiving of the session itself (`session_id` "self") it runs the same steps in the directory of the
-session and, when something is left, answers with the permission decision `ask` and the list, so the owner decides
-on the approval card. It prints nothing when all is done, and nothing for the archiving of another session (that
-session ran its own end). The hook is configured in .claude/settings.json; a desktop session in a worktree runs the
-copy of the main checkout with the worktree as `cwd` of the input.
+--hook: the gate of the archiving of the session itself (`session_id` "self", the only id a session has for itself).
+It only looks, in the directory of the session: it stops no stack and writes no telemetry, so nothing happens before
+the owner decides. A stack of the worktree that still runs is the session's own omission: the answer is `deny` with
+the advice to run `make session-end` first. Anything else that is left is the owner's decision: the answer is `ask`
+with the list, shown on the approval card. It prints nothing when all is done, and nothing for the archiving of
+another session (that session ran its own end). The hook is configured in .claude/settings.json; a desktop session in
+a worktree runs the copy of the main checkout with the worktree as `cwd` of the input. Every command of the look has
+a time limit, and their sum stays below the time limit of the hook: a hook that is killed would let the archiving
+pass unchecked.
 """
 import json
 import os
@@ -28,11 +32,12 @@ import subprocess
 import sys
 
 TRUNK = ('main', 'develop', 'HEAD')
+TIMEOUT = 30         # of one command; the look of the hook runs at most 8, below the 300 s of the hook in settings.json
 DOWN_TIMEOUT = 300
 LABEL = 'com.docker.compose.project.working_dir'
 
 
-def sh(args, cwd, timeout=60):
+def sh(args, cwd, timeout=TIMEOUT):
     """(exit code, stdout, stderr) of a command; a missing program or a timeout is exit code 127 with the reason."""
     try:
         done = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
@@ -79,21 +84,29 @@ def work(cwd, run):
     notes.append('PR #%s %s%s' % (pr['number'], pr['state'], '; zgłoszenia: ' + issues if issues else ''))
     if pr['state'] == 'OPEN':
         gaps.append('PR #%s jest otwarty: zadanie nie jest skończone, dopóki czeka na merge' % pr['number'])
-    if pr['state'] != 'CLOSED' and pr.get('headRefOid') != head:
+    if pr.get('headRefOid') != head:   # also for a pull request closed without a merge: its commits are at least there
         code, ahead, _ = run(['git', 'rev-list', '--count', '%s..HEAD' % pr.get('headRefOid')], cwd)
-        if code != 0 or ahead != '0':
+        if code != 0:
+            gaps.append('nie porównano gałęzi %s z PR #%s: brak jego commita lokalnie (git fetch)' % (branch, pr['number']))
+        elif ahead != '0':
             gaps.append('gałąź %s ma commity, których nie ma w PR #%s' % (branch, pr['number']))
     return notes, gaps
 
 
+def stacks(cwd, run):
+    """(Compose projects with containers started from this worktree, error text): the error is '' when Docker answered."""
+    code, out, err = run(['docker', 'ps', '-a', '--filter', 'label=%s=%s' % (LABEL, cwd), '--format',
+                          '{{.Label "com.docker.compose.project"}}'], cwd)
+    if code != 0:
+        return [], _last_line(err) or 'kod %d' % code
+    return sorted(set(out.split())), ''
+
+
 def stack(cwd, run):
     """Stops the stacks of this worktree. (notes, gaps)."""
-    listing = ['docker', 'ps', '-a', '--filter', 'label=%s=%s' % (LABEL, cwd), '--format',
-               '{{.Label "com.docker.compose.project"}}']
-    code, out, err = run(listing, cwd)
-    if code != 0:
-        return [], ['nie sprawdzono stosu Dockera (%s)' % _last_line(err)]
-    projects = sorted(set(out.split()))
+    projects, error = stacks(cwd, run)
+    if error:
+        return [], ['nie sprawdzono stosu Dockera (%s)' % error]
     if not projects:
         return ['stos: brak kontenerów tego worktree'], []
     notes, gaps = [], []
@@ -104,9 +117,9 @@ def stack(cwd, run):
         else:
             notes.append('stos %s zatrzymany; wolumeny zostają (dane niepotrzebne: docker compose -p %s down -v)'
                          % (project, project))
-    code, out, _ = run(listing, cwd)
-    if code == 0 and out and not gaps:
-        gaps.append('po zatrzymaniu zostały kontenery: %s' % ', '.join(sorted(set(out.split()))))
+    left, error = stacks(cwd, run)
+    if left and not error and not gaps:
+        gaps.append('po zatrzymaniu zostały kontenery: %s' % ', '.join(left))
     return notes, gaps
 
 
@@ -136,10 +149,28 @@ def session_end(cwd, session_id, run=sh):
     return lines, gaps
 
 
+def look(cwd, run=sh):
+    """(lines, gaps, running stacks) for the hook: the same findings as session_end, with nothing stopped or written."""
+    cwd = os.path.realpath(cwd)
+    code, top, _ = run(['git', 'rev-parse', '--show-toplevel'], cwd)
+    if code != 0:
+        return [], ['%s nie jest repozytorium git' % cwd], []
+    lines, gaps = work(top, run)
+    running, error = stacks(top, run)
+    if error:
+        gaps.append('nie sprawdzono stosu Dockera (%s)' % error)
+    return lines, gaps, running
+
+
 def report(lines, gaps):
     text = ['session-end: %s' % line for line in lines]
     text.append('session-end: BRAKI (%d): %s' % (len(gaps), '; '.join(gaps)) if gaps else 'session-end: OK')
     return '\n'.join(text)
+
+
+def _decision(decision, reason):
+    return json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': decision,
+                                              'permissionDecisionReason': reason}}, ensure_ascii=False)
 
 
 def hook(stream, run=sh):
@@ -148,15 +179,15 @@ def hook(stream, run=sh):
         data = json.load(stream)
         if (data.get('tool_input') or {}).get('session_id') != 'self':
             return ''
-        lines, gaps = session_end(data['cwd'], data.get('session_id'), run)
+        lines, gaps, running = look(data['cwd'], run)
     except Exception as error:   # a broken hook must not decide silently: the owner sees why and decides
-        lines, gaps = [], ['hook session-end nie zadziałał (%s: %s)' % (type(error).__name__, error)]
+        lines, gaps, running = [], ['hook session-end nie zadziałał (%s: %s)' % (type(error).__name__, error)], []
+    if running:
+        return _decision('deny', 'session-end: stos tego worktree działa (%s). Najpierw uruchom `make session-end` '
+                                 'w katalogu sesji, potem archiwizuj.' % ', '.join(running))
     if not gaps:
         return ''
-    return json.dumps({'hookSpecificOutput': {
-        'hookEventName': 'PreToolUse', 'permissionDecision': 'ask',
-        'permissionDecisionReason': report(lines, gaps) + '\nArchiwizacja mimo braków to decyzja właściciela.'}},
-        ensure_ascii=False)
+    return _decision('ask', report(lines, gaps) + '\nArchiwizacja mimo braków to decyzja właściciela.')
 
 
 def main(argv=None):

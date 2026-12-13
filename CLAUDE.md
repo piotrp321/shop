@@ -58,8 +58,8 @@ czytasz log, zamiast uruchamiać polecenie drugi raz.
   w telemetrii, wypisuje niezacommitowane pliki, commity poza PR i otwarty PR. Archiwizujesz po `session-end: OK`
   i raporcie końcowym; braki usuwasz albo podajesz właścicielowi, a PR czekający na merge nie jest końcem zadania.
   Polecenie „zakończ sesję” to zgoda na to sprzątanie i archiwizację bez ponownego pytania; trwające CI, którego nic
-  nie wymaga, jej nie blokuje. Hook archiwizacji (`.claude/settings.json`) uruchamia to samo i przy brakach pyta
-  właściciela.
+  nie wymaga, jej nie blokuje. Hook archiwizacji (`.claude/settings.json`) tylko sprawdza: przy działającym stosie
+  odmawia, przy pozostałych brakach pyta właściciela.
 
 ## Prostota, modele, kroki
 

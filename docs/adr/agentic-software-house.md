@@ -40,8 +40,10 @@ ta decyzja zapisuje jedne i drugie. Obowiązuje ASH 2.4; wersje oznaczają tagi 
     i kończy od razu; konflikt rozwiązuje się na tej samej gałęzi.
 11. **Koniec sesji** (Z1): `make session-end` (`tools/session/session_end.py`) zatrzymuje stosy worktree, zapisuje
     sesję w telemetrii i wypisuje braki (niezacommitowane pliki, commity poza PR, otwarty PR). Sesja uruchamia je
-    sama przed archiwizacją. Hook `PreToolUse` na narzędziu archiwizacji aplikacji desktopowej uruchamia to samo:
-    przy brakach archiwizacja wymaga decyzji właściciela. Stanu sesji poza tym nikt nie prowadzi.
+    sama przed archiwizacją. Hook `PreToolUse` na narzędziu archiwizacji aplikacji desktopowej (dodany decyzją Z1)
+    sprawdza ten sam stan, niczego nie zatrzymując: działający stos worktree to odmowa z poleceniem uruchomienia
+    `make session-end`, pozostałe braki to pytanie do właściciela. Dotyczy archiwizacji własnej sesji (`self`); stanu
+    sesji poza tym nikt nie prowadzi.
 12. **Telemetria** (Z8): epik sesji to nazwa gałęzi `epic/<nazwa>` z transkryptu; zapis robi `make session-end`,
     a zgodność z transkryptem pokazują panele Grafany. Sesja telemetrii nie sprawdza
     (`docs/features/telemetry/spec.md`).

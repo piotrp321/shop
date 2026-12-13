@@ -14,7 +14,7 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/session/session_end.py --hook",
-            "timeout": 420
+            "timeout": 300
           }
         ]
       }
