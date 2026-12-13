@@ -183,6 +183,11 @@ async function focusRow(id: string, fromMenu = false) {
   (fromMenu ? row?.querySelector<HTMLElement>("[data-testid=action-more]") : row)?.focus();
 }
 
+/** A version conflict in a window of a move or a delete: the tree is reloaded, so the window closes and the alert above the tree says to start again. */
+function onStale(message: string) {
+  changeError.value = message;
+}
+
 /** A change without a window (up, down, a drop): the outcome is a toast or, for a refusal, the alert above the tree. */
 async function change(command: MoveCommand): Promise<void> {
   changeError.value = null;
@@ -229,6 +234,9 @@ async function confirmReparent() {
     reparentOpen.value = false;
     onSaved(outcome);
     await focusRow(current.command.id);
+  } else if (outcome.problem.kind === "modified") {
+    reparentOpen.value = false;
+    onStale(outcome.problem.message);
   } else {
     reparentError.value = outcome.problem.message;
   }
@@ -244,6 +252,9 @@ async function confirmDelete() {
   if (outcome.status === "saved") {
     deleteOpen.value = false;
     toast.success(outcome.message);
+  } else if (outcome.problem.kind === "modified") {
+    deleteOpen.value = false;
+    onStale(outcome.problem.message);
   } else {
     deleteError.value = outcome.problem.message;
   }
@@ -424,6 +435,7 @@ async function retry(event: MouseEvent) {
       :return-focus-to="opener"
       :fallback-focus="headingElement"
       @saved="onSaved"
+      @stale="onStale"
     />
     <CategoryMoveDialog
       v-model:open="moveOpen"
@@ -434,6 +446,7 @@ async function retry(event: MouseEvent) {
       :return-focus-to="opener"
       :fallback-focus="headingElement"
       @saved="onSaved"
+      @stale="onStale"
     />
     <ConfirmDialog
       v-model:open="reparentOpen"

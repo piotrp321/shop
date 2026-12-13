@@ -387,7 +387,9 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
   wyłączone. Klawiatura i czytnik ekranu używają menu, przeciąganie jest skrótem.
 - Błędy: 409 sluga przy polu (zajęty, a w korzeniu `category-slug-reserved`: trasa sklepu albo wzorzec adresu produktu,
   `docs/features/storefront-urls/spec.md`); 409 wersji: panel przeładowuje drzewo i mówi „Kategoria została
-  w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie.”; 409 głębokości, cyklu i niepustej
+  w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie.” (przy edycji w oknie, przy
+  przeniesieniu i usunięciu okno się zamyka, a komunikat stoi w alercie nad drzewem: operację zaczyna się od nowa na
+  aktualnych danych); 409 głębokości, cyklu i niepustej
   kategorii z `detail` w oknie albo w alercie nad drzewem. Wersja kategorii rośnie przy edycji i każdym przeniesieniu;
   przenumerowanie rodzeństwa jej nie zmienia, więc równoległa zmiana kolejności nie daje konfliktu (ostatnia wygrywa).
 - Toast po zmianie; po zmianie sluga albo rodzica „Stary adres przekierowuje na nowy.”. Po „W górę” i „W dół” fokus

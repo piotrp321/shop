@@ -28,7 +28,8 @@ const props = defineProps<{
   returnFocusTo: HTMLElement | null;
   fallbackFocus: HTMLElement | null;
 }>();
-const emit = defineEmits<{ saved: [outcome: Extract<CategoryOutcome, { status: "saved" }>] }>();
+// `stale`: the category changed meanwhile; the tree is reloaded, so the window, built on the old one, closes.
+const emit = defineEmits<{ saved: [outcome: Extract<CategoryOutcome, { status: "saved" }>]; stale: [message: string] }>();
 
 const open = defineModel<boolean>("open", { required: true });
 
@@ -98,6 +99,11 @@ async function save() {
   if (outcome.status === "saved") {
     open.value = false;
     emit("saved", outcome);
+    return;
+  }
+  if (outcome.problem.kind === "modified") {
+    open.value = false;
+    emit("stale", outcome.problem.message);
     return;
   }
   message.value = outcome.problem.message;

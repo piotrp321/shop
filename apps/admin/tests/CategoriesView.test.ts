@@ -396,6 +396,19 @@ describe("CategoriesView: move to…", () => {
     expect(mocks.post).toHaveBeenCalledWith(MOVE, { params: { path: { id: "p" } }, body: { parentId: "t", position: 0, version: 1 } });
   });
 
+  it("closes the window after a change made meanwhile, reloads the tree and says so above it", async () => {
+    wrapper = await mountView();
+    await menuAction("Plecaki", "move");
+    mocks.post.mockResolvedValue(conflict("category-modified"));
+
+    await choose("Sport");
+    await click(document.querySelector("[data-testid=move-category]"));
+
+    expect(dialog("move-dialog")).toBeNull();
+    expect(wrapper.get("[data-testid=change-error]").text()).toContain("Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone");
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+
   it("says in the window what the API refuses (a tree too deep) and keeps it open", async () => {
     wrapper = await mountView();
     await menuAction("Plecaki", "move");
@@ -474,6 +487,19 @@ describe("CategoriesView: delete", () => {
     expect(document.querySelector("[role=alertdialog]")).toBeNull();
     expect(names(wrapper!)).not.toContain("Outlet");
     expect(document.activeElement).toBe(wrapper!.get("h1").element);
+  });
+
+  it("closes the dialog after a change made meanwhile, reloads the tree and says so above it", async () => {
+    await openDelete("Outlet");
+    mocks.del.mockResolvedValue(conflict("category-modified"));
+
+    const confirmButton = [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => button.textContent?.trim() === "Usuń kategorię")!;
+    await click(confirmButton);
+
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    expect(wrapper!.get("[data-testid=change-error]").text()).toContain("Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone");
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+    expect(successToast).not.toHaveBeenCalled();
   });
 
   it("says in the dialog why a category that is not empty stays, and keeps the dialog open", async () => {

@@ -64,6 +64,19 @@ describe("CategoriesView: a drop", () => {
     expect(document.body.querySelector("[role=alertdialog]")).toBeNull();
   });
 
+  it("closes the confirmation after a change made meanwhile, reloads the tree and says so above it", async () => {
+    wrapper = await mountView();
+    mocks.post.mockResolvedValue(conflict("category-modified"));
+
+    await drop({ id: "p", parentId: "sp", position: 0 });
+    const confirm = document.body.querySelector<HTMLElement>("[role=alertdialog]")!;
+    await click([...confirm.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Przenieś"));
+
+    expect(document.body.querySelector("[role=alertdialog]")).toBeNull();
+    expect(wrapper.get("[data-testid=change-error]").text()).toContain("Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone");
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+
   it("sends nothing when the move is called off", async () => {
     wrapper = await mountView();
 
