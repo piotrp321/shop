@@ -30,6 +30,9 @@ export async function emptyCart(page: Page): Promise<void> {
   const empty = page.getByText("Twój koszyk jest pusty");
   await expect(empty.or(cartLines(page).first())).toBeVisible();
   for (let count = await cartLines(page).count(); count > 0; count--) {
+    // The next row moves under a resting mouse, and the cart ignores a press it did not aim at (#887): the mouse moves
+    // away first, as a hand does before the next click.
+    await page.mouse.move(0, 0);
     await cartLines(page).first().getByRole("button", { name: /^Usuń/ }).click();
     await expect(cartLines(page)).toHaveCount(count - 1);
   }
