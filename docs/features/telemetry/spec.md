@@ -53,8 +53,9 @@ Stan potwierdzony eksperymentami na Claude Code 2.1.311 (`claude -p`, model Haik
   przechowuje dane przez 400 dni; OTLP na `127.0.0.1:4318`, Grafana na `127.0.0.1:3030`.
 - Dane zostają na Macu, także `user.email`. Epik go nie usuwa; usuwanie w kolektorze jest poza zakresem.
 - Sumy kosztu i tokenów pochodzą z liczników Prometheusa (`increase(... anchored)`), nie ze zdarzeń w Lokim.
-- Epik sesji pochodzi z gałęzi roboczej zapisanej w transkrypcie, a czas pracy z odstępów między wpisami transkryptu.
-- `telemetry.py check` i `session` zależą od adresu Grafany i uid źródła `prometheus`.
+- Epik sesji pochodzi wyłącznie z gałęzi `epic/<nazwa>` zapisanej w transkrypcie, a czas pracy z odstępów między
+  wpisami transkryptu.
+- `telemetry.py check` zależy od adresu Grafany i uid źródła `prometheus`; `session` ich nie używa.
 - `telemetry.py` nie sprawdza, czy Claude Code ignoruje `OTEL_*` z ustawień projektu. Od wersji 2.1.282 ustawienia
   projektu nie mogą tego robić, a test przez ustawienia projektu nie sprawdziłby rzeczywistej luki.
 
@@ -74,7 +75,8 @@ Stan potwierdzony eksperymentami na Claude Code 2.1.311 (`claude -p`, model Haik
 
 - Działający stos `agent-observability` na Macu (`make up` w tamtym repo) z punktem OTLP `http://127.0.0.1:4318`
   i Grafaną `http://127.0.0.1:3030` ze źródłem danych `prometheus` dostępnym dla anonimowego Viewera. Potrzebne tylko
-  przez `telemetry.py check` i `session`. Testy `test_telemetry.py` używają atrap odbiorników i nie potrzebują stosu.
+  przez `telemetry.py check`; `session` stosu nie potrzebuje. Testy `test_telemetry.py` używają atrap odbiorników
+  i nie potrzebują stosu.
 
 ## Model zagrożeń
 
@@ -97,7 +99,7 @@ Drogi w zakresie:
 
 Python 3.9+, wyłącznie biblioteka standardowa. Adres domyślny (`DEFAULT_TELEMETRY_ENDPOINT`, `http://127.0.0.1:4318`),
 adres Grafany, uid źródła `prometheus` i lista zmiennych eksportu są stałymi w tym pliku. Kody wyjścia: 0 sukces,
-1 niepowodzenie sprawdzenia, 2 błąd użycia.
+1 niepowodzenie, 2 błąd użycia.
 
 - `snippet [--endpoint URL]` wypisuje blok JSON z kluczem `env` do wklejenia do `~/.claude/settings.json` sesji
   interaktywnej. Zawiera zmienne eksportu, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_LOG_*=0` (treść wyłączona) i
@@ -109,8 +111,8 @@ adres Grafany, uid źródła `prometheus` i lista zmiennych eksportu są stałym
     anonimowy Viewer), aż do `--timeout` (domyślnie 60 s);
   - kod 0, gdy wartość jest widoczna. Niedostępny punkt OTLP, niedostępna Grafana, brak źródła `prometheus` albo brak
     punktu po czasie: kod 1 i jedna linia z przyczyną (który adres i co nie odpowiada).
-- `session [--epic NAME] [--session ID] [--grafana URL] [--timeout S]`: polecenie sesji przed archiwizacją
-  (sekcja „Sesje i epiki”).
+- `session [--session ID]`: zapisuje plik sesji i uzupełnia pliki innych sesji, wypisuje jedną linię; kod 1 tylko
+  wtedy, gdy nie da się ustalić sesji albo jej transkryptu (sekcja „Sesje i epiki”).
 - Adresy są tylko `http://127.0.0.1:<port>`; inny adres to błąd użycia z nazwą podanej opcji.
 - Testy `test_telemetry.py` działają bez modelu i bez stosu, z atrapami punktu OTLP i Grafany (lokalne serwery HTTP).
   Pokrywają ścieżki sukcesu i błędu każdego polecenia: zamknięty port, Grafana bez źródła `prometheus`, limit czasu,
@@ -125,24 +127,30 @@ mają własnych atrybutów zasobu. Sesja CLI (`claude`) ma `service_name="claude
 Sesja aplikacji desktop (karta Code) ma `service_name="claude-code-desktop"` (`job` tak samo) i nie ma `shop_source`,
 więc sesję rozpoznaje się wyłącznie po `session_id`.
 
-Sesję z epikiem wiąże `telemetry.py session`, uruchamiane przez sesję przed archiwizacją:
+Sesję z epikiem wiąże `telemetry.py session`. Uruchamia je cel `make session-end` repozytorium przy końcu sesji;
+uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
 
-- **Epik:** `--epic`, a bez niego ostatnia gałąź robocza zapisana w transkrypcie (`gitBranch`: `claude/<nazwa>-<hash>`
-  i `epic/<nazwa>` dają `<nazwa>`; `main`, `develop`, `promote/*` i odłączony HEAD nie są gałęziami roboczymi), na końcu
-  nazwa worktree bez hasha. Aplikacja desktop potrafi uruchomić sesję w istniejącym worktree innego zadania, dlatego
-  nazwa katalogu jest ostatnia.
+- **Epik:** `<nazwa>` ostatniej gałęzi `epic/<nazwa>` zapisanej w transkrypcie (`gitBranch`), gdy `<nazwa>` jest poprawną
+  nazwą epiku. Każda inna gałąź (`claude/*`, `fix/*`, `sync/*`, `docs/*`, `dependabot/*`, `main`, `develop`, `promote/*`,
+  odłączony HEAD) nie daje epiku: plik sesji ma `"epic": null`, a dashboard „ASH: sesje” pokazuje ją w „bez epiku”.
 - **Plik sesji:** `~/.local/state/shop-metrics/sessions/<id>.json` z epikiem i podsumowaniem transkryptu (także
   transkryptów subagentów): tokeny na model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości oraz
   czas pracy, czyli suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na
   pierwszym planie; dłuższy odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Ten sam plik
-  powstaje dla sesji z ostatnich 45 dni, które go nie mają; epik dostają tylko sesje tego repozytorium (katalog
-  transkryptu zaczyna się od ścieżki głównego checkoutu, którą podaje git: on sam, jego worktree i checkouty obok niego),
-  sesja innego projektu Claude ma plik bez epiku. Epik już zapisany zostaje zawsze.
+  powstaje dla sesji z ostatnich 45 dni, które go nie mają albo mają starszy od transkryptu. Epik takiej sesji zawsze
+  wynika z jej transkryptu tą samą regułą; dostają go tylko sesje tego repozytorium
+  (katalog transkryptu zaczyna się od ścieżki głównego checkoutu, którą podaje git: on sam, jego worktree i checkouty
+  obok niego), sesja innego projektu Claude ma plik bez epiku.
+- **Wynik komendy:** jedna linia na stdout (np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`)
+  i kod 0; kod 1 z jedną linią na stderr tylko wtedy, gdy nie ustalono id sesji albo jej transkryptu. Komenda nie
+  potrzebuje stosu.
 - **Stos:** eksporter stosu wystawia plik jako `ash_session_epic` i `ash_session_transcript_*`. Dashboard „ASH: sesje”
   łączy je po `session_id` z licznikami `claude_code_*`: wartość USD i tokeny z Prometheusa, czas pracy z transkryptu.
-- **Sprawdzenie:** komenda porównuje w Grafanie epik, tokeny sesji głównej i subagentów z transkryptem (±10%),
-  aktualność ostatniej próbki oraz obecność modelu, wartości i effortu. Danych Prometheusa nie da się uzupełnić wstecz:
-  brak albo rozbieżność kończy komendę kodem 1, a dashboard pokazuje tokeny takiej sesji z transkryptu, bez wartości USD.
+  Liczniki mają trzy źródła żądań w etykiecie `query_source`: `main`, `subagent` i `auxiliary` (żądania, które klient
+  wysyła sam: kompaktowanie, tytuły, podpowiedzi promptów); dashboard „ASH: sesje” pokazuje każde osobno.
+- **Zgodność:** nikt nie sprawdza jej ręcznie. Zgodność tokenów z transkryptem i sesje bez telemetrii pokazują panele
+  „Zgodność tokenów” i „Sesje bez telemetrii” dashboardu „ASH: sesje”. Danych Prometheusa nie da się uzupełnić wstecz:
+  dashboard pokazuje tokeny sesji bez telemetrii z transkryptu, bez wartości USD.
 - **Subagent:** `agent_id` nie jest etykietą metryk (tokeny i koszt są tam na sesję, model i `query_source`); podział
   na pojedynczego subagenta dają tylko zdarzenia w Lokim (`agent_id`) i jego transkrypt.
 
