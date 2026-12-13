@@ -132,7 +132,7 @@ uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
 
 - **Epik:** `<nazwa>` ostatniej gałęzi `epic/<nazwa>` zapisanej w transkrypcie (`gitBranch`), gdy `<nazwa>` jest poprawną
   nazwą epiku. Każda inna gałąź (`claude/*`, `fix/*`, `sync/*`, `docs/*`, `dependabot/*`, `main`, `develop`, `promote/*`,
-  odłączony HEAD) nie daje epiku: plik sesji ma `"epic": null`, a dashboard „ASH: sesje” pokazuje ją w „bez epiku”.
+  odłączony HEAD) nie daje epiku: plik sesji ma `"epic": null`, a dashboard „ASH: sesje” pokazuje ją jako „(bez przypisania)”.
 - **Plik sesji:** `~/.local/state/shop-metrics/sessions/<id>.json` z epikiem i podsumowaniem transkryptu (także
   transkryptów subagentów): tokeny na model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości oraz
   czas pracy, czyli suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na
