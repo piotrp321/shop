@@ -49,7 +49,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Najdroższe zapytania (łączny i średni czas, I/O) | `pg_stat_statements`: `make pg-top`, `make -C infra/k8s pg-top`, `RESET=1` przed przebiegiem | ✅ |
 | Plan jednego zapytania na danych w skali | `EXPLAIN (ANALYZE, BUFFERS)`, testy planów zapytań list panelu (skill `persistence`) | ✅ |
 | Metryki serwera (połączenia, blokady, cache hit, rozmiary) | eksporter Postgres w Alloy, Grafana Cloud (lista dozwolonych metryk) | ✅ |
-| Plany wolnych zapytań z produkcji, zapisane automatycznie | `auto_explain`: nie jest włączony; `log_min_duration_statement` celowo wyłączony, bo loguje parametry | ❌ |
+| Wolne zapytania z produkcji, zapisane automatycznie | `log_min_duration_statement = 500ms` z `log_parameter_max_length = 0` (tekst zapytania bez wartości parametrów, literały maskuje Alloy), Grafana Cloud; planów (`auto_explain`) nie ma | ⚠️ |
 | Czekanie na blokady w chwili problemu | `pg_stat_activity` i `pg_locks` ręcznie przez `psql`; bez celu make ani opisu | ⚠️ |
 
 ### Elasticsearch
@@ -129,8 +129,8 @@ albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właści
 2. **Próbkowane trace'y w produkcji.** SPX i Symfony Profiler odpowiadają tylko na żądanie w oknie pomiarowym,
    a ciągłego profilowania eBPF nie wdrażamy (`docs/adr/observability.md`). Zostaje stały niski sampling
    trace'ów Sentry.
-3. **`auto_explain` z progiem i bez parametrów** (`auto_explain.log_parameter_max_length = 0`) jako zamiennik
-   wyłączonego `log_min_duration_statement`.
+3. **`auto_explain` z progiem i bez parametrów** (`auto_explain.log_parameter_max_length = 0`): plany wolnych zapytań,
+   które log `log_min_duration_statement` podaje tylko z tekstem.
 4. **Czasy renderu tras sklepu.** Metryki procesu Node pokazują pętlę zdarzeń i GC, ale nie to, która trasa kosztuje.
 5. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu** ([#1191](https://github.com/piotrp321/shop/issues/1191)).
    Mniej pilne: Lighthouse pokrywa laboratorium, a ruch demo jest mały.

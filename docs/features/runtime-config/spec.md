@@ -132,7 +132,8 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `log_lock_waits` | off | on | blokady dłuższe niż `deadlock_timeout` (1 s) widoczne w logu; sam komunikat ma tylko numery procesów i typ blokady | teraz |
 | `log_error_verbosity` | default | `terse` | bez linii DETAIL, HINT, QUERY i CONTEXT, które niosą wartości kluczy, wiersze `COPY` i treść zapytań zakleszczenia (sekcja „Dane w logach i metrykach”) | teraz |
 | `log_min_error_statement` | `error` | `panic` | bez tekstu zapytania przy błędzie; zapytanie identyfikuje `pg_stat_statements` | teraz |
-| `log_min_duration_statement` | -1 | bez zmiany | loguje parametry zapytań; źródłem wolnych zapytań jest `pg_stat_statements` | – |
+| `log_min_duration_statement` | -1 | 500 ms | tekst zapytania dłuższego niż 500 ms w logu (`docs/features/ops-guards/spec.md`, D1); literały w tekście maskuje Alloy | teraz |
+| `log_parameter_max_length` | -1 | 0 | log wolnego zapytania przygotowanego bez wartości jego parametrów | teraz |
 | `wal_compression` | off | `lz4` | mniej zapisu WAL z pełnymi obrazami stron przy generatorze i reindeksie, mniej I/O na wspólnym dysku | teraz |
 | `max_wal_size` | 1 GB | 8 GB (start) | rzadsze checkpointy wymuszone rozmiarem przy generatorze (4 procesy COPY; `medium`: 81 wymuszonych wobec 8 czasowych, raport zadania 1); miara: `pg_stat_checkpointer.num_requested` wobec `num_timed`. Limit miękki: przy ciężkim zapisie WAL rośnie ponad niego, dopóki checkpoint nie nadąży; budżet dysku liczy zmierzony szczyt `pg_wal` (D6) | wartość startowa; potwierdza ją pomiar na `server` |
 | `checkpoint_timeout` | 5 min | 15 min (start) | razem z `max_wal_size`; dłuższe odtwarzanie po awarii jest dopuszczalne na etapie demo | wartość startowa; potwierdza ją pomiar na `server` |
@@ -364,7 +365,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 
 - Bez PgBouncera, replik odczytu, huge pages, partycjonowania (audyt: niepotrzebne przy jednej replice API).
 - Bez limitów CPU dla Elasticsearcha, Postgresa, API i sklepu (throttling na ścieżce żądania).
-- Bez `log_min_duration_statement` i bez zmian `random_page_cost` i `work_mem` bez pomiaru.
+- Bez zmian `random_page_cost` i `work_mem` bez pomiaru.
 - Bez pliku `postgresql.conf` w ConfigMapie dla wartości pamięci: jeden plik dla ustawień stałych, `-c` dla zależnych
   od środowiska.
 - Bez zmian k3s (`system-reserved`, progi eksmisji) i bez własnych mechanizmów zarządzania zasobami (zatrzymywanie podów, skalowanie).

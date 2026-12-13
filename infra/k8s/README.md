@@ -417,11 +417,16 @@ klientów) i Elasticsearch działają bez uwierzytelnienia: każdy pod klastra s
 w `docs/adr/observability.md`).
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
-`OrderExpiryFailed` (nieudany Job `order-expiry`; grupa `shop-orders`), `NodeDiskFull` (ponad 85% przez 10 minut),
-`ClusterSilent` (brak metryk klastra przez 15 minut) i `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy
-albo usunięty przez 10 minut; grupa `shop-cluster`). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
+`OrderExpiryFailed` (nieudany Job `order-expiry`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
+(ponad 5% odpowiedzi 5xx API przez 5 minut przy ruchu klientów co najmniej 0,2 żądania na sekundę, bez sond kubeleta; grupa `shop-orders`), `NodeDiskFull`
+(ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo
+StatefulSet w `shop` niegotowy albo usunięty przez 10 minut) i `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut;
+grupa `shop-cluster`). Opis i powody: `docs/features/ops-guards/spec.md`. Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
 cel `grafana-alerting`) jako reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi
 także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertmanager Grafany. Alerty z treści logów nie istnieją.
+Log dostępu Caddy API (JSON, bez nagłówków `Authorization`, `Cookie`, `Order-Access-Token`, `Set-Cookie` i bez query stringu)
+trafia do Grafana Cloud tylko dla odpowiedzi ≥ 400; pozostałe linie Alloy odrzuca (lokalnie `make logs` pokazuje wszystkie).
+Postgres loguje zapytania dłuższe niż 500 ms bez wartości parametrów; literały w ich tekście maskuje Alloy.
 
 1. **użytkownik** – zakłada konto Grafana Cloud (darmowy plan) ze stosem w regionie UE i retencją logów 14 dni oraz jeden token
    access policy dla metryk i logów z zakresami `metrics:write` i `logs:write`. W Grafanie stosu (Administration → Users and
@@ -448,8 +453,8 @@ także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertm
 6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu
    zawęża listę metryk w manifeście.
 7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny
-   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` ma `severity: warning`, reszta `critical`.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać cztery reguły grup `shop-orders` i `shop-cluster`
+   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` i `RedisMemoryHigh` mają `severity: warning`, reszta `critical`.
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać siedem reguł grup `shop-orders` i `shop-cluster`
    w folderze `agent/shop/shop-alerts/…`, oznaczone jako provisioned (źródło: `PrometheusRule` `shop-alerts`; zmiana reguły
    to zmiana chartu, nie edycja w UI). Brak reguł po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401
    przy złym tokenie konta serwisowego). Agent widzi stronę alertu: w Alertmanagerze Grafany (Alerting → Groups) alert ma
@@ -460,6 +465,11 @@ także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertm
    (Alerting → Silences): dopasowanie `alertname=~"WorkloadNotReady"` (przy wyłączeniu całego serwera także `ClusterSilent`),
    na czas prac z zapasem. Po pracach sprawdza, że wyciszenie wygasło, albo je usuwa. Brak CRD `PrometheusRule`
    (aplikacja `prometheus-crds` niezsynchronizowana) kończy synchronizację `shop` błędem, a nie cichym brakiem reguł.
+10. **użytkownik** – po uruchomieniu serwera w Grafana Cloud (Testing & synthetics → Synthetics) zakłada dwa sprawdzenia HTTP
+    co 5 minut z jednej lokalizacji w UE: strona główna sklepu (`https://<domena sklepu>/`) i `https://<domena API>/health` (oczekiwane 200)
+    oraz alert każdego z nich po dwóch kolejnych nieudanych próbach, z domyślnym punktem kontaktowym (krok 7). Sprawdzenia
+    widzą serwer z zewnątrz: alarmują też wtedy, gdy klaster działa, a Cloudflare, DNS albo ingress nie
+    (`docs/features/ops-guards/spec.md`, D18). Konfiguracja jest tylko w Grafana Cloud, nie w repo.
 
 Aktualizacja chartu `k8s-monitoring` to osobna zmiana: nowa wersja w `argocd/apps/monitoring.yaml`, sha256 archiwum w
 `infra/k8s/scripts/monitoring-render.sh` oraz tag i digest obrazu Alloy z chartu w `infra/k8s/scripts/tools.sh` (i tag w

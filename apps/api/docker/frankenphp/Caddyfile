@@ -26,11 +26,36 @@
 			read_body 60s
 		}
 	}
+
+	# The server of the probes of the kubelet (below): its own name in the metrics, so srv0 counts only the requests of clients.
+	# A server block with an address replaces the one without, so the limits of the requests are written again.
+	servers :8081 {
+		name probes
+		timeouts {
+			read_header 10s
+			read_body 60s
+		}
+	}
 }
 
 :80 {
 	root * /app/public
 	encode zstd gzip
+
+	# The access log of the API (docs/features/ops-guards/spec.md, D11): one JSON line per request on stderr, without the headers
+	# that carry a token or a session and without the query string (a search phrase, a discount code). Locally every request is
+	# logged; Alloy sends only the lines with a status of 400 and more to Grafana Cloud (infra/k8s/argocd/apps/monitoring.yaml).
+	log {
+		format filter {
+			wrap json
+			request>headers>Authorization delete
+			request>headers>Proxy-Authorization delete
+			request>headers>Cookie delete
+			request>headers>Order-Access-Token delete
+			resp_headers>Set-Cookie delete
+			request>uri regexp \?.*$ ?[REDACTED]
+		}
+	}
 
 	# The product photo upload is the only route with a large body: POST on this exact path, 71 MiB, which is above
 	# post_max_size (70M of app.ini), so a photo that is too large still gets the 422 of the controller. Every other
@@ -75,6 +100,23 @@
 			header Content-Type application/problem+json
 			respond `{"type":"about:blank","title":"Payload Too Large","status":413,"detail":"Treść żądania jest za duża."}` 413
 		}
+	}
+}
+
+# The probes of the kubelet (readiness, startup, liveness of the chart): /health through the same PHP workers, on a server of its
+# own, so their requests are neither in the metrics of srv0 (the rate of 5xx of ApiErrorRate and its minimum traffic,
+# docs/features/ops-guards/spec.md, D5) nor in the access log. Not routed by the Service or the Ingress.
+:8081 {
+	root * /app/public
+	@health path /health
+	handle @health {
+		request_body {
+			max_size 1KiB
+		}
+		php_server
+	}
+	handle {
+		respond 404
 	}
 }
 

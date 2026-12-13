@@ -167,6 +167,28 @@ class WorkloadsTest(unittest.TestCase):
             # The healthcheck of compose waits for the same line.
             self.assertIn(f"grep -q '^php {' '.join(compose)}'", compose_service(name), name)
 
+    def test_the_api_and_the_store_are_restarted_when_hung_and_nothing_else(self):
+        """Startup and liveness only for the API and the store (docs/features/ops-guards/spec.md, D10), on the path of their readiness, which
+        checks no dependency; the workers and the panel have none."""
+        deployments = by_logical("prod", "Deployment")
+        for name in ("api", "store", "store-checkout"):
+            container = containers(deployments[name])[0]
+            path, port = container["readinessProbe"]["httpGet"]["path"], container["readinessProbe"]["httpGet"]["port"]
+            self.assertIn(path, ("/health", "/favicon.ico"), name)
+            for probe in ("startupProbe", "livenessProbe"):
+                self.assertEqual((path, port), (container[probe]["httpGet"]["path"], container[probe]["httpGet"]["port"]), f"{name} {probe}")
+            liveness = container["livenessProbe"]
+            self.assertGreaterEqual(liveness["periodSeconds"] * liveness["failureThreshold"], 120, name)
+            # An overloaded API answered /health in up to 20 s (overload-protection, E2): a slow answer is not a failure.
+            self.assertGreater(liveness["timeoutSeconds"], 20, name)
+        # The probes of the API go to the server probes of the Caddyfile, outside the metrics of srv0 that ApiErrorRate reads.
+        self.assertEqual(8081, containers(deployments["api"])[0]["livenessProbe"]["httpGet"]["port"])
+        self.assertRegex((FRANKENPHP / "Caddyfile").read_text(), r"(?m)^\tservers :8081 \{\n\t\tname probes$")
+        for name in (*WORKERS, "admin"):
+            for container in containers(deployments[name]):
+                self.assertNotIn("livenessProbe", container, name)
+                self.assertNotIn("startupProbe", container, name)
+
     def test_the_workers_consume_every_transport_but_failed(self):
         """A transport of messenger.yaml that no worker consumes would never be handled: the test fails for it, in the chart and in compose."""
         transports = messenger_transports()

@@ -24,6 +24,8 @@ SETTINGS = {
     "maintenance_work_mem": "256MB",
     "autovacuum_work_mem": "128MB",
     "max_connections": "150",
+    "log_min_duration_statement": "500ms",
+    "log_parameter_max_length": "0",
     "listen_addresses": "*",
     "default_text_search_config": "pg_catalog.english",
     "timezone": "Etc/UTC",
@@ -35,7 +37,7 @@ SETTINGS = {
 }
 # The settings that stay the defaults or come from the environment: not in the file.
 NOT_IN_THE_FILE = ("jit", "work_mem", "random_page_cost", "shared_buffers", "effective_cache_size",
-                   "log_min_duration_statement", "log_parameter_max_length_on_error")
+                   "log_parameter_max_length_on_error")
 # The values per environment: prod and load for their 10 GiB pod, ci and compose for a pod without a limit.
 MEMORY = {"prod": ("1GB", "8GB"), "load": ("1GB", "8GB"), "ci": ("128MB", "512MB")}
 

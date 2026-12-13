@@ -141,13 +141,33 @@ ports:
   # The metrics of Caddy and FrankenPHP (docker/frankenphp/Caddyfile), read by Alloy; the Ingress routes only http.
   - name: metrics
     containerPort: 9180
+# Every probe goes to the server probes of the Caddyfile (port 8081): the same /health, outside the metrics of the requests of
+# clients and the access log.
 readinessProbe:
   httpGet:
     path: /health
-    port: 80
+    port: 8081
   periodSeconds: 5
   timeoutSeconds: 5
   failureThreshold: 20
+# A hung server is restarted (docs/features/ops-guards/spec.md, D10). /health checks no dependency, so a database or Redis that is down
+# restarts nothing. An overloaded API answered /health in up to 20 s (overload-protection, E2) and restarting pods under load would
+# make it worse, so one probe waits 25 s and a restart needs about 2 minutes without an answer in time. The start has 5 minutes
+# before the liveness probe counts.
+startupProbe:
+  httpGet:
+    path: /health
+    port: 8081
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8081
+  periodSeconds: 30
+  timeoutSeconds: 25
+  failureThreshold: 4
 {{- end }}
 
 {{/*

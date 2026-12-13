@@ -111,7 +111,7 @@ describe("AddToCartButton", () => {
     fireEvent.click(button());
 
     if (status === "failed") {
-      expect(await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeTruthy();
+      expect(await screen.findByText("Nie udało się potwierdzić dodania do koszyka. Sprawdź koszyk, zanim spróbujesz ponownie.")).toBeTruthy();
     } else {
       expect(await screen.findByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
       expect(screen.getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe(

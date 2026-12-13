@@ -5,7 +5,7 @@ vi.mock("@sentry/vite-plugin", () => ({ sentryVitePlugin }));
 
 import { sentrySourceMaps } from "../vite.config";
 
-const UPLOAD = { SENTRY_UPLOAD: "true", SENTRY_AUTH_TOKEN: "token", SENTRY_ORG: "worf", SENTRY_PROJECT: "admin" };
+const UPLOAD = { SENTRY_UPLOAD: "true", SENTRY_AUTH_TOKEN: "token", SENTRY_ORG: "worf", SENTRY_PROJECT: "admin", SENTRY_RELEASE: "3f2a9c1" };
 
 beforeEach(() => {
   sentryVitePlugin.mockClear();
@@ -28,12 +28,12 @@ describe("sentrySourceMaps", () => {
     expect(sentryVitePlugin.mock.calls[0]![0]).toMatchObject({ authToken: "token", org: "worf", project: "admin" });
   });
 
-  it("sends no telemetry of the plugin and creates no release", () => {
+  it("sends no telemetry of the plugin and ties the maps to the release of the image without creating it", () => {
     sentrySourceMaps(UPLOAD);
 
     expect(sentryVitePlugin.mock.calls[0]![0]).toMatchObject({
       telemetry: false,
-      release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+      release: { name: "3f2a9c1", inject: false, create: false, finalize: false, setCommits: false, deploy: false },
     });
   });
 
@@ -52,7 +52,7 @@ describe("sentrySourceMaps", () => {
     expect(() => errorHandler(new Error("401 Unauthorized"))).toThrow("401 Unauthorized");
   });
 
-  it.each(["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"])("fails when the flag is on and %s is missing or empty", (key) => {
+  it.each(["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_RELEASE"])("fails when the flag is on and %s is missing or empty", (key) => {
     expect(() => sentrySourceMaps({ ...UPLOAD, [key]: undefined })).toThrow(key);
     expect(() => sentrySourceMaps({ ...UPLOAD, [key]: "" })).toThrow(key);
     expect(sentryVitePlugin).not.toHaveBeenCalled();
