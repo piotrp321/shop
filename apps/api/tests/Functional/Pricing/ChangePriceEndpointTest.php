@@ -20,13 +20,16 @@ use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceRepository;
+use App\Pricing\Infrastructure\SystemClock as PricingSystemClock;
 use App\Tests\Factory\CategoryFactory;
+use App\Tests\Factory\PriceHistoryRecordFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Pricing\InterleavingVariantPriceRepository;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Unit\Pricing\FixedPricingClock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -151,6 +154,58 @@ final class ChangePriceEndpointTest extends WebTestCase
 
         self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $this->assertProblem(409)['type']);
         self::assertSame(['gross_amount' => 5000, 'version' => 1], $this->storedPrice($variantId));
+    }
+
+    /**
+     * A promotion "from now" planned at S.6 starts at S+1; a raise at S.9 is written at S (cut to the second, never
+     * rounded up into the promotion), a change at S+1.2 is locked, and the Omnibus price of the promotion is the
+     * lowest price before S+1, so the raise in its last second is no false reduction.
+     */
+    public function testAPriceChangedInTheSecondAPromotionFromNowIsPlannedIsThePriceBeforeItsStart(): void
+    {
+        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 10000, 500);
+        $s = new \DateTimeImmutable('@'.(time() - 3600));
+        PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $variantId, 'changedAt' => $s->modify('-40 days'), 'grossAmount' => 10000]);
+        new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Od teraz',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            null,
+            $s->modify('+5 days'),
+            [VariantId::fromString($variantId)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            $s->modify('+600 milliseconds'),
+        ));
+        $this->entityManager->clear();
+        $this->client->disableReboot();
+        $clock = new FixedPricingClock('@'.$s->getTimestamp().'.900000');
+        self::getContainer()->set(PricingSystemClock::class, $clock);
+
+        $this->put($variantId, ['gross' => 12000, 'version' => 1]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(
+            [$s->format('Y-m-d H:i:sP'), $s->modify('+1 second')->format('Y-m-d H:i:sP')],
+            [
+                new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT max(changed_at) FROM pricing_price_history WHERE variant_id = ?', [$variantId]))->setTimezone($s->getTimezone())->format('Y-m-d H:i:sP'),
+                new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT starts_at FROM pricing_promotion WHERE name = ?', ['Od teraz']))->setTimezone($s->getTimezone())->format('Y-m-d H:i:sP'),
+            ],
+        );
+
+        $clock->now = new \DateTimeImmutable('@'.($s->getTimestamp() + 1).'.200000');
+        $this->put($variantId, ['gross' => 13000, 'version' => 2]);
+
+        self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $this->assertProblem(409)['type']);
+        $bus = self::getContainer()->get('query.bus');
+        self::assertInstanceOf(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
+        $snapshot = $bus->dispatch(new \App\Pricing\Application\Query\GetCurrentPrices([$variantId], true))->last(\Symfony\Component\Messenger\Stamp\HandledStamp::class)?->getResult()[0] ?? null;
+        self::assertInstanceOf(\App\Pricing\Application\Query\PriceSnapshot::class, $snapshot);
+        // 20% of the raised 12000; the 30 days before S+1 held 10000 and, for their last second, 12000.
+        self::assertSame([12000, 9600, 10000, true], [$snapshot->regularGross, $snapshot->gross, $snapshot->promotion?->lowestPriorGross, $snapshot->promotion?->discountShown]);
     }
 
     public function testTheActorOfTheHistoryEntryComesFromTheTokenNeverFromTheBody(): void

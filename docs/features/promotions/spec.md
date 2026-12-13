@@ -180,6 +180,13 @@ Brak wiersza po chwili `t` oznacza, że przynależność w `t` jest bieżąca: t
 i kategorii, bez backfillu. `CategoryMembership` odtwarza kategorie produktu i rodziców w `t` z bieżącego stanu
 i wierszy późniejszych niż `t` (pierwsza zmiana po `t` niesie stan sprzed niej).
 
+Ta sama sekunda: chwile historii cen, przynależności i promocji to pełne sekundy (`timestamp(0)`, ORM zapisuje bez
+ułamka, więc obcina, nigdy nie zaokrągla w górę). Zmiana ceny bierze zegar po blokadzie współdzielonej, a założenie
+promocji po wyłącznej, więc jedno widzi zatwierdzony skutek drugiego. Promocja „od teraz” zaczyna się w następnej pełnej
+sekundzie, więc cena zapisana w sekundzie jej założenia jest ceną sprzed startu i trafia do okna; zmiana od startu jest
+zablokowana (R3). Podniesienie ceny w ostatniej sekundzie przed promocją nie daje więc fałszywej obniżki: okno zawiera
+też niższą cenę wcześniejszą (`ChangePriceEndpointTest`, przypadek tej samej sekundy).
+
 Wejście: wpisy historii od horyzontu (`now − 120 dni`) i ostatni wpis sprzed niego (jedno zapytanie dla wariantów,
 `(variant_id, changed_at)` ma indeks), promocje wariantów i kategorii przecinające horyzont oraz historia przynależności
 produktów (jedno zapytanie Catalog). Gdy odcinek albo jego okno sięga przed horyzont, a wariant miał wtedy cenę,
