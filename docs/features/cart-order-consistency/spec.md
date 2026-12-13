@@ -241,7 +241,8 @@ Poza gwarancją:
 - **Funkcjonalne:** wiersz dla każdego naruszenia z tabeli Z1 na obu endpointach (`OrderRequestViolationCases`;
   zestaw `InputContract` obejmuje tylko parametry zapytania i nagłówki, nie treść żądania), 409 `cart-changed` dla gościa i klienta, dopasowanie bez względu na wielkość liter
   i kolejność.
-- **Współbieżność** (`PlaceOrderConcurrencyTest`, osobne procesy, 5 rund, kontrole po rundzie jak O1–O7):
+- **Współbieżność** (`PlaceOrderConcurrencyTest`, osobne procesy; O5, O8–O10 i O12 w obu wymuszonych kolejnościach
+  blokady koszyka, O11 w 5 rundach; kontrole po przebiegu jak O1–O7, `docs/features/checkout/spec.md`):
 
   | ID | Scenariusz | Oczekiwany wynik |
   |---|---|---|
@@ -252,7 +253,7 @@ Poza gwarancją:
   | O5 (zmiana) | złożenie klienta równolegle ze scaleniem koszyka gościa; rundy nieparzyste z listą sprzed scalenia, parzyste z listą po scaleniu | zamówienie dokładnie z listy żądania albo `CartContentChanged` i wszystkie linie w koszyku; żadna linia nie ginie, brak zakleszczeń |
   | O12 | dwa warianty w tej samej cenie, złożenie z listą A × 2, B × 1 równolegle ze zmianą ilości na A × 1, B × 2 (ta sama kwota) | albo zamówienie dokładnie z listy i `CartLineNotFound` zmian, albo `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
 
-  Po każdej rundzie dodatkowo: linie każdego zamówienia testu są równe `expectedLines` żądania, które je złożyło.
+  Po każdym przebiegu dodatkowo: linie każdego zamówienia testu są równe `expectedLines` żądania, które je złożyło.
 
 ### Sklep (Vitest)
 
