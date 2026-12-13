@@ -21,15 +21,10 @@ interface PromotionRepository
     public function delete(Promotion $promotion): void;
 
     /**
-     * The variants of the promotion that are in another stored promotion whose period overlaps its period (Q4).
-     * Reliable only under the lock of the promotion writes.
+     * Whether a catalog promotion active at the moment (start ≤ moment < end) covers the variant: one listing it, or
+     * one of a category among the given ones (the categories of its product with their ancestors). Q13.
      *
-     * @return list<VariantId> ordered by id
+     * @param list<CategoryId> $categoryIds
      */
-    public function conflictingVariantIds(Promotion $promotion): array;
-
-    /**
-     * Whether the variant is in a promotion active at the moment (start ≤ moment < end).
-     */
-    public function isInActivePromotion(VariantId $variantId, \DateTimeImmutable $at): bool;
+    public function isInActivePromotion(VariantId $variantId, array $categoryIds, \DateTimeImmutable $at): bool;
 }

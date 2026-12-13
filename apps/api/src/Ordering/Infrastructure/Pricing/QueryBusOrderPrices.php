@@ -21,6 +21,10 @@ use App\Ordering\Domain\VariantId;
 use App\Pricing\Application\Query\DeliveryCostShare;
 use App\Pricing\Application\Query\DeliveryCostShares;
 use App\Pricing\Application\Query\QuoteBasket;
+use App\Pricing\Application\Query\QuoteDeliveryOption;
+use App\Pricing\Application\Query\QuotedCartPromotion;
+use App\Ordering\Application\Port\QuotedDeliveryMethod;
+use App\Ordering\Domain\CartPromotionCopy;
 use App\Pricing\Application\Query\QuoteBasketLine;
 use App\Pricing\Application\Query\QuotedBasket;
 use App\Pricing\Application\Query\SplitDeliveryCost;
@@ -43,11 +47,12 @@ final class QueryBusOrderPrices implements OrderPrices
         $this->messageBus = $queryBus;
     }
 
-    public function quote(array $lines, ?string $discountCode): OrderQuote
+    public function quote(array $lines, ?string $discountCode, ?QuotedDeliveryMethod $delivery = null): OrderQuote
     {
         $quoted = $this->handle(new QuoteBasket(
             array_map(static fn (CartLineToOrder $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
             $discountCode,
+            null === $delivery ? [] : [new QuoteDeliveryOption($delivery->methodId, $delivery->priceGross, $delivery->freeFromGross)],
         ));
         \assert($quoted instanceof QuotedBasket);
 
@@ -63,7 +68,11 @@ final class QueryBusOrderPrices implements OrderPrices
             $orderLines[VariantId::fromString($line->variantId)->toString()] = new QuotedOrderLine(
                 PriceCopy::of($unit->net, $unit->vat, $unit->gross, $unit->vatRateBp, $unit->taxClass, $currency),
                 LineAmounts::of($line->discountGross, $line->net, $line->vat, $line->gross, $currency),
-                null === $promotion ? null : PromotionCopy::of($promotion->promotionId, $promotion->name, $promotion->percentOff, $line->regularUnitGross),
+                match (true) {
+                    null === $promotion => null,
+                    'amount' === $promotion->benefitKind => PromotionCopy::amount($promotion->promotionId, $promotion->name, $promotion->benefitValue, $line->regularUnitGross),
+                    default => PromotionCopy::of($promotion->promotionId, $promotion->name, $promotion->benefitValue, $line->regularUnitGross),
+                },
             );
         }
         $discount = $quoted->discount;
@@ -74,7 +83,21 @@ final class QueryBusOrderPrices implements OrderPrices
             $quoted->subtotalGross,
             null === $discount ? null : OrderDiscount::of($discount->code, OrderDiscountKind::from($discount->kind), $discount->value, Money::of($discount->amountGross, $currency)),
             $discount?->codeId,
-            null === $rejection ? null : new QuotedCodeRejection($rejection->type, $rejection->detail, $rejection->minimumOrderGross),
+            null === $rejection ? null : new QuotedCodeRejection($rejection->type, $rejection->detail, $rejection->minimumOrderGross, $rejection->refusesOrder),
+            self::copy($quoted->cartDiscount, $currency),
+            self::copy($quoted->freeDelivery, $currency),
+            $quoted->deliveries[0]->costGross ?? null,
+        );
+    }
+
+    private static function copy(?QuotedCartPromotion $promotion, Currency $currency): ?CartPromotionCopy
+    {
+        return null === $promotion ? null : CartPromotionCopy::of(
+            $promotion->promotionId,
+            $promotion->name,
+            $promotion->benefitKind,
+            $promotion->benefitValue,
+            null === $promotion->amountGross ? null : Money::of($promotion->amountGross, $currency),
         );
     }
 

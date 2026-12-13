@@ -126,6 +126,31 @@ class OrderRecord
     public ?int $discountGross = null;
 
     /**
+     * The copy of the cart discount (R14): id, name, kind together; value and amount with a percent or an amount.
+     */
+    #[ORM\Column(type: 'guid', nullable: true)]
+    public ?string $cartPromotionId = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $cartPromotionName = null;
+
+    #[ORM\Column(length: 16, nullable: true)]
+    public ?string $cartPromotionKind = null;
+
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $cartPromotionValue = null;
+
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    public ?int $cartPromotionGross = null;
+
+    /** The copy of the free delivery promotion: id and name together. */
+    #[ORM\Column(type: 'guid', nullable: true)]
+    public ?string $freeDeliveryPromotionId = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $freeDeliveryPromotionName = null;
+
+    /**
      * The copy of the delivery method of the order (docs/features/delivery/spec.md, W11); none for an order placed
      * before the delivery (P17), whose delivery costs 0.
      */

@@ -28,14 +28,17 @@ final class QueryBusOrderDeliveryQuotes implements OrderDeliveryQuotes
         $this->messageBus = $queryBus;
     }
 
-    public function quote(string $methodId, int $goodsGross): ?QuotedDeliveryMethod
+    /**
+     * QuoteDelivery for goods of 0: below every threshold (at least 1 grosz), so the cost is the price of the method.
+     */
+    public function method(string $methodId): ?QuotedDeliveryMethod
     {
-        $quote = $this->handle(new QuoteDelivery($goodsGross));
+        $quote = $this->handle(new QuoteDelivery(0));
         \assert($quote instanceof DeliveryQuoteView);
 
         foreach ($quote->options as $option) {
             if (strtolower($option->methodId) === $methodId) {
-                return new QuotedDeliveryMethod($methodId, $option->name, $option->trackingUrlTemplate, $option->costGross, 'pickup_point' === $option->kind);
+                return new QuotedDeliveryMethod($methodId, $option->name, $option->trackingUrlTemplate, $option->costGross, 'pickup_point' === $option->kind, $option->freeFromGross);
             }
         }
 

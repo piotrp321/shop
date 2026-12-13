@@ -21,6 +21,7 @@ final class DiscountCodeBodyRules
     public const string KIND = 'Rodzaj rabatu to percent albo amount.';
     public const string VALUE = 'Wartość rabatu musi być liczbą całkowitą.';
     public const string ENABLED = 'Włączenie kodu to true albo false.';
+    public const string COMBINES = 'Łączenie z rodzajem rabatu to true albo false.';
     public const string VERSION = 'Wersja musi być dodatnią liczbą całkowitą.';
     /** The type of an integer field is checked with the message of its range, which tells what the field takes. */
     public const string MINIMUM = 'Minimum to 0,01–1 000 000 zł.';

@@ -11,12 +11,13 @@ namespace App\Ordering\Application\Port;
 interface OrderDeliveryQuotes
 {
     /**
-     * @param string $methodId   a UUID in lower case
-     * @param int    $goodsGross the gross of the goods after the discounts, in grosze
+     * The method with its price and free delivery threshold; Pricing's quote computes its cost for the order (R13).
+     *
+     * @param string $methodId a UUID in lower case
      *
      * @return QuotedDeliveryMethod|null null when the method is unknown or not active
      */
-    public function quote(string $methodId, int $goodsGross): ?QuotedDeliveryMethod;
+    public function method(string $methodId): ?QuotedDeliveryMethod;
 
     /**
      * The current pickup point to copy into the order (docs/features/checkout-delivery/spec.md, D9).

@@ -8,6 +8,7 @@ use App\Cart\Application\Port\CartDelivery;
 use App\Cart\Application\Port\CartDeliveryOption;
 use App\Cart\Application\Port\CartQuote;
 use App\Cart\Application\Port\CartQuoteLine;
+use App\Cart\Application\Port\CartQuoteResult;
 use App\Cart\Application\ProductData;
 use App\Cart\Domain\CartId;
 use App\Cart\Domain\CartLine;
@@ -53,7 +54,8 @@ final readonly class CartViewBuilder
             $states[] = $state;
             $itemCount += $quantity;
         }
-        $quote = [] === $purchasable ? null : $this->quote->quote($purchasable, $discountCode);
+        $methods = [] === $purchasable ? [] : $this->delivery->methods();
+        $quote = [] === $purchasable ? null : $this->quote->quote($purchasable, $discountCode, $methods);
 
         $views = [];
         $excluded = false;
@@ -93,7 +95,7 @@ final readonly class CartViewBuilder
             $quote = null;
         }
 
-        $delivery = null === $quote ? null : $this->deliveryOf($quote->gross->amount());
+        $delivery = null === $quote ? null : self::deliveryOf($methods, $quote);
 
         return new CartView(
             $id?->toString(),
@@ -108,6 +110,8 @@ final readonly class CartViewBuilder
             $excluded,
             $quote?->discount,
             $delivery,
+            $quote?->cartPromotion,
+            $quote?->freeDelivery,
         );
     }
 
@@ -117,28 +121,25 @@ final readonly class CartViewBuilder
     }
 
     /**
-     * Every option with the total of the cart with it: the goods after the code plus the cost of the method.
+     * Every method with its cost from the quote (the threshold against the goods before the cart discount and the
+     * code, a free delivery promotion, R11-R13) and the total of the cart with it: the goods to pay plus the cost.
+     *
+     * @param list<CartDeliveryOption> $methods
      */
-    private function deliveryOf(int $goodsGross): CartDeliveryView
+    private static function deliveryOf(array $methods, CartQuoteResult $quote): CartDeliveryView
     {
-        $quote = $this->delivery->quote($goodsGross);
+        $goodsGross = $quote->gross->amount();
+        $options = [];
+        foreach ($methods as $method) {
+            [$cost, $missing] = $quote->deliveries[$method->methodId] ?? [$method->priceGross, null];
+            $options[] = new CartDeliveryOptionView($method->methodId, $method->name, $method->description, $cost, $method->freeFromGross, $missing, $goodsGross + $cost, $method->kind);
+        }
+        if ([] === $options) {
+            return new CartDeliveryView(null, null, []);
+        }
+        $from = min(array_map(static fn (CartDeliveryOptionView $option): int => $option->costGross, $options));
+        $missing = array_values(array_filter(array_map(static fn (CartDeliveryOptionView $option): ?int => $option->missingToFreeGross, $options), static fn (?int $amount): bool => null !== $amount));
 
-        return new CartDeliveryView(
-            $quote->fromGross,
-            $quote->missingToFreeGross,
-            array_map(
-                static fn (CartDeliveryOption $option): CartDeliveryOptionView => new CartDeliveryOptionView(
-                    $option->methodId,
-                    $option->name,
-                    $option->description,
-                    $option->costGross,
-                    $option->freeFromGross,
-                    $option->missingToFreeGross,
-                    $goodsGross + $option->costGross,
-                    $option->kind,
-                ),
-                $quote->options,
-            ),
-        );
+        return new CartDeliveryView($from, 0 === $from || [] === $missing ? null : min($missing), $options);
     }
 }

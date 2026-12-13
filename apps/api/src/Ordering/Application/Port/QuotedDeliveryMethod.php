@@ -14,8 +14,9 @@ final readonly class QuotedDeliveryMethod
         public string $methodId,
         public string $name,
         public ?string $trackingUrlTemplate,
-        public int $costGross,
+        public int $priceGross,
         public bool $toPickupPoint = false,
+        public ?int $freeFromGross = null,
     ) {
     }
 }

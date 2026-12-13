@@ -35,6 +35,7 @@ use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantValues;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
+use App\Catalog\Infrastructure\Persistence\Doctrine\Record\ProductCategoryChangeRecord;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\ProductRecord;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\ProductVariantRecord;
 use Doctrine\DBAL\ArrayParameterType;
@@ -170,6 +171,7 @@ final readonly class DoctrineProductRepository implements ProductRepository
         if ($storedParameters !== $parameters) {
             $record->parameters = $parameters;
         }
+        $categoriesBefore = null === $existing ? null : $this->categoryIdsOf($record);
         $record->primaryCategory = $this->categoryReference($product->categories()->main());
         $record->taxClass = $product->taxClass()->value;
         $record->status = $product->status()->value;
@@ -233,6 +235,10 @@ final readonly class DoctrineProductRepository implements ProductRepository
 
         if (null === $existing) {
             $this->addVariants($record, $product->variants()->toList());
+        }
+        if (null !== $categoriesBefore && $categoriesBefore !== $this->categoryIdsOf($record)) {
+            // The history of the categories for the Omnibus price (docs/features/promotions/spec.md, R7).
+            $this->entityManager->persist(new ProductCategoryChangeRecord($id, $categoriesBefore, $at));
         }
 
         $this->entityManager->persist($record);
@@ -405,5 +411,20 @@ final readonly class DoctrineProductRepository implements ProductRepository
             $record->firstPublishedAt,
             $record->version,
         );
+    }
+
+    /**
+     * The main and additional categories of the record, sorted.
+     *
+     * @return list<string>
+     */
+    private function categoryIdsOf(ProductRecord $record): array
+    {
+        $ids = $record->additionalCategories->map(static fn (CategoryRecord $category): string => $category->id)->toArray();
+        $ids[] = $record->primaryCategory->id;
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+
+        return $ids;
     }
 }

@@ -74,6 +74,9 @@ final readonly class ListDiscountCodesHandler
             $code->enabled,
             DiscountCodeStatus::of($code->enabled, ValidityPeriod::of($code->startsAt, $code->endsAt), $now),
             $code->version,
+            $code->combinesWithCatalog,
+            $code->combinesWithCart,
+            $code->combinesWithFreeDelivery,
         );
     }
 

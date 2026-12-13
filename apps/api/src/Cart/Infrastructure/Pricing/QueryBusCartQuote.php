@@ -13,6 +13,10 @@ use App\Cart\Application\View\RejectedCartDiscount;
 use App\Cart\Domain\Currency;
 use App\Cart\Domain\Money;
 use App\Pricing\Application\Query\QuoteBasket;
+use App\Pricing\Application\Query\QuoteDeliveryOption;
+use App\Pricing\Application\Query\QuotedCartPromotion;
+use App\Cart\Application\Port\CartDeliveryOption;
+use App\Cart\Application\View\CartPromotionView;
 use App\Pricing\Application\Query\QuoteBasketLine;
 use App\Pricing\Application\Query\QuotedBasket;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -32,11 +36,12 @@ final class QueryBusCartQuote implements CartQuote
         $this->messageBus = $queryBus;
     }
 
-    public function quote(array $lines, ?string $discountCode): CartQuoteResult
+    public function quote(array $lines, ?string $discountCode, array $methods = []): CartQuoteResult
     {
         $quote = $this->handle(new QuoteBasket(
             array_map(static fn (CartQuoteLine $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
             $discountCode,
+            array_map(static fn (CartDeliveryOption $method): QuoteDeliveryOption => new QuoteDeliveryOption($method->methodId, $method->priceGross, $method->freeFromGross), $methods),
         ));
         \assert($quote instanceof QuotedBasket);
         // Pricing sells in PLN only, like the cart.
@@ -48,6 +53,10 @@ final class QueryBusCartQuote implements CartQuote
         }
         $discount = $quote->discount;
         $rejection = $quote->rejection;
+        $deliveries = [];
+        foreach ($quote->deliveries as $delivery) {
+            $deliveries[$delivery->methodId] = [$delivery->costGross, $delivery->missingToFreeGross];
+        }
 
         return new CartQuoteResult(
             $quoted,
@@ -59,6 +68,14 @@ final class QueryBusCartQuote implements CartQuote
                 null !== $rejection => new RejectedCartDiscount($rejection->code, $rejection->reason, $rejection->detail, $rejection->minimumOrderGross),
                 default => null,
             },
+            self::promotion($quote->cartDiscount),
+            self::promotion($quote->freeDelivery),
+            $deliveries,
         );
+    }
+
+    private static function promotion(?QuotedCartPromotion $promotion): ?CartPromotionView
+    {
+        return null === $promotion ? null : new CartPromotionView($promotion->name, $promotion->benefitKind, $promotion->benefitValue, $promotion->amountGross);
     }
 }

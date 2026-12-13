@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Query;
 
+use App\Pricing\Application\Port\ActivePromotion;
 use App\Pricing\Application\Port\ActivePromotions;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Price\VariantPrice;
@@ -12,8 +13,8 @@ use App\Pricing\Domain\Promotion\EffectivePrice;
 use App\Pricing\Domain\Tax\VatRates;
 
 /**
- * The one read of effective prices, for GetCurrentPrices and QuoteBasket: one query for the catalog prices and one for
- * the promotions active at the moment of those with a current price. Never cached.
+ * The one read of effective prices, for GetCurrentPrices and QuoteBasket: one query for the catalog prices and the
+ * read of the catalog promotions active at the moment of those with a current price (ActivePromotions). Never cached.
  */
 final readonly class CurrentEffectivePrices
 {
@@ -53,9 +54,16 @@ final readonly class CurrentEffectivePrices
             if (null === $price) {
                 continue;
             }
-            $promotion = $active[$key] ?? null;
-            $effective = EffectivePrice::of($price, $this->rates, $promotion?->percentOff);
+            $candidates = $active[$key] ?? [];
+            $effective = EffectivePrice::of($price, $this->rates, array_map(static fn (ActivePromotion $active) => $active->promotion, $candidates));
             \assert(null !== $effective);
+            $winner = $effective->promotion();
+            $promotion = null;
+            foreach ($candidates as $candidate) {
+                if (null !== $winner && $candidate->promotion->id->equals($winner->id)) {
+                    $promotion = $candidate;
+                }
+            }
             $current[$key] = new CurrentEffectivePrice($price, $effective, $promotion);
         }
 

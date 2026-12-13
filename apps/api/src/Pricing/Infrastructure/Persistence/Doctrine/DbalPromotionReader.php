@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Persistence\Doctrine;
 
 use App\Pricing\Application\Port\ListedPromotion;
+use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Application\Port\PromotionReader;
 use App\Pricing\Application\Query\PromotionCursor;
 use App\Pricing\Domain\Promotion\PromotionStatus;
@@ -71,7 +72,8 @@ final readonly class DbalPromotionReader implements PromotionReader
     private function rows(array $conditions, array $parameters, string $order): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT p.id, p.name, p.percent_off, p.starts_at, p.ends_at, p.version, '
+            'SELECT p.id, p.name, p.type, p.benefit_kind, p.benefit_value, p.category_id, p.minimum_order_gross, '
+            .'p.combines_with_catalog, p.combines_with_cart, p.combines_with_code, p.combines_with_free_delivery, p.starts_at, p.ends_at, p.version, '
             .'(SELECT count(*) FROM pricing_promotion_variant pv WHERE pv.promotion_id = p.id) AS variant_count '
             .'FROM pricing_promotion p'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
@@ -82,13 +84,26 @@ final readonly class DbalPromotionReader implements PromotionReader
 
         return array_map(static function (array $row): ListedPromotion {
             \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['starts_at']) && \is_string($row['ends_at']));
-            \assert(\is_int($row['percent_off']) && \is_int($row['version']) && \is_int($row['variant_count']));
+            \assert(\is_string($row['type']) && \is_string($row['benefit_kind']) && (null === $row['benefit_value'] || \is_int($row['benefit_value'])));
+            \assert((null === $row['category_id'] || \is_string($row['category_id'])) && (null === $row['minimum_order_gross'] || \is_int($row['minimum_order_gross'])));
+            \assert(\is_int($row['version']) && \is_int($row['variant_count']));
             $utc = new \DateTimeZone('UTC');
 
             return new ListedPromotion(
                 $row['id'],
                 $row['name'],
-                $row['percent_off'],
+                new PromotionTermsView(
+                    $row['type'],
+                    $row['benefit_kind'],
+                    $row['benefit_value'],
+                    $row['category_id'],
+                    null,
+                    $row['minimum_order_gross'],
+                    true === $row['combines_with_catalog'],
+                    true === $row['combines_with_cart'],
+                    true === $row['combines_with_code'],
+                    true === $row['combines_with_free_delivery'],
+                ),
                 new \DateTimeImmutable($row['starts_at'])->setTimezone($utc),
                 new \DateTimeImmutable($row['ends_at'])->setTimezone($utc),
                 $row['variant_count'],

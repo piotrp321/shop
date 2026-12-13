@@ -8,7 +8,7 @@ use App\Pricing\Application\Query\DiscountCodeView;
 use App\Pricing\UI\Http\Promotion\PromotionListItemResponse;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A discount code. Times in UTC (RFC 3339), whole seconds; the code is valid in [startsAt, endsAt).', required: ['id', 'code', 'kind', 'value', 'minimumOrderGross', 'startsAt', 'endsAt', 'usageLimit', 'activeUses', 'enabled', 'status', 'version'])]
+#[OA\Schema(description: 'A discount code. Times in UTC (RFC 3339), whole seconds; the code is valid in [startsAt, endsAt).', required: ['id', 'code', 'kind', 'value', 'minimumOrderGross', 'startsAt', 'endsAt', 'usageLimit', 'activeUses', 'enabled', 'status', 'version', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithFreeDelivery'])]
 final readonly class DiscountCodeResponse
 {
     public function __construct(
@@ -36,6 +36,12 @@ final readonly class DiscountCodeResponse
         public string $status,
         #[OA\Property(description: 'Version of the code, for the optimistic locking of changes.', example: 1)]
         public int $version,
+        #[OA\Property(example: true)]
+        public bool $combinesWithCatalog,
+        #[OA\Property(example: false)]
+        public bool $combinesWithCart,
+        #[OA\Property(example: true)]
+        public bool $combinesWithFreeDelivery,
     ) {
     }
 
@@ -54,6 +60,9 @@ final readonly class DiscountCodeResponse
             $code->enabled,
             $code->status->value,
             $code->version,
+            $code->combinesWithCatalog,
+            $code->combinesWithCart,
+            $code->combinesWithFreeDelivery,
         );
     }
 }

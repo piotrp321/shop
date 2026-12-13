@@ -11,8 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Persistence model of the Promotion aggregate. Only DoctrinePromotionRepository maps it to and from the domain. The
- * migration adds the CHECK constraints (start before end, percent 1 to 90, an actor with both its id and name) and
- * makes the index of the list descending by start, as the mapping cannot say.
+ * migration adds the CHECK constraints (start before end, the benefit and the scope of the type, an actor with both its
+ * id and name) and makes the index of the list descending by start, as the mapping cannot say.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'pricing_promotion')]
@@ -22,8 +22,35 @@ class PromotionRecord
     #[ORM\Column(length: 100)]
     public string $name;
 
-    #[ORM\Column(type: Types::SMALLINT)]
-    public int $percentOff;
+    /** `catalog` or `cart`. */
+    #[ORM\Column(length: 8)]
+    public string $type;
+
+    /** `percent`, `amount` or `free_delivery`. */
+    #[ORM\Column(length: 16)]
+    public string $benefitKind;
+
+    /** The percent, the amount in grosze, null for the free delivery. */
+    #[ORM\Column(nullable: true)]
+    public ?int $benefitValue = null;
+
+    #[ORM\Column(type: 'guid', nullable: true)]
+    public ?string $categoryId = null;
+
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    public ?int $minimumOrderGross = null;
+
+    #[ORM\Column]
+    public bool $combinesWithCatalog;
+
+    #[ORM\Column]
+    public bool $combinesWithCart;
+
+    #[ORM\Column]
+    public bool $combinesWithCode;
+
+    #[ORM\Column]
+    public bool $combinesWithFreeDelivery;
 
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
     public \DateTimeImmutable $startsAt;

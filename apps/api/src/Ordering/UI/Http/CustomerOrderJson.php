@@ -32,6 +32,8 @@ final class CustomerOrderJson
                 'requestableQuantity' => $order->requestableQuantities[$line->variantId] ?? 0,
             ], $order->lines),
             'discount' => OrderLineJson::discount($order->discount),
+            'cartPromotion' => OrderLineJson::cartPromotion($order->cartPromotion),
+            'freeDelivery' => OrderLineJson::cartPromotion($order->freeDelivery),
             'delivery' => OrderLineJson::delivery($order->delivery),
             'shipment' => OrderLineJson::shipment($order->shipment),
             'totals' => [

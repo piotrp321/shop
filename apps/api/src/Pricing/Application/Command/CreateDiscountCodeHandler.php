@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Command;
 
 use App\Pricing\Application\Port\Clock;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeRepository;
@@ -43,6 +45,7 @@ final readonly class CreateDiscountCodeHandler
             $terms->period,
             $terms->usageLimit,
             $command->enabled,
+            Combinations::of(DiscountType::Code, $command->combinesWithCatalog, $command->combinesWithCart, false, $command->combinesWithFreeDelivery),
             DiscountCodeTerms::actor($command->actorId, $command->actorName),
             $this->clock->now(),
         ));

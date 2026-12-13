@@ -78,10 +78,13 @@ final class BackofficeOrderJson
                 'promotion' => null === $line->promotion ? null : [
                     'name' => $line->promotion->name,
                     'percentOff' => $line->promotion->percentOff,
+                    'amountOff' => $line->promotion->amountOff,
                     'regularUnitGross' => $line->promotion->regularUnitGross,
                 ],
             ], $order->lines),
             'discount' => OrderLineJson::discount($order->discount),
+            'cartPromotion' => OrderLineJson::cartPromotion($order->cartPromotion),
+            'freeDelivery' => OrderLineJson::cartPromotion($order->freeDelivery),
             'delivery' => OrderLineJson::delivery($order->delivery),
             'shipment' => OrderLineJson::shipment($order->shipment),
             'totals' => [

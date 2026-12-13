@@ -16,6 +16,7 @@ use App\Ordering\Application\Port\OrderDeliveryQuotes;
 use App\Ordering\Application\Port\OrderNumbers;
 use App\Ordering\Application\Port\OrderPrices;
 use App\Ordering\Application\Port\OrderQuote;
+use App\Ordering\Application\Port\QuotedDeliveryMethod;
 use App\Ordering\Application\Port\StockReservations;
 use App\Ordering\Application\Port\UnpaidOrderExpiry;
 use App\Ordering\Application\UnpaidOrderLimit;
@@ -165,12 +166,14 @@ final readonly class PlaceOrderHandler
         $identity = UnpaidOrderIdentity::of($owner, $contact->email());
         $this->unpaidOrders->ensureRoomFor($command->clientAddress, $identity);
 
-        $quote = $this->prices->quote($cartLines, $code);
+        $method = $this->deliveries->method($deliveryMethodId) ?? throw new DeliveryMethodUnavailable();
+        $quote = $this->prices->quote($cartLines, $code, $method);
         $lines = $this->copies($cartLines, $quote);
-        if (null !== $quote->rejection) {
+        // A refused code fails the order; a valid code that does not apply to this cart (R10) is left unused.
+        if (null !== $quote->rejection && $quote->rejection->refusesOrder) {
             throw DiscountCodeRejected::of($quote->rejection->type, $quote->rejection->detail, $quote->rejection->minimumOrderGross);
         }
-        [$delivery, $toPickupPoint] = $this->delivery($deliveryMethodId, $lines);
+        [$delivery, $toPickupPoint] = $this->delivery($method, $quote->deliveryGross ?? $method->priceGross, $lines);
         if ($toPickupPoint !== (null !== $pickupPointId)) {
             throw InvalidOrderInput::deliveryKind();
         }
@@ -193,7 +196,7 @@ final readonly class PlaceOrderHandler
             $this->addressBook->save($customerId, $contact->fullName(), $contact->phone(), $address->street(), $address->postalCode(), $address->city());
         }
 
-        $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing, $pickupPoint);
+        $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing, $pickupPoint, $quote->cartPromotion, $quote->freeDelivery);
         $this->orders->add($order);
         $this->unpaidOrders->claim($order->id(), $command->clientAddress, $identity, $order->expiryDueAt());
         $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
@@ -246,27 +249,25 @@ final readonly class PlaceOrderHandler
     }
 
     /**
-     * The chosen method quoted for the goods of the order (the lines after the discount) and its cost split over their
-     * VAT rates; a free delivery has nothing to split.
+     * The chosen method at the cost of the quote (its threshold against the goods before the cart discount and the
+     * code, a free delivery promotion; R11-R13), split over the VAT rates of the lines after the discounts; a free
+     * delivery has nothing to split.
      *
      * @param list<OrderLine> $lines
      *
      * @return array{OrderDelivery, bool} the delivery and whether the method delivers to a pickup point
-     *
-     * @throws DeliveryMethodUnavailable
      */
-    private function delivery(string $methodId, array $lines): array
+    private function delivery(QuotedDeliveryMethod $method, int $costGross, array $lines): array
     {
         $goods = OrderTotals::of($lines, null)->goodsGross();
-        $method = $this->deliveries->quote($methodId, $goods->amount()) ?? throw new DeliveryMethodUnavailable();
         $goodsByRate = [];
         foreach ($lines as $line) {
             $rate = $line->unitPrice()->vatRateBp();
             $goodsByRate[$rate] = ($goodsByRate[$rate] ?? 0) + $line->lineGross()->amount();
         }
-        $shares = 0 === $method->costGross ? [] : $this->prices->deliveryShares($method->costGross, $goodsByRate);
+        $shares = 0 === $costGross ? [] : $this->prices->deliveryShares($costGross, $goodsByRate);
 
-        return [OrderDelivery::of($method->methodId, $method->name, $method->trackingUrlTemplate, $method->costGross, $shares, $goods->currency()), $method->toPickupPoint];
+        return [OrderDelivery::of($method->methodId, $method->name, $method->trackingUrlTemplate, $costGross, $shares, $goods->currency()), $method->toPickupPoint];
     }
 
     /**

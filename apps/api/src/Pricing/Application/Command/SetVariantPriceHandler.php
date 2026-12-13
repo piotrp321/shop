@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\PromotionWriteLock;
 use App\Pricing\Application\Port\VariantTaxClasses;
@@ -18,6 +19,7 @@ use App\Pricing\Domain\Price\VariantNotFound;
 use App\Pricing\Domain\Price\VariantPrice;
 use App\Pricing\Domain\Price\VariantPriceRepository;
 use App\Pricing\Domain\Promotion\PriceLockedByPromotion;
+use App\Pricing\Domain\Promotion\CategoryId;
 use App\Pricing\Domain\Promotion\PromotionRepository;
 use App\Pricing\Domain\Tax\TaxClassWithoutRate;
 use App\Pricing\Domain\Tax\VatRates;
@@ -33,6 +35,7 @@ final readonly class SetVariantPriceHandler
         private PromotionRepository $promotions,
         private PromotionWriteLock $lock,
         private Clock $clock,
+        private CatalogCategories $categories,
     ) {
     }
 
@@ -41,8 +44,8 @@ final readonly class SetVariantPriceHandler
      * and takes its current rate, so the change also fixes an outdated rate. The same gross at the same rate changes
      * nothing.
      *
-     * The price of a variant in a promotion active at the moment of the change does not change (Q13), whatever the
-     * version. The change holds the lock of the promotion writes shared and reads the clock only then, and is written
+     * The price of a variant in a catalog promotion active at the moment of the change does not change (Q13), whatever
+     * the version: one that lists it, or one of a category of its product (also when an amount passes the variant over). The change holds the lock of the promotion writes shared and reads the clock only then, and is written
      * at that moment: a promotion "from now" written concurrently starts after it, or is written first and refuses
      * it once active.
      *
@@ -63,9 +66,11 @@ final readonly class SetVariantPriceHandler
 
         $taxClass = $this->taxClasses->taxClassOf($variantId) ?? throw new VariantNotFound();
 
+        $categoryIds = array_map(CategoryId::fromString(...), $this->categories->ofVariants([$variantId])[$variantId->toString()]['categoryIds'] ?? []);
+
         $this->lock->shared();
         $now = $this->clock->now();
-        if ($this->promotions->isInActivePromotion($variantId, $now)) {
+        if ($this->promotions->isInActivePromotion($variantId, $categoryIds, $now)) {
             throw new PriceLockedByPromotion();
         }
 

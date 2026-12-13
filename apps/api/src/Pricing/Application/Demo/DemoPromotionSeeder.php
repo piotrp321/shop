@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Demo;
 
 use App\Pricing\Application\Command\PlanPromotion;
+use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\VariantsForPricing;
 use App\Pricing\Domain\Promotion\Promotion;
@@ -65,9 +66,8 @@ final readonly class DemoPromotionSeeder
             $this->commandBus->dispatch(PlanPromotion::bySeed(
                 Uuid::v7()->toRfc4122(),
                 $promotion->name,
-                $promotion->percentOff,
+                PromotionTerms::percentOfVariants($promotion->percentOff, $variantIds),
                 $now->modify(\sprintf('+%d days', $promotion->days)),
-                $variantIds,
             ));
         }
 
