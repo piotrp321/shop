@@ -44,9 +44,9 @@ export async function changePriceInPanel(page: Page, productName: string): Promi
 
   const row = page.getByTestId("price-stock-row");
   await expect(row, "the product has its one default variant").toHaveCount(1);
-  await expect(row.getByTestId("gross")).not.toBeEmpty();
-
-  const before = digitsOf(await row.getByTestId("gross").innerText());
+  // A product without a price shows "Bez ceny" instead of the amount: its price before is 0.
+  await expect(row.getByTestId("gross").or(row.getByTestId("no-price"))).toBeVisible();
+  const before = (await row.getByTestId("no-price").count()) > 0 ? 0 : digitsOf(await row.getByTestId("gross").innerText());
   const target = CANDIDATE_PRICES.find((candidate) => candidate.grosze !== before);
   if (target === undefined) throw new Error("no candidate price differs from the current one");
 
