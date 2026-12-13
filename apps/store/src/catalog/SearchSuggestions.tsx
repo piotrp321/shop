@@ -53,8 +53,8 @@ export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: st
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    // The rows of the previous phrase stay under „Szukam…” until the new ones arrive, so the list does not flicker.
-    setState((previous) => ({ status: "loading", phrase, data: previous.status === "error" ? null : previous.data }));
+    // Only the rows of this same phrase may stay under „Szukam…” (asked again); those of another one are stale.
+    setState((previous) => ({ status: "loading", phrase, data: previous.status !== "error" && previous.phrase === phrase ? previous.data : null }));
     setActive(-1);
     setOpen(true);
     void loadSearchSuggestions(phrase, controller.signal).then((data) => {
@@ -119,6 +119,8 @@ export function useSearchSuggestions({ navigate, onPick }: { navigate: (href: st
       reset();
       return;
     }
+    // The rows of the previous phrase go at once: during the pause and the request none of them may be chosen.
+    setState((previous) => (previous.phrase === phrase ? previous : { status: "loading", phrase, data: null }));
     setActive(-1);
     timer.current = setTimeout(() => {
       timer.current = null;

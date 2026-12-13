@@ -216,6 +216,28 @@ describe("search suggestions", () => {
     expect(screen.queryByText("Stara")).toBeNull();
   });
 
+  it("drops the rows of the previous phrase as soon as it changes, so none of them can be chosen during the pause or the request", async () => {
+    let resolveSecond: (value: unknown) => void = () => {};
+    render(<SearchBox />);
+    type("buty");
+    await settle();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    api.load.mockImplementationOnce(() => new Promise((resolve) => (resolveSecond = resolve)));
+    type("kurtki");
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.getByText("Szukam…")).toBeTruthy();
+    press("ArrowDown");
+    press("Enter");
+    expect(nav.push).not.toHaveBeenCalled();
+    await settle();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    press("ArrowDown");
+    press("Enter");
+    expect(nav.push).not.toHaveBeenCalled();
+    await act(async () => resolveSecond({ categories: [], products: [{ ...ANSWER.products[0], name: "Kurtka" }] }));
+    expect(screen.getByRole("option", { name: /Kurtka/ })).toBeTruthy();
+  });
+
   it("does not open the list again after Escape or a press outside, from the pause or from the open request", async () => {
     render(<SearchBox />);
     type("buty");

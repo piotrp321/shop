@@ -144,7 +144,8 @@ nakładające się zmiany kończą się stanem bieżącej listy. Lista jest w DB
 - Wyszukiwarka: lista podpowiedzi pod polem po 250–300 ms bez wpisywania, od 2 znaków, przez trasę BFF sklepu
   do API przez Varnish (`app/api/search-suggestions`); combobox z klawiaturą (strzałki, Enter, Escape),
   stanami ładowania, pustym i błędu (z ponowieniem). Zmiana frazy, Escape, kliknięcie poza polem i zamknięcie panelu
-  wyszukiwarki odwołują odliczanie i trwające żądanie; odpowiedź nieaktualnej frazy nie otwiera listy. Parametr, którego nazwa ma dwukropek, nie ma grupy filtra.
+  wyszukiwarki odwołują odliczanie i trwające żądanie; odpowiedź nieaktualnej frazy nie otwiera listy. Wiersze poprzedniej
+  frazy znikają od razu po jej zmianie (do odpowiedzi lista pokazuje „Szukam…”), więc nie da się ich wybrać. Parametr, którego nazwa ma dwukropek, nie ma grupy filtra.
 - Strona produktu: półka „Podobne produkty” (Z9) z kafelkami listingu. Półka jest opcjonalna (D3): nieudany odczyt
   zapisuje `catalog_degraded` (alert `CatalogDegraded`) i daje stronę bez półki, którą Varnish trzyma do końca TTL.
 - Wygląd i odstępstwa: `docs/features/store-design/spec.md`.
