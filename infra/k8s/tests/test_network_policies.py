@@ -141,7 +141,12 @@ class NetworkPoliciesTest(unittest.TestCase):
             self.assertEqual(set(PUBLIC), set(selector["matchExpressions"][0]["values"]), case)
             (rule,) = policy["spec"]["ingress"]
             self.assertEqual(["traefik"], [peer_name(p) for p in rule["from"]], case)
-            self.assertEqual(set(PUBLIC.values()), {p["port"] for p in rule["ports"]}, case)
+            # The named port resolves on each pod to its own public port, never to the port of another server.
+            self.assertEqual([{"port": "http", "protocol": "TCP"}], rule["ports"], case)
+            for workload in of_kind(case, *WORKLOADS):
+                if logical(workload) in PUBLIC:
+                    named = {p["containerPort"] for c in pod_spec(workload)["containers"] for p in c.get("ports", []) if p.get("name") == "http"}
+                    self.assertEqual({PUBLIC[logical(workload)]}, named, f"{case} {logical(workload)}")
             # Without public-entry Traefik reaches none of the public ports (make close then answers 502).
             for server, port in PUBLIC.items():
                 self.assertNotIn(("traefik", port), ingress_without_public(case).get(server, set()), f"{case} {server}")

@@ -122,7 +122,7 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 
 - **Zamknięty** znaczy: selektor podów (`spec.podSelector`) polityki `public-entry` w przestrzeni `shop` jest równy
   selektorowi zamkniętemu (`shop/closed: "true"`, niepasującemu do żadnego poda). Polityka w stanie otwartym wpuszcza Traefika
-  (`kube-system`) do API, Varnisha, sklepu i kasy na TCP 80 i 3000; zamknięta nie wpuszcza go nigdzie, więc sklep (`worf.pl`)
+  (`kube-system`) do API, Varnisha, sklepu i kasy, każdego na jego port `http`; zamknięta nie wpuszcza go nigdzie, więc sklep (`worf.pl`)
   i API (`api.`) odpowiadają 502, a `admin.`, `auth.` i `img.` działają (mają własne wiersze tabeli przepływów od Traefika:
   logowanie do panelu, token zapisów pomiaru, obrazy). Alloy z `monitoring` sięga do portów eksporterów przez wiersze
   tabeli zawsze, więc pomiar programu PERF działa przy zamkniętym sklepie. Pody działają, więc alert `WorkloadNotReady` się
