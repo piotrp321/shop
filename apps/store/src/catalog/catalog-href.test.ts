@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogHref, categoryHref, parseCatalogPath, productHref, searchHref, withQuery } from "./catalog-href";
+import { appendFilterParams, catalogHref, categoryHref, parameterToken, parseCatalogPath, productHref, readFilterParams, searchHref, splitParameterToken, withQuery } from "./catalog-href";
 import { parseSearchPath } from "./search-path";
 
 describe("addresses", () => {
@@ -71,5 +71,38 @@ describe("parseSearchPath", () => {
     expect(parseSearchPath("%E0%A4%A")).toEqual({ kind: "not-found" });
     expect(parseSearchPath("buty", ["02"])).toEqual({ kind: "not-found" });
     expect(parseSearchPath("buty", ["2", "3"])).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("the brand and parameter filters of an address", () => {
+  it("reads `marka` and `parametr` as repeated keys, in order, dropping empty values", () => {
+    expect(readFilterParams({ marka: ["Puls", "", "Żółw"], parametr: ["Materiał:bawełna", "Materiał:len"] })).toEqual({
+      brands: ["Puls", "Żółw"],
+      parameters: ["Materiał:bawełna", "Materiał:len"],
+    });
+    expect(readFilterParams({ marka: "Puls" })).toEqual({ brands: ["Puls"], parameters: [] });
+    expect(readFilterParams({})).toEqual({ brands: [], parameters: [] });
+  });
+
+  it("writes them encoded, brands before parameters, and reads back what it wrote (Polish letters, colons and ampersands in values)", () => {
+    const brands = ["Żółć & Syn", "Puls"];
+    const parameters = ["Materiał:len: 100%", "Kraj pochodzenia:Polska"];
+    const params = new URLSearchParams();
+    appendFilterParams(params, { brands, parameters });
+    expect(params.toString()).toBe(
+      "marka=%C5%BB%C3%B3%C5%82%C4%87+%26+Syn&marka=Puls&parametr=Materia%C5%82%3Alen%3A+100%25&parametr=Kraj+pochodzenia%3APolska",
+    );
+    // What Next.js hands to a page: the decoded values of the repeated keys.
+    expect(readFilterParams({ marka: params.getAll("marka"), parametr: params.getAll("parametr") })).toEqual({ brands, parameters });
+  });
+
+  it("builds the parameter token from the name and the value, and splits it on the first colon only", () => {
+    expect(parameterToken("Materiał", "len: 100%")).toBe("Materiał:len: 100%");
+    expect(splitParameterToken("Materiał:len: 100%")).toEqual({ name: "Materiał", value: "len: 100%" });
+    expect(splitParameterToken("bez dwukropka")).toEqual({ name: "bez dwukropka", value: "" });
+  });
+
+  it("has no token for a name with a colon: the API would split it wrongly", () => {
+    expect(parameterToken("Kraj: pochodzenia", "PL")).toBeNull();
   });
 });

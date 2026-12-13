@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
+import { loadCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets } from "@/catalog/load-catalog";
 import SearchPage, { generateMetadata } from "./page";
 
 type Query = Record<string, string | string[]>;
@@ -23,13 +23,14 @@ const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 
 const okPage = (page = 1, total = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
-  products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets: EMPTY_FACETS },
+  products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24) },
   offers: { [makeProduct(1).id]: makeOffer(1) },
 });
 
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
+  vi.mocked(loadFacets).mockReset().mockResolvedValue(EMPTY_FACETS);
   vi.stubEnv("STORE_URL", "http://store.test");
 });
 

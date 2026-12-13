@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadWishlistProducts } from "@/api/client";
 import { FavouritesPage } from "./FavouritesPage";
 import { resetWishlistForTests, startWishlist } from "./wishlist-store";
 
 vi.mock("@/api/client", () => ({ loadWishlistProducts: vi.fn() }));
 vi.mock("@/catalog/ProductTile", () => ({ ProductTile: ({ product }: { product: { name: string } }) => <p>{product.name}</p> }));
+
+afterEach(cleanup);
 
 const A = "00000000-0000-4000-8000-00000000000a";
 

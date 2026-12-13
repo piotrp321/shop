@@ -542,6 +542,7 @@ services:
     App\Catalog\Application\Port\SearchRebuildBatches: '@App\Catalog\Infrastructure\Messaging\MessengerSearchRebuildBatches'
     App\Catalog\Application\Port\CategoryReindexBatches: '@App\Catalog\Infrastructure\Messaging\MessengerCategoryReindexBatches'
     App\Catalog\Application\Port\SubtreeProductIds: '@App\Catalog\Infrastructure\Search\ElasticsearchSubtreeProductIds'
+    App\Catalog\Application\Port\ParameterProductIds: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalParameterProductIds'
     App\Catalog\Application\Port\StorefrontCatalogCache: '@App\Catalog\Infrastructure\Storefront\HttpStorefrontCatalogCache'
     App\Shared\Domain\Event\DomainEventPublisher: '@App\Shared\Infrastructure\Messaging\MessengerDomainEventPublisher'
 

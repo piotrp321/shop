@@ -70,6 +70,31 @@ final class SlottedProductSearchTest extends TestCase
         $this->assertLogged('no_slot');
     }
 
+    public function testTheFacetsTheSuggestionsAndTheSimilarProductsNeedAPlaceToo(): void
+    {
+        $search = $this->search();
+
+        $refused = $this->slots->run(static function () use ($search): int {
+            $refused = 0;
+            foreach ([
+                static fn () => $search->facets(new ProductSearchCriteria(1, 1)),
+                static fn () => $search->suggest('bu', 8),
+                static fn () => $search->similar('00000000-0000-4000-8000-000000000001', 12),
+            ] as $read) {
+                try {
+                    $read();
+                } catch (SearchUnavailable) {
+                    ++$refused;
+                }
+            }
+
+            return $refused;
+        });
+
+        self::assertSame(3, $refused);
+        self::assertSame(0, $this->calls);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
@@ -121,6 +146,27 @@ final class SlottedProductSearchTest extends TestCase
             {
                 return $this->test->answer();
             }
+
+            public function facets(ProductSearchCriteria $criteria): SearchFacets
+            {
+                $this->test->answer();
+
+                return SearchFacets::empty();
+            }
+
+            public function suggest(string $phrase, int $limit): array
+            {
+                $this->test->answer();
+
+                return [];
+            }
+
+            public function similar(string $productId, int $limit): array
+            {
+                $this->test->answer();
+
+                return [];
+            }
         };
 
         return new SlottedProductSearch($inner, $this->slots, new Logger('test', [$this->log]));
@@ -136,7 +182,7 @@ final class SlottedProductSearchTest extends TestCase
             throw $this->failure;
         }
 
-        return new SearchResult([], 7, 7, SearchFacets::empty());
+        return new SearchResult([], 7, 7);
     }
 
     private function assertLogged(string $cause): void

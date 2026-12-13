@@ -277,6 +277,10 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
   poniżej tylko dla czytników ekranu) w stałym `role="status"` (ogłaszany po zmianie filtra, #201) i sortowanie (pole
   44 px na tle strony, 14 px, strzałka 16 px, etykieta ukryta wizualnie poniżej `md`) — wszystko w jednym pasku. Pod paskiem aktywne filtry jako pigułki `chip` (jasnoniebieskie tło i obrys, tekst granatowy 14/500, krzyżyk
   w kółku) i link „Wyczyść wszystko” (16/600, podkreślony).
+- Filtry marki i parametrów: grupa „Marka” (po kategoriach) i grupa na każdy parametr (po osiach wariantów) to te same
+  `<details open>` z polami wyboru i licznikami co grupy opcji, także w szufladzie; chipy „Marka: X” i „Nazwa: wartość”.
+  Listy od 6 wartości przewija `filter-scroll` (`.filter-scroll` wzorca: 12,25 rem, cienki pasek, wygaszenie
+  krawędzi). Parametr, którego nazwa ma dwukropek, nie ma grupy (API dzieli token na pierwszym dwukropku).
 - Siatka: 4 kolumny od `lg`, 2 poniżej; odstęp 48×24 px od `md`, 40×16 px poniżej.
 - Pusty wynik: karta z komunikatem, „Wyczyść filtry” i link „Zobacz wszystkie produkty” w stylu linku akcentu (#422).
 - Paginacja jak wzorzec: okrągłe przyciski 44 px z numerami (pierwsza, ostatnia, bieżąca ±1, wielokropek przy
@@ -311,6 +315,22 @@ Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 - Na telefonie galeria z miniaturami pod zdjęciem; strzałki nie przechwytują gestu na ekranie dotykowym, a zmiana
   szerokości okna zostawia bieżące zdjęcie (#372).
 - Powiększenie zdjęcia (`zoomImages` z API, rozmiar `zoom`: `fit`, szerokości 1280, 1920, 2560) w oknie na cały ekran.
+
+- „Podobne produkty”: biała karta `p-shelf` (`--spacing-shelf`) pod zakładkami, nagłówek sekcji ze strzałkami i
+  kafelki listingu w szynie przewijanej (`scroll-snap`): 1,6, 2,6, 4 i 5 kart w widoku (od 1440 px), odstęp 12, 16, 20
+  i 24 px, jak szyna `.custom-rail` wzorca. Bez podobnych produktów nie ma sekcji. Strzałki od `md`; na końcu szyny są
+  wyszarzone (`aria-disabled`), nie ukryte, żeby nie gubić fokusu.
+
+## Podpowiedzi wyszukiwarki
+
+- Pole wyszukiwania z `.custom-pop`: lista pod polem (od `lg` pływający panel `shadow-pop` pod polem, na telefonie
+  w przepływie pod nim) z grupami „Kategorie” (wiersz `.custom-depts-row`, ikona folderu) i „Produkty” (wiersz
+  `.custom-pick`: zdjęcie 1:1 na tle `product`, marka 11/600 wielkimi literami, nazwa 15/500 w dwóch wierszach).
+  Podpowiedzi po 280 ms bez pisania, od 2 znaków; stany „Szukam…”, „Brak podpowiedzi dla „…”” i błąd z wierszem
+  „Spróbuj ponownie”.
+- Zachowanie: ARIA combobox (`role="combobox"`, `aria-activedescendant`, `listbox` z grupami), strzałki zmieniają
+  wiersz cyklicznie, Enter otwiera wiersz (bez wiersza wysyła frazę), Escape zamyka samą listę, kliknięcie poza
+  formularzem ją zamyka; liczba podpowiedzi i błąd w `role="status"` (`aria-live="polite"`). Fokus nie opuszcza pola.
 
 ## Strony informacyjne, 404 i błąd
 
@@ -349,6 +369,9 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | awatar, tytuł, lokalizacja autora i „Pomocna” w opiniach | są | brak | API opinii nie ma tych danych (`docs/features/reviews/spec.md`) |
 | formularz opinii klienta w zakładce „Opinie” | brak | „Twoja opinia” pod podsumowaniem ocen | funkcja: opinie klientów |
 | newsletter, aplikacje, ikony płatności i społecznościowe w stopce | są | brak | funkcji nie ma; demo bez płatności |
+| podpowiedzi w wyszukiwarce | brak (pole bez autouzupełniania) | combobox z kategoriami i produktami w stylu `.custom-pop`, `.custom-depts-row`, `.custom-pick` | funkcja: podpowiedzi (#1213); klawiatura i ARIA wg WCAG 2.1.1, 4.1.2 |
+| szyna „Podobne produkty” | Swiper z łagodnym przewijaniem | `scroll-snap` CSS, strzałki przewijają o 90% widoku (`behavior: smooth`, bez ruchu przy `prefers-reduced-motion`) | bez nowej zależności; przewijanie dotykiem, kółkiem i klawiaturą natywne |
+| filtry marki i parametrów | grupa filtra z polem szukania i „Pokaż więcej” | grupa jak opcje, długa lista przewijana (`filter-scroll`) | API zwraca wartości z licznikami, nie ma wyszukiwania po wartościach |
 | przełącznik widoku listingu (siatka/lista) | jest | sama siatka | funkcja poza zakresem |
 | pasek górny | adres i godziny placówki | informacja o demo | sklep demo bez placówek |
 | wybór wariantu na karcie | brak (przycisk koszyka) | „Wybierz wariant” rozwijane w karcie | produkty wielowariantowe |
@@ -377,7 +400,7 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | formularz wyszukiwania zamówienia i opisy osi czasu na stronie statusu | są | brak; daty w postępie zamówienia | gość wchodzi linkiem z tokenem; API nie ma opisów zdarzeń |
 | strona logowania | brak we wzorcu | panel formularza „Find your order” na tle strony | najbliższy ekran wzorca |
 | pigułka „Promocja” na zdjęciu strony produktu | jest | przy cenie | galeria nie zna oferty; promocja dotyczy wariantu |
-| podpowiedzi „Popularne” w wyszukiwarce telefonu, kafel „plus” strony głównej, naklejki i liczniki działów, półka powiązanych | są | brak | brak danych i funkcji |
+| podpowiedzi „Popularne” w wyszukiwarce telefonu, kafel „plus” strony głównej, naklejki i liczniki działów | są | brak | brak danych i funkcji |
 
 ## Zgłoszenia #777 w części 1
 
@@ -408,9 +431,9 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | #861 | naprawione: „Zapłać” z `aria-disabled`, fokus zostaje |
 | #879 | naprawione: fokus przenoszony w `useLayoutEffect` (ten sam wzorzec w koszyku, kasie, potwierdzeniu, danych do faktury i kafelku) |
 | #901 | naprawione: długie nazwy i warianty zawijają się przy 320 px |
-| #902 | punkty 1–4 (wygląd i komunikaty) naprawione; punkty 5–7 (zachowanie) zostają otwarte |
+| #902 | punkty 1–4 (wygląd i komunikaty) naprawione; punkty 3, 5–7 dalej w `docs/features/kasa-fixes/spec.md` |
 | #1368 | naprawione w części 1 (#1367): `visual-foundation.spec.ts` zgodny z nowym nagłówkiem |
-| #865, #887 | poza epikiem |
+| #865, #887 | `docs/features/kasa-fixes/spec.md` |
 
 ## Weryfikacja
 

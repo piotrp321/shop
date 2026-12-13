@@ -18,7 +18,6 @@ final readonly class ProductPage
         public int $perPage,
         public int $total,
         public int $pageCount,
-        public ProductFacets $facets,
     ) {
     }
 }

@@ -18,4 +18,33 @@ interface FilterableParameters
      * @param list<string> $names
      */
     public function add(array $names): void;
+
+    /**
+     * The names in the order of their comparison keys.
+     *
+     * @return list<string>
+     */
+    public function all(): array;
+
+    /**
+     * Locks the list until the end of the caller's transaction, so concurrent changes of the panel go one after another
+     * and see each other's names.
+     *
+     * @throws \LogicException outside a transaction
+     */
+    public function lock(): void;
+
+    /**
+     * Adds the name unless a name with its comparison key is there.
+     *
+     * @return bool whether it was added
+     */
+    public function insert(string $name): bool;
+
+    /**
+     * Removes the name with the comparison key of $name.
+     *
+     * @return bool whether there was one
+     */
+    public function remove(string $name): bool;
 }

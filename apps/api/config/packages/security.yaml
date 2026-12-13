@@ -46,10 +46,11 @@ security:
         # spec.md, section 0). \z, not $: $ also matches before a trailing new line.
         - { path: ^/api/v1/admin/me\z, methods: [GET, HEAD], roles: IS_AUTHENTICATED }
         - { path: ^/api/v1/admin(/|$), roles: ROLE_STAFF }
-        - { path: ^/api/v1/(products|categories|product-offers|product-tiles)$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        - { path: ^/api/v1/(products|categories|product-offers|product-tiles|product-facets|search-suggestions)$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/products/[^/]+$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         # The published reviews of a product (docs/features/reviews/spec.md); a customer writes one under /api/v1/me/reviews.
         - { path: ^/api/v1/products/[^/]+/reviews\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
+        - { path: ^/api/v1/products/[^/]+/similar\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         # The editable content of the store (docs/features/content/spec.md): the home page and the information pages.
         - { path: ^/api/v1/content/home\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/content/pages/[^/]+\z, methods: [GET, HEAD], roles: PUBLIC_ACCESS }

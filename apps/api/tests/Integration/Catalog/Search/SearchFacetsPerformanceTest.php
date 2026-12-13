@@ -68,7 +68,8 @@ final class SearchFacetsPerformanceTest extends TestCase
             $took = [];
             // The first multi search of the listing, every search without the request cache.
             $body = [];
-            foreach ((new ProductSearchQuery($one))->searches(0, 24) as $search) {
+            $query = new ProductSearchQuery($one);
+            foreach ([...$query->pageSearches(0, 24), ...$query->facetSearches()] as [, $search]) {
                 $body[] = ['request_cache' => false];
                 $body[] = $search;
             }

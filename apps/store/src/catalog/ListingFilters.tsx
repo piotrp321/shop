@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "./format-price";
 import { useListing } from "./listing-context";
-import { categoryFacetHref, clearedFilters, listingHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { parameterToken } from "./catalog-href";
+import { canAddBrand, canAddPair, categoryFacetHref, clearedFilters, listingHref, type ListingMode, type ProductFacets, toggleBrand, toggleOption, toggleParameter } from "./listing-query";
 import { formatProductCount } from "./product-count";
 import { FILTER_FORM_ID } from "./SortSelect";
 
@@ -17,7 +18,8 @@ import { FILTER_FORM_ID } from "./SortSelect";
 const CURRENCY = "PLN";
 
 // The native checkbox keeps the filter working without JavaScript; its mark takes the primary of the template.
-const optionClass = "group/option flex min-h-9 cursor-pointer items-center gap-2.5 text-ui text-soft-foreground has-checked:font-medium has-checked:text-foreground";
+const optionClass =
+  "group/option flex min-h-9 cursor-pointer items-center gap-2.5 text-ui text-soft-foreground has-checked:font-medium has-checked:text-foreground has-disabled:cursor-not-allowed has-disabled:text-muted-foreground";
 // The groups of the template: a disclosure open from the start, its head 12 px capitals with a minus (open) or a plus.
 const groupClass = "group/filter border-b border-border py-5.5 first:pt-0 last:border-b-0 last:pb-0";
 const summaryClass =
@@ -30,7 +32,7 @@ const summaryClass =
 function Checkbox(props: ComponentProps<"input">) {
   return (
     <span className="relative grid size-4 shrink-0 place-items-center">
-      <input {...props} className="peer size-4 cursor-pointer appearance-none rounded-inset border border-input bg-card checked:border-primary checked:bg-primary" />
+      <input {...props} className="peer size-4 cursor-pointer appearance-none rounded-inset border border-input bg-card checked:border-primary checked:bg-primary disabled:cursor-not-allowed disabled:bg-muted" />
       <CheckIcon aria-hidden strokeWidth={3} className="pointer-events-none absolute size-3 text-primary-foreground opacity-0 peer-checked:opacity-100" />
     </span>
   );
@@ -68,6 +70,64 @@ function Count({ value, kind = "option" }: { value: number; kind?: "category" | 
       </span>
       <span className="sr-only">{`(${value})`}</span>
     </>
+  );
+}
+
+/** A list longer than this scrolls inside its group, as `.filter-scroll` of the template (about five rows are in view). */
+const SCROLL_FROM = 6;
+
+type FacetValue = { value: string; count: number };
+
+/**
+ * One group of values with a count (the values of an axis, the brands, the values of a parameter): the head, and the
+ * check boxes of a fieldset, in the scrolling list of the template when there are many. `field` and `token` are what a
+ * form without JavaScript sends for a value; `onToggle` what a click does. A value that `allowed` refuses (a limit of the
+ * API reached) is disabled unless checked, and `limit` says why under the values.
+ */
+function ValueGroup({
+  title,
+  field,
+  values,
+  token,
+  checked,
+  onToggle,
+  allowed,
+  limit,
+}: {
+  title: string;
+  field: string;
+  values: FacetValue[];
+  token: (value: string) => string;
+  checked: (token: string) => boolean;
+  onToggle: (token: string) => void;
+  allowed: (token: string) => boolean;
+  limit: string;
+}) {
+  const disabled = (value: string) => !checked(token(value)) && !allowed(token(value));
+  return (
+    <details open className={groupClass}>
+      <GroupSummary>{title}</GroupSummary>
+      <fieldset className="mt-4 min-w-0">
+        <legend className="sr-only">{title}</legend>
+        <div className={cn("flex flex-col", values.length >= SCROLL_FROM && "filter-scroll")}>
+          {values.map((value) => (
+            <label key={value.value} className={optionClass}>
+              <Checkbox
+                type="checkbox"
+                name={field}
+                value={token(value.value)}
+                checked={checked(token(value.value))}
+                disabled={disabled(value.value)}
+                onChange={() => onToggle(token(value.value))}
+              />
+              <span className="min-w-0 wrap-anywhere">{value.value}</span>
+              <Count value={value.count} />
+            </label>
+          ))}
+        </div>
+        {values.some((value) => disabled(value.value)) && <p className="mt-2 text-xs text-muted-foreground">{limit}</p>}
+      </fieldset>
+    </details>
   );
 }
 
@@ -213,30 +273,49 @@ export function ListingFilters({ mode, facets, total }: { mode: ListingMode; fac
             </details>
           )}
 
+          {facets.brands.length > 0 && (
+            <ValueGroup
+              title="Marka"
+              field="marka"
+              values={facets.brands}
+              token={(value) => value}
+              checked={(brand) => current.brands.includes(brand)}
+              onToggle={(brand) => go(toggleBrand(current, brand))}
+              allowed={() => canAddBrand(current)}
+              limit="Można wybrać najwyżej 20 marek."
+            />
+          )}
+
           {facets.options.map((facet) => (
-            <details key={facet.axis} open className={groupClass}>
-              <GroupSummary>{facet.axis}</GroupSummary>
-              <fieldset className="mt-4 flex min-w-0 flex-col">
-                <legend className="sr-only">{facet.axis}</legend>
-                {facet.values.map((value) => {
-                  const option = `${facet.axis}:${value.value}`;
-                  return (
-                    <label key={value.value} className={optionClass}>
-                      <Checkbox
-                        type="checkbox"
-                        name="o"
-                        value={option}
-                        checked={current.options.includes(option)}
-                        onChange={() => go(toggleOption(current, option))}
-                      />
-                      <span className="min-w-0 wrap-anywhere">{value.value}</span>
-                      <Count value={value.count} />
-                    </label>
-                  );
-                })}
-              </fieldset>
-            </details>
+            <ValueGroup
+              key={`o:${facet.axis}`}
+              title={facet.axis}
+              field="o"
+              values={facet.values}
+              token={(value) => `${facet.axis}:${value}`}
+              checked={(option) => current.options.includes(option)}
+              onToggle={(option) => go(toggleOption(current, option))}
+              allowed={(option) => canAddPair(current.options, option)}
+              limit="Można wybrać najwyżej 50 opcji z 5 różnych cech."
+            />
           ))}
+
+          {/* A name with a colon cannot be a `parametr` token (the API splits on the first colon), so it is not offered. */}
+          {facets.parameters
+            .filter((parameter) => parameterToken(parameter.name, "") !== null)
+            .map((parameter) => (
+              <ValueGroup
+                key={`p:${parameter.name}`}
+                title={parameter.name}
+                field="parametr"
+                values={parameter.values}
+                token={(value) => `${parameter.name}:${value}`}
+                checked={(token) => current.parameters.includes(token)}
+                onToggle={(token) => go(toggleParameter(current, token))}
+                allowed={(token) => canAddPair(current.parameters, token)}
+                limit="Można wybrać najwyżej 50 wartości z 5 różnych parametrów."
+              />
+            ))}
 
           <details open className={groupClass}>
             <GroupSummary>Cena (zł)</GroupSummary>

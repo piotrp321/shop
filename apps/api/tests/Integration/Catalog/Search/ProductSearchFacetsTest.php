@@ -9,7 +9,6 @@ use App\Catalog\Application\Search\OptionValue;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\SearchFacets;
-use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
 use Elastic\Elasticsearch\Response\Elasticsearch;
@@ -330,9 +329,9 @@ final class ProductSearchFacetsTest extends TestCase
         $client->indices()->refresh(['index' => $this->alias()]);
     }
 
-    private function search(ProductSearchCriteria $criteria): SearchResult
+    private function search(ProductSearchCriteria $criteria): FacetsListing
     {
-        return (new ElasticsearchProductSearch(self::clientFactory()->create(10.0), $this->alias()))->search($criteria);
+        return FacetsListing::of(new ElasticsearchProductSearch(self::clientFactory()->create(10.0), $this->alias()), $criteria);
     }
 
     /**

@@ -7,7 +7,7 @@ import { EmptyResults } from "./EmptyResults";
 import { FiltersButton, ListingFilters } from "./ListingFilters";
 import { ListingProvider } from "./listing-context";
 import { listingHref, type ListingMode, type ListingState } from "./listing-query";
-import type { CatalogResult } from "./load-catalog";
+import type { ListingResult } from "./load-listing";
 import { CatalogPagination } from "./Pagination";
 import { formatProductCount } from "./product-count";
 import { ProductGrid } from "./ProductGrid";
@@ -37,10 +37,10 @@ export function CatalogListing({
   state: ListingState;
   mode: ListingMode;
   categoryName?: string;
-  listing: Extract<CatalogResult, { kind: "ok" }>;
+  listing: Extract<ListingResult, { kind: "ok" }>;
   intro?: ReactNode;
 }) {
-  const { products, offers } = listing;
+  const { products, offers, facets } = listing;
   // The head: the h1 of the page with the crumbs and the number as the lead; on the home page the section head of the
   // template with an h2 (the hero has the h1), which „Wszystkie produkty” of the hero links to.
   const head =
@@ -62,7 +62,7 @@ export function CatalogListing({
       <ListingProvider basePath={basePath} state={state}>
         <div className="lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-14">
           <aside className="lg:self-stretch">
-            <ListingFilters mode={mode} facets={products.facets} total={products.total} />
+            <ListingFilters mode={mode} facets={facets} total={products.total} />
           </aside>
           <div className="min-w-0">
             <div data-listing-toolbar className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg bg-card py-3 pr-3 pl-5 shadow-card md:gap-x-6">

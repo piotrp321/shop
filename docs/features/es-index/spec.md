@@ -6,7 +6,7 @@ przebudowa i ponowny pomiar.
 
 Dokument w wersji 6 z tego pliku to mapping `ProductIndexDefinition` (ES-INDEX), zamrożony wstępnie: zmiana w krokach 2–3
 tylko według zasad planu, ostateczne zamrożenie w #781. Tabela pól jest opisem dokumentu; działanie dzisiejszych
-zapytań opisuje `docs/features/search/spec.md`, a zapytania Z6–Z10 powstają w #1213.
+zapytań opisuje `docs/features/search/spec.md`, a zapytania Z5–Z9 epiku #1213 `docs/features/search-completeness/spec.md`.
 
 Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 PROMOTIONS-2, #781 PERFORMANCE,
 #773 CLUSTER-ISOLATION.
@@ -116,7 +116,7 @@ cele `copy_to`. Indeks przebudowuje się zawsze z bazy, więc dokumentu nie odtw
 ## Zapytania
 
 Każde zapytanie sklepu idzie przez alias `<alias>-published` i ma filtr `status: published` w `query` (M9). Kształty
-Z1–Z5 i Z11–Z13 działają dziś i nie zmieniają się; Z6–Z10 powstają w #1213 na polach z tego kontraktu.
+Kolumna „Epik” podaje epik, który kształt dodał albo zmienił; „od #1213” oznacza część dodaną w #1213.
 
 | # | Zapytanie | Kształt i pola | Epik |
 |---|---|---|---|
@@ -126,8 +126,8 @@ Z1–Z5 i Z11–Z13 działają dziś i nie zmieniają się; Z6–Z10 powstają w
 | Z4 | zakres cen | bez osi dwa wyszukiwania „top 1” po `from_gross` i `max_gross` wśród `purchasable`; z osią `nested` `min`/`max` `variants.gross` | jest |
 | Z5 | fraza | dokładnie: `multi_match` `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`, `category_names.folded^2`, `short_description`, `short_description.folded`, od #1213 także `brand.folded`. Z literówkami tylko przy 0 dokładnych trafień: dziś `most_fields` na podpolach `folded`, od #1213 jedno `match` na `typo` (wariant L2) z `operator: and`; oba z `fuzziness: AUTO`, `prefix_length: 1`, `max_expansions: 20` | jest, #1213 |
 | Z6 | filtr marki i parametrów | `terms` na `brand` (kilka marek to „lub”); na każdy wybrany parametr osobne `terms` na `attrs` z tokenami wybranych wartości („lub” w parametrze, „i” między parametrami); w `filter`, obok warunku wariantu | #1213 |
-| Z7 | fasety marki i parametrów | `terms` po `brand` i `terms` po `attrs` w grupie bez własnego warunku (marka bez warunku marki, parametr bez warunku tego parametru), w żądaniu faset Z2; liczby to liczby produktów; przepełnienie jak Z3 | #1213 |
-| Z8 | podpowiedzi produktów | jedno `_search`: `filter` `status`, dopasowanie na `suggest` (wszystkie słowa, ostatnie jako przedrostek), `size` do 8, `_source` tylko `name`, `public_id`, `main_image`, `brand`; `track_total_hits: false`, fraza od 2 znaków, bez `fuzziness`. Podpowiedzi kategorii nie czytają indeksu: API dopasowuje je w drzewie kategorii. Budżet odpowiedzi API p50 30 ms, p95 100 ms, p99 200 ms, także bez trafienia w Varnish; sklep wysyła żądanie po 250–300 ms bez wpisywania (D5) | #1213 |
+| Z7 | fasety marki i parametrów | `terms` po `brand` i `terms` po `attrs` w osobnym wyszukiwaniu `size: 0` grupy bez własnego warunku (marka bez warunku marki, parametr bez warunku tego parametru), w tym samym `_msearch` co Z2, nigdy w wyszukiwaniu tokenów; liczby to liczby produktów; przepełnienie jak Z3 | #1213 |
+| Z8 | podpowiedzi produktów | jedno `_search`: `filter` `status`, dopasowanie na `suggest` (wszystkie słowa, ostatnie jako przedrostek), `size` do 8, `_source` tylko `id`, `public_id`, `name`, `main_image`, `brand`; `track_total_hits: false`, fraza od 2 znaków, bez `fuzziness`. Podpowiedzi kategorii nie czytają indeksu: API dopasowuje je w drzewie kategorii. Budżet odpowiedzi API p50 30 ms, p95 100 ms, p99 200 ms, także bez trafienia w Varnish; sklep wysyła żądanie po 250–300 ms bez wpisywania (D5) | #1213 |
 | Z9 | produkty podobne | jedno `_search`: `filter` `status`, `purchasable: true`, `main_category_id` produktu, `range` `from_gross` w paśmie 50–200% jego ceny „od”, `must_not` `ids` produktu; `should`: `term` `brand` i po jednym `term` `attrs` na każdy token produktu (wynik rośnie z liczbą wspólnych cech); `size` 8, sort `_score`, `id_hi`, `id_lo`. Jedno zapytanie: mniej pasujących to krótsza lista. Wynik żyje w cache strony produktu (Varnish, do 24 h) bez własnego unieważniania (D6) | #1213 |
 | Z10 | zapytanie wariantu pomiaru świeżości | Z1 z kategorią, opcjami wariantu i `priceMin` = `priceMax` (`docs/features/search/spec.md`, „Weryfikacja wydajności”); w #1363 także po masowej zmianie cen | jest, #1363 |
 | Z11 | lista produktów panelu | `filter`: `match_phrase` `name.ng` albo `ids` (kod, SKU z bazy), `category_ancestor_ids`, `status`, `has_images`; sort `name_order` albo `updated_at`, potem `id`; `search_after` w punkcie w czasie; licznik ograniczony; eksport sortowany po `id`, `_shard_doc` | jest |
@@ -210,7 +210,8 @@ w tym samym raporcie.
 | C | zapis ceny przy masowej zmianie (D1) | nie mierzone w ES-INDEX | nie ma tu wariantu mappingu do wyboru, a wynik zależy od liczby workerów i rozmiaru paczki (#781) oraz od masowej zmiany cen, którą wnosi #1363; mierzy go krok 3 planu („pomiar świeżości indeksu przy masowej zmianie cen”) |
 
 Warianty rozstrzygnięte wcześniejszym pomiarem (nie wracają): marka i parametry jako dodatkowe tokeny pola `facets`
-(każdy listing 2,2–3,5 raza droższy, `docs/features/search/spec.md`, „Marka i parametry: odłożone”) oraz parametry
+(pomiar na 10 mln produktów, stos `perf-server`, request cache wyczyszczony: każdy listing 2,2–3,5 raza droższy, bo
+`terms` liczy wszystkie tokeny pola, wobec +50–120% dla osobnych pól) oraz parametry
 jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `nested` wariantów i par,
 `docs/reports/perf-2-search-model-2026-11-25.md`; D2).
 

@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Catalog;
 use App\Catalog\Application\Port\ProductSearch;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\ProductSearchCriteria;
+use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Application\Search\SearchUnavailable;
@@ -76,7 +77,7 @@ final class ProductsEndpointTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('application/json', (string) $this->client->getResponse()->headers->get('Content-Type'));
-        self::assertSame(['items', 'page', 'perPage', 'total', 'pageCount', 'facets'], array_keys($body));
+        self::assertSame(['items', 'page', 'perPage', 'total', 'pageCount'], array_keys($body));
         self::assertSame(1, $body['page']);
         self::assertSame(24, $body['perPage']);
         self::assertSame(2, $body['total']);
@@ -138,7 +139,6 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertSame(3, $lower['total']);
         self::assertSame($lower, $other);
-        self::assertNotSame([], self::object($other['facets'])['categories']);
     }
 
     /**
@@ -196,13 +196,64 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(2, $body['pageCount']);
     }
 
+    public function testBrandsAndParametersNarrowTheListAndAnyBrandOrValueOfANameCounts(): void
+    {
+        $this->index(
+            $this->tagged('Kurtka Nike skóra', 'Nike', ['Materiał' => 'skóra', 'Kraj' => 'Polska']),
+            $this->tagged('Kurtka Adidas nylon', 'Adidas', ['Materiał' => 'nylon', 'Kraj' => 'Niemcy']),
+            $this->tagged('Kurtka Puma len', 'Puma', ['Materiał' => 'len']),
+        );
+
+        $brands = $this->get('/api/v1/products?brand=Nike&brand=Adidas');
+        $parameters = $this->get('/api/v1/products?parameter='.rawurlencode('Materiał:skóra').'&parameter='.rawurlencode('Materiał:len'));
+        $both = $this->get('/api/v1/products?brand=Puma&parameter='.rawurlencode('Materiał:len').'&parameter='.rawurlencode('Kraj:Polska'));
+
+        self::assertSame(['Kurtka Adidas nylon', 'Kurtka Nike skóra'], $this->sortedNames($brands));
+        self::assertSame(['Kurtka Nike skóra', 'Kurtka Puma len'], $this->sortedNames($parameters));
+        self::assertSame([], $this->sortedNames($both));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function invalidBrandsAndParameters(): iterable
+    {
+        yield 'brand of 61 characters' => ['brand='.str_repeat('a', 61), 'brand'];
+        yield 'empty brand' => ['brand=', 'brand'];
+        yield 'brand in the bracket form' => ['brand%5B%5D=Nike', 'brand'];
+        yield 'more than 20 brands' => [implode('&', array_map(static fn (int $n): string => 'brand=Marka'.$n, range(1, 21))), 'brand'];
+        yield 'parameter without a colon' => ['parameter=Materia%C5%82', 'parameter'];
+        yield 'parameter with an empty value' => ['parameter=Materia%C5%82%3A', 'parameter'];
+        yield 'parameter name over 60 characters' => ['parameter='.str_repeat('a', 61).'%3Ax', 'parameter'];
+        yield 'parameter value over 200 characters' => ['parameter=N%3A'.str_repeat('a', 201), 'parameter'];
+        yield 'parameters of 6 names' => [implode('&', array_map(static fn (int $n): string => 'parameter=N'.$n.'%3Ax', range(1, 6))), 'parameter'];
+    }
+
+    #[DataProvider('invalidBrandsAndParameters')]
+    public function testAnInvalidBrandOrParameterIsA400WithAPolishViolationOnTheListAndOnTheFacets(string $query, string $property): void
+    {
+        foreach (['/api/v1/products?', '/api/v1/product-facets?'] as $path) {
+            $problem = $this->get($path.$query);
+
+            self::assertResponseStatusCodeSame(400);
+            self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
+            self::assertSame([$property], $this->violationPaths($problem));
+            self::assertIsArray($problem['violations']);
+            $violation = $problem['violations'][0];
+            self::assertIsArray($violation);
+            self::assertIsString($violation['title']);
+            self::assertMatchesRegularExpression('/[ąćęłńóśźż]|Można|Podaj|ma od|musi/u', $violation['title'], 'The message is in Polish.');
+            $this->assertNotStored();
+        }
+    }
+
     public function testFacetsHaveTheDocumentedShapeAndCounts(): void
     {
         $this->index(...$this->shoes());
 
-        $facets = self::object($this->get($this->url(['option' => ['Kolor:czarne']]))['facets']);
+        $facets = self::object($this->get($this->facetsUrl(['option' => ['Kolor:czarne']])));
 
-        self::assertSame(['categories', 'options', 'price', 'availableCount'], array_keys($facets));
+        self::assertSame(['categories', 'options', 'price', 'availableCount', 'brands', 'parameters'], array_keys($facets));
         $this->assertKeysMatchSchema($facets, 'ProductFacets');
         self::assertSame(
             [['axis' => 'Kolor', 'values' => [['value' => 'czarne', 'count' => 3], ['value' => 'białe', 'count' => 2]]], ['axis' => 'Rozmiar', 'values' => [['value' => '42', 'count' => 2], ['value' => '43', 'count' => 1]]]],
@@ -214,6 +265,29 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(['min' => 10000, 'max' => 15000], $facets['price']);
         $this->assertKeysMatchSchema(self::object($facets['price']), 'PriceRange');
         self::assertSame(2, $facets['availableCount']);
+        self::assertSame([], $facets['brands']);
+        self::assertSame([], $facets['parameters']);
+    }
+
+    public function testFacetsListTheBrandsAndTheParametersWithTheirCounts(): void
+    {
+        $this->index(
+            $this->tagged('Kurtka Nike skóra', 'Nike', ['Materiał' => 'skóra', 'Kraj' => 'Polska']),
+            $this->tagged('Kurtka Adidas nylon', 'Adidas', ['Materiał' => 'nylon', 'Kraj' => 'Polska']),
+            $this->tagged('Kurtka Nike len', 'Nike', ['Materiał' => 'len']),
+        );
+
+        $facets = self::object($this->get($this->facetsUrl(['brand' => ['Nike'], 'parameter' => ['Kraj:Polska']])));
+
+        // The brands without their own condition (every brand made in Poland); the parameters without their own, with
+        // the brand Nike: Kraj has the one Nike jacket made in Poland, Materiał the leather one (the country holds).
+        self::assertSame([['value' => 'Adidas', 'count' => 1], ['value' => 'Nike', 'count' => 1]], $facets['brands']);
+        $this->assertKeysMatchSchema(self::object(self::list($facets['brands'])[0]), 'OptionValue');
+        $parameters = self::list($facets['parameters']);
+        self::assertSame(['Kraj', 'Materiał'], array_column($parameters, 'name'));
+        $this->assertKeysMatchSchema(self::object($parameters[0]), 'ParameterFacet');
+        self::assertSame([['value' => 'Polska', 'count' => 1]], self::object($parameters[0])['values']);
+        self::assertSame([['value' => 'skóra', 'count' => 1]], self::object($parameters[1])['values']);
     }
 
     public function testCategoryFacetListsTheChildrenOfTheFilterCategoryInTreeOrder(): void
@@ -225,7 +299,7 @@ final class ProductsEndpointTest extends WebTestCase
             $this->document('Czapka', self::OTHER, [self::OTHER]),
         );
 
-        $categories = self::list(self::object($this->get('/api/v1/products?category='.self::ROOT)['facets'])['categories']);
+        $categories = self::list(self::object($this->get('/api/v1/product-facets?category='.self::ROOT))['categories']);
 
         self::assertSame(
             [
@@ -237,11 +311,142 @@ final class ProductsEndpointTest extends WebTestCase
         $this->assertKeysMatchSchema(self::object($categories[0]), 'CategoryFacet');
 
         // Without a filter the top-level categories are counted: Bieganie has 3 products, the other root 1.
-        $roots = self::list(self::object($this->get('/api/v1/products')['facets'])['categories']);
+        $roots = self::list(self::object($this->get('/api/v1/product-facets'))['categories']);
         self::assertSame(['bieganie', 'bieganie'], [self::object($roots[0])['slug'], self::object($roots[0])['path']]);
         self::assertSame([3], [self::object($roots[0])['count']]);
 
-        self::assertSame([], self::object($this->get('/api/v1/products?category='.self::LEAF)['facets'])['categories']);
+        self::assertSame([], self::object($this->get('/api/v1/product-facets?category='.self::LEAF))['categories']);
+    }
+
+    public function testFacetsAreNotFoundForAnUnknownCategoryAndTheIdOfAnotherNotationIsTheSame(): void
+    {
+        $this->index($this->document('Buty', self::LEAF, [self::ROOT, self::CHILD, self::LEAF]));
+
+        $problem = $this->get('/api/v1/product-facets?category='.self::UNKNOWN);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('Kategoria nie istnieje.', $problem['detail']);
+        self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
+        $this->assertNotStored();
+        self::assertSame(
+            $this->get('/api/v1/product-facets?category='.self::ROOT),
+            $this->get('/api/v1/product-facets?category='.strtoupper(self::ROOT)),
+        );
+    }
+
+    public function testFacetsAreCachedForAMinuteAndTaggedWithTheCatalogAndTheCategory(): void
+    {
+        $this->index(...$this->shoes());
+
+        $this->get('/api/v1/product-facets?category='.self::CHILD);
+
+        self::assertResponseStatusCodeSame(200);
+        $headers = $this->client->getResponse()->headers;
+        self::assertSame('max-age=60, public', $headers->get('Cache-Control'));
+        self::assertSame('catalog '.CacheTags::category(self::CHILD), $headers->get('xkey'));
+
+        $this->get('/api/v1/product-facets');
+
+        self::assertSame('catalog', $this->client->getResponse()->headers->get('xkey'));
+    }
+
+    public function testFacetsAnswerWithoutAToken(): void
+    {
+        $this->get('/api/v1/product-facets');
+
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    public function testUnavailableSearchFailsTheFacetsAsTheList(): void
+    {
+        $this->searchService()->use($this->failingSearch(new SearchUnavailable('Elasticsearch at http://elasticsearch:9200 refused the connection.')));
+
+        $problem = $this->get('/api/v1/product-facets');
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(503, $problem['status']);
+        self::assertStringNotContainsString('elasticsearch', strtolower((string) $this->client->getResponse()->getContent()));
+        $this->assertNotStored();
+    }
+
+    public function testSuggestionsListProductsAndCategoriesOfThePhrase(): void
+    {
+        $this->index(
+            $this->document('Buty szosowe', self::LEAF, [self::ROOT, self::CHILD, self::LEAF]),
+            $this->tagged('Czapka', 'Butex', []),
+            $this->document('Rower', self::OTHER, [self::OTHER]),
+        );
+
+        $body = $this->get('/api/v1/search-suggestions?q=but');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['products', 'categories'], array_keys($body));
+        $this->assertKeysMatchSchema($body, 'SearchSuggestions');
+        $products = self::list($body['products']);
+        self::assertEqualsCanonicalizing(['Buty szosowe', 'Czapka'], array_column($products, 'name'));
+        $this->assertKeysMatchSchema(self::object($products[0]), 'SuggestedProduct');
+        $categories = self::list($body['categories']);
+        self::assertSame([['id' => self::CHILD, 'name' => 'Buty', 'slug' => 'buty', 'path' => 'bieganie/buty']], $categories);
+        $this->assertKeysMatchSchema(self::object($categories[0]), 'SuggestedCategory');
+        $headers = $this->client->getResponse()->headers;
+        self::assertSame('max-age=60, public', $headers->get('Cache-Control'));
+        self::assertSame('catalog', $headers->get('xkey'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidSuggestionQueries(): iterable
+    {
+        yield 'without a query string' => [''];
+        yield 'with another key only' => ['x=1'];
+        yield 'one character' => ['q=a'];
+        yield 'blank' => ['q=%20%20%20'];
+        yield 'over 100 characters' => ['q='.str_repeat('a', 101)];
+        yield 'a control character' => ['q=bu%00ty'];
+    }
+
+    #[DataProvider('invalidSuggestionQueries')]
+    public function testAMissingOrInvalidPhraseOfTheSuggestionsIsA400(string $query): void
+    {
+        $problem = $this->get('/api/v1/search-suggestions?'.$query);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(['q'], $this->violationPaths($problem));
+        $this->assertNotStored();
+    }
+
+    public function testSimilarProductsAreThoseOfTheSameCategoryAndPrice(): void
+    {
+        $this->index(
+            $this->priced('Wzorzec', self::LEAF, 10000, '00000000-0000-4000-8000-000000000a01'),
+            $this->priced('Podobny', self::LEAF, 12000, '00000000-0000-4000-8000-000000000a02'),
+            $this->priced('Za drogi', self::LEAF, 90000, '00000000-0000-4000-8000-000000000a03'),
+            $this->priced('Inna kategoria', self::OTHER, 10000, '00000000-0000-4000-8000-000000000a04'),
+        );
+
+        $body = $this->get('/api/v1/products/00000000-0000-4000-8000-000000000a01/similar');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['items'], array_keys($body));
+        $this->assertKeysMatchSchema($body, 'SimilarProducts');
+        self::assertSame(['Podobny'], array_column($this->items($body), 'name'));
+        $this->assertKeysMatchSchema($this->items($body)[0], 'ProductListItem');
+        $headers = $this->client->getResponse()->headers;
+        self::assertSame('max-age=60, public', $headers->get('Cache-Control'));
+        self::assertSame('catalog product-00000000-0000-4000-8000-000000000a02', $headers->get('xkey'));
+    }
+
+    public function testSimilarProductsOfAnUnknownProductAreEmptyAndAnIdThatIsNotAUuidIsNotFound(): void
+    {
+        $body = $this->get('/api/v1/products/00000000-0000-4000-8000-0000000000ff/similar');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['items' => []], $body);
+
+        $this->get('/api/v1/products/abc/similar');
+
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testSearchResponsesKeepTheCacheHeaders(): void
@@ -552,7 +757,7 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertIsArray($ok['content']);
         self::assertSame(['application/json'], array_keys($ok['content']));
         self::assertIsArray($operation['parameters']);
-        self::assertEqualsCanonicalizing(['category', 'q', 'option', 'priceMin', 'priceMax', 'available', 'sort', 'page', 'perPage'], array_column($operation['parameters'], 'name'));
+        self::assertEqualsCanonicalizing(['category', 'q', 'option', 'parameter', 'brand', 'priceMin', 'priceMax', 'available', 'sort', 'page', 'perPage'], array_column($operation['parameters'], 'name'));
         self::assertIsArray($spec['components']);
         self::assertIsArray($spec['components']['schemas']);
         foreach (['ProductPage', 'ProductListItem', 'ProductImage', 'Problem'] as $schema) {
@@ -623,7 +828,77 @@ final class ProductsEndpointTest extends WebTestCase
             {
                 throw $this->failure;
             }
+
+            public function facets(ProductSearchCriteria $criteria): SearchFacets
+            {
+                throw $this->failure;
+            }
+
+            public function suggest(string $phrase, int $limit): array
+            {
+                throw $this->failure;
+            }
+
+            public function similar(string $productId, int $limit): array
+            {
+                throw $this->failure;
+            }
         };
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function tagged(string $name, string $brand, array $parameters): ProductDocument
+    {
+        return ProductDocumentFactory::createOne([
+            'name' => $name,
+            'publicId' => crc32($name),
+            'brand' => $brand,
+            'mainCategoryId' => self::LEAF,
+            'categoryIds' => [self::LEAF],
+            'categoryAncestorIds' => [self::ROOT, self::CHILD, self::LEAF],
+            'filterableParameters' => array_map(
+                static fn (string $parameter, string $value): array => ['name' => $parameter, 'value' => $value],
+                array_keys($parameters),
+                array_values($parameters),
+            ),
+        ]);
+    }
+
+    private function priced(string $name, string $main, int $gross, string $id): ProductDocument
+    {
+        return ProductDocumentFactory::createOne([
+            'id' => $id,
+            'name' => $name,
+            'publicId' => crc32($name),
+            'mainCategoryId' => $main,
+            'categoryIds' => [$main],
+            'categoryAncestorIds' => [$main],
+            'variants' => [new VariantDocument($gross, true, [])],
+            'fromGross' => $gross,
+        ]);
+    }
+
+    /**
+     * @param array<mixed> $body
+     *
+     * @return list<string>
+     */
+    private function sortedNames(array $body): array
+    {
+        $names = array_map(static fn (mixed $name): string => \is_string($name) ? $name : throw new \LogicException('A name is a text.'), array_column($this->items($body), 'name'));
+        sort($names);
+
+        return $names;
+    }
+
+    /**
+     * @param array<string, scalar|list<string>> $parameters
+     */
+    private function facetsUrl(array $parameters): string
+    {
+        return str_replace('/api/v1/products?', '/api/v1/product-facets?', $this->url($parameters));
     }
 
     /**
