@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\ListBackofficeProducts;
 use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Shared\Domain\Text;
@@ -20,8 +21,13 @@ final readonly class BackofficeProductsQuery
     /** Longer than any cursor the API hands out (a name of 200 characters in JSON and base64url). */
     public const int MAX_CURSOR_LENGTH = 2048;
     /** The values of ProductSort. */
-    public const array SORTS = ['name', '-name', '-updatedAt', 'updatedAt'];
-    public const string BAD_SORT = 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.';
+    public const array SORTS = ['name', '-name', '-updatedAt', 'updatedAt', 'price', '-price'];
+    public const string BAD_SORT = 'Sortowanie może mieć tylko wartość name, -name, -updatedAt, updatedAt, price albo -price.';
+    public const string AVAILABLE = 'available';
+    public const string UNAVAILABLE = 'unavailable';
+    public const string BAD_AVAILABILITY = 'Filtr dostępności może mieć tylko wartość available albo unavailable.';
+    public const string LISTING_IMAGES = 'listing';
+    public const string BAD_IMAGE_SIZE = 'Rozmiar zdjęcia może mieć tylko wartość listing.';
     public const string BAD_IMAGES = 'Filtr zdjęć może mieć tylko wartość none.';
     public const string BAD_TERM = 'Szukana fraza zawiera niedozwolone znaki.';
     public const string BAD_STATUS = 'Status produktu musi być jednym z: draft, published.';
@@ -50,6 +56,17 @@ final readonly class BackofficeProductsQuery
         // A string checked by validateImages: a value of another kind (`images[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: ['none'], nullable: true)]
         public mixed $images = null,
+        #[Assert\Choice(choices: [self::AVAILABLE, self::UNAVAILABLE], message: self::BAD_AVAILABILITY)]
+        public ?string $availability = null,
+        // Strings, not ints, as in the listing of the store (ListProductsQuery).
+        #[Assert\NotBlank(allowNull: true)]
+        #[Assert\Regex(pattern: ListProductsQuery::GROSZE_PATTERN, message: ListProductsQuery::BAD_PRICE)]
+        public ?string $priceMin = null,
+        #[Assert\NotBlank(allowNull: true)]
+        #[Assert\Regex(pattern: ListProductsQuery::GROSZE_PATTERN, message: ListProductsQuery::BAD_PRICE)]
+        public ?string $priceMax = null,
+        #[Assert\Choice(choices: [self::LISTING_IMAGES], message: self::BAD_IMAGE_SIZE)]
+        public ?string $imageSize = null,
     ) {
     }
 
@@ -59,6 +76,27 @@ final readonly class BackofficeProductsQuery
     public function term(): ?string
     {
         return null === $this->q ? null : Text::normalize($this->q);
+    }
+
+    /**
+     * The offer filters of the list (the brands come from the repeated `brand` keys, read apart).
+     *
+     * @param list<string> $brands
+     */
+    public function offer(array $brands): BackofficeOfferFilter
+    {
+        return new BackofficeOfferFilter(
+            null === $this->availability ? null : self::AVAILABLE === $this->availability,
+            null === $this->priceMin ? null : (int) $this->priceMin,
+            null === $this->priceMax ? null : (int) $this->priceMax,
+            $brands,
+        );
+    }
+
+    #[Assert\Callback]
+    public function validatePriceRange(ExecutionContextInterface $context): void
+    {
+        ListProductsQuery::validatePriceRange($context, $this->priceMin, $this->priceMax);
     }
 
     /**

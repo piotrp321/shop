@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Application;
 
 use App\Catalog\Application\Port\BackofficeProductSource;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
@@ -31,7 +32,7 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
     public BoundedCount $total;
     /** @var (\Closure(): void)|null runs on every page and count read, like a source that falls back to the database would mark its use */
     public ?\Closure $onRead = null;
-    /** @var array<string, array{publicId: int, status: string, mainCategoryId: string, mainCategoryName: string, variantCount: int, imageKey: string|null, imageAlt: string|null, updatedAt: \DateTimeImmutable}> by product id */
+    /** @var array<string, array{publicId: int, status: string, mainCategoryId: string, mainCategoryName: string, variantCount: int, imageKey: string|null, imageAlt: string|null, updatedAt: \DateTimeImmutable, brand: string|null, publishedAt: \DateTimeImmutable|null}> by product id */
     public array $summaries = [];
 
     /**
@@ -42,7 +43,7 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
         $this->total = new BoundedCount(\count($products), false);
     }
 
-    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
+    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): array
     {
         $this->onRead?->__invoke();
         $this->withoutImagesOfPages[] = $withoutImages;
@@ -51,7 +52,7 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
         return \array_slice($this->products, 0, $limit);
     }
 
-    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000): BoundedCount
+    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): BoundedCount
     {
         $this->onRead?->__invoke();
         $this->countLimits[] = $limit;

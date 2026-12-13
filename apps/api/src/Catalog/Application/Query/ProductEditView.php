@@ -38,6 +38,8 @@ final readonly class ProductEditView
         public array $variantAxes,
         public array $variants,
         public \DateTimeImmutable $updatedAt,
+        /** The published ratings; null without any. */
+        public ?ProductRatingView $rating = null,
     ) {
     }
 }

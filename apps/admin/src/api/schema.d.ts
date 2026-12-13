@@ -3419,7 +3419,7 @@ export interface components {
              * @default null
              * @enum {string|null}
              */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
             /** @default null */
             after: string | null;
             /** @default 25 */
@@ -3429,6 +3429,20 @@ export interface components {
              * @enum {string|null}
              */
             images: "none" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            availability: "available" | "unavailable" | null;
+            /** @default null */
+            priceMin: string | null;
+            /** @default null */
+            priceMax: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            imageSize: "listing" | null;
         };
         ProductSearchStatusQuery: {
             /**
@@ -4434,6 +4448,8 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+            /** @default null */
+            productId: string | null;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
@@ -4945,6 +4961,30 @@ export interface components {
                 }[];
             };
         };
+        /** @description The gross prices of the variants that can be bought now, in grosze (the price of a promotion when one runs). */
+        BackofficePriceRangeResponse: {
+            /**
+             * @description The lowest one: the "from" price of the store.
+             * @example 19900
+             */
+            from: number;
+            /**
+             * @description The highest one; equal to `from` when every buyable variant costs the same.
+             * @example 24900
+             */
+            to: number;
+        };
+        /** @description The published ratings of a product. */
+        BackofficeRatingResponse: {
+            /**
+             * Format: float
+             * @description The average rating with one decimal, rounded half up.
+             * @example 4.7
+             */
+            average: number;
+            /** @example 128 */
+            count: number;
+        };
         /** @description A row of the product list of the panel. */
         ProductListItemResponse: {
             /** Format: uuid */
@@ -4978,13 +5018,29 @@ export interface components {
              * @example 3
              */
             variantCount: number;
-            /** @description The main image in the `thumbnail` size; null for a product without images. */
+            /** @description The main image in the `thumbnail` size (`listing` with `imageSize=listing`); null for a product without images. */
             image: components["schemas"]["ImageViewResponse"] | (never | null);
             /**
              * @description When the product last changed (RFC 3339).
              * @example 2026-11-01T12:30:00+00:00
              */
             updatedAt: string;
+            /**
+             * @description The brand; null without one.
+             * @example Halny
+             */
+            brand: string | null;
+            /**
+             * @description The first publication (RFC 3339); null for a product never published.
+             * @example 2026-10-20T09:00:00+00:00
+             */
+            publishedAt: string | null;
+            /** @description Null when no variant can be bought now (the same rule as the price filter and sort). */
+            price: components["schemas"]["BackofficePriceRangeResponse"] | (never | null);
+            /** @description A variant can be bought now: it has a price and a unit in stock (whatever the status of the product). */
+            purchasable: boolean;
+            /** @description Null without published ratings. */
+            rating: components["schemas"]["BackofficeRatingResponse"] | (never | null);
         };
         /** @description A page of the product list of the panel. */
         ProductListResponse: {
@@ -5016,6 +5072,7 @@ export interface components {
             /** @description Alternative text. */
             alt: string;
             preview: components["schemas"]["ImageViewResponse"];
+            large: components["schemas"]["ImageViewResponse"];
         };
         /** @description A variant of a product in the edit view. */
         ProductEditVariantResponse: {
@@ -5104,6 +5161,8 @@ export interface components {
              * @example 2026-11-01T12:30:00+00:00
              */
             updatedAt: string;
+            /** @description The published ratings; null without any. */
+            rating: components["schemas"]["BackofficeRatingResponse"] | (never | null);
         };
         /** @description A tax class a product can have. */
         TaxClassResponse: {
@@ -8362,10 +8421,20 @@ export interface operations {
                 category?: string;
                 /** @description Only drafts or only published products. */
                 status?: "draft" | "published";
-                /** @description The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first) or `updatedAt` (changed first first); the id breaks the ties. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+                /** @description The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first), `updatedAt` (changed first first), `price` or `-price` (by the lowest price of a buyable variant, products without one last; the search index only); the id breaks the ties. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price";
                 /** @description `none`: only the products without images; combines with `q`, `category` and `status`. */
                 images?: "none";
+                /** @description `available`: a variant can be bought now (a price and a unit in stock); `unavailable`: none can. Whatever the status. The search index only (see 503). */
+                availability?: "available" | "unavailable";
+                /** @description Lowest gross price of a buyable variant, in grosze, as in the listing of the store. The search index only. */
+                priceMin?: number;
+                /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. The search index only. */
+                priceMax?: number;
+                /** @description Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly; repeated for more (any of them), at most 20. The search index only. */
+                brand?: string[];
+                /** @description `listing`: the image of an item in the `listing` size (the tiles of the grid) instead of `thumbnail`. */
+                imageSize?: "listing";
                 /** @description The `next` cursor of the previous page of the same sort. */
                 after?: string;
                 /** @description Page size. */
@@ -8413,7 +8482,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken, or the search index cannot answer a request with `availability`, `priceMin`, `priceMax`, `brand` or a price sort, which the database fallback does not have: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     /** @description Seconds to wait before the next attempt (only with a cancelled query or a refused fallback). */
@@ -14795,6 +14864,8 @@ export interface operations {
                 after?: string;
                 /** @description Page size. */
                 perPage?: number;
+                /** @description Only the reviews of this product (UUID); combines with `status`, the cursor stays of the same filters. */
+                productId?: string;
             };
             header?: never;
             path?: never;

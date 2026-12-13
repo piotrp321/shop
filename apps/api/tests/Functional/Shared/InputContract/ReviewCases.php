@@ -37,5 +37,7 @@ final class ReviewCases
         yield from ValidatorRows::perPage(self::REVIEWS, $staff, $none, 100);
         yield InputCase::query(self::REVIEWS, $staff, $none, 'status', 'status[]=x', 'status=pending', 'status[]=x', [['status', ValidatorRows::TYPE]]);
         yield InputCase::query(self::REVIEWS, $staff, $none, 'status', 'status=unknown', 'status=approved', 'status=unknown', [['status', 'Status opinii jest nieprawidłowy.']]);
+        yield InputCase::query(self::REVIEWS, $staff, $none, 'productId', 'productId=abc', 'productId=0195f3a0-0000-7000-8000-000000000001', 'productId=abc', [['productId', 'Identyfikator produktu jest nieprawidłowy.']]);
+        yield InputCase::query(self::REVIEWS, $staff, $none, 'productId', 'productId[]=x', 'productId=0195f3a0-0000-7000-8000-000000000001', 'productId[]=x', [['productId', ValidatorRows::TYPE]]);
     }
 }

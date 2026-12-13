@@ -80,7 +80,7 @@ final class ProductPhraseEquivalenceTest extends KernelTestCase
                     'count to '.$limit.' of '.$where,
                 );
             }
-            foreach (ProductSort::cases() as $sort) {
+            foreach (array_filter(ProductSort::cases(), static fn (ProductSort $sort): bool => !$sort->byPrice()) as $sort) {
                 $after = null;
                 $pages = 0;
                 do {

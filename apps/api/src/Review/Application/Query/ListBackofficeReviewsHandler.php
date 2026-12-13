@@ -26,7 +26,7 @@ final readonly class ListBackofficeReviewsHandler
     public function __invoke(ListBackofficeReviews $query): BackofficeReviewListView
     {
         $after = null === $query->cursor ? null : BackofficeReviewCursor::decode($query->cursor);
-        $rows = $this->reader->page($query->status, $after, $query->perPage + 1);
+        $rows = $this->reader->page($query->status, $after, $query->perPage + 1, $query->productId);
         $hasNext = \count($rows) > $query->perPage;
         $rows = \array_slice($rows, 0, $query->perPage);
         $labels = [] === $rows ? [] : $this->labels->of(array_values(array_unique(array_map(static fn ($row): string => $row->productId, $rows))));
@@ -35,7 +35,7 @@ final readonly class ListBackofficeReviewsHandler
         return new BackofficeReviewListView(
             array_map(static fn ($row): BackofficeReviewView => new BackofficeReviewView($row, $labels[$row->productId] ?? null), $rows),
             $hasNext && null !== $last ? BackofficeReviewCursor::after($last)->encode() : null,
-            null === $after && $hasNext ? $this->reader->count($query->status) : null,
+            null === $after && $hasNext ? $this->reader->count($query->status, productId: $query->productId) : null,
         );
     }
 }

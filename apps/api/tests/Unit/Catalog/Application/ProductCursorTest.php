@@ -34,7 +34,22 @@ final class ProductCursorTest extends TestCase
 
         self::assertSame($sort, $cursor->sort);
         self::assertSame(self::ID, $cursor->id);
-        self::assertEquals($sort->byUpdatedAt() ? new \DateTimeImmutable('2026-11-05 09:11:12.345678+00:00') : 'Żel "energetyczny"', $cursor->value);
+        self::assertEquals(match (true) {
+            $sort->byUpdatedAt() => new \DateTimeImmutable('2026-11-05 09:11:12.345678+00:00'),
+            // A product of the database has no price: the position of a product without one.
+            $sort->byPrice() => ProductCursor::NO_PRICE,
+            default => 'Żel "energetyczny"',
+        }, $cursor->value);
+    }
+
+    public function testACursorOfThePriceSortKeepsThePriceAndRefusesANegativeOne(): void
+    {
+        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel', 'standard', new \DateTimeImmutable(), 19900);
+
+        self::assertSame(19900, ProductCursor::decode(ProductCursor::after($product, ProductSort::Price)->encode(), ProductSort::Price)->value);
+
+        $this->expectException(InvalidProductCursor::class);
+        ProductCursor::decode(rtrim(strtr(base64_encode(json_encode(['s' => 'price', 'v' => -2, 'i' => self::ID], \JSON_THROW_ON_ERROR)), '+/', '-_'), '='), ProductSort::Price);
     }
 
     /**

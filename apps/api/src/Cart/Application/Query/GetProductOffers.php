@@ -20,6 +20,8 @@ final readonly class GetProductOffers
     public function __construct(
         public array $productIds,
         public bool $withLowestPriorPrice,
+        /** Also the offers of drafts: the search index and the product list of the panel, never the store. */
+        public bool $includeDrafts = false,
     ) {
     }
 }

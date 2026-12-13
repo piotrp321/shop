@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Search;
 
 use App\Catalog\Application\Port\ProductSnapshots;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSnapshotPage;
@@ -69,7 +70,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
      * @throws SearchIndexError
      * @throws SearchIndexOutdated
      */
-    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
+    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
@@ -84,12 +85,16 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
             'size' => $limit,
             'track_total_hits' => false,
             '_source' => ['name'],
-            'docvalue_fields' => ['updated_at'],
-            'query' => ['bool' => ['filter' => $this->filters($term, self::categoryId($category), $status, $withoutImages)]],
-            'sort' => [[$sort->byUpdatedAt() ? 'updated_at' : 'name_order' => ['order' => $direction]], ['id' => ['order' => $direction]]],
+            'docvalue_fields' => ['updated_at', 'from_gross'],
+            'query' => ['bool' => ['filter' => $this->filters($term, self::categoryId($category), $status, $withoutImages, $offer)]],
+            'sort' => [match (true) {
+                $sort->byPrice() => ProductOfferClauses::priceSort($sort->isDescending()),
+                $sort->byUpdatedAt() => ['updated_at' => ['order' => $direction]],
+                default => ['name_order' => ['order' => $direction]],
+            }, ['id' => ['order' => $direction]]],
         ];
         if (null !== $after) {
-            $body['search_after'] = [$after->value instanceof \DateTimeImmutable ? self::microseconds($after->value) : ProductNameOrder::of($after->value), $after->id];
+            $body['search_after'] = [self::searchAfter($after), $after->id];
         }
 
         $hits = $this->hitsOf($this->search('search the product list', $body));
@@ -101,7 +106,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
             if (!isset($stored[$id])) {
                 continue;
             }
-            $products[] = new BackofficeProduct($id, $stored[$id]['code'], $hit['name'], $stored[$id]['taxClass'], $hit['updatedAt']);
+            $products[] = new BackofficeProduct($id, $stored[$id]['code'], $hit['name'], $stored[$id]['taxClass'], $hit['updatedAt'], $hit['fromGross']);
         }
 
         return $products;
@@ -115,7 +120,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
      * @throws SearchIndexError
      * @throws SearchIndexOutdated
      */
-    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000): BoundedCount
+    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): BoundedCount
     {
         $this->assertCurrentDefinition();
 
@@ -123,7 +128,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
             'size' => 0,
             'track_total_hits' => $limit + 1,
             '_source' => false,
-            'query' => ['bool' => ['filter' => $this->filters($term, self::categoryId($category), $status, $withoutImages)]],
+            'query' => ['bool' => ['filter' => $this->filters($term, self::categoryId($category), $status, $withoutImages, $offer)]],
         ]);
         $total = \is_array($response['hits'] ?? null) && \is_array($response['hits']['total'] ?? null) ? ($response['hits']['total']['value'] ?? null) : null;
         if (!\is_int($total)) {
@@ -214,7 +219,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
     /**
      * @return list<array<string, mixed>>
      */
-    private function filters(?string $term, ?string $categoryId, ?ProductStatus $status, bool $withoutImages): array
+    private function filters(?string $term, ?string $categoryId, ?ProductStatus $status, bool $withoutImages, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): array
     {
         $filters = [];
         if (null !== $term) {
@@ -234,6 +239,16 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
         }
         if ($withoutImages) {
             $filters[] = ['term' => ['has_images' => false]];
+        }
+        // The conditions of the listing of the store, without its status: the panel lists the drafts too.
+        if (null !== $offer->purchasable) {
+            $filters[] = ProductOfferClauses::purchasable($offer->purchasable);
+        }
+        if (null !== $offer->priceMin || null !== $offer->priceMax) {
+            $filters[] = ProductOfferClauses::buyablePrice($offer->priceMin, $offer->priceMax);
+        }
+        if ([] !== $offer->brands) {
+            $filters[] = ProductOfferClauses::brands($offer->brands);
         }
 
         return $filters;
@@ -255,7 +270,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
     /**
      * @param array<string, mixed> $response
      *
-     * @return array<string, array{name: string, updatedAt: \DateTimeImmutable}> by product id, in the order of the hits
+     * @return array<string, array{name: string, updatedAt: \DateTimeImmutable, fromGross: int|null}> by product id, in the order of the hits
      */
     private function hitsOf(array $response): array
     {
@@ -273,7 +288,8 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
             if (!\is_string($id) || !\is_string($name) || !\is_int($moment)) {
                 throw new SearchIndexError('A hit of the product list has no id, name or moment of change.');
             }
-            $rows[$id] = ['name' => $name, 'updatedAt' => self::moment($moment)];
+            $prices = \is_array($hit['fields']['from_gross'] ?? null) ? $hit['fields']['from_gross'] : [];
+            $rows[$id] = ['name' => $name, 'updatedAt' => self::moment($moment), 'fromGross' => \is_int($prices[0] ?? null) ? $prices[0] : null];
         }
 
         return $rows;
@@ -346,6 +362,19 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
         }
 
         return [$pit, $after];
+    }
+
+    /**
+     * The first sort value of the cursor as the index sorts: a product without a price is where `missing: _last` puts
+     * it, the largest long going up and the smallest going down.
+     */
+    private static function searchAfter(ProductCursor $after): int|string
+    {
+        return match (true) {
+            $after->value instanceof \DateTimeImmutable => self::microseconds($after->value),
+            \is_int($after->value) => ProductCursor::NO_PRICE === $after->value ? ($after->sort->isDescending() ? \PHP_INT_MIN : \PHP_INT_MAX) : $after->value,
+            default => ProductNameOrder::of($after->value),
+        };
     }
 
     private static function categoryId(?CategoryPath $category): ?string

@@ -130,7 +130,7 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
      */
     public static function unknownKeys(): iterable
     {
-        yield 'unknown' => ['price'];
+        yield 'unknown' => ['price_asc'];
         yield 'empty' => [''];
         yield 'another letter case' => ['Name'];
         yield 'a key of the orders' => ['-placedAt'];

@@ -8,7 +8,7 @@ use App\Catalog\Application\Query\ProductEditView;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'publicId', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt'])]
+#[OA\Schema(description: 'A product as the edit form needs it, with the `version` a save is based on.', required: ['id', 'code', 'version', 'status', 'firstPublishedAt', 'name', 'publicId', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants', 'updatedAt', 'rating'])]
 final readonly class ProductEditViewResponse
 {
     /**
@@ -55,6 +55,8 @@ final readonly class ProductEditViewResponse
         public array $variants,
         #[OA\Property(description: 'When the product last changed (RFC 3339).', example: '2026-11-01T12:30:00+00:00')]
         public string $updatedAt,
+        #[OA\Property(ref: new Model(type: BackofficeRatingResponse::class), nullable: true, description: 'The published ratings; null without any.')]
+        public ?BackofficeRatingResponse $rating,
     ) {
     }
 
@@ -80,6 +82,7 @@ final readonly class ProductEditViewResponse
             $view->variantAxes,
             array_map(ProductEditVariantResponse::of(...), $view->variants),
             $view->updatedAt->format(\DATE_ATOM),
+            BackofficeRatingResponse::ofNullable($view->rating),
         );
     }
 }

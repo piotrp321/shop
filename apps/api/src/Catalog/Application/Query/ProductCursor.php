@@ -15,18 +15,26 @@ use App\Shared\Domain\CursorText;
  */
 final readonly class ProductCursor
 {
+    /** The price of a product without a buyable variant in a cursor of the price sort: last in either direction. */
+    public const int NO_PRICE = -1;
+
     private const int MAX_NAME_LENGTH = 200;
 
     private function __construct(
         public ProductSort $sort,
-        public string|\DateTimeImmutable $value,
+        /** For the price sort the "from" price in grosze, {@see NO_PRICE} for a product without one. */
+        public string|\DateTimeImmutable|int $value,
         public string $id,
     ) {
     }
 
     public static function after(BackofficeProduct $product, ProductSort $sort): self
     {
-        return new self($sort, $sort->byUpdatedAt() ? $product->updatedAt : $product->name, $product->id);
+        return new self($sort, match (true) {
+            $sort->byUpdatedAt() => $product->updatedAt,
+            $sort->byPrice() => $product->fromGross ?? self::NO_PRICE,
+            default => $product->name,
+        }, $product->id);
     }
 
     /**
@@ -35,7 +43,8 @@ final readonly class ProductCursor
     public static function decode(string $text, ProductSort $sort): self
     {
         $data = CursorText::decode($text, ['s', 'v', 'i']) ?? throw new InvalidProductCursor();
-        if ($sort->value !== $data['s'] || !\is_string($data['v']) || !\is_string($data['i'])) {
+        $priced = $sort->byPrice() && \is_int($data['v']) && $data['v'] >= self::NO_PRICE;
+        if ($sort->value !== $data['s'] || (!\is_string($data['v']) && !$priced) || ($sort->byPrice() && !$priced) || !\is_string($data['i'])) {
             throw new InvalidProductCursor();
         }
 
@@ -44,6 +53,13 @@ final readonly class ProductCursor
         } catch (\InvalidArgumentException) {
             throw new InvalidProductCursor();
         }
+
+        if ($sort->byPrice()) {
+            \assert(\is_int($data['v']));
+
+            return new self($sort, $data['v'], $id);
+        }
+        \assert(\is_string($data['v']));
 
         return new self($sort, $sort->byUpdatedAt() ? CursorText::decodeMoment($data['v'], CursorText::MICROSECONDS) ?? throw new InvalidProductCursor() : self::decodeName($data['v']), $id);
     }

@@ -120,6 +120,24 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame(['value' => 1, 'capped' => false], $body['total']);
         self::assertTrue($body['degraded']);
         $this->assertKeysMatchSchema($body, 'ProductListResponse');
+        // The page of the database is enriched as the one of the index: a product without prices and reviews.
+        $item = self::list($body['items'])[0];
+        self::assertSame([null, false, null, null], [$item['price'], $item['purchasable'], $item['rating'], $item['publishedAt']]);
+        $this->assertKeysMatchSchema($item, 'ProductListItemResponse');
+    }
+
+    public function testWhileTheIndexFailsTheFiltersOfTheOfferAndTheSortByPriceAreUnavailableWithRetryAfter(): void
+    {
+        $this->createProduct(['name' => 'Bidon 1']);
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
+
+        foreach (['availability=available', 'priceMin=100', 'brand=Halny', 'sort=-price'] as $query) {
+            $body = $this->api('GET', '/api/v1/admin/products?'.$query);
+
+            self::assertResponseStatusCodeSame(503, $query);
+            self::assertResponseHeaderSame('Retry-After', '5', $query);
+            self::assertSame('Filtry dostępności, ceny i marki oraz sortowanie po cenie są chwilowo niedostępne. Spróbuj ponownie za chwilę albo wyczyść te filtry.', $body['detail'], $query);
+        }
     }
 
     public function testTheDegradationOfOneListIsNotTheStateOfTheNext(): void

@@ -24,6 +24,9 @@ final readonly class BackofficeReviewListQuery
         public ?string $after = null,
         #[Assert\Range(min: 1, max: ListBackofficeReviews::MAX_PER_PAGE)]
         public int $perPage = ListBackofficeReviews::DEFAULT_PER_PAGE,
+        #[Assert\NotBlank(allowNull: true, message: 'Identyfikator produktu jest nieprawidłowy.')]
+        #[Assert\Uuid(message: 'Identyfikator produktu jest nieprawidłowy.')]
+        public ?string $productId = null,
     ) {
     }
 }

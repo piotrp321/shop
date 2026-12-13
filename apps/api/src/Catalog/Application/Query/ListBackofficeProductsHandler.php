@@ -9,6 +9,8 @@ use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Image\SizedImage;
 use App\Catalog\Application\Port\BackofficeProductSource;
 use App\Catalog\Application\Port\ImageUrlGenerator;
+use App\Catalog\Application\Port\ProductOfferFacts;
+use App\Catalog\Application\Port\ProductRatingSource;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -19,6 +21,8 @@ final readonly class ListBackofficeProductsHandler
         private SearchBackofficeProductsHandler $search,
         private BackofficeProductSource $source,
         private ImageUrlGenerator $imageUrls,
+        private ProductOfferFacts $offers,
+        private ProductRatingSource $ratings,
     ) {
     }
 
@@ -32,8 +36,13 @@ final readonly class ListBackofficeProductsHandler
      */
     public function __invoke(ListBackofficeProducts $query): BackofficeProductList
     {
-        $page = ($this->search)(new SearchBackofficeProducts($query->term, $query->categoryId, $query->after, $query->perPage, $query->status, $query->sort, $query->withoutImages));
-        $summaries = $this->source->summaries(array_map(static fn (BackofficeProduct $product): string => $product->id, $page->items));
+        $page = ($this->search)(new SearchBackofficeProducts($query->term, $query->categoryId, $query->after, $query->perPage, $query->status, $query->sort, $query->withoutImages, $query->offer));
+        $ids = array_map(static fn (BackofficeProduct $product): string => $product->id, $page->items);
+        // One read of each kind for the whole page, never one per row; the same from the index and from the database.
+        $summaries = $this->source->summaries($ids);
+        $offers = [] === $ids ? [] : $this->offers->of($ids);
+        $ratings = [] === $ids ? [] : $this->ratings->of($ids);
+        $imageSize = $query->listingImages ? ImageSize::Listing : ImageSize::Thumbnail;
 
         $items = [];
         foreach ($page->items as $product) {
@@ -51,9 +60,14 @@ final readonly class ListBackofficeProductsHandler
                 $summary['status'],
                 new ProductCategoryRef($summary['mainCategoryId'], $summary['mainCategoryName']),
                 $summary['variantCount'],
-                null === $summary['imageKey'] ? null : SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $summary['imageKey'], $summary['imageAlt'] ?? ''),
+                null === $summary['imageKey'] ? null : SizedImage::view($this->imageUrls, $imageSize, $summary['imageKey'], $summary['imageAlt'] ?? ''),
                 // The moment of the page, like the name: the position of the row in the sort, of the document the page came from.
                 $product->updatedAt,
+                $summary['brand'],
+                $summary['publishedAt'],
+                BackofficePriceRange::of($offers[$product->id] ?? null),
+                null !== ($offers[$product->id] ?? null) && null !== $offers[$product->id]->fromGross,
+                ProductRatingView::of($ratings[$product->id] ?? null),
             );
         }
 

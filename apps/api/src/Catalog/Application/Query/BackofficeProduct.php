@@ -12,6 +12,8 @@ final readonly class BackofficeProduct
         public string $name,
         public string $taxClass,
         public \DateTimeImmutable $updatedAt,
+        /** The "from" price of the document in grosze, the key of the price sort; null from the database and without a buyable variant. */
+        public ?int $fromGross = null,
     ) {
     }
 }
