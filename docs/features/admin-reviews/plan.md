@@ -1,6 +1,6 @@
 # Plan: ekran „Opinie” w panelu według Paces
 
-Szkic do decyzji właściciela, bez implementacji. Polecenie właściciela: „opinie produktów trzeba zrobić jak
+Plan zatwierdzony przez właściciela 2026-12-13 ze zmianami w §3. Polecenie właściciela: „opinie produktów trzeba zrobić jak
 najbardziej podobne do tego, zachowując nasze funkcjonalności”. Działanie opinii opisuje
 `docs/features/reviews/spec.md`; po ukończeniu sekcja „Panel” tej specyfikacji dostaje nowy opis, a plan się usuwa.
 
@@ -48,9 +48,9 @@ i 404 z komunikatem nad listą, stany ładowania, pusty, błąd, brak dostępu, 
 
 | Element wzorca | U nas po zmianie | Dane |
 |---|---|---|
-| Średnia, „na podstawie N”, opis, badge „+N w tym tygodniu” | to samo po polsku | **D1** nowy endpoint |
+| Średnia, „na podstawie N”, opis, badge „+N w tym tygodniu” | średnia, „na podstawie N”, opis; bez badge’a (D2) | **D1** nowy endpoint |
 | Rozkład 5★…1★ z paskami i liczbami | to samo | **D1** |
-| Wykres 30 dni | wykres warstwowy SVG (jak `SalesChart`, bez zależności) | **D2** |
+| Wykres 30 dni | brak (**D2**) | – |
 | Ilustracja ocen | kompozycja z ikon Lucide (koło z „ptaszkiem” i pięć gwiazdek) | grafika wzorca nie może trafić do repo (licencja) |
 | Szukaj opinii | **D3** | nowy filtr API |
 | Liczba wierszy | select w stylu wzorca, wartości 10/25/50 (wspólne dla list panelu) | – |
@@ -66,43 +66,37 @@ i 404 z komunikatem nad listą, stany ładowania, pusty, błąd, brak dostępu, 
 | Sortowanie w nagłówkach | brak: API sortuje tylko od najnowszej (odstępstwo) | – |
 | „Showing 1 to 5 of N” + numery stron | „Pokazano 1–25 z N” + poprzednia/następna (`ListPager`, kursor przy skali; odstępstwo) | – |
 
-## 3. Decyzje do zatwierdzenia (rekomendacja pierwsza)
+## 3. Decyzje właściciela (2026-12-13)
 
-| # | Decyzja | Rekomendacja | Alternatywa |
-|---|---|---|---|
-| D1 | Pas podsumowania | Nowy `GET /api/v1/admin/reviews/summary` (moduł Review, `admin` i `marketing`): średnia i liczba opublikowanych z sumy `review_product_rating`, rozkład 1–5 z procentem, liczba opinii wystawionych w 7 dni | bez pasa podsumowania |
-| D2 | Wykres 30 dni | W tej samej odpowiedzi `days`: 30 dni (Europe/Warsaw) z liczbą opinii wystawionych danego dnia (wszystkie statusy); wykres SVG na wzór `SalesChart` | bez wykresu (prawa kolumna pusta) |
-| D3 | Szukaj opinii | Bez wyszukiwarki: nowa funkcja, a szukanie w treści przy skali wymaga indeksu pełnotekstowego; po lewej paska stoi menu statusu | szukanie po nazwie produktu albo podpisie autora (nowy filtr API i indeks) |
-| D4 | Zdjęcie produktu | `productImage` w pozycji listy: podpisana miniatura głównego zdjęcia z Catalog (rozszerzenie zapytania `GetProductNames`) | bez zdjęcia |
-| D5 | E-mail autora | Bez e-maila (dane osobowe zbędne do moderacji); awatar z inicjałów podpisu | e-mail z konta klienta (nowe dane osobowe w panelu) |
-| D6 | Zaznaczanie i akcje zbiorcze | Bez (zasada panelu: „zaznaczania nie ma”); kolumna checkboxów pominięta | zbiorcze „Opublikuj”/„Odrzuć” (nowa funkcja i endpoint) |
-| D7 | Akcje wiersza | „Opublikuj”, „Odrzuć” jak dziś, wyglądem przycisków wzorca; bez podglądu i usuwania | dodatkowo „oko”: produkt w sklepie na zakładce `#opinie` (ścieżka produktu w odpowiedzi) |
+| # | Decyzja |
+|---|---|
+| D1 | Pas podsumowania: średnia, liczba opublikowanych opinii i rozkład 1–5, pod warunkiem wydajnego odczytu, z istniejących mechanizmów: suma istniejącej tabeli `review_product_rating` i istniejący `RatingSummaryView` (ten sam kształt co podsumowanie produktu w sklepie), `GET /api/v1/admin/reviews/summary`. Bez nowych tabel agregacyjnych, workerów i analityki. Pomiar: około 0,1 s na 2 mln produktów z ocenami. |
+| D2 | Bez wykresu 30 dni i bez liczby nowych opinii w tygodniu: lewa część pasa (ocena i rozkład) zajmuje całą szerokość karty. |
+| D3 | Bez wyszukiwarki. |
+| D4 | Miniatura produktu w pozycji listy (`productImage`) z istniejącego wsadowego odczytu katalogu: `GetProductNames` staje się `GetProductLabels` (nazwa i miniatura), `VariantSource::ofProducts` czyta też pierwsze zdjęcie produktu, jedno zapytanie na stronę (bez N+1). |
+| D5 | Awatar z inicjałów podpisu, bez e-maila. |
+| D6 | Bez zaznaczania i akcji zbiorczych. |
+| D7 | Akcje „Opublikuj” i „Odrzuć” w przyciskach wzorca, bez podglądu i usuwania. |
 
-Odstępstwa do akceptacji razem z planem: brak sortowania w nagłówkach, paginacja kursorowa zamiast numerów stron,
-liczba wierszy 10/25/50 zamiast 5/10/15/20, eksport tylko CSV, ilustracja z ikon Lucide, brak tytułu opinii.
+Odstępstwa zaakceptowane: brak sortowania w nagłówkach, paginacja kursorowa, 10/25/50 wierszy, eksport tylko CSV,
+ilustracja z ikon Lucide, brak tytułu opinii, brak wykresu i wyszukiwarki (D2, D3).
 
-D1 i D2 to jedno nowe zapytanie; zbieżne z kartą „Oceny” planu produktów (średnia sklepu, opinie z 7 dni): ten sam
-endpoint może ją zasilić. D1, D2 i D4 zmieniają kontrakt API, więc wymagają zgody (`CLAUDE.md`, „Autonomia”).
+Koordynacja z planem produktów: karta „Oceny” planu produktów, jeśli zostanie zatwierdzona, czyta ten sam endpoint
+podsumowania; filtr `productId` i rozkład ocen jednego produktu zostają w planie produktów.
 
-## 4. Implementacja po zatwierdzeniu
+## 4. Implementacja
 
-Jedna gałąź `epic/admin-reviews-paces` od `develop`, jeden PR do `develop` (squash).
+Jedna gałąź `epic/admin-reviews-paces` od `develop`, jeden PR do `develop` (squash, merguje właściciel).
 
-- **API** (D1, D2, D4): zapytanie `GetReviewSummary` w Review Application, adapter DBAL (suma `stars_1..5`
-  z `review_product_rating`; `COUNT` z `submitted_at >= now - 7 dni` i grupowanie po dniu w Europe/Warsaw na indeksie
-  `(status, submitted_at DESC, id DESC)`), odpowiedź `BackofficeReviewSummary`; procenty i średnią liczy API. Pomiar
-  zapytań na danych profilu `medium` (skill `perf`) przed oddaniem; gdy suma po agregatach jest za wolna, decyzja
-  o cache wraca do właściciela. `productImage` przez rozszerzenie `GetProductNames` o klucz głównego zdjęcia
-  i `SizedImage::view(…, ImageSize::Thumbnail, …)`. `make -C apps/api openapi`, `make api-client`.
-- **Panel**: `ReviewsView` w jednej karcie: `ReviewSummary` (pas podsumowania, stany ładowania i błędu własnego
-  zapytania, które nie blokują listy), `ReviewsChart` (SVG), pasek z menu statusu i eksportem w stylu wzorca, tabela
-  na wspólnych klockach list (`DataTable`, `RowActions`, `ListPager`; wygląd klocków list ustalają sesje produktów
-  i kategorii, ten ekran ich używa), komórki według §1 z wartościami z computed styles wzorca
-  (`paces-computed-1280.json` w katalogu zrzutów).
-- **Testy**: zapytanie podsumowania (rozkład, procenty, puste dane, 7 dni na granicy, dni w Europe/Warsaw przy zmianie
-  czasu), test funkcjonalny uprawnień endpointu, test widoku: podsumowanie, błąd podsumowania nie blokuje moderacji.
-- **Weryfikacja**: zrzuty porównawcze 1280/768/375 i stany (najechanie wiersza, akcji, produktu, otwarte menu statusu
-  i eksportu, podpowiedź wykresu), klawiatura menu i akcji, `make check`, testy API i panelu, przegląd
+- **API**: `ProductRatings::total()` (jedno `SUM` po agregatach produktów), `GetReviewSummary`, endpoint
+  podsumowania (role `admin`, `marketing`), `productImage` w `BackofficeReview`; `make -C apps/api openapi`,
+  `make api-client`.
+- **Panel**: `ReviewsView` w jednej karcie: pas podsumowania (własne stany ładowania i błędu, które nie blokują
+  listy), pasek z menu statusu „View All ▾” i „Eksportuj ▾” w stylu wzorca, tabela na wspólnych klockach list,
+  komórki według §1 z wartościami z computed styles wzorca.
+- **Testy**: test funkcjonalny podsumowania (suma kilku produktów, puste dane, uprawnienia) i miniatury, test widoku
+  (podsumowanie, błąd podsumowania nie blokuje moderacji, menu statusu).
+- **Weryfikacja**: zrzuty porównawcze 1280/768/375 i stany, klawiatura menu i akcji, `make check`, testy API i panelu,
   `/code-review medium` przez niezależnego subagenta.
 
 ## 5. Zrzuty
