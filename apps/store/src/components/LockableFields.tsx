@@ -33,6 +33,19 @@ export function blockedRadio(locked: boolean) {
   } as const;
 }
 
+/**
+ * What a link out of a screen gets while the order of that screen is on its way (docs/features/kasa-fixes/spec.md, K2):
+ * `aria-disabled` and no navigation, so the customer stays to see the result. The link keeps its focus and its place.
+ */
+export function blockedLink(locked: boolean): { "aria-disabled"?: true; className?: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void } {
+  if (!locked) return {};
+  return {
+    "aria-disabled": true,
+    className: "cursor-not-allowed",
+    onClick: (event) => event.preventDefault(),
+  };
+}
+
 /** A labelled text field with its error, read-only with `aria-disabled` while the form is locked. */
 export function TextField({
   id,

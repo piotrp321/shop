@@ -31,6 +31,21 @@ export function createApiClient(options: {
 }
 
 /**
+ * Ends every request of `client` when `deadline` aborts, and lets none start after it: the deadline of one request of
+ * the BFF (`withCartDeps`, `withAuthDeps`), whatever number of API calls it makes.
+ */
+export function abortWith(client: ApiClient, deadline: AbortSignal): ApiClient {
+  client.use({
+    onRequest: ({ request }) => {
+      // Past the deadline the request is not sent at all.
+      deadline.throwIfAborted();
+      return new Request(request, { signal: AbortSignal.any([request.signal, deadline]) });
+    },
+  });
+  return client;
+}
+
+/**
  * The limit of every catalog read of a page through `API_CATALOG_URL` (list, offers, tree, category redirect, product),
  * without retries (docs/features/overload-protection/spec.md, R3, D7): a search that hangs does not hold the render of
  * the store.
@@ -41,9 +56,25 @@ export const CATALOG_READ_TIMEOUT_MS = 5000;
  * The limit of every call of the BFF and the login through `API_INTERNAL_URL` (cart, checkout, payment, account,
  * docs/features/ops-guards/spec.md, D9), without retries: an API that hangs gives the browser a 503 (the BFF turns
  * the `TimeoutError` into it like any other failure) instead of holding the request of the store. A write that timed
- * out may still have been done: the checkout repeats an uncertain order with the same `Idempotency-Key`.
+ * out may still have been done: the checkout repeats an uncertain order with the same `Idempotency-Key`. It is also the
+ * deadline of one request of the BFF (`abortWith`): all its API calls together, so that none of them is still running,
+ * or starts, when the browser gives the request up after `BROWSER_TIMEOUT_MS` (docs/features/kasa-fixes/spec.md, K1).
  */
 export const BFF_TIMEOUT_MS = 15_000;
+
+/**
+ * The limit of every call of the browser to the store's own endpoints (`/api/*`, `/auth/session`), longer than the limit
+ * of the BFF on its calls of the API (`BFF_TIMEOUT_MS` of docs/features/ops-guards/spec.md): a connection that hangs
+ * between the browser and the store (the network, the ingress) ends as a failure instead of leaving the page locked
+ * (docs/features/kasa-fixes/spec.md, K1). A write that timed out may still have been done: the callers treat it as an
+ * uncertain result (the cart reads itself again, the checkout repeats the order with the same `Idempotency-Key`).
+ */
+export const BROWSER_TIMEOUT_MS = 20_000;
+
+/** `fetch` of the browser with `BROWSER_TIMEOUT_MS`; a call over the limit rejects with a `TimeoutError`, as a lost connection does. */
+function fetchBff(input: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, { ...init, signal: AbortSignal.timeout(BROWSER_TIMEOUT_MS) });
+}
 
 /**
  * A sitemap file from Varnish (`API_CATALOG_URL`), which serves the bucket of the generated sitemap under the public
@@ -72,7 +103,7 @@ export type AccountSessionResult = { status: "ok"; session: AccountSession } | {
  */
 export async function loadAccountSession(): Promise<AccountSessionResult> {
   try {
-    const response = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
+    const response = await fetchBff("/auth/session", { credentials: "same-origin", cache: "no-store" });
     if (!response.ok) {
       return { status: "unavailable" };
     }
@@ -115,7 +146,7 @@ function siteSentry(value: unknown): SiteSentry | null {
  */
 export async function loadSiteSwitches(): Promise<SiteSwitches> {
   try {
-    const response = await fetch("/api/site", { credentials: "same-origin" });
+    const response = await fetchBff("/api/site", { credentials: "same-origin" });
     if (!response.ok) {
       return DEFAULT_SITE_SWITCHES;
     }
@@ -146,7 +177,7 @@ async function discardBody(response: Response): Promise<void> {
  */
 export async function loadMenu(): Promise<MenuCategory[] | null> {
   try {
-    const response = await fetch("/api/menu", { credentials: "same-origin" });
+    const response = await fetchBff("/api/menu", { credentials: "same-origin" });
     if (!response.ok) {
       await discardBody(response);
       return null;
@@ -201,7 +232,7 @@ export type CartResult<T> = { status: "ok"; data: T } | CartFailure;
 
 async function callCart<T>(path: string, init: { method: string; body?: unknown } = { method: "GET" }): Promise<CartResult<T>> {
   try {
-    const response = await fetch(path, {
+    const response = await fetchBff(path, {
       method: init.method,
       credentials: "same-origin",
       cache: "no-store",
@@ -294,7 +325,7 @@ export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthoriz
 
 async function callAccount<T>(path: string, headers?: Record<string, string>): Promise<AccountResult<T>> {
   try {
-    const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store", ...(headers ? { headers } : {}) });
+    const response = await fetchBff(path, { method: "GET", credentials: "same-origin", cache: "no-store", ...(headers ? { headers } : {}) });
     if (response.status !== 200) await discardBody(response);
     switch (response.status) {
       case 200:
@@ -332,6 +363,8 @@ export type InvoicePdfResult = { status: "ok"; file: Blob; fileName: string } | 
 /** For the browser: the PDF of a document of the customer from the store's BFF, with its file name. Never rejects. */
 export async function downloadInvoicePdf(invoiceId: string): Promise<InvoicePdfResult> {
   try {
+    // Without `BROWSER_TIMEOUT_MS`: the limit would also cut the reading of a large file that is still coming. A read
+    // locks nothing on the page.
     const response = await fetch(`/api/account/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
       method: "GET",
       credentials: "same-origin",
@@ -397,7 +430,7 @@ export async function submitReturnRequest(
 ): Promise<SubmitReturnRequestResult> {
   const path = `${accessToken === undefined ? "/api/account/orders" : "/api/orders"}/${encodeURIComponent(orderId)}/return-requests`;
   try {
-    const response = await fetch(path, {
+    const response = await fetchBff(path, {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -500,7 +533,7 @@ export type SaveBillingDetailsResult =
 /** For the browser: saves the billing details through the store's `/api/account/billing-details`. Never rejects. */
 export async function saveBillingDetails(input: BillingDetailsInput): Promise<SaveBillingDetailsResult> {
   try {
-    const response = await fetch("/api/account/billing-details", {
+    const response = await fetchBff("/api/account/billing-details", {
       method: "PUT",
       credentials: "same-origin",
       cache: "no-store",
@@ -530,7 +563,7 @@ export async function saveBillingDetails(input: BillingDetailsInput): Promise<Sa
 /** For the browser: forgets the billing details through the store's `/api/account/billing-details`. Never rejects. */
 export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthorized" | "failed" }> {
   try {
-    const response = await fetch("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+    const response = await fetchBff("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
     await discardBody(response);
     return { status: response.status === 204 ? "ok" : response.status === 401 ? "unauthorized" : "failed" };
   } catch {
@@ -555,7 +588,7 @@ export type AddressBookResult =
 
 async function changeAddressBook(path: string, method: "POST" | "PUT" | "DELETE", input?: AddressInput): Promise<AddressBookResult> {
   try {
-    const response = await fetch(path, {
+    const response = await fetchBff(path, {
       method,
       credentials: "same-origin",
       cache: "no-store",
@@ -604,7 +637,7 @@ export type PickupPoint = components["schemas"]["PickupPointResponse"];
 /** For the browser: the pickup points whose postal code or city begins with `query`. Never rejects. */
 export async function searchPickupPoints(query: string): Promise<{ status: "ok"; items: PickupPoint[] } | { status: "invalid"; message: string } | { status: "failed" }> {
   try {
-    const response = await fetch(`/api/pickup-points?query=${encodeURIComponent(query)}`, { method: "GET", cache: "no-store" });
+    const response = await fetchBff(`/api/pickup-points?query=${encodeURIComponent(query)}`, { method: "GET", cache: "no-store" });
     const body = (await response.json().catch(() => null)) as { items?: unknown; violations?: unknown } | null;
     if (response.status === 200 && Array.isArray(body?.items)) {
       return { status: "ok", items: body.items as PickupPoint[] };
@@ -629,7 +662,7 @@ export type OwnReview = components["schemas"]["OwnReview"];
 /** For the browser: a further page of the published reviews of a product from the store's BFF. Never rejects. */
 export async function loadReviewsPage(productId: string, page: number): Promise<{ status: "ok"; data: ProductReviews } | { status: "failed" }> {
   try {
-    const response = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews?page=${page}`, { method: "GET", cache: "no-store" });
+    const response = await fetchBff(`/api/products/${encodeURIComponent(productId)}/reviews?page=${page}`, { method: "GET", cache: "no-store" });
     if (response.status !== 200) {
       await discardBody(response);
       return { status: "failed" };
@@ -653,7 +686,7 @@ export type SaveReviewResult =
 /** For the browser: writes the review of a product through the store's `/api/reviews/<productId>`. Never rejects. */
 export async function saveOwnReview(productId: string, input: { rating: number | null; body: string }): Promise<SaveReviewResult> {
   try {
-    const response = await fetch(`/api/reviews/${encodeURIComponent(productId)}`, {
+    const response = await fetchBff(`/api/reviews/${encodeURIComponent(productId)}`, {
       method: "PUT",
       credentials: "same-origin",
       cache: "no-store",
@@ -690,7 +723,7 @@ export async function saveOwnReview(productId: string, input: { rating: number |
 export type PlaceOrderResult =
   | { status: "ok"; number: string; redirectUrl: string | null }
   | { status: "invalid"; detail?: string; violations: OrderViolation[] }
-  | { status: "conflict"; reason: OrderConflictReason; detail?: string }
+  | { status: "conflict"; reason: Exclude<OrderConflictReason, "unknown">; detail?: string }
   | { status: "not_found"; detail?: string }
   | { status: "unauthorized" }
   /** 429: the rate limit of the order placement; nothing was placed, so a retry goes with the same key. */
@@ -704,7 +737,7 @@ export type PlaceOrderResult =
  */
 export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string): Promise<PlaceOrderResult> {
   try {
-    const response = await fetch("/api/checkout", {
+    const response = await fetchBff("/api/checkout", {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -719,6 +752,8 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
       violations?: unknown;
     } | null;
     const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    // The refusals of the checkout BFF are problems (RFC 9457) by their media type.
+    const problem = response.headers.get("content-type")?.split(";")[0]?.trim() === "application/problem+json";
     if (response.ok) {
       return typeof body?.number === "string"
         ? { status: "ok", number: body.number, redirectUrl: typeof body.redirectUrl === "string" ? body.redirectUrl : null }
@@ -726,15 +761,22 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
     }
     switch (response.status) {
       case 401:
-        return { status: "unauthorized" };
+        return problem ? { status: "unauthorized" } : { status: "failed" };
+      // A refusal is told by the contract of the BFF, not by its status alone (docs/features/kasa-fixes/spec.md, K14): the
+      // BFF answers a refusal as a problem, and a 409 with a `type` it knows. Any other answer did not come from it (a
+      // proxy, an ingress) and proves nothing about the order: an uncertain result.
       case 404:
-        return { status: "not_found", detail };
-      case 409:
-        return { status: "conflict", reason: conflictReason(body?.type), detail };
+        return problem ? { status: "not_found", detail } : { status: "failed" };
+      case 409: {
+        const reason = conflictReason(body?.type);
+        return !problem || reason === "unknown" ? { status: "failed" } : { status: "conflict", reason, detail };
+      }
       case 422:
-        return { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] };
+        return problem
+          ? { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] }
+          : { status: "failed" };
       case 429:
-        return { status: "rate_limited" };
+        return problem ? { status: "rate_limited" } : { status: "failed" };
       default:
         return { status: "failed" };
     }
@@ -742,6 +784,7 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
     return { status: "failed" };
   }
 }
+
 
 /**
  * How a call to the store's `/api/checkout/payment` ended. `redirectUrl` is the page of the provider; it is null when
@@ -764,7 +807,7 @@ export type StartPaymentResult =
  */
 export async function startPayment(provider: string, idempotencyKey: string): Promise<StartPaymentResult> {
   try {
-    const response = await fetch("/api/checkout/payment", {
+    const response = await fetchBff("/api/checkout/payment", {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -806,7 +849,7 @@ export type PaymentStatusReadResult =
 /** For the browser: the payment status of the order just placed, from the store's `/api/checkout/payment`. Never rejects. */
 export async function getPaymentStatus(): Promise<PaymentStatusReadResult> {
   try {
-    const response = await fetch("/api/checkout/payment", { method: "GET", credentials: "same-origin", cache: "no-store" });
+    const response = await fetchBff("/api/checkout/payment", { method: "GET", credentials: "same-origin", cache: "no-store" });
     switch (response.status) {
       case 200: {
         const data = (await response.json().catch(() => null)) as PaymentStatusView | null;
@@ -830,7 +873,7 @@ export type WishlistResult = { status: "ok"; productIds: string[] } | { status: 
 /** For the browser: a call of the favourites of the account on the store's `/api/account/wishlist`. Never rejects. */
 async function callWishlist(path: string, method: "GET" | "PUT" | "DELETE" | "POST", body?: unknown): Promise<WishlistResult> {
   try {
-    const response = await fetch(path, {
+    const response = await fetchBff(path, {
       method,
       credentials: "same-origin",
       cache: "no-store",
@@ -869,7 +912,7 @@ export type WishlistProduct = {
 export async function loadWishlistProducts(productIds: string[]): Promise<{ status: "ok"; items: WishlistProduct[] } | { status: "failed" }> {
   try {
     const query = productIds.map((id) => `productId=${encodeURIComponent(id)}`).join("&");
-    const response = await fetch(`/api/wishlist/products?${query}`, { credentials: "same-origin", cache: "no-store" });
+    const response = await fetchBff(`/api/wishlist/products?${query}`, { credentials: "same-origin", cache: "no-store" });
     const answer = (await response.json().catch(() => null)) as { items?: unknown } | null;
     return response.status === 200 && Array.isArray(answer?.items) ? { status: "ok", items: answer.items as WishlistProduct[] } : { status: "failed" };
   } catch {
