@@ -44,7 +44,7 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
     mainCategoryId: "c-main",
     additionalCategoryIds: [],
     taxClass: "standard",
-    images: [{ key: "originals/a.jpg", alt: "Przód", preview }],
+    images: [{ key: "originals/a.jpg", alt: "Przód", preview, large: preview }],
     variantAxes: ["Kolor", "Rozmiar"],
     variants: [
       { variantId: "v-1", values: ["czarne", "M"], sku: "BUT-CM", ean: "5901234123457" },
@@ -52,6 +52,7 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
       { variantId: "v-3", values: ["białe", "M"], sku: "", ean: "" },
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
+    rating: null,
     ...overrides,
   };
 }

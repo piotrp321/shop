@@ -42,8 +42,8 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
     additionalCategoryIds: ["c-extra"],
     taxClass: "standard",
     images: [
-      { key: "originals/a.jpg", alt: "Przód", preview },
-      { key: "originals/b.jpg", alt: "Bok", preview },
+      { key: "originals/a.jpg", alt: "Przód", preview, large: preview },
+      { key: "originals/b.jpg", alt: "Bok", preview, large: preview },
     ],
     variantAxes: ["Kolor"],
     variants: [
@@ -51,6 +51,7 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
       { variantId: "v-2", values: ["białe"], sku: "", ean: "" },
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
+    rating: null,
     ...overrides,
   };
 }
@@ -345,7 +346,7 @@ describe("useProductForm", () => {
       form.form.value.mainCategoryId = "c-main";
       form.form.value.taxClass = "standard";
       form.form.value.images = [{ key: "originals/a.jpg", alt: "Przód", variants: preview.variants }];
-      mocks.post.mockResolvedValue(ok(view({ images: [{ key: "originals/a.jpg", alt: "Przód", preview }], variantAxes: [], variants: [{ variantId: "v-9", values: [], sku: "", ean: "" }] }), 201));
+      mocks.post.mockResolvedValue(ok(view({ images: [{ key: "originals/a.jpg", alt: "Przód", preview, large: preview }], variantAxes: [], variants: [{ variantId: "v-9", values: [], sku: "", ean: "" }] }), 201));
 
       await form.save();
 

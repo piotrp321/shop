@@ -14,6 +14,18 @@ export function formatMoney(amount: number, currency: string): string {
   return formatter.format(amount / 100);
 }
 
+/**
+ * Shows the price range of a product from the API (both ends in grosze): „199,00 zł”, or „199,00–249,00 zł” when the
+ * ends differ (`Intl` writes the currency once).
+ */
+export function formatMoneyRange(from: number, to: number, currency: string): string {
+  if (from === to) {
+    return formatMoney(from, currency);
+  }
+  formatMoney(0, currency);
+  return moneyFormatters.get(currency)!.formatRange(from / 100, to / 100);
+}
+
 /** Shows a VAT rate from the API, given in basis points (2300 is 23%). */
 export function formatRate(basisPoints: number): string {
   return rateFormatter.format(basisPoints / 10000);

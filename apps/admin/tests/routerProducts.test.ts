@@ -23,7 +23,7 @@ function setup(roles: StaffMe["roles"] | null, history = createMemoryHistory()) 
 describe("product routes", () => {
   beforeEach(() => mocks.get.mockReset());
 
-  it("serves the list at /products and the form at /products/:id to every signed-in staff member", async () => {
+  it("serves the list at /products, the preview at /products/:id and the form at /products/:id/edit to every signed-in staff member", async () => {
     const router = setup(["support"]);
 
     await router.push("/products");
@@ -31,6 +31,10 @@ describe("product routes", () => {
 
     await router.push("/products/p-1");
     expect(router.currentRoute.value.name).toBe("product");
+    expect(router.currentRoute.value.params.id).toBe("p-1");
+
+    await router.push("/products/p-1/edit");
+    expect(router.currentRoute.value.name).toBe("product-edit");
     expect(router.currentRoute.value.params.id).toBe("p-1");
   });
 

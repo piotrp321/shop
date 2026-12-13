@@ -82,6 +82,7 @@ async function move(index: number, direction: -1 | 1): Promise<void> {
     ref="section"
     data-testid="parameters"
     title="Parametry"
+    description="Dane techniczne pokazywane na stronie produktu."
   >
     <p class="text-sm text-muted-foreground">
       Nazwa i wartość, np. „Waga: 2,4 kg”. Kolejność jest taka, jak w sklepie. Najwyżej {{ MAX_PARAMETERS }} parametrów.

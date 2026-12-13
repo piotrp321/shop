@@ -1,16 +1,26 @@
-import { computed, type Ref, watch } from "vue";
+import { computed, ref, type Ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { CategoryTreeNode } from "@/composables/useCategoryTree";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
-import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, type ProductSort, sortParam } from "@/composables/listSort";
+import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, type ProductListSort, type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type ExportFilters, exportFilters } from "@/csv/csvExport";
+import { MAX_BRANDS, validBrand } from "./brands";
 
 export type ProductListItem = components["schemas"]["ProductListItemResponse"];
 export type ProductStatus = ProductListItem["status"];
+export type Availability = "available" | "unavailable";
+export type ProductView = "list" | "grid";
+
+/** The orders of the product list of the panel: the shared ones and the two by price (the search index only). */
+export const LIST_SORT_OPTIONS: readonly SortOption<ProductListSort>[] = [
+  ...PRODUCT_SORT_OPTIONS,
+  { value: "price", label: "Cena rosnąco" },
+  { value: "-price", label: "Cena malejąco" },
+];
 
 /** The rules of the search by name are in `useNameSearch`. */
 export const MAX_SEARCH_LENGTH = MAX_NAME_SEARCH_LENGTH;
@@ -34,10 +44,36 @@ interface ProductQuery {
   category?: string;
   status?: ProductStatus;
   images?: "none";
-  sort?: ProductSort;
+  availability?: Availability;
+  priceMin?: number;
+  priceMax?: number;
+  brand?: string[];
+  sort?: ProductListSort;
+  imageSize?: "listing";
   after?: string;
   perPage?: number;
 }
+
+/** The brands of the address: several in one parameter, each percent-encoded and joined by commas (a brand may hold a comma). */
+function parseBrands(raw: string): string[] | null {
+  const brands = [...new Set(raw.split(",").map((part) => validBrand(safeDecode(part)) ?? ""))].filter((brand) => brand !== "");
+  return brands.length === 0 ? null : brands.slice(0, MAX_BRANDS);
+}
+
+function safeDecode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return "";
+  }
+}
+
+/** A price of the address: whole grosze. */
+function parseGrosze(raw: string): number | null {
+  return /^\d{1,12}$/.test(raw) ? Number(raw) : null;
+}
+
+export const PRICE_FILTER_UNAVAILABLE_MESSAGE = "Filtry dostępności, ceny i marki oraz sortowanie po cenie wymagają indeksu wyszukiwania, który chwilowo nie odpowiada.";
 
 function failureMessage(status: number): string {
   switch (status) {
@@ -95,7 +131,23 @@ export function useProductList(categories?: CategoryLookup) {
       parse: (raw) => (raw === "none" ? raw : null),
       fallback: null,
     } satisfies ListParam<"none", null>,
-    sort: sortParam(PRODUCT_SORT_OPTIONS, DEFAULT_PRODUCT_SORT),
+    // The filters of the search index only (availability, price, brand) and the view (null: the table).
+    availability: {
+      parse: (raw) => (raw === "available" || raw === "unavailable" ? raw : null),
+      fallback: null,
+    } satisfies ListParam<Availability, null>,
+    priceMin: { parse: parseGrosze, fallback: null } satisfies ListParam<number, null>,
+    priceMax: { parse: parseGrosze, fallback: null } satisfies ListParam<number, null>,
+    brand: {
+      parse: parseBrands,
+      fallback: null,
+      format: (brands: string[]) => brands.map(encodeURIComponent).join(","),
+    } satisfies ListParam<string[], null>,
+    view: {
+      parse: (raw) => (raw === "grid" ? raw : null),
+      fallback: null,
+    } satisfies ListParam<"grid", null>,
+    sort: sortParam(LIST_SORT_OPTIONS, DEFAULT_PRODUCT_SORT),
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
       fallback: DEFAULT_PER_PAGE,
@@ -119,16 +171,39 @@ export function useProductList(categories?: CategoryLookup) {
     if (query.images !== null) {
       apiQuery.images = query.images;
     }
+    if (query.availability !== null) {
+      apiQuery.availability = query.availability;
+    }
+    if (query.priceMin !== null) {
+      apiQuery.priceMin = query.priceMin;
+    }
+    if (query.priceMax !== null) {
+      apiQuery.priceMax = query.priceMax;
+    }
+    if (query.brand !== null) {
+      apiQuery.brand = query.brand;
+    }
     if (query.sort !== DEFAULT_PRODUCT_SORT) {
       apiQuery.sort = query.sort;
     }
     return apiQuery;
   }
 
+  /** The request has something that only the search index can answer: the API then answers 503 when the index is down. */
+  function needsIndex(query: typeof url.query.value): boolean {
+    return query.availability !== null || query.priceMin !== null || query.priceMax !== null || query.brand !== null || query.sort === "price" || query.sort === "-price";
+  }
+
+  // The status of the last answer that was an error, so that the view can offer „Wyczyść filtry” for the refusal of a new filter.
+  const lastStatus = ref<number | null>(null);
+
   async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ProductListItem>> {
     const apiQuery = filterParams(query);
     if (query.perPage !== DEFAULT_PER_PAGE) {
       apiQuery.perPage = query.perPage;
+    }
+    if (query.view === "grid") {
+      apiQuery.imageSize = "listing";
     }
     if (after) {
       apiQuery.after = after;
@@ -136,10 +211,18 @@ export function useProductList(categories?: CategoryLookup) {
     try {
       const result = await getApiClient().GET("/api/v1/admin/products", { params: { query: apiQuery }, signal });
       if (result.data) {
+        lastStatus.value = null;
         return { items: result.data.items, next: result.data.next, total: result.data.total, degraded: result.data.degraded };
+      }
+      lastStatus.value = result.response.status;
+      if (result.response.status === 503 && needsIndex(query)) {
+        // The API names what is not available in Polish (`detail`); without it the panel says so itself.
+        const detail = (result.error as { detail?: unknown } | undefined)?.detail;
+        return { error: typeof detail === "string" && detail !== "" ? detail : PRICE_FILTER_UNAVAILABLE_MESSAGE };
       }
       return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
     } catch {
+      lastStatus.value = null;
       return { error: "Nie udało się pobrać produktów. Sprawdź połączenie z API." };
     }
   }
@@ -149,7 +232,20 @@ export function useProductList(categories?: CategoryLookup) {
   // The address changed from outside: it is the new truth, also for what is in the field.
   watch(url.address, (address) => name.setFromAddress(address.q));
 
-  const filtered = computed(() => url.query.value.q !== null || url.query.value.category !== null || url.query.value.status !== null || url.query.value.images !== null);
+  /** A filter that only the index has (not the sort by price: that is no filter). */
+  const needsIndexFilter = computed(() => url.query.value.availability !== null || url.query.value.priceMin !== null || url.query.value.priceMax !== null || url.query.value.brand !== null);
+  const filtered = computed(
+    () =>
+      url.query.value.q !== null ||
+      url.query.value.category !== null ||
+      url.query.value.status !== null ||
+      url.query.value.images !== null ||
+      needsIndexFilter.value,
+  );
+  /** The export has no availability, price or brand filter and no sort by price: the button is off and says why. */
+  const exportBlocked = computed(() => needsIndex(url.query.value));
+  /** The answer was 503 for a request that has something only the index can answer: „Wyczyść filtry” is a way out. */
+  const indexRefusal = computed(() => lastStatus.value === 503 && needsIndex(url.query.value));
 
   function selectCategory(id: string | null): void {
     url.set({ category: id });
@@ -163,8 +259,25 @@ export function useProductList(categories?: CategoryLookup) {
     url.set({ images: value });
   }
 
+  function selectAvailability(value: Availability | null): void {
+    url.set({ availability: value });
+  }
+
+  /** The price range in grosze; null is open on that side. */
+  function selectPrice(min: number | null, max: number | null): void {
+    url.set({ priceMin: min, priceMax: max });
+  }
+
+  function selectBrands(brands: string[]): void {
+    url.set({ brand: brands.length === 0 ? null : brands.slice(0, MAX_BRANDS) });
+  }
+
+  function setView(view: ProductView): void {
+    url.set({ view: view === "grid" ? "grid" : null });
+  }
+
   function setSort(sort: string): void {
-    url.set({ sort: (PRODUCT_SORT_OPTIONS.find((option) => option.value === sort)?.value ?? DEFAULT_PRODUCT_SORT) });
+    url.set({ sort: LIST_SORT_OPTIONS.find((option) => option.value === sort)?.value ?? DEFAULT_PRODUCT_SORT });
   }
 
   function setPerPage(size: number): void {
@@ -176,10 +289,14 @@ export function useProductList(categories?: CategoryLookup) {
     return exportFilters(filterParams(url.query.value));
   }
 
-  /** Drops the search, the filters, the order and the page size: the address is `/products` again. */
+  /** Drops the search, the filters, the order and the page size; the view stays (it is not a filter). */
   function clearFilters(): void {
     name.reset();
+    const view = url.query.value.view;
     url.clear();
+    if (view !== null) {
+      url.set({ view });
+    }
   }
 
   return {
@@ -203,7 +320,13 @@ export function useProductList(categories?: CategoryLookup) {
     selectCategory,
     selectStatus,
     selectImages,
-    sortOptions: PRODUCT_SORT_OPTIONS,
+    selectAvailability,
+    selectPrice,
+    selectBrands,
+    setView,
+    exportBlocked,
+    indexRefusal,
+    sortOptions: LIST_SORT_OPTIONS,
     setSort,
     setPerPage,
     clearFilters,

@@ -130,6 +130,31 @@ describe("ReviewsView", () => {
 
   const row = (index = 0) => wrapper!.findAll("[data-testid=review-row]")[index]!;
 
+  it("narrows the list to the product of the address, names it in a chip and clears it with „Wyczyść filtry”", async () => {
+    const id = "0192f0c4-1111-7000-8000-000000000001";
+    serve({ items: [review("r-1", { productId: id })], nextCursor: null });
+    wrapper = await mountView(`/reviews?product=${id}`);
+
+    expect(queries()).toEqual([{ status: "pending", productId: id }]);
+    expect(wrapper.get("[data-testid=product-chip]").text()).toBe("Produkt: Kurtka puchowa");
+    expect(wrapper.find("[data-testid=csv-export-menu]").exists()).toBe(false);
+
+    await wrapper.get("[data-testid=clear-filters]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.router.currentRoute.value.query.product).toBeUndefined();
+    expect(queries().at(-1)).toEqual({ status: "pending" });
+    expect(wrapper.find("[data-testid=product-chip]").exists()).toBe(false);
+  });
+
+  it("ignores a product in the address that is not a UUID", async () => {
+    serve({ items: [review("r-1")], nextCursor: null });
+    wrapper = await mountView("/reviews?product=nie-uuid");
+
+    expect(queries()).toEqual([{ status: "pending" }]);
+    expect(wrapper.find("[data-testid=product-chip]").exists()).toBe(false);
+  });
+
   it("opens on the reviews to moderate under the H1 „Opinie” with the status menu „Do moderacji”", async () => {
     serve({ items: [review("r-1")], nextCursor: null });
     wrapper = await mountView();

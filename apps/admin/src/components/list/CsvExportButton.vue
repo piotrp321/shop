@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Download } from "lucide-vue-next";
-import { ref } from "vue";
+import { ref, useId } from "vue";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { createExport, type ExportFilters, type ExportType } from "@/csv/csvExport";
@@ -12,6 +12,8 @@ import ListMenuButton from "./ListMenuButton.vue";
  * downloaded from „Eksporty”. While the request runs the button stays focusable and off (`aria-disabled`); the outcome,
  * with the link to „Eksporty” after a success, is in a status region that is always on the page.
  *
+ * `disabledReason` turns the plain button off with that reason as its title and description.
+ *
  * `menu` shows it as the dropdown of the pattern („Eksportuj ▾” with „Eksportuj jako CSV”), for a list whose toolbar
  * follows the Paces screen with that menu (the reviews).
  */
@@ -21,17 +23,20 @@ const props = withDefaults(
     /** The filters of the list as the API takes them, without the paging. */
     filters: () => ExportFilters;
     menu?: boolean;
+    /** Why the export cannot start now (the list has a filter the export does not have): the button is off and says so. */
+    disabledReason?: string;
   }>(),
-  { menu: false },
+  { menu: false, disabledReason: undefined },
 );
 
+const reasonId = useId();
 const busy = ref(false);
 const status = ref("");
 const failed = ref(false);
 const queued = ref(false);
 
 async function start(): Promise<void> {
-  if (busy.value) {
+  if (busy.value || props.disabledReason !== undefined) {
     return;
   }
   busy.value = true;
@@ -66,12 +71,21 @@ async function start(): Promise<void> {
       type="button"
       variant="outline"
       data-testid="csv-export"
-      :aria-disabled="busy ? 'true' : undefined"
+      :aria-disabled="busy || disabledReason !== undefined ? 'true' : undefined"
+      :aria-describedby="disabledReason !== undefined ? reasonId : undefined"
+      :title="disabledReason"
+      :class="disabledReason !== undefined && 'opacity-50'"
       @click="start"
     >
       <Download aria-hidden="true" />
       Eksportuj CSV
     </Button>
+    <span
+      v-if="disabledReason !== undefined"
+      :id="reasonId"
+      data-testid="csv-export-reason"
+      class="sr-only"
+    >{{ disabledReason }}</span>
     <p
       role="status"
       data-testid="csv-export-status"

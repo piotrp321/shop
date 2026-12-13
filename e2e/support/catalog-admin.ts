@@ -121,10 +121,10 @@ export async function createDraftInPanel(page: Page, product: NewProduct): Promi
   const created = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/admin/products");
   await page.getByTestId("save").click();
   await expect(page.getByTestId("product-status")).toHaveText("Szkic");
-  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}\/edit$/);
   await expect(page.getByTestId("form-error"), "saving the draft was rejected").toHaveCount(0);
   const body = (await (await created).json()) as { publicId: number; slug: string };
-  return { id: new URL(page.url()).pathname.split("/").pop() ?? "", publicId: body.publicId, slug: body.slug };
+  return { id: new URL(page.url()).pathname.split("/").at(-2) ?? "", publicId: body.publicId, slug: body.slug };
 }
 
 /** Publishes the draft open in the form; resolves when the panel shows it as published. */

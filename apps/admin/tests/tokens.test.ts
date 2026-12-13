@@ -91,6 +91,8 @@ const PAIRS: Pair[] = [
   pair("sidebar-active", "sidebar-accent", TEXT),
   // Status labels.
   pair("status-success", "status-success-soft", TEXT),
+  // The green button („Opublikuj”): white text on the colour of the success label.
+  pair("primary-foreground", "status-success", TEXT),
   pair("status-warning", "status-warning-soft", TEXT),
   pair("status-danger", "status-danger-soft", TEXT),
   pair("status-info", "status-info-soft", TEXT),

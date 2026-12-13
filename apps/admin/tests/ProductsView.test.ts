@@ -36,6 +36,11 @@ function item(name: string, overrides: Partial<ProductListItem> = {}): ProductLi
     variantCount: 1,
     image: null,
     updatedAt: "2026-11-01T12:30:00+00:00",
+    brand: null,
+    publishedAt: null,
+    price: null,
+    purchasable: false,
+    rating: null,
     ...overrides,
   };
 }
@@ -45,8 +50,18 @@ function fullPage(prefix: string, next: string | null): ProductList {
   return { items: Array.from({ length: 25 }, (_, index) => item(`${prefix}${index}`)), next };
 }
 
-function serve(pages: Record<string, ProductList>, status?: number, categories: CategoryNode[] | number = tree) {
+const DASHBOARD = "/api/v1/admin/dashboard";
+const count = (value: number) => ({ value, capped: false });
+const dashboardData = {
+  catalog: { productCount: { value: 191, estimated: true }, categoryCount: 36 },
+  queues: { productsWithoutImages: count(7), outOfStockVariants: count(12), lowStockVariants: count(30) },
+};
+
+function serve(pages: Record<string, ProductList>, status?: number, categories: CategoryNode[] | number = tree, dashboard: unknown = dashboardData) {
   mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { after?: string } } }) => {
+    if (path === DASHBOARD) {
+      return dashboard === "fail" ? { data: undefined, response: { status: 500 } } : { data: dashboard, response: { status: 200 } };
+    }
     if (path === CATEGORIES) {
       return typeof categories === "number" ? { data: undefined, response: { status: categories } } : { data: categories, response: { status: 200 } };
     }
@@ -77,6 +92,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"], address = "/produc
       { path: "/products", name: "products", component: empty },
       { path: "/products/new", name: "product-new", component: empty },
       { path: "/products/:id", name: "product", component: empty },
+      { path: "/products/:id/edit", name: "product-edit", component: empty },
       { path: "/", name: "dashboard", component: empty },
       { path: "/exports", name: "exports", component: empty },
     ],
@@ -127,8 +143,8 @@ describe("ProductsView", () => {
   });
 
   const statusSelect = () => wrapper!.findAllComponents(Select)[0]!;
-  const imagesSelect = () => wrapper!.findAllComponents(Select)[1]!;
-  const sortSelect = () => wrapper!.findAllComponents(Select)[2]!;
+  const availabilitySelect = () => wrapper!.findAllComponents(Select)[1]!;
+  const imagesSelect = () => wrapper!.findAllComponents(Select)[2]!;
   const perPageSelect = () => wrapper!.findAllComponents(Select)[3]!;
 
   describe("a list read from the database", () => {
@@ -157,7 +173,7 @@ describe("ProductsView", () => {
 
       const images = wrapper.get<HTMLButtonElement>("[data-testid=images-filter]");
       expect(images.element.labels?.[0]?.textContent?.trim()).toBe("Zdjęcia");
-      expect(images.text()).toBe("Zdjęcia: Wszystkie");
+      expect(images.text()).toBe("Zdjęcia");
       images.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await settle();
       const options = [...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim());
@@ -174,7 +190,7 @@ describe("ProductsView", () => {
 
       expect(productQueries().at(-1)).toEqual({ images: "none" });
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/products?images=none");
-      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Zdjęcia: Bez zdjęć");
+      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Bez zdjęć");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(true);
 
       imagesSelect().vm.$emit("update:modelValue", "all");
@@ -188,29 +204,23 @@ describe("ProductsView", () => {
       wrapper = await mountView(["admin"], "/products?images=none");
 
       expect(productQueries()).toEqual([{ images: "none" }]);
-      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Zdjęcia: Bez zdjęć");
+      expect(wrapper.get("[data-testid=images-filter]").text()).toBe("Bez zdjęć");
     });
   });
 
   describe("the sort", () => {
-    const sortTrigger = () => wrapper!.get<HTMLButtonElement>("[data-testid=sort]");
     const head = (title: string) => wrapper!.findAll("th").find((th) => th.text() === title)!;
     const one = { "": { items: [item("Buty")], next: null } };
 
-    it("has a Select „Sortuj” with a visible label that shows the name A–Z and offers every order of the API", async () => {
+    it("has no Select „Sortuj”: the headers of the name, the price and the last change are the buttons that sort", async () => {
       serve(one);
       wrapper = await mountView();
 
-      expect(sortTrigger().element.labels?.[0]?.textContent?.trim()).toBe("Sortuj");
-      expect(sortTrigger().text()).toBe("Sortuj: Nazwa A–Z");
-      sortTrigger().element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
-      await settle();
-      expect([...document.body.querySelectorAll("[role=option]")].map((option) => option.textContent?.trim()).slice(-4)).toEqual([
-        "Nazwa A–Z",
-        "Nazwa Z–A",
-        "Ostatnio zmienione",
-        "Najdawniej zmienione",
-      ]);
+      expect(wrapper.find("[data-testid=sort]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=sort-product]").exists()).toBe(true);
+      expect(wrapper.find("[data-testid=sort-price]").exists()).toBe(true);
+      expect(wrapper.find("[data-testid=sort-updated]").exists()).toBe(true);
+      expect(wrapper.find("[data-testid=sort-code]").exists()).toBe(false);
     });
 
     it("sets the sort in the address with one request from the first page, and marks the sorted column with aria-sort", async () => {
@@ -220,21 +230,41 @@ describe("ProductsView", () => {
       await wrapper.get("[data-testid=next-page]").trigger("click");
       await settle();
 
-      sortSelect().vm.$emit("update:modelValue", "-updatedAt");
+      await wrapper.get("[data-testid=sort-updated]").trigger("click");
       await settle();
 
       expect(productQueries().at(-1)).toEqual({ sort: "-updatedAt" });
       expect(productQueries().filter((query) => query.sort === "-updatedAt")).toHaveLength(1);
       expect(wrapper.get("[data-testid=page-number]").text()).toBe("Strona 1");
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/products?sort=-updatedAt");
-      expect(sortTrigger().text()).toBe("Sortuj: Ostatnio zmienione");
       expect(head("Ostatnia zmiana").attributes("aria-sort")).toBe("descending");
       expect(head("Produkt").attributes("aria-sort")).toBeUndefined();
 
-      sortSelect().vm.$emit("update:modelValue", "-name");
+      await wrapper.get("[data-testid=sort-updated]").trigger("click");
       await settle();
+      expect(head("Ostatnia zmiana").attributes("aria-sort")).toBe("ascending");
+
+      // The name: the first press is A–Z, the next Z–A.
+      await wrapper.get("[data-testid=sort-product]").trigger("click");
+      await settle();
+      expect(productQueries().at(-1)).toEqual({});
+      await wrapper.get("[data-testid=sort-product]").trigger("click");
+      await settle();
+      expect(productQueries().at(-1)).toEqual({ sort: "-name" });
       expect(head("Produkt").attributes("aria-sort")).toBe("descending");
-      expect(head("Ostatnia zmiana").attributes("aria-sort")).toBeUndefined();
+    });
+
+    it("sorts by the price, lowest first and then highest first", async () => {
+      serve(one);
+      wrapper = await mountView();
+
+      await wrapper.get("[data-testid=sort-price]").trigger("click");
+      await settle();
+      expect(productQueries().at(-1)).toEqual({ sort: "price" });
+      expect(head("Cena").attributes("aria-sort")).toBe("ascending");
+      await wrapper.get("[data-testid=sort-price]").trigger("click");
+      await settle();
+      expect(productQueries().at(-1)).toEqual({ sort: "-price" });
     });
 
     it("applies a sort that the address brings from outside with one request", async () => {
@@ -246,16 +276,27 @@ describe("ProductsView", () => {
       await settle();
 
       expect(productQueries()).toEqual([{ sort: "updatedAt" }]);
-      expect(sortTrigger().text()).toBe("Sortuj: Najdawniej zmienione");
       expect(head("Ostatnia zmiana").attributes("aria-sort")).toBe("ascending");
     });
   });
 
   describe("the rows", () => {
-    it("shows a row per product with the thumbnail, the linked name, the slug, the main category, the variant count, the status and the last change", async () => {
+    it("shows a row per product with the thumbnail, the linked name, the brand, the code, the category, the availability, the price, the variants, the rating, the status and the dates", async () => {
       serve({
         "": {
-          items: [item("Buty", { variantCount: 3, image: IMAGE, status: "published" }), item("Szkic", { status: "draft" })],
+          items: [
+            item("Buty", {
+              variantCount: 3,
+              image: IMAGE,
+              status: "published",
+              brand: "Halny",
+              purchasable: true,
+              price: { from: 19900, to: 24900 },
+              rating: { average: 4.7, count: 128 },
+              publishedAt: "2026-10-20T09:00:00+00:00",
+            }),
+            item("Szkic", { status: "draft" }),
+          ],
           next: null,
         },
       });
@@ -266,12 +307,25 @@ describe("ProductsView", () => {
       expect(rows[0]!.get("[data-testid=product-image]").attributes("src")).toBe("https://img.test/buty-96.webp");
       expect(rows[0]!.get("[data-testid=product-link]").text()).toBe("Buty");
       expect(rows[0]!.get("[data-testid=product-link]").attributes("href")).toBe("/products/id-Buty");
-      expect(rows[0]!.get("[data-testid=product-slug]").text()).toBe("buty");
+      expect(rows[0]!.get("[data-testid=product-brand]").text()).toBe("Halny");
+      expect(rows[0]!.get("[data-testid=product-code]").text()).toBe("P-1");
+      expect(rows[0]!.get("[data-testid=product-code]").attributes("title")).toBe("P-1");
+      expect(wrapper.find("[data-testid=product-stats]").exists()).toBe(true);
+      expect(rows[0]!.get("[data-testid=product-availability]").text()).toBe("Dostępny");
+      expect(rows[0]!.get("[data-testid=product-price]").text()).toBe("199,00–249,00\u00a0zł");
+      expect(rows[0]!.get("[data-testid=product-rating]").text()).toContain("(128)");
+      expect(rows[0]!.get("[data-testid=product-published]").text()).toContain("20.10.2026");
       expect(rows[0]!.get("[data-testid=product-category]").text()).toBe("Sport");
       expect(rows[0]!.get("[data-testid=variant-count]").text()).toBe("3");
       expect(rows[0]!.get("[data-testid=product-status]").text()).toBe("Opublikowany");
       expect(rows[0]!.get("[data-testid=product-updated]").text()).toBe("01.11.2026, 13:30:00");
       expect(rows[1]!.get("[data-testid=product-status]").text()).toBe("Szkic");
+      // What the product does not have is a dash, never a zero.
+      expect(rows[1]!.find("[data-testid=product-brand]").exists()).toBe(false);
+      expect(rows[1]!.get("[data-testid=product-availability]").text()).toBe("Niedostępny");
+      expect(rows[1]!.get("[data-testid=product-price]").text()).toBe("—");
+      expect(rows[1]!.get("[data-testid=product-rating]").text()).toBe("—");
+      expect(rows[1]!.get("[data-testid=product-published]").text()).toBe("—");
     });
 
     it("shows a placeholder of the same size for a product without a photo", async () => {
@@ -300,9 +354,11 @@ describe("ProductsView", () => {
       wrapper = await mountView();
 
       const rows = wrapper.findAll("[data-testid=product-row]");
+      expect(rows[0]!.get("[data-testid=action-view]").attributes("aria-label")).toBe("Zobacz: Buty");
+      expect(rows[0]!.get("[data-testid=action-view]").attributes("href")).toBe("/products/id-Buty");
       const edit = rows[0]!.get("[data-testid=action-edit]");
       expect(edit.attributes("aria-label")).toBe("Edytuj: Buty");
-      expect(edit.attributes("href")).toBe("/products/id-Buty");
+      expect(edit.attributes("href")).toBe("/products/id-Buty/edit");
       const preview = rows[0]!.get("[data-testid=action-preview]");
       expect(preview.attributes("href")).toBe("http://store.test/p4711-buty-trailowe");
       expect(preview.attributes("target")).toBe("_blank");
@@ -323,6 +379,7 @@ describe("ProductsView", () => {
 
       const row = wrapper.get("[data-testid=product-row]");
       expect(row.find("[data-testid=action-edit]").exists()).toBe(canEdit);
+      expect(row.find("[data-testid=action-view]").exists()).toBe(true);
       expect(row.get("[data-testid=product-link]").attributes("href")).toBe("/products/id-Buty");
       expect(row.get("[data-testid=action-preview]").attributes("href")).toBe("http://store.test/p4711-buty-trailowe");
     });
@@ -333,16 +390,28 @@ describe("ProductsView", () => {
 
       const main = wrapper.get("[data-testid=product-row]").findAll("td")[0]!;
       expect(main.get("[data-testid=line-category]").text()).toBe("Kategoria: Sport");
-      expect(main.get("[data-testid=line-category]").classes()).toContain("lg:hidden");
+      expect(main.get("[data-testid=line-category]").classes()).toContain("xl:hidden");
       expect(main.get("[data-testid=line-updated]").text()).toBe("Ostatnia zmiana: 01.11.2026, 13:30:00");
-      expect(main.get("[data-testid=line-updated]").classes()).toContain("min-[900px]:hidden");
+      expect(main.get("[data-testid=line-updated]").classes()).toContain("2xl:hidden");
       expect(main.get("[data-testid=line-code]").text()).toBe("Kod: P-1");
       expect(main.get("[data-testid=line-code]").classes()).toContain("min-[900px]:hidden");
       const heads = wrapper.findAll("th");
-      expect(heads.map((head) => head.text())).toEqual(["Produkt", "Kod", "Kategoria", "Warianty", "Status", "Ostatnia zmiana", "Akcje"]);
+      expect(heads.map((head) => head.text())).toEqual([
+        "Produkt",
+        "Kod",
+        "Kategoria",
+        "Dostępność",
+        "Cena",
+        "Warianty",
+        "Ocena",
+        "Status",
+        "Opublikowano",
+        "Ostatnia zmiana",
+        "Akcje",
+      ]);
       expect(heads[1]!.classes()).toContain("min-[900px]:table-cell");
-      expect(heads[2]!.classes()).toContain("lg:table-cell");
-      expect(heads[5]!.classes()).toContain("min-[900px]:table-cell");
+      expect(heads[2]!.classes()).toContain("xl:table-cell");
+      expect(heads[9]!.classes()).toContain("2xl:table-cell");
     });
 
     it("scrolls in a region named by the list", async () => {
@@ -405,7 +474,8 @@ describe("ProductsView", () => {
       expect(category.props("label")).toBe("Kategoria");
       const status = wrapper.get<HTMLButtonElement>("[data-testid=status-filter]");
       expect(status.element.labels?.[0]?.textContent?.trim()).toBe("Status");
-      expect(status.text()).toBe("Status: Wszystkie");
+      expect(status.text()).toBe("Status");
+      expect(status.attributes("aria-label")).toBeUndefined();
 
       status.element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await settle();
@@ -464,8 +534,9 @@ describe("ProductsView", () => {
 
       expect(productQueries()).toEqual([{ q: "buty", category: "c-sport", status: "published", perPage: 10 }]);
       expect(wrapper.get<HTMLInputElement>("[data-testid=search]").element.value).toBe("buty");
-      expect(statusSelect().text()).toBe("Status: Opublikowane");
-      expect(perPageSelect().text()).toBe("Na stronie: 10");
+      expect(statusSelect().text()).toBe("Opublikowane");
+      expect(wrapper.get("[data-testid=status-filter]").attributes("aria-label")).toBe("Status: Opublikowane");
+      expect(perPageSelect().text()).toBe("10");
       expect(wrapper.get<HTMLInputElement>("[role=combobox]").element.value).toBe("Sport");
     });
 
@@ -783,5 +854,121 @@ describe("ProductsView", () => {
 
     expect(wrapper.find("[data-testid=list-loading]").exists()).toBe(true);
     expect(wrapper.find("table").exists()).toBe(false);
+  });
+  describe("the cards over the list", () => {
+    const one = { "": { items: [item("Buty")], next: null } };
+
+    it("shows the cards the role gets and skips the others, asking for the dashboard once", async () => {
+      serve(one, undefined, tree, { ...dashboardData, queues: { ...dashboardData.queues, productsWithoutImages: null } });
+      wrapper = await mountView(["marketing"]);
+
+      const cards = wrapper.findAll("[data-testid=stat-card]");
+      expect(cards.map((card) => card.get("h2").text())).toEqual(["Produkty", "Warianty bez stanu"]);
+      expect(cards[0]!.get("[data-testid=stat-value]").text()).toContain("191");
+      expect(cards[0]!.get("[data-testid=stat-value]").attributes("title")).toBe("Szacunek ze statystyk bazy");
+      expect(cards[0]!.get("[data-testid=stat-caption]").text()).toBe("szacunek");
+      expect(cards[0]!.get("[data-testid=stat-categories]").text()).toContain("36");
+      expect(cards[1]!.get("[data-testid=stat-low-stock]").text()).toContain("30");
+
+      await wrapper.get("[data-testid=search]").setValue("buty");
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS + 100);
+      await settle();
+      expect(mocks.get.mock.calls.filter(([path]) => path === DASHBOARD)).toHaveLength(1);
+    });
+
+    it("says so when the numbers fail, without holding the table, and tries again on request", async () => {
+      serve(one, undefined, tree, "fail");
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=stats-error]").text()).toContain("Nie udało się pobrać statystyk katalogu");
+      expect(wrapper.findAll("[data-testid=product-row]")).toHaveLength(1);
+
+      serve(one);
+      await wrapper.get("[data-testid=stats-retry]").trigger("click");
+      await settle();
+      expect(wrapper.findAll("[data-testid=stat-card]")).toHaveLength(3);
+    });
+  });
+
+  describe("the grid", () => {
+    const one = { "": { items: [item("Buty", { price: { from: 19900, to: 19900 }, rating: { average: 4.5, count: 3 } })], next: null } };
+
+    it("switches to the grid with ?view=grid, asks for the listing images and back", async () => {
+      serve(one);
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=view-list]").attributes("aria-pressed")).toBe("true");
+
+      await wrapper.get("[data-testid=view-grid]").trigger("click");
+      await settle();
+
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/products?view=grid");
+      expect(productQueries().at(-1)).toEqual({ imageSize: "listing" });
+      expect(wrapper.get("[data-testid=view-grid]").attributes("aria-pressed")).toBe("true");
+      const tile = wrapper.get("[data-testid=product-tile]");
+      expect(tile.get("[data-testid=tile-price]").text()).toBe("199,00\u00a0zł");
+      expect(tile.get("[data-testid=tile-rating]").text()).toContain("(3)");
+      expect(tile.get("[data-testid=tile-edit]").attributes("href")).toBe("/products/id-Buty/edit");
+      expect(wrapper.get("[data-testid=product-count]").text()).toBe("Produkty");
+      expect(wrapper.find("[data-testid=product-stats]").exists()).toBe(false);
+
+      await wrapper.get("[data-testid=view-list]").trigger("click");
+      await settle();
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/products");
+      expect(wrapper.find("[data-testid=product-tile]").exists()).toBe(false);
+    });
+
+    it("opens in the grid from the address, without the edit button for a role that cannot change products", async () => {
+      serve(one);
+      wrapper = await mountView(["support"], "/products?view=grid");
+
+      expect(wrapper.find("[data-testid=product-tile]").exists()).toBe(true);
+      expect(wrapper.find("[data-testid=tile-edit]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=add-product]").exists()).toBe(false);
+    });
+  });
+
+  describe("the filters of the search index", () => {
+    const one = { "": { items: [item("Buty")], next: null } };
+
+    it("asks for the availability and disables the export, which does not have it, with the reason", async () => {
+      serve(one);
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBeUndefined();
+
+      availabilitySelect().vm.$emit("update:modelValue", "available");
+      await settle();
+
+      expect(productQueries().at(-1)).toEqual({ availability: "available" });
+      expect(wrapper.get("[data-testid=csv-export]").attributes("aria-disabled")).toBe("true");
+      expect(wrapper.get("[data-testid=csv-export]").attributes("title")).toContain("Eksport nie obsługuje");
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      expect(mocks.post).not.toHaveBeenCalled();
+    });
+
+    it("shows the 503 of a new filter with „Spróbuj ponownie” and „Wyczyść filtry”, and clearing loads the list again", async () => {
+      serve(one, 503, tree);
+      wrapper = await mountView(["admin"], "/products?availability=available&priceMax=5000&brand=Halny");
+
+      const alert = wrapper.get("[data-testid=list-error]");
+      expect(alert.text()).toContain("Filtry dostępności, ceny i marki");
+      expect(alert.find("[data-testid=retry]").exists()).toBe(true);
+
+      serve(one);
+      await alert.get("[data-testid=error-clear-filters]").trigger("click");
+      await settle();
+
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/products");
+      expect(productQueries().at(-1)).toEqual({});
+      expect(wrapper.find("[data-testid=list-error]").exists()).toBe(false);
+      expect(wrapper.findAll("[data-testid=product-row]")).toHaveLength(1);
+    });
+
+    it("offers no „Wyczyść filtry” in the error of an ordinary 503", async () => {
+      serve(one, 503, tree);
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=list-error]").text()).toContain("przeciążona");
+      expect(wrapper.find("[data-testid=error-clear-filters]").exists()).toBe(false);
+    });
   });
 });

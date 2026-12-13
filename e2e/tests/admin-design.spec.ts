@@ -113,7 +113,7 @@ const states: PanelState[] = [
 ];
 
 async function openProduct(page: Page): Promise<void> {
-  await go(page, `/products/${productId}`);
+  await go(page, `/products/${productId}/edit`);
   await expect(page.getByRole("heading", { level: 1, name: PRODUCT })).toBeVisible();
   await expect(page.getByTestId("variant-row").first()).toBeVisible();
 }
