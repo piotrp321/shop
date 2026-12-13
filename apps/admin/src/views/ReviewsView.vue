@@ -184,7 +184,7 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
         <template #actions>
           <!-- The export has no filter of a product: it would export all the reviews of the status. -->
           <CsvExportButton
-            v-if="canExport(auth.staff, 'reviews') && !forbidden && product === null"
+            v-if="canExport(auth.staff, 'reviews') && !forbidden"
             type="reviews"
             menu
             :filters="list.exportFilters"

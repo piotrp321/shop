@@ -139,7 +139,7 @@ karcie:
   `docs/features/csv-transfer/spec.md`) i menu statusu po prawej (przycisk z nazwą bieżącego statusu: „Do moderacji”
   domyślnie, „Opublikowane”, „Odrzucone”, „Wszystkie”); status i rozmiar strony są w adresie. Parametr adresu
   `product` (z podglądu produktu, `docs/features/admin-products/spec.md`) zawęża listę do opinii produktu, pokazuje czip
-  z jego nazwą, „Wyczyść filtry” go usuwa, a eksport jest przy nim ukryty (eksport filtruje tylko po statusie).
+  z jego nazwą, „Wyczyść filtry” go usuwa, a eksport bierze go razem ze statusem.
 - **Kolumny**: produkt (miniatura 44 px albo szary placeholder i nazwa jako link do produktu, „Produkt usunięty” bez
   nazwy), autor (awatar z inicjałów podpisu), opinia (gwiazdki z tekstem dla czytników i treść kursywą
   w cudzysłowie), data i godzina w czasie polskim, status (do moderacji, opublikowana, odrzucona), akcje „Opublikuj”

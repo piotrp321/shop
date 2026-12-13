@@ -110,6 +110,10 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         self::assertNotContains($notForSale, $page(new BackofficeOfferFilter(brands: ['Kross'], purchasable: true)));
         self::assertEquals(new BoundedCount(87, false), $this->index->count(null, null, null, false, 10_000, new BackofficeOfferFilter(purchasable: false)));
         self::assertEquals(new BoundedCount(1, false), $this->index->count(null, null, ProductStatus::Draft, false, 10_000, new BackofficeOfferFilter(purchasable: true)));
+        // The snapshot of the exports takes the same filters.
+        $snapshot = $this->index->read(null, null, null, false, null, 100, new BackofficeOfferFilter(brands: ['Halny']));
+        $this->index->release($snapshot->cursor);
+        self::assertEqualsCanonicalizing([$cheapDraft, $published], $snapshot->productIds);
 
         foreach ([[ProductSort::Price, [$cheapDraft, $other, $published]], [ProductSort::PriceDescending, [$published, $other, $cheapDraft]]] as [$sort, $priced]) {
             // Walking by the cursor through the products without a price (the last ones) gives every product once.

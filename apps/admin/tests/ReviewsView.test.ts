@@ -137,7 +137,9 @@ describe("ReviewsView", () => {
 
     expect(queries()).toEqual([{ status: "pending", productId: id }]);
     expect(wrapper.get("[data-testid=product-chip]").text()).toBe("Produkt: Kurtka puchowa");
-    expect(wrapper.find("[data-testid=csv-export-menu]").exists()).toBe(false);
+    mocks.post.mockResolvedValue({ data: { id: "e1", type: "reviews", status: "pending" }, response: { status: 202 } });
+    await openExportMenuAndPickCsv(wrapper);
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "reviews", filters: { status: "pending", productId: id } } });
 
     await wrapper.get("[data-testid=clear-filters]").trigger("click");
     await flushPromises();

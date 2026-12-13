@@ -243,7 +243,6 @@ export function useProductList(categories?: CategoryLookup) {
       needsIndexFilter.value,
   );
   /** The export has no availability, price or brand filter and no sort by price: the button is off and says why. */
-  const exportBlocked = computed(() => needsIndex(url.query.value));
   /** The answer was 503 for a request that has something only the index can answer: „Wyczyść filtry” is a way out. */
   const indexRefusal = computed(() => lastStatus.value === 503 && needsIndex(url.query.value));
 
@@ -286,7 +285,9 @@ export function useProductList(categories?: CategoryLookup) {
 
   /** The filters of the export: the search, the filters and the order the list has now (docs/features/csv-transfer/spec.md, P1). */
   function filtersOfExport(): ExportFilters {
-    return exportFilters(filterParams(url.query.value));
+    const { brand, ...filters } = filterParams(url.query.value);
+    // The values of an export filter are texts: the brands go one per line (a brand has no line break).
+    return exportFilters(brand === undefined ? filters : { ...filters, brand: brand.join("\n") });
   }
 
   /** Drops the search, the filters, the order and the page size; the view stays (it is not a filter). */
@@ -324,7 +325,6 @@ export function useProductList(categories?: CategoryLookup) {
     selectPrice,
     selectBrands,
     setView,
-    exportBlocked,
     indexRefusal,
     sortOptions: LIST_SORT_OPTIONS,
     setSort,

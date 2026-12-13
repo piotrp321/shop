@@ -73,12 +73,12 @@ final readonly class DbalReviewReader implements ReviewReader
         return array_map(self::listed(...), $this->connection->fetchAllAssociative($sql, $parameters));
     }
 
-    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit): array
+    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit, ?string $productId = null): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
-        [$conditions, $parameters] = self::filter($status);
+        [$conditions, $parameters] = self::filter($status, $productId);
         // The moment of a UUIDv7 is the first write of the review (ProductReview::submit, the generator alike).
         $conditions[] = 'uuid_extract_timestamp(id) <= :started_at';
         $parameters['started_at'] = $startedAt->format('Y-m-d H:i:s.uP');

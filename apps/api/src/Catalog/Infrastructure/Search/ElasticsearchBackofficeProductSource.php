@@ -138,7 +138,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
         return BoundedCount::ofRowsRead(min($total, $limit + 1), $limit);
     }
 
-    public function read(?string $term, ?string $categoryId, ?ProductStatus $status, bool $withoutImages, ?array $cursor, int $limit): ProductSnapshotPage
+    public function read(?string $term, ?string $categoryId, ?ProductStatus $status, bool $withoutImages, ?array $cursor, int $limit, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): ProductSnapshotPage
     {
         if (null === $cursor) {
             $this->assertCurrentDefinition();
@@ -159,7 +159,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
             'size' => $limit,
             'track_total_hits' => false,
             '_source' => false,
-            'query' => ['bool' => ['filter' => $this->filters($term, $categoryId, $status, $withoutImages)]],
+            'query' => ['bool' => ['filter' => $this->filters($term, $categoryId, $status, $withoutImages, $offer)]],
             'pit' => ['id' => $pit, 'keep_alive' => self::KEEP_ALIVE],
             // `_shard_doc` makes the order total within the point in time (the id alone is unique too).
             'sort' => [['id' => ['order' => 'asc']], ['_shard_doc' => ['order' => 'asc']]],

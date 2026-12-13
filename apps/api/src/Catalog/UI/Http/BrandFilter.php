@@ -29,6 +29,14 @@ final readonly class BrandFilter
     }
 
     /**
+     * The brands of an export filter: one per line (a brand has no line break, so the lines cannot be ambiguous).
+     */
+    public static function fromLines(?string $lines): self
+    {
+        return new self(RepeatedQueryKey::of(null === $lines ? [] : explode("\n", $lines)));
+    }
+
+    /**
      * The brands in the order sent, without repeats. Only meaningful for a valid filter.
      *
      * @return list<string>

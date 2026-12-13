@@ -35,11 +35,12 @@ interface ReviewReader
 
     /**
      * A page of the export of the list: by id descending (the id is set at the first write and never changes), after the
-     * id of the previous page, only the reviews first written at or before the start of the job.
+     * id of the previous page, only the reviews first written at or before the start of the job; with a product, only
+     * the reviews of that product.
      *
      * @return list<ListedReview>
      */
-    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit): array;
+    public function exportPage(?ReviewStatus $status, ?string $afterId, \DateTimeImmutable $startedAt, int $limit, ?string $productId = null): array;
 
     public function count(?ReviewStatus $status, int $limit = 10_000, ?string $productId = null): BoundedCount;
 }

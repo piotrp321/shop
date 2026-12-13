@@ -453,7 +453,7 @@ describe("useProductList", () => {
 
       expect(queries()).toEqual([{ availability: "available", priceMin: 1000, priceMax: 25000, brand: ["Halny", "Norvane, Co"], imageSize: "listing" }]);
       expect(list.filtered.value).toBe(true);
-      expect(list.exportBlocked.value).toBe(true);
+      expect(list.exportFilters()).toEqual({ availability: "available", priceMin: "1000", priceMax: "25000", brand: "Halny\nNorvane, Co" });
     });
 
     it("writes the chosen filters to the address, and „Wyczyść filtry” drops them but keeps the view", async () => {

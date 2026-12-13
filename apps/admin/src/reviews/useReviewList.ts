@@ -113,10 +113,10 @@ export function useReviewList() {
     url.set({ product: null });
   }
 
-  /** The filters of „Eksportuj CSV”: the status of the list (not „Wszystkie”), without the paging; the export has no product filter. */
+  /** The filters of „Eksportuj CSV”: the status of the list (not „Wszystkie”) and its product, without the paging. */
   function filtersOfExport(): ExportFilters {
-    const selected = url.query.value.status;
-    return exportFilters({ status: selected === "all" ? undefined : selected });
+    const { status, product } = url.query.value;
+    return exportFilters({ status: status === "all" ? undefined : status, productId: product ?? undefined });
   }
 
   async function decide(review: ReviewItem, decision: Decision): Promise<DecisionResult> {
