@@ -66,7 +66,7 @@ export const MENU: MenuSection[] = [
         label: "Katalog",
         icon: Package,
         children: [
-          { kind: "leaf", id: "product-list", label: "Produkty", to: { name: "products" }, matches: named("products", "product", "product-new") },
+          { kind: "leaf", id: "product-list", label: "Produkty", to: { name: "products" }, matches: named("products", "product", "product-new", "product-edit") },
           { kind: "leaf", id: "categories", label: "Kategorie", to: { name: "categories" }, matches: named("categories") },
           // Every staff member reads the list of filterable parameters; changing it is for admin and marketing (the view hides it).
           {

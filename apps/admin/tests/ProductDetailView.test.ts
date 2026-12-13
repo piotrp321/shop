@@ -146,6 +146,29 @@ describe("ProductDetailView", () => {
     expect(link.attributes("href")).toBe("/reviews?product=p-1&status=approved");
   });
 
+  it("shows the rating and the count without a link to the staff who do not moderate reviews", async () => {
+    wrapper = await mountView(["warehouse"]);
+
+    expect(wrapper.find("[data-testid=reviews-link]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=reviews-count]").text()).toBe("(128 opinii)");
+  });
+
+  it("shows the loading and the error with a retry of the prices and stock of the variants in their table", async () => {
+    let fail = true;
+    const served = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string, init: unknown) => (fail && path === "/api/v1/admin/prices" ? { data: undefined, error: undefined, response: { status: 500 } } : served(path, init)));
+    wrapper = await mountView();
+
+    expect(wrapper.get("[data-testid=list-error]").text()).toContain("500");
+    expect(wrapper.find("[data-testid=price]").text().replace(/\s/g, " ")).toMatch(/123,00–159,00 zł/);
+    fail = false;
+    await wrapper.get("[data-testid=retry]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find("[data-testid=list-error]").exists()).toBe(false);
+    expect(wrapper.findAll("[data-testid=variant-row]")).toHaveLength(2);
+  });
+
   it("offers „Edytuj” and „Opublikuj” for a draft of the staff who manage products, and no store preview", async () => {
     wrapper = await mountView(["marketing"]);
 

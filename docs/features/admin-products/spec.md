@@ -40,18 +40,19 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
 - **Eksport CSV** bierze wszystkie filtry listy, także dostępność, cenę i marki (`docs/features/csv-transfer/spec.md`);
   sort listy przyjmuje bez wpływu na plik (E6).
 - **Sortowanie:** nagłówki tabeli oraz „Sortuj” w rzędzie filtrów (tabela) i w panelu filtrów (siatka).
-- Dokument szkicu ma cenę i dostępność od przebudowy indeksu po tej zmianie (wcześniej indeksowane szkice ich nie
-  mają, dopóki dokument nie zostanie zapisany ponownie).
+- Dokument szkicu ma cenę i dostępność (wersja dokumentu 7, `ProductIndexDefinition::DOCUMENT_VERSION`), więc indeks
+  starszej wersji jest nieaktualny i wymaga przebudowy (`docs/features/async-indexing/spec.md`, „Wersja formatu
+  dokumentu”).
 
 ## Podgląd
 
 - Galeria (zdjęcia w rozmiarze `product`, miniatury, strzałki i klawiatura), akcje: Edytuj, Opublikuj / Wycofaj
   z publikacji (wycofanie przez `ConfirmDialog`; tylko `canManageProducts`), Podgląd w sklepie (opublikowany).
 - Dostępność i cena od–do z API (`purchasable`, `price` w `GET /admin/products/{id}`, ta sama reguła co na liście),
-  ocena z „(N opinii)” jako link do opublikowanych opinii tego produktu
-  (`/reviews?product=<id>&status=approved`), fakty (kod, kategoria, marka, opublikowano, warianty), opisy z „Pokaż więcej”, parametry i tabela wariantów.
+  ocena z „(N opinii)”, dla moderujących opinie (`canModerateReviews`) jako link do opublikowanych opinii tego produktu
+  (`/reviews?product=<id>&status=approved`), dla pozostałych bez linku, fakty (kod, kategoria, marka, opublikowano, warianty), opisy z „Pokaż więcej”, parametry i tabela wariantów.
 - Dane z `GET /admin/products/{id}` (z `rating`, `price`, `purchasable` i zdjęciem `large`); ceny i stany wariantów
-  w tabeli z `/prices` i `/stock?productId=`.
+  w tabeli z `/prices` i `/stock?productId=`, z ładowaniem i błędem z ponowieniem tabeli panelu (`DataTable`).
 
 ## Dodawanie i edycja
 

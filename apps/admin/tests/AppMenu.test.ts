@@ -19,6 +19,7 @@ function createTestRouter() {
       { path: "/products", name: "products", component: empty },
       { path: "/products/new", name: "product-new", component: empty },
       { path: "/products/:id", name: "product", component: empty },
+      { path: "/products/:id/edit", name: "product-edit", component: empty },
       { path: "/categories", name: "categories", component: empty },
       {
         path: "/promotions",
@@ -357,6 +358,7 @@ describe("AppMenu: the current item", () => {
     ["/products", "Produkty"],
     ["/products/0192f0c4", "Produkty"],
     ["/products/new", "Produkty"],
+    ["/products/0192f0c4/edit", "Produkty"],
     ["/categories", "Kategorie"],
     ["/filterable-parameters", "Parametry filtrowalne"],
     ["/inventory", "Stany magazynowe"],

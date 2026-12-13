@@ -13,7 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { canManageProducts } from "@/auth/permissions";
+import { canManageProducts, canModerateReviews } from "@/auth/permissions";
 import { type CategoryTreeNode, useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { focusAfterAction } from "@/lib/focus";
@@ -36,6 +36,8 @@ const { product, loading, error, notFound, busy, priceStock, load, publish, unpu
 const { nodes: categories } = useCategoryTree();
 
 const canManage = computed(() => canManageProducts(auth.staff));
+// The reviews screen is for the staff who moderate; the others see the rating and the count without a link.
+const canOpenReviews = computed(() => canModerateReviews(auth.staff));
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const publishButton = ref<InstanceType<typeof Button> | null>(null);
 const unpublishButton = ref<InstanceType<typeof Button> | null>(null);
@@ -138,7 +140,6 @@ const columns: ListColumn<VariantRow>[] = [
   { key: "available", header: "Dostępne", align: "right", hideBelow: "md", text: (row) => row.available },
 ];
 
-const noRetry = () => Promise.resolve();
 
 function elementOf(target: { $el: unknown } | null): HTMLElement | null {
   return (target?.$el as HTMLElement | undefined) ?? null;
@@ -321,12 +322,18 @@ async function onUnpublish(): Promise<void> {
               <template v-if="product.rating">
                 <RatingStars :average="product.rating.average" />
                 <RouterLink
+                  v-if="canOpenReviews"
                   data-testid="reviews-link"
                   class="ms-1 font-medium hover:text-interface"
                   :to="{ name: 'reviews', query: { product: product.id, status: 'approved' } }"
                 >
                   ({{ opinions(product.rating.count) }})
                 </RouterLink>
+                <span
+                  v-else
+                  data-testid="reviews-count"
+                  class="ms-1 font-medium"
+                >({{ opinions(product.rating.count) }})</span>
               </template>
               <span
                 v-else
@@ -376,19 +383,6 @@ async function onUnpublish(): Promise<void> {
             class="text-xl font-bold text-heading tabular-nums"
           >
             {{ priceText }}
-          </p>
-          <p
-            v-else-if="priceStock.error.value"
-            data-testid="price-error"
-            class="text-sm text-muted-foreground"
-          >
-            {{ priceStock.error.value }}
-          </p>
-          <p
-            v-else-if="!priceStock.loaded.value"
-            class="text-sm text-muted-foreground"
-          >
-            Ładowanie cen…
           </p>
           <p
             v-else
@@ -475,11 +469,11 @@ async function onUnpublish(): Promise<void> {
               :rows="variantRows"
               :row-key="(row: VariantRow) => row.id"
               row-testid="variant-row"
-              :loading="false"
-              :loaded="true"
-              :error="null"
-              :forbidden="false"
-              :retry="noRetry"
+              :loading="priceStock.loading.value"
+              :loaded="priceStock.loaded.value"
+              :error="priceStock.error.value"
+              :forbidden="priceStock.forbidden.value"
+              :retry="priceStock.load"
             >
               <template #cell-options="{ row }">
                 <span class="font-medium break-words text-heading">{{ row.options }}</span>
