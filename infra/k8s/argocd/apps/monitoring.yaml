@@ -210,11 +210,16 @@ spec:
               // address "ul. A (lok. 2)"), so the value is masked up to the last ")" of the string (in a JSON line: of the string of JSON, a quote is
               // escaped inside it), or to its end when there is none (#558; the rule of the filters of Sentry, SentryEventFilter and
               // observability/filter.ts of the store and the panel). The key of an index on an expression has parentheses too
-              // (Key (lower(name::text))=) and a quoted name ("order") in a line that is not JSON, so the key ends at the first ")=". A
-              // quote in the value of a line that is not JSON (ul. "A") does not end it: only a quote followed by , } ] or : (the end
-              // of a string of JSON) does.
+              // (Key (lower(name::text))=) and a quoted name ("order") in a line that is not JSON, so the key ends at the first ")=".
+              // Two stages. The first is for a line of JSON: the value ends with its string of JSON, at the first quote that is not
+              // escaped. In a line that is not JSON (it does not start with "{") a quote is a character of the value (ul. "A", ...), so
+              // the second stage replaces what the first left after such a quote, up to the last ")" of the line or to its end.
               stage.replace {
-                expression = `(?:Failing row contains |Key \(.*?\)=)\(((?:[^"\\]|\\.|"[^,}:\]])*\)|(?:[^"\\]|\\.|"[^,}:\]])*)`
+                expression = `(?:Failing row contains |Key \(.*?\)=)\(((?:[^"\\]|\\.)*\)|(?:[^"\\]|\\.)*)`
+                replace    = "[REDACTED]"
+              }
+              stage.replace {
+                expression = `^[^{].*?(?:Failing row contains |Key \(.*?\)=)\(((?:\[REDACTED\])?".*\)|(?:\[REDACTED\])?".*)`
                 replace    = "[REDACTED]"
               }
 
