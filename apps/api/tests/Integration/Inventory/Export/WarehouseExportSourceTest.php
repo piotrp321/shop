@@ -39,15 +39,16 @@ final class WarehouseExportSourceTest extends KernelTestCase
     {
         $main = $this->save('GLOWNY', '=Magazyn "główny"', 1);
         $krakow = $this->save('KRK', 'Magazyn Kraków', 20);
+        $this->connection->executeStatement("UPDATE inventory_warehouse SET street = 'ul. Długa 5', postal_code = '30-418', city = 'Kraków', contact_person = 'Marek Nowicki', email = 'krk@sklep.example', phone = '+48 12 555 01 02' WHERE id = ?", [$krakow]);
 
         self::assertEqualsCanonicalizing(
             [
-                ['GLOWNY', '=Magazyn "główny"', 1, $main],
-                ['KRK', 'Magazyn Kraków', 20, $krakow],
+                ['GLOWNY', '=Magazyn "główny"', 1, null, null, null, null, null, null, $main],
+                ['KRK', 'Magazyn Kraków', 20, 'ul. Długa 5', '30-418', 'Kraków', 'Marek Nowicki', 'krk@sklep.example', '+48 12 555 01 02', $krakow],
             ],
             $this->export(10),
         );
-        self::assertSame(['kod', 'nazwa', 'priorytet', 'id_magazynu'], $this->source->header());
+        self::assertSame(['kod', 'nazwa', 'priorytet', 'ulica', 'kod_pocztowy', 'miejscowosc', 'osoba_kontaktowa', 'email', 'telefon', 'id_magazynu'], $this->source->header());
         self::assertSame(['warehouses', 'magazyny', 'EXPORT_WAREHOUSES'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
@@ -65,7 +66,7 @@ final class WarehouseExportSourceTest extends KernelTestCase
         $this->connection->executeStatement('UPDATE inventory_warehouse SET priority = 99, version = version + 1 WHERE id = ?', [$ids[0]]);
         $rows = [...$first->rows, ...$this->rest($first, 2)];
 
-        self::assertSame($ids, array_column($rows, 3));
+        self::assertSame($ids, array_column($rows, 9));
         self::assertSame(99, $this->connection->fetchOne('SELECT priority FROM inventory_warehouse WHERE id = ?', [$ids[0]]));
         self::assertNotSame(99, $rows[0][2], 'the first warehouse as read on the first page');
     }

@@ -17,7 +17,7 @@ use Doctrine\DBAL\Connection;
  */
 final readonly class DbalWarehouseDirectory implements WarehouseDirectory
 {
-    private const string COLUMNS = 'id, code, name, priority, version';
+    private const string COLUMNS = 'id, code, name, priority, street, postal_code, city, contact_person, email, phone, version';
 
     public function __construct(private Connection $connection)
     {
@@ -92,6 +92,12 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
     {
         \assert(\is_string($row['id']) && \is_string($row['code']) && \is_string($row['name']) && \is_int($row['priority']) && \is_int($row['version']));
 
-        return new WarehouseSummary($row['id'], $row['code'], $row['name'], $row['priority'], $row['version']);
+        $text = static fn (string $column): ?string => \is_string($row[$column]) ? $row[$column] : null;
+
+        return new WarehouseSummary(
+            $row['id'], $row['code'], $row['name'], $row['priority'],
+            $text('street'), $text('postal_code'), $text('city'), $text('contact_person'), $text('email'), $text('phone'),
+            $row['version'],
+        );
     }
 }

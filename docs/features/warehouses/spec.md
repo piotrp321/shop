@@ -69,7 +69,7 @@ Poza zakresem (dopiero osobna potrzeba):
 
 **D2. Magazyn jako byt i granica modułu**
 - *Rekomendacja:* nowy agregat `Warehouse` w module Inventory, bez nowego modułu. Pola: `WarehouseId`, kod (unikalny
-  bez względu na wielkość liter, niezmienny), nazwa, priorytet, wersja.
+  bez względu na wielkość liter, niezmienny), nazwa, priorytet, opcjonalne dane adresowe i kontaktowe (D8), wersja.
 - Magazynu nie da się usunąć ani wyłączyć. Limit: 500 magazynów.
 - Zakładają i edytują `admin` i `warehouse` (istniejące `MANAGE_STOCK`). Listę widzi każdy pracownik.
 - *Odrzucone:* osobny moduł. Magazyn nie ma innych konsumentów niż stany.
@@ -131,6 +131,11 @@ Poza zakresem (dopiero osobna potrzeba):
 - Generowanie na worf.pl tylko po osobnej zgodzie (`make -C infra/k8s generate`).
 - *Odrzucone:* każdy wariant we wszystkich 100 magazynach. To ok. 3 mld wierszy i nie mieści się na serwerze.
 
+**D8. Adres i kontakt magazynu**
+- Magazyn ma opcjonalne: ulicę z numerem, kod pocztowy, miejscowość, osobę kontaktową, e-mail i telefon (limity w
+  `WarehouseContact`). Wszystkie są nullable w bazie; seed (`fixtures/stock.yaml`) podaje je dla Krakowa i Gdańska,
+  generator dla swoich 100 magazynów nie (null). Eksport CSV magazynów ma te kolumny.
+
 ## Model domenowy (rekomendacje D1–D3)
 
 ### Agregat `Warehouse`
@@ -140,9 +145,14 @@ Poza zakresem (dopiero osobna potrzeba):
   - `WarehouseCode`: 1–20 znaków `[A-Z0-9-]` po zamianie na wielkie litery, unikalny;
   - `WarehouseName`: reguła tekstu `App\Shared\Domain\Text`, jednowierszowa, 1–100 znaków po przycięciu;
   - `priority`: liczba całkowita 1–10 000, niekoniecznie unikalna;
+  - `WarehouseContact`: sześć opcjonalnych pól adresu i kontaktu (D8), każde tekst według reguły `Text` albo brak:
+    ulica z numerem (do 200 znaków), kod pocztowy (do 20), miejscowość (do 100), osoba kontaktowa (do 100), e-mail
+    (do 254, poprawny adres bez IDN, wielkość liter zachowana) i telefon (do 30: cyfry, spacje, `+`, `-`, nawiasy).
+    Tekst pusty albo złożony z białych znaków to brak (null). Kod pocztowy nie ma formatu, bo magazyn może stać poza
+    Polską;
   - `version`.
-- **Operacje:** `create(code, name, priority)`, `rename(name)`, `reprioritize(priority)`. Edycja z widoku sprawdza
-  wersję (409).
+- **Operacje:** `create(code, name, priority, contact)`, `change(name, priority, contact)` (zwraca, czy coś się zmieniło;
+  zmiana niczego nie podnosi wersji). Edycja z widoku sprawdza wersję (409).
 - **Kod jest niezmienny:** identyfikuje magazyn w rozmowie i w przyszłym CSV, a #684 nie potrzebuje jego zmiany.
 
 ### Agregat `StockItem` (per wariant)
@@ -185,10 +195,10 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| M1 | `GET /api/v1/admin/warehouses` zwraca wszystkie magazyny `{warehouseId, code, name, priority, version}` posortowane po `(priority, code)`, bez stronicowania (limit M3). Dostęp ma każdy pracownik z rolą personelu; bez roli 403, token `shop` 401. | `WarehousesEndpointTest` |
-| M2 | `POST /api/v1/admin/warehouses {code, name, priority}` (`admin`, `warehouse`) daje 201. Błędy: kod zajęty, także inną wielkością liter, to 409 „Magazyn o tym kodzie już istnieje.”; zły kod, nazwa albo priorytet to 422 z polem; `support` i `marketing` dostają 403. Równoległe założenie tego samego kodu daje jedno 201, reszta to 409 (unikalny indeks `upper(code)`). | `WarehousesEndpointTest`, `InputContractTest`, `TextContractTest`, test współbieżności |
+| M1 | `GET /api/v1/admin/warehouses` zwraca wszystkie magazyny `{warehouseId, code, name, priority, street, postalCode, city, contactPerson, email, phone, version}` (sześć pól adresu i kontaktu to tekst albo null) posortowane po `(priority, code)`, bez stronicowania (limit M3). Dostęp ma każdy pracownik z rolą personelu; bez roli 403, token `shop` 401. | `WarehousesEndpointTest` |
+| M2 | `POST /api/v1/admin/warehouses {code, name, priority, street, postalCode, city, contactPerson, email, phone}` (`admin`, `warehouse`) daje 201; sześć ostatnich kluczy jest wymaganych, ale może mieć wartość null (brak klucza to 422). Błędy: kod zajęty, także inną wielkością liter, to 409 „Magazyn o tym kodzie już istnieje.”; zły kod, nazwa, priorytet, za długi albo ze znakiem sterującym tekst adresu, zły e-mail albo telefon to 422 z polem; `support` i `marketing` dostają 403. Równoległe założenie tego samego kodu daje jedno 201, reszta to 409 (unikalny indeks `upper(code)`). | `WarehousesEndpointTest`, `InputContractTest`, `TextContractTest`, test współbieżności |
 | M3 | Założenie 501. magazynu daje 422 „Osiągnięto limit 500 magazynów.”. Liczenie idzie pod blokadą doradczą, więc równoległe założenia nie przekroczą limitu. | test aplikacji |
-| M4 | `PUT /api/v1/admin/warehouses/{id} {name, priority, version}` daje 200. Nieaktualna wersja to 409, nieznany magazyn 404. Kodu nie da się zmienić: `code` w treści jest pomijany, jak każdy nieznany klucz treści panelu. | `WarehousesEndpointTest` |
+| M4 | `PUT /api/v1/admin/warehouses/{id} {name, priority, street, postalCode, city, contactPerson, email, phone, version}` daje 200 (klucze adresu jak w M2; pusty tekst czyści pole). Nieaktualna wersja to 409, nieznany magazyn 404. Kodu nie da się zmienić: `code` w treści jest pomijany, jak każdy nieznany klucz treści panelu. | `WarehousesEndpointTest` |
 
 ### Stan per magazyn
 
@@ -232,7 +242,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| P1 | Ekran „Magazyny” (`/warehouses`, menu Katalog obok „Stany magazynowe”): tabela z kodem, nazwą i priorytetem. „Dodaj magazyn” i „Edytuj” (okna) tylko dla `admin` i `warehouse`. Stany loading, empty i error; 375 px; standard list i okien panelu (skill `admin-patterns`). | Vitest widoku i okien, E2E |
+| P1 | Ekran „Magazyny” (`/warehouses`, menu Katalog obok „Stany magazynowe”): tabela z kodem, nazwą i priorytetem. „Dodaj magazyn” i „Edytuj” (okna, z sześcioma opcjonalnymi polami adresu i kontaktu; błąd pola z API stoi przy polu) tylko dla `admin` i `warehouse`. Stany loading, empty i error; 375 px; standard list i okien panelu (skill `admin-patterns`). | Vitest widoku i okien, E2E |
 | P2 | Okna „Przyjęcie” i „Korekta” (lista stanów i karta „Ceny i stany” produktu, wspólne `StockDialogs`) mają wymagany combobox „Magazyn” z szukaniem po kodzie i nazwie. Przy jednym magazynie jest on wybrany od razu. Korekta pokazuje stan wybranego magazynu. Toast zawiera kod magazynu. | Vitest okien |
 | P3 | Wiersz wariantu ma akcję „Magazyny”, która otwiera okno ze stanem w każdym magazynie (S5). Historia ma kolumnę „Magazyn” („—” przy `null`). | Vitest |
 | P5 | Szczegóły zamówienia z aktywną rezerwacją (opłacone, przed wysyłką) mają sekcję „Kompletacja” z planem pobrania R5: przy każdej pozycji magazyny i liczba sztuk. Stany loading i error; pozycja bez stanu w żadnym magazynie (nie powinna wystąpić) pokazuje „brak w magazynach”. Wysyłka wysyła plan widoczny w tej sekcji (R6); bez wczytanego planu przycisk wysyłki jest zablokowany. Odmowa 409 planu pokazuje komunikat i wczytuje zamówienie i plan od nowa. | Vitest widoku zamówienia |

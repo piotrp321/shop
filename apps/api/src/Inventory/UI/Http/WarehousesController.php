@@ -94,7 +94,7 @@ final readonly class WarehousesController
         \assert(\is_string($warehouse->code) && \is_string($warehouse->name) && \is_int($warehouse->priority));
 
         $id = Uuid::v7()->toRfc4122();
-        $this->commandBus->dispatch(new CreateWarehouse($id, $warehouse->code, $warehouse->name, $warehouse->priority));
+        $this->commandBus->dispatch(new CreateWarehouse($id, $warehouse->code, $warehouse->name, $warehouse->priority, self::text($warehouse->street), self::text($warehouse->postalCode), self::text($warehouse->city), self::text($warehouse->contactPerson), self::text($warehouse->email), self::text($warehouse->phone)));
 
         $response = $this->respond($id, Response::HTTP_CREATED);
         $response->headers->set('Location', '/api/v1/admin/warehouses/'.$id);
@@ -107,7 +107,7 @@ final readonly class WarehousesController
     #[OA\Put(
         operationId: 'changeWarehouse',
         summary: 'Change a warehouse',
-        description: 'Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. '
+        description: 'Changes the name, the priority and the address and contact data (every key is required, none clears a part), based on the `version` seen. Administrators and the warehouse only. '
             .'The code never changes.',
         tags: ['Inventory'],
         parameters: [
@@ -132,9 +132,17 @@ final readonly class WarehousesController
         // Validated by the payload mapping.
         \assert(\is_string($warehouse->name) && \is_int($warehouse->priority) && \is_int($warehouse->version));
 
-        $this->commandBus->dispatch(new ChangeWarehouse($id, $warehouse->name, $warehouse->priority, $warehouse->version));
+        $this->commandBus->dispatch(new ChangeWarehouse($id, $warehouse->name, $warehouse->priority, self::text($warehouse->street), self::text($warehouse->postalCode), self::text($warehouse->city), self::text($warehouse->contactPerson), self::text($warehouse->email), self::text($warehouse->phone), $warehouse->version));
 
         return $this->respond($id, Response::HTTP_OK);
+    }
+
+    /**
+     * An optional text of a body already validated: a string or none.
+     */
+    private static function text(mixed $value): ?string
+    {
+        return \is_string($value) ? $value : null;
     }
 
     private function respond(string $id, int $status): JsonResponse

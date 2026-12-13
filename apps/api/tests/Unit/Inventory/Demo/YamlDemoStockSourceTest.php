@@ -75,7 +75,7 @@ final class YamlDemoStockSourceTest extends TestCase
         yield 'duplicate pattern' => ["stock:\n  \"przewodnik-*\": 35\n  \"przewodnik-*\": 40\n", 'not valid YAML'];
         yield 'the warehouses not a list' => ["warehouses: {KRAKOW: 2}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];
         yield 'a warehouse without its priority' => ["warehouses:\n  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Kraków}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];
-        yield 'a warehouse with an unknown field' => ["warehouses:\n  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Kraków, priority: 2, city: Kraków}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];
+        yield 'a warehouse with an unknown field' => ["warehouses:\n  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Kraków, priority: 2, country: PL}\nstock:\n  \"przewodnik-*\": 35\n", 'warehouses'];
     }
 
     public function testMissingFileIsRejected(): void
