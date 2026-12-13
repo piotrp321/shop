@@ -87,7 +87,7 @@ final class ProductOfferFactsTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $variant = (string) Uuid::v4();
         $draft = ProductFactory::createOne(['mainCategory' => $category, 'status' => ProductStatus::Draft, 'variantAxes' => [], 'variants' => [['id' => $variant, 'values' => []]]]);
         new DoctrineProductRepository($entityManager)->save($draft, null, null, new \DateTimeImmutable());
