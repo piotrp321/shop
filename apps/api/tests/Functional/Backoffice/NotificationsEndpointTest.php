@@ -8,6 +8,7 @@ use App\Backoffice\Application\Notification\NotificationType;
 use App\Backoffice\Application\Notification\StaffNotification;
 use App\Backoffice\Application\Notification\StaffNotifications;
 use App\Tests\Support\Security\TestTokenFactory;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -28,6 +29,11 @@ final class NotificationsEndpointTest extends WebTestCase
     protected function setUp(): void
     {
         $this->client = static::createClient();
+        // Other tests commit notifications of their own (forked participants); the counts here are of this test only.
+        // The test runs in a transaction that is rolled back, so the deletion stays here.
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        \assert($connection instanceof Connection);
+        $connection->executeStatement('DELETE FROM backoffice_notification');
         $notifications = self::getContainer()->get(StaffNotifications::class);
         \assert($notifications instanceof StaffNotifications);
         $at = new \DateTimeImmutable('-1 hour');
@@ -67,7 +73,7 @@ final class NotificationsEndpointTest extends WebTestCase
         }
         self::assertEqualsCanonicalizing($expected, $seen);
         self::assertSame(\count($expected), $page['unread']);
-        self::assertSame(['unread' => \count($expected)], $this->get('/api/v1/admin/notifications/unread', $roles));
+        self::assertSame(\count($expected), $this->get('/api/v1/admin/notifications/unread', $roles)['unread']);
     }
 
     public function testMarkingANotificationTheMemberDoesNotSeeIsNotFoundAndChangesNothing(): void
@@ -103,7 +109,7 @@ final class NotificationsEndpointTest extends WebTestCase
         self::assertCount(2, $first['items']);
         self::assertSame($first['items'][1]['id'], $first['next']);
 
-        $second = $this->get('/api/v1/admin/notifications?limit=2&before='.$first['next'], ['admin']);
+        $second = $this->get('/api/v1/admin/notifications?limit=2&before='.(string) $first['next'], ['admin']);
         self::assertCount(2, $second['items']);
         self::assertSame([], array_intersect(array_column($first['items'], 'id'), array_column($second['items'], 'id')));
     }
@@ -111,14 +117,14 @@ final class NotificationsEndpointTest extends WebTestCase
     /**
      * @param list<string> $roles
      *
-     * @return array<string, mixed>
+     * @return array{items: list<array{id: string, subjectId: string}>, unread: int, next: string|null}
      */
     private function get(string $uri, array $roles, string $sub = TestTokenFactory::STAFF_ID): array
     {
         $this->client->request('GET', $uri, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff($roles, ['sub' => $sub])]);
         self::assertResponseStatusCodeSame(200);
 
-        /** @var array<string, mixed> */
+        /** @var array{items: list<array{id: string, subjectId: string}>, unread: int, next: string|null} */
         return json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
     }
 

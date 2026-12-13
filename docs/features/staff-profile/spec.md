@@ -33,8 +33,9 @@ Minimal (`docs/adr/ui-reference-templates.md`).
   wołającym port `StaffNotifications` Backoffice; eksport i import zapisują w transakcji zmiany statusu. Bez zdarzeń,
   konsumentów i transportów.
 - Brak duplikatów: jeden wiersz na wystąpienie, unikalne `(type, subject_id, occurred_at)` z `ON CONFLICT DO
-  NOTHING`. Kolejne prawidłowe wystąpienie tego samego obiektu (opinia wraca do moderacji) ma inny moment, więc jest
-  nowym powiadomieniem.
+  NOTHING`; moment z dokładnością do mikrosekundy. Kolejne prawidłowe wystąpienie tego samego obiektu (opinia wraca
+  do moderacji) ma inny moment, więc jest nowym powiadomieniem; dla opinii moment nadaje adapter zegarem z
+  mikrosekundami, bo zegar Review ma pełne sekundy, a wysłanie, moderacja i zmiana mogą zmieścić się w jednej.
 - Odbiorcy: powiadomienie grupowe nie przechowuje ról. Widzi je pracownik, któremu voter właściciela pozwala działać
   na obiekcie (`review_pending` → `MODERATE_REVIEWS`, `return_request_submitted` → `DECIDE_RETURN_REQUEST`,
   `refund_required` → `MANAGE_PAYMENT_REFUNDS`); zmiana roli działa od razu. Powiadomienie własne
@@ -46,7 +47,7 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 - Retencja 30 dni: odczyty pokazują ostatnie 30 dni, starsze usuwa nocny CronJob `transfers-purge`
   (`backoffice:transfers:purge`).
 - Panel: dzwonek z licznikiem (powyżej 99 „99+”), lista 10 ostatnich, „Oznacz wszystkie jako przeczytane”, strona
-  `/notifications` z kursorem. Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
+  `/notifications` (20 na stronę, „Pokaż starsze” z kursorem). Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
   WebSocketów. Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).
 
 ## API

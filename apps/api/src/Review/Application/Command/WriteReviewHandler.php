@@ -59,7 +59,7 @@ final readonly class WriteReviewHandler
         if (null === $review) {
             $review = ProductReview::submit(Uuid::v7()->toRfc4122(), $productId, $command->customerId, $command->customerName, $command->rating, $command->body, $now);
             $this->reviews->add($review);
-            $this->alerts->reviewPending($review->id(), $review->submittedAt());
+            $this->alerts->reviewPending($review->id());
 
             return new WrittenReview(OwnReviewView::of($review), true);
         }
@@ -69,7 +69,7 @@ final readonly class WriteReviewHandler
         $delta = $review->edit($command->customerName, $command->rating, $command->body, $now);
         $this->reviews->save($review);
         if (!$wasPending) {
-            $this->alerts->reviewPending($review->id(), $review->submittedAt());
+            $this->alerts->reviewPending($review->id());
         }
         if (null !== $delta) {
             $this->ratings->apply($productId, $delta);

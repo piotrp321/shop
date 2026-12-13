@@ -9,7 +9,6 @@ use App\Payment\Application\Command\HandleProviderWebhookHandler;
 use App\Payment\Application\OrderBusy;
 use App\Payment\Application\OrderPaymentResult;
 use App\Payment\Application\PaymentNotFound;
-use App\Payment\Application\Port\StaffAlerts;
 use App\Payment\Application\ProviderEvent;
 use App\Payment\Domain\PaymentAmountMismatch;
 use App\Payment\Domain\PaymentStatus;
@@ -39,8 +38,7 @@ final class HandleProviderWebhookHandlerTest extends TestCase
     private InMemoryPayments $payments;
     private FakeOrderPayments $orders;
     private SpyLogger $logger;
-    /** @var list<array{string, \DateTimeImmutable}> */
-    private array $alerts = [];
+    private SpyStaffAlerts $alerts;
 
     protected function setUp(): void
     {
@@ -49,6 +47,7 @@ final class HandleProviderWebhookHandlerTest extends TestCase
         $this->payments->journal = [];
         $this->orders = new FakeOrderPayments();
         $this->logger = new SpyLogger();
+        $this->alerts = new SpyStaffAlerts();
     }
 
     public function testASuccessSucceedsThePaymentAndPaysItsOrder(): void
@@ -197,7 +196,7 @@ final class HandleProviderWebhookHandlerTest extends TestCase
         self::assertSame(PaymentStatus::Succeeded, $payment->status());
         self::assertSame($refund, $payment->refundRequiredReason());
         self::assertEquals(null === $refund ? null : new \DateTimeImmutable(self::NOW), $payment->refundRequiredAt(), 'marked when the webhook is handled');
-        self::assertEquals(null === $refund ? [] : [[PaymentExamples::PAYMENT, new \DateTimeImmutable(self::NOW)]], $this->alerts, 'the staff who make refunds are told');
+        self::assertEquals(null === $refund ? [] : [[PaymentExamples::PAYMENT, new \DateTimeImmutable(self::NOW)]], $this->alerts->calls, 'the staff who make refunds are told');
         if (null === $refund) {
             self::assertSame([], $this->logger->records);
 
@@ -242,18 +241,7 @@ final class HandleProviderWebhookHandlerTest extends TestCase
 
     private function handle(ProviderEvent $event, ProviderCode $provider = ProviderCode::DemoTransfer): void
     {
-        $alerts = new class($this->alerts) implements StaffAlerts {
-            /** @param list<array{string, \DateTimeImmutable}> $calls */
-            public function __construct(private array &$calls)
-            {
-            }
-
-            public function refundRequired(string $paymentId, \DateTimeImmutable $requiredAt): void
-            {
-                $this->calls[] = [$paymentId, $requiredAt];
-            }
-        };
-        $handler = new HandleProviderWebhookHandler($this->payments, $this->orders, new FixedPaymentClock(new \DateTimeImmutable(self::NOW)), $this->logger, $alerts);
+        $handler = new HandleProviderWebhookHandler($this->payments, $this->orders, new FixedPaymentClock(new \DateTimeImmutable(self::NOW)), $this->logger, $this->alerts);
 
         $handler(new HandleProviderWebhook($provider, $event));
     }

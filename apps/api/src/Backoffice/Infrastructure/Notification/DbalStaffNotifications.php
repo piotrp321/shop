@@ -37,11 +37,12 @@ final readonly class DbalStaffNotifications implements StaffNotifications, Notif
                 'id' => Uuid::v7()->toRfc4122(),
                 'type' => $notification->type->value,
                 'subject' => $notification->subjectId,
-                'at' => $notification->occurredAt,
+                // With its microseconds: DBAL's datetimetz type keeps whole seconds, which would merge two occurrences of one
+                // second into one (the unique key is the moment of the occurrence).
+                'at' => $notification->occurredAt->format('Y-m-d H:i:s.uP'),
                 'recipient' => $notification->recipientStaffId,
                 'label' => $notification->label,
             ],
-            ['at' => Types::DATETIMETZ_IMMUTABLE],
         );
     }
 
@@ -54,6 +55,7 @@ final readonly class DbalStaffNotifications implements StaffNotifications, Notif
             $parameters['before'] = $before;
         }
 
+        /** @var list<array{id: string, type: string, subject_id: string, label: string|null, occurred_at: string, read: bool}> $rows */
         $rows = $this->connection->fetchAllAssociative(
             'SELECT n.id, n.type, n.subject_id, n.label, n.occurred_at, r.staff_id IS NOT NULL AS read FROM backoffice_notification n '
             .'LEFT JOIN backoffice_notification_read r ON r.notification_id = n.id AND r.staff_id = :staff '
@@ -63,23 +65,26 @@ final readonly class DbalStaffNotifications implements StaffNotifications, Notif
         );
 
         return array_map(static fn (array $row): NotificationView => new NotificationView(
-            (string) $row['id'],
-            NotificationType::from((string) $row['type']),
-            (string) $row['subject_id'],
-            null === $row['label'] ? null : (string) $row['label'],
-            new \DateTimeImmutable((string) $row['occurred_at']),
-            (bool) $row['read'],
+            $row['id'],
+            NotificationType::from($row['type']),
+            $row['subject_id'],
+            $row['label'],
+            new \DateTimeImmutable($row['occurred_at']),
+            $row['read'],
         ), $rows);
     }
 
     public function unread(string $staffId, array $types): int
     {
-        return (int) $this->connection->fetchOne(
+        /** @var int|string $count */
+        $count = $this->connection->fetchOne(
             'SELECT count(*) FROM (SELECT 1 FROM backoffice_notification n WHERE '.self::VISIBLE
             .' AND NOT EXISTS (SELECT 1 FROM backoffice_notification_read r WHERE r.notification_id = n.id AND r.staff_id = :staff) LIMIT :cap) unread',
             $this->visible($staffId, $types) + ['cap' => self::UNREAD_CAP],
             self::TYPES,
         );
+
+        return (int) $count;
     }
 
     public function markRead(string $staffId, array $types, string $id): bool

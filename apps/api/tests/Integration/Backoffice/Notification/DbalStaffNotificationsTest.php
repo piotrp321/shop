@@ -63,7 +63,7 @@ final class DbalStaffNotificationsTest extends KernelTestCase
         $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $subject, $at));
         self::assertSame(1, $this->rows($subject));
 
-        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $subject, $at->modify('+10 minutes')));
+        $notifications->notify(StaffNotification::forStaff(NotificationType::ReviewPending, $subject, $at->modify('+1 millisecond')));
         self::assertSame(2, $this->rows($subject));
     }
 
@@ -102,6 +102,9 @@ final class DbalStaffNotificationsTest extends KernelTestCase
 
     private function rows(string $subject): int
     {
-        return (int) $this->reader->fetchOne('SELECT count(*) FROM backoffice_notification WHERE subject_id = ?', [$subject]);
+        $count = $this->reader->fetchOne('SELECT count(*) FROM backoffice_notification WHERE subject_id = ?', [$subject]);
+        \assert(\is_int($count) || \is_string($count));
+
+        return (int) $count;
     }
 }

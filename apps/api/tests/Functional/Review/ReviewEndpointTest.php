@@ -134,7 +134,10 @@ final class ReviewEndpointTest extends WebTestCase
 
     private function notificationsOf(string $reviewId): int
     {
-        return (int) $this->connection->fetchOne("SELECT count(*) FROM backoffice_notification WHERE type = 'review_pending' AND subject_id = ?", [$reviewId]);
+        $count = $this->connection->fetchOne("SELECT count(*) FROM backoffice_notification WHERE type = 'review_pending' AND subject_id = ?", [$reviewId]);
+        \assert(\is_int($count) || \is_string($count));
+
+        return (int) $count;
     }
 
     public function testAModeratorDecidesOnTheVersionTheySawAndNeverTwice(): void

@@ -433,10 +433,11 @@ final readonly class DbalExportJobs implements ExportJobs
      */
     private function notifyOwner(string $id, NotificationType $type, string $atColumn): void
     {
+        /** @var array{type: string, staff_id: string, at: string|null}|false $row */
         $row = $this->connection->fetchAssociative('SELECT type, staff_id, '.$atColumn.' AS at FROM backoffice_export WHERE id = ?', [$id]);
         if (false === $row || null === $row['at']) {
             return;
         }
-        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable((string) $row['at']), (string) $row['staff_id'], (string) $row['type']));
+        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable($row['at']), $row['staff_id'], $row['type']));
     }
 }
