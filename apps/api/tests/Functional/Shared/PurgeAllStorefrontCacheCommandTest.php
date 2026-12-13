@@ -28,14 +28,14 @@ final class PurgeAllStorefrontCacheCommandTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testPurgesTheCatalogInVarnish(): void
+    public function testPurgesTheCatalogAndTheSitemapInVarnish(): void
     {
         $double = $this->double = HttpDouble::start();
 
         $tester = $this->command($double->url);
 
         self::assertSame(0, $tester->execute([]), $tester->getDisplay());
-        self::assertSame(['catalog'], array_column(array_column($double->requests(), 'headers'), 'xkey-purge'));
+        self::assertSame(['catalog sitemap'], array_column(array_column($double->requests(), 'headers'), 'xkey-purge'));
         self::assertStringContainsString('The catalog was purged in Varnish.', $this->display($tester));
     }
 
