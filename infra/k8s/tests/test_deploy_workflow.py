@@ -11,7 +11,7 @@ import unittest
 
 from support import REPO, RENDER
 
-APPS = ("api", "store", "admin", "elasticsearch")
+APPS = ("api", "store", "admin", "elasticsearch", "keycloak")
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 
 workflow = json.loads((RENDER / "deploy-workflow.json").read_text())

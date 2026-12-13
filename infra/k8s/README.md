@@ -30,7 +30,7 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 
 1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu pakiety `shop/api`, `shop/store`, `shop/admin`,
-   `shop/elasticsearch` (i `shop/profiler`, jeśli powstał) ustaw na **publiczne** (Packages → pakiet → Package settings →
+   `shop/elasticsearch`, `shop/keycloak` (i `shop/profiler`, jeśli powstał) ustaw na **publiczne** (Packages → pakiet → Package settings →
    Change visibility), żeby k3s pobierało je bez `imagePullSecret`. Nie włączaj retencji ani czyszczenia wersji pakietów:
    obrazy z digestami, do których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji.
 2. Rulesety (każdy plik osobno; oba obejmują `deploy-images`):

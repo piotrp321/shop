@@ -313,7 +313,7 @@ KUBE_NETWORK="k3d-$cluster"
 mkdir -p "$TOOLS_CACHE"
 load_dir="$(mktemp -d "$TOOLS_CACHE/kube-XXXXXX")"
 KUBECONFIG="$load_dir/config"
-apps="api store admin elasticsearch"
+apps="api store admin elasticsearch keycloak"
 sampler_pids=""
 built=0
 k6_pid=""
@@ -636,6 +636,8 @@ if [ "$LOAD_BUILD" = 1 ]; then
   done
   echo "load: docker build elasticsearch (infra/elasticsearch)"
   docker build -q -t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch" >/dev/null
+  echo "load: docker build keycloak (infra/keycloak)"
+  docker build -q -t "$registry/keycloak:r1" "$TOOLS_REPO/infra/keycloak" >/dev/null
 fi
 for app in $apps; do
   docker image inspect "$registry/$app:r1" >/dev/null 2>&1 || fail "the image $registry/$app:r1 is missing (run without LOAD_BUILD=0)"

@@ -15,7 +15,7 @@ in the comment of each helper.
 
 {{/*
 Image built by us: <registry>/<app>:<tag>, and @<digest> when image.digests has one (the image is then pulled by the
-digest). Parameters: root, app (api, store, admin, elasticsearch).
+digest). Parameters: root, app (api, store, admin, elasticsearch, keycloak).
 */}}
 {{- define "shop.appImage" -}}
 {{- $digest := index .root.Values.image.digests .app -}}
@@ -417,16 +417,6 @@ up the tracing of every request), nothing when the DSN is empty: without a DSN t
 {{- $paths := list -}}
 {{- range $path, $_ := .Files.Glob "files/load/*.js" }}{{ $paths = append $paths (trimPrefix "files/load/" $path) }}{{ end -}}
 {{- range $path, $_ := .Files.Glob "files/load/lib/*.js" }}{{ $paths = append $paths (trimPrefix "files/load/" $path) }}{{ end -}}
-{{- $paths | sortAlpha | toJson -}}
-{{- end }}
-
-{{- /* The paths under infra/keycloak/themes (<theme>/login/...) of the files of the ConfigMap keycloak-theme and of the volume of the Keycloak pod (configmaps.yaml, keycloak.yaml), as a JSON list. The argument is the root context. */ -}}
-{{- define "shop.keycloak.themeFiles" -}}
-{{- $paths := list -}}
-{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/theme.properties" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
-{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/resources/*/*" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
-{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/*.ftl" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
-{{- range $path, $_ := .Files.Glob "files/keycloak-themes/*/login/messages/*" }}{{ $paths = append $paths (trimPrefix "files/keycloak-themes/" $path) }}{{ end -}}
 {{- $paths | sortAlpha | toJson -}}
 {{- end }}
 

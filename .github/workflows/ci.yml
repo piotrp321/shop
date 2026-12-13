@@ -222,7 +222,8 @@ jobs:
       # Mailpit also receives the order confirmation emails of the api mailer tests (MAILER_DSN and MAILER_FROM come from
       # the api service of docker-compose.yml, which `docker compose run` applies). They start in the background
       # (pulling their images first, and building the Elasticsearch image with the Polish analysis plugin from
-      # infra/elasticsearch/Dockerfile) while the app image is pulled; the tests wait for them.
+      # infra/elasticsearch/Dockerfile and the Keycloak image with the login themes from infra/keycloak/Dockerfile)
+      # while the app image is pulled; the tests wait for them.
       - name: Start PostgreSQL, Redis, Garage, imgproxy, RabbitMQ, Elasticsearch, Keycloak and Mailpit in the background
         if: env.FULL_CI == 'true' && matrix.stack == 'full'
         run: >-
@@ -441,7 +442,7 @@ jobs:
           exit "$status"
 
   # The smoke test of the chart (make -C infra/k8s smoke: install, upgrade, readiness and basic HTTP checks on k3d), on the
-  # four production images built here from the GitHub Actions cache (the scopes of deploy.yml). Full scope only.
+  # five production images built here from the GitHub Actions cache (the scopes of deploy.yml). Full scope only.
   smoke:
     needs: scope
     if: needs.scope.outputs.scope == 'full'
@@ -503,6 +504,15 @@ jobs:
           load: true
           tags: ${{ env.SMOKE_REGISTRY }}/elasticsearch:r1
           cache-from: type=gha,scope=deploy-elasticsearch
+
+      - name: Build keycloak image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/keycloak
+          builder: ${{ steps.buildx.outputs.name }}
+          load: true
+          tags: ${{ env.SMOKE_REGISTRY }}/keycloak:r1
+          cache-from: type=gha,scope=deploy-keycloak
 
       - name: Smoke test
         shell: bash

@@ -123,7 +123,8 @@ spec:
     {{- include "shop.wait" (dict "root" .root "name" "keycloak" "check" "wget -T 3 -qO /dev/null http://keycloak:9000/health/ready") | nindent 4 }}
   containers:
     - name: keycloak-config
-      image: {{ .root.Values.images.keycloak }}
+      image: {{ include "shop.appImage" (dict "root" .root "app" "keycloak") }}
+      imagePullPolicy: {{ .root.Values.image.pullPolicy }}
       command: ["/bin/sh", "/scripts/keycloak-config.sh"]
       env:
         - name: KC_BOOTSTRAP_ADMIN_USERNAME
