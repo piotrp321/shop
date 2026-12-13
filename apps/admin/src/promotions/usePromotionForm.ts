@@ -887,15 +887,19 @@ export function usePromotionForm(options: PromotionFormOptions) {
 
   /**
    * Changes the kind of the benefit; the typed value is for the other kind, so it goes (a free delivery has none). The
-   * combination with a code follows the kind.
+   * combination with a code follows the kind only when a free delivery comes or goes (R5: it combines with a code by
+   * default); between a percent and an amount the choice of the staff member stays.
    */
   function setBenefitKind(kind: BenefitKind): void {
     if (termsOff() || form.value.benefitKind === kind) {
       return;
     }
+    const freeDeliveryChanged = (form.value.benefitKind === "free_delivery") !== (kind === "free_delivery");
     form.value.benefitKind = kind;
     form.value.benefitValue = "";
-    defaultCodeCombination();
+    if (freeDeliveryChanged) {
+      defaultCodeCombination();
+    }
   }
 
   function setCombination(key: "combinesWithCatalog" | "combinesWithCart" | "combinesWithCode" | "combinesWithFreeDelivery", value: boolean): void {

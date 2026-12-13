@@ -1277,6 +1277,15 @@ describe("usePromotionForm", () => {
       expect(form.form.value.combinesWithCode).toBe(false);
     });
 
+    it("keeps the chosen combination with a code between a percent and an amount", async () => {
+      const { form } = await fillNewCart();
+      form.setCombination("combinesWithCode", true);
+
+      form.setBenefitKind(form.form.value.benefitKind === "percent" ? "amount" : "percent");
+
+      expect(form.form.value.combinesWithCode).toBe(true);
+    });
+
     it("loads an amount and a minimum as złoty and a category as the scope", async () => {
       const { form } = await open(promotion({ type: "cart", benefitKind: "amount", benefitValue: 2550, minimumOrderGross: 30000, variants: [] }));
       expect(form.form.value).toMatchObject({ type: "cart", benefitKind: "amount", benefitValue: "25,50", minimumOrder: "300,00" });
