@@ -47,9 +47,13 @@ final readonly class HttpStorefrontCache implements StorefrontCache
         $this->purgeChecked(self::checked($tags));
     }
 
+    /**
+     * The sitemap goes with the catalog and is purged hard: the VCL soft-purges only a header that is exactly `sitemap`,
+     * and a file kept in grace after the seed or the generator replaced the products names products that are gone.
+     */
     public function purgeAll(): void
     {
-        $this->purge([CacheTags::CATALOG]);
+        $this->purge([CacheTags::CATALOG, CacheTags::SITEMAP]);
     }
 
     public function purgePages(): void
