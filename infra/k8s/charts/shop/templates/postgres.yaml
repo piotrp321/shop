@@ -52,7 +52,7 @@ readinessProbe:
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "postgres" "ports" (list (dict "name" "postgres" "port" 5432))) }}
 ---
-{{ include "shop.statefulset" (dict "root" . "name" "postgres" "wave" "-1" "image" .Values.images.postgres
+{{ include "shop.statefulset" (dict "root" . "name" "postgres" "user" "postgres" "wave" "-1" "image" .Values.images.postgres
   "podAnnotations" (dict "checksum/postgres-config" (.Files.Get "files/postgresql.conf" | sha256sum))
   "claims" (list (dict "name" "data" "size" .Values.storage.postgres))
   "container" (include "shop.postgres.container" .)

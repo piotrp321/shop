@@ -60,7 +60,7 @@ final readonly class GetProductOffersHandler
 
         $byProduct = [];
         $variantIds = [];
-        foreach ($this->catalog->variantsOf(array_values($ids)) as $list) {
+        foreach ($this->catalog->variantsOf(array_values($ids), $query->includeDrafts) as $list) {
             $byProduct[$list->productId->toString()] = $list;
             foreach ($list->variants as $variant) {
                 $variantIds[] = $variant->variantId;

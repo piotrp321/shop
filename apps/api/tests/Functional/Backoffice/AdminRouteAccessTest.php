@@ -93,7 +93,7 @@ final class AdminRouteAccessTest extends WebTestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(
-            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'roles' => []],
+            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'roles' => [], 'name' => null, 'email' => null, 'avatar' => null],
             json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR),
         );
     }

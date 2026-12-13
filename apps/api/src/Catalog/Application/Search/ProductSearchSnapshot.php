@@ -28,6 +28,9 @@ final readonly class ProductSearchSnapshot
      * @param list<array{name: string, value: string}>      $filterableParameters  the parameters of the product whose name is on the global list
      *                                                                             of filterable parameters, in presentation order, each with the
      *                                                                             name of the list (spec es-index, D3)
+     * @param string|null                                   $code                  catalog_product.code, null for a product stored without one
+     * @param string                                        $mainCategoryName      the name of the main category
+     * @param list<string>                                  $skus                  the SKUs of the variants that have one, in position order
      */
     public function __construct(
         public string $id,
@@ -47,6 +50,9 @@ final readonly class ProductSearchSnapshot
         public ?int $firstPublishedAt = null,
         public string $brand = '',
         public array $filterableParameters = [],
+        public ?string $code = null,
+        public string $mainCategoryName = '',
+        public array $skus = [],
     ) {
     }
 }

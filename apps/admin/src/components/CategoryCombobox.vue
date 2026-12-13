@@ -5,6 +5,7 @@ export const ROOT_CATEGORY = "__root__";
 
 <script setup lang="ts">
 import { Check, ChevronDown, X } from "lucide-vue-next";
+import type { Component } from "vue";
 import { ComboboxInput } from "reka-ui";
 import { computed, nextTick, ref, useId } from "vue";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,8 @@ const props = withDefaults(
      * prefix inside the field („Kategoria: ”), like the selects of a toolbar (WCAG 2.5.3: the visible text is a part of the name).
      */
     inlineLabel?: boolean;
+    /** With `inlineLabel`: an icon instead of the text prefix (the field then names itself by its placeholder). */
+    icon?: Component;
     multiple?: boolean;
     modelValue?: string | string[] | null;
     placeholder?: string;
@@ -67,6 +70,7 @@ const props = withDefaults(
   {
     hideLabel: false,
     inlineLabel: false,
+    icon: undefined,
     multiple: false,
     modelValue: null,
     placeholder: "Szukaj kategorii",
@@ -218,8 +222,14 @@ async function remove(id: string) {
             </button>
           </Badge>
         </template>
+        <component
+          :is="icon"
+          v-if="inlineLabel && icon"
+          class="size-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
         <span
-          v-if="inlineLabel"
+          v-else-if="inlineLabel"
           class="shrink-0 text-sm text-muted-foreground"
           aria-hidden="true"
         >{{ label }}:</span>

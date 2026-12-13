@@ -94,7 +94,7 @@ final class ProductIndexSourceTest extends TestCase
 
         self::assertSame(['type' => 'long', 'index' => false], self::at($mapping, 'properties', 'id_hi'));
         self::assertSame(['type' => 'long', 'index' => false], self::at($mapping, 'properties', 'id_lo'));
-        self::assertSame(['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices'], self::at($mapping, '_source', 'excludes'));
+        self::assertSame(['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices', 'skus'], self::at($mapping, '_source', 'excludes'));
     }
 
     public function testAProductWithAnImageHasImages(): void

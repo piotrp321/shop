@@ -48,11 +48,13 @@ generate:
 accounts:
 	PROFILE="$(PROFILE)" sh scripts/accounts.sh
 
-# Opens the shop (deletes the rule shop-closed) and probes the public addresses: make open GENERATE_PROBE_URL='<url> ...'.
+# Opens the shop (restores the podSelector of the NetworkPolicy public-entry) and probes the public addresses: make
+# open GENERATE_PROBE_URL='<url> ...'.
 open:
 	sh scripts/open.sh
 
-# Closes the shop (the rule shop-closed; the panel login keeps working) and probes it: make close GENERATE_PROBE_URL='<url> ...'.
+# Closes the shop (the podSelector of public-entry selects no pod; the panel login keeps working) and probes it: make
+# close GENERATE_PROBE_URL='<url> ...'.
 close:
 	sh scripts/close.sh
 

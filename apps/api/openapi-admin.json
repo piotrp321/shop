@@ -1464,6 +1464,341 @@
                 ]
             }
         },
+        "/api/v1/admin/notifications": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Notifications of the staff member",
+                "description": "The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their role lets them act on (a review to moderate: administrators and marketing; a return or complaint request: administrators and support; a refund to make: administrators and support), from the last 30 days. Pages of `limit` (10 by default) follow `next`.",
+                "operationId": "listStaffNotifications",
+                "parameters": [
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "description": "The id of the last notification of the previous page; the next page follows it.",
+                        "required": false,
+                        "schema": {
+                            "description": "The id of the last notification of the previous page; the next page follows it.",
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 10,
+                            "maximum": 50,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of notifications.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NotificationListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/notifications/unread": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Unread counter of the bell",
+                "description": "The unread notifications the staff member sees, up to 100; the panel asks every 60 s while its tab is visible.",
+                "operationId": "countUnreadStaffNotifications",
+                "responses": {
+                    "200": {
+                        "description": "The counter.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnreadNotificationsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/notifications/read-all": {
+            "post": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Mark all notifications as read",
+                "description": "Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.",
+                "operationId": "markAllStaffNotificationsRead",
+                "responses": {
+                    "204": {
+                        "description": "Marked."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/profile/avatar": {
+            "post": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Set the own avatar",
+                "description": "Stores one image as the avatar of the staff member of the token, replacing the earlier one; any staff role. One file in the `file` field of a `multipart/form-data` body: JPEG, PNG, WebP, AVIF or HEIC decided by the content, up to 10 MB and 50 megapixels. It is shown cropped to a square. The `detail` of a 422 is a Polish text for the staff member.",
+                "operationId": "uploadStaffAvatar",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "file"
+                                ],
+                                "properties": {
+                                    "file": {
+                                        "description": "The image file.",
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The avatar is set.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AvatarResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No file, a file too large, of an unsupported type, of unreadable dimensions or of too high a resolution (problem details with a Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "Bring back the default avatar",
+                "description": "Removes the own avatar of the staff member of the token from the profile; the panel shows the default avatar again. Repeating it changes nothing. Any staff role.",
+                "operationId": "removeStaffAvatar",
+                "responses": {
+                    "204": {
+                        "description": "The default avatar is back."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/settings/login": {
             "get": {
                 "tags": [
@@ -2036,7 +2371,7 @@
                     "Staff"
                 ],
                 "summary": "Current staff member",
-                "description": "The staff member identified by the access token of the `backoffice` realm, with any staff role.",
+                "description": "The staff member identified by the access token of the `backoffice` realm, with any staff role, with the name and e-mail of the account and the own avatar.",
                 "operationId": "getStaffMe",
                 "responses": {
                     "200": {
@@ -2660,7 +2995,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first) or `updatedAt` (changed first first); the id breaks the ties.",
+                        "description": "The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first), `updatedAt` (changed first first), `price` or `-price` (by the lowest price of a buyable variant, products without one last; the search index only); the id breaks the ties.",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -2669,7 +3004,9 @@
                                 "name",
                                 "-name",
                                 "-updatedAt",
-                                "updatedAt"
+                                "updatedAt",
+                                "price",
+                                "-price"
                             ]
                         }
                     },
@@ -2682,6 +3019,68 @@
                             "type": "string",
                             "enum": [
                                 "none"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "availability",
+                        "in": "query",
+                        "description": "`available`: a variant can be bought now (a price and a unit in stock); `unavailable`: none can. Whatever the status. The search index only (see 503).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "available",
+                                "unavailable"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "priceMin",
+                        "in": "query",
+                        "description": "Lowest gross price of a buyable variant, in grosze, as in the listing of the store. The search index only.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "priceMax",
+                        "in": "query",
+                        "description": "Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. The search index only.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "brand",
+                        "in": "query",
+                        "description": "Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly; repeated for more (any of them), at most 20. The search index only.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "minLength": 1
+                            },
+                            "maxItems": 20
+                        }
+                    },
+                    {
+                        "name": "imageSize",
+                        "in": "query",
+                        "description": "`listing`: the image of an item in the `listing` size (the tiles of the grid) instead of `thumbnail`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "listing"
                             ]
                         }
                     },
@@ -2751,7 +3150,7 @@
                         }
                     },
                     "503": {
-                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken, or the search index cannot answer a request with `availability`, `priceMin`, `priceMax`, `brand` or a price sort, which the database fallback does not have: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "headers": {
                             "Retry-After": {
                                 "description": "Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).",
@@ -11627,6 +12026,16 @@
                             "maximum": 100,
                             "minimum": 1
                         }
+                    },
+                    {
+                        "name": "productId",
+                        "in": "query",
+                        "description": "Only the reviews of this product (UUID); combines with `status`, the cursor stays of the same filters.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
@@ -15148,6 +15557,24 @@
                 },
                 "type": "object"
             },
+            "NotificationListQuery": {
+                "properties": {
+                    "before": {
+                        "description": "The id of the last notification of the previous page; the next page follows it.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "default": 10,
+                        "maximum": 50,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "LoginSettingsRequest": {
                 "description": "The login of the staff to the panel.",
                 "required": [
@@ -15718,7 +16145,9 @@
                             "name",
                             "-name",
                             "-updatedAt",
-                            "updatedAt"
+                            "updatedAt",
+                            "price",
+                            "-price"
                         ]
                     },
                     "after": {
@@ -15740,6 +16169,35 @@
                         "default": null,
                         "enum": [
                             "none"
+                        ]
+                    },
+                    "availability": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "available",
+                            "unavailable"
+                        ]
+                    },
+                    "priceMin": {
+                        "type": "string",
+                        "pattern": "\\d{1,12}\\z.*",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "priceMax": {
+                        "type": "string",
+                        "pattern": "\\d{1,12}\\z.*",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "imageSize": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "listing"
                         ]
                     }
                 },
@@ -17854,6 +18312,11 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    },
+                    "productId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -18796,6 +19259,115 @@
                 },
                 "type": "object"
             },
+            "NotificationResponse": {
+                "description": "A panel notification; the panel words it and links it by its type and subject.",
+                "required": [
+                    "id",
+                    "type",
+                    "subjectId",
+                    "occurredAt",
+                    "read"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "review_pending",
+                            "return_request_submitted",
+                            "refund_required",
+                            "export_finished",
+                            "import_awaiting_approval",
+                            "import_finished"
+                        ]
+                    },
+                    "subjectId": {
+                        "description": "The review, return request, payment, export or import the notification is about.",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "description": "A short name of the subject (the number of a return request, the type of an export or import), null when none.",
+                        "type": "string",
+                        "example": "R-105039/1",
+                        "nullable": true
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "read": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "NotificationListResponse": {
+                "description": "The newest notifications the staff member sees, with the unread counter.",
+                "required": [
+                    "items",
+                    "unread"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NotificationResponse"
+                        }
+                    },
+                    "unread": {
+                        "description": "Unread notifications, up to 100 (the panel shows \"99+\" above 99).",
+                        "type": "integer",
+                        "maximum": 100,
+                        "minimum": 0
+                    },
+                    "next": {
+                        "description": "The `before` of the next page, null on the last one.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "UnreadNotificationsResponse": {
+                "description": "The unread counter of the bell.",
+                "required": [
+                    "unread"
+                ],
+                "properties": {
+                    "unread": {
+                        "description": "Unread notifications, up to 100 (the panel shows \"99+\" above 99).",
+                        "type": "integer",
+                        "maximum": 100,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "AvatarResponse": {
+                "description": "The signed imgproxy addresses of an own avatar, square WebP.",
+                "required": [
+                    "url",
+                    "url2x"
+                ],
+                "properties": {
+                    "url": {
+                        "description": "96 px square.",
+                        "type": "string",
+                        "example": "https://images.example.com/sig/rs:fill:96:96/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp"
+                    },
+                    "url2x": {
+                        "description": "192 px square, for dense screens.",
+                        "type": "string",
+                        "example": "https://images.example.com/sig/rs:fill:192:192/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp"
+                    }
+                },
+                "type": "object"
+            },
             "LoginSettingsResponse": {
                 "description": "The login of the staff to the panel.",
                 "required": [
@@ -18944,6 +19516,33 @@
                         "example": [
                             "admin"
                         ]
+                    },
+                    "name": {
+                        "description": "Full name of the account in Keycloak, null when it has none.",
+                        "type": "string",
+                        "example": "Adam Administrator",
+                        "nullable": true
+                    },
+                    "email": {
+                        "description": "E-mail of the account in Keycloak, null when it has none.",
+                        "type": "string",
+                        "example": "admin@example.com",
+                        "nullable": true
+                    },
+                    "avatar": {
+                        "description": "The own avatar; null: the panel shows the default avatar.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/AvatarResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -19058,6 +19657,51 @@
                 },
                 "type": "object"
             },
+            "BackofficePriceRangeResponse": {
+                "description": "The gross prices of the variants that can be bought now, in grosze (the price of a promotion when one runs).",
+                "required": [
+                    "from",
+                    "to"
+                ],
+                "properties": {
+                    "from": {
+                        "description": "The lowest one: the \"from\" price of the store.",
+                        "type": "integer",
+                        "example": 19900,
+                        "minimum": 0
+                    },
+                    "to": {
+                        "description": "The highest one; equal to `from` when every buyable variant costs the same.",
+                        "type": "integer",
+                        "example": 24900,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeRatingResponse": {
+                "description": "The published ratings of a product.",
+                "required": [
+                    "average",
+                    "count"
+                ],
+                "properties": {
+                    "average": {
+                        "description": "The average rating with one decimal, rounded half up.",
+                        "type": "number",
+                        "format": "float",
+                        "example": 4.7,
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "count": {
+                        "type": "integer",
+                        "example": 128,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "ProductListItemResponse": {
                 "description": "A row of the product list of the panel.",
                 "required": [
@@ -19070,7 +19714,12 @@
                     "mainCategory",
                     "variantCount",
                     "image",
-                    "updatedAt"
+                    "updatedAt",
+                    "brand",
+                    "publishedAt",
+                    "price",
+                    "purchasable",
+                    "rating"
                 ],
                 "properties": {
                     "id": {
@@ -19128,12 +19777,58 @@
                                 ]
                             }
                         ],
-                        "description": "The main image in the `thumbnail` size; null for a product without images."
+                        "description": "The main image in the `thumbnail` size (`listing` with `imageSize=listing`); null for a product without images."
                     },
                     "updatedAt": {
                         "description": "When the product last changed (RFC 3339).",
                         "type": "string",
                         "example": "2026-11-01T12:30:00+00:00"
+                    },
+                    "brand": {
+                        "description": "The brand; null without one.",
+                        "type": "string",
+                        "example": "Halny",
+                        "nullable": true
+                    },
+                    "publishedAt": {
+                        "description": "The first publication (RFC 3339); null for a product never published.",
+                        "type": "string",
+                        "example": "2026-10-20T09:00:00+00:00",
+                        "nullable": true
+                    },
+                    "price": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficePriceRangeResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "Null when no variant can be bought now (the same rule as the price filter and sort)."
+                    },
+                    "purchasable": {
+                        "description": "A variant can be bought now: it has a price and a unit in stock (whatever the status of the product).",
+                        "type": "boolean"
+                    },
+                    "rating": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeRatingResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "Null without published ratings."
                     }
                 },
                 "type": "object"
@@ -19198,7 +19893,8 @@
                 "required": [
                     "key",
                     "alt",
-                    "preview"
+                    "preview",
+                    "large"
                 ],
                 "properties": {
                     "key": {
@@ -19211,6 +19907,9 @@
                         "type": "string"
                     },
                     "preview": {
+                        "$ref": "#/components/schemas/ImageViewResponse"
+                    },
+                    "large": {
                         "$ref": "#/components/schemas/ImageViewResponse"
                     }
                 },
@@ -19274,7 +19973,10 @@
                     "images",
                     "variantAxes",
                     "variants",
-                    "updatedAt"
+                    "updatedAt",
+                    "rating",
+                    "price",
+                    "purchasable"
                 ],
                 "properties": {
                     "id": {
@@ -19382,6 +20084,40 @@
                         "description": "When the product last changed (RFC 3339).",
                         "type": "string",
                         "example": "2026-11-01T12:30:00+00:00"
+                    },
+                    "rating": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeRatingResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The published ratings; null without any."
+                    },
+                    "price": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficePriceRangeResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The prices of the variants that can be bought now; null when none can (the rule of the product list)."
+                    },
+                    "purchasable": {
+                        "description": "A variant can be bought now: it has a price and a unit in stock (the rule of the product list).",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"

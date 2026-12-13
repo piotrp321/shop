@@ -6,7 +6,7 @@ import { urls } from "../support/urls";
 
 // Size and time limits of the request body of the API (docs/features/abuse-limits/spec.md, L8 and D10), at the Caddy of the
 // API container. These tests call the API directly (no store). The limits are binary: 1 MiB for every route, 71 MiB for
-// the POST of the product photo upload (above post_max_size, 70M).
+// the POST of the uploads of a product photo and of the avatar (above post_max_size, 70M).
 //
 // The problem document of a 413 is written by Caddy before PHP runs, so it has no X-Correlation-Id (the application sets it).
 // A chunked body over the limit is refused by FrankenPHP while PHP reads it, as plain text, so only its status is checked.
@@ -14,6 +14,7 @@ import { urls } from "../support/urls";
 const MIB = 1024 * 1024;
 const ORDERS = `${urls.api}/api/v1/orders`;
 const UPLOAD = `${urls.api}/api/v1/admin/product-images`;
+const AVATAR = `${urls.api}/api/v1/admin/profile/avatar`;
 const PROBLEM = "application/problem+json";
 const TOO_LARGE_DETAIL = "Treść żądania jest za duża.";
 const API_HOST = new URL(urls.api).hostname;
@@ -95,9 +96,11 @@ test("PUT and PATCH of other routes, and any method of the upload path variants,
     const response = await request[method](url, { headers, data });
     expect(response.status(), `${method.toUpperCase()} ${url}`).toBe(413);
   }
-  // The exact path takes the same body up to the authentication.
-  const exact = await request.post(UPLOAD, { headers, data });
-  expect(exact.status()).toBe(401);
+  // The exact paths of the uploads take the same body up to the authentication.
+  for (const url of [UPLOAD, AVATAR]) {
+    expect((await request.post(url, { headers, data })).status(), url).toBe(401);
+  }
+  expect((await request.put(AVATAR, { headers, data })).status(), "PUT of the avatar path").toBe(413);
 });
 
 test("a Content-Length lower than the body does not let a larger body in", async () => {

@@ -54,7 +54,7 @@ final class CatalogCases
      */
     public static function productCursor(): string
     {
-        return ProductCursor::after(new BackofficeProduct(Uuid::v4()->toRfc4122(), 'KOD', 'Namiot', 'standard', new \DateTimeImmutable()), ProductSort::Name)->encode();
+        return ProductCursor::after(new BackofficeProduct(Uuid::v4()->toRfc4122(), 'KOD', 'Namiot', new \DateTimeImmutable()), ProductSort::Name)->encode();
     }
 
     /**
@@ -114,17 +114,7 @@ final class CatalogCases
         yield from ValidatorRows::category($operation, null);
         yield from ValidatorRows::phrase($operation, null);
 
-        foreach (['priceMin', 'priceMax'] as $price) {
-            foreach ([$price.'[]=x' => ValidatorRows::TYPE, $price.'=' => ValidatorRows::BLANK] as $invalid => $title) {
-                yield InputCase::query($operation, null, InputContractFixtures::NONE, $price, $invalid, $price.'=1000', $invalid, [[$price, $title]]);
-            }
-        }
-        foreach (['abc', '-1', '1.5'] as $value) {
-            foreach (['priceMin', 'priceMax'] as $price) {
-                yield InputCase::query($operation, null, InputContractFixtures::NONE, $price, $price.'='.$value, $price.'=0', $price.'='.$value, [[$price, self::BAD_PRICE]]);
-            }
-        }
-        yield InputCase::query($operation, null, InputContractFixtures::NONE, 'priceMin', 'priceMin above priceMax', 'priceMin=5&priceMax=5', 'priceMin=6&priceMax=5', [['priceMin', 'Cena minimalna nie może być wyższa niż maksymalna.']]);
+        yield from self::prices($operation, null);
         foreach (['available[]=x' => ValidatorRows::TYPE, 'available=false' => ValidatorRows::CHOICE] as $invalid => $title) {
             yield InputCase::query($operation, null, InputContractFixtures::NONE, 'available', $invalid, 'available=true', $invalid, [['available', $title]]);
         }
@@ -197,11 +187,35 @@ final class CatalogCases
     }
 
     /**
-     * The repeated `brand` key: each invalid value has a valid one at the same limit.
+     * The price range of the list in grosze, shared by the store and the panel.
+     *
+     * @param 'customer'|'staff'|null $staff
      *
      * @return iterable<InputCase>
      */
-    private static function brands(string $operation): iterable
+    private static function prices(string $operation, ?string $staff): iterable
+    {
+        foreach (['priceMin', 'priceMax'] as $price) {
+            foreach ([$price.'[]=x' => ValidatorRows::TYPE, $price.'=' => ValidatorRows::BLANK] as $invalid => $title) {
+                yield InputCase::query($operation, $staff, InputContractFixtures::NONE, $price, $invalid, $price.'=1000', $invalid, [[$price, $title]]);
+            }
+        }
+        foreach (['abc', '-1', '1.5'] as $value) {
+            foreach (['priceMin', 'priceMax'] as $price) {
+                yield InputCase::query($operation, $staff, InputContractFixtures::NONE, $price, $price.'='.$value, $price.'=0', $price.'='.$value, [[$price, self::BAD_PRICE]]);
+            }
+        }
+        yield InputCase::query($operation, $staff, InputContractFixtures::NONE, 'priceMin', 'priceMin above priceMax', 'priceMin=5&priceMax=5', 'priceMin=6&priceMax=5', [['priceMin', 'Cena minimalna nie może być wyższa niż maksymalna.']]);
+    }
+
+    /**
+     * The repeated `brand` key: each invalid value has a valid one at the same limit.
+     *
+     * @param 'customer'|'staff'|null $staff
+     *
+     * @return iterable<InputCase>
+     */
+    private static function brands(string $operation, ?string $staff = null): iterable
     {
         $cases = [
             'brand[]=x' => ['brand=Nike', 'brand%5B%5D=Nike', 'Podaj marki jako powtórzony klucz brand, nie brand[].'],
@@ -217,7 +231,7 @@ final class CatalogCases
             ],
         ];
         foreach ($cases as $label => [$valid, $invalid, $title]) {
-            yield InputCase::query($operation, null, InputContractFixtures::NONE, 'brand', $label, $valid, $invalid, [['brand', $title]]);
+            yield InputCase::query($operation, $staff, InputContractFixtures::NONE, 'brand', $label, $valid, $invalid, [['brand', $title]]);
         }
     }
 
@@ -261,7 +275,13 @@ final class CatalogCases
             yield InputCase::query(self::SEARCH_STATUS, $staff, 'productById', 'version', $invalid, 'version=1', $invalid, [['version', 'Wersja produktu musi być dodatnią liczbą całkowitą.']]);
         }
 
-        yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'sort', 'sort=-name', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
+        yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'sort', 'sort=-price', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt, updatedAt, price albo -price.');
+        yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'availability', 'availability=unavailable', ValidatorRows::TYPE);
+        yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'imageSize', 'imageSize=listing', ValidatorRows::TYPE);
+        yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'imageSize', 'unknown image size', 'imageSize=listing', 'imageSize=large', [['imageSize', 'Rozmiar zdjęcia może mieć tylko wartość listing.']]);
+        yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'availability', 'unknown availability', 'availability=available', 'availability=yes', [['availability', 'Filtr dostępności może mieć tylko wartość available albo unavailable.']]);
+        yield from self::prices(self::BACKOFFICE_PRODUCTS, $staff);
+        yield from self::brands(self::BACKOFFICE_PRODUCTS, $staff);
         yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'images', 'images=none', 'Filtr zdjęć może mieć tylko wartość none.');
     }
 }

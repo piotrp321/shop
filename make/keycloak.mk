@@ -1,4 +1,4 @@
-.PHONY: keycloak-reset keycloak-realm-check
+.PHONY: keycloak-reset keycloak-realm-check keycloak-accounts-client
 
 # Drops the Keycloak database and restarts Keycloak, which imports the realms from infra/keycloak/realms anew.
 # Every Keycloak session, user and change made in the admin console is lost.
@@ -16,3 +16,8 @@ keycloak-realm-check:
 		echo "keycloak-realm-check: the realm backoffice of this stack is older than infra/keycloak/realms/backoffice.json (login flow '$$flow', not browser-totp): run make keycloak-reset (it drops the users and sessions of Keycloak)" >&2; \
 		exit 1; \
 	fi
+
+# Compose imports only a missing realm, so a realm shop made before the client shop-accounts lacks it (D4 of
+# docs/features/cluster-isolation/spec.md): imports just that client without keycloak-reset (script: infra/keycloak/accounts-client.sh).
+keycloak-accounts-client:
+	@docker compose exec -T keycloak sh -ec "$$(cat infra/keycloak/accounts-client.sh)"

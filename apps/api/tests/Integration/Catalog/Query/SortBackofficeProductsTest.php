@@ -50,7 +50,7 @@ final class SortBackofficeProductsTest extends KernelTestCase
      */
     public static function sorts(): iterable
     {
-        foreach (ProductSort::cases() as $sort) {
+        foreach (array_filter(ProductSort::cases(), static fn (ProductSort $sort): bool => !$sort->byPrice()) as $sort) {
             yield $sort->value => [$sort];
         }
     }

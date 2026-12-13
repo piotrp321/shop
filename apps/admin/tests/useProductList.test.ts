@@ -28,6 +28,11 @@ function item(name: string, overrides: Partial<ProductListItem> = {}): ProductLi
     variantCount: 1,
     image: null,
     updatedAt: "2026-11-01T12:30:00+00:00",
+    brand: null,
+    publishedAt: null,
+    price: null,
+    purchasable: false,
+    rating: null,
     ...overrides,
   };
 }
@@ -440,6 +445,53 @@ describe("useProductList", () => {
     });
   });
 
+  describe("the filters of the search index", () => {
+    const one = { "": { items: [item("A")], next: null } };
+
+    it("sends availability, the price in grosze and the brands from the address, and the grid asks for the listing images", async () => {
+      const list = await start(one, undefined, "/products?availability=available&priceMin=1000&priceMax=25000&brand=Halny,Norvane%252C%2520Co&view=grid");
+
+      expect(queries()).toEqual([{ availability: "available", priceMin: 1000, priceMax: 25000, brand: ["Halny", "Norvane, Co"], imageSize: "listing" }]);
+      expect(list.filtered.value).toBe(true);
+      expect(list.exportFilters()).toEqual({ availability: "available", priceMin: "1000", priceMax: "25000", brand: "Halny\nNorvane, Co" });
+    });
+
+    it("writes the chosen filters to the address, and „Wyczyść filtry” drops them but keeps the view", async () => {
+      const list = await start(one, undefined, "/products?view=grid&status=draft");
+
+      list.selectAvailability("unavailable");
+      list.selectPrice(500, null);
+      list.selectBrands(["Halny"]);
+      await settle();
+      expect(router!.currentRoute.value.query).toEqual({ view: "grid", status: "draft", availability: "unavailable", priceMin: "500", brand: "Halny" });
+      expect(queries().at(-1)).toEqual({ status: "draft", availability: "unavailable", priceMin: 500, brand: ["Halny"], imageSize: "listing" });
+
+      list.clearFilters();
+      await settle();
+      expect(router!.currentRoute.value.query).toEqual({ view: "grid" });
+      expect(queries().at(-1)).toEqual({ imageSize: "listing" });
+      expect(list.filtered.value).toBe(false);
+    });
+
+    it("says what the 503 of a new filter is in the words of the API, and offers clearing the filters; the price sort is not a filter", async () => {
+      mocks.get.mockImplementation(async () => ({ data: undefined, error: { detail: "Ten filtr wymaga indeksu wyszukiwania." }, response: { status: 503 } }));
+      const mounted = await mountList("/products?sort=-price");
+      wrapper = mounted.wrapper;
+      await settle();
+
+      expect(mounted.list.error.value).toBe("Ten filtr wymaga indeksu wyszukiwania.");
+      expect(mounted.list.indexRefusal.value).toBe(true);
+      expect(mounted.list.filtered.value).toBe(false);
+    });
+
+    it("keeps the overload message for a 503 of a request without a new filter", async () => {
+      const list = await start(one, 503);
+
+      expect(list.error.value).toContain("przeciążona");
+      expect(list.indexRefusal.value).toBe(false);
+    });
+  });
+
   describe("the sort", () => {
     const one = { "": { items: [item("A")], next: null } };
 
@@ -453,10 +505,12 @@ describe("useProductList", () => {
         ["-name", "Nazwa Z–A"],
         ["-updatedAt", "Ostatnio zmienione"],
         ["updatedAt", "Najdawniej zmienione"],
+        ["price", "Cena rosnąco"],
+        ["-price", "Cena malejąco"],
       ]);
     });
 
-    it.each(["-name", "-updatedAt", "updatedAt"])("reads the sort %s of the address with one request", async (sort) => {
+    it.each(["-name", "-updatedAt", "updatedAt", "price", "-price"])("reads the sort %s of the address with one request", async (sort) => {
       const list = await start(one, undefined, "/products?sort=" + sort);
 
       expect(queries()).toEqual([{ sort }]);
@@ -494,7 +548,7 @@ describe("useProductList", () => {
       expect(queries()).toEqual([{ sort: "updatedAt" }]);
     });
 
-    it.each(["/products?sort=price", "/products?sort=", "/products?sort=--name", "/products?sort=Name", "/products?sort=-placedAt"])(
+    it.each(["/products?sort=cena", "/products?sort=", "/products?sort=--name", "/products?sort=Name", "/products?sort=-placedAt"])(
       "skips the invalid sort of %s and corrects the address",
       async (address) => {
         const list = await start(one, undefined, address);

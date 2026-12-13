@@ -85,12 +85,12 @@ final class PriceExportSource implements ExportSource
             $labels[] = 'Zdjęcia: Bez zdjęć';
         }
 
-        return $labels;
+        return [...$labels, ...$filters->offerLabels()];
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
     {
-        $page = $this->handle(new ExportPrices($filters->term(), $filters->category, $filters->status, $filters->withoutImages(), $cursor, $limit));
+        $page = $this->handle(new ExportPrices($filters->term(), $filters->category, $filters->status, $filters->withoutImages(), $cursor, $limit, $filters->purchasable(), $filters->priceMinGrosze(), $filters->priceMaxGrosze(), $filters->brands()));
         \assert($page instanceof PriceExportPage);
         $rows = [];
         foreach ($page->items as $product) {

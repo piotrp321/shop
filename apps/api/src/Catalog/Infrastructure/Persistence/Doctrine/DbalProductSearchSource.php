@@ -22,7 +22,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
     // "IS NULL OR" form would not, and paging a large catalog would scan from the start on every page.
     private const string PAGE_SQL = <<<'SQL'
         WITH page AS (
-            SELECT id, name, public_id, short_description, primary_category_id, images, variant_axes, status, updated_at, version, first_published_at, brand, parameters
+            SELECT id, name, public_id, short_description, primary_category_id, images, variant_axes, status, updated_at, version, first_published_at, brand, parameters, code
             FROM catalog_product
             {cursor}
             ORDER BY id
@@ -34,7 +34,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
                -- Microseconds since the epoch, exact (extract returns a numeric): the sort key of the admin list.
                CAST(extract(epoch FROM p.updated_at) * 1000000 AS bigint) AS updated_at_micros, p.version AS product_version,
                CAST(extract(epoch FROM p.first_published_at) * 1000000 AS bigint) AS first_published_at_micros,
-               p.brand, p.parameters
+               p.brand, p.parameters, p.code, main.name AS main_category_name, COALESCE(variants.skus, '[]') AS skus
         FROM page p
         JOIN catalog_category main ON main.id = p.primary_category_id
         LEFT JOIN LATERAL (
@@ -44,7 +44,8 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             WHERE pc.product_id = p.id
         ) extra ON true
         LEFT JOIN LATERAL (
-            SELECT json_agg(json_build_object('id', v.id, 'values', v.option_values) ORDER BY v.position) AS list
+            SELECT json_agg(json_build_object('id', v.id, 'values', v.option_values) ORDER BY v.position) AS list,
+                   json_agg(v.sku ORDER BY v.position) FILTER (WHERE v.sku IS NOT NULL) AS skus
             FROM catalog_product_variant v
             WHERE v.product_id = p.id
         ) variants ON true
@@ -199,6 +200,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         \assert(\is_string($row['status']) && \is_int($row['updated_at_micros']) && \is_int($row['product_version']));
         \assert(null === $row['first_published_at_micros'] || \is_int($row['first_published_at_micros']));
         \assert(\is_string($row['brand']) && \is_string($row['parameters']));
+        \assert((null === $row['code'] || \is_string($row['code'])) && \is_string($row['main_category_name']) && \is_string($row['skus']));
 
         /** @var list<string> $additionalIds */
         $additionalIds = json_decode($row['additional_ids'], true, flags: \JSON_THROW_ON_ERROR);
@@ -208,6 +210,8 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         $variantAxes = json_decode($row['variant_axes'], true, flags: \JSON_THROW_ON_ERROR);
         /** @var list<array{id: string, values: list<string>}> $variants */
         $variants = json_decode($row['variants'], true, flags: \JSON_THROW_ON_ERROR);
+        /** @var list<string> $skus */
+        $skus = json_decode($row['skus'], true, flags: \JSON_THROW_ON_ERROR);
         /** @var list<string> $categoryNames */
         $categoryNames = json_decode($row['category_names'], true, flags: \JSON_THROW_ON_ERROR);
         $filterableParameters = [];
@@ -243,6 +247,9 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             $row['first_published_at_micros'],
             $row['brand'],
             $filterableParameters,
+            $row['code'],
+            $row['main_category_name'],
+            $skus,
         );
     }
 

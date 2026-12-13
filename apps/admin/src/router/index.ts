@@ -33,6 +33,7 @@ import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
 import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
 import ReviewsView from "@/views/ReviewsView.vue";
+import ProductDetailView from "@/views/ProductDetailView.vue";
 import ProductFormView from "@/views/ProductFormView.vue";
 import ProductsView from "@/views/ProductsView.vue";
 import PromotionFormView from "@/views/PromotionFormView.vue";
@@ -42,6 +43,8 @@ import StockTransferDetailView from "@/views/StockTransferDetailView.vue";
 import StockTransferFormView from "@/views/StockTransferFormView.vue";
 import StockTransfersView from "@/views/StockTransfersView.vue";
 import LoginSettingsView from "@/views/LoginSettingsView.vue";
+import NotificationsView from "@/views/NotificationsView.vue";
+import ProfileView from "@/views/ProfileView.vue";
 import StaffMemberView from "@/views/StaffMemberView.vue";
 import StaffView from "@/views/StaffView.vue";
 import ReportsSalesView from "@/views/ReportsSalesView.vue";
@@ -62,6 +65,8 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
         component: AppLayout,
         children: [
           { path: "", name: "dashboard", component: DashboardView },
+          { path: "profile", name: "profile", component: ProfileView },
+          { path: "notifications", name: "notifications", component: NotificationsView },
           { path: "products", name: "products", component: ProductsView },
           {
             path: "products/new",
@@ -76,7 +81,9 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               return canManageProducts(auth.staff) ? true : { name: "products" };
             },
           },
-          { path: "products/:id", name: "product", component: ProductFormView },
+          // The preview (read only) and the form of a saved product; both are on the path of the list, so the menu stays on it.
+          { path: "products/:id", name: "product", component: ProductDetailView },
+          { path: "products/:id/edit", name: "product-edit", component: ProductFormView },
           // Every staff member with a role reads the tree; the actions are hidden for the others and the API checks who changes it.
           { path: "categories", name: "categories", component: CategoriesView },
           {

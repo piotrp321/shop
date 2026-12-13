@@ -39,6 +39,7 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          {{- include "shop.podSecurity" (dict "root" . "user" "api") | nindent 10 }}
           initContainers:
             {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "keycloak")) | nindent 12 }}
           containers:
@@ -62,3 +63,4 @@ spec:
                 {{- include "shop.secretEnv" (dict "root" . "set" "order-expiry") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}

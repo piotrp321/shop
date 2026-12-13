@@ -280,6 +280,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notifications of the staff member
+         * @description The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their role lets them act on (a review to moderate: administrators and marketing; a return or complaint request: administrators and support; a refund to make: administrators and support), from the last 30 days. Pages of `limit` (10 by default) follow `next`.
+         */
+        get: operations["listStaffNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unread counter of the bell
+         * @description The unread notifications the staff member sees, up to 100; the panel asks every 60 s while its tab is visible.
+         */
+        get: operations["countUnreadStaffNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark all notifications as read
+         * @description Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.
+         */
+        post: operations["markAllStaffNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the own avatar
+         * @description Stores one image as the avatar of the staff member of the token, replacing the earlier one; any staff role. One file in the `file` field of a `multipart/form-data` body: JPEG, PNG, WebP, AVIF or HEIC decided by the content, up to 10 MB and 50 megapixels. It is shown cropped to a square. The `detail` of a 422 is a Polish text for the staff member.
+         */
+        post: operations["uploadStaffAvatar"];
+        /**
+         * Bring back the default avatar
+         * @description Removes the own avatar of the staff member of the token from the profile; the panel shows the default avatar again. Repeating it changes nothing. Any staff role.
+         */
+        delete: operations["removeStaffAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/login": {
         parameters: {
             query?: never;
@@ -397,7 +481,7 @@ export interface paths {
         };
         /**
          * Current staff member
-         * @description The staff member identified by the access token of the `backoffice` realm, with any staff role.
+         * @description The staff member identified by the access token of the `backoffice` realm, with any staff role, with the name and e-mail of the account and the own avatar.
          */
         get: operations["getStaffMe"];
         put?: never;
@@ -3146,6 +3230,16 @@ export interface components {
                 etag: string;
             }[];
         };
+        NotificationListQuery: {
+            /**
+             * Format: uuid
+             * @description The id of the last notification of the previous page; the next page follows it.
+             * @default null
+             */
+            before: string | null;
+            /** @default 10 */
+            limit: number;
+        };
         /** @description The login of the staff to the panel. */
         LoginSettingsRequest: {
             /**
@@ -3440,7 +3534,7 @@ export interface components {
              * @default null
              * @enum {string|null}
              */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
             /** @default null */
             after: string | null;
             /** @default 25 */
@@ -3450,6 +3544,20 @@ export interface components {
              * @enum {string|null}
              */
             images: "none" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            availability: "available" | "unavailable" | null;
+            /** @default null */
+            priceMin: string | null;
+            /** @default null */
+            priceMax: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            imageSize: "listing" | null;
         };
         ProductSearchStatusQuery: {
             /**
@@ -4577,6 +4685,8 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+            /** @default null */
+            productId: string | null;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
@@ -4971,6 +5081,55 @@ export interface components {
              */
             url: string;
         };
+        /** @description A panel notification; the panel words it and links it by its type and subject. */
+        NotificationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "review_pending" | "return_request_submitted" | "refund_required" | "export_finished" | "import_awaiting_approval" | "import_finished";
+            /**
+             * Format: uuid
+             * @description The review, return request, payment, export or import the notification is about.
+             */
+            subjectId: string;
+            /**
+             * @description A short name of the subject (the number of a return request, the type of an export or import), null when none.
+             * @example R-105039/1
+             */
+            label?: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            read: boolean;
+        };
+        /** @description The newest notifications the staff member sees, with the unread counter. */
+        NotificationListResponse: {
+            items: components["schemas"]["NotificationResponse"][];
+            /** @description Unread notifications, up to 100 (the panel shows "99+" above 99). */
+            unread: number;
+            /**
+             * Format: uuid
+             * @description The `before` of the next page, null on the last one.
+             */
+            next?: string | null;
+        };
+        /** @description The unread counter of the bell. */
+        UnreadNotificationsResponse: {
+            /** @description Unread notifications, up to 100 (the panel shows "99+" above 99). */
+            unread: number;
+        };
+        /** @description The signed imgproxy addresses of an own avatar, square WebP. */
+        AvatarResponse: {
+            /**
+             * @description 96 px square.
+             * @example https://images.example.com/sig/rs:fill:96:96/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp
+             */
+            url: string;
+            /**
+             * @description 192 px square, for dense screens.
+             * @example https://images.example.com/sig/rs:fill:192:192/g:sm/czM6Ly9pbWFnZXMvYXZhdGFycy9hYmM.webp
+             */
+            url2x: string;
+        };
         /** @description The login of the staff to the panel. */
         LoginSettingsResponse: {
             /** @description Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay. */
@@ -5032,6 +5191,18 @@ export interface components {
              *     ]
              */
             roles: ("admin" | "support" | "warehouse" | "marketing")[];
+            /**
+             * @description Full name of the account in Keycloak, null when it has none.
+             * @example Adam Administrator
+             */
+            name?: string | null;
+            /**
+             * @description E-mail of the account in Keycloak, null when it has none.
+             * @example admin@example.com
+             */
+            email?: string | null;
+            /** @description The own avatar; null: the panel shows the default avatar. */
+            avatar?: components["schemas"]["AvatarResponse"] | (never | null);
         };
         /** @description A category as the change saved it. */
         BackofficeCategoryResponse: {
@@ -5088,6 +5259,30 @@ export interface components {
                 }[];
             };
         };
+        /** @description The gross prices of the variants that can be bought now, in grosze (the price of a promotion when one runs). */
+        BackofficePriceRangeResponse: {
+            /**
+             * @description The lowest one: the "from" price of the store.
+             * @example 19900
+             */
+            from: number;
+            /**
+             * @description The highest one; equal to `from` when every buyable variant costs the same.
+             * @example 24900
+             */
+            to: number;
+        };
+        /** @description The published ratings of a product. */
+        BackofficeRatingResponse: {
+            /**
+             * Format: float
+             * @description The average rating with one decimal, rounded half up.
+             * @example 4.7
+             */
+            average: number;
+            /** @example 128 */
+            count: number;
+        };
         /** @description A row of the product list of the panel. */
         ProductListItemResponse: {
             /** Format: uuid */
@@ -5121,13 +5316,29 @@ export interface components {
              * @example 3
              */
             variantCount: number;
-            /** @description The main image in the `thumbnail` size; null for a product without images. */
+            /** @description The main image in the `thumbnail` size (`listing` with `imageSize=listing`); null for a product without images. */
             image: components["schemas"]["ImageViewResponse"] | (never | null);
             /**
              * @description When the product last changed (RFC 3339).
              * @example 2026-11-01T12:30:00+00:00
              */
             updatedAt: string;
+            /**
+             * @description The brand; null without one.
+             * @example Halny
+             */
+            brand: string | null;
+            /**
+             * @description The first publication (RFC 3339); null for a product never published.
+             * @example 2026-10-20T09:00:00+00:00
+             */
+            publishedAt: string | null;
+            /** @description Null when no variant can be bought now (the same rule as the price filter and sort). */
+            price: components["schemas"]["BackofficePriceRangeResponse"] | (never | null);
+            /** @description A variant can be bought now: it has a price and a unit in stock (whatever the status of the product). */
+            purchasable: boolean;
+            /** @description Null without published ratings. */
+            rating: components["schemas"]["BackofficeRatingResponse"] | (never | null);
         };
         /** @description A page of the product list of the panel. */
         ProductListResponse: {
@@ -5159,6 +5370,7 @@ export interface components {
             /** @description Alternative text. */
             alt: string;
             preview: components["schemas"]["ImageViewResponse"];
+            large: components["schemas"]["ImageViewResponse"];
         };
         /** @description A variant of a product in the edit view. */
         ProductEditVariantResponse: {
@@ -5247,6 +5459,12 @@ export interface components {
              * @example 2026-11-01T12:30:00+00:00
              */
             updatedAt: string;
+            /** @description The published ratings; null without any. */
+            rating: components["schemas"]["BackofficeRatingResponse"] | (never | null);
+            /** @description The prices of the variants that can be bought now; null when none can (the rule of the product list). */
+            price: components["schemas"]["BackofficePriceRangeResponse"] | (never | null);
+            /** @description A variant can be bought now: it has a price and a unit in stock (the rule of the product list). */
+            purchasable: boolean;
         };
         /** @description A tax class a product can have. */
         TaxClassResponse: {
@@ -7760,6 +7978,269 @@ export interface operations {
             };
         };
     };
+    listStaffNotifications: {
+        parameters: {
+            query?: {
+                /** @description The id of the last notification of the previous page; the next page follows it. */
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of notifications. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    countUnreadStaffNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadNotificationsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    markAllStaffNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    uploadStaffAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The image file.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The avatar is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No file, a file too large, of an unsupported type, of unreadable dimensions or of too high a resolution (problem details with a Polish `detail`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing changed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeStaffAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The default avatar is back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The member has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getLoginSettings: {
         parameters: {
             query?: never;
@@ -8644,10 +9125,20 @@ export interface operations {
                 category?: string;
                 /** @description Only drafts or only published products. */
                 status?: "draft" | "published";
-                /** @description The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first) or `updatedAt` (changed first first); the id breaks the ties. */
-                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+                /** @description The order: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first), `updatedAt` (changed first first), `price` or `-price` (by the lowest price of a buyable variant, products without one last; the search index only); the id breaks the ties. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price";
                 /** @description `none`: only the products without images; combines with `q`, `category` and `status`. */
                 images?: "none";
+                /** @description `available`: a variant can be bought now (a price and a unit in stock); `unavailable`: none can. Whatever the status. The search index only (see 503). */
+                availability?: "available" | "unavailable";
+                /** @description Lowest gross price of a buyable variant, in grosze, as in the listing of the store. The search index only. */
+                priceMin?: number;
+                /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. The search index only. */
+                priceMax?: number;
+                /** @description Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly; repeated for more (any of them), at most 20. The search index only. */
+                brand?: string[];
+                /** @description `listing`: the image of an item in the `listing` size (the tiles of the grid) instead of `thumbnail`. */
+                imageSize?: "listing";
                 /** @description The `next` cursor of the previous page of the same sort. */
                 after?: string;
                 /** @description Page size. */
@@ -8695,7 +9186,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken, or the search index cannot answer a request with `availability`, `priceMin`, `priceMax`, `brand` or a price sort, which the database fallback does not have: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     /** @description Seconds to wait before the next attempt (only with a cancelled query or a refused fallback). */
@@ -15070,6 +15561,8 @@ export interface operations {
                 after?: string;
                 /** @description Page size. */
                 perPage?: number;
+                /** @description Only the reviews of this product (UUID); combines with `status`, the cursor stays of the same filters. */
+                productId?: string;
             };
             header?: never;
             path?: never;

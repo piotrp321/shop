@@ -127,6 +127,27 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "shop-accounts",
+      "name": "API: sprawdzanie istnienia kont",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KEYCLOAK_ACCOUNTS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": ["kc-admin-api"],
+      "optionalClientScopes": [],
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      }
     }
   ],
   "users": [
@@ -153,6 +174,12 @@
       "credentials": [
         { "type": "password", "value": "Klient-Demo-1", "temporary": false }
       ]
+    },
+    {
+      "username": "service-account-shop-accounts",
+      "enabled": true,
+      "serviceAccountClientId": "shop-accounts",
+      "clientRoles": { "realm-management": ["view-users"] }
     }
   ]
 }

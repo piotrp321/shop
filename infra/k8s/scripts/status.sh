@@ -4,7 +4,7 @@
 # condition; the reaction to the alerts of a failed CronJob): of all the pods of the job, so of every attempt
 # (backoffLimit), while they exist; the containers whose log cannot be read (the ones after a failed init container never
 # started) are skipped, the log of the others is printed. Last, the state of the demo data (docs/features/demo-scale/spec.md):
-# whether the shop is closed (the NetworkPolicy shop-closed exists), the Job demo-data-run of make generate and its state, the active
+# whether the shop is closed (the podSelector of the NetworkPolicy public-entry), the Job demo-data-run of make generate and its state, the active
 # Jobs, whether the Secret of the photo pool is left (the next make generate replaces it) and the
 # last line of the log of the newest Job initialize (its row counts; it says so when no pod of the Job is left). Then the test accounts
 # of the panel and whether each is enabled (enabled only during a window of measurement). Changes nothing. Exit code 1 when any read failed.
@@ -64,15 +64,20 @@ else
   failed=1
 fi
 
-printf '\n== demo data (rule shop-closed, job demo-data-run, active jobs, secret of the photo pool, job initialize)\n'
-if closed="$(remote_root k3s kubectl -n shop get networkpolicy shop-closed --ignore-not-found -o name)"; then
-  if [ -n "$closed" ]; then
-    echo "shop: closed (NetworkPolicy shop-closed exists; the API and the store answer 502)"
+printf '\n== demo data (policy public-entry, job demo-data-run, active jobs, secret of the photo pool, job initialize)\n'
+selectors_path='{.spec.podSelector}{"\n"}{.metadata.annotations.shop/open-selector}'
+if selectors="$(remote_root k3s kubectl -n shop get networkpolicy public-entry -o "jsonpath='$selectors_path'")"; then
+  current="$(printf '%s\n' "$selectors" | sed -n 1p)" open_selector="$(printf '%s\n' "$selectors" | sed -n 2p)"
+  if [ "$current" = '{"matchLabels":{"shop/closed":"true"}}' ]; then
+    echo "shop: closed (the podSelector of NetworkPolicy public-entry selects no pod; the API and the store answer 502)"
+  elif [ -n "$open_selector" ] && [ "$current" = "$open_selector" ]; then
+    echo "shop: open (public-entry has its open selector)"
   else
-    echo "shop: open (no NetworkPolicy shop-closed)"
+    echo "status: the podSelector of public-entry is neither closed nor open: $current" >&2
+    failed=1
   fi
 else
-  echo "status: could not read the rule shop-closed" >&2
+  echo "status: could not read the NetworkPolicy public-entry" >&2
   failed=1
 fi
 # Every Job with the types of its true conditions (Complete, Failed; none while it runs), one per line.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Infrastructure\Security;
 
+use App\Shared\Domain\Text;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\AttributesBasedUserProviderInterface;
@@ -28,7 +29,7 @@ final class StaffUserProvider implements AttributesBasedUserProviderInterface
             throw new UserNotFoundException('The access token does not identify a staff member.');
         }
 
-        return new StaffUser($identifier, $username, $this->staffRoles($attributes['realm_access'] ?? null));
+        return new StaffUser($identifier, $username, $this->staffRoles($attributes['realm_access'] ?? null), self::claim($attributes, 'name'), self::claim($attributes, 'email'));
     }
 
     public function refreshUser(UserInterface $user): UserInterface
@@ -40,6 +41,21 @@ final class StaffUserProvider implements AttributesBasedUserProviderInterface
     public function supportsClass(string $class): bool
     {
         return StaffUser::class === $class;
+    }
+
+    /**
+     * @param array<array-key, mixed> $attributes
+     */
+    private static function claim(array $attributes, string $name): ?string
+    {
+        $value = $attributes[$name] ?? null;
+
+        if (!\is_string($value) || Text::hasForbiddenCharacters($value)) {
+            return null;
+        }
+        $value = Text::normalize($value);
+
+        return '' === $value ? null : mb_substr($value, 0, 255);
     }
 
     /**

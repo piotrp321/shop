@@ -27,8 +27,8 @@ case "${1:-}" in
   *) echo "search-slowlog: ON=1 (switch on) or ON=0 (switch off)" >&2; exit 2 ;;
 esac
 body="{\"index.search.slowlog.threshold.query.warn\":$value,\"index.search.slowlog.threshold.fetch.warn\":$value,\"index.search.slowlog.include.user\":false}"
-answer="$(kubectl -n "$namespace" exec statefulset/elasticsearch -c elasticsearch -- curl -sS -X PUT -H 'Content-Type: application/json' \
-  -d "$body" -w '\n%{http_code}' 'http://localhost:9200/products/_settings')" || {
+answer="$(kubectl -n "$namespace" exec statefulset/elasticsearch -c elasticsearch -- sh -c \
+  "curl -sS -u \"shop:\$ELASTICSEARCH_PASSWORD\" -X PUT -H 'Content-Type: application/json' -d \"\$1\" -w '\\n%{http_code}' 'http://localhost:9200/products/_settings'" sh "$body")" || {
   echo "search-slowlog: Elasticsearch could not be reached through the pod elasticsearch" >&2
   exit 1
 }

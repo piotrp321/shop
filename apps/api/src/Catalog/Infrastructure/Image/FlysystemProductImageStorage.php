@@ -20,11 +20,31 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
         'image/heic' => OriginalImageType::Heic,
     ];
 
+    /** The directory of the staff avatars (Backoffice), apart from the product originals and their purge. */
+    public const string AVATARS = 'avatars';
+
+    /**
+     * @param string $directory `originals` for the images of products and banners, AVATARS for the staff avatars
+     */
     public function __construct(
         private FilesystemOperator $filesystem,
         private int $maxBytes,
         private int $maxPixels,
+        private string $directory = 'originals',
     ) {
+    }
+
+    /**
+     * @throws \InvalidArgumentException the key is no key of an avatar original
+     */
+    public static function avatarKey(string $key): string
+    {
+        $extensions = implode('|', array_map(static fn (OriginalImageType $type): string => $type->value, OriginalImageType::cases()));
+        if (1 !== preg_match('#^'.self::AVATARS.'/[a-f0-9]{64}\.('.$extensions.')$#D', $key)) {
+            throw new \InvalidArgumentException('The avatar key is invalid.');
+        }
+
+        return $key;
     }
 
     public function store(string $contents): string
@@ -48,7 +68,7 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
             throw InvalidImage::tooManyPixels();
         }
 
-        $key = \sprintf('originals/%s.%s', hash('sha256', $contents), $type->value);
+        $key = \sprintf('%s/%s.%s', $this->directory, hash('sha256', $contents), $type->value);
         try {
             $this->filesystem->write($key, $contents);
         } catch (FilesystemException $e) {
@@ -69,6 +89,6 @@ final readonly class FlysystemProductImageStorage implements ProductImageStorage
 
     public function purge(): void
     {
-        $this->filesystem->deleteDirectory('originals');
+        $this->filesystem->deleteDirectory($this->directory);
     }
 }

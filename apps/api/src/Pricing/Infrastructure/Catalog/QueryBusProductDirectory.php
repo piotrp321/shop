@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Catalog;
 
 use App\Catalog\Application\Query\BackofficeCategoryView;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\BackofficeProductPage;
 use App\Catalog\Application\Query\GetBackofficeCategory;
@@ -61,27 +62,21 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
         \assert($page instanceof BackofficeProductPage);
 
         return new DirectoryPage(
-            array_map(
-                static fn (BackofficeProduct $product): DirectoryProduct => new DirectoryProduct(ProductId::fromString($product->id), $product->name, TaxClass::fromString($product->taxClass)),
-                $page->items,
-            ),
+            array_map(static fn (BackofficeProduct $product): ProductId => ProductId::fromString($product->id), $page->items),
             $page->next,
             $page->total,
             $page->degraded,
         );
     }
 
-    public function variantsOf(array $productIds): array
+    public function describeMany(array $productIds): array
     {
-        $variants = [];
+        $described = [];
         foreach ($this->variantLists($productIds) as $list) {
-            $variants[$list->productId] = array_map(
-                static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
-                $list->variants,
-            );
+            $described[$list->productId] = self::described($list);
         }
 
-        return $variants;
+        return $described;
     }
 
     public function describe(ProductId $productId): ?DescribedProduct
@@ -91,9 +86,9 @@ final class QueryBusProductDirectory implements ProductDirectory, CatalogSnapsho
         return null === $list ? null : self::described($list);
     }
 
-    public function read(?string $term, ?string $categoryId, ?string $status, bool $withoutImages, ?array $cursor, int $limit): SnapshotPage
+    public function read(?string $term, ?string $categoryId, ?string $status, bool $withoutImages, ?array $cursor, int $limit, ?bool $purchasable = null, ?int $priceMin = null, ?int $priceMax = null, array $brands = []): SnapshotPage
     {
-        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, $status, $withoutImages, $cursor, $limit));
+        $page = $this->handle(new ReadProductSnapshot($term, $categoryId, $status, $withoutImages, $cursor, $limit, new BackofficeOfferFilter($purchasable, $priceMin, $priceMax, $brands)));
         \assert($page instanceof ProductSnapshotPage);
 
         $described = [];

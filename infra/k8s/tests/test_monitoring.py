@@ -711,7 +711,9 @@ class ExporterSecret(unittest.TestCase):
         password = secrets["shop-secrets"]["EXPORTER_DB_PASSWORD"]
         self.assertEqual({"POSTGRES_EXPORTER_DSN": f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable",
                           # The exporter of Redis logs in with the password of Redis (it takes no command before AUTH).
-                          "REDIS_PASSWORD": secrets["shop-secrets"]["REDIS_PASSWORD"]},
+                          "REDIS_PASSWORD": secrets["shop-secrets"]["REDIS_PASSWORD"],
+                          # The exporter of Elasticsearch logs in as the user exporter.
+                          "ELASTICSEARCH_EXPORTER_PASSWORD": secrets["shop-secrets"]["ELASTICSEARCH_EXPORTER_PASSWORD"]},
                          secrets["shop-exporter"])
 
     def test_no_workload_of_the_shop_reads_it(self):
@@ -791,6 +793,7 @@ class ExportersRun(unittest.TestCase):
         for text in ((RENDER / "exporters-sink.jsonl").read_text(), (RENDER / "exporters-alloy.log").read_text()):
             self.assertNotIn("planted-dsn-password", text)
             self.assertNotIn("planted-redis-password", text)
+            self.assertNotIn("planted-elasticsearch-password", text)
 
     def test_the_run_used_the_exporters_of_the_manifest_with_the_one_substitution_of_the_secret(self):
         ran = (RENDER / "exporters-config.alloy").read_text()
@@ -801,7 +804,8 @@ class ExportersRun(unittest.TestCase):
                                  ("prometheus.exporter.redis", "shop"), ("prometheus.scrape", "shop_redis")):
             wanted = block(extra_config(), component, label).replace('remote.kubernetes.secret.shop_exporter.data["POSTGRES_EXPORTER_DSN"]',
                                                                     "local.file.shop_exporter.content").replace(
-                'remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]', "local.file.shop_exporter_redis.content")
+                'remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]', "local.file.shop_exporter_redis.content").replace(
+                'remote.kubernetes.secret.shop_exporter.data["ELASTICSEARCH_EXPORTER_PASSWORD"]', "local.file.shop_exporter_elasticsearch.content")
             self.assertEqual(wanted, block(ran, component, label), f"{component} {label}")
 
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Port\BackofficeProductSource;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
 use App\Catalog\Domain\Category\CategoryPath;
@@ -23,18 +24,18 @@ final class CountingBackofficeProductSource implements BackofficeProductSource
     {
     }
 
-    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
+    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): array
     {
         ++$this->calls['page'];
 
-        return $this->inner->page($term, $category, $status, $after, $sort, $limit, $withoutImages);
+        return $this->inner->page($term, $category, $status, $after, $sort, $limit, $withoutImages, $offer);
     }
 
-    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000): BoundedCount
+    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): BoundedCount
     {
         ++$this->calls['count'];
 
-        return $this->inner->count($term, $category, $status, $withoutImages, $limit);
+        return $this->inner->count($term, $category, $status, $withoutImages, $limit, $offer);
     }
 
     public function summaries(array $ids): array

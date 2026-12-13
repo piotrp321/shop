@@ -89,7 +89,8 @@ Sklep (realm `shop`):
 
 Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketing`):
 
-- `GET /api/v1/admin/reviews?status=&after=&perPage=` (bez `status` wszystkie statusy), zawsze od najnowszego zapisu
+- `GET /api/v1/admin/reviews?status=&productId=&after=&perPage=` (bez `status` wszystkie statusy; `productId` zawęża do
+  opinii jednego produktu, indeks `(product_id, submitted_at, id)`), zawsze od najnowszego zapisu
   klienta, `perPage` 1–100 (domyślnie 25), kursor keyset, `total` z `BoundedCounter` na pierwszej stronie; pozycja: opinia, wersja, nazwa
   i miniatura produktu (`productImage`, null bez zdjęć).
 - `GET /api/v1/admin/reviews/summary`: opublikowane oceny całego sklepu w kształcie podsumowania produktu w sklepie
@@ -136,7 +137,9 @@ karcie:
   ponownie.
 - **Pasek listy**: rozmiar strony 10/25/50, menu „Eksportuj ▾” z „Eksportuj jako CSV” (eksport `reviews`,
   `docs/features/csv-transfer/spec.md`) i menu statusu po prawej (przycisk z nazwą bieżącego statusu: „Do moderacji”
-  domyślnie, „Opublikowane”, „Odrzucone”, „Wszystkie”); status i rozmiar strony są w adresie.
+  domyślnie, „Opublikowane”, „Odrzucone”, „Wszystkie”); status i rozmiar strony są w adresie. Parametr adresu
+  `product` (z podglądu produktu, `docs/features/admin-products/spec.md`) zawęża listę do opinii produktu, pokazuje czip
+  z jego nazwą, „Wyczyść filtry” go usuwa, a eksport bierze go razem ze statusem.
 - **Kolumny**: produkt (miniatura 44 px albo szary placeholder i nazwa jako link do produktu, „Produkt usunięty” bez
   nazwy), autor (awatar z inicjałów podpisu), opinia (gwiazdki z tekstem dla czytników i treść kursywą
   w cudzysłowie), data i godzina w czasie polskim, status (do moderacji, opublikowana, odrzucona), akcje „Opublikuj”

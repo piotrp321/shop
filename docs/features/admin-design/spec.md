@@ -56,13 +56,14 @@ Układ ekranu przy szerokości od 1024 px:
   „Menu” z ikoną (tylko poniżej 1024 px), wyszukiwarka (zaokrąglone pole 37 px, 230 px szerokości, ikona lupy 18 px
   w kolorze `topbar-item` z przezroczystością 50%, tło `search`, ramka `search-border` bez zmiany pod kursorem,
   placeholder w kolorze `topbar-item` 50%, fokus klawiatury przyciemnia ramkę jak w polach formularza). Po prawej, co
-  10 px, okrągłe przyciski 32 px z ikoną 22 px w kolorze `topbar-item` (granat `interface` pod kursorem): motyw (ikona
+  10 px, okrągłe przyciski 32 px z ikoną 22 px w kolorze `topbar-item` (granat `interface` pod kursorem): powiadomienia
+  (dzwonek z czerwonym licznikiem, menu według `docs/features/staff-profile/spec.md`), motyw (ikona
   bieżącego wyboru: słońce, księżyc albo słońce z księżycem; menu „Jasny”, „Ciemny”, „Systemowy” z ikonami, wybrana
   pozycja na tle `accent`), pełny ekran (od 768 px, tylko gdy przeglądarka go obsługuje; ikona zmienia się na
   „zmniejsz”, `aria-pressed`) i „Sklep” (otwiera sklep w nowej karcie). Dalej pionowa linia 18 px i konto pracownika
-  (odstęp 12 px): kółko 32 px z inicjałami, nazwa użytkownika 13 px 500 i polska rola 13 px pod spodem, strzałka 14 px,
-  wszystko w kolorze `topbar-item`. Menu konta: nagłówek „Witaj ponownie!” (13 px 500), linia, „Wyloguj” (500)
-  z ikoną. Menu wyskakujące mają promień 10 px, ramkę `input-border`, cień `shadow-md` (0 1px 4px), odstęp 4 px;
+  (odstęp 12 px): awatar 32 px (własne zdjęcie albo domyślna sylwetka), imię i nazwisko (bez niego login) 13 px 500
+  i polska rola 13 px pod spodem, strzałka 14 px, wszystko w kolorze `topbar-item`. Menu konta: nagłówek „Witaj
+  ponownie!” (13 px 500), „Profil” (500) z ikoną, linia, „Wyloguj” (500) z ikoną. Menu wyskakujące mają promień 10 px, ramkę `input-border`, cień `shadow-md` (0 1px 4px), odstęp 4 px;
   pozycje 14 px z odstępem 6/15 px, promień 5 px, ikona 16 px, tło `accent` pod kursorem i przy fokusie. Bez
   elementów demonstracyjnych wzorca (mega menu, aplikacje, wiadomości, język, ustawienia wyglądu).
 - **Nagłówek strony** w treści: szary pasek z promieniem 10 px i odstępem 8/12 px, w nim tytuł H1 (16 px, 700,
@@ -186,7 +187,7 @@ Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z
 | `input-border`, `input-border-hover` | `#e7e9eb`, `#a1a9b1` | `#293036`, `#a1a9b1` | ramka pól, przycisków obrysowanych i menu; ramka pod kursorem i przy fokusie |
 | `interface` (`primary`) | `#4557a3` | — | linki, przyciski główne i akcji interfejsu, aktywna strona pagera |
 | `interface-hover` | `#34417a` | — | stan najechania |
-| `interface-soft` | `#e8eaf5` | granat 20% | tła pastelowe granatowe, kółko inicjałów |
+| `interface-soft` | `#e8eaf5` | granat 20% | tła pastelowe granatowe, domyślny awatar |
 | `interface-foreground` | `#ffffff` | — | tekst przycisków głównych |
 | `brand` | `#f68c36` | — | pomarańcz znaku Worf |
 | `logo`, `logo-shade` | `#2453c4`, `#142038` | `#ffffff`, `#9db4f0` | znak logo na tle aplikacji |
@@ -269,9 +270,9 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   2 znaki albo dłuższa niż 100 nie nawiguje: pod polem pojawia się „Wpisz od 2 do 100 znaków.” (połączona z polem
   przez `aria-describedby`, ogłaszana `role="status"`), a fokus zostaje w polu, więc nie ma pozornego wyszukiwania (znaki sterujące i separatory wierszy w frazie liczą się jak
   spacje); link „Sklep” do adresu sklepu w nowej karcie (`rel="noopener"`, nazwa dostępna „Sklep (otwiera
-  się w nowej karcie)”); konto: inicjały z `username`, `username`, polskie etykiety ról po przecinku (`admin` →
+  się w nowej karcie)”); konto: awatar, imię i nazwisko (bez niego `username`), polskie etykiety ról po przecinku (`admin` →
   Administrator, `support` → Obsługa klienta, `warehouse` → Magazyn, `marketing` → Marketing) i menu konta (Reka
-  `DropdownMenu`) z „Wyloguj”; przycisk „Motyw” (menu z wyborem jednej z trzech pozycji, `menuitemradio`) i „Pełny
+  `DropdownMenu`) z „Profil” i „Wyloguj”; przycisk „Motyw” (menu z wyborem jednej z trzech pozycji, `menuitemradio`) i „Pełny
   ekran” (Fullscreen API przez `useFullscreen`). Przycisk konta ma nazwę dostępną z własnej treści („Konto: login
   role”), a poniżej 1024 px login i role są tylko wizualnie ukryte. Menu konta jest niemodalne (modalne ukrywa resztę strony
   przez `aria-hidden` mimo fokusowalnych elementów: axe `aria-hidden-focus`). Bez wczytanego pracownika „Konto”

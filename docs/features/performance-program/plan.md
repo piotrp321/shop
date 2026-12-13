@@ -258,8 +258,8 @@ Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y 
 merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia
 (zatwierdzenie `production` zostaje u właściciela). Przebieg kontrolny po wdrożeniu: `nominal` i `capacity`; pełny
 zestaw profili (trzy przebiegi) dopiero, gdy przebieg kontrolny pokaże wymagania w zasięgu. Przy zamkniętym sklepie
-logowanie do panelu (token zapisów i profilowania panelu) umożliwia reguła `shop-closed` (Traefik tylko na 8080,
-`make -C infra/k8s close`).
+logowanie do panelu (token zapisów i profilowania panelu) umożliwia polityka `public-entry` (po `make -C infra/k8s close`
+Traefik sięga tylko do panelu, Keycloaka i imgproxy).
 
 Prace przygotowane wcześniej (`docs/features/async-indexing/plan.md` zadania PERF-6, `overload-protection/plan.md`)
 są materiałem dla pozycji backlogu, nie osobnymi epikami.

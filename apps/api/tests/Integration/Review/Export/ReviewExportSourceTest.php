@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Review\Export;
 
 use App\Catalog\Application\Query\GetProductLabels;
+use App\Review\Application\Port\ProductLabels;
 use App\Review\UI\Http\Export\ReviewExportQuery;
 use App\Review\UI\Http\Export\ReviewExportSource;
 use Doctrine\DBAL\Connection;
@@ -33,7 +34,9 @@ final class ReviewExportSourceTest extends KernelTestCase
         $this->connection = $connection;
         $bus = self::getContainer()->get('query.bus');
         \assert($bus instanceof MessageBusInterface);
-        $this->source = new ReviewExportSource($bus);
+        $labels = self::getContainer()->get(ProductLabels::class);
+        \assert($labels instanceof ProductLabels);
+        $this->source = new ReviewExportSource($bus, $labels);
         $connection->executeStatement('DELETE FROM review_product_review');
     }
 
@@ -59,6 +62,18 @@ final class ReviewExportSourceTest extends KernelTestCase
         self::assertSame([$pending], $this->ids(new ReviewExportQuery('pending')));
         self::assertSame([$approved], $this->ids(new ReviewExportQuery('approved')));
         self::assertSame([$rejected], $this->ids(new ReviewExportQuery('rejected')));
+    }
+
+    public function testTheProductFilterAppliesWithTheStatusAndInAnyCase(): void
+    {
+        $other = '0193a1b2-0000-7000-8000-0000000000ff';
+        $approved = $this->review('2026-11-10 10:00:00+00:00', 'approved');
+        $pending = $this->review('2026-11-11 10:00:00+00:00', 'pending');
+        $this->review('2026-11-12 10:00:00+00:00', 'approved', product: $other);
+
+        self::assertSame([$pending, $approved], $this->ids(new ReviewExportQuery(productId: strtoupper(self::PRODUCT))));
+        self::assertSame([$approved], $this->ids(new ReviewExportQuery('approved', self::PRODUCT)));
+        self::assertSame(['Status: Opublikowane', 'Produkt: usunięty'], $this->source->describe(new ReviewExportQuery('approved', self::PRODUCT)));
     }
 
     public function testAReviewWrittenAfterTheStartIsNotExportedAndAnEditedOneOnce(): void

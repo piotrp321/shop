@@ -70,14 +70,14 @@ final readonly class SearchBackofficeProductsHandler
 
         // The source marks it when the page or the count came from the database instead of the index.
         $this->fallback->clear();
-        $products = $this->source->page($query->term, $path, $status, $after, $sort, $query->perPage + 1, $query->withoutImages);
+        $products = $this->source->page($query->term, $path, $status, $after, $sort, $query->perPage + 1, $query->withoutImages, $query->offer);
         // The total of the filters comes with the first page only; the panel keeps it for the next pages.
         if (\count($products) <= $query->perPage) {
             return new BackofficeProductPage($products, null, null === $after ? new BoundedCount(\count($products), false) : null, $this->fallback->isMarked());
         }
 
         $items = \array_slice($products, 0, $query->perPage);
-        $total = null === $after ? $this->source->count($query->term, $path, $status, $query->withoutImages) : null;
+        $total = null === $after ? $this->source->count($query->term, $path, $status, $query->withoutImages, offer: $query->offer) : null;
 
         return new BackofficeProductPage($items, ProductCursor::after($items[$query->perPage - 1], $sort)->encode(), $total, $this->fallback->isMarked());
     }

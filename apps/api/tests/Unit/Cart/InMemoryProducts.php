@@ -142,7 +142,7 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
         return $summaries;
     }
 
-    public function variantsOf(array $ids): array
+    public function variantsOf(array $ids, bool $includeDrafts = false): array
     {
         $this->variantsOfCalls[] = array_map(static fn (ProductId $id): string => $id->toString(), $ids);
         $lists = [];

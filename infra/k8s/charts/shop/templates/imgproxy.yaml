@@ -46,6 +46,6 @@ readinessProbe:
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "imgproxy" "ports" (list (dict "name" "http" "port" 8080))) }}
 ---
-{{ include "shop.deployment" (dict "root" . "name" "imgproxy" "wave" "1" "image" .Values.images.imgproxy
+{{ include "shop.deployment" (dict "root" . "name" "imgproxy" "user" "imgproxy" "wave" "1" "image" .Values.images.imgproxy
   "initContainers" (include "shop.wait" (dict "root" . "name" "garage-init" "secret" "garage-buckets" "script" (include "shop.imgproxy.checkBuckets" .)))
   "container" (include "shop.imgproxy.container" .)) }}

@@ -39,8 +39,8 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
     /** The exports started from a list other than their grid's: the prices from the product list (the panel has no price list). */
     private const array STARTED_FROM = ['prices' => '/api/v1/admin/products'];
 
-    /** The query parameters of a list that are not its filters: the paging, the order (a file is in the order of the id, E6) and the stock of one product (a lookup of the product form). */
-    private const array NOT_FILTERS = ['after', 'perPage', 'sort', 'productId'];
+    /** The query parameters of a list that are not its filters: the paging, the order (a file is in the order of the id, E6) and the stock of one product (a lookup of the product form) and the image size of the grid's tiles (a presentation of the list). */
+    private const array NOT_FILTERS = ['after', 'perPage', 'sort', 'productId', 'imageSize'];
 
     /** The GET routes of the panel that are not grids. */
     private const array NOT_GRIDS = [
@@ -55,6 +55,8 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/invoices' => 'the documents of Invoicing: no export in docs/features/invoicing/spec.md (a decision of the owner if wanted)',
         '/api/v1/admin/imports' => 'the jobs of the imports themselves',
         '/api/v1/admin/me' => 'the signed-in staff member',
+        '/api/v1/admin/notifications' => 'no filters, a personal inbox, nothing to export',
+        '/api/v1/admin/notifications/unread' => 'the count of the unread notifications of the personal inbox: a number, not records',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
         '/api/v1/admin/reviews/summary' => 'the counts of the ratings above the review list: numbers, not records',
         '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',

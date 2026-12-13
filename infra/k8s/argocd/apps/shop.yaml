@@ -25,11 +25,20 @@ spec:
     namespace: shop
   # Argo CD applies git on every new revision and prunes, but does not heal: a change made on the cluster (kubectl scale,
   # a hotfix) stays until the next deployment.
+  # make close and make open switch the podSelector of the NetworkPolicy public-entry (scripts/shop-closed.sh): a sync keeps
+  # it (RespectIgnoreDifferences). A policy that is created again (deleted by hand, a new cluster) comes back open.
+  ignoreDifferences:
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+      name: public-entry
+      jsonPointers:
+        - /spec/podSelector
   syncPolicy:
     automated:
       prune: true
     syncOptions:
       - CreateNamespace=true
+      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff:

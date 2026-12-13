@@ -86,6 +86,8 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
 
         self::assertSame(3, $batches, 'two batches of the 3 products and the empty one');
         self::assertSame(['Sport', 'Obuwie'], $this->stored('in shoes')['category_names']);
+        // The name of the main category, shown by the panel's product list, follows; a product of a subcategory keeps its own.
+        self::assertSame(['Obuwie', 'Biegowe'], [$this->stored('in shoes')['main_category_name'], $this->stored('in running')['main_category_name']]);
         self::assertSame(['Sport', 'Obuwie', 'Biegowe'], $this->stored('in running')['category_names']);
         // Ordered by the paths, and Dom's random id may come before or after Sport's.
         self::assertEqualsCanonicalizing(['Dom', 'Sport', 'Obuwie', 'Biegowe'], $this->stored('in home, also running')['category_names']);

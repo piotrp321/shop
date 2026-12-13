@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Catalog\Search;
 
-use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 use Elastic\Elasticsearch\Client;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +20,7 @@ final class ElasticsearchConnectionReuseTest extends TestCase
 
     public function testClientsBuiltForSeparateRequestsReuseThePersistentConnection(): void
     {
-        $factory = new ElasticsearchClientFactory(self::url(), 1.0, persistentConnections: true);
+        $factory = EnvElasticsearchFactory::create(persistentConnections: true);
         $before = self::openedHttpConnections($factory->create(5.0));
 
         for ($i = 0; $i < self::CLIENTS; ++$i) {
@@ -34,7 +34,7 @@ final class ElasticsearchConnectionReuseTest extends TestCase
 
     public function testWithoutPersistentConnectionsEveryClientOpensItsOwn(): void
     {
-        $factory = new ElasticsearchClientFactory(self::url(), 1.0);
+        $factory = EnvElasticsearchFactory::create();
         $before = self::openedHttpConnections($factory->create(5.0));
 
         for ($i = 0; $i < self::CLIENTS; ++$i) {
@@ -52,13 +52,5 @@ final class ElasticsearchConnectionReuseTest extends TestCase
         $stats = $response->asArray();
 
         return array_sum(array_map(static fn (array $node): int => $node['http']['total_opened'], $stats['nodes']));
-    }
-
-    private static function url(): string
-    {
-        $url = $_SERVER['ELASTICSEARCH_URL'] ?? getenv('ELASTICSEARCH_URL');
-        self::assertIsString($url, 'ELASTICSEARCH_URL is not set.');
-
-        return $url;
     }
 }

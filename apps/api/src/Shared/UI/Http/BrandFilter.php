@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Catalog\UI\Http;
+namespace App\Shared\UI\Http;
 
 use App\Shared\Domain\Text;
-use App\Shared\UI\Http\RepeatedQueryKey;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -26,6 +25,14 @@ final readonly class BrandFilter
     public static function fromQueryString(string $queryString): self
     {
         return new self(RepeatedQueryKey::read($queryString, self::KEY, self::MAX_BRANDS));
+    }
+
+    /**
+     * The brands of an export filter: one per line (a brand has no line break, so the lines cannot be ambiguous).
+     */
+    public static function fromLines(?string $lines): self
+    {
+        return new self(RepeatedQueryKey::of(null === $lines ? [] : explode("\n", $lines)));
     }
 
     /**

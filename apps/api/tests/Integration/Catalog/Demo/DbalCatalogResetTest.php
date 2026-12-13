@@ -111,6 +111,22 @@ final class DbalCatalogResetTest extends KernelTestCase
         self::assertTrue($this->storage->exists($key));
     }
 
+    public function testTheStaffAvatarsOutliveThePurgeOfTheOriginals(): void
+    {
+        $avatar = 'avatars/'.str_repeat('a', 64).'.jpg';
+        $this->filesystem->write($avatar, 'avatar');
+        $original = $this->storage->store((string) file_get_contents(__DIR__.'/../../../Fixtures/images/sample.jpg'));
+
+        try {
+            $this->reset()->reset();
+
+            self::assertTrue($this->filesystem->fileExists($avatar));
+            self::assertFalse($this->storage->exists($original));
+        } finally {
+            $this->filesystem->delete($avatar);
+        }
+    }
+
     public function testForgetsTheRecordOfTheVerification(): void
     {
         $this->connection->executeStatement('INSERT INTO demo_data_verification (id, full_at, through_at) VALUES (1, now(), now())');

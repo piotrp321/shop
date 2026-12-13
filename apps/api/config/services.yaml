@@ -4,6 +4,7 @@ parameters:
     # The rules of an uploaded original: the upload in Catalog and the photo pool of the demo data (DemoData) share them.
     app.image_upload.max_bytes: 67108864 # 64 MB
     app.image_upload.max_pixels: 50000000 # 50 MP
+    app.avatar_upload.max_bytes: 10485760 # 10 MB
     # Seconds between the attempts of storefront:cache:purge-all (5 attempts).
     app.storefront_cache.retry_delay: 5.0
     # The delay of the second purge of tags in Varnish and the window of the grouped purges of the category listings
@@ -249,6 +250,15 @@ services:
             $maxBytes: '%app.image_upload.max_bytes%'
             $maxPixels: '%app.image_upload.max_pixels%'
 
+    # The staff avatars (Backoffice): the checks of the product upload under their own directory `avatars/`.
+    app.avatar_image_storage:
+        class: App\Catalog\Infrastructure\Image\FlysystemProductImageStorage
+        arguments:
+            $filesystem: '@product_images.storage'
+            $maxBytes: '%app.avatar_upload.max_bytes%'
+            $maxPixels: '%app.image_upload.max_pixels%'
+            $directory: !php/const App\Catalog\Infrastructure\Image\FlysystemProductImageStorage::AVATARS
+
     App\Catalog\Infrastructure\Image\ImgproxyUrlGenerator:
         arguments:
             $publicUrl: '%app.imgproxy_public_url%'
@@ -259,6 +269,8 @@ services:
     App\Catalog\Infrastructure\Search\ElasticsearchClientFactory:
         arguments:
             $url: '%env(ELASTICSEARCH_URL)%'
+            $username: '%env(ELASTICSEARCH_USERNAME)%'
+            $password: '%env(ELASTICSEARCH_PASSWORD)%'
             $connectTimeout: '%app.search.connect_timeout%'
             $persistentConnections: '%app.search.persistent_connections%'
 
@@ -456,6 +468,8 @@ services:
     App\Shared\Infrastructure\Health\Probe\ElasticsearchProbe:
         arguments:
             $baseUrl: '%env(ELASTICSEARCH_URL)%'
+            $username: '%env(ELASTICSEARCH_USERNAME)%'
+            $password: '%env(ELASTICSEARCH_PASSWORD)%'
     App\Shared\Infrastructure\Health\Probe\RabbitMqProbe:
         arguments:
             $baseUrl: '%env(RABBITMQ_MANAGEMENT_URL)%'

@@ -179,7 +179,7 @@ data_sizes() {
     -c "SELECT i.indexrelid::regclass AS index_name, t.relname AS table_name, pg_relation_size(i.indexrelid) AS bytes, pg_size_pretty(pg_relation_size(i.indexrelid)) AS size FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'public' ORDER BY bytes DESC" \
     2>&1 || { echo "(psql failed: the sizes of Postgres are not known)"; echo "$demo_tool: the sizes of Postgres could not be read (sizes.txt)" >&2; }
   echo "== elasticsearch: the indices (bytes) and the aliases"
-  kc exec statefulset/elasticsearch -- curl -fsS 'http://localhost:9200/_cat/indices?v&bytes=b&s=index' 'http://localhost:9200/_cat/aliases?v' \
+  kc exec statefulset/elasticsearch -- sh -c "curl -fsS -u \"shop:\$ELASTICSEARCH_PASSWORD\" 'http://localhost:9200/_cat/indices?v&bytes=b&s=index' 'http://localhost:9200/_cat/aliases?v'" \
     2>&1 || { echo "(curl failed: the sizes of Elasticsearch are not known)"; echo "$demo_tool: the sizes of Elasticsearch could not be read (sizes.txt)" >&2; }
 }
 
@@ -211,7 +211,7 @@ read_reset_freed() {
     "" | *[!0-9]*) demo_data_error="the size of the tables that the reset truncates could not be read from Postgres as a number"; return 1 ;;
   esac
   # The name of the alias in the path gives the indices behind it; -w adds the status on the last line (404: the alias is not there).
-  freed_indices="$(kc exec statefulset/elasticsearch -- curl -sS -w '\n%{http_code}' 'http://localhost:9200/_cat/indices/products?h=store.size&bytes=b' 2>/dev/null)" || {
+  freed_indices="$(kc exec statefulset/elasticsearch -- sh -c "curl -sS -u \"shop:\$ELASTICSEARCH_PASSWORD\" -w '\\n%{http_code}' 'http://localhost:9200/_cat/indices/products?h=store.size&bytes=b'" 2>/dev/null)" || {
     demo_data_error="the size of the index behind the alias products could not be read from Elasticsearch"
     return 1
   }

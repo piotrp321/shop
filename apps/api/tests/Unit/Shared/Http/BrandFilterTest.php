@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Catalog\Http;
+namespace App\Tests\Unit\Shared\Http;
 
-use App\Catalog\UI\Http\BrandFilter;
+use App\Shared\UI\Http\BrandFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\ConstraintViolationListInterface;

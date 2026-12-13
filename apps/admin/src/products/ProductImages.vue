@@ -81,6 +81,7 @@ async function dismiss(index: number, id: number): Promise<void> {
   <FormSection
     ref="section"
     title="Zdjęcia"
+    description="Zdjęcia produktu pokazywane w sklepie."
   >
     <p class="text-sm text-muted-foreground">
       Pierwsze zdjęcie jest główne. Najwyżej {{ MAX_IMAGES }} zdjęć.

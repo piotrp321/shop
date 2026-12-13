@@ -151,7 +151,7 @@ final class SortedProductListsEndpointTest extends WebTestCase
      */
     public static function badKeys(): iterable
     {
-        yield 'unknown' => ['sort=price'];
+        yield 'unknown' => ['sort=price_asc'];
         yield 'empty' => ['sort='];
         yield 'another letter case' => ['sort=Name'];
         yield 'with a space' => ['sort=-%20name'];

@@ -28,7 +28,19 @@ final readonly class StaffUser implements UserInterface, AuthenticatedStaffMembe
         private string $id,
         private string $username,
         private array $staffRoles,
+        private ?string $name = null,
+        private ?string $email = null,
     ) {
+    }
+
+    public function name(): ?string
+    {
+        return $this->name;
+    }
+
+    public function email(): ?string
+    {
+        return $this->email;
     }
 
     public function id(): string

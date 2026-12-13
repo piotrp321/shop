@@ -6,7 +6,7 @@ export { default as Button } from "./Button.vue"
 /**
  * Buttons of the panel (docs/features/admin-design/spec.md, „Wzorzec wyglądu”): `default` is the main Worf action
  * (navy with white text), `interface` the action of the interface (e.g. „Zapisz” in a dialog; the same navy),
- * `outline` the secondary one (a light border, as the label names it), `destructive` the red one. The focus ring is the global :focus-visible outline of tokens.css.
+ * `outline` the secondary one (a light border, as the label names it), `destructive` the red one, `success` the green one („Opublikuj”). The focus ring is the global :focus-visible outline of tokens.css.
  */
 export const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 aria-invalid:border-destructive",
@@ -19,6 +19,8 @@ export const buttonVariants = cva(
           "bg-interface text-interface-foreground hover:bg-interface-hover",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive-hover",
+        success:
+          "bg-status-success text-primary-foreground hover:bg-status-success/90",
         outline:
           "border border-input bg-card text-foreground hover:border-input-border-hover hover:bg-background hover:text-heading",
         secondary:

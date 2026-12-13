@@ -24,9 +24,10 @@ interface ProductCatalog
     /**
      * One read for all the products; a product Catalog does not know is left out.
      *
-     * @param list<ProductId> $ids 0 to 100 distinct ids
+     * @param list<ProductId> $ids           0 to 100 distinct ids
+     * @param bool            $includeDrafts the variants of drafts too; otherwise a draft is left out
      *
      * @return list<ProductVariants>
      */
-    public function variantsOf(array $ids): array;
+    public function variantsOf(array $ids, bool $includeDrafts = false): array;
 }

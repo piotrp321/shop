@@ -127,7 +127,7 @@ class IngressTest(unittest.TestCase):
             self.assertIn(BUFFERING_UPLOAD, middlewares_of(upload), case)
             self.assertNotIn(BUFFERING, middlewares_of(upload), case)
             self.assertEqual(ingresses["api"]["spec"]["rules"][0]["host"], upload["spec"]["rules"][0]["host"], case)
-            self.assertEqual([("/api/v1/admin/product-images", "Exact", "api", 80)], paths_of(upload), case)
+            self.assertEqual([("/api/v1/admin/product-images", "Exact", "api", 80), ("/api/v1/admin/profile/avatar", "Exact", "api", 80)], paths_of(upload), case)
             self.assertEqual([("/", "Prefix", "api", 80)], paths_of(ingresses["api"]), case)
 
     def test_the_body_limit_of_the_api_routes_of_the_store(self):

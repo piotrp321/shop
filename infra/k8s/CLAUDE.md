@@ -19,9 +19,11 @@ komentarze w `Makefile`, nagłówki skryptów w `scripts/` i `charts/shop/files/
   `tests/test_workloads.py`; obraz powtórzony w `dockerfile_inline` (`garage-init`) ma ten sam tag co jego usługa albo
   `images.alpine`. Obraz Playwrighta zmienia się ręcznie razem z `@playwright/test`. `images.rclone` nie ma workloadu:
   używa go `apps/api/bin/upload-demo-photos`.
-- Usługi danych przyjmują połączenia tylko od podów z `charts/shop/templates/network-policies.yaml`: nowy workload,
-  który się z nimi łączy, dopisuje się tam. Job i CronJob, który łączy się z usługą zaraz po starcie, ma initContainer
-  `shop.networkReady` (k3s odrzuca połączenia nowego poda przez ok. 200 ms) i wiersz w `tests/test_network_ready.py`.
+- Każdy pod ma domyślną odmowę ruchu przychodzącego i wychodzącego (`default-deny`); dozwolone przepływy to wiersze
+  tabeli `$flows` w `charts/shop/templates/network-policies.yaml`: nowy workload albo połączenie dopisuje wiersz
+  (`tests/test_network_policies.py` sprawdza, że każda usługa, którą pod nazywa, jest w jego przepływach). Job
+  i CronJob, który łączy się z usługą zaraz po starcie, ma initContainer `shop.networkReady` (k3s odrzuca połączenia
+  nowego poda przez ok. 200 ms) i wiersz w `tests/test_network_ready.py`.
 - Repliki workerów są w `workers.*.replicas`; każda replika trzyma połączenie z Postgresem (budżet w komentarzu
   `postgres` w `charts/shop/values.yaml`). Job `make reindex` skaluje `worker-indexing` do `rebuildReplicas` i z
   powrotem; chart pilnuje `replicas <= rebuildReplicas <= maxReplicas`, a testy budżetu, że `maxReplicas` mieści się

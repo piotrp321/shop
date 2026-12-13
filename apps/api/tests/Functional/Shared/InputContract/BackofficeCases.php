@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Shared\InputContract;
 
 use App\Backoffice\Application\Export\ExportListCursor;
+use App\Backoffice\UI\Http\Notification\NotificationListQuery;
 use App\Backoffice\UI\Http\Staff\StaffListQuery;
 use Symfony\Component\Uid\Uuid;
 
@@ -16,6 +17,7 @@ final class BackofficeCases
 {
     private const string STAFF = 'GET /api/v1/admin/staff';
     private const string EXPORTS = 'GET /api/v1/admin/exports';
+    private const string NOTIFICATIONS = 'GET /api/v1/admin/notifications';
     private const string IMPORTS = 'GET /api/v1/admin/imports';
     private const string BAD_AUTHOR = 'Autor może mieć tylko wartość mine albo all.';
 
@@ -44,6 +46,15 @@ final class BackofficeCases
             yield InputCase::query($list, $staff, $none, 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', 'Kursor stronicowania jest nieprawidłowy.']]);
             yield ValidatorRows::ofAnotherKind($list, $staff, $none, 'author', 'author=mine', self::BAD_AUTHOR);
             yield InputCase::query($list, $staff, $none, 'author', 'author=everyone', 'author=mine', 'author=everyone', [['author', self::BAD_AUTHOR]]);
+        }
+
+        // The personal inbox: the cursor is the UUID of the last notification, the size 1 to 50.
+        $before = '0199a000-0000-7000-8000-000000000001';
+        foreach (['before[]=x', 'before=', 'before=abc'] as $invalid) {
+            yield InputCase::query(self::NOTIFICATIONS, $staff, $none, 'before', $invalid, 'before='.$before, $invalid, [['before', NotificationListQuery::BAD_BEFORE]]);
+        }
+        foreach (['limit[]=x', 'limit=', 'limit=abc', 'limit=1.5', 'limit=0', 'limit=-1', 'limit=51', 'limit=100'] as $invalid) {
+            yield InputCase::query(self::NOTIFICATIONS, $staff, $none, 'limit', $invalid, 'limit=50', $invalid, [['limit', NotificationListQuery::BAD_LIMIT]]);
         }
     }
 }

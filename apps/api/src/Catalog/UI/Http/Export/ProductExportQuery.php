@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http\Export;
 
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Catalog\UI\Http\BackofficeProductsQuery;
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\ProductOfferExportFilters;
 use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -19,6 +21,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  */
 final readonly class ProductExportQuery
 {
+    use ProductOfferExportFilters;
+
     public function __construct(
         #[Assert\Sequentially([
             new TextCharacters(message: BackofficeProductsQuery::BAD_TERM),
@@ -36,12 +40,22 @@ final readonly class ProductExportQuery
         // A string checked by validateImages: a value of another kind (`images[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: ['none'], nullable: true)]
         public mixed $images = null,
+        // The offer filters of the list, checked by ProductOfferExportFilters.
+        public ?string $availability = null,
+        public ?string $priceMin = null,
+        public ?string $priceMax = null,
+        public ?string $brand = null,
     ) {
     }
 
     public function term(): ?string
     {
         return null === $this->q ? null : Text::normalize($this->q);
+    }
+
+    public function offer(): BackofficeOfferFilter
+    {
+        return new BackofficeOfferFilter($this->purchasable(), $this->priceMinGrosze(), $this->priceMaxGrosze(), $this->brands());
     }
 
     public function sort(): ?string

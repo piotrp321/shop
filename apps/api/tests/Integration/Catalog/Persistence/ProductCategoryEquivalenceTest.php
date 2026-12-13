@@ -104,7 +104,7 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
                         'count to '.$limit.' of '.$where,
                     );
                 }
-                foreach (ProductSort::cases() as $sort) {
+                foreach (array_filter(ProductSort::cases(), static fn (ProductSort $sort): bool => !$sort->byPrice()) as $sort) {
                     $after = null;
                     $pages = 0;
                     do {
@@ -137,7 +137,7 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
      */
     private static function describe(array $products): array
     {
-        return array_map(static fn (BackofficeProduct $p): string => $p->id.'|'.$p->name.'|'.$p->taxClass.'|'.$p->updatedAt->format('Y-m-d H:i:s.uP'), $products);
+        return array_map(static fn (BackofficeProduct $p): string => $p->id.'|'.$p->name.'|'.$p->updatedAt->format('Y-m-d H:i:s.uP'), $products);
     }
 
     /**
@@ -246,12 +246,12 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
             $parameters['after_value'] = $after->value instanceof \DateTimeImmutable ? $after->value->format('Y-m-d H:i:s.uP') : $after->value;
             $parameters['after_id'] = $after->id;
         }
-        $sql = 'SELECT p.id, p.name, p.tax_class, p.updated_at FROM catalog_product p WHERE '.implode(' AND ', $conditions)." ORDER BY {$column} {$direction}, p.id {$direction} LIMIT :limit";
+        $sql = 'SELECT p.id, p.name, p.updated_at FROM catalog_product p WHERE '.implode(' AND ', $conditions)." ORDER BY {$column} {$direction}, p.id {$direction} LIMIT :limit";
 
         return array_map(static function (array $row): BackofficeProduct {
-            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['tax_class']) && \is_string($row['updated_at']));
+            \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['updated_at']));
 
-            return new BackofficeProduct($row['id'], DbalBackofficeProductSource::code($row['id'], null), $row['name'], $row['tax_class'], new \DateTimeImmutable($row['updated_at']));
+            return new BackofficeProduct($row['id'], DbalBackofficeProductSource::code($row['id'], null), $row['name'], new \DateTimeImmutable($row['updated_at']));
         }, $this->connection->executeQuery($sql, $parameters, ['limit' => ParameterType::INTEGER])->fetchAllAssociative());
     }
 

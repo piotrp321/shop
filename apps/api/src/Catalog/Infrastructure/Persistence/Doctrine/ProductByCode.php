@@ -12,8 +12,8 @@ use Doctrine\DBAL\Connection;
  * The product whose code is the search term of the product list of the panel (CSV-TRANSFER, K4): the term by the rule of
  * the code (so `namiot-1` finds NAMIOT-1), one read of the unique index; else the product of the variant whose SKU is the
  * term by the rule of the SKU, one read of its unique index (docs/features/stock-transfers/spec.md, A6: the stock list and
- * the form of a transfer find a variant by its SKU). Both sources of the list add the product found to the products whose
- * name has the term, so the search index needs no field of the code nor of the SKU.
+ * the form of a transfer find a variant by its SKU). The database source of the list (the fallback) adds the product found
+ * to the products whose name has the term; the search index finds the same by its fields `code` and `skus`.
  */
 final class ProductByCode
 {

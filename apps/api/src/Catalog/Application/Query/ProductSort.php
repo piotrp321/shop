@@ -14,10 +14,18 @@ enum ProductSort: string
     case NameDescending = '-name';
     case UpdatedAtDescending = '-updatedAt';
     case UpdatedAtAscending = 'updatedAt';
+    /** By the "from" price of the offer, the products without a buyable variant last; the search index only. */
+    case Price = 'price';
+    case PriceDescending = '-price';
 
     public function isDescending(): bool
     {
         return str_starts_with($this->value, '-');
+    }
+
+    public function byPrice(): bool
+    {
+        return self::Price === $this || self::PriceDescending === $this;
     }
 
     public function byUpdatedAt(): bool
