@@ -184,7 +184,7 @@ async function clearFilters() {
             v-if="canExport(auth.staff, 'prices') && !forbidden"
             type="prices"
             label="Eksportuj ceny"
-            :filters="list.priceExportFilters"
+            :filters="list.exportFilters"
           />
           <Button
             v-if="canAdd"

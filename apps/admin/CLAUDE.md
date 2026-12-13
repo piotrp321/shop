@@ -82,6 +82,9 @@ Wczytaj przed pracą w zakresie:
 - Lista według standardu (wzór `ProductsView`): `ListToolbar`, `DataTable`, `ListPager`; stan listy w adresie
   (`useListUrlState`), strona się nie przewija w poziomie, akcję, której rola nie wykona, widok w ogóle nie podaje.
   Sortuje API, bez `@tanstack/vue-table`; zaznaczania nie ma.
+- Eksport CSV listy dostaje wszystkie jej filtry i wyszukiwanie z tej samej funkcji co zapytanie listy; nowy filtr listy
+  wchodzi do eksportu w tym samym PR, także w API (`docs/features/csv-transfer/spec.md`, E1), bez wyłączania eksportu
+  i komunikatów o pominiętym filtrze.
 - Czasy w `Europe/Warsaw`, kwoty bez `float` (`parseGross.ts`, `time.ts`): szczegóły w `admin-patterns`.
 
 ## Testy

@@ -171,18 +171,12 @@ export function useProductList(categories?: CategoryLookup) {
     url.set({ perPage: size });
   }
 
-  /** The filters of the export: the search, the filters and the order the list has now (docs/features/csv-transfer/spec.md, P1). */
+  /**
+   * The filters of both exports of the list (products and prices): the search, the filters and the order the list has now
+   * (docs/features/csv-transfer/spec.md, P1).
+   */
   function filtersOfExport(): ExportFilters {
     return exportFilters(filterParams(url.query.value));
-  }
-
-  /**
-   * The filters of the export of prices from the product list: the search and the category; the export of prices has no
-   * filter of status nor of images, and its file is in the order of the SKU.
-   */
-  function filtersOfPriceExport(): ExportFilters {
-    const { q, category } = url.query.value;
-    return exportFilters({ ...(q === null ? {} : { q }), ...(category === null ? {} : { category }) });
   }
 
   /** Drops the search, the filters, the order and the page size: the address is `/products` again. */
@@ -220,6 +214,5 @@ export function useProductList(categories?: CategoryLookup) {
     goPrevious: pager.goPrevious,
     retry: pager.retry,
     exportFilters: filtersOfExport,
-    priceExportFilters: filtersOfPriceExport,
   };
 }

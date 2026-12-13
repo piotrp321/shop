@@ -503,8 +503,8 @@ z tokenem realmu `shop`: 401):
 - Osobnej listy cen, pozycji menu „Ceny” ani trasy `/prices` nie ma. Cenę zmienia się i jej historię czyta w karcie
   „Ceny i stany” formularza produktu (`docs/features/admin-features/spec.md`); wybór wariantów promocji czyta cenę przez
   `GET /api/v1/admin/prices` (`docs/features/promotions/spec.md`). Promocje mają własną pozycję „Promocje”.
-- Eksport CSV cen: przycisk „Eksportuj ceny” na liście produktów (`/products`), z jej wyszukiwaniem `q` i kategorią
-  `category` (bez filtra statusu i zdjęć); import cen w „Importy” (`docs/features/csv-transfer/spec.md`).
+- Eksport CSV cen: przycisk „Eksportuj ceny” na liście produktów (`/products`), z wszystkimi jej filtrami
+  i wyszukiwaniem; import cen w „Importy” (`docs/features/csv-transfer/spec.md`).
 - „Zmień cenę” i „Historia” to przyciski wiersza wariantu w karcie „Ceny i stany” (`change-price`) z nazwą dostępną „Zmień cenę: <produkt> / <wariant>”.
 - „Zmień cenę” (okno `Dialog`; tylko dla roli `admin`, role z `/api/v1/admin/me`; API sprawdza niezależnie):
   - fokus w polu ceny po otwarciu, także klawiaturą; przycisk „Zapisz cenę” i „Anuluj”; okno mieści się w 375 px;

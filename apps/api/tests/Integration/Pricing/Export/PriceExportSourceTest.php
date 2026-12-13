@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Pricing\Export;
 
 use App\Catalog\Domain\Category\Category;
+use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -105,6 +106,21 @@ final class PriceExportSourceTest extends KernelTestCase
         self::assertSame('9,90', $rows[4][3], 'the price stored after the snapshot was opened');
     }
 
+    public function testTheStatusAndImagesFiltersOfTheProductListLimitTheFileLikeTheList(): void
+    {
+        $draftWithoutImages = $this->saveProduct('Mapa szkic', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MS-1']], axes: [], status: ProductStatus::Draft);
+        $publishedWithoutImages = $this->saveProduct('Mapa bez zdjęć', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MB-1']], axes: []);
+        $publishedWithImages = $this->saveProduct('Mapa ze zdjęciem', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MZ-1']], axes: [], imageAlts: ['okładka']);
+        $this->indexProducts([$draftWithoutImages, $publishedWithoutImages, $publishedWithImages]);
+        $category = $this->category->id()->toString();
+        $skus = fn (PriceExportQuery $filters): array => array_column($this->export($filters, 10), 0);
+
+        self::assertSame(['MS-1'], $skus(new PriceExportQuery(category: $category, status: 'draft')));
+        self::assertEqualsCanonicalizing(['MB-1', 'MZ-1'], $skus(new PriceExportQuery(category: $category, status: 'published')));
+        self::assertEqualsCanonicalizing(['MS-1', 'MB-1'], $skus(new PriceExportQuery(category: $category, images: 'none')));
+        self::assertSame(['MB-1'], $skus(new PriceExportQuery(q: 'mapa', category: $category, status: 'published', images: 'none')));
+    }
+
     public function testAnUnknownCategoryIsNotFoundAndTheFiltersAreDescribedInPolish(): void
     {
         try {
@@ -114,7 +130,10 @@ final class PriceExportSourceTest extends KernelTestCase
             self::assertSame('Kategoria nie istnieje.', $e->polishMessage);
         }
 
-        self::assertSame(['Szukaj: mapa', 'Kategoria: Przewodniki'], $this->source->describe(new PriceExportQuery(q: 'mapa', category: $this->category->id()->toString(), sort: 'name')));
+        self::assertSame(
+            ['Szukaj: mapa', 'Kategoria: Przewodniki', 'Status: Opublikowany', 'Zdjęcia: Bez zdjęć'],
+            $this->source->describe(new PriceExportQuery(q: 'mapa', category: $this->category->id()->toString(), status: 'published', sort: 'name', images: 'none')),
+        );
         self::assertSame([], $this->source->describe(new PriceExportQuery()));
     }
 
@@ -139,10 +158,11 @@ final class PriceExportSourceTest extends KernelTestCase
     /**
      * @param list<array{id: string, values: list<string>, sku?: string}> $variants
      * @param list<string>                                                $axes
+     * @param list<string>                                                $imageAlts
      */
-    private function saveProduct(string $name, array $variants, array $axes = ['Oprawa']): string
+    private function saveProduct(string $name, array $variants, array $axes = ['Oprawa'], ProductStatus $status = ProductStatus::Published, array $imageAlts = []): string
     {
-        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'name' => $name, 'taxClass' => TaxClassCode::Standard, 'variantAxes' => $axes, 'variants' => $variants]);
+        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'name' => $name, 'taxClass' => TaxClassCode::Standard, 'variantAxes' => $axes, 'variants' => $variants, 'status' => $status, 'imageAlts' => $imageAlts]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         return $product->id()->toString();

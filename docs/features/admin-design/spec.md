@@ -971,6 +971,6 @@ strony logowania Keycloaka. Ostrzeżenie przed wylogowaniem po bezczynności. Ce
   są z Paces bez poprawek; zostają klawiatura, etykiety i widoczny fokus wyglądem zgodny z Paces. Topbar dostaje
   wybór motywu (Jasny, Ciemny, Systemowy), pełny ekran i cień po przewinięciu; motyw ciemny to Paces Dark. Ekran Cen
   (`/prices`) jest usunięty: zmiana ceny jest w formularzu produktu, eksport cen to „Eksportuj ceny” na liście
-  produktów (fraza i kategoria), import cen w „Importach”; endpointy cen zostają. Katalog ma jedną pozycję
+  produktów (wszystkie filtry listy), import cen w „Importach”; endpointy cen zostają. Katalog ma jedną pozycję
   „Produkty”, a dodanie produktu jest przyciskiem listy. Strony logowania Keycloaka zmieniają tylko warstwę
   prezentacji.
