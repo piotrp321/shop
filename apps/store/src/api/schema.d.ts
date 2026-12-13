@@ -1609,7 +1609,7 @@ export interface components {
              */
             value: number;
             /**
-             * @description The discount of the order in grosze, the sum of `discountGross` of its lines.
+             * @description The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
              * @example 4000
              */
             amountGross: number;

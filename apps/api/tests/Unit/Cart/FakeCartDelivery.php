@@ -6,36 +6,30 @@ namespace App\Tests\Unit\Cart;
 
 use App\Cart\Application\Port\CartDelivery;
 use App\Cart\Application\Port\CartDeliveryOption;
-use App\Cart\Application\Port\CartDeliveryQuote;
 
 /**
- * Delivery as Cart's port sees it: a fixed answer (no options by default) and the goods values it was asked about.
+ * Delivery as Cart's port sees it: a fixed list of active methods (none by default) and the number of reads.
  */
 final class FakeCartDelivery implements CartDelivery
 {
-    /** @var list<int> the goods value of every call */
-    public array $calls = [];
-    private CartDeliveryQuote $answer;
-
-    public function __construct()
-    {
-        $this->answer = new CartDeliveryQuote(null, null, []);
-    }
+    public int $calls = 0;
+    /** @var list<CartDeliveryOption> */
+    private array $options = [];
 
     /**
      * @param list<CartDeliveryOption> $options
      */
-    public function answers(?int $fromGross, ?int $missingToFreeGross, array $options): self
+    public function answers(array $options): self
     {
-        $this->answer = new CartDeliveryQuote($fromGross, $missingToFreeGross, $options);
+        $this->options = $options;
 
         return $this;
     }
 
-    public function quote(int $goodsGross): CartDeliveryQuote
+    public function methods(): array
     {
-        $this->calls[] = $goodsGross;
+        ++$this->calls;
 
-        return $this->answer;
+        return $this->options;
     }
 }

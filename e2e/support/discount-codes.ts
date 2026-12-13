@@ -39,6 +39,9 @@ export async function createDiscountCode(request: APIRequestContext, token: stri
       endsAt: null,
       usageLimit: null,
       enabled: true,
+      combinesWithCatalog: true,
+      combinesWithCart: true,
+      combinesWithFreeDelivery: true,
     },
   });
   expect(response.status(), `creating the discount code ${text}: ${await response.text()}`).toBe(201);

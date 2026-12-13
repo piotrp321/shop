@@ -13,6 +13,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepo
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Customer\Application\Command\AddAddress;
 use App\Customer\Application\Command\AddressFields;
 use App\Customer\Application\Query\AddressView;
@@ -27,10 +28,14 @@ use App\Ordering\Application\Command\SubmitReturnRequest;
 use App\Ordering\Application\Command\SubmittedReturnRequest;
 use App\Ordering\Application\OrderAccess;
 use App\Ordering\Domain\StaffTransition;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Tests\Factory\CategoryFactory;
@@ -243,7 +248,7 @@ final readonly class InputContractFixtures
     private function category(): Category
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
 
         return $category;
     }
@@ -358,8 +363,18 @@ final readonly class InputContractFixtures
         $id = Uuid::v7()->toRfc4122();
         $now = new \DateTimeImmutable();
         new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
-            PromotionId::fromString($id), 'Jesień', PercentOff::of(20), $now->modify('+1 day'), $now->modify('+5 days'),
-            [VariantId::fromString($variantId)], null, $now,
+            PromotionId::fromString($id),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            $now->modify('+1 day'),
+            $now->modify('+5 days'),
+            [VariantId::fromString($variantId)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            $now,
         ));
         $this->entityManager->clear();
 

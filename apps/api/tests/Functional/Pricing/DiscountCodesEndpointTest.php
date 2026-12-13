@@ -69,7 +69,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
         self::assertIsString($code['id']);
         self::assertSame('/api/v1/admin/discount-codes/'.$code['id'], $this->client->getResponse()->headers->get('Location'));
         self::assertSame(
-            ['id' => $code['id'], 'code' => 'WITAJ10', 'kind' => 'percent', 'value' => 10, 'minimumOrderGross' => null, 'startsAt' => $body['startsAt'], 'endsAt' => null, 'usageLimit' => null, 'activeUses' => 0, 'enabled' => true, 'status' => 'active', 'version' => 1],
+            ['id' => $code['id'], 'code' => 'WITAJ10', 'kind' => 'percent', 'value' => 10, 'minimumOrderGross' => null, 'startsAt' => $body['startsAt'], 'endsAt' => null, 'usageLimit' => null, 'activeUses' => 0, 'enabled' => true, 'status' => 'active', 'version' => 1, 'combinesWithCatalog' => true, 'combinesWithCart' => false, 'combinesWithFreeDelivery' => true],
             $code,
         );
         $this->assertKeysMatchSchema($code, 'DiscountCodeResponse');
@@ -85,12 +85,13 @@ final class DiscountCodesEndpointTest extends WebTestCase
         $code = $this->send('POST', '/api/v1/admin/discount-codes', [
             'code' => 'MINUS50', 'kind' => 'amount', 'value' => 5000, 'minimumOrderGross' => 30000,
             'startsAt' => '2099-01-01T00:00:00+01:00', 'endsAt' => '2099-02-01T00:00:00.500+01:00', 'usageLimit' => 100, 'enabled' => false,
+            'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithFreeDelivery' => false,
         ]);
 
         self::assertResponseStatusCodeSame(201);
         self::assertSame(
-            ['MINUS50', 'amount', 5000, 30000, '2098-12-31T23:00:00+00:00', '2099-01-31T23:00:00+00:00', 100, false, 'disabled'],
-            [$code['code'], $code['kind'], $code['value'], $code['minimumOrderGross'], $code['startsAt'], $code['endsAt'], $code['usageLimit'], $code['enabled'], $code['status']],
+            ['MINUS50', 'amount', 5000, 30000, '2098-12-31T23:00:00+00:00', '2099-01-31T23:00:00+00:00', 100, false, 'disabled', false, true, false],
+            [$code['code'], $code['kind'], $code['value'], $code['minimumOrderGross'], $code['startsAt'], $code['endsAt'], $code['usageLimit'], $code['enabled'], $code['status'], $code['combinesWithCatalog'], $code['combinesWithCart'], $code['combinesWithFreeDelivery']],
         );
     }
 
@@ -389,6 +390,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
         $limit = 'Limit to 1–1 000 000 użyć.';
         $moment = 'Podaj czas w formacie RFC 3339 ze strefą, np. 2026-11-10T12:00:00Z.';
         $required = 'To pole jest wymagane.';
+        $combines = 'Łączenie z rodzajem rabatu to true albo false.';
 
         yield 'no code' => [['code' => '__missing__'], 'code', $required];
         yield 'a null code' => [['code' => null], 'code', $code];
@@ -400,7 +402,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
         yield 'no value' => [['value' => '__missing__'], 'value', $required];
         yield 'a percent of 0' => [['value' => 0], 'value', $percent];
         yield 'a percent in a string' => [['value' => '10'], 'value', 'Wartość rabatu musi być liczbą całkowitą.'];
-        yield 'a percent of 10.0' => ['{"code": "WITAJ10", "kind": "percent", "value": 10.0, "minimumOrderGross": null, "startsAt": "2026-01-01T00:00:00Z", "endsAt": null, "usageLimit": null, "enabled": true}', 'value', null];
+        yield 'a percent of 10.0' => ['{"code": "WITAJ10", "kind": "percent", "value": 10.0, "minimumOrderGross": null, "startsAt": "2026-01-01T00:00:00Z", "endsAt": null, "usageLimit": null, "enabled": true, "combinesWithCatalog": true, "combinesWithCart": false, "combinesWithFreeDelivery": true}', 'value', null];
         yield 'an amount of 0,99 zł' => [['kind' => 'amount', 'value' => 99, 'minimumOrderGross' => 30000], 'value', $amount];
         yield 'an amount without a minimum' => [['kind' => 'amount', 'value' => 5000], 'minimumOrderGross', $minimumAboveAmount];
         yield 'an amount with the minimum equal to it' => [['kind' => 'amount', 'value' => 5000, 'minimumOrderGross' => 5000], 'minimumOrderGross', $minimumAboveAmount];
@@ -421,6 +423,11 @@ final class DiscountCodesEndpointTest extends WebTestCase
         yield 'no enabled' => [['enabled' => '__missing__'], 'enabled', $required];
         yield 'enabled in a string' => [['enabled' => 'true'], 'enabled', 'Włączenie kodu to true albo false.'];
         yield 'enabled null' => [['enabled' => null], 'enabled', 'Włączenie kodu to true albo false.'];
+        foreach (['combinesWithCatalog', 'combinesWithCart', 'combinesWithFreeDelivery'] as $flag) {
+            yield 'no '.$flag.' key' => [[$flag => '__missing__'], $flag, $required];
+            yield $flag.' in a string' => [[$flag => 'true'], $flag, $combines];
+            yield $flag.' null' => [[$flag => null], $flag, $combines];
+        }
         yield 'a list body' => ['[1, 2]', '', null];
         yield 'an empty body' => ['', '', null];
     }
@@ -474,7 +481,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
         $this->request('POST', '/api/v1/admin/discount-codes', '"WITAJ10"', TestTokenFactory::staff(['admin']));
         $problem = $this->assertProblem(422);
         self::assertIsArray($problem['violations']);
-        self::assertEqualsCanonicalizing(['code', 'kind', 'value', 'minimumOrderGross', 'usageLimit', 'enabled', 'startsAt', 'endsAt'], array_column($problem['violations'], 'propertyPath'));
+        self::assertEqualsCanonicalizing(['code', 'kind', 'value', 'minimumOrderGross', 'usageLimit', 'enabled', 'startsAt', 'endsAt', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithFreeDelivery'], array_column($problem['violations'], 'propertyPath'));
         foreach (array_column($problem['violations'], 'title') as $title) {
             self::assertSame('To pole jest wymagane.', $title);
         }
@@ -501,11 +508,12 @@ final class DiscountCodesEndpointTest extends WebTestCase
         $code = $this->send('PUT', '/api/v1/admin/discount-codes/'.$id, [
             'kind' => 'amount', 'value' => 2000, 'minimumOrderGross' => 10000, 'startsAt' => $startsAt, 'endsAt' => $endsAt,
             'usageLimit' => 5, 'enabled' => false, 'version' => 1, 'code' => 'IGNORED',
+            'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithFreeDelivery' => false,
         ], TestTokenFactory::staff(['admin'], ['preferred_username' => 'bartek']));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(
-            ['id' => $id, 'code' => 'WIOSNA', 'kind' => 'amount', 'value' => 2000, 'minimumOrderGross' => 10000, 'startsAt' => $startsAt, 'endsAt' => $endsAt, 'usageLimit' => 5, 'activeUses' => 0, 'enabled' => false, 'status' => 'disabled', 'version' => 2],
+            ['id' => $id, 'code' => 'WIOSNA', 'kind' => 'amount', 'value' => 2000, 'minimumOrderGross' => 10000, 'startsAt' => $startsAt, 'endsAt' => $endsAt, 'usageLimit' => 5, 'activeUses' => 0, 'enabled' => false, 'status' => 'disabled', 'version' => 2, 'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithFreeDelivery' => false],
             $code,
         );
         $this->assertNotStored();
@@ -544,6 +552,9 @@ final class DiscountCodesEndpointTest extends WebTestCase
         yield 'a minimum' => [['minimumOrderGross' => 5000], 10];
         yield 'another start' => [['startsAt' => '-2 days'], 10];
         yield 'a limit added to a code without one' => [['usageLimit' => 100], null];
+        yield 'another combination with the catalog' => [['combinesWithCatalog' => false], 10];
+        yield 'another combination with the cart' => [['combinesWithCart' => true], 10];
+        yield 'another combination with the free delivery' => [['combinesWithFreeDelivery' => false], 10];
     }
 
     /**
@@ -608,6 +619,8 @@ final class DiscountCodesEndpointTest extends WebTestCase
         yield 'a version in a string' => [['version' => '1'], 'version', 'Wersja musi być dodatnią liczbą całkowitą.'];
         yield 'a version of 0' => [['version' => 0], 'version', 'Wersja musi być dodatnią liczbą całkowitą.'];
         yield 'a percent of 0' => [['value' => 0], 'value', 'Rabat procentowy to 1–90%.'];
+        yield 'no combination flag' => [['combinesWithCart' => '__missing__'], 'combinesWithCart', 'To pole jest wymagane.'];
+        yield 'a combination flag in a string' => [['combinesWithCatalog' => 'yes'], 'combinesWithCatalog', 'Łączenie z rodzajem rabatu to true albo false.'];
         yield 'an end before the start' => [['endsAt' => '2000-01-01T00:00:00Z'], 'endsAt', 'Koniec musi być po początku.'];
     }
 
@@ -632,7 +645,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
      */
     private function body(): array
     {
-        return ['code' => 'WITAJ10', 'kind' => 'percent', 'value' => 10, 'minimumOrderGross' => null, 'startsAt' => $this->at('-1 day'), 'endsAt' => null, 'usageLimit' => null, 'enabled' => true];
+        return ['code' => 'WITAJ10', 'kind' => 'percent', 'value' => 10, 'minimumOrderGross' => null, 'startsAt' => $this->at('-1 day'), 'endsAt' => null, 'usageLimit' => null, 'enabled' => true, 'combinesWithCatalog' => true, 'combinesWithCart' => false, 'combinesWithFreeDelivery' => true];
     }
 
     /**
@@ -644,7 +657,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
      */
     private function revision(array $change = []): array
     {
-        return [...['kind' => 'percent', 'value' => 10, 'minimumOrderGross' => null, 'startsAt' => self::STARTED, 'endsAt' => null, 'usageLimit' => null, 'enabled' => true, 'version' => 1], ...$change];
+        return [...['kind' => 'percent', 'value' => 10, 'minimumOrderGross' => null, 'startsAt' => self::STARTED, 'endsAt' => null, 'usageLimit' => null, 'enabled' => true, 'combinesWithCatalog' => true, 'combinesWithCart' => false, 'combinesWithFreeDelivery' => true, 'version' => 1], ...$change];
     }
 
     /**

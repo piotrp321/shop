@@ -13,6 +13,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresProductTableStatistics;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InMemory\FixedCountProductIndexer;
@@ -333,7 +334,7 @@ final class DashboardEndpointTest extends WebTestCase
         self::assertInstanceOf(ManagerRegistry::class, $doctrine);
         $entityManager = $doctrine->getManager();
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $products = new DoctrineProductRepository($entityManager);
 
         $sport = CategoryFactory::createOne(['name' => 'Sport']);

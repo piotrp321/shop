@@ -47,6 +47,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/imports' => 'the jobs of the imports themselves',
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
+        '/api/v1/admin/reviews/summary' => 'the counters of the reviews screen: not a list of records',
         '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',
         '/api/v1/admin/shop-settings' => 'the settings of the shop (one object, not a list)',
         '/api/v1/admin/staff' => 'the staff accounts of the panel: not in the export spec',

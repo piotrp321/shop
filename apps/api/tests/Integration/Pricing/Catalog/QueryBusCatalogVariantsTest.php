@@ -9,6 +9,7 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Pricing\Application\Port\CatalogVariant;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Infrastructure\Catalog\QueryBusCatalogVariants;
@@ -84,7 +85,7 @@ final class QueryBusCatalogVariantsTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $attributes = ['mainCategory' => $category, 'taxClass' => $taxClass];
         if ([] !== $variants) {
             $attributes += ['variantAxes' => $axes, 'variants' => $variants];

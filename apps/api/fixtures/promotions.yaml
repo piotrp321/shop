@@ -3,6 +3,9 @@
 # `<product slug>/<label slug>` (`<product slug>/standard` for the default variant), in the syntax of prices.yaml:
 # `*` matches any run of characters, also `/`, and the pattern has to match the whole key.
 #
+# A promotion has exactly one benefit: `percentOff`, `amountOff` (grosze) or `freeDelivery: true`. A cart promotion has
+# `minimumOrderGross` (grosze) instead of `variants` and applies to the whole order; free delivery is always a cart one.
+#
 # A variant is in the FIRST promotion that matches it (the periods of promotions must not overlap), so a specific
 # promotion goes before a general one. A promotion that has no variant (or more than 1000) stops the seed with an error
 # and nothing is changed.
@@ -29,3 +32,19 @@
   days: 30
   variants:
     - "narty-zjazdowe-*"
+
+- name: "Mapy turystyczne -5 zł"
+  amountOff: 500
+  days: 30
+  variants:
+    - "mapa-turystyczna-*"
+
+- name: "Rabat 5% na zamówienie od 8 000 zł"
+  percentOff: 5
+  days: 30
+  minimumOrderGross: 800000
+
+- name: "Darmowa dostawa od 2 000 zł"
+  freeDelivery: true
+  days: 30
+  minimumOrderGross: 200000

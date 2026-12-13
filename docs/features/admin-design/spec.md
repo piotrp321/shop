@@ -513,7 +513,7 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
   nieznany wynik.
 - **Nowy obiekt.** „Odblokuj formularz” (albo koniec żądania błędem sieci lub 5xx) zostawia szkic z komunikatem „Nie
   wiemy, czy <obiekt> został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym
-  zapisem.” i linkiem do listy (nowa karta). Kolejny zapis z 409 pola unikalnego, `promotion-overlap`, `sku-taken` albo
+  zapisem.” i linkiem do listy (nowa karta). Kolejny zapis z 409 pola unikalnego, `sku-taken` albo
   422 zajętego SKU dostaje dopisek „Możliwe, że utworzył go Twój wcześniejszy zapis.”.
 - **„Odrzuć” paska zapisu** przywraca stan bazowy, a wiedza o serwerze zostaje: nieznany wynik bez zdania o zmianach
   („Nie wiemy, czy zapis się powiódł.”), wynik „Sprawdź stan”, a po 409 jego kontekst (dla wersji „Na serwerze jest inna

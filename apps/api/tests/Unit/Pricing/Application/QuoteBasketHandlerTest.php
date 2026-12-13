@@ -15,6 +15,8 @@ use App\Pricing\Application\Query\QuotedDiscount;
 use App\Pricing\Application\Query\QuotedLinePromotion;
 use App\Pricing\Application\Query\QuotedRejection;
 use App\Pricing\Application\Query\QuotedUnitPrice;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeRejection;
@@ -68,6 +70,7 @@ final class QuoteBasketHandlerTest extends TestCase
         $this->usages = new InMemoryDiscountCodeUsages($this->journal);
         $this->handler = new QuoteBasketHandler(
             new CurrentEffectivePrices($this->prices, new PolishVatRates(), $this->promotions),
+            $this->promotions,
             $this->codes,
             $this->usages,
             new FixedPricingClock(self::NOW),
@@ -105,7 +108,7 @@ final class QuoteBasketHandlerTest extends TestCase
 
         self::assertEquals(new QuotedUnitPrice(4183, 209, 4392, 500, 'printed_book'), $line->unit);
         self::assertSame(5490, $line->regularUnitGross);
-        self::assertEquals(new QuotedLinePromotion(self::AUTUMN, 'Jesień', 20), $line->promotion);
+        self::assertEquals(new QuotedLinePromotion(self::AUTUMN, 'Jesień', 'percent', 20), $line->promotion);
         self::assertSame(4392, $line->grossBeforeDiscount);
     }
 
@@ -290,6 +293,7 @@ final class QuoteBasketHandlerTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:00Z'), null),
             null === $limit ? null : UsageLimit::of($limit),
             $enabled,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         );

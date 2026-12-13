@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Inventory\Export;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\Port\CatalogSnapshots;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\UI\Http\Export\StockExportQuery;
@@ -52,7 +53,7 @@ final class StockExportSourceTest extends KernelTestCase
         $this->source = new StockExportSource($bus, $snapshots);
         // A random id, not the seeded faker's: the index of the tests keeps the products of earlier runs under the id of their category.
         $this->category = CategoryFactory::createOne(['id' => Uuid::v7()->toRfc4122(), 'name' => 'Kajaki']);
-        new DoctrineCategoryRepository($this->entityManager)->save($this->category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($this->category);
     }
 
     public function testEachSkuIsARowPerWarehouseInTheFormatOfTheImportAndAVariantWithoutASkuIsLeftOut(): void

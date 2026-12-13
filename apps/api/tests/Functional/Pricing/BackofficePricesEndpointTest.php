@@ -11,6 +11,7 @@ use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
@@ -444,7 +445,7 @@ final class BackofficePricesEndpointTest extends WebTestCase
     private function saveCategory(): Category
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
 
         return $category;
     }

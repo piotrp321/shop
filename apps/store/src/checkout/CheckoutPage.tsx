@@ -1973,6 +1973,12 @@ function OrderSummary({
       </ul>
       {children}
       <div className="mt-3 text-[0.9375rem]">
+        {cart.cartPromotion?.amountGross != null ? (
+          <p data-testid="checkout-cart-promotion" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
+            <span className="min-w-0">{cart.cartPromotion.name}</span>
+            <span className="shrink-0 tabular-nums">−{formatPrice(cart.cartPromotion.amountGross, cart.totals.currency)}</span>
+          </p>
+        ) : null}
         {cart.discount?.status === "applied" ? (
           <p data-testid="checkout-discount" className="flex justify-between gap-4 border-b border-border py-3.5 wrap-anywhere">
             Kod {cart.discount.code}: −{formatPrice(cart.discount.amountGross, cart.totals.currency)}
@@ -1980,7 +1986,14 @@ function OrderSummary({
         ) : null}
         {offersDelivery ? (
           <p className="flex justify-between gap-4 border-b border-border py-3.5">
-            <span>Dostawa</span>
+            <span>
+              Dostawa
+              {cart.freeDelivery !== null && delivery !== null && delivery.costGross === 0 ? (
+                <span data-testid="checkout-free-delivery" className="block text-sm text-muted-foreground wrap-anywhere">
+                  {cart.freeDelivery.name}
+                </span>
+              ) : null}
+            </span>
             <span data-testid="checkout-delivery" className="font-semibold">
               {delivery === null ? CHOOSE_DELIVERY_SHORT : delivery.costGross === 0 ? "Darmowa" : formatPrice(delivery.costGross, cart.totals.currency)}
             </span>

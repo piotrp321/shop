@@ -8,6 +8,8 @@ use App\Pricing\Application\Command\CreateDiscountCode;
 use App\Pricing\Application\Command\CreateDiscountCodeHandler;
 use App\Pricing\Application\Command\ReviseDiscountCode;
 use App\Pricing\Application\Command\ReviseDiscountCodeHandler;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsage;
@@ -69,7 +71,7 @@ final class DiscountCodeCommandsTest extends TestCase
 
     public function testCreateWithoutAnActorIsTheSystem(): void
     {
-        ($this->create)(new CreateDiscountCode(self::ID, 'WITAJ10', DiscountKind::Percent, 10, null, new \DateTimeImmutable(self::NOW), null, null, true, null, null));
+        ($this->create)(new CreateDiscountCode(self::ID, 'WITAJ10', DiscountKind::Percent, 10, null, new \DateTimeImmutable(self::NOW), null, null, true, true, true, true, null, null));
 
         self::assertNull($this->codes->find(DiscountCodeId::fromString(self::ID))?->createdBy());
     }
@@ -121,6 +123,7 @@ final class DiscountCodeCommandsTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt)),
             null === $limit ? null : UsageLimit::of($limit),
             true,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         );
@@ -135,7 +138,7 @@ final class DiscountCodeCommandsTest extends TestCase
         ?string $endsAt = null,
         ?int $limit = null,
     ): CreateDiscountCode {
-        return new CreateDiscountCode(self::ID, $code, $kind, $value, $minimum, new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt), $limit, true, 'sub-1', 'Ola');
+        return new CreateDiscountCode(self::ID, $code, $kind, $value, $minimum, new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt), $limit, true, true, false, true, 'sub-1', 'Ola');
     }
 
     private function revision(
@@ -149,6 +152,6 @@ final class DiscountCodeCommandsTest extends TestCase
         ?int $limit = null,
         bool $enabled = true,
     ): ReviseDiscountCode {
-        return new ReviseDiscountCode($id, $expectedVersion, $kind, $value, $minimum, new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt), $limit, $enabled, 'sub-2', 'Bartek');
+        return new ReviseDiscountCode($id, $expectedVersion, $kind, $value, $minimum, new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt), $limit, $enabled, true, false, true, 'sub-2', 'Bartek');
     }
 }

@@ -7,12 +7,17 @@ namespace App\Tests\Functional\Pricing;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Price\VariantPriceRepository;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceRepository;
 use App\Tests\Factory\CategoryFactory;
@@ -390,7 +395,7 @@ final class ChangePriceEndpointTest extends WebTestCase
     private function variant(TaxClassCode $taxClass): string
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => $taxClass]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
@@ -410,8 +415,18 @@ final class ChangePriceEndpointTest extends WebTestCase
     private function promotion(string $variantId, string $startsAt, string $endsAt): void
     {
         new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
-            PromotionId::fromString(Uuid::v7()->toRfc4122()), 'Jesień', PercentOff::of(20), new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt),
-            [VariantId::fromString($variantId)], null, new \DateTimeImmutable('-30 days'),
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable($startsAt),
+            new \DateTimeImmutable($endsAt),
+            [VariantId::fromString($variantId)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
         ));
         $this->entityManager->clear();
     }

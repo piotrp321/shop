@@ -15,6 +15,7 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\DBAL\Connection;
@@ -45,7 +46,7 @@ final class SearchBackofficeProductsTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
-        $this->categories = new DoctrineCategoryRepository($entityManager);
+        $this->categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->products = new DoctrineProductRepository($entityManager);
     }
 

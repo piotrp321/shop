@@ -2395,7 +2395,7 @@ export interface components {
              */
             value: number;
             /**
-             * @description The discount of the order in grosze, the sum of `discountGross` of its lines.
+             * @description The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
              * @example 4000
              */
             amountGross: number;
@@ -6446,16 +6446,16 @@ export interface components {
              * @description The percent, the amount in grosze, null for the free delivery.
              * @example 20
              */
-            benefitValue?: number | null;
+            benefitValue: number | null;
             /**
              * Format: uuid
              * @description The category of a catalog promotion of a category.
              */
-            categoryId?: string | null;
+            categoryId: string | null;
             /** @description The name of the category; null without a category or when it no longer exists. */
-            categoryName?: string | null;
+            categoryName: string | null;
             /** @description The minimum gross value of the goods of a cart promotion, in grosze. */
-            minimumOrderGross?: number | null;
+            minimumOrderGross: number | null;
             combinesWithCatalog: boolean;
             combinesWithCart: boolean;
             combinesWithCode: boolean;
@@ -6509,16 +6509,16 @@ export interface components {
              * @description The percent, the amount in grosze, null for the free delivery.
              * @example 20
              */
-            benefitValue?: number | null;
+            benefitValue: number | null;
             /**
              * Format: uuid
              * @description The category of a catalog promotion of a category.
              */
-            categoryId?: string | null;
+            categoryId: string | null;
             /** @description The name of the category; null without a category or when it no longer exists. */
-            categoryName?: string | null;
+            categoryName: string | null;
             /** @description The minimum gross value of the goods of a cart promotion, in grosze. */
-            minimumOrderGross?: number | null;
+            minimumOrderGross: number | null;
             combinesWithCatalog: boolean;
             combinesWithCart: boolean;
             combinesWithCode: boolean;

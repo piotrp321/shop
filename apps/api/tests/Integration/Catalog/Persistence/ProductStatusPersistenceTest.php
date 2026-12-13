@@ -14,6 +14,7 @@ use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantValues;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\StatementCounter;
@@ -46,7 +47,7 @@ final class ProductStatusPersistenceTest extends KernelTestCase
         $this->connection = $entityManager->getConnection();
         $this->products = new DoctrineProductRepository($entityManager);
         $this->category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($this->category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($this->category);
     }
 
     public function testADraftIsStoredWithItsStatusTheTimeAndTheActorAtVersionOne(): void

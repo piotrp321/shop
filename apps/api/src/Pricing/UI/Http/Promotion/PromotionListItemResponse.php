@@ -7,7 +7,7 @@ namespace App\Pricing\UI\Http\Promotion;
 use App\Pricing\Application\Query\PromotionListItem;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A promotion of the list. Times in UTC (RFC 3339); the period is [startsAt, endsAt).', required: ['id', 'name', 'percentOff', 'startsAt', 'endsAt', 'status', 'variantCount', 'version'])]
+#[OA\Schema(description: 'A promotion of the list. Times in UTC (RFC 3339); the period is [startsAt, endsAt).', required: ['id', 'name', 'type', 'benefitKind', 'benefitValue', 'categoryId', 'categoryName', 'minimumOrderGross', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithCode', 'combinesWithFreeDelivery', 'startsAt', 'endsAt', 'status', 'variantCount', 'version'])]
 final readonly class PromotionListItemResponse
 {
     public function __construct(

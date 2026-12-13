@@ -36,9 +36,31 @@ final class YamlDemoPromotionSourceTest extends TestCase
             YAML))->load();
 
         [$tents, $gels] = $list->promotions();
-        self::assertSame(['Namioty', 20, 30], [$tents->name, $tents->percentOff, $tents->days]);
-        self::assertSame(['Żele', 15, 14], [$gels->name, $gels->percentOff, $gels->days]);
+        self::assertSame(['Namioty', 20, 30], [$tents->name, $tents->benefitValue, $tents->days]);
+        self::assertSame(['Żele', 15, 14], [$gels->name, $gels->benefitValue, $gels->days]);
         self::assertTrue($gels->matches('zel-energetyczny-pyrko-dystans/standard'));
+    }
+
+    public function testLoadsAnAmountAndTheCartPromotions(): void
+    {
+        [$amount, $cart, $delivery] = new YamlDemoPromotionSource($this->write(<<<'YAML'
+            - name: "Mapy"
+              amountOff: 500
+              days: 30
+              variants: ["mapa-*"]
+            - name: "Rabat"
+              percentOff: 5
+              days: 30
+              minimumOrderGross: 800000
+            - name: "Dostawa"
+              freeDelivery: true
+              days: 30
+              minimumOrderGross: 200000
+            YAML))->load()->promotions();
+
+        self::assertSame(['amount', 500, false], [$amount->benefitKind, $amount->benefitValue, $amount->isCart()]);
+        self::assertSame(['percent', 5, 800_000, true], [$cart->benefitKind, $cart->benefitValue, $cart->minimumOrderGross, $cart->isCart()]);
+        self::assertSame(['free_delivery', 200_000], [$delivery->benefitKind, $delivery->minimumOrderGross]);
     }
 
     #[DataProvider('invalidFiles')]
@@ -65,6 +87,10 @@ final class YamlDemoPromotionSourceTest extends TestCase
         yield 'variants as text' => ["- name: N\n  percentOff: 20\n  days: 30\n  variants: \"namiot-*\"\n", 'variants'];
         yield 'a pattern that is no text' => ["- name: N\n  percentOff: 20\n  days: 30\n  variants: [5]\n", 'variants'];
         yield 'unknown key' => ["- name: N\n  percentOff: 20\n  days: 30\n  variants: [\"namiot-*\"]\n  colour: red\n", 'colour'];
+        yield 'amount as text' => ["- name: N\n  amountOff: \"5\"\n  days: 30\n  variants: [\"namiot-*\"]\n", 'amountOff'];
+        yield 'free delivery as text' => ["- name: N\n  freeDelivery: yes please\n  days: 30\n  minimumOrderGross: 100\n", 'freeDelivery'];
+        yield 'minimum as text' => ["- name: N\n  percentOff: 5\n  days: 30\n  minimumOrderGross: lots\n", 'minimumOrderGross'];
+        yield 'no benefit' => ["- name: N\n  days: 30\n  variants: [\"namiot-*\"]\n", 'exactly one'];
         yield 'invalid pattern' => ["- name: N\n  percentOff: 20\n  days: 30\n  variants: [\"*\"]\n", 'letter or digit'];
         yield 'invalid percent' => ["- name: Namioty\n  percentOff: 95\n  days: 30\n  variants: [\"namiot-*\"]\n", 'Namioty'];
     }

@@ -13,6 +13,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
 use App\Catalog\Infrastructure\Search\ElasticsearchSubtreeProductIds;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -49,7 +50,7 @@ final class ParameterReindexFlowTest extends MessagingKernelTestCase
         $this->connection()->executeStatement('DELETE FROM catalog_category_reindex');
 
         $category = CategoryFactory::createOne(['name' => 'Odzież']);
-        new DoctrineCategoryRepository($this->entityManager())->save($category);
+        new DoctrineCategoryRepository($this->entityManager(), new SystemClock())->save($category);
         $this->product('leather', $category, [['name' => 'Materiał', 'value' => 'skóra']]);
         $this->product('linen, name in capitals', $category, [['name' => 'MATERIAŁ', 'value' => 'len']]);
         $this->product('country only', $category, [['name' => 'Kraj', 'value' => 'Polska']]);

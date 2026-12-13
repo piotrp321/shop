@@ -13,6 +13,7 @@ use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\StatementCounter;
@@ -52,7 +53,7 @@ final class ProductVersionTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->categories = new DoctrineCategoryRepository($entityManager);
+        $this->categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->products = new DoctrineProductRepository($entityManager);
     }
 
@@ -419,7 +420,7 @@ final class ProductVersionTest extends KernelTestCase
         $firstProducts = new DoctrineProductRepository($first);
         $secondProducts = new DoctrineProductRepository($second);
 
-        $categories = new DoctrineCategoryRepository($first);
+        $categories = new DoctrineCategoryRepository($first, new SystemClock());
         $categoryList = CategoryFactory::createMany(4);
         foreach ($categoryList as $category) {
             $categories->save($category);
@@ -552,7 +553,7 @@ final class ProductVersionTest extends KernelTestCase
      */
     private function committedCategories(EntityManagerInterface $manager, int $count): array
     {
-        $repository = new DoctrineCategoryRepository($manager);
+        $repository = new DoctrineCategoryRepository($manager, new SystemClock());
         $list = CategoryFactory::createMany($count);
         foreach ($list as $category) {
             $repository->save($category);

@@ -36,6 +36,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
       { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
     ],
     discount: null,
+    cartPromotion: null,
+    freeDelivery: null,
     // An order placed before the delivery; the totals are those of its lines.
     delivery: null,
     totals: { net: 32519, vat: 7479, gross: 39998, currency: "PLN" },
@@ -420,7 +422,7 @@ describe("OrderDetailView", () => {
     function discounted(): BackofficeOrder {
       return order({
         lines: [
-          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, regularUnitGross: 24999 }, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
+          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, amountOff: null, regularUnitGross: 24999 }, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
           { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
         ],
         discount: { code: "MINUS50", kind: "amount", value: 5000, amountGross: 5000 },
@@ -495,9 +497,41 @@ describe("OrderDetailView", () => {
       expect(text("totals")).not.toContain("po rabacie");
     });
 
+    it("shows the amount off of a line promotion when it has no percent", async () => {
+      const data = order();
+      data.lines[0] = { ...data.lines[0]!, promotion: { name: "Kwotowa", percentOff: null, amountOff: 1500, regularUnitGross: 21000 } };
+      serve(data);
+      wrapper = await mountView();
+
+      expect(cell(0, "line-promotion")).toBe("Promocja „Kwotowa”: −15,00 zł od ceny katalogowej 210,00 zł");
+    });
+
+    it("shows the cart promotion and the free delivery apart from the code, and the discount columns without a code", async () => {
+      serve(order({
+        lines: [{ ...order().lines[0]!, grossBeforeDiscount: 39998, discountGross: 4000, lineGross: 35998 }],
+        cartPromotion: { name: "Rabat od 300 zł", kind: "amount", value: 4000, amountGross: 4000 },
+        freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+        delivery: { methodName: "Kurier standardowy", gross: 0 },
+      }));
+      wrapper = await mountView();
+
+      expect(text("cart-promotion-line")).toBe("Promocja koszykowa „Rabat od 300 zł” (40,00 zł): −40,00 zł");
+      expect(text("free-delivery-line")).toBe("Darmowa dostawa: promocja „Darmowa dostawa od 200 zł”");
+      expect(wrapper.find("[data-testid=discount-line]").exists()).toBe(false);
+      expect(wrapper.text()).toContain("Wartość po rabacie");
+      expect(cell(0, "line-discount")).toBe("−40,00 zł");
+    });
+
+    it("shows a percent cart promotion with its percent", async () => {
+      serve(order({ cartPromotion: { name: "Rabat 10%", kind: "percent", value: 10, amountGross: 4000 } }));
+      wrapper = await mountView();
+
+      expect(text("cart-promotion-line")).toBe("Promocja koszykowa „Rabat 10%” (10%): −40,00 zł");
+    });
+
     it("shows the promotion copy of a line also when there is no code", async () => {
       const data = order();
-      data.lines[0] = { ...data.lines[0]!, promotion: { name: "Wiosna", percentOff: 5, regularUnitGross: 21000 } };
+      data.lines[0] = { ...data.lines[0]!, promotion: { name: "Wiosna", percentOff: 5, amountOff: null, regularUnitGross: 21000 } };
       serve(data);
       wrapper = await mountView();
 

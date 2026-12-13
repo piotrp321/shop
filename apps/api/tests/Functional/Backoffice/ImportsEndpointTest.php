@@ -8,10 +8,15 @@ use App\Backoffice\Application\Import\ImportBatch;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -134,8 +139,18 @@ final class ImportsEndpointTest extends WebTestCase
         $variant = $this->pricedVariant('IMP-PROMO', 4000);
         $this->entityManager()->clear();
         new DoctrinePromotionRepository($this->entityManager())->save(Promotion::plan(
-            PromotionId::fromString(Uuid::v7()->toRfc4122()), 'Jesień', PercentOff::of(20), new \DateTimeImmutable('-1 day'), new \DateTimeImmutable('+1 day'),
-            [VariantId::fromString($variant)], null, new \DateTimeImmutable('-30 days'),
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable('-1 day'),
+            new \DateTimeImmutable('+1 day'),
+            [VariantId::fromString($variant)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
         ));
         $this->entityManager()->clear();
 
@@ -500,7 +515,7 @@ final class ImportsEndpointTest extends WebTestCase
     {
         $manager = $this->entityManager();
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($manager)->save($category);
+        new DoctrineCategoryRepository($manager, new SystemClock())->save($category);
         $variantId = Uuid::v4()->toRfc4122();
         $product = ProductFactory::createOne(['mainCategory' => $category, 'variants' => [['id' => $variantId, 'values' => [], 'sku' => $sku]]]);
         new DoctrineProductRepository($manager)->save($product, null, null, new \DateTimeImmutable());

@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Cart;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\PriceHistoryRecordFactory;
 use App\Tests\Factory\ProductFactory;
@@ -99,7 +100,8 @@ final class ProductOffersEndpointTest extends WebTestCase
         ]);
         $now = new \DateTimeImmutable('@'.time());
         $endsAt = $now->modify('+5 days');
-        // Blue: 30 000 since long before the window, 28 000 for a while in it; green: no history before the start.
+        // Blue: 30 000 since long before the window, 28 000 for a while in it; green: no history before the start, so no
+        // Omnibus price and its lowered price is not presented as lowered (R8).
         PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $blue, 'changedAt' => $now->modify('-40 days'), 'grossAmount' => 30_000]);
         PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $blue, 'changedAt' => $now->modify('-10 days'), 'grossAmount' => 28_000]);
         PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $blue, 'changedAt' => $now->modify('-5 days'), 'grossAmount' => 30_000]);
@@ -123,7 +125,7 @@ final class ProductOffersEndpointTest extends WebTestCase
             'variants' => [
                 ['variantId' => $red, 'label' => 'czerwony', 'gross' => 30_000, 'regularGross' => 30_000, 'promotion' => null, 'level' => 'in_stock', 'purchasable' => true],
                 ['variantId' => $blue, 'label' => 'niebieski', 'gross' => 24_000, 'regularGross' => 30_000, 'promotion' => $promotion(28_000), 'level' => 'in_stock', 'purchasable' => true],
-                ['variantId' => $green, 'label' => 'zielony', 'gross' => 32_000, 'regularGross' => 40_000, 'promotion' => $promotion(null), 'level' => 'in_stock', 'purchasable' => true],
+                ['variantId' => $green, 'label' => 'zielony', 'gross' => 32_000, 'regularGross' => 32_000, 'promotion' => null, 'level' => 'in_stock', 'purchasable' => true],
             ],
         ], $offer);
         $this->assertKeysMatchSchema($offer['fromPromotion'], 'FromPromotionResponse');
@@ -233,7 +235,7 @@ final class ProductOffersEndpointTest extends WebTestCase
     private function product(array $axes, array $variants, ProductStatus $status = ProductStatus::Published): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $definitions = array_map(static fn (array $variant): array => ['id' => (string) Uuid::v4(), 'values' => $variant[0]], $variants);
         $product = ProductFactory::createOne(['mainCategory' => $category, 'variantAxes' => $axes, 'variants' => $definitions, 'status' => $status]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
@@ -253,7 +255,7 @@ final class ProductOffersEndpointTest extends WebTestCase
         $connection = $this->entityManager->getConnection();
         $id = (string) Uuid::v7();
         $connection->executeStatement(
-            'INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), 1)',
+            'INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, \'catalog\', \'percent\', ?, false, true, true, true, ?, ?, NOW(), NOW(), 1)',
             [$id, 'Promocja', $percentOff, $startsAt->format(\DATE_ATOM), $endsAt->format(\DATE_ATOM)],
         );
         foreach ($variantIds as $variantId) {

@@ -77,6 +77,8 @@ const cart = (gross = 39998, lines: Line[] = [line(A, "Buty trailowe", "czarne, 
   totals: { subtotalGross: gross, discountGross: 0, gross, currency: "PLN", itemCount: lines.reduce((sum, l) => sum + l.quantity, 0) },
   hasExcludedLines,
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: lines.some((l) => l.state === "purchasable") ? delivery([option(STANDARD, "Kurier standardowy", 0, gross)]) : null,
 });
 
@@ -2606,6 +2608,11 @@ describe("CheckoutPage discount code", () => {
     ["used_up", "Ten kod został już wykorzystany.", null],
     ["below_minimum", "Ten kod działa przy zamówieniu od 300,00 zł.", 30000],
   ] as const;
+  // Rejected only in the summary: the API still places the order without the code, so there is no 409 for them.
+  const SOFT_REJECTIONS = [
+    ["not_combinable", "Ten kod nie łączy się z rabatem koszyka, który jest korzystniejszy."],
+    ["no_eligible_items", "Ten kod nie obejmuje produktów z promocją w koszyku."],
+  ] as const;
 
   const applied = (code: string, amountGross: number): NonNullable<CartView["discount"]> => ({
     status: "applied",
@@ -2614,7 +2621,7 @@ describe("CheckoutPage discount code", () => {
     kind: "percent",
     value: 10,
   });
-  const rejected = (code: string, reason: "invalid" | "used_up" | "below_minimum", detail: string, minimumOrderGross: number | null) => ({
+  const rejected = (code: string, reason: NonNullable<CartView["discount"]> extends infer D ? D extends { status: "rejected"; reason: infer R } ? R : never : never, detail: string, minimumOrderGross: number | null) => ({
     status: "rejected" as const,
     code,
     reason,
@@ -2627,7 +2634,7 @@ describe("CheckoutPage discount code", () => {
     totals: { subtotalGross: subtotal, discountGross: amount, gross: subtotal - amount, currency: "PLN", itemCount: 2 },
     discount: applied(code, amount),
   });
-  const withRejection = (reason: "invalid" | "used_up" | "below_minimum", detail: string, minimum: number | null): CartView => ({
+  const withRejection = (reason: NonNullable<CartView["discount"]> extends infer D ? D extends { status: "rejected"; reason: infer R } ? R : never : never, detail: string, minimum: number | null): CartView => ({
     ...cart(),
     discount: rejected("LATO15", reason, detail, minimum),
   });
@@ -2748,6 +2755,31 @@ describe("CheckoutPage discount code", () => {
     expect(screen.queryByTestId("checkout-discount")).toBeNull();
     expect(screen.queryByRole("button", { name: "Usuń kod" })).toBeNull();
     expect(total()).toBe(price(39998));
+  });
+
+  it.each(SOFT_REJECTIONS)("shows the detail of a code rejected as %s at the field and keeps the summary without a discount", async (reason, detail) => {
+    await renderCheckout();
+    await applyOk("lato15", withRejection(reason, detail, null));
+
+    expect(screen.getByRole("alert").textContent).toBe(detail);
+    expect(screen.queryByTestId("checkout-discount")).toBeNull();
+    expect(total()).toBe(price(39998));
+  });
+
+  it("shows the cart promotion as its own line before the code and the free delivery promotion on the delivery line, as the API gave them", async () => {
+    const view: CartView = {
+      ...discounted("WITAJ10", 39998, 4000),
+      cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+      freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+      delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 35998, { freeFromGross: 20000 })]),
+    };
+    await renderCheckout(view);
+
+    const promotion = screen.getByTestId("checkout-cart-promotion");
+    expect(promotion.textContent).toBe(`Rabat od 300 zł−${price(3000)}`);
+    expect(promotion.compareDocumentPosition(screen.getByTestId("checkout-discount")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+    expect(screen.getByTestId("checkout-delivery").textContent).toBe("Darmowa");
   });
 
   it("shows the text of the limit of code checks at the field after a 429, reads the summary without the code and keeps the form", async () => {

@@ -182,7 +182,7 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
         return $prices;
     }
 
-    public function quote(array $lines, ?string $discountCode): CartQuoteResult
+    public function quote(array $lines, ?string $discountCode, array $methods = []): CartQuoteResult
     {
         $this->quoteCalls[] = [array_map(static fn (CartQuoteLine $line): string => $line->variantId->toString(), $lines), $discountCode];
         $quoted = [];

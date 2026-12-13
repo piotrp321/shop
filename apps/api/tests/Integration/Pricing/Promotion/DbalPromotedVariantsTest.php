@@ -61,8 +61,8 @@ final class DbalPromotedVariantsTest extends TestCase
     public function testTheStatementReadsTheNewestPromotionsFromTheIndexAndSortOnlyWithinAPromotion(): void
     {
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version)
-             SELECT gen_random_uuid(), 'Promocja ' || n, 15, CAST('2026-09-01 00:00:00+00' AS timestamptz) + n * interval '1 minute', '2026-12-31 00:00:00+00', '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version)
+             SELECT gen_random_uuid(), 'Promocja ' || n, 'catalog', 'percent', 15, false, true, true, true, CAST('2026-09-01 00:00:00+00' AS timestamptz) + n * interval '1 minute', '2026-12-31 00:00:00+00', '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2
              FROM generate_series(1, 2000) AS s(n)",
         );
         $this->connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) SELECT id, gen_random_uuid() FROM pricing_promotion');
@@ -91,7 +91,7 @@ final class DbalPromotedVariantsTest extends TestCase
     {
         $id = \sprintf('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c%04d', $number);
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 15, ?, ?, '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 'catalog', 'percent', 15, false, true, true, true, ?, ?, '2026-09-01 00:00:00+00', '2026-09-01 00:00:00+00', 2)",
             [$id, 'Promocja '.$number, $startsAt, $endsAt],
         );
         foreach ($variants as $variant) {

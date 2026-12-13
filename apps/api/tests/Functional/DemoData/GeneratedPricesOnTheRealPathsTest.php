@@ -10,12 +10,14 @@ use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Copy\Sql;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PriceTimeline;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionPlanner;
 use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\Profiles;
 use App\Pricing\Application\Query\GetCurrentPrices;
 use App\Pricing\Application\Query\PriceSnapshot;
 use App\Pricing\Domain\Price\GrossPrice;
+use App\Pricing\Domain\Promotion\CategoryMembership;
 use App\Pricing\Domain\Promotion\LowestPriorPrice;
 use App\Pricing\Domain\Promotion\PriorPrice;
 use App\Pricing\Domain\Promotion\PriorPromotion;
@@ -72,8 +74,11 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         self::assertSame(
             LowestPriorPrice::of(
                 $start,
+                GrossPrice::pln($snapshot->gross),
                 array_map(static fn ($entry): PriorPrice => new PriorPrice($entry->changedAt, GrossPrice::pln($entry->gross)), $timeline->entries()),
-                array_map(static fn (PromotionSpec $ended): PriorPromotion => new PriorPromotion($ended->period, $ended->percentOff), $timeline->promotions()),
+                array_map(static fn (PromotionSpec $ended): PriorPromotion => new PriorPromotion($ended->period, $ended->catalogPromotion(), $ended->categoryId), $timeline->promotions()),
+                $this->membershipOf($variantId),
+                $this->productOf($variantId),
             )?->amount(),
             $snapshot->promotion->lowestPriorGross,
         );
@@ -92,7 +97,7 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         $dictionaries = new Dictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data');
         $products = new ProductGenerator($dictionaries, $profiles->namespace, $this->anchor, 2_000, $profiles->partSize);
         $prices = new PriceGenerator($dictionaries, $profiles->namespace, $this->anchor, 20, new PersonDictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data'));
-        $byVariant = PromotionPlanner::byVariant(new PromotionPlanner($dictionaries, $products, $profiles->namespace, $this->anchor, 2_000, $profiles->partSize)->plan());
+        $byVariant = PromotionIndex::of(new PromotionPlanner($dictionaries, $products, $profiles->namespace, $this->anchor, 2_000, $profiles->partSize)->plan(), $dictionaries, $profiles->namespace);
 
         $recent = $this->anchor->modify('-29 days');
         for ($part = 0; $part < 4; ++$part) {
@@ -110,6 +115,30 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         self::fail('The generated data has no variant with a change in the last 29 days and a promotion that ended in them.');
     }
 
+    private function productOf(string $variantId): string
+    {
+        return Sql::string($this->connection()->fetchOne('SELECT product_id FROM catalog_product_variant WHERE id = ?', [$variantId]));
+    }
+
+    /**
+     * The categories of the product of the variant now and the parents of the categories (the generator has no change of
+     * either, so the journal is empty).
+     */
+    private function membershipOf(string $variantId): CategoryMembership
+    {
+        $productId = $this->productOf($variantId);
+        $categories = array_map(Sql::string(...), $this->connection()->fetchFirstColumn(
+            'SELECT primary_category_id FROM catalog_product WHERE id = ? UNION SELECT category_id FROM catalog_product_category WHERE product_id = ?',
+            [$productId, $productId],
+        ));
+        $parents = [];
+        foreach ($this->connection()->fetchAllAssociative('SELECT id, parent_id FROM catalog_category') as $row) {
+            $parents[Sql::string($row['id'])] = null === $row['parent_id'] ? null : Sql::string($row['parent_id']);
+        }
+
+        return new CategoryMembership([$productId => $categories], [], $parents, []);
+    }
+
     /**
      * @return array<mixed>
      */
@@ -119,7 +148,7 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
             'POST',
             '/api/v1/admin/promotions',
             server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['marketing'])],
-            content: json_encode(['name' => 'Test Omnibus', 'percentOff' => 10, 'startsAt' => null, 'endsAt' => new \DateTimeImmutable('+3 days')->format(\DATE_ATOM), 'variantIds' => [$variantId]], \JSON_THROW_ON_ERROR),
+            content: json_encode(['name' => 'Test Omnibus', 'type' => 'catalog', 'benefitKind' => 'percent', 'benefitValue' => 10, 'categoryId' => null, 'minimumOrderGross' => null, 'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithCode' => true, 'combinesWithFreeDelivery' => true, 'startsAt' => null, 'endsAt' => new \DateTimeImmutable('+3 days')->format(\DATE_ATOM), 'variantIds' => [$variantId]], \JSON_THROW_ON_ERROR),
         );
         self::assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
         $decoded = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);

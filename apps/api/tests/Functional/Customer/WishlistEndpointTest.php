@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Customer;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Customer\Domain\Wishlist;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -46,7 +47,7 @@ final class WishlistEndpointTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne(['name' => 'Sport', 'slug' => 'sport']);
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $products = new DoctrineProductRepository($entityManager);
         foreach ([[self::A, ProductStatus::Published], [self::B, ProductStatus::Published], [self::C, ProductStatus::Published], [self::DRAFT, ProductStatus::Draft]] as [$id, $status]) {
             $products->save(ProductFactory::createOne(['id' => $id, 'name' => 'Produkt '.substr($id, -1), 'mainCategory' => $category, 'status' => $status]), null, null, new \DateTimeImmutable());

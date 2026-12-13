@@ -13,6 +13,8 @@ use App\Pricing\Application\Query\GetDiscountCodeHandler;
 use App\Pricing\Application\Query\InvalidDiscountCodeCursor;
 use App\Pricing\Application\Query\ListDiscountCodes;
 use App\Pricing\Application\Query\ListDiscountCodesHandler;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeStatus;
@@ -183,6 +185,7 @@ final class DiscountCodeQueriesTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:00Z'), new \DateTimeImmutable('2026-12-01T00:00:00Z')),
             UsageLimit::of(10),
             true,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             new \DateTimeImmutable('2026-10-30T10:00:00Z'),
         ));
@@ -197,7 +200,7 @@ final class DiscountCodeQueriesTest extends TestCase
             new DiscountCodeView(
                 self::A, 'MINUS50', DiscountKind::Amount, 5000, 30000,
                 new \DateTimeImmutable('2026-11-01T00:00:00Z'), new \DateTimeImmutable('2026-12-01T00:00:00Z'),
-                10, 2, true, DiscountCodeStatus::Active, 1,
+                10, 2, true, DiscountCodeStatus::Active, 1, true, false, true,
             ),
             $code,
         );
@@ -240,6 +243,9 @@ final class DiscountCodeQueriesTest extends TestCase
             $activeUses,
             1,
             new \DateTimeImmutable($createdAt),
+            true,
+            false,
+            true,
         );
     }
 }

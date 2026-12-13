@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Demo;
 
+use App\Pricing\Domain\Promotion\BenefitKind;
 use App\Pricing\Domain\Promotion\InvalidPromotion;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
 
 /**
@@ -19,10 +21,14 @@ final readonly class DemoPromotionList
     private array $promotions;
 
     /**
-     * @param list<array{name: string, percentOff: int, days: int, patterns: list<string>}> $promotions in order
+     * Every promotion has a `name`, `days` and exactly one benefit: `percentOff`, `amountOff` (grosze) or `freeDelivery`
+     * (true, only a cart promotion). It is a promotion of variants (`patterns`) or a cart promotion
+     * (`minimumOrderGross`, grosze, no patterns).
      *
-     * @throws \InvalidArgumentException on an empty list, a name (by the rule of texts of the Promotion), percentage or length the Promotion would refuse, or a
-     *                                   promotion without patterns or with a malformed pattern
+     * @param list<array{name: string, days: int, percentOff?: int, amountOff?: int, freeDelivery?: bool, patterns?: list<string>, minimumOrderGross?: int}> $promotions in order
+     *
+     * @throws \InvalidArgumentException on an empty list, a name (by the rule of texts of the Promotion), benefit or length the Promotion would refuse, or a
+     *                                   scope that is not exactly one of the two
      */
     public function __construct(array $promotions)
     {
@@ -31,25 +37,35 @@ final readonly class DemoPromotionList
         }
 
         $list = [];
-        foreach ($promotions as ['name' => $name, 'percentOff' => $percentOff, 'days' => $days, 'patterns' => $patterns]) {
+        foreach ($promotions as $promotion) {
+            $name = $promotion['name'];
             try {
                 $name = Promotion::validName($name);
             } catch (InvalidPromotion $e) {
                 throw new \InvalidArgumentException(\sprintf('The demo promotion name %s is invalid: %s', json_encode($name, \JSON_INVALID_UTF8_SUBSTITUTE), $e->getMessage()), 0, $e);
             }
-            try {
-                PercentOff::of($percentOff);
-            } catch (InvalidPromotion $e) {
-                throw new \InvalidArgumentException(\sprintf('The percentOff of the demo promotion "%s" is invalid: %s', $name, $e->getMessage()), 0, $e);
-            }
+            $days = $promotion['days'];
             if ($days < 1 || $days > PromotionPeriod::MAX_DAYS) {
                 throw new \InvalidArgumentException(\sprintf('The days of the demo promotion "%s" must be 1 to %d.', $name, PromotionPeriod::MAX_DAYS));
             }
-            if ([] === $patterns) {
+            [$kind, $value] = $this->benefit($name, $promotion);
+
+            $patterns = $promotion['patterns'] ?? [];
+            $minimum = $promotion['minimumOrderGross'] ?? null;
+            if (null !== $minimum) {
+                if ([] !== $patterns) {
+                    throw new \InvalidArgumentException(\sprintf('The cart demo promotion "%s" has a minimum of the order and no variant key patterns.', $name));
+                }
+                if ($minimum < 1 || $minimum > Promotion::MAX_MINIMUM_ORDER) {
+                    throw new \InvalidArgumentException(\sprintf('The minimumOrderGross of the demo promotion "%s" must be 1 to %d.', $name, Promotion::MAX_MINIMUM_ORDER));
+                }
+            } elseif (BenefitKind::FreeDelivery->value === $kind) {
+                throw new \InvalidArgumentException(\sprintf('The free delivery of the demo promotion "%s" needs a minimumOrderGross: it is a cart promotion.', $name));
+            } elseif ([] === $patterns) {
                 throw new \InvalidArgumentException(\sprintf('The demo promotion "%s" must name at least one variant key pattern.', $name));
             }
 
-            $list[] = new DemoPromotion($name, $percentOff, $days, array_map(static fn (string $pattern): VariantKeyPattern => new VariantKeyPattern($pattern), $patterns));
+            $list[] = new DemoPromotion($name, $kind, $value, $days, array_map(static fn (string $pattern): VariantKeyPattern => new VariantKeyPattern($pattern), $patterns), $minimum);
         }
         $this->promotions = $list;
     }
@@ -60,5 +76,37 @@ final readonly class DemoPromotionList
     public function promotions(): array
     {
         return $this->promotions;
+    }
+
+    /**
+     * @param array<string, mixed> $promotion
+     *
+     * @return array{string, int|null} the kind and the value of the benefit
+     */
+    private function benefit(string $name, array $promotion): array
+    {
+        $given = array_intersect_key($promotion, ['percentOff' => true, 'amountOff' => true, 'freeDelivery' => true]);
+        if (1 !== \count($given)) {
+            throw new \InvalidArgumentException(\sprintf('The demo promotion "%s" must have exactly one of percentOff, amountOff and freeDelivery.', $name));
+        }
+        try {
+            if (isset($given['percentOff']) && \is_int($given['percentOff'])) {
+                PercentOff::of($given['percentOff']);
+
+                return [BenefitKind::Percent->value, $given['percentOff']];
+            }
+            if (isset($given['amountOff']) && \is_int($given['amountOff'])) {
+                PromotionBenefit::of(BenefitKind::Amount, $given['amountOff']);
+
+                return [BenefitKind::Amount->value, $given['amountOff']];
+            }
+        } catch (InvalidPromotion $e) {
+            throw new \InvalidArgumentException(\sprintf('The benefit of the demo promotion "%s" is invalid: %s', $name, $e->getMessage()), 0, $e);
+        }
+        if (true !== ($given['freeDelivery'] ?? null)) {
+            throw new \InvalidArgumentException(\sprintf('The benefit of the demo promotion "%s" must be an integer percentOff or amountOff, or freeDelivery: true.', $name));
+        }
+
+        return [BenefitKind::FreeDelivery->value, null];
     }
 }

@@ -29,6 +29,9 @@ function code(overrides: Partial<Code> = {}): Code {
     usageLimit: null,
     activeUses: 0,
     enabled: true,
+    combinesWithCatalog: true,
+    combinesWithCart: false,
+    combinesWithFreeDelivery: true,
     status: "planned",
     version: 3,
     ...overrides,
@@ -148,7 +151,7 @@ describe("DiscountCodeFormView", () => {
       const wrapper = await open();
 
       const titles = [...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim());
-      expect(titles).toEqual(["Status", "Kod i rabat", "Okres i limit"]);
+      expect(titles).toEqual(["Status", "Kod i rabat", "Łączenie z promocjami", "Okres i limit"]);
       const crumbs = wrapper.get("nav[aria-label=Okruszki]");
       expect(crumbs.text()).toMatch(/^Pulpit.*Marketing.*Kody rabatowe.*WITAJ10$/);
       expect(crumbs.get("a[href='/discount-codes']").text()).toBe("Kody rabatowe");
@@ -240,6 +243,9 @@ describe("DiscountCodeFormView", () => {
           endsAt: "2026-12-31T22:59:00Z",
           usageLimit: 100,
           enabled: true,
+          combinesWithCatalog: true,
+          combinesWithCart: false,
+          combinesWithFreeDelivery: true,
         },
       });
       expect(mounted!.router.currentRoute.value.name).toBe("discount-code");
@@ -383,6 +389,9 @@ describe("DiscountCodeFormView", () => {
           endsAt: null,
           usageLimit: null,
           enabled: true,
+          combinesWithCatalog: true,
+          combinesWithCart: false,
+          combinesWithFreeDelivery: true,
           version: 3,
         },
       });
@@ -449,6 +458,34 @@ describe("DiscountCodeFormView", () => {
     });
   });
 
+  describe("the combinations (PROMOTIONS-2)", () => {
+    it("shows the three switches with the defaults of a new code and sends them", async () => {
+      const wrapper = await open("/discount-codes/new");
+
+      expect(["combinesWithCatalog", "combinesWithCart", "combinesWithFreeDelivery"].map((key) => wrapper.get(`[data-testid=combines-${key}]`).attributes("aria-checked"))).toEqual(["true", "false", "true"]);
+      expect(labelled("Z promocją katalogową")).toBe(wrapper.get("[data-testid=combines-combinesWithCatalog]").element);
+      expect(labelled("Z automatycznym rabatem koszykowym")).toBe(wrapper.get("[data-testid=combines-combinesWithCart]").element);
+      expect(labelled("Z darmową dostawą")).toBe(wrapper.get("[data-testid=combines-combinesWithFreeDelivery]").element);
+
+      await wrapper.get("[data-testid=code-input]").setValue("minus10");
+      await wrapper.get("[data-testid=value-input]").setValue("10");
+      await wrapper.get("[data-testid=starts-input]").setValue("2026-11-21T00:00");
+      await click(wrapper, "combines-combinesWithCart");
+      await click(wrapper, "combines-combinesWithCatalog");
+      mocks.post.mockResolvedValue({ data: code(), response: { status: 201 } });
+      await click(wrapper, "save");
+
+      expect(mocks.post.mock.calls[0]![1].body).toMatchObject({ combinesWithCatalog: false, combinesWithCart: true, combinesWithFreeDelivery: true });
+    });
+
+    it("locks them once the code has started and sends the stored ones", async () => {
+      const wrapper = await open("/discount-codes/code-1", undefined, started({ combinesWithCart: true }));
+
+      expect(disabled(wrapper, "combines-combinesWithCart")).toBe(true);
+      expect(wrapper.get("[data-testid=combines-combinesWithCart]").attributes("aria-checked")).toBe("true");
+    });
+  });
+
   describe("a started code", () => {
     it.each(["active", "expired"] as const)("%s: locks the kind, the value, the minimum and the start and says so", async (status) => {
       const wrapper = await open("/discount-codes/code-1", undefined, started({ status }));
@@ -463,7 +500,7 @@ describe("DiscountCodeFormView", () => {
         expect(readonly(wrapper, field), field).toBe(false);
       }
       expect(disabled(wrapper, "enabled")).toBe(false);
-      expect(wrapper.get("[data-testid=terms-locked-note]").text()).toContain("rodzaj, wartość, minimum i początek są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.");
+      expect(wrapper.get("[data-testid=terms-locked-note]").text()).toContain("rodzaj, wartość, minimum, początek i łączenie z promocjami są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.");
       expect(wrapper.get("[data-testid=active-uses]").text()).toBe("7");
     });
 
@@ -484,6 +521,9 @@ describe("DiscountCodeFormView", () => {
         endsAt: "2026-12-31T22:59:00Z",
         usageLimit: 40,
         enabled: false,
+        combinesWithCatalog: true,
+        combinesWithCart: false,
+        combinesWithFreeDelivery: true,
         version: 3,
       });
     });

@@ -18,8 +18,10 @@ use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\DiscountCodeSpec;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PriceTimeline;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionPlanner;
 use App\DemoData\Pricing\PromotionSpec;
+use App\DemoData\Pricing\UnitPrice;
 use App\DemoData\Profile\RunContext;
 use App\DemoData\Random\Prng;
 use App\Ordering\Domain\AccessToken;
@@ -146,9 +148,6 @@ final class OrderGenerator
     private array $timelines = [];
     private ?Prng $requests = null;
 
-    /**
-     * @param array<string, list<PromotionSpec>> $promotions the promotions of the plan by the id of the variant
-     */
     public function __construct(
         private readonly string $namespace,
         \DateTimeImmutable $anchor,
@@ -158,7 +157,7 @@ final class OrderGenerator
         private readonly int $partSize,
         private readonly ProductGenerator $products,
         private readonly PriceGenerator $prices,
-        private readonly array $promotions,
+        private readonly PromotionIndex $promotions,
         PersonDictionaries $people,
         DiscountCodePlan $codes,
     ) {
@@ -207,7 +206,7 @@ final class OrderGenerator
             $context->partSize,
             new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize, withContent: false),
             new PriceGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->staff, $people),
-            PromotionPlanner::byVariant(PromotionPlanner::forRun($dictionaries, $context)->plan()),
+            PromotionIndex::of(PromotionPlanner::forRun($dictionaries, $context)->plan(), $dictionaries, $context->namespace),
             $people,
             new DiscountCodePlan($context->namespace, $context->anchor),
         );
@@ -429,7 +428,7 @@ final class OrderGenerator
         }
         $subtotal = array_sum($values);
 
-        $code = $this->codeFor($draft, $subtotal, $uses);
+        $code = $this->codeFor($draft, $subtotal, $prices, $uses);
         $discount = null === $code ? 0 : BasketQuote::discountOf($code->value, $subtotal);
         $shares = BasketQuote::allocate($values, $subtotal, $discount);
 
@@ -440,12 +439,12 @@ final class OrderGenerator
             $unit = PriceBreakdown::fromGross($price->effective, $price->rate);
             $breakdown = PriceBreakdown::ofLineGross(Money::of($values[$position] - $shares[$position], PricingCurrency::PLN), $price->rate);
             $amounts = LineAmounts::of($shares[$position], $breakdown->net()->amount(), $breakdown->vat()->amount(), $breakdown->gross()->amount(), Currency::PLN);
-            $promotion = null === $price->promotion ? null : PromotionCopy::of($price->promotion->id, $price->promotion->name, $price->promotion->percentOff->value(), $price->regular->amount());
+            $promotion = null === $price->promotion ? null : self::copyOf($price->promotion, $price->regular->amount());
             $lineSpecs[] = new OrderLineSpec(
                 $line->id, $position, $variant->id, $product->id, $product->name, VariantValues::fromList($variant->values)->label(), $line->quantity,
                 $unit->net()->amount(), $unit->vat()->amount(), $unit->gross()->amount(), $price->rate->basisPoints(), $product->taxClass,
                 $amounts->net()->amount(), $amounts->vat()->amount(), $amounts->gross()->amount(), $amounts->discount()->amount(),
-                $promotion?->promotionId(), $promotion?->name(), $promotion?->percentOff(), $promotion?->regularUnitGross()->amount(),
+                $promotion?->promotionId(), $promotion?->name(), $promotion?->percentOff(), $promotion?->regularUnitGross()->amount(), $promotion?->amountOff(),
             );
             $net += $amounts->net()->amount();
             $vat += $amounts->vat()->amount();
@@ -573,13 +572,29 @@ final class OrderGenerator
     }
 
     /**
+     * The copy of the catalog promotion that gave the unit price of a line: a percent or an amount off.
+     */
+    private static function copyOf(PromotionSpec $promotion, int $regularUnitGross): PromotionCopy
+    {
+        $amount = $promotion->benefit->amountOff();
+
+        return null === $amount
+            ? PromotionCopy::of($promotion->id, $promotion->name, $promotion->benefit->value() ?? 0, $regularUnitGross)
+            : PromotionCopy::amount($promotion->id, $promotion->name, $amount, $regularUnitGross);
+    }
+
+    /**
      * The historical code of the order, if it draws one and one applies: valid at the placement, its minimum reached
      * (DiscountCode::rejectionFor of Pricing: the explicit minimum and the one of a percent) and, for a code with a
-     * limit, the share of the limit of this part not used up.
+     * limit, the share of the limit of this part not used up. Both sides must allow the combination (decision R5): a
+     * basket with a promotion that does not combine with the code, or with a code that does not combine with a catalog
+     * promotion, has no code, because the application would price it without the code or with it on the other lines only
+     * (R10). The generated orders take no cart promotion.
      *
+     * @param list<UnitPrice>    $prices the prices of the lines
      * @param array<string, int> $uses
      */
-    private function codeFor(OrderDraft $draft, int $subtotal, array &$uses): ?DiscountCodeSpec
+    private function codeFor(OrderDraft $draft, int $subtotal, array $prices, array &$uses): ?DiscountCodeSpec
     {
         if ($draft->codeDraw >= $this->codeChance) {
             return null;
@@ -587,6 +602,11 @@ final class OrderGenerator
         foreach ($this->codes as $code) {
             if (!$code->period->isValidAt($draft->placedAt)) {
                 continue;
+            }
+            foreach ($prices as $price) {
+                if (null !== $price->promotion && !($price->promotion->combinations->code && $code->combinations->catalog)) {
+                    return null;
+                }
             }
             $minimum = max($code->value->implicitMinimumGross() ?? 0, $code->minimumOrder?->gross() ?? 0);
             $limit = $this->partLimits[$code->id] ?? null;

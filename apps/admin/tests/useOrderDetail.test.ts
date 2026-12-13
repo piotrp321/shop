@@ -31,6 +31,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     billingDetails: null,
     lines: [],
     discount: null,
+    cartPromotion: null,
+    freeDelivery: null,
     // An order placed before the delivery; the totals are those of its lines.
     delivery: null,
     totals: { net: 32519, vat: 7479, gross: 39998, currency: "PLN" },

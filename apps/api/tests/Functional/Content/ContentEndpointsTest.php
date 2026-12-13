@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Content;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Image\FlysystemProductImageStorage;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Tests\Factory\CategoryFactory;
@@ -619,7 +620,7 @@ final class ContentEndpointsTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne(['id' => $id, 'name' => ucfirst($slug), 'slug' => $slug]);
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
 
         return $category;
     }
@@ -640,7 +641,7 @@ final class ContentEndpointsTest extends WebTestCase
         $this->connection->executeStatement("INSERT INTO catalog_product_variant (id, product_id, position, option_values) VALUES (?, ?, 0, '[]'::jsonb)", [$variant, $product]);
         $endsAt = new \DateTimeImmutable($endsIn)->format('Y-m-d H:i:sP');
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 15, ?, ?, '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00', 2)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, 'catalog', 'percent', 15, false, true, true, true, ?, ?, '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00', 2)",
             [$promotion, 'Promocja '.$number, $startsAt, $endsAt],
         );
         $this->connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $variant]);

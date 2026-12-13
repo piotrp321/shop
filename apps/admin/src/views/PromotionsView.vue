@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
 import { formatDateTime } from "@/prices/format";
-import { STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/promotions/format";
+import { formatBenefit, formatScope, STATUS_FILTER_OPTIONS, statusLabel, statusVariant, typeLabel } from "@/promotions/format";
 import { canManagePromotions } from "@/auth/permissions";
 import { EMPTY_MESSAGE, type PromotionListItem, type PromotionStatus, usePromotionList } from "@/promotions/usePromotionList";
 import { useAuthStore } from "@/stores/auth";
@@ -37,11 +37,12 @@ function selectStatus(value: unknown): void {
 
 const columns: ListColumn<PromotionListItem>[] = [
   { key: "name", header: "Nazwa", main: true },
-  { key: "percent", header: "Obniżka", align: "right" },
+  { key: "type", header: "Rodzaj", hideBelow: "lg", text: (promotion) => typeLabel(promotion.type) },
+  { key: "benefit", header: "Obniżka", align: "right" },
   { key: "starts", header: "Początek", hideBelow: "lg", text: (promotion) => formatDateTime(promotion.startsAt) },
   { key: "ends", header: "Koniec", hideBelow: "lg", text: (promotion) => formatDateTime(promotion.endsAt) },
   { key: "status", header: "Status" },
-  { key: "variants", header: "Warianty", align: "right" },
+  { key: "scope", header: "Zasięg", hideBelow: "lg", text: (promotion) => formatScope(promotion) },
   { key: "actions", header: "Akcje", align: "right" },
 ];
 
@@ -136,11 +137,14 @@ async function clearFilters() {
             {{ row.name }}
           </RouterLink>
         </template>
-        <template #cell-percent="{ row }">
+        <template #cell-type="{ row }">
+          <span data-testid="promotion-type">{{ typeLabel(row.type) }}</span>
+        </template>
+        <template #cell-benefit="{ row }">
           <span
-            data-testid="promotion-percent"
+            data-testid="promotion-benefit"
             class="tabular-nums"
-          >{{ row.percentOff }}%</span>
+          >{{ formatBenefit(row.benefitKind, row.benefitValue) }}</span>
         </template>
         <template #cell-starts="{ row }">
           <span data-testid="promotion-starts">{{ formatDateTime(row.startsAt) }}</span>
@@ -156,11 +160,8 @@ async function clearFilters() {
             {{ statusLabel(row.status) }}
           </Badge>
         </template>
-        <template #cell-variants="{ row }">
-          <span
-            data-testid="variant-count"
-            class="tabular-nums"
-          >{{ row.variantCount }}</span>
+        <template #cell-scope="{ row }">
+          <span data-testid="promotion-scope">{{ formatScope(row) }}</span>
         </template>
         <template #cell-actions="{ row }">
           <RowActions

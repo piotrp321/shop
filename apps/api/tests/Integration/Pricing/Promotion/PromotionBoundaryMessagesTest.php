@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Pricing\Promotion;
 
 use App\Pricing\Application\Command\PlanPromotion;
+use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Domain\Promotion\PromotionPricesChanged;
 use App\Pricing\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
@@ -108,7 +109,7 @@ final class PromotionBoundaryMessagesTest extends MessagingKernelTestCase
         $promotionId = Uuid::v7()->toRfc4122();
         $bus = self::getContainer()->get('command.bus');
         self::assertInstanceOf(MessageBusInterface::class, $bus);
-        $bus->dispatch(PlanPromotion::byStaff($promotionId, 'Jesień', 20, $startsAt, $endsAt, [$variantId], 'sub-1', 'Anna Marketing'));
+        $bus->dispatch(PlanPromotion::byStaff($promotionId, 'Jesień', PromotionTerms::percentOfVariants(20, [$variantId]), $startsAt, $endsAt, 'sub-1', 'Anna Marketing'));
 
         return $promotionId;
     }

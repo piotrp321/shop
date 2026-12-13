@@ -225,8 +225,8 @@ Decyzje użytkownika:
   - element: `orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund:
     {amount, dueAt, overdue} | null` (suma i najbliższy termin niewykonanych płatności do zwrotu).
 - `GetBackofficeOrder(orderId)` → `BackofficeOrderView`: `customerId` (`sub` konta, `null` dla gościa), kontakt, adres, pozycje (z `grossBeforeDiscount`,
-  `discountGross`, wartością po rabacie i kopią promocji `promotion {name, percentOff, regularUnitGross} | null`),
-  kopia kodu `discount {code, kind, value, amountGross} | null`, sumy po rabacie, daty statusów,
+  `discountGross`, wartością po rabacie i kopią promocji `promotion {name, percentOff | amountOff, regularUnitGross} | null`),
+  kopia kodu `discount {code, kind, value, amountGross} | null`, kopia rabatu koszykowego `cartPromotion {name, kind, value, amountGross} | null` i darmowej dostawy `freeDelivery {name} | null` (R14, `docs/features/promotions/spec.md`), sumy po rabacie, daty statusów,
   `paymentDeadline`, `cancellationReason`, `paidAt`, `paymentId` (P13), `version`, `history` (od najstarszego), `refund` płatności po anulowaniu (kwota, termin,
   `overdue`, wykonanie: data, pracownik, notatka), `returns` (każdy zwrot: numer, chwila, pracownik, notatka, sztuki,
   płatność jak `refund`, przyjęcie na stan, zgłoszenie), `returnRequests` (`docs/features/post-sale/spec.md`), przy
@@ -239,7 +239,7 @@ Decyzje użytkownika:
   currency, itemCount, paymentDeadline, paymentDeadlinePassed`; sort `placed_at DESC, id DESC`, kursor jak wyżej,
   `perPage` 1–50 (domyślnie 10). `paymentDeadlinePassed` liczy API (zegar).
 - `GetCustomerOrder(orderId, customerId)` → `CustomerOrderView` albo null (nieznane, cudze, gościa, id spoza UUID:
-  jeden wynik). Pozycje z `grossBeforeDiscount`, `discountGross` i wartością po rabacie, `discount | null` jak w panelu,
+  jeden wynik). Pozycje z `grossBeforeDiscount`, `discountGross` i wartością po rabacie, `discount | null`, `cartPromotion | null` i `freeDelivery | null` jak w panelu,
   sumy po rabacie, zwrócona ilość pozycji (`returnedQuantity`, `null` przed zwrotem); bez kopii promocji (Q5). Bez historii, notatek, danych pracowników i zwrotu; daty: `placedAt`, `paidAt`, `shippedAt`,
   `deliveredAt`, `cancelledAt`, `returnedAt`, oraz `paymentDeadline` i `paymentDeadlinePassed`.
 - `GetOrderForPayment`: pole `statusForPayment` (A3).
@@ -459,7 +459,7 @@ sklepu się nie zmienia.
   bez nowego wpisu historii. Zmiana z adresu wraca na pierwszą stronę. Nieznana, pusta albo powtórzona wartość jest
   pomijana, a adres poprawiany.
 - `/orders/:orderId` (`OrderDetailView`): H1 z numerem i etykietą statusu, okruszki „Pulpit › Zamówienia › numer”; od
-  1280 px dwie kolumny. Główna: pozycje (z promocją i rabatem z kodu), sumy, historia statusów jako oś czasu (czas,
+  1280 px dwie kolumny. Główna: pozycje (z promocją), rabat koszykowy, rabat z kodu i darmowa dostawa osobnymi wierszami, sumy, historia statusów jako oś czasu (czas,
   zmiana, aktor, notatka) i sekcja „Zwrot pieniędzy” (kwota, termin z „Po terminie”, wykonanie: data, pracownik,
   notatka). Boczna: karta „Akcje” z przyciskami z `allowedTransitions` („Oznacz jako wysłane”, „Oznacz jako dostarczone”,
   „Anuluj zamówienie” także dla `new`, „Przyjmij zwrot”), „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i

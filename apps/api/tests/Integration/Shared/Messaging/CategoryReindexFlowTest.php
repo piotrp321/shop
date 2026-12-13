@@ -12,6 +12,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchSubtreeProductIds;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -56,7 +57,7 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
         $this->shoes = CategoryFactory::createOne(['name' => 'Buty', 'parent' => $this->sport]);
         $this->running = CategoryFactory::createOne(['name' => 'Biegowe', 'parent' => $this->shoes]);
         $this->home = CategoryFactory::createOne(['name' => 'Dom']);
-        $categories = new DoctrineCategoryRepository($this->entityManager());
+        $categories = new DoctrineCategoryRepository($this->entityManager(), new SystemClock());
         foreach ([$this->sport, $this->shoes, $this->running, $this->home] as $category) {
             $categories->save($category);
         }

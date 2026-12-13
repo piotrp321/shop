@@ -94,7 +94,8 @@ final class CartDeliveryEndpointTest extends WebTestCase
         self::assertSame([1_999, 1], [$this->delivery($without)['fromGross'], $this->delivery($without)['missingToFreeGross']]);
         $delivery = $this->delivery($with);
         self::assertSame(18_000, $this->gross($with));
-        self::assertSame([1_999, 2_000], [$delivery['fromGross'], $delivery['missingToFreeGross']]);
+        // The threshold of a free delivery counts the gross after the catalog promotions, not the discount of a code (R13).
+        self::assertSame([1_999, 1], [$delivery['fromGross'], $delivery['missingToFreeGross']]);
         self::assertSame(19_999, $delivery['options'][0]['totalGross']);
     }
 

@@ -40,9 +40,10 @@ Zakres: `apps/api/src/Delivery` (nowy), `apps/api/src/Pricing/Domain/Basket`, `a
 - Wysyłka: opcjonalny numer przesyłki, przewoźnik (nazwa metody) i link śledzenia w e-mailu o wysyłce, na stronie
   zamówienia klienta i w panelu; dodanie albo poprawienie numeru po wysyłce w panelu.
 
-Kryterium ukończenia: koszyk powyżej progu, który po wpisaniu kodu rabatowego spada poniżej progu, ma płatną dostawę
-w odczycie koszyka z kodem (podgląd koszyka w kasie), w podsumowaniu kasy i w złożonym zamówieniu (P6); strona koszyka
-nie ma pola kodu.
+Kryterium ukończenia: koszyk powyżej progu zachowuje darmową dostawę po wpisaniu kodu rabatowego albo naliczeniu rabatu
+koszykowego, bo próg liczy się od towarów po promocjach katalogowych, przed rabatem koszykowym i kodem (P6); promocja
+darmowej dostawy (`docs/features/promotions/spec.md`, R11, R13) zeruje koszt metod z progiem; strona koszyka nie ma
+pola kodu.
 
 ## Poza zakresem
 
@@ -52,7 +53,7 @@ nie ma pola kodu.
 | Osobne stany zamówienia, płatności i przesyłki | P1. |
 | Pobranie (płatność przy odbiorze) | Decyzja właściciela. |
 | Zwrot bez kosztu dostawy przy zwrocie wszystkich sztuk | P13. |
-| Kody rabatowe na darmową dostawę | Decyzja właściciela; kod nie obniża kosztu dostawy (P6). |
+| Kody rabatowe na darmową dostawę | Decyzja właściciela; kod nie obniża kosztu dostawy (P6). Darmową dostawę daje promocja koszykowa (P6). |
 | Cena zależna od wagi lub gabarytu | P5: katalog nie ma wagi. |
 | Wysyłki częściowe | P10. |
 | Zapisane adresy klienta | #117. |
@@ -70,7 +71,7 @@ Decyzje właściciela:
 | P3 | Etap 1 ma tylko dostawę pod adres (kurier); metody definiuje administrator. Paczkomaty, punkty odbioru, odbiór osobisty, etykiety i integracja z przewoźnikiem albo brokerem to etap 2: osobny epik bez ustalonego terminu, w kolejności priorytetów właściciela. Brak Paczkomatów nie blokuje startu sprzedaży. |
 | P4 | VAT od dostawy: brutto dostawy dzieli się proporcjonalnie do brutto towarów zamówienia po rabatach w poszczególnych stawkach VAT, a każdy udział dostaje stawkę swoich towarów (nie 23% z urzędu ani stawkę z faktury przewoźnika). Podstawa: art. 29a ust. 6 pkt 2 ustawy o VAT (Dz.U. 2025 poz. 775) i interpretacje indywidualne Dyrektora KIS: z 4.02.2022, 0114-KDIP4-2.4012.862.2021.1.MC (stanowisko z kluczem opartym o ceny brutto towarów uznane za prawidłowe), oraz z 18.03.2024, 0114-KDIP4-1.4012.66.2024.2.DP (stawki towarów i podział proporcjonalny). Reguła dotyczy modelu: krajowa sprzedaż towarów opodatkowanych VAT, dostawę organizuje sprzedawca jako element sprzedaży, jedna stała cena brutto metody. Właściciel nie ma księgowej; regułę przyjął na podstawie tych źródeł. |
 | P5 | Jedna stała cena brutto na metodę. Bez cen zależnych od wagi i gabarytu. |
-| P6 | Darmowa dostawa: opcjonalny próg na metodę, porównywany z wartością towarów po rabatach. Kod rabatowy nigdy nie obniża samego kosztu dostawy, ale może obniżyć wartość towarów poniżej progu i wtedy klient traci darmową dostawę. Odczyt koszyka z kodem (podgląd koszyka w kasie) i podsumowanie kasy pokazują to od razu po zastosowaniu kodu (koszt dostawy, „Do darmowej dostawy brakuje Y zł”); strona koszyka nie ma pola kodu. Kryterium akceptacji: koszyk powyżej progu spada poniżej niego po wpisaniu kodu, a dostawa staje się płatna w odczycie koszyka z kodem (podgląd koszyka w kasie), w podsumowaniu kasy i w zamówieniu. |
+| P6 | Darmowa dostawa: opcjonalny próg na metodę, porównywany z wartością towarów po promocjach katalogowych, przed rabatem koszykowym i kodem (R12 PROMOTIONS-2: kod nie odbiera już darmowej dostawy). Koszt metody liczy Pricing w wycenie koszyka (`QuoteBasket`, `docs/features/promotions/spec.md`): 0 od progu, a także dla metod z progiem, gdy wygrywa kombinacja z promocją darmowej dostawy (R11); metody bez progu zostają płatne. Wycena dostaje od Cart i Ordering koszt i próg metod; przed wyborem metody wybór kombinacji używa najtańszej metody, po wyborze jej kosztu (R13). Odczyt koszyka z kodem (podgląd w kasie) i podsumowanie kasy pokazują koszt dostawy i „Do darmowej dostawy brakuje Y zł” liczone z tej samej wyceny; strona koszyka nie ma pola kodu. |
 | P7 | Ekran panelu „Dostawa” dla roli `admin`: nazwa, opis (czas dostawy), cena brutto, próg „darmowa od”, aktywność, kolejność wyświetlania, szablon linku śledzenia. |
 | P8 | Koszyk pokazuje „Dostawa od X zł” (najtańsza aktywna metoda) i „Do darmowej dostawy brakuje Y zł”, policzone przez API. Metodę wybiera się dopiero w kasie. |
 | P9 | Numer przesyłki wpisuje pracownik przy „Wyślij”, opcjonalnie. Przewoźnik to nazwa metody (bez osobnego pola przewoźnika). Link śledzenia jest w e-mailu „wysłane” i na stronie zamówienia klienta. |
@@ -235,7 +236,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 - Podsumowanie: `fromGross` = najmniejszy `costGross`; `missingToFreeGross` = najmniejsza dodatnia brakująca kwota
   wśród metod, `null` gdy `fromGross` = 0 albo żadna metoda nie ma progu.
 - Zero aktywnych metod: pusta lista, `fromGross` i `missingToFreeGross` `null`.
-- `goodsGross` to wartość towarów po rabatach (promocje i kod); `goodsGross` < 0 to błąd logiki (`InvalidArgumentException`).
+- Próg (`freeFromGross`) jest porównywany z wartością towarów po promocjach katalogowych, przed rabatem koszykowym i kodem (P6); `goodsGross` w kwocie do zapłaty to wartość towarów po wszystkich rabatach; `goodsGross` < 0 to błąd logiki (`InvalidArgumentException`). W koszyku i zamówieniu koszt metody liczy wycena Pricing (`QuoteBasket`), która uwzględnia też promocję darmowej dostawy; `QuoteDelivery` zostaje dla odczytu metod bez koszyka.
 
 ## W3. Podział kosztu dostawy na stawki VAT (Pricing)
 
@@ -263,8 +264,9 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 - Port `CartDelivery` (Cart Application) z adapterem `Cart/Infrastructure/Delivery/QueryBusCartDelivery` (`QuoteDelivery`).
 - `CartView.delivery`: `null`, gdy w koszyku nie ma linii do kupienia; inaczej `{fromGross, missingToFreeGross,
   options: [{methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross}]}`, liczone od
-  `totals.gross` (towary po rabatach, z kodem z parametru `discountCode` podglądu). `totalGross` = `totals.gross` +
-  `costGross`, liczy API. Szablonu linku śledzenia koszyk nie zwraca.
+  `totals.gross` (towary po rabatach, z kodem z parametru `discountCode` podglądu), a `costGross` i `missingToFreeGross`
+  każdej metody zwraca wycena Pricing (próg od towarów przed rabatem koszykowym i kodem, promocja darmowej dostawy).
+  `totalGross` = `totals.gross` + `costGross`, liczy API. Szablonu linku śledzenia koszyk nie zwraca.
 - Odczyt koszyka gościa i klienta, z kodem i bez; kontrakt w `openapi.json`, klient sklepu wygenerowany. Pusty
   koszyk BFF (`bff.ts:29-35`) ma `delivery: null`.
 - Strona koszyka (`apps/store/src/cart/CartPage.tsx`) pod sumą:

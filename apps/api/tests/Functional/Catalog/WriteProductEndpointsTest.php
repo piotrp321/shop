@@ -320,7 +320,7 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertSame([['propertyPath' => 'mainCategoryId', 'title' => 'Kategoria nie istnieje.']], $this->violations());
 
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         $this->api('POST', self::PRODUCTS, $this->body(['additionalCategoryIds' => [$other->id()->toString(), self::UNKNOWN_ID]]));
         self::assertSame([['propertyPath' => 'additionalCategoryIds[1]', 'title' => 'Kategoria nie istnieje.']], $this->violations());
     }

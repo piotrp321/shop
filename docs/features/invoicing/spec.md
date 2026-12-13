@@ -159,7 +159,7 @@ Dane sprzedawcy są w nowym module `Configuration`, w sekcji panelu „Ustawieni
 `LineAmounts`):
 - cena jednostkowa brutto po promocji;
 - ilość;
-- rabat z kodu;
+- rabat pozycji (udział rabatu koszykowego i kodu, z kwot pozycji zamówienia, R14 w `docs/features/promotions/spec.md`);
 - wartość brutto po rabacie.
 
 Dostawa daje jedną pozycję na każdy udział stawki (`OrderDeliveryShare`).

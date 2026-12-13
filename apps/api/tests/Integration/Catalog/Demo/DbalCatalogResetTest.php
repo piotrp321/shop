@@ -11,6 +11,7 @@ use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
 use App\Catalog\Infrastructure\Demo\DbalCatalogReset;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\DBAL\Connection;
@@ -157,7 +158,7 @@ final class DbalCatalogResetTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $main = CategoryFactory::createOne();
         $extra = CategoryFactory::createOne();
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $categories->save($main);
         $categories->save($extra);
         new DoctrineProductRepository($entityManager)->save(

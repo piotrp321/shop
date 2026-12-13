@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import CombinationSwitches from "@/components/CombinationSwitches.vue";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { statusLabel, statusVariant } from "@/discount-codes/format";
 import { canManageDiscountCodes } from "@/auth/permissions";
@@ -72,6 +73,19 @@ const ids = { code: useId(), kind: useId(), kindLabel: useId(), value: useId(), 
 
 const termsDisabled = computed(() => readOnly.value || termsLocked.value);
 const limitDisabled = computed(() => readOnly.value || limitLocked.value);
+const COMBINATION_OPTIONS = [
+  { key: "combinesWithCatalog", label: "Z promocją katalogową" },
+  { key: "combinesWithCart", label: "Z automatycznym rabatem koszykowym" },
+  { key: "combinesWithFreeDelivery", label: "Z darmową dostawą" },
+];
+const combinationValues = computed(() => ({
+  combinesWithCatalog: data.value.combinesWithCatalog,
+  combinesWithCart: data.value.combinesWithCart,
+  combinesWithFreeDelivery: data.value.combinesWithFreeDelivery,
+}));
+function setCombination(key: string, value: boolean): void {
+  (data.value as unknown as Record<string, boolean>)[key] = value;
+}
 const valueLabel = computed(() => (data.value.kind === "percent" ? "Rabat (%)" : "Kwota rabatu (zł)"));
 
 const root = ref<HTMLElement | null>(null);
@@ -188,7 +202,7 @@ const crumbs = computed(() => [
         v-else-if="termsLocked"
         data-testid="terms-locked-note"
       >
-        <AlertDescription>Kod już obowiązuje: rodzaj, wartość, minimum i początek są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.</AlertDescription>
+        <AlertDescription>Kod już obowiązuje: rodzaj, wartość, minimum, początek i łączenie z promocjami są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.</AlertDescription>
       </Alert>
       <Alert
         v-if="error"
@@ -353,6 +367,17 @@ const crumbs = computed(() => [
                 </template>
               </FormField>
             </div>
+          </FormSection>
+
+          <FormSection title="Łączenie z promocjami">
+            <CombinationSwitches
+              legend="Kod działa razem z"
+              hint="Linie w promocji katalogowej, z którą kod się nie łączy, wypadają z podstawy rabatu kodu. Bez łączenia z rabatem koszykowym obowiązuje korzystniejszy z dwóch."
+              :options="COMBINATION_OPTIONS"
+              :values="combinationValues"
+              :disabled="termsDisabled"
+              @change="setCombination"
+            />
           </FormSection>
 
           <FormSection title="Okres i limit">

@@ -54,7 +54,7 @@ final class DbalPricingResetTest extends KernelTestCase
         $connection->executeStatement("DELETE FROM messenger_messages WHERE queue_name IN ('promotions', 'scheduled', 'outbox', 'failed')");
         foreach (['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c7001', '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c7002'] as $id) {
             $connection->executeStatement(
-                "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 15, NOW(), NOW() + interval '30 days', NOW(), NOW(), 1)",
+                "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 'catalog', 'percent', 15, false, true, true, true, NOW(), NOW() + interval '30 days', NOW(), NOW(), 1)",
                 [$id],
             );
             $connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, gen_random_uuid())', [$id]);
@@ -87,7 +87,7 @@ final class DbalPricingResetTest extends KernelTestCase
         $connection = $entityManager->getConnection();
         foreach (['WITAJ10', 'MINUS50'] as $text) {
             $connection->executeStatement(
-                "INSERT INTO pricing_discount_code (id, code, kind, percent_off, starts_at, enabled, created_at, updated_at, version) VALUES (gen_random_uuid(), ?, 'percent', 10, NOW(), TRUE, NOW(), NOW(), 1)",
+                "INSERT INTO pricing_discount_code (id, code, kind, percent_off, starts_at, enabled, created_at, updated_at, version, combines_with_catalog, combines_with_cart, combines_with_free_delivery) VALUES (gen_random_uuid(), ?, 'percent', 10, NOW(), TRUE, NOW(), NOW(), 1, TRUE, FALSE, TRUE)",
                 [$text],
             );
         }

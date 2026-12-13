@@ -30,11 +30,33 @@ function variant(id: string, overrides: Partial<PromotionVariant> = {}): Promoti
   };
 }
 
+/** What the form sends for a catalog promotion of 20% with the default combinations (R5). */
+const CATALOG_BODY = {
+  type: "catalog",
+  benefitKind: "percent",
+  benefitValue: 20,
+  categoryId: null,
+  minimumOrderGross: null,
+  combinesWithCatalog: true,
+  combinesWithCart: true,
+  combinesWithCode: true,
+  combinesWithFreeDelivery: true,
+};
+
 function promotion(overrides: Partial<Promotion> = {}): Promotion {
   return {
     id: "promo-1",
     name: "Jesień w górach",
-    percentOff: 20,
+    type: "catalog",
+    benefitKind: "percent",
+    benefitValue: 20,
+    categoryId: null,
+    categoryName: null,
+    minimumOrderGross: null,
+    combinesWithCatalog: true,
+    combinesWithCart: true,
+    combinesWithCode: true,
+    combinesWithFreeDelivery: true,
     startsAt: "2026-11-10T23:00:00+00:00",
     endsAt: "2026-11-20T23:00:00+00:00",
     status: "planned",
@@ -118,7 +140,7 @@ describe("usePromotionForm", () => {
 
       expect(mocks.get).not.toHaveBeenCalled();
       expect(started.form.loaded.value).toBe(true);
-      expect(started.form.form.value).toEqual({ name: "", percentOff: "", startNow: false, startsAt: "", endsAt: "", variants: [] });
+      expect(started.form.form.value).toMatchObject({ name: "", type: "catalog", benefitKind: "percent", benefitValue: "", scope: "variants", categoryId: null, combinesWithCatalog: true, combinesWithCart: true, combinesWithCode: true, combinesWithFreeDelivery: true, startNow: false, variants: [] });
       expect(started.form.dirty.value).toBe(false);
       expect(started.form.status.value).toBeNull();
     });
@@ -129,7 +151,7 @@ describe("usePromotionForm", () => {
       expect(mocks.get).toHaveBeenCalledWith(PROMOTION, { params: { path: { id: "promo-1" } } });
       expect(form.form.value).toMatchObject({
         name: "Jesień w górach",
-        percentOff: "20",
+        benefitValue: "20",
         startNow: false,
         startsAt: "2026-11-11T00:00",
         endsAt: "2026-11-21T00:00",
@@ -222,7 +244,7 @@ describe("usePromotionForm", () => {
       const started = await start({ id: null });
       wrapper = started.wrapper;
       started.form.form.value.name = "  Jesień w górach ";
-      started.form.form.value.percentOff = "20";
+      started.form.form.value.benefitValue = "20";
       started.form.form.value.startsAt = "2026-11-11T00:00";
       started.form.form.value.endsAt = "2026-11-21T00:00";
       started.form.addVariants([variant("v-1"), variant("v-2")]);
@@ -238,7 +260,7 @@ describe("usePromotionForm", () => {
       expect(mocks.post).toHaveBeenCalledWith(PROMOTIONS, {
         body: {
           name: "  Jesień w górach ",
-          percentOff: 20,
+          ...CATALOG_BODY,
           startsAt: "2026-11-10T23:00:00Z",
           endsAt: "2026-11-20T23:00:00Z",
           variantIds: ["v-1", "v-2"],
@@ -283,8 +305,8 @@ describe("usePromotionForm", () => {
     });
 
     it.each([
-      ["a percent that is not a whole number", { percentOff: "20,5" }, "percentOff"],
-      ["an empty percent", { percentOff: "" }, "percentOff"],
+      ["a percent that is not a whole number", { benefitValue: "20,5" }, "benefitValue"],
+      ["an empty percent", { benefitValue: "" }, "benefitValue"],
       ["an empty end", { endsAt: "" }, "endsAt"],
       ["an end in the hour that does not exist", { endsAt: "2026-03-29T02:30" }, "endsAt"],
       ["an empty start without „od teraz”", { startsAt: "" }, "startsAt"],
@@ -312,9 +334,9 @@ describe("usePromotionForm", () => {
     it("puts the whole promotion with the version of the view", async () => {
       const { form } = await open();
       form.form.value.name = "Zimowa wyprzedaż";
-      form.form.value.percentOff = "30";
+      form.form.value.benefitValue = "30";
       form.removeVariant("v-2");
-      mocks.put.mockResolvedValue(ok(promotion({ name: "Zimowa wyprzedaż", percentOff: 30, version: 5, variants: [variant("v-1")] })));
+      mocks.put.mockResolvedValue(ok(promotion({ name: "Zimowa wyprzedaż", benefitValue: 30, version: 5, variants: [variant("v-1")] })));
 
       expect(await form.save()).toBe("success");
 
@@ -322,7 +344,8 @@ describe("usePromotionForm", () => {
         params: { path: { id: "promo-1" } },
         body: {
           name: "Zimowa wyprzedaż",
-          percentOff: 30,
+          ...CATALOG_BODY,
+          benefitValue: 30,
           startsAt: "2026-11-10T23:00:00+00:00",
           endsAt: "2026-11-20T23:00:00+00:00",
           variantIds: ["v-1"],
@@ -373,7 +396,7 @@ describe("usePromotionForm", () => {
       form.form.value.name = "Nowa nazwa";
       form.form.value.endsAt = "2026-11-25T12:00";
       // The view disables these; the form must not send them even if something changed them.
-      form.form.value.percentOff = "50";
+      form.form.value.benefitValue = "50";
       form.form.value.startNow = true;
       form.form.value.startsAt = "2026-12-01T00:00";
       form.form.value.variants = [variant("v-9")];
@@ -383,7 +406,7 @@ describe("usePromotionForm", () => {
 
       expect(mocks.put.mock.calls[0]![1].body).toEqual({
         name: "Nowa nazwa",
-        percentOff: 20,
+        ...CATALOG_BODY,
         startsAt: "2026-11-10T23:00:00+00:00",
         endsAt: "2026-11-25T11:00:00Z",
         variantIds: ["v-1", "v-2"],
@@ -429,7 +452,7 @@ describe("usePromotionForm", () => {
         params: { path: { id: "promo-1" } },
         body: {
           name: "Jesień w górach",
-          percentOff: 20,
+          ...CATALOG_BODY,
           startsAt: "2026-11-10T23:00:00+00:00",
           endsAt: "2026-11-15T10:20:30.456Z",
           variantIds: ["v-1", "v-2"],
@@ -713,14 +736,14 @@ describe("usePromotionForm", () => {
     ])("unlocks the fields with the values that were sent after %s", async (_name, fail) => {
       const { form } = await open();
       form.form.value.name = "Wysłana";
-      form.form.value.percentOff = "35";
+      form.form.value.benefitValue = "35";
       fail();
 
       expect(await form.save()).toBe("failure");
 
       expect(form.locked.value).toBe(false);
       expect(form.form.value.name).toBe("Wysłana");
-      expect(form.form.value.percentOff).toBe("35");
+      expect(form.form.value.benefitValue).toBe("35");
     });
 
     it("locks the fields while „Zakończ teraz” or „Usuń” runs, as the answer replaces the form", async () => {
@@ -789,7 +812,7 @@ describe("usePromotionForm", () => {
 
     it("ignores the answer of a create that comes after the form of a new promotion was opened again", async () => {
       const { form, id, onCreated } = await open(promotion(), { id: null });
-      Object.assign(form.form.value, { name: "N", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
+      Object.assign(form.form.value, { name: "N", benefitValue: "10", startNow: true, endsAt: "2026-11-21T00:00" });
       form.addVariants([variant("v-1")]);
       let release!: (value: unknown) => void;
       mocks.post.mockImplementation(() => new Promise((resolve) => (release = resolve)));
@@ -1039,7 +1062,7 @@ describe("usePromotionForm", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       vi.setSystemTime(new Date(NOW));
       const { form, id, onCreated } = await open(promotion(), { id: null });
-      Object.assign(form.form.value, { name: "N", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
+      Object.assign(form.form.value, { name: "N", benefitValue: "10", startNow: true, endsAt: "2026-11-21T00:00" });
       form.addVariants([variant("v-1")]);
       mocks.post.mockResolvedValue(ok(promotion({ status: "planned", startsAt: "2026-11-15T10:20:31+00:00" }), 201));
 
@@ -1152,6 +1175,138 @@ describe("usePromotionForm", () => {
     });
   });
 
+  describe("the type, the benefit and the scope (PROMOTIONS-2)", () => {
+    async function fillNewCart() {
+      const started = await start({ id: null });
+      wrapper = started.wrapper;
+      started.form.setType("cart");
+      Object.assign(started.form.form.value, { name: "Rabat od 300", benefitValue: "10", minimumOrder: "300", startsAt: "2026-11-11T00:00", endsAt: "2026-11-21T00:00" });
+      return started;
+    }
+
+    it("sends a cart percent discount with the minimum in grosze, no scope and the default combinations of a cart promotion", async () => {
+      const { form } = await fillNewCart();
+      mocks.post.mockResolvedValue(ok(promotion(), 201));
+
+      await form.save();
+
+      expect(mocks.post.mock.calls[0]![1].body).toEqual({
+        name: "Rabat od 300",
+        type: "cart",
+        benefitKind: "percent",
+        benefitValue: 10,
+        startsAt: "2026-11-10T23:00:00Z",
+        endsAt: "2026-11-20T23:00:00Z",
+        variantIds: [],
+        categoryId: null,
+        minimumOrderGross: 30000,
+        combinesWithCatalog: true,
+        combinesWithCart: true,
+        combinesWithCode: false,
+        combinesWithFreeDelivery: true,
+      });
+    });
+
+    it("sends an amount in grosze", async () => {
+      const { form } = await fillNewCart();
+      form.setBenefitKind("amount");
+      form.form.value.benefitValue = "25,50";
+      mocks.post.mockResolvedValue(ok(promotion(), 201));
+
+      await form.save();
+
+      expect(mocks.post.mock.calls[0]![1].body).toMatchObject({ benefitKind: "amount", benefitValue: 2550, minimumOrderGross: 30000 });
+    });
+
+    it("sends no value for a free delivery, and clears the typed one", async () => {
+      const { form } = await fillNewCart();
+      form.setBenefitKind("free_delivery");
+      expect(form.form.value.benefitValue).toBe("");
+      mocks.post.mockResolvedValue(ok(promotion(), 201));
+
+      await form.save();
+
+      expect(mocks.post.mock.calls[0]![1].body).toMatchObject({ benefitKind: "free_delivery", benefitValue: null });
+    });
+
+    it("sends the category and no variants for a catalog promotion of a category, and the variants and no category otherwise", async () => {
+      const started = await start({ id: null });
+      wrapper = started.wrapper;
+      const { form } = started;
+      Object.assign(form.form.value, { name: "Namioty", benefitValue: "15", startsAt: "2026-11-11T00:00", endsAt: "2026-11-21T00:00", scope: "category", categoryId: "c-2" });
+      form.addVariants([variant("v-1")]);
+      mocks.post.mockResolvedValue(ok(promotion(), 201));
+
+      await form.save();
+
+      expect(mocks.post.mock.calls[0]![1].body).toMatchObject({ type: "catalog", variantIds: [], categoryId: "c-2", minimumOrderGross: null });
+    });
+
+    it.each([
+      ["a category promotion without a category", { scope: "category", categoryId: null }, "categoryId"],
+      ["a cart promotion without a minimum", { type: "cart", minimumOrder: "" }, "minimumOrderGross"],
+      ["an amount that is not złoty", { benefitKind: "amount", benefitValue: "1,999" }, "benefitValue"],
+    ])("does not send %s", async (_name, change, path) => {
+      const started = await start({ id: null });
+      wrapper = started.wrapper;
+      Object.assign(started.form.form.value, { name: "N", benefitValue: "10", startsAt: "2026-11-11T00:00", endsAt: "2026-11-21T00:00" }, change);
+
+      expect(await started.form.save()).toBe("failure");
+
+      expect(mocks.post).not.toHaveBeenCalled();
+      expect(started.form.errorsAt(path)).toHaveLength(1);
+    });
+
+    it("follows the type: a cart promotion does not combine with a code by default, a catalog one does, and it cannot be a free delivery", async () => {
+      const { form } = await fillNewCart();
+      expect(form.form.value.combinesWithCode).toBe(false);
+
+      form.setBenefitKind("free_delivery");
+      form.setType("catalog");
+
+      expect(form.form.value).toMatchObject({ type: "catalog", benefitKind: "percent", benefitValue: "", combinesWithCode: true });
+    });
+
+    it("loads an amount and a minimum as złoty and a category as the scope", async () => {
+      const { form } = await open(promotion({ type: "cart", benefitKind: "amount", benefitValue: 2550, minimumOrderGross: 30000, variants: [] }));
+      expect(form.form.value).toMatchObject({ type: "cart", benefitKind: "amount", benefitValue: "25,50", minimumOrder: "300,00" });
+      expect(form.dirty.value).toBe(false);
+
+      wrapper?.unmount();
+      const category = await open(promotion({ categoryId: "c-2", categoryName: "Namioty", variants: [] }));
+      expect(category.form.form.value).toMatchObject({ scope: "category", categoryId: "c-2" });
+    });
+
+    it("sends the stored type, benefit, scope and combinations of an active promotion, and ending sends them too", async () => {
+      const stored = promotion({ status: "active", type: "cart", benefitKind: "amount", benefitValue: 2550, minimumOrderGross: 30000, combinesWithCode: false, variants: [] });
+      const { form } = await open(stored);
+      form.form.value.name = "Nowa nazwa";
+      Object.assign(form.form.value, { type: "catalog", benefitKind: "percent", benefitValue: "5", minimumOrder: "1", combinesWithCode: true });
+      mocks.put.mockResolvedValue(ok(stored));
+
+      await form.save();
+
+      expect(mocks.put.mock.calls[0]![1].body).toMatchObject({
+        type: "cart",
+        benefitKind: "amount",
+        benefitValue: 2550,
+        minimumOrderGross: 30000,
+        categoryId: null,
+        variantIds: [],
+        combinesWithCode: false,
+      });
+    });
+
+    it("does not change the type, the benefit or the combinations of an active promotion or while the form is locked", async () => {
+      const { form } = await open(promotion({ status: "active" }));
+      form.setType("cart");
+      form.setBenefitKind("amount");
+      form.setCombination("combinesWithCode", false);
+
+      expect(form.form.value).toMatchObject({ type: "catalog", benefitKind: "percent", combinesWithCode: true });
+    });
+  });
+
   describe("deleting", () => {
     it("deletes a planned promotion with the version of the view and leaves the form", async () => {
       const { form, onDeleted } = await open();
@@ -1224,48 +1379,6 @@ describe("usePromotionForm", () => {
       return started;
     }
 
-    it("marks the variants of a 409 promotion-overlap and keeps what was typed", async () => {
-      const { form } = await openChanged();
-      mocks.put.mockResolvedValue(
-        conflict("promotion-overlap", "Część wariantów jest już w innej promocji w tym okresie.", { conflictingVariantIds: ["v-2"] }),
-      );
-      mocks.get.mockClear();
-
-      expect(await form.save()).toBe("failure");
-
-      expect(form.isConflicting("v-2")).toBe(true);
-      expect(form.isConflicting("v-1")).toBe(false);
-      expect(form.error.value).toBe("Część wariantów jest już w innej promocji w tym okresie.");
-      expect(form.form.value.name).toBe("Inna");
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-
-    it("marks the variants of an overlap on creating too", async () => {
-      const started = await start({ id: null });
-      wrapper = started.wrapper;
-      Object.assign(started.form.form.value, { name: "N", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
-      started.form.addVariants([variant("v-1")]);
-      mocks.post.mockResolvedValue(conflict("promotion-overlap", "Kolizja.", { conflictingVariantIds: ["v-1"] }));
-
-      await started.form.save();
-
-      expect(started.form.isConflicting("v-1")).toBe(true);
-    });
-
-    it("forgets the mark of a variant that is removed and the marks when the next save starts", async () => {
-      const { form } = await openChanged();
-      mocks.put.mockResolvedValue(conflict("promotion-overlap", "Kolizja.", { conflictingVariantIds: ["v-1", "v-2"] }));
-      await form.save();
-
-      form.removeVariant("v-1");
-      expect(form.isConflicting("v-1")).toBe(false);
-      expect(form.isConflicting("v-2")).toBe(true);
-
-      mocks.put.mockResolvedValue(ok(promotion()));
-      await form.save();
-      expect(form.isConflicting("v-2")).toBe(false);
-    });
-
     it("keeps the draft, the base and the version after a 409 of the version, says so, and does not read the promotion (E7)", async () => {
       const { form } = await openChanged();
       mocks.put.mockResolvedValue(conflict("about:blank", "Ktoś zmienił."));
@@ -1298,15 +1411,6 @@ describe("usePromotionForm", () => {
       expect(mocks.get).not.toHaveBeenCalled();
     });
 
-    it("does not offer the server state after a 409 of overlapping promotions, which keeps what was typed", async () => {
-      const { form } = await openChanged();
-      mocks.put.mockResolvedValue(conflict("promotion-overlap", "Kolizja.", { conflictingVariantIds: ["v-2"] }));
-
-      await form.save();
-
-      expect(form.safety.restoreOffered.value).toBe(false);
-    });
-
     it("shows the detail of a 409 on deleting and reloads", async () => {
       const { form, onDeleted } = await open();
       mocks.delete.mockResolvedValue(conflict("promotion-not-editable", "Tylko zaplanowaną promocję można usunąć."));
@@ -1337,7 +1441,7 @@ describe("usePromotionForm", () => {
           status: 422,
           violations: [
             { propertyPath: "name", title: "Nazwa jest za długa." },
-            { propertyPath: "percentOff", title: "Procent musi być od 1 do 90." },
+            { propertyPath: "benefitValue", title: "Procent musi być od 1 do 90." },
             { propertyPath: "variantIds[1]", title: "Wariant bez ceny nie może być w promocji." },
           ],
         }),
@@ -1346,7 +1450,7 @@ describe("usePromotionForm", () => {
       expect(await form.save()).toBe("failure");
 
       expect(form.errorsAt("name")).toEqual(["Nazwa jest za długa."]);
-      expect(form.errorsAt("percentOff")).toEqual(["Procent musi być od 1 do 90."]);
+      expect(form.errorsAt("benefitValue")).toEqual(["Procent musi być od 1 do 90."]);
       expect(form.errorsAt("variantIds")).toEqual(["Wariant bez ceny nie może być w promocji."]);
       expect(form.error.value).toBeNull();
     });
@@ -1380,7 +1484,7 @@ describe("usePromotionForm", () => {
     it("ignores the answer that arrives after the form was left", async () => {
       const { form, wrapper: mounted, onCreated } = await start({ id: null });
       wrapper = mounted;
-      Object.assign(form.form.value, { name: "N", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
+      Object.assign(form.form.value, { name: "N", benefitValue: "10", startNow: true, endsAt: "2026-11-21T00:00" });
       form.addVariants([variant("v-1")]);
       let release!: (value: unknown) => void;
       mocks.post.mockImplementation(() => new Promise((resolve) => (release = resolve)));
@@ -1621,7 +1725,7 @@ describe("usePromotionForm", () => {
       it("makes the result unknown after a 5xx, unlocks with the draft, and says nothing of a failure", async () => {
         const { form } = await open();
         form.form.value.name = "Moja";
-        form.form.value.percentOff = "35";
+        form.form.value.benefitValue = "35";
         mocks.put.mockResolvedValue(problem(502));
 
         expect(await form.save()).toBe("failure");
@@ -1630,7 +1734,7 @@ describe("usePromotionForm", () => {
         expect(form.error.value).toBeNull();
         expect(form.locked.value).toBe(false);
         expect(form.form.value.name).toBe("Moja");
-        expect(form.form.value.percentOff).toBe("35");
+        expect(form.form.value.benefitValue).toBe("35");
         expect(form.view.value?.version).toBe(4);
         expect(form.dirty.value).toBe(true);
       });
@@ -1693,9 +1797,9 @@ describe("usePromotionForm", () => {
       });
 
       it("is not the same when no request can be built from the draft, and the check puts no error at the field", async () => {
-        const form = await checkWith((current) => (current.form.value.percentOff = "abc"), PLAIN);
+        const form = await checkWith((current) => (current.form.value.benefitValue = "abc"), PLAIN);
         expect(form.view.value?.version).toBe(4);
-        expect(form.errorsAt("percentOff")).toEqual([]);
+        expect(form.errorsAt("benefitValue")).toEqual([]);
       });
     });
 
@@ -1718,7 +1822,7 @@ describe("usePromotionForm", () => {
 
       it("gives a 409 of another kind its own context, not the version, and nothing unknown", async () => {
         const { form } = await open();
-        form.form.value.percentOff = "30";
+        form.form.value.benefitValue = "30";
         mocks.put.mockResolvedValue(conflict("promotion-not-editable", "Rozpoczętej promocji nie można zmienić."));
         await form.save();
 
@@ -1738,7 +1842,7 @@ describe("usePromotionForm", () => {
       async function fillNew() {
         const started = await start({ id: null });
         wrapper = started.wrapper;
-        Object.assign(started.form.form.value, { name: "Nowa", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
+        Object.assign(started.form.form.value, { name: "Nowa", benefitValue: "10", startNow: true, endsAt: "2026-11-21T00:00" });
         started.form.addVariants([variant("v-1")]);
         const posts = holdCalls(mocks.post);
         const saving = started.form.save();
@@ -1773,18 +1877,6 @@ describe("usePromotionForm", () => {
         expect(onCreated).not.toHaveBeenCalled();
         expect(form.view.value).toBeNull();
         expect(form.form.value.name).toBe("Zmieniona nazwa");
-      });
-
-      it("adds that the earlier save may have created it to a 409 of overlapping promotions that follows", async () => {
-        const { form } = await fillNew();
-        await advance(10_000);
-        form.safety.unblock();
-        mocks.post.mockResolvedValue(conflict("promotion-overlap", "Kolizja.", { conflictingVariantIds: ["v-1"] }));
-
-        await form.save();
-
-        expect(form.error.value).toBe("Kolizja. Możliwe, że utworzył ją Twój wcześniejszy zapis.");
-        expect(form.isConflicting("v-1")).toBe(true);
       });
     });
   });

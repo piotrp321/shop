@@ -29,8 +29,6 @@ use App\Pricing\Domain\Price\PriceBreakdown;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Price\VariantPrice;
 use App\Pricing\Domain\Promotion\EffectivePrice;
-use App\Pricing\Domain\Promotion\PercentOff;
-use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use PHPUnit\Framework\TestCase;
@@ -191,7 +189,8 @@ final class OrderGeneratorTest extends TestCase
                 self::assertSame([$unit->net()->amount(), $unit->vat()->amount(), $price->rate->basisPoints()], [$line->unitNet, $line->unitVat, $line->vatRateBp]);
                 self::assertSame($price->promotion?->id, $line->promotionId);
                 self::assertSame($price->promotion?->name, $line->promotionName);
-                self::assertSame($price->promotion?->percentOff->value(), $line->promotionPercentOff);
+                self::assertSame($price->promotion?->benefit->percentOff()?->value(), $line->promotionPercentOff);
+                self::assertSame($price->promotion?->benefit->amountOff(), $line->promotionAmountOff);
                 self::assertSame(null === $price->promotion ? null : $price->regular->amount(), $line->regularUnitGross);
                 self::assertSame($product->taxClass, $line->taxClass);
             }
@@ -214,14 +213,15 @@ final class OrderGeneratorTest extends TestCase
                 $lines[] = BasketLine::of(VariantId::fromString($line->variantId), $line->quantity);
                 $regular = $line->regularUnitGross ?? $line->unitGross;
                 $catalogPrice = VariantPrice::reconstitute(VariantId::fromString($line->variantId), PriceBreakdown::fromGross(GrossPrice::pln($regular), $rates->rateFor(TaxClass::fromString($line->taxClass))), TaxClass::fromString($line->taxClass), 1, $order->placedAt);
-                $percent = null === $line->promotionPercentOff ? null : PercentOff::of($line->promotionPercentOff);
-                $effective = EffectivePrice::of($catalogPrice, $rates, $percent);
+                $spec = self::catalog()->timeline($line->variantId)->effectiveAt($order->placedAt)?->promotion;
+                self::assertSame($spec?->id, $line->promotionId);
+                $effective = EffectivePrice::of($catalogPrice, $rates, null === $spec ? [] : [$spec->catalogPromotion()]);
                 self::assertNotNull($effective);
-                $promotion = null === $line->promotionId ? null : new BasketPromotion(PromotionId::fromString($line->promotionId), (string) $line->promotionName, PercentOff::of((int) $line->promotionPercentOff));
+                $promotion = null === $spec ? null : new BasketPromotion($spec->catalogPromotion(), $spec->name);
                 $prices[$line->variantId] = new BasketPrice($effective, TaxClass::fromString($line->taxClass), $promotion);
             }
             $code = null === $order->discountCode ? null : self::aggregate($codes[$order->discountCode]);
-            $quote = BasketQuote::of($lines, $prices, $code, 0, $order->placedAt);
+            $quote = BasketQuote::of($lines, $prices, [], $code, 0, [], $order->placedAt);
 
             self::assertNull($quote->rejection(), $order->number);
             self::assertSame($quote->discountGross()->amount(), $order->discountGross ?? 0);
@@ -410,6 +410,6 @@ final class OrderGeneratorTest extends TestCase
 
     private static function aggregate(DiscountCodeSpec $code): DiscountCode
     {
-        return DiscountCode::reconstitute(DiscountCodeId::fromString($code->id), $code->code, $code->value, $code->minimumOrder, $code->period, $code->usageLimit, $code->enabled, $code->createdAt, null, $code->createdAt, null, 1);
+        return DiscountCode::reconstitute(DiscountCodeId::fromString($code->id), $code->code, $code->value, $code->minimumOrder, $code->period, $code->usageLimit, $code->enabled, $code->combinations, $code->createdAt, null, $code->createdAt, null, 1);
     }
 }

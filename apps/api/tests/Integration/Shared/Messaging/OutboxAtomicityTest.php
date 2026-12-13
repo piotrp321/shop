@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Shared\Messaging;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,7 +30,7 @@ final class OutboxAtomicityTest extends MessagingKernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->category = CategoryFactory::createOne();
-        (new DoctrineCategoryRepository($entityManager))->save($this->category);
+        (new DoctrineCategoryRepository($entityManager, new SystemClock()))->save($this->category);
     }
 
     public function testRollbackLeavesNeitherTheProductNorItsEvent(): void

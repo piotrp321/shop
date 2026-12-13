@@ -8,7 +8,7 @@ use App\Pricing\Application\Query\PromotionDetails;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A promotion with its variants. Times in UTC (RFC 3339), whole seconds; the period is [startsAt, endsAt).', required: ['id', 'name', 'percentOff', 'startsAt', 'endsAt', 'status', 'variantCount', 'version', 'updatedAt', 'updatedByName', 'variants'])]
+#[OA\Schema(description: 'A promotion with its variants. Times in UTC (RFC 3339), whole seconds; the period is [startsAt, endsAt).', required: ['id', 'name', 'type', 'benefitKind', 'benefitValue', 'categoryId', 'categoryName', 'minimumOrderGross', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithCode', 'combinesWithFreeDelivery', 'startsAt', 'endsAt', 'status', 'variantCount', 'version', 'updatedAt', 'updatedByName', 'variants'])]
 final readonly class PromotionResponse
 {
     /**

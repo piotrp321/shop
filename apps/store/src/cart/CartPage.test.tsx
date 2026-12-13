@@ -51,6 +51,8 @@ const view = (lines: Line[], totals: Partial<CartView["totals"]> = {}, hasExclud
   },
   hasExcludedLines,
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery,
 });
 
@@ -118,6 +120,29 @@ const setQuantity = (name: string, value: string) => {
   fireEvent.change(qty(name), { target: { value } });
   fireEvent.blur(qty(name));
 };
+
+describe("CartPage promotions", () => {
+  const base = (): CartView => view([line("v1", "Buty", 2)], { gross: 1700, subtotalGross: 2000, discountGross: 300 }, false, delivery(0));
+
+  it("shows the cart promotion line and the free delivery promotion as the API gave them", async () => {
+    await renderWith({
+      ...base(),
+      cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+      freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+    });
+
+    expect(screen.getByTestId("cart-promotion").textContent).toMatch(/^−30,00/);
+    expect(screen.getByText("Rabat od 300 zł")).toBeTruthy();
+    expect(screen.getByTestId("cart-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+  });
+
+  it("shows neither without them", async () => {
+    await renderWith(base());
+
+    expect(screen.queryByTestId("cart-promotion")).toBeNull();
+    expect(screen.queryByTestId("cart-free-delivery")).toBeNull();
+  });
+});
 
 describe("CartPage loading", () => {
   it("says it is loading in the status region until the cart arrives", async () => {

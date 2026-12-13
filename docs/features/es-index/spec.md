@@ -70,7 +70,7 @@ które zostaje bez zmian.
 | `main_category_id` | `keyword` | kategoria główna; kafelek, a od #1213 filtr produktów podobnych | jest, #1213 |
 | `sort_path` | `keyword`, `index: false` | ścieżka kategorii głównej; klucz sortowania indeksu | jest |
 | `category_ids` | `keyword` | kategorie produktu, główna pierwsza | jest |
-| `category_ancestor_ids` | `keyword` | kategorie produktu z przodkami; filtr kategorii, odczyt poddrzewa (reindeks kategorii, w #1363 produkty promocji na kategorię) | jest, #1363 |
+| `category_ancestor_ids` | `keyword` | kategorie produktu z przodkami; filtr kategorii, odczyt poddrzewa (reindeks kategorii, produkty promocji na kategorię) | jest |
 | `main_image` | `object`, `enabled: false` | `{key, alt}` do kafelka i podpowiedzi | jest, #1213 |
 | `category_names`, `.folded` | `text`, jak `name` | nazwy kategorii produktu i przodków; fraza | jest |
 | `variants` | `nested`: `gross` (`long`), `purchasable` (`boolean`), `options` (`keyword`), `axes` (`keyword`, `index: false`) | jeden obiekt na wariant; warunki i agregacje, w których cena musi należeć do tego samego wariantu co opcja | jest |
@@ -131,7 +131,7 @@ Kolumna „Epik” podaje epik, który kształt dodał albo zmienił; „od #121
 | Z9 | produkty podobne | jedno `_search`: `filter` `status`, `purchasable: true`, `main_category_id` produktu, `range` `from_gross` w paśmie 50–200% jego ceny „od”, `must_not` `ids` produktu; `should`: `term` `brand` i po jednym `term` `attrs` na każdy token produktu (wynik rośnie z liczbą wspólnych cech); `size` 8, sort `_score`, `id_hi`, `id_lo`. Jedno zapytanie: mniej pasujących to krótsza lista. Wynik żyje w cache strony produktu (Varnish, do 24 h) bez własnego unieważniania (D6) | #1213 |
 | Z10 | zapytanie wariantu pomiaru świeżości | Z1 z kategorią, opcjami wariantu i `priceMin` = `priceMax` (`docs/features/search/spec.md`, „Weryfikacja wydajności”); w #1363 także po masowej zmianie cen | jest, #1363 |
 | Z11 | lista produktów panelu | `filter`: `match_phrase` `name.ng` albo `ids` (kod, SKU z bazy), `category_ancestor_ids`, `status`, `has_images`; sort `name_order` albo `updated_at`, potem `id`; `search_after` w punkcie w czasie; licznik ograniczony; eksport sortowany po `id`, `_shard_doc` | jest |
-| Z12 | identyfikatory poddrzewa | `filter` `category_ancestor_ids`, sort `id`, `search_after`; reindeks kategorii, a w #1363 produkty promocji na kategorię | jest, #1363 |
+| Z12 | identyfikatory poddrzewa | `filter` `category_ancestor_ids`, sort `id`, `search_after`; reindeks kategorii i produkty promocji na kategorię | jest |
 | Z13 | stan dokumentu produktu | `ids` jednego produktu, `product_version` z doc values (panel: czy indeks zawiera zapis) | jest |
 
 Parametry API, limity (liczba marek, parametrów i wartości w odpowiedzi), kolejność faset i format adresów to warstwa
@@ -144,12 +144,14 @@ Obserwacje z kodu (`develop`, 2026-12-12):
 - Każdy zapis to cały dokument z bieżącego stanu: migawka Catalog (DBAL), fakty oferty z Cart (`GetProductOffers`,
   paczki po 48: cena skuteczna z promocją i dostępność) i oceny. Ten sam tor mają przebudowa (`ProductBatchIndexer`),
   zmiana ceny i stanu (`ProductIndexing::reindexEach`, wsad do 100 zdarzeń), reindeks kategorii (`reindexMany`, partie
-  po 500 w szeregowym łańcuchu `jobs`) i zmiana promocji (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
-  produkt, bez wsadu, z osobnym unieważnieniem cache na produkt).
+  po 500 w szeregowym łańcuchu `jobs`), zmiana promocji wariantów (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
+  produkt, bez wsadu, z osobnym unieważnieniem cache na produkt) i zmiana promocji kategorii (przebieg `price_refresh`
+  przebudowy kategorii: kroki na `jobs` czytają z indeksu po 5000 id poddrzewa i rozsyłają je paczkami po 500 jako
+  `IndexDocuments` typu `product-refresh` na transport `indexing`; konsument woła `reindexMany` i `invalidateProducts`).
 - Wersja dokumentu to `external_gte`. API `_update` Elasticsearcha nie przyjmuje wersji zewnętrznej, więc częściowa
   aktualizacja samych cen nie zachowuje gwarancji „nowszy odczyt wygrywa”; ES i tak zapisuje przy niej cały dokument
   z obiektami `nested` od nowa.
-- Granica promocji publikuje zdarzenia wszystkich produktów promocji w jednej transakcji (dziś najwyżej 1000 wariantów).
+- Granica promocji wariantów publikuje zdarzenia wszystkich produktów promocji w jednej transakcji (najwyżej 1000 wariantów); granica promocji kategorii publikuje jedno zdarzenie `CategoryPromotionPricesChanged`, a produkty poddrzewa przepisuje przebieg `price_refresh` (`docs/features/promotions/spec.md`, R9).
 - Cache sklepu (`docs/features/frontend-cache/spec.md`, F8–F11): ścieżki zmiany produktu wołają po zapisie do indeksu
   `StorefrontCatalogCache::invalidateProducts()`, które od razu unieważnia stronę produktu (drugi PURGE po 30 s),
   a kategorie produktu i ich przodków dopisuje do okna `ListingPurges` (jeden PURGE listingów na 30 s, drugi po
@@ -174,7 +176,7 @@ Model ceny (D1):
 
 - Dokument niesie wyłącznie cenę skuteczną: `variants.gross`, `buy_prices`, `from_gross`, `max_gross` liczone jak dziś
   z `ProductOfferFacts`. Bez pól ceny promocyjnej, okna czasu i flagi promocji; zapytania Z1–Z4 się nie zmieniają.
-- Start i koniec promocji (także na kategorię, #1363) przepisuje dokumenty objętych produktów tym samym torem budowy
+- Start i koniec promocji (także na kategorię) przepisuje dokumenty objętych produktów tym samym torem budowy
   dokumentu, partiami i równolegle. Do czasu zapisu dokumentu filtr, sort i fasety ceny listingu pokazują stan sprzed
   zmiany (przyjęta czasowa niespójność). Koszyk i kasa liczą cenę przy odczycie i są poprawne od razu. API strony
   produktu też liczy cenę przy odczycie, ale jej zapis w Varnishu znika dopiero przy unieważnieniu, czyli po zapisie
@@ -185,8 +187,8 @@ Model ceny (D1):
 - Unieważnianie idzie istniejącymi klockami (`invalidateProducts()` z oknem `ListingPurges`, `invalidateCatalog()`),
   bez nowego mechanizmu. Przy propagacji trwającej minuty listingi objętych kategorii i ich przodków są unieważniane
   w każdym oknie 30 s, więc przez ten czas trafiają do Elasticsearcha częściej niż zwykle: pomiar C zapisuje
-  trafienia Varnisha i p95 listingów z tego okna. Kolejność i zakres unieważnień na granicy promocji na kategorię
-  ustala #1363 z tych klocków.
+  trafienia Varnisha i p95 listingów z tego okna. Na granicy promocji na kategorię każda paczka
+  `product-refresh` unieważnia strony swoich produktów (`invalidateProducts`) po zapisie dokumentów; katalogu jako całości nie unieważnia.
 - Wariantu z dwiema cenami i oknem czasu rozstrzyganym w zapytaniu nie projektuje się ani nie mierzy, dopóki pomiar
   nie pokaże, że model z samą ceną skuteczną nie mieści się w celu.
 
@@ -231,7 +233,7 @@ wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu
 ES-INDEX wypełnia nowe pola danymi generatora i seeda, bez funkcji sklepu: marka i parametry produktów istnieją od
 PRODUCT-DATA (`docs/features/product-data/spec.md`), a globalną listę parametrów filtrowalnych Catalog (D3) ES-INDEX
 dodaje jako dane (migracja schematu) i wypełnia generatorem i seedem. Interfejs, API filtrów i zarządzanie listą
-w panelu powstają w #1213. Promocje na kategorię tworzy generator w #1363.
+w panelu powstają w #1213. Promocje na kategorię tworzy generator.
 
 Lista parametrów filtrowalnych to tabela `catalog_filterable_parameter`: klucz nazwy (`ProductParameter::keyOfName`,
 małe litery po normalizacji tekstu) i nazwa w formie listy. Parametr produktu jest na liście, gdy jego klucz jest

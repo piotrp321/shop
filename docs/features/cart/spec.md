@@ -9,7 +9,7 @@ usuwa pozycje i widzi sumy policzone przez API. Koszyk przeżywa odświeżenie i
 gościa łączy się z koszykiem klienta, a klient widzi ten sam koszyk na każdym urządzeniu.
 
 Cena wariantu w koszyku i w ofercie listy to cena skuteczna z Pricing (w aktywnej promocji cena promocyjna,
-`docs/features/promotions/spec.md`); koszyk nie oznacza promocji. Ceny i sumy linii możliwych do kupienia pochodzą
+`docs/features/promotions/spec.md`); koszyk nie oznacza promocji katalogowych, a pokazuje rabat koszykowy i darmową dostawę z promocji koszykowych. Ceny i sumy linii możliwych do kupienia pochodzą
 z jednej wyceny Pricing (`QuoteBasket`, ta sama co przy złożeniu zamówienia), a odczyt koszyka przyjmuje kod rabatowy
 do podglądu w kasie (`docs/features/discount-codes/spec.md`); kod nie jest zapisywany w koszyku. Poza zakresem:
 rezerwacja stanu (robi ją złożenie zamówienia w Ordering), płatności, strona produktu, panel administracyjny. Odczyt
@@ -28,7 +28,7 @@ koszyka pokazuje też koszt dostawy, próg darmowej dostawy i opcje (metody dost
 | 5 | Koszyk gościa z pozycjami wygasa po 30 dniach od ostatniej zmiany, koszyk gościa bez pozycji (nowy albo po usunięciu ostatniej pozycji) po 1 dniu, koszyk klienta po 180 dniach. Wygasły koszyk zachowuje się jak pusty, fizycznie usuwa go `cart:purge-expired`. |
 | 6 | Pozycje nigdy nie znikają same. Pozycja bez ceny, niedostępna, z ilością większą niż dostępna albo z wariantem usuniętym z katalogu ma etykietę i przycisk „Usuń”. Suma obejmuje tylko pozycje możliwe do kupienia. |
 | 7 | Dostępność ogranicza ilość przy dodaniu i zwiększeniu ilości, bez rezerwacji i bez ujawniania liczby sztuk. Wiąże dopiero rezerwacja przy złożeniu zamówienia (Ordering). |
-| 8 | Sumy: wartość brutto przed kodem, rabat kodu, brutto do zapłaty i liczba sztuk, bez VAT. Licznik sztuk w nagłówku. |
+| 8 | Sumy: wartość brutto przed rabatami, rabat koszykowy i rabat kodu, brutto do zapłaty i liczba sztuk, bez VAT. Licznik sztuk w nagłówku. |
 | 9 | Koszyk pokazuje zawsze cenę aktualną, bez informacji o zmianie ceny. Cenę zamraża zamówienie. |
 | 10 | Po wylogowaniu przeglądarka pokazuje pusty koszyk gościa; koszyk klienta zostaje na koncie. |
 
@@ -38,9 +38,9 @@ koszyka pokazuje też koszt dostawy, próg darmowej dostawy i opcje (metody dost
 |---|---|
 | Cart | koszyki, pozycje, limity, scalanie, wygasanie, widok koszyka z sumami, oferta produktów listy (warianty możliwe do kupienia, cena „od”, poziom produktu) |
 | Catalog | `GetVariantSummaries` (produkt, nazwa produktu, etykieta wariantu i zdjęcie produktu dla linii koszyka), `ListProductVariants` (osie i warianty produktów listy dla oferty) |
-| Pricing | `GetCurrentPrices` (autorytatywna cena aktualna wariantu: kupowalność i oferta listy), `QuoteBasket` (wycena linii możliwych do kupienia z kodem rabatowym) |
+| Pricing | `GetCurrentPrices` (autorytatywna cena aktualna wariantu: kupowalność i oferta listy), `QuoteBasket` (wycena linii możliwych do kupienia z promocjami koszykowymi, kodem rabatowym i kosztem metod dostawy) |
 | Inventory | `GetStockLevels` (dostępna liczba sztuk wariantu i jej poziom, tylko w procesie API) |
-| Delivery | `QuoteDelivery` (aktywne metody dostawy z kosztem dla wartości towarów po rabatach, progiem darmowej dostawy i brakującą kwotą) |
+| Delivery | `QuoteDelivery` (aktywne metody dostawy z ceną i progiem darmowej dostawy; koszt dla koszyka liczy wycena Pricing) |
 | Customer | `AuthenticatedCustomer::id()` (`sub` z tokena realmu `shop`) |
 | Ordering | składa zamówienie z koszyka: blokuje go i czyta jego linie (`LockCartForOrder`), po złożeniu opróżnia (`ClearCartAfterOrder`) |
 | Sklep | BFF koszyka i wyświetlanie wartości z API; żadnych obliczeń |
@@ -162,22 +162,25 @@ Stan linii, w kolejności priorytetu:
 - `unitPrice`: dla `purchasable` cena skuteczna jednostkowa z wyceny, dla pozostałych cena brutto z `CartPrices` (gdy
   jest). `lineTotal` = wartość linii przed kodem z wyceny (`grossBeforeDiscount`, cena jednostkowa × ilość) tylko dla
   `purchasable`; widok nie pokazuje rabatu linii, więc linie i wiersz kodu sumują się do `totals.gross`.
-- `totals` z wyceny: `subtotalGross` (suma `lineTotal`), `discountGross` (rabat kodu, 0 bez kodu), `gross` (do
+- `cartPromotion {name, kind: percent|amount, value, amountGross} | null` (zastosowany rabat koszykowy) i `freeDelivery
+  {name, kind: free_delivery, value: null, amountGross: null} | null` (promocja darmowej dostawy, którą wygrała
+  kombinacja); `null` bez wyceny.
+- `totals` z wyceny: `subtotalGross` (suma `lineTotal`), `discountGross` (rabat koszykowy plus rabat kodu, 0 bez nich), `gross` (do
   zapłaty, `subtotalGross − discountGross`), `currency = PLN`. Bez linii `purchasable` (pusty koszyk albo same
   wykluczone) nie ma wyceny: sumy 0 i `discount = null`, także gdy przyszedł kod. Koszyk z liniami wykluczonymi
   i kupowalnymi dostaje wycenę kodu z linii kupowalnych.
 - `totals.itemCount` = suma ilości wszystkich linii (licznik w nagłówku).
 - `delivery` (`docs/features/delivery/spec.md`, W4): `null`, gdy nie ma wyceny (żadnej linii `purchasable`); inaczej
-  `{fromGross, missingToFreeGross, options}` z portu `CartDelivery` (adapter `QueryBusCartDelivery`, zapytanie Delivery
-  `QuoteDelivery`) policzone od `totals.gross`, czyli od wartości towarów po promocjach i po kodzie z odczytu: kod,
-  który obniża towary poniżej progu darmowej dostawy, przywraca koszt i brakującą kwotę, a sam koszt dostawy nigdy
-  nie jest obniżany. Każda opcja ma `methodId`, `name`, `description`, `costGross`, `freeFromGross`,
+  `{fromGross, missingToFreeGross, options}`: metody z portu `CartDelivery` (adapter `QueryBusCartDelivery`, zapytanie
+  Delivery `QuoteDelivery`: cena i próg) z kosztem i brakującą kwotą z wyceny Pricing (R12, R13). Próg liczy się od
+  wartości towarów po promocjach katalogowych, przed rabatem koszykowym i kodem, więc kod ani rabat koszykowy nie
+  odbierają darmowej dostawy; promocja darmowej dostawy zeruje koszt metod z progiem. Każda opcja ma `methodId`, `name`, `description`, `costGross`, `freeFromGross`,
   `missingToFreeGross` i `totalGross` = `totals.gross` + `costGross` (liczy API); szablonu linku śledzenia widok nie
   ma. Bez aktywnych metod `options` jest puste, a `fromGross` i `missingToFreeGross` to `null`. `totalGross` służy do
   wyświetlenia; złożenie zamówienia sprawdza sumę ponownie wobec `expectedTotalGross`. Komendy odpowiadają widokiem
   z `delivery` jak odczyt bez kodu.
 - `discount`: kod odczytu zastosowany `{status: applied, code, amountGross, kind, value}` albo odrzucony `{status:
-  rejected, code, reason, detail, minimumOrderGross | null}` (`reason`: `invalid`, `used_up`, `below_minimum`; `detail`
+  rejected, code, reason, detail, minimumOrderGross | null}` (`reason`: `invalid`, `used_up`, `below_minimum`, `not_combinable`, `no_eligible_items`; `detail`
   po polsku z Pricing, ten sam co w 409 złożenia), `null` bez kodu. Komendy (dodanie, zmiana, usunięcie, scalenie)
   odpowiadają widokiem bez kodu.
 - `hasExcludedLines` = istnieje linia inna niż `purchasable`.
@@ -209,7 +212,7 @@ zakupu i porty do Catalog, Pricing i Inventory.
   gross|null, regularGross|null, promotion: {endsAt, lowestPriorGross|null}|null, level, purchasable}]}`, warianty
   w kolejności pozycji. `gross` to cena skuteczna (w promocji promocyjna), `regularGross` cena katalogowa brutto, oba
   tylko z aktualnej ceny; `promotion` to promocja aktywna wariantu (`endsAt` w UTC, RFC 3339, okres prawostronnie
-  otwarty), `lowestPriorGross` jej cena Omnibus z Pricing (`null`: wariant bez ceny przed startem promocji). Produkt
+  otwarty), `lowestPriorGross` jej cena Omnibus z Pricing; `promotion` jest `null`, gdy cena skuteczna nie jest niższa od Omnibusa albo Omnibusa nie ma (R8, `docs/features/promotions/spec.md`). Produkt
   nieznany Catalogowi: `variantAxes: []`, `variants: []`. Liczba sztuk nigdy nie jest zwracana.
 
 ## Persystencja i transakcje
@@ -340,8 +343,8 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 | `ProductCatalog::summaries(variantIds)` → `VariantSummary {variantId, productId, name, label, image}` | `QueryBusProductCatalog` | Catalog `GetVariantSummaries` |
 | `ProductCatalog::variantsOf(productIds)` → `ProductVariants {productId, variantAxes, variants: [{variantId, label}]}` | `QueryBusProductCatalog` | Catalog `ListProductVariants` |
 | `CartPrices::current(variantIds, withLowestPriorPrice = false)` → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
-| `CartQuote::quote(lines {variantId, quantity}, discountCode)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount}` (1–50 linii `purchasable`) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
-| `CartDelivery::quote(goodsGross)` → `CartDeliveryQuote {fromGross, missingToFreeGross, options: [CartDeliveryOption {methodId, name, description, costGross, freeFromGross, missingToFreeGross}]}` (bez szablonu linku śledzenia) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
+| `CartQuote::quote(lines {variantId, quantity}, discountCode, methods)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie)}` (1–50 linii `purchasable`) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
+| `CartDelivery::methods()` → `list<CartDeliveryOption {methodId, name, description, kind, priceGross, freeFromGross}>` (aktywne metody po pozycji, bez szablonu linku śledzenia; koszt liczy `CartQuote`) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
 | `StockAvailability::of(variantIds)` → `VariantAvailability {variantId, available, level}` | `QueryBusStockAvailability` | Inventory `GetStockLevels` |
 | `CartReader::find(id)`, `findForCustomer(customerId)` | `DbalCartReader` | odczyt DBAL |
 | `ExpiredCarts::purgeBatch(now, limit)` | `DbalExpiredCarts` | usunięcie partii DBAL |
@@ -438,9 +441,12 @@ wystawcy tokenu: 503):
   totals: { subtotalGross: int, discountGross: int, gross: int, currency: "PLN", itemCount: int },
   hasExcludedLines: bool,
   discount: { status: "applied", code: string, amountGross: int, kind: "percent" | "amount", value: int }
-          | { status: "rejected", code: string, reason: "invalid" | "used_up" | "below_minimum", detail: string,
+          | { status: "rejected", code: string, reason: "invalid" | "used_up" | "below_minimum" | "not_combinable" | "no_eligible_items",
+              detail: string,
               minimumOrderGross: int | null }
           | null,
+  cartPromotion: { name: string, kind: "percent" | "amount", value: int, amountGross: int } | null,
+  freeDelivery: { name: string, kind: "free_delivery", value: null, amountGross: null } | null,
   delivery: {
     fromGross: int | null, missingToFreeGross: int | null,
     options: [{ methodId: uuid, name: string, description: string, costGross: int, freeFromGross: int | null,

@@ -81,6 +81,15 @@ const {
   () => order.value?.version ?? null,
 );
 // While the plan is read again (after a conflict, a new version or „Spróbuj ponownie”) the old one is not sent.
+// The columns of the discount are there when the lines carry one: a code, or an automatic cart discount (R14).
+/** „−10%”, „−30,00 zł” of the cart promotion copy, as the order stored it. */
+function cartPromotionBenefit(promotion: { kind: "percent" | "amount" | "free_delivery"; value: number | null }, currency: string): string {
+  if (promotion.kind === "percent") {
+    return `${promotion.value}%`;
+  }
+  return promotion.value === null ? "" : formatMoney(promotion.value, currency);
+}
+const hasDiscount = computed(() => order.value?.discount != null || order.value?.cartPromotion != null);
 const planBlocksShipment = computed(() => picking.value === null || planLoading.value);
 function lineName(variantId: string): string {
   const line = order.value?.lines.find((candidate) => candidate.variantId === variantId);
@@ -1165,19 +1174,19 @@ function statusName(status: string | undefined): string {
                     Cena brutto
                   </TableHead>
                   <TableHead
-                    v-if="order.discount"
+                    v-if="hasDiscount"
                     class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
                   >
                     Wartość przed rabatem
                   </TableHead>
                   <TableHead
-                    v-if="order.discount"
+                    v-if="hasDiscount"
                     class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
                   >
                     Rabat
                   </TableHead>
                   <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
-                    {{ order.discount ? "Wartość po rabacie" : "Wartość brutto" }}
+                    {{ hasDiscount ? "Wartość po rabacie" : "Wartość brutto" }}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -1201,7 +1210,7 @@ function statusName(status: string | undefined): string {
                       data-testid="line-promotion"
                       class="text-xs text-muted-foreground"
                     >
-                      Promocja „{{ line.promotion.name }}”: −{{ line.promotion.percentOff }}% od ceny katalogowej
+                      Promocja „{{ line.promotion.name }}”: −{{ line.promotion.percentOff !== null ? `${line.promotion.percentOff}%` : formatMoney(line.promotion.amountOff ?? 0, order.totals.currency) }} od ceny katalogowej
                       {{ formatMoney(line.promotion.regularUnitGross, order.totals.currency) }}
                     </div>
                     <div
@@ -1220,7 +1229,7 @@ function statusName(status: string | undefined): string {
                     </div>
                     <div class="mt-1 flex flex-col text-xs text-muted-foreground sm:hidden">
                       <span data-testid="line-meta-unit">Cena brutto: {{ formatMoney(line.unitGross, order.totals.currency) }}</span>
-                      <template v-if="order.discount">
+                      <template v-if="hasDiscount">
                         <span data-testid="line-meta-before-discount">Wartość przed rabatem: {{ formatMoney(line.grossBeforeDiscount, order.totals.currency) }}</span>
                         <span data-testid="line-meta-discount">Rabat: {{ line.discountGross === 0 ? "—" : `−${formatMoney(line.discountGross, order.totals.currency)}` }}</span>
                       </template>
@@ -1233,13 +1242,13 @@ function statusName(status: string | undefined): string {
                     {{ formatMoney(line.unitGross, order.totals.currency) }}
                   </TableCell>
                   <TableCell
-                    v-if="order.discount"
+                    v-if="hasDiscount"
                     class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell"
                   >
                     <span data-testid="line-gross-before-discount">{{ formatMoney(line.grossBeforeDiscount, order.totals.currency) }}</span>
                   </TableCell>
                   <TableCell
-                    v-if="order.discount"
+                    v-if="hasDiscount"
                     class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell"
                   >
                     <span data-testid="line-discount">{{ line.discountGross === 0 ? "—" : `−${formatMoney(line.discountGross, order.totals.currency)}` }}</span>
@@ -1251,6 +1260,15 @@ function statusName(status: string | undefined): string {
               </TableBody>
             </table>
           </div>
+          <p
+            v-if="order.cartPromotion"
+            data-testid="cart-promotion-line"
+            class="max-w-full self-end text-sm break-words"
+          >
+            Promocja koszykowa „{{ order.cartPromotion.name }}”
+            ({{ cartPromotionBenefit(order.cartPromotion, order.totals.currency) }}):
+            −{{ formatMoney(order.cartPromotion.amountGross ?? 0, order.totals.currency) }}
+          </p>
           <p
             v-if="order.discount"
             data-testid="discount-line"
@@ -1264,6 +1282,13 @@ function statusName(status: string | undefined): string {
             class="max-w-full self-end text-sm break-words"
           >
             Dostawa ({{ order.delivery.methodName }}): {{ formatMoney(order.delivery.gross, order.totals.currency) }}
+          </p>
+          <p
+            v-if="order.freeDelivery"
+            data-testid="free-delivery-line"
+            class="max-w-full self-end text-sm break-words"
+          >
+            Darmowa dostawa: promocja „{{ order.freeDelivery.name }}”
           </p>
           <dl
             class="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-end text-sm"
@@ -1282,7 +1307,7 @@ function statusName(status: string | undefined): string {
               {{ formatMoney(order.totals.vat, order.totals.currency) }}
             </dd>
             <dt class="font-bold">
-              {{ order.discount ? "Brutto po rabacie" : "Brutto" }}
+              {{ hasDiscount ? "Brutto po rabacie" : "Brutto" }}
             </dt>
             <dd
               data-testid="total-gross"

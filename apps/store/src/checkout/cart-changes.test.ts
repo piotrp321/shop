@@ -49,6 +49,8 @@ const view = (lines: Line[], { gross = 0, discount = 0, options = [option(STANDA
   totals: { subtotalGross: gross + discount, discountGross: discount, gross, currency: "PLN", itemCount: lines.length },
   hasExcludedLines: false,
   discount: discount > 0 ? { status: "applied", code: "WITAJ10", amountGross: discount, kind: "percent", value: 10 } : null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: { fromGross: 0, missingToFreeGross: null, options },
 });
 

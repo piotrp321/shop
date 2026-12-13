@@ -21,17 +21,43 @@ vi.mock("@/api/client", () => ({
 const PROMOTION = "/api/v1/admin/promotions/{id}";
 const PROMOTIONS = "/api/v1/admin/promotions";
 const PRICES = "/api/v1/admin/prices";
+const CATEGORIES = "/api/v1/admin/categories";
+const tree = [
+  { id: "c-1", name: "Turystyka", children: [{ id: "c-2", name: "Namioty", children: [] }] },
+];
 const PREFIX = "tag:piotrp321.github.io,2026:shop/problems/";
 
 function variant(id: string, overrides: Partial<PromotionVariant> = {}): PromotionVariant {
   return { variantId: id, productId: `p-${id}`, productName: `Produkt ${id}`, label: "", regularGross: 10000, promotionalGross: 8000, ...overrides };
 }
 
+/** What the form sends for a catalog promotion of 20% with the default combinations (R5). */
+const CATALOG_BODY = {
+  type: "catalog",
+  benefitKind: "percent",
+  benefitValue: 20,
+  categoryId: null,
+  minimumOrderGross: null,
+  combinesWithCatalog: true,
+  combinesWithCart: true,
+  combinesWithCode: true,
+  combinesWithFreeDelivery: true,
+};
+
 function promotion(overrides: Partial<Promotion> = {}): Promotion {
   return {
     id: "promo-1",
     name: "Jesień w górach",
-    percentOff: 20,
+    type: "catalog",
+    benefitKind: "percent",
+    benefitValue: 20,
+    categoryId: null,
+    categoryName: null,
+    minimumOrderGross: null,
+    combinesWithCatalog: true,
+    combinesWithCart: true,
+    combinesWithCode: true,
+    combinesWithFreeDelivery: true,
     startsAt: "2026-11-10T23:00:00+00:00",
     endsAt: "2026-11-20T23:00:00+00:00",
     status: "planned",
@@ -63,6 +89,9 @@ const catalog: PriceListItem[] = [
 
 function serve(data: Promotion | null = promotion(), prices: PriceListItem[] = catalog) {
   mocks.get.mockImplementation(async (path: string) => {
+    if (path === CATEGORIES) {
+      return { data: tree, response: { status: 200 } };
+    }
     if (path === PRICES) {
       return { data: { items: prices, next: null }, response: { status: 200 } };
     }
@@ -173,7 +202,7 @@ describe("PromotionFormView", () => {
     it("has the cards „Status”, „Dane promocji” and „Warianty” in that order in the document, and the crumbs of the list", async () => {
       const wrapper = await open();
 
-      expect([...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim())).toEqual(["Status", "Dane promocji", "Warianty"]);
+      expect([...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim())).toEqual(["Status", "Dane promocji", "Zasięg", "Łączenie z innymi promocjami", "Warianty"]);
       const crumbs = wrapper.get("nav[aria-label=Okruszki]");
       expect(crumbs.text()).toMatch(/^Pulpit.*Marketing.*Promocje.*Jesień w górach$/);
       expect(crumbs.get("a[href='/promotions']").text()).toBe("Promocje");
@@ -183,7 +212,7 @@ describe("PromotionFormView", () => {
     it("has no card „Status” for a new promotion", async () => {
       await open("/promotions/new");
 
-      expect([...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim())).toEqual(["Dane promocji", "Warianty"]);
+      expect([...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim())).toEqual(["Dane promocji", "Zasięg", "Łączenie z innymi promocjami", "Warianty"]);
     });
 
     it("puts the status label in the card „Status”", async () => {
@@ -201,14 +230,14 @@ describe("PromotionFormView", () => {
       expect(input(wrapper, "name-input").value).toBe("Jesień w górach");
       // Twice the 100 code points of the API: the browser counts UTF-16 units.
       expect(input(wrapper, "name-input").getAttribute("maxlength")).toBe("200");
-      expect(input(wrapper, "percent-input").value).toBe("20");
+      expect(input(wrapper, "value-input").value).toBe("20");
       expect(input(wrapper, "starts-input").value).toBe("2026-11-11T00:00");
       expect(input(wrapper, "ends-input").value).toBe("2026-11-21T00:00");
       expect(wrapper.get("[data-testid=promotion-status]").text()).toBe("Zaplanowana");
       expect(wrapper.text()).toContain("Czas w strefie Europe/Warsaw");
       for (const [label, testid] of [
         ["Nazwa", "name-input"],
-        ["Obniżka (%)", "percent-input"],
+        ["Obniżka (%)", "value-input"],
         ["Początek", "starts-input"],
         ["Koniec", "ends-input"],
         ["Od teraz", "start-now"],
@@ -251,15 +280,15 @@ describe("PromotionFormView", () => {
       expect(saveBar()).toBeNull();
 
       await wrapper.get("[data-testid=name-input]").setValue("Zimowa wyprzedaż");
-      await wrapper.get("[data-testid=percent-input]").setValue("30");
+      await wrapper.get("[data-testid=value-input]").setValue("30");
       expect(saveBar()?.textContent).toContain("Niezapisane zmiany");
-      mocks.put.mockResolvedValue({ data: promotion({ name: "Zimowa wyprzedaż", percentOff: 30, version: 5 }), response: { status: 200 } });
+      mocks.put.mockResolvedValue({ data: promotion({ name: "Zimowa wyprzedaż", benefitValue: 30, version: 5 }), response: { status: 200 } });
 
       await click(wrapper, "save");
 
       expect(mocks.put).toHaveBeenCalledWith(PROMOTION, {
         params: { path: { id: "promo-1" } },
-        body: expect.objectContaining({ name: "Zimowa wyprzedaż", percentOff: 30, version: 4 }),
+        body: expect.objectContaining({ name: "Zimowa wyprzedaż", benefitValue: 30, version: 4 }),
       });
       expect(successToast).toHaveBeenCalledTimes(1);
       expect(successToast).toHaveBeenCalledWith("Promocja zapisana.");
@@ -365,15 +394,13 @@ describe("PromotionFormView", () => {
     it("#304: moves the focus to the message of the form and brings it into view for a 409", async () => {
       const wrapper = await open();
       await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      mocks.put.mockResolvedValue(
-        conflict("promotion-overlap", "Część wariantów jest już w innej promocji w tym okresie.", { conflictingVariantIds: ["v-2"] }),
-      );
+      mocks.put.mockResolvedValue(conflict("promotion-not-editable", "Rozpoczętej promocji nie można zmienić."));
       scrollIntoView.mockClear();
 
       await click(wrapper, "save");
 
       const alert = wrapper.get("[data-testid=form-error]");
-      expect(alert.text()).toContain("Część wariantów jest już w innej promocji w tym okresie.");
+      expect(alert.text()).toContain("Rozpoczętej promocji nie można zmienić.");
       expect(alert.attributes("role")).toBe("alert");
       expect(document.activeElement).toBe(alert.element);
       expect(scrollIntoView).toHaveBeenCalled();
@@ -384,7 +411,7 @@ describe("PromotionFormView", () => {
     it("#304: moves the focus to the first field with an error, in the order of the document, and brings it into view", async () => {
       const wrapper = await open("/promotions/new");
       await wrapper.get("[data-testid=name-input]").setValue("N");
-      await wrapper.get("[data-testid=percent-input]").setValue("95");
+      await wrapper.get("[data-testid=value-input]").setValue("95");
       await click(wrapper, "start-now");
       await wrapper.get("[data-testid=ends-input]").setValue("2026-11-30T00:00");
       mocks.post.mockResolvedValue({
@@ -393,7 +420,7 @@ describe("PromotionFormView", () => {
           status: 422,
           violations: [
             { propertyPath: "endsAt", title: "Koniec musi być po początku." },
-            { propertyPath: "percentOff", title: "Procent musi być od 1 do 90." },
+            { propertyPath: "benefitValue", title: "Procent musi być od 1 do 90." },
             { propertyPath: "variantIds", title: "Wybierz co najmniej jeden wariant." },
           ],
         },
@@ -403,10 +430,10 @@ describe("PromotionFormView", () => {
 
       await click(wrapper, "save");
 
-      const percent = wrapper.get("[data-testid=percent-input]");
-      expect(wrapper.get("[data-testid=percent-error]").text()).toBe("Procent musi być od 1 do 90.");
+      const percent = wrapper.get("[data-testid=value-input]");
+      expect(wrapper.get("[data-testid=value-error]").text()).toBe("Procent musi być od 1 do 90.");
       expect(percent.attributes("aria-invalid")).toBe("true");
-      expect(percent.attributes("aria-describedby")).toContain(wrapper.get("[data-testid=percent-error]").attributes("id"));
+      expect(percent.attributes("aria-describedby")).toContain(wrapper.get("[data-testid=value-error]").attributes("id"));
       expect(document.activeElement).toBe(percent.element);
       expect(scrollIntoView.mock.contexts.at(-1)).toBe(percent.element);
       expect(wrapper.get("[data-testid=variants-error]").text()).toBe("Wybierz co najmniej jeden wariant.");
@@ -416,7 +443,7 @@ describe("PromotionFormView", () => {
     it("focuses the message of the variants when it is the only error, and makes it a target for the script only", async () => {
       const wrapper = await open("/promotions/new");
       await wrapper.get("[data-testid=name-input]").setValue("Jesień");
-      await wrapper.get("[data-testid=percent-input]").setValue("20");
+      await wrapper.get("[data-testid=value-input]").setValue("20");
       await wrapper.get("[data-testid=starts-input]").setValue("2026-11-20T00:00");
       await wrapper.get("[data-testid=ends-input]").setValue("2026-11-30T00:00");
       mocks.post.mockResolvedValue({
@@ -434,15 +461,15 @@ describe("PromotionFormView", () => {
 
     it("shows what cannot be read at the field, without sending, and focuses the first such field", async () => {
       const wrapper = await open("/promotions/new");
-      await wrapper.get("[data-testid=percent-input]").setValue("2x");
+      await wrapper.get("[data-testid=value-input]").setValue("2x");
 
       await click(wrapper, "save");
 
       expect(mocks.post).not.toHaveBeenCalled();
-      expect(wrapper.get("[data-testid=percent-error]").text()).toBe("Podaj procent jako liczbę całkowitą.");
+      expect(wrapper.get("[data-testid=value-error]").text()).toBe("Podaj procent jako liczbę całkowitą.");
       expect(wrapper.get("[data-testid=starts-error]").text()).toContain("Podaj początek");
       expect(wrapper.get("[data-testid=ends-error]").text()).toBe("Podaj koniec promocji.");
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=percent-input]").element);
+      expect(document.activeElement).toBe(wrapper.get("[data-testid=value-input]").element);
     });
   });
 
@@ -452,7 +479,7 @@ describe("PromotionFormView", () => {
     it("locks the percent, the start and the variants but not the name and the end, and says so in the card „Dane promocji”", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, active());
 
-      expect(readonly(wrapper, "percent-input")).toBe(true);
+      expect(readonly(wrapper, "value-input")).toBe(true);
       expect(readonly(wrapper, "starts-input")).toBe(true);
       expect(disabled(wrapper, "start-now")).toBe(true);
       expect(wrapper.find("[data-testid=open-picker]").exists()).toBe(false);
@@ -475,12 +502,121 @@ describe("PromotionFormView", () => {
 
       expect(mocks.put.mock.calls[0]![1].body).toEqual({
         name: "Nowa nazwa",
-        percentOff: 20,
+        ...CATALOG_BODY,
         startsAt: "2026-11-10T23:00:00+00:00",
         endsAt: "2026-11-25T11:00:00Z",
         variantIds: ["v-1", "v-2"],
         version: 4,
       });
+    });
+  });
+
+  describe("the type, the benefit, the scope and the combinations (PROMOTIONS-2)", () => {
+    const combinations = (wrapper: Wrapper) => wrapper.findAll("[data-testid^=combines-]").map((item) => item.attributes("data-testid")!.replace("combines-", ""));
+
+    it("offers the default of a new catalog promotion: percent, variants, and the combinations without its own kind", async () => {
+      const wrapper = await open("/promotions/new");
+
+      expect(wrapper.get("[data-testid=type-catalog]").attributes("aria-checked")).toBe("true");
+      expect(wrapper.get("[data-testid=kind-percent]").attributes("aria-checked")).toBe("true");
+      expect(wrapper.find("[data-testid=kind-free_delivery]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=scope-variants]").attributes("aria-checked")).toBe("true");
+      expect(wrapper.find("[data-testid=minimum-input]").exists()).toBe(false);
+      expect(combinations(wrapper)).toEqual(["combinesWithCart", "combinesWithCode", "combinesWithFreeDelivery"]);
+      expect(wrapper.get("[data-testid=combines-combinesWithCode]").attributes("aria-checked")).toBe("true");
+      expect(labelled("Z kodem rabatowym")).toBe(wrapper.get("[data-testid=combines-combinesWithCode]").element);
+      expect(wrapper.find("[data-testid=variants-summary]").exists()).toBe(true);
+    });
+
+    it("explains the rule of an amount of a catalog promotion", async () => {
+      const wrapper = await open("/promotions/new");
+      await click(wrapper, "kind-amount");
+
+      expect(labelled("Kwota obniżki (zł)")).toBe(wrapper.get("[data-testid=value-input]").element);
+      expect(wrapper.text()).toContain("pomija warianty, których cena katalogowa jest równa kwocie rabatu albo niższa");
+    });
+
+    it("shows the minimum and no variants for a cart promotion, and the free delivery as a benefit without a value", async () => {
+      const wrapper = await open("/promotions/new");
+      await click(wrapper, "type-cart");
+
+      expect(wrapper.find("[data-testid=scope-input]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=variants-summary]").exists()).toBe(false);
+      expect(labelled("Minimalna wartość produktów (zł)")).toBe(wrapper.get("[data-testid=minimum-input]").element);
+      expect(wrapper.get("[data-testid=combines-combinesWithCode]").attributes("aria-checked")).toBe("false");
+      expect(combinations(wrapper)).toEqual(["combinesWithCatalog", "combinesWithCode", "combinesWithFreeDelivery"]);
+
+      await click(wrapper, "kind-free_delivery");
+
+      expect(wrapper.find("[data-testid=value-input]").exists()).toBe(false);
+      expect(combinations(wrapper)).toEqual(["combinesWithCatalog", "combinesWithCart", "combinesWithCode"]);
+    });
+
+    it("sends a cart promotion of a minimum in grosze and a changed combination", async () => {
+      const wrapper = await open("/promotions/new");
+      await click(wrapper, "type-cart");
+      await wrapper.get("[data-testid=name-input]").setValue("Rabat od 300");
+      await wrapper.get("[data-testid=value-input]").setValue("10");
+      await wrapper.get("[data-testid=minimum-input]").setValue("300");
+      await click(wrapper, "combines-combinesWithCode");
+      await wrapper.get("[data-testid=starts-input]").setValue("2026-11-11T00:00");
+      await wrapper.get("[data-testid=ends-input]").setValue("2026-11-21T00:00");
+      mocks.post.mockResolvedValue({ data: promotion(), response: { status: 201 } });
+
+      await click(wrapper, "save");
+
+      expect(mocks.post.mock.calls[0]![1].body).toMatchObject({
+        type: "cart",
+        benefitKind: "percent",
+        benefitValue: 10,
+        minimumOrderGross: 30000,
+        variantIds: [],
+        categoryId: null,
+        combinesWithCode: true,
+      });
+    });
+
+    it("picks a category from the tree for a promotion of a category and asks for one", async () => {
+      const wrapper = await open("/promotions/new");
+      await click(wrapper, "scope-category");
+      await settle();
+
+      expect(wrapper.find("[data-testid=variants-summary]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=category-input]").exists()).toBe(true);
+      expect(mocks.get).toHaveBeenCalledWith(CATEGORIES);
+
+      await wrapper.get("[data-testid=name-input]").setValue("Namioty");
+      await wrapper.get("[data-testid=value-input]").setValue("10");
+      await wrapper.get("[data-testid=starts-input]").setValue("2026-11-11T00:00");
+      await wrapper.get("[data-testid=ends-input]").setValue("2026-11-21T00:00");
+      await click(wrapper, "save");
+
+      expect(mocks.post).not.toHaveBeenCalled();
+      expect(wrapper.get("[data-testid=category-error]").text()).toBe("Wybierz kategorię.");
+    });
+
+    it("shows the stored type, the minimum in złoty and the combinations of a promotion, and locks them when it runs", async () => {
+      const stored = promotion({ type: "cart", benefitKind: "amount", benefitValue: 2550, minimumOrderGross: 30000, combinesWithCode: false, variants: [] });
+      const wrapper = await open("/promotions/promo-1", undefined, stored);
+
+      expect(wrapper.get("[data-testid=type-cart]").attributes("aria-checked")).toBe("true");
+      expect(input(wrapper, "value-input").value).toBe("25,50");
+      expect(input(wrapper, "minimum-input").value).toBe("300,00");
+      expect(wrapper.get("[data-testid=combines-combinesWithCode]").attributes("aria-checked")).toBe("false");
+
+      wrapper.unmount();
+      mounted = undefined;
+      const running = await open("/promotions/promo-1", undefined, { ...stored, status: "active" });
+      expect(disabled(running, "type-cart")).toBe(true);
+      expect(disabled(running, "kind-percent")).toBe(true);
+      expect(readonly(running, "minimum-input")).toBe(true);
+      expect(disabled(running, "combines-combinesWithCode")).toBe(true);
+    });
+
+    it("has no marking of colliding variants: promotions may overlap", async () => {
+      const wrapper = await open();
+
+      expect(wrapper.find("[data-testid=variant-conflict]").exists()).toBe(false);
     });
   });
 
@@ -523,7 +659,7 @@ describe("PromotionFormView", () => {
       expect(mocks.put).toHaveBeenCalledTimes(1);
       expect(mocks.put.mock.calls[0]![1].body).toMatchObject({
         name: "Jesień w górach",
-        percentOff: 20,
+        ...CATALOG_BODY,
         startsAt: "2026-11-10T23:00:00+00:00",
         endsAt: "2026-11-15T10:20:30.000Z",
         version: 4,
@@ -623,7 +759,7 @@ describe("PromotionFormView", () => {
   });
 
   describe("the lock while a save runs (#580)", () => {
-    const FIELDS = ["name-input", "percent-input", "starts-input", "start-now", "ends-input"];
+    const FIELDS = ["name-input", "value-input", "starts-input", "start-now", "ends-input"];
     const VARIANT_CONTROLS = [
       "open-picker",
       "remove-variant",
@@ -646,7 +782,7 @@ describe("PromotionFormView", () => {
     async function saveHeld(failure?: unknown) {
       const wrapper = await open();
       await wrapper.get("[data-testid=name-input]").setValue("Wysłana nazwa");
-      await wrapper.get("[data-testid=percent-input]").setValue("35");
+      await wrapper.get("[data-testid=value-input]").setValue("35");
       await click(wrapper, "open-picker");
       let release!: (value: unknown) => void;
       let reject!: (reason: unknown) => void;
@@ -695,7 +831,7 @@ describe("PromotionFormView", () => {
       await settle();
       expect(mocks.put).toHaveBeenCalledTimes(1);
 
-      release({ data: promotion({ name: "Wysłana nazwa", percentOff: 35, version: 5 }), response: { status: 200 } });
+      release({ data: promotion({ name: "Wysłana nazwa", benefitValue: 35, version: 5 }), response: { status: 200 } });
       await settle();
 
       expect(successToast).toHaveBeenCalledWith("Promocja zapisana.");
@@ -736,7 +872,7 @@ describe("PromotionFormView", () => {
       expect(successToast).toHaveBeenCalledWith("Promocja zapisana.");
       expect(text(statusRegion())).toBe("Promocja rozpoczyna się.");
       expect(badge()).toBe("Zaplanowana");
-      for (const testid of ["name-input", "percent-input", "start-now", "ends-input", "open-picker", "remove-variant"]) {
+      for (const testid of ["name-input", "value-input", "start-now", "ends-input", "open-picker", "remove-variant"]) {
         expect(off(wrapper, testid), testid).toBe(true);
       }
       const remove = wrapper.get<HTMLButtonElement>("[data-testid=delete]");
@@ -788,7 +924,7 @@ describe("PromotionFormView", () => {
     it("waits on after a new promotion created „od teraz” moved to its page, and says in the card „Status” that it is active", async () => {
       const wrapper = await open("/promotions/new");
       await wrapper.get("[data-testid=name-input]").setValue("Jesień w górach");
-      await wrapper.get("[data-testid=percent-input]").setValue("20");
+      await wrapper.get("[data-testid=value-input]").setValue("20");
       await click(wrapper, "start-now");
       await wrapper.get("[data-testid=ends-input]").setValue("2026-11-30T00:00");
       await click(wrapper, "open-picker");
@@ -817,7 +953,7 @@ describe("PromotionFormView", () => {
     it("is read-only, with the note in the card „Status”, without any action or save bar", async () => {
       const wrapper = await open("/promotions/promo-1", undefined, promotion({ status: "ended" }));
 
-      for (const field of ["name-input", "percent-input", "starts-input", "ends-input"]) {
+      for (const field of ["name-input", "value-input", "starts-input", "ends-input"]) {
         expect(readonly(wrapper, field), field).toBe(true);
         expect(disabled(wrapper, field), field).toBe(false);
       }
@@ -836,7 +972,7 @@ describe("PromotionFormView", () => {
     it.each([["support"], ["warehouse"]] as StaffMe["roles"][])("keeps the text and date fields of %s focusable and read-only, the switch disabled", async (...roles) => {
       const wrapper = await open("/promotions/promo-1", roles, promotion());
 
-      for (const field of ["name-input", "percent-input", "starts-input", "ends-input"]) {
+      for (const field of ["name-input", "value-input", "starts-input", "ends-input"]) {
         const element = input(wrapper, field);
         expect(readonly(wrapper, field), field).toBe(true);
         expect(element.matches(":disabled"), field).toBe(false);
@@ -939,7 +1075,7 @@ describe("PromotionFormView", () => {
     it("creates the promotion, moves to its page, says so in a toast and moves the focus to the H1", async () => {
       const wrapper = await open("/promotions/new");
       await wrapper.get("[data-testid=name-input]").setValue("Jesień w górach");
-      await wrapper.get("[data-testid=percent-input]").setValue("20");
+      await wrapper.get("[data-testid=value-input]").setValue("20");
       await wrapper.get("[data-testid=starts-input]").setValue("2026-11-20T00:00");
       await wrapper.get("[data-testid=ends-input]").setValue("2026-11-30T00:00");
       await click(wrapper, "open-picker");
@@ -952,7 +1088,7 @@ describe("PromotionFormView", () => {
       expect(mocks.post).toHaveBeenCalledWith(PROMOTIONS, {
         body: {
           name: "Jesień w górach",
-          percentOff: 20,
+          ...CATALOG_BODY,
           startsAt: "2026-11-19T23:00:00Z",
           endsAt: "2026-11-29T23:00:00Z",
           variantIds: ["a-green"],
@@ -972,7 +1108,7 @@ describe("PromotionFormView", () => {
     it("puts the violations of a 422 at their fields", async () => {
       const wrapper = await open("/promotions/new");
       await wrapper.get("[data-testid=name-input]").setValue("N");
-      await wrapper.get("[data-testid=percent-input]").setValue("95");
+      await wrapper.get("[data-testid=value-input]").setValue("95");
       await click(wrapper, "start-now");
       await wrapper.get("[data-testid=ends-input]").setValue("2026-11-30T00:00");
       mocks.post.mockResolvedValue({
@@ -980,7 +1116,7 @@ describe("PromotionFormView", () => {
         error: {
           status: 422,
           violations: [
-            { propertyPath: "percentOff", title: "Procent musi być od 1 do 90." },
+            { propertyPath: "benefitValue", title: "Procent musi być od 1 do 90." },
             { propertyPath: "variantIds", title: "Wybierz co najmniej jeden wariant." },
             { propertyPath: "endsAt", title: "Koniec musi być po początku." },
           ],
@@ -990,7 +1126,7 @@ describe("PromotionFormView", () => {
 
       await click(wrapper, "save");
 
-      expect(wrapper.get("[data-testid=percent-error]").text()).toBe("Procent musi być od 1 do 90.");
+      expect(wrapper.get("[data-testid=value-error]").text()).toBe("Procent musi być od 1 do 90.");
       expect(wrapper.get("[data-testid=variants-error]").text()).toBe("Wybierz co najmniej jeden wariant.");
       expect(wrapper.get("[data-testid=ends-error]").text()).toBe("Koniec musi być po początku.");
     });
@@ -1021,7 +1157,7 @@ describe("PromotionFormView", () => {
     it("leaves with „Opuść bez zapisu”", async () => {
       await open();
       const wrapper = mounted!.wrapper;
-      await wrapper.get("[data-testid=percent-input]").setValue("25");
+      await wrapper.get("[data-testid=value-input]").setValue("25");
 
       const navigation = mounted!.router.push("/promotions");
       await settle();
@@ -1263,21 +1399,6 @@ describe("PromotionFormView", () => {
   });
 
   describe("a conflict of promotions", () => {
-    it("marks the colliding variants and keeps the form", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      mocks.put.mockResolvedValue(
-        conflict("promotion-overlap", "Część wariantów jest już w innej promocji w tym okresie.", { conflictingVariantIds: ["v-2"] }),
-      );
-
-      await click(wrapper, "save");
-
-      expect(wrapper.get("[data-testid=form-error]").text()).toContain("Część wariantów jest już w innej promocji w tym okresie.");
-      expect(variantRows(wrapper)[0]!.find("[data-testid=variant-conflict]").exists()).toBe(false);
-      expect(variantRows(wrapper)[1]!.get("[data-testid=variant-conflict]").text()).toBe("Koliduje z inną promocją");
-      expect(input(wrapper, "name-input").value).toBe("Inna");
-    });
-
     it("keeps what was typed and does not read the promotion when the version changed, and offers the server state", async () => {
       const wrapper = await open();
       await wrapper.get("[data-testid=name-input]").setValue("Inna");
@@ -1332,7 +1453,7 @@ describe("PromotionFormView", () => {
         for (const action of ["save", "delete", "end-now", "open-picker", "remove-variant"]) {
           expect(wrapper.find(`[data-testid=${action}]`).exists(), action).toBe(false);
         }
-        for (const field of ["name-input", "percent-input", "starts-input", "ends-input"]) {
+        for (const field of ["name-input", "value-input", "starts-input", "ends-input"]) {
           expect(readonly(wrapper, field), field).toBe(true);
         }
         expect(saveBar()).toBeNull();
@@ -1353,7 +1474,7 @@ describe("PromotionFormView", () => {
       const wrapper = await open(path);
       if (path.endsWith("/new")) {
         await wrapper.get("[data-testid=name-input]").setValue("Nowa");
-        await wrapper.get("[data-testid=percent-input]").setValue("10");
+        await wrapper.get("[data-testid=value-input]").setValue("10");
         await wrapper.get("[data-testid=starts-input]").setValue("2026-11-20T00:00");
         await wrapper.get("[data-testid=ends-input]").setValue("2026-11-30T00:00");
         await click(wrapper, "open-picker");

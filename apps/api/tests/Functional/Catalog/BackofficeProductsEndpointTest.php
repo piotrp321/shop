@@ -198,7 +198,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testTheFirstPageHoldsTheTotalOfTheMatchingProductsAndLaterPagesNone(): void
     {
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         foreach (['Bidon A', 'Bidon B', 'Bidon C'] as $name) {
             $this->createProduct(['name' => $name]);
         }
@@ -226,7 +226,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testImagesNoneListsExactlyTheProductsWithoutImagesAndCombinesWithSearchCategoryAndStatus(): void
     {
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         $this->createProduct(['name' => 'Bidon z fotką']);
         $this->publish($this->createProduct(['name' => 'Bidon opublikowany']));
         $this->createProduct(['name' => 'Bidon bez zdjęć', 'images' => []]);
@@ -341,7 +341,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testTheListFiltersByCategoryGivenInUpperCase(): void
     {
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         $this->createProduct(['name' => 'Bidon 1']);
         $this->createProduct(['name' => 'Bidon obcy', 'mainCategoryId' => $other->id()->toString()]);
 
@@ -360,7 +360,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testTheViewHoldsEverythingTheFormNeeds(): void
     {
         $extra = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($extra);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($extra);
         $created = $this->createProduct(['additionalCategoryIds' => [$extra->id()->toString()]]);
 
         $view = $this->api('GET', '/api/v1/admin/products/'.self::string($created['id']));

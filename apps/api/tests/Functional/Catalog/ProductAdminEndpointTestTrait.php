@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
@@ -37,7 +38,7 @@ trait ProductAdminEndpointTestTrait
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
         $this->category = CategoryFactory::createOne(['name' => 'Obuwie']);
-        new DoctrineCategoryRepository($this->entityManager)->save($this->category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($this->category);
     }
 
     /**

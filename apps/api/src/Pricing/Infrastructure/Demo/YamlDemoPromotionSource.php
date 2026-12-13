@@ -11,13 +11,14 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * The demo promotions from apps/api/fixtures/promotions.yaml: a list of mappings with `name`, `percentOff`, `days`
- * (the length from the moment of the seed) and `variants` (patterns of variant keys, as in fixtures/prices.yaml).
+ * The demo promotions from apps/api/fixtures/promotions.yaml: a list of mappings with `name`, `days` (the length from
+ * the moment of the seed), exactly one benefit (`percentOff`, `amountOff` in grosze or `freeDelivery: true`) and either
+ * `variants` (patterns of variant keys, as in fixtures/prices.yaml) or, for a cart promotion, `minimumOrderGross`.
  */
 final readonly class YamlDemoPromotionSource implements DemoPromotionSource
 {
-    private const string SHAPE = 'The demo promotions file must be a list of promotions, each a mapping of name, percentOff, days and variants.';
-    private const array KEYS = ['name', 'percentOff', 'days', 'variants'];
+    private const string SHAPE = 'The demo promotions file must be a list of promotions, each a mapping of name, days, a benefit and variants or minimumOrderGross.';
+    private const array KEYS = ['name', 'percentOff', 'amountOff', 'freeDelivery', 'days', 'variants', 'minimumOrderGross'];
 
     public function __construct(
         #[Autowire('%kernel.project_dir%/fixtures/promotions.yaml')]
@@ -54,28 +55,42 @@ final readonly class YamlDemoPromotionSource implements DemoPromotionSource
             if (!\is_string($name)) {
                 throw new \InvalidArgumentException('Every demo promotion needs a text name.');
             }
-            $percentOff = $entry['percentOff'] ?? null;
-            if (!\is_int($percentOff)) {
-                throw new \InvalidArgumentException(\sprintf('The percentOff of the demo promotion "%s" must be an integer.', $name));
-            }
             $days = $entry['days'] ?? null;
             if (!\is_int($days)) {
                 throw new \InvalidArgumentException(\sprintf('The days of the demo promotion "%s" must be an integer.', $name));
             }
-            $patterns = $entry['variants'] ?? null;
-            $strings = [];
-            if (\is_array($patterns) && array_is_list($patterns)) {
-                foreach ($patterns as $pattern) {
-                    if (\is_string($pattern)) {
-                        $strings[] = $pattern;
+            $promotion = ['name' => $name, 'days' => $days];
+            foreach (['percentOff', 'amountOff', 'minimumOrderGross'] as $key) {
+                if (\array_key_exists($key, $entry)) {
+                    if (!\is_int($entry[$key])) {
+                        throw new \InvalidArgumentException(\sprintf('The %s of the demo promotion "%s" must be an integer.', $key, $name));
                     }
+                    $promotion[$key] = $entry[$key];
                 }
             }
-            if (!\is_array($patterns) || \count($strings) !== \count($patterns)) {
-                throw new \InvalidArgumentException(\sprintf('The variants of the demo promotion "%s" must be a list of variant key patterns.', $name));
+            if (\array_key_exists('freeDelivery', $entry)) {
+                if (!\is_bool($entry['freeDelivery'])) {
+                    throw new \InvalidArgumentException(\sprintf('The freeDelivery of the demo promotion "%s" must be true or false.', $name));
+                }
+                $promotion['freeDelivery'] = $entry['freeDelivery'];
+            }
+            if (\array_key_exists('variants', $entry)) {
+                $patterns = $entry['variants'];
+                $strings = [];
+                if (\is_array($patterns) && array_is_list($patterns)) {
+                    foreach ($patterns as $pattern) {
+                        if (\is_string($pattern)) {
+                            $strings[] = $pattern;
+                        }
+                    }
+                }
+                if (!\is_array($patterns) || \count($strings) !== \count($patterns)) {
+                    throw new \InvalidArgumentException(\sprintf('The variants of the demo promotion "%s" must be a list of variant key patterns.', $name));
+                }
+                $promotion['patterns'] = $strings;
             }
 
-            $promotions[] = ['name' => $name, 'percentOff' => $percentOff, 'days' => $days, 'patterns' => $strings];
+            $promotions[] = $promotion;
         }
 
         return new DemoPromotionList($promotions);

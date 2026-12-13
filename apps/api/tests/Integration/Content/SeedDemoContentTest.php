@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Content;
 
 use App\Catalog\Infrastructure\Image\FlysystemProductImageStorage;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Content\Application\Demo\DemoContentSeeder;
 use App\Content\Application\Port\ContentReset;
 use App\Content\Application\Port\DemoContentSource;
@@ -129,7 +130,7 @@ final class SeedDemoContentTest extends KernelTestCase
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $repository = new DoctrineCategoryRepository($entityManager);
+        $repository = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $roots = [];
         foreach (['bieganie', 'rower', 'turystyka', 'sporty-zimowe', 'fitness', 'sporty-wodne', 'sporty-druzynowe'] as $slug) {
             $roots[$slug] = CategoryFactory::createOne(['name' => ucfirst($slug), 'slug' => $slug]);

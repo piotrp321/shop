@@ -19,7 +19,16 @@ function item(name: string, overrides: Partial<PromotionListItem> = {}): Promoti
   return {
     id: `id-${name}`,
     name,
-    percentOff: 20,
+    type: "catalog",
+    benefitKind: "percent",
+    benefitValue: 20,
+    categoryId: null,
+    categoryName: null,
+    minimumOrderGross: null,
+    combinesWithCatalog: true,
+    combinesWithCart: true,
+    combinesWithCode: true,
+    combinesWithFreeDelivery: true,
     startsAt: "2026-11-10T23:00:00+00:00",
     endsAt: "2026-11-20T23:00:00+00:00",
     status: "planned",
@@ -87,10 +96,10 @@ describe("PromotionsView", () => {
     expect(crumbs.get("[aria-current=page]").text()).toBe("Promocje");
   });
 
-  it("shows a row per promotion with the percent, the Polish times, the status and the variant count", async () => {
+  it("shows a row per promotion with the type, the benefit, the Polish times, the status and the scope", async () => {
     serve({
       "": {
-        items: [item("Jesień w górach", { status: "active", variantCount: 12 }), item("Wiosna", { status: "ended", percentOff: 5 })],
+        items: [item("Jesień w górach", { status: "active", variantCount: 12 }), item("Wiosna", { status: "ended", benefitValue: 5 })],
         next: null,
       },
     });
@@ -101,24 +110,39 @@ describe("PromotionsView", () => {
     const first = rows[0]!;
     expect(first.get("[data-testid=promotion-link]").text()).toBe("Jesień w górach");
     expect(first.get("[data-testid=promotion-link]").attributes("href")).toBe(`/promotions/${encodeURIComponent("id-Jesień w górach")}`);
-    expect(first.get("[data-testid=promotion-percent]").text()).toBe("20%");
+    expect(first.get("[data-testid=promotion-type]").text()).toBe("Katalogowa");
+    expect(first.get("[data-testid=promotion-benefit]").text()).toBe("20%");
     expect(first.get("[data-testid=promotion-starts]").text()).toBe("11.11.2026, 00:00:00");
     expect(first.get("[data-testid=promotion-ends]").text()).toBe("21.11.2026, 00:00:00");
     expect(first.get("[data-testid=promotion-status]").text()).toBe("Aktywna");
-    expect(first.get("[data-testid=variant-count]").text()).toBe("12");
+    expect(first.get("[data-testid=promotion-scope]").text()).toBe("Warianty: 12");
     expect(rows[1]!.get("[data-testid=promotion-status]").text()).toBe("Zakończona");
-    expect(rows[1]!.get("[data-testid=promotion-percent]").text()).toBe("5%");
+    expect(rows[1]!.get("[data-testid=promotion-benefit]").text()).toBe("5%");
   });
 
-  it("has the columns Nazwa, Obniżka, Początek, Koniec, Status, Warianty and Akcje, and the start and the end as lines of the cell Nazwa below 1024 px", async () => {
+  it("has the columns Nazwa, Rodzaj, Obniżka, Początek, Koniec, Status, Zasięg and Akcje, and the start and the end as lines of the cell Nazwa below 1024 px", async () => {
     serve({ "": { items: [item("A")], next: null } });
     wrapper = await mountView();
 
     const headers = wrapper.findAll("th[scope=col]").map((header) => header.text());
-    expect(headers).toEqual(["Nazwa", "Obniżka", "Początek", "Koniec", "Status", "Warianty", "Akcje"]);
+    expect(headers).toEqual(["Nazwa", "Rodzaj", "Obniżka", "Początek", "Koniec", "Status", "Zasięg", "Akcje"]);
     const row = wrapper.get("[data-testid=promotion-row]");
     expect(row.get("[data-testid=line-starts]").text()).toBe("Początek: 11.11.2026, 00:00:00");
     expect(row.get("[data-testid=line-ends]").text()).toBe("Koniec: 21.11.2026, 00:00:00");
+  });
+
+  it.each([
+    ["an amount of a catalog promotion", { benefitKind: "amount", benefitValue: 1550 }, "15,50 zł", "Warianty: 3"],
+    ["a category", { categoryId: "c-1", categoryName: "Namioty" }, "20%", "Kategoria: Namioty"],
+    ["a category that no longer exists", { categoryId: "c-1", categoryName: null }, "20%", "Kategoria (usunięta)"],
+    ["a cart discount with a minimum", { type: "cart", benefitKind: "percent", benefitValue: 10, minimumOrderGross: 30000, variantCount: 0 }, "10%", "od 300,00 zł"],
+    ["a free delivery", { type: "cart", benefitKind: "free_delivery", benefitValue: null, minimumOrderGross: 20000, variantCount: 0 }, "Darmowa dostawa", "od 200,00 zł"],
+  ] as const)("shows %s: the benefit and the scope as the API describes them", async (_name, overrides, benefit, scope) => {
+    serve({ "": { items: [item("A", overrides as Partial<PromotionListItem>)], next: null } });
+    wrapper = await mountView();
+
+    expect(wrapper.get("[data-testid=promotion-benefit]").text().replace(/\s/g, " ")).toBe(benefit);
+    expect(wrapper.get("[data-testid=promotion-scope]").text().replace(/\s/g, " ")).toBe(scope);
   });
 
   it.each([

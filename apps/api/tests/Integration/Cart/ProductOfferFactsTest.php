@@ -10,6 +10,7 @@ use App\Catalog\Application\Search\ProductFacts;
 use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
@@ -34,7 +35,7 @@ final class ProductOfferFactsTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $products = new DoctrineProductRepository($entityManager);
         $ids = [];
         for ($p = 0; $p < GetProductOffers::MAX_PRODUCTS; ++$p) {
@@ -86,7 +87,7 @@ final class ProductOfferFactsTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $promoted = (string) Uuid::v4();
         $regular = (string) Uuid::v4();
         $product = ProductFactory::createOne(['mainCategory' => $category, 'variantAxes' => ['Kolor'], 'variants' => [
@@ -100,7 +101,7 @@ final class ProductOfferFactsTest extends KernelTestCase
         StockFixture::stock($entityManager->getConnection(), 5, variantId: $promoted);
         $promotion = (string) Uuid::v7();
         $entityManager->getConnection()->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 20, date_trunc('second', NOW()) - INTERVAL '1 hour', date_trunc('second', NOW()) + INTERVAL '1 day', NOW(), NOW(), 1)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 'catalog', 'percent', 20, false, true, true, true, date_trunc('second', NOW()) - INTERVAL '1 hour', date_trunc('second', NOW()) + INTERVAL '1 day', NOW(), NOW(), 1)",
             [$promotion],
         );
         $entityManager->getConnection()->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $promoted]);
@@ -118,7 +119,7 @@ final class ProductOfferFactsTest extends KernelTestCase
             $regular => new VariantFacts(4_900, true),
             $promoted => new VariantFacts(4_000, true),
         ]), $facts[$product->id()->toString()]);
-        // Catalog's variants, the prices, the active promotions and the stock; no history, no earlier promotions.
-        self::assertSame(4, $statements);
+        // Catalog's variants, the prices, the active promotions (of the variants and of the categories) and the stock; no history, no earlier promotions.
+        self::assertSame(5, $statements);
     }
 }

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { utf16MaxLength } from "@/lib/textLimit";
-import { CircleStop, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
+import { CircleStop, Plus, Trash2, X } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { toast } from "vue-sonner";
+import CombinationSwitches from "@/components/CombinationSwitches.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FormSafetyNotices from "@/components/FormSafetyNotices.vue";
 import FormField from "@/components/FormField.vue";
@@ -16,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,8 +25,9 @@ import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY, statusLabel, statusVariant } from "@/promotions/format";
 import { canManagePromotions } from "@/auth/permissions";
+import PromotionCategoryPicker from "@/promotions/PromotionCategoryPicker.vue";
 import PromotionVariantPicker from "@/promotions/PromotionVariantPicker.vue";
-import { type ActionResult, usePromotionForm } from "@/promotions/usePromotionForm";
+import { type ActionResult, type BenefitKind, type PromotionType, usePromotionForm } from "@/promotions/usePromotionForm";
 import { useAuthStore } from "@/stores/auth";
 
 // What a failed save moves the focus to: the first error mark or field marked invalid, in the order of the document;
@@ -65,7 +68,6 @@ const {
   startNotice,
   startError,
   errorsAt,
-  isConflicting,
   save,
   endNow,
   remove,
@@ -73,6 +75,9 @@ const {
   discard,
   addVariants,
   removeVariant,
+  setType,
+  setBenefitKind,
+  setCombination,
 } = usePromotionForm({
   promotionId: () => (typeof route.params.id === "string" ? route.params.id : null),
   // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
@@ -95,7 +100,15 @@ const {
 
 const ids = {
   name: useId(),
-  percent: useId(),
+  type: useId(),
+  typeLabel: useId(),
+  kind: useId(),
+  kindLabel: useId(),
+  value: useId(),
+  scope: useId(),
+  scopeLabel: useId(),
+  category: useId(),
+  minimum: useId(),
   starts: useId(),
   startNow: useId(),
   ends: useId(),
@@ -189,6 +202,36 @@ const deleteOpen = ref(false);
 
 const pickerOpen = ref(false);
 const variantsLocked = computed(() => readOnly.value || scheduleLocked.value);
+
+const isCatalog = computed(() => data.value.type === "catalog");
+const byVariants = computed(() => isCatalog.value && data.value.scope === "variants");
+const byCategory = computed(() => isCatalog.value && data.value.scope === "category");
+const valueLabel = computed(() => (data.value.benefitKind === "percent" ? "Obniżka (%)" : "Kwota obniżki (zł)"));
+const benefitOptions = computed<{ value: BenefitKind; label: string }[]>(() => [
+  { value: "percent", label: "Procent" },
+  { value: "amount", label: "Kwota" },
+  ...(isCatalog.value ? [] : [{ value: "free_delivery" as const, label: "Darmowa dostawa" }]),
+]);
+const TYPE_OPTIONS = [
+  { value: "catalog", label: "Katalogowa (obniża ceny produktów)" },
+  { value: "cart", label: "Koszykowa (rabat albo darmowa dostawa od wartości zamówienia)" },
+];
+// The kind the promotion itself is is left out: R5 says what it combines with, not with itself.
+const combinationOptions = computed(() => {
+  const all = [
+    { key: "combinesWithCatalog", label: "Z promocją katalogową", own: isCatalog.value },
+    { key: "combinesWithCart", label: "Z rabatem koszykowym", own: !isCatalog.value && data.value.benefitKind !== "free_delivery" },
+    { key: "combinesWithCode", label: "Z kodem rabatowym", own: false },
+    { key: "combinesWithFreeDelivery", label: "Z darmową dostawą", own: !isCatalog.value && data.value.benefitKind === "free_delivery" },
+  ];
+  return all.filter((option) => !option.own);
+});
+const combinationValues = computed(() => ({
+  combinesWithCatalog: data.value.combinesWithCatalog,
+  combinesWithCart: data.value.combinesWithCart,
+  combinesWithCode: data.value.combinesWithCode,
+  combinesWithFreeDelivery: data.value.combinesWithFreeDelivery,
+}));
 const chosenIds = computed(() => data.value.variants.map((variant) => variant.variantId));
 
 async function togglePicker(): Promise<void> {
@@ -449,7 +492,7 @@ const readError = computed(() => endError.value ?? startError.value);
                 data-testid="schedule-locked-note"
                 class="text-sm text-muted-foreground"
               >
-                Promocja trwa. Możesz zmienić jej nazwę i koniec; procent, początek i warianty są zablokowane.
+                Promocja trwa. Możesz zmienić jej nazwę i koniec; rodzaj, obniżka, zasięg, minimum, łączenie i początek są zablokowane.
               </p>
 
               <FormField
@@ -472,24 +515,135 @@ const readError = computed(() => endError.value ?? startError.value);
                 </template>
               </FormField>
 
+              <div class="flex flex-col gap-1.5">
+                <span
+                  :id="ids.typeLabel"
+                  class="text-sm leading-none font-medium"
+                >Rodzaj promocji</span>
+                <RadioGroup
+                  :model-value="data.type"
+                  data-testid="type-input"
+                  class="flex flex-wrap gap-x-6 gap-y-2"
+                  orientation="horizontal"
+                  :aria-labelledby="ids.typeLabel"
+                  :disabled="variantsLocked"
+                  @update:model-value="setType($event as PromotionType)"
+                >
+                  <div
+                    v-for="option in TYPE_OPTIONS"
+                    :key="option.value"
+                    class="flex items-center gap-2"
+                  >
+                    <RadioGroupItem
+                      :id="`${ids.type}-${option.value}`"
+                      :value="option.value"
+                      :data-testid="`type-${option.value}`"
+                    />
+                    <Label :for="`${ids.type}-${option.value}`">
+                      {{ option.label }}
+                    </Label>
+                  </div>
+                </RadioGroup>
+                <p
+                  v-for="text in errorsAt('type')"
+                  :key="text"
+                  data-testid="type-error"
+                  data-form-error
+                  class="text-sm text-status-danger"
+                >
+                  {{ text }}
+                </p>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <span
+                  :id="ids.kindLabel"
+                  class="text-sm leading-none font-medium"
+                >Rodzaj obniżki</span>
+                <RadioGroup
+                  :model-value="data.benefitKind"
+                  data-testid="kind-input"
+                  class="flex flex-wrap gap-x-6 gap-y-2"
+                  orientation="horizontal"
+                  :aria-labelledby="ids.kindLabel"
+                  :disabled="variantsLocked"
+                  @update:model-value="setBenefitKind($event as BenefitKind)"
+                >
+                  <div
+                    v-for="option in benefitOptions"
+                    :key="option.value"
+                    class="flex items-center gap-2"
+                  >
+                    <RadioGroupItem
+                      :id="`${ids.kind}-${option.value}`"
+                      :value="option.value"
+                      :data-testid="`kind-${option.value}`"
+                    />
+                    <Label :for="`${ids.kind}-${option.value}`">
+                      {{ option.label }}
+                    </Label>
+                  </div>
+                </RadioGroup>
+                <p
+                  v-for="text in errorsAt('benefitKind')"
+                  :key="text"
+                  data-testid="kind-error"
+                  data-form-error
+                  class="text-sm text-status-danger"
+                >
+                  {{ text }}
+                </p>
+              </div>
+
               <div class="grid gap-4 md:grid-cols-2">
                 <FormField
-                  :control-id="ids.percent"
-                  label="Obniżka (%)"
-                  :errors="errorsAt('percentOff')"
-                  error-testid="percent-error"
+                  v-if="data.benefitKind !== 'free_delivery'"
+                  :control-id="ids.value"
+                  :label="valueLabel"
+                  :errors="errorsAt('benefitValue')"
+                  error-testid="value-error"
                 >
                   <template #default="{ describedBy, invalid }">
                     <Input
-                      :id="ids.percent"
-                      v-model="data.percentOff"
-                      data-testid="percent-input"
-                      inputmode="numeric"
+                      :id="ids.value"
+                      v-model="data.benefitValue"
+                      data-testid="value-input"
+                      :inputmode="data.benefitKind === 'percent' ? 'numeric' : 'decimal'"
                       autocomplete="off"
                       :readonly="variantsLocked"
                       :aria-invalid="invalid ? 'true' : undefined"
                       :aria-describedby="describedBy"
                     />
+                  </template>
+                  <template
+                    v-if="isCatalog && data.benefitKind === 'amount'"
+                    #hint
+                  >
+                    Rabat kwotowy pomija warianty, których cena katalogowa jest równa kwocie rabatu albo niższa. Gdy promocje się nakładają, wariant ma najniższą z cen.
+                  </template>
+                </FormField>
+
+                <FormField
+                  v-if="!isCatalog"
+                  :control-id="ids.minimum"
+                  label="Minimalna wartość produktów (zł)"
+                  :errors="errorsAt('minimumOrderGross')"
+                  error-testid="minimum-error"
+                >
+                  <template #default="{ describedBy, invalid }">
+                    <Input
+                      :id="ids.minimum"
+                      v-model="data.minimumOrder"
+                      data-testid="minimum-input"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      :readonly="variantsLocked"
+                      :aria-invalid="invalid ? 'true' : undefined"
+                      :aria-describedby="describedBy"
+                    />
+                  </template>
+                  <template #hint>
+                    Wartość produktów brutto po promocjach katalogowych, przed kodem i dostawą. Rabat kwotowy wymaga minimum większego od kwoty rabatu.
                   </template>
                 </FormField>
               </div>
@@ -555,7 +709,87 @@ const readError = computed(() => endError.value ?? startError.value);
             </FormSection>
           </fieldset>
 
-          <FormSection title="Warianty">
+          <FormSection
+            v-if="isCatalog"
+            title="Zasięg"
+          >
+            <div class="flex flex-col gap-1.5">
+              <span
+                :id="ids.scopeLabel"
+                class="text-sm leading-none font-medium"
+              >Promocja obejmuje</span>
+              <RadioGroup
+                v-model="data.scope"
+                data-testid="scope-input"
+                class="flex flex-wrap gap-x-6 gap-y-2"
+                orientation="horizontal"
+                :aria-labelledby="ids.scopeLabel"
+                :disabled="variantsLocked || locked"
+              >
+                <div
+                  v-for="option in [
+                    { value: 'variants', label: 'Wybrane warianty' },
+                    { value: 'category', label: 'Kategorię z podkategoriami' },
+                  ]"
+                  :key="option.value"
+                  class="flex items-center gap-2"
+                >
+                  <RadioGroupItem
+                    :id="`${ids.scope}-${option.value}`"
+                    :value="option.value"
+                    :data-testid="`scope-${option.value}`"
+                  />
+                  <Label :for="`${ids.scope}-${option.value}`">
+                    {{ option.label }}
+                  </Label>
+                </div>
+              </RadioGroup>
+            </div>
+
+            <FormField
+              v-if="byCategory"
+              :control-id="ids.category"
+              :errors="errorsAt('categoryId')"
+              error-testid="category-error"
+            >
+              <template #default="{ describedBy, invalid }">
+                <PromotionCategoryPicker
+                  :id="ids.category"
+                  :model-value="data.categoryId"
+                  :disabled="variantsLocked || locked"
+                  :invalid="invalid"
+                  :described-by="describedBy"
+                  @update:model-value="data.categoryId = $event"
+                />
+              </template>
+              <template #hint>
+                Promocja obejmuje produkty, które kategoria (i jej podkategorie) ma w danej chwili: dodany produkt dostaje promocję, przeniesiony poza kategorię ją traci.
+              </template>
+            </FormField>
+            <p
+              v-if="byCategory && view?.categoryId && view.categoryName"
+              data-testid="category-name"
+              class="text-sm text-muted-foreground"
+            >
+              Zapisana kategoria: {{ view.categoryName }}
+            </p>
+          </FormSection>
+
+          <FormSection title="Łączenie z innymi promocjami">
+            <CombinationSwitches
+              legend="Promocja działa razem z"
+              hint="Łączą się tylko promocje, które się na to zgadzają: obie strony muszą zezwolić. Z dozwolonych kombinacji wygrywa najniższa kwota do zapłaty."
+              :options="combinationOptions"
+              :values="combinationValues"
+              :disabled="variantsLocked || locked"
+              @change="(key, value) => setCombination(key as 'combinesWithCatalog' | 'combinesWithCart' | 'combinesWithCode' | 'combinesWithFreeDelivery', value)"
+            />
+          </FormSection>
+
+          <FormSection
+            v-if="byVariants"
+            title="Warianty"
+          >
             <div class="flex flex-wrap items-center justify-between gap-3">
               <p
                 data-testid="variants-summary"
@@ -667,14 +901,6 @@ const readError = computed(() => endError.value ?? startError.value);
                           data-testid="variant-name"
                           class="font-bold text-heading"
                         >{{ row.productName }}</span>
-                        <Badge
-                          v-if="isConflicting(row.variantId)"
-                          data-testid="variant-conflict"
-                          variant="danger"
-                        >
-                          <TriangleAlert aria-hidden="true" />
-                          Koliduje z inną promocją
-                        </Badge>
                       </div>
                     </TableCell>
                     <TableCell class="px-2.5 py-3 whitespace-normal">
@@ -728,7 +954,7 @@ const readError = computed(() => endError.value ?? startError.value);
       v-if="view"
       v-model:open="endOpen"
       :title="`Zakończyć promocję ${view.name} teraz?`"
-      description="Promocja przestanie obowiązywać od razu, a jej warianty wrócą do cen katalogowych. Tego nie można cofnąć."
+      description="Promocja przestanie obowiązywać od razu. Tego nie można cofnąć."
       confirm-label="Zakończ promocję teraz"
       destructive
       :fallback-focus="statusCard?.heading ?? null"

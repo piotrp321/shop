@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Domain;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
+use App\Pricing\Domain\Promotion\BenefitKind;
+use App\Pricing\Domain\Promotion\CatalogPromotion;
+use App\Pricing\Domain\Promotion\CategoryMembership;
+use App\Pricing\Domain\Promotion\EffectivePrice;
 use App\Pricing\Domain\Promotion\LowestPriorPrice;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\PriorPrice;
 use App\Pricing\Domain\Promotion\PriorPromotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
+use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
 use PHPUnit\Framework\TestCase;
 
@@ -19,16 +27,16 @@ use PHPUnit\Framework\TestCase;
 final class LowestPriorPriceTest extends TestCase
 {
     private const string START = '2026-11-30T12:00:00Z';
+    private const string PRODUCT = 'p0000000-0000-4000-8000-000000000001';
+    private const string CATEGORY = 'c0000000-0000-4000-8000-000000000001';
+    private const string OTHER_CATEGORY = 'c0000000-0000-4000-8000-000000000002';
     private const string WINDOW_START = '2026-10-31T12:00:00Z';
 
-    public function testTheWindowIsTheThirtyDaysBeforeTheStart(): void
+    public function testTheHorizonIsOneHundredTwentyDaysOfTwentyFourHoursBeforeNowInUtc(): void
     {
-        self::assertEquals(new \DateTimeImmutable(self::WINDOW_START), LowestPriorPrice::windowStart(new \DateTimeImmutable(self::START)));
-        // 30 days of 24 hours in UTC, also across a change of the clocks in Warsaw (2026-10-25).
-        self::assertEquals(
-            new \DateTimeImmutable('2026-10-01T10:00:00Z'),
-            LowestPriorPrice::windowStart(new \DateTimeImmutable('2026-10-31T11:00:00+01:00')),
-        );
+        self::assertEquals(new \DateTimeImmutable('2026-08-02T12:00:00Z'), LowestPriorPrice::horizon(new \DateTimeImmutable(self::START)));
+        // Also across a change of the clocks in Warsaw (2026-10-25): the days are those of UTC.
+        self::assertEquals(new \DateTimeImmutable('2026-06-23T10:00:00Z'), LowestPriorPrice::horizon(new \DateTimeImmutable('2026-10-21T12:00:00+02:00')));
     }
 
     public function testWithoutAChangeInTheWindowItIsThePriceBeforeIt(): void
@@ -157,13 +165,142 @@ final class LowestPriorPriceTest extends TestCase
         ], []));
     }
 
+    public function testAPromotionOfACategoryCountsOnlyWhileTheProductIsInIt(): void
+    {
+        // The product joined the category on 11-15 and left it on 11-20; the promotion of the category ran 11-10..11-25.
+        $membership = new CategoryMembership(
+            [self::PRODUCT => [self::OTHER_CATEGORY]],
+            [
+                ['productId' => self::PRODUCT, 'before' => [self::OTHER_CATEGORY], 'at' => new \DateTimeImmutable('2026-11-15T12:00:00Z')],
+                ['productId' => self::PRODUCT, 'before' => [self::CATEGORY], 'at' => new \DateTimeImmutable('2026-11-20T12:00:00Z')],
+            ],
+            [],
+            [],
+        );
+
+        self::assertSame(8_000, $this->lowest(
+            [$this->price('2026-10-01T10:00:00Z', 10_000)],
+            [$this->promotion('2026-11-10T12:00:00Z', '2026-11-25T12:00:00Z', 20, self::CATEGORY)],
+            $membership,
+        ));
+        // Without the stay in the category the promotion never covered the product.
+        self::assertSame(10_000, $this->lowest(
+            [$this->price('2026-10-01T10:00:00Z', 10_000)],
+            [$this->promotion('2026-11-10T12:00:00Z', '2026-11-25T12:00:00Z', 20, self::CATEGORY)],
+            new CategoryMembership([self::PRODUCT => [self::OTHER_CATEGORY]], [], [], []),
+        ));
+    }
+
+    public function testAPromotionOfACategoryCoversTheProductOnlyForTheTimeItWasInItsSubtree(): void
+    {
+        // The product is in the child now. The child was under the promoted category only before 11-12.
+        $membership = new CategoryMembership(
+            [self::PRODUCT => [self::OTHER_CATEGORY]],
+            [],
+            [self::OTHER_CATEGORY => null],
+            [['categoryId' => self::OTHER_CATEGORY, 'before' => self::CATEGORY, 'at' => new \DateTimeImmutable('2026-11-12T12:00:00Z')]],
+        );
+
+        // 11-10..11-12 is covered (20% of 10000), 11-12..11-25 is not: the lowest of the window is 8000.
+        self::assertSame(8_000, $this->lowest(
+            [$this->price('2026-10-01T10:00:00Z', 10_000)],
+            [$this->promotion('2026-11-10T12:00:00Z', '2026-11-25T12:00:00Z', 20, self::CATEGORY)],
+            $membership,
+        ));
+        // A promotion that started after the move never covered it.
+        self::assertSame(10_000, $this->lowest(
+            [$this->price('2026-10-01T10:00:00Z', 10_000)],
+            [$this->promotion('2026-11-13T12:00:00Z', '2026-11-25T12:00:00Z', 20, self::CATEGORY)],
+            $membership,
+        ));
+    }
+
+    public function testOverlappingPromotionsGiveTheirLowestPriceAtEveryMoment(): void
+    {
+        self::assertSame(6_000, $this->lowest(
+            [$this->price('2026-10-01T10:00:00Z', 10_000)],
+            [
+                $this->promotion('2026-11-10T12:00:00Z', '2026-11-20T12:00:00Z', 20),
+                $this->promotion('2026-11-15T12:00:00Z', '2026-11-25T12:00:00Z', 40),
+            ],
+        ));
+    }
+
+    public function testAnAmountPromotionIsReadAsAnAmountAndAnAmountAtThePriceLowersNothing(): void
+    {
+        $amount = static fn (int $grosze): CatalogPromotion => new CatalogPromotion(PromotionId::fromString(self::id(1)), PromotionBenefit::of(BenefitKind::Amount, $grosze), Combinations::defaultsFor(DiscountType::Catalog));
+        $period = PromotionPeriod::of(new \DateTimeImmutable('2026-11-10T12:00:00Z'), new \DateTimeImmutable('2026-11-20T12:00:00Z'));
+
+        self::assertSame(7_500, $this->lowest([$this->price('2026-10-01T10:00:00Z', 10_000)], [new PriorPromotion($period, $amount(2_500))]));
+        self::assertSame(10_000, $this->lowest([$this->price('2026-10-01T10:00:00Z', 10_000)], [new PriorPromotion($period, $amount(10_000))]));
+    }
+
+    public function testAPriceUnchangedForLongerThanTheLookbackIsTakenAsInForceSinceTheLookback(): void
+    {
+        // 8000 since 07-01, before the horizon (08-02): the stretch is cut at 90 days (09-01), the window before it
+        // holds the same price, so there is no lower price to show.
+        $history = [
+            new PriorPrice(new \DateTimeImmutable('2026-06-01T10:00:00Z'), GrossPrice::pln(12_000)),
+            new PriorPrice(new \DateTimeImmutable('2026-07-01T10:00:00Z'), GrossPrice::pln(8_000)),
+        ];
+
+        self::assertSame(8_000, $this->lowestFor(GrossPrice::pln(8_000), $history, []));
+    }
+
+    public function testACurrentPriceThatEqualsAnEarlierOneInAnUnbrokenStretchLooksBeforeTheStretch(): void
+    {
+        // 20% of 10000 = 8000 on 11-10..11-20 and, with no gap, 20% again by another promotion 11-20..now.
+        self::assertSame(10_000, $this->lowestFor(
+            GrossPrice::pln(8_000),
+            [$this->price('2026-10-01T10:00:00Z', 10_000)],
+            [
+                $this->promotion('2026-11-10T12:00:00Z', '2026-11-20T12:00:00Z', 20),
+                $this->promotion('2026-11-20T12:00:00Z', '2026-12-20T12:00:00Z', 20),
+            ],
+        ));
+    }
+
+    /**
+     * The promotion in force at "now" (an hour after the start) is the 90% of the catalog price of that moment, so the
+     * current price is a function of the history; the earlier promotions are the test's input.
+     *
+     * @param list<PriorPrice>     $history
+     * @param list<PriorPromotion> $promotions
+     */
+    private function lowest(array $history, array $promotions, ?CategoryMembership $membership = null): ?int
+    {
+        $now = new \DateTimeImmutable(self::START)->modify('+1 hour');
+        $current = new \DateTimeImmutable(self::START);
+        $starting = new PriorPromotion(PromotionPeriod::of($current, $current->modify('+10 days')), self::percent(99, 90));
+        $catalog = null;
+        usort($history, static fn (PriorPrice $a, PriorPrice $b): int => $a->changedAt <=> $b->changedAt);
+        foreach ($history as $entry) {
+            if ($entry->changedAt <= $now) {
+                $catalog = $entry->gross;
+            }
+        }
+        $price = null === $catalog ? GrossPrice::pln(1) : EffectivePrice::best($catalog, [$starting->promotion])[0];
+
+        return LowestPriorPrice::of($now, $price, $history, [...$promotions, $starting], $membership, self::PRODUCT)?->amount();
+    }
+
     /**
      * @param list<PriorPrice>     $history
      * @param list<PriorPromotion> $promotions
      */
-    private function lowest(array $history, array $promotions): ?int
+    private function lowestFor(GrossPrice $current, array $history, array $promotions): ?int
     {
-        return LowestPriorPrice::of(new \DateTimeImmutable(self::START), $history, $promotions)?->amount();
+        return LowestPriorPrice::of(new \DateTimeImmutable(self::START), $current, $history, $promotions, null, self::PRODUCT)?->amount();
+    }
+
+    private static function id(int $n): string
+    {
+        return \sprintf('%08d-0000-7000-8000-000000000000', $n);
+    }
+
+    private static function percent(int $n, int $percent): CatalogPromotion
+    {
+        return new CatalogPromotion(PromotionId::fromString(self::id($n)), PromotionBenefit::percent(PercentOff::of($percent)), Combinations::defaultsFor(DiscountType::Catalog));
     }
 
     private function price(string $changedAt, int $gross): PriorPrice
@@ -171,8 +308,8 @@ final class LowestPriorPriceTest extends TestCase
         return new PriorPrice(new \DateTimeImmutable($changedAt), GrossPrice::pln($gross));
     }
 
-    private function promotion(string $startsAt, string $endsAt, int $percent): PriorPromotion
+    private function promotion(string $startsAt, string $endsAt, int $percent, ?string $categoryId = null): PriorPromotion
     {
-        return new PriorPromotion(PromotionPeriod::of(new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt)), PercentOff::of($percent));
+        return new PriorPromotion(PromotionPeriod::of(new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt)), self::percent(random_int(100, 999_999), $percent), $categoryId);
     }
 }

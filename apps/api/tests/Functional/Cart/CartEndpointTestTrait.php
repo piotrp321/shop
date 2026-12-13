@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Cart;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
@@ -61,7 +62,7 @@ trait CartEndpointTestTrait
     {
         $id = Uuid::v7()->toRfc4122();
         $this->connection->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', ?, date_trunc('second', NOW()) - INTERVAL '1 hour', date_trunc('second', NOW()) + INTERVAL '1 day', NOW(), NOW(), 1)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 'catalog', 'percent', ?, false, true, true, true, date_trunc('second', NOW()) - INTERVAL '1 hour', date_trunc('second', NOW()) + INTERVAL '1 day', NOW(), NOW(), 1)",
             [$id, $percentOff],
         );
         foreach ($variantIds as $variantId) {
@@ -92,7 +93,7 @@ trait CartEndpointTestTrait
     private function variants(array $variants, array $axes, string $name = 'Buty Puls', array $imageAlts = [], ProductStatus $status = ProductStatus::Published): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $definitions = array_map(static fn (array $variant): array => ['id' => Uuid::v4()->toRfc4122(), 'values' => $variant[2]], $variants);
         $variant = ProductFactory::createOne(['mainCategory' => $category, 'name' => $name, 'imageAlts' => $imageAlts, 'variantAxes' => $axes, 'variants' => $definitions, 'status' => $status]);
         new DoctrineProductRepository($this->entityManager)->save($variant, null, null, new \DateTimeImmutable());

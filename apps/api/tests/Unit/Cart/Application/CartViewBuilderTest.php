@@ -15,6 +15,7 @@ use App\Cart\Application\View\CartDeliveryOptionView;
 use App\Cart\Application\View\CartDeliveryView;
 use App\Cart\Application\View\CartLineState;
 use App\Cart\Application\View\CartLineView;
+use App\Cart\Application\View\CartPromotionView;
 use App\Cart\Application\View\CartViewBuilder;
 use App\Cart\Application\View\GrossAmount;
 use App\Cart\Application\View\RejectedCartDiscount;
@@ -245,32 +246,60 @@ final class CartViewBuilderTest extends TestCase
 
     public function testACartWithoutPurchasableLinesHasNoDeliveryAndAsksNone(): void
     {
-        $this->delivery->answers(1_999, null, [new CartDeliveryOption('m1', 'Kurier', '', 1_999, null, null)]);
+        $this->delivery->answers([new CartDeliveryOption('m1', 'Kurier', '', 1_999, null)]);
         $data = new ProductData([self::summary(self::A, 'Brak', null)], [self::price(self::A, 300)], [self::stock(self::A, 0)]);
 
         self::assertNull($this->builder()->build(null, [self::line(self::A, 1)], $data)->delivery, 'only an excluded line');
         self::assertNull($this->builder()->build(null, [], new ProductData([], [], []))->delivery, 'no line');
         self::assertNull($this->builder()->empty(null)->delivery);
-        self::assertSame([], $this->delivery->calls);
+        self::assertSame(0, $this->delivery->calls);
     }
 
-    public function testDeliveryIsAskedAboutTheGoodsAfterTheCodeAndEveryOptionCarriesTheTotalToPay(): void
+    public function testTheQuoteGetsTheMethodsAndEveryOptionCarriesItsCostFromTheQuoteAndTheTotalToPay(): void
     {
         $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 20_000)], [self::stock(self::A, 5)]);
-        $this->quote->price(self::A, 20_000)->discount(new AppliedCartDiscount('MINUS50', 5_000, 'amount', 5_000), 5_000);
-        $this->delivery->answers(0, 12, [
-            new CartDeliveryOption('m1', 'Kurier', 'W 2 dni', 1_999, 40_000, 12),
-            new CartDeliveryOption('m2', 'Paczkomat', '', 0, null, null),
+        $this->quote->price(self::A, 20_000)->discount(new AppliedCartDiscount('MINUS50', 5_000, 'amount', 5_000), 5_000)
+            ->promotions(null, null, ['m1' => [1_999, 12], 'm2' => [0, null]]);
+        $this->delivery->answers([
+            new CartDeliveryOption('m1', 'Kurier', 'W 2 dni', 1_999, 40_000),
+            new CartDeliveryOption('m2', 'Paczkomat', '', 0, null),
         ]);
 
         $delivery = $this->builder()->build(null, [self::line(self::A, 2)], $data, 'minus50')->delivery;
 
-        self::assertSame([35_000], $this->delivery->calls, 'the value of the goods after the code, not before it');
+        self::assertSame(1, $this->delivery->calls);
+        self::assertSame([['m1', 'm2']], $this->quote->methodCalls, 'the quote prices the active methods');
         self::assertNotNull($delivery);
-        self::assertSame([0, 12], [$delivery->fromGross, $delivery->missingToFreeGross]);
+        self::assertSame([0, null], [$delivery->fromGross, $delivery->missingToFreeGross], 'a free option leaves nothing missing');
         self::assertSame(['m1', 'm2'], array_map(static fn (CartDeliveryOptionView $o): string => $o->methodId, $delivery->options));
         self::assertEquals(new CartDeliveryOptionView('m1', 'Kurier', 'W 2 dni', 1_999, 40_000, 12, 36_999), $delivery->options[0]);
         self::assertEquals(new CartDeliveryOptionView('m2', 'Paczkomat', '', 0, null, null, 35_000), $delivery->options[1]);
+    }
+
+    public function testAFreeDeliveryPromotionOfTheQuoteMakesTheCostOfTheMethodZeroAndIsInTheView(): void
+    {
+        $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 20_000)], [self::stock(self::A, 5)]);
+        $free = new CartPromotionView('Darmowa dostawa od 100 zł', 'free_delivery', null, null);
+        $this->quote->price(self::A, 20_000)->promotions(null, $free, ['m1' => [0, null]]);
+        $this->delivery->answers([new CartDeliveryOption('m1', 'Kurier', '', 1_999, 40_000)]);
+
+        $view = $this->builder()->build(null, [self::line(self::A, 1)], $data);
+
+        self::assertEquals(new CartDeliveryOptionView('m1', 'Kurier', '', 0, 40_000, null, 20_000), $view->delivery?->options[0]);
+        self::assertSame($free, $view->freeDelivery);
+        self::assertNull($view->cartPromotion);
+    }
+
+    public function testACartDiscountOfTheQuoteIsInTheView(): void
+    {
+        $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 20_000)], [self::stock(self::A, 5)]);
+        $promotion = new CartPromotionView('Jesień', 'percent', 10, 2_000);
+        $this->quote->price(self::A, 20_000)->promotions($promotion);
+
+        $view = $this->builder()->build(null, [self::line(self::A, 1)], $data);
+
+        self::assertSame($promotion, $view->cartPromotion);
+        self::assertNull($view->freeDelivery);
     }
 
     public function testWithoutOptionsTheDeliveryIsEmptyNotNull(): void
@@ -281,26 +310,25 @@ final class CartViewBuilderTest extends TestCase
         $delivery = $this->builder()->build(null, [self::line(self::A, 1)], $data)->delivery;
 
         self::assertEquals(new CartDeliveryView(null, null, []), $delivery);
-        self::assertSame([1_000], $this->delivery->calls);
+        self::assertSame(1, $this->delivery->calls);
     }
 
-    public function testADeliveryIsNotAskedWhenTheQuoteLeftOutEveryPurchasableLine(): void
+    public function testThereIsNoDeliveryWhenTheQuoteLeftOutEveryPurchasableLine(): void
     {
         $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 1_000)], [self::stock(self::A, 5)]);
-        $this->delivery->answers(1_999, null, [new CartDeliveryOption('m1', 'Kurier', '', 1_999, null, null)]);
+        $this->delivery->answers([new CartDeliveryOption('m1', 'Kurier', '', 1_999, null)]);
 
         $view = $this->builder()->build(null, [self::line(self::A, 1)], $data);
 
         self::assertSame('no_price', $view->lines[0]->state);
         self::assertNull($view->delivery);
-        self::assertSame([], $this->delivery->calls);
     }
 
     public function testTheViewNeverCarriesATrackingTemplate(): void
     {
         $data = new ProductData([self::summary(self::A, 'Buty', null)], [self::price(self::A, 1_000)], [self::stock(self::A, 5)]);
         $this->quote->price(self::A, 1_000);
-        $this->delivery->answers(1_999, null, [new CartDeliveryOption('m1', 'Kurier', '', 1_999, null, null)]);
+        $this->delivery->answers([new CartDeliveryOption('m1', 'Kurier', '', 1_999, null)]);
 
         $json = json_encode($this->builder()->build(null, [self::line(self::A, 1)], $data), \JSON_THROW_ON_ERROR);
 

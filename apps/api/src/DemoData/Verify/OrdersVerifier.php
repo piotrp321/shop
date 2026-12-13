@@ -9,9 +9,14 @@ use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\Sql;
 use App\DemoData\Profile\RunContext;
 use App\Ordering\Domain\OrderNumber;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
-use App\Pricing\Domain\Promotion\PercentOff;
-use App\Pricing\Domain\Promotion\PromotionalPrice;
+use App\Pricing\Domain\Promotion\BenefitKind;
+use App\Pricing\Domain\Promotion\CatalogPromotion;
+use App\Pricing\Domain\Promotion\EffectivePrice;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
+use App\Pricing\Domain\Promotion\PromotionId;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -20,7 +25,7 @@ use Doctrine\DBAL\Connection;
  * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
  * a customer is of a generated account; the unit price of a line is the
- * effective price of its variant at the placement (the last history entry then, lowered by the promotion running then
+ * effective price of its variant at the placement (the last history entry then, lowered by the best promotion running then
  * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
  * every order in the small profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones;
  * every other check is complete. Returns the violations; none means the orders and the stock are consistent.
@@ -244,8 +249,8 @@ final readonly class OrdersVerifier
 
     /**
      * The unit price of every line of the sampled orders against the effective price of its variant at the placement:
-     * the last history entry not after the placement and the promotion of the variant running then, lowered by the rule
-     * of Pricing (PromotionalPrice), and the copy of that promotion on the line.
+     * the last history entry not after the placement lowered by the best of the catalog promotions covering the variant
+     * then (of the variant or of a category), by the rule of Pricing (EffectivePrice), and the copy of that promotion on the line.
      *
      * @param int    $every     one order of the generator in this many by its index (number − the first number), 1: all
      * @param int    $generated the orders of the generator: an order with an index past them is always checked
@@ -261,17 +266,37 @@ final readonly class OrdersVerifier
             $sample = \sprintf('(CAST(substr(o.number, 3) AS bigint) - %d) %% %d = 0', OrderNumber::FIRST, $every);
             $sample = ' WHERE '.$sample.' OR NOT ('.self::inRange('o', (string) $generated).')';
         }
+        // One row per promotion that covers the variant of a line at the placement, by a listed variant or by a category
+        // (the main or an additional one of its product, or any ancestor: the path of a category names its ancestors).
         $rows = $this->connection->iterateAssociative(
-            'SELECT o.number, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.regular_unit_gross,
+            'SELECT o.number, l.position, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.promotion_amount_off, l.regular_unit_gross,
                     (SELECT h.gross_amount FROM pricing_price_history h WHERE h.variant_id = l.variant_id AND h.changed_at <= o.placed_at ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS regular,
-                    p.id AS active_id, p.benefit_value AS active_percent
+                    p.id AS active_id, p.benefit_kind AS active_kind, p.benefit_value AS active_value, p.combines_with_cart, p.combines_with_code, p.combines_with_free_delivery
              FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id
-             LEFT JOIN LATERAL (SELECT pr.id, pr.benefit_value FROM pricing_promotion_variant pv JOIN pricing_promotion pr ON pr.id = pv.promotion_id
-                                WHERE pv.variant_id = l.variant_id AND pr.starts_at <= o.placed_at AND o.placed_at < pr.ends_at LIMIT 1) p ON true'.$sample.'
+             LEFT JOIN LATERAL (SELECT pr.id, pr.benefit_kind, pr.benefit_value, pr.combines_with_cart, pr.combines_with_code, pr.combines_with_free_delivery FROM pricing_promotion pr
+                                WHERE pr.type = \'catalog\' AND pr.starts_at <= o.placed_at AND o.placed_at < pr.ends_at
+                                  AND (EXISTS (SELECT 1 FROM pricing_promotion_variant pv WHERE pv.promotion_id = pr.id AND pv.variant_id = l.variant_id)
+                                       OR (pr.category_id IS NOT NULL AND EXISTS (
+                                            SELECT 1 FROM catalog_product_variant v JOIN catalog_product cp ON cp.id = v.product_id
+                                            JOIN catalog_category c ON c.id = cp.primary_category_id OR c.id IN (SELECT pc.category_id FROM catalog_product_category pc WHERE pc.product_id = cp.id)
+                                            WHERE v.id = l.variant_id AND c.path LIKE \'%/\'||pr.category_id::text||\'/%\')))) p ON true'.$sample.'
              ORDER BY o.number, l.position',
         );
-        $numbers = [];
+        /** @var array<string, array{row: array<string, mixed>, promotions: list<CatalogPromotion>}> $lines */
+        $lines = [];
         foreach ($rows as $row) {
+            $key = Sql::string($row['number']).'/'.Sql::int($row['position']);
+            $lines[$key] ??= ['row' => $row, 'promotions' => []];
+            if (null !== $row['active_id']) {
+                $lines[$key]['promotions'][] = new CatalogPromotion(
+                    PromotionId::fromString(Sql::string($row['active_id'])),
+                    PromotionBenefit::of(BenefitKind::from(Sql::string($row['active_kind'])), Sql::int($row['active_value'])),
+                    Combinations::of(DiscountType::Catalog, false, true === $row['combines_with_cart'], true === $row['combines_with_code'], true === $row['combines_with_free_delivery']),
+                );
+            }
+        }
+        $numbers = [];
+        foreach ($lines as ['row' => $row, 'promotions' => $promotions]) {
             $number = Sql::string($row['number']);
             if (isset($numbers[$number])) {
                 continue;
@@ -281,13 +306,19 @@ final readonly class OrdersVerifier
                 continue;
             }
             $regular = GrossPrice::pln(Sql::int($row['regular']));
-            $effective = null === $row['active_id'] ? $regular : PromotionalPrice::apply($regular, PercentOff::of(Sql::int($row['active_percent'])));
+            [$effective, $winner] = EffectivePrice::best($regular, $promotions);
             $copy = [
                 null === $row['promotion_id'] ? null : Sql::string($row['promotion_id']),
                 null === $row['promotion_percent_off'] ? null : Sql::int($row['promotion_percent_off']),
+                null === $row['promotion_amount_off'] ? null : Sql::int($row['promotion_amount_off']),
                 null === $row['regular_unit_gross'] ? null : Sql::int($row['regular_unit_gross']),
             ];
-            $expected = null === $row['active_id'] ? [null, null, null] : [Sql::string($row['active_id']), Sql::int($row['active_percent']), $regular->amount()];
+            $expected = null === $winner ? [null, null, null, null] : [
+                $winner->id->toString(),
+                BenefitKind::Percent === $winner->benefit->kind() ? $winner->benefit->value() : null,
+                BenefitKind::Amount === $winner->benefit->kind() ? $winner->benefit->value() : null,
+                $regular->amount(),
+            ];
             if (Sql::int($row['unit_gross']) !== $effective->amount() || $copy !== $expected) {
                 $numbers[$number] = true;
             }

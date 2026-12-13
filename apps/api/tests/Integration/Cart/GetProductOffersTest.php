@@ -8,6 +8,7 @@ use App\Cart\Application\Query\GetProductOffers;
 use App\Cart\Application\View\ProductOfferView;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
@@ -33,7 +34,7 @@ final class GetProductOffersTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $products = [];
         $promoted = null;
         for ($p = 0; $p < GetProductOffers::MAX_PRODUCTS; ++$p) {
@@ -49,7 +50,7 @@ final class GetProductOffersTest extends KernelTestCase
         }
         $promotion = (string) Uuid::v7();
         $entityManager->getConnection()->executeStatement(
-            "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 10, date_trunc('second', NOW()) - INTERVAL '1 hour', date_trunc('second', NOW()) + INTERVAL '1 day', NOW(), NOW(), 1)",
+            "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Promocja', 'catalog', 'percent', 10, false, true, true, true, date_trunc('second', NOW()) - INTERVAL '1 hour', date_trunc('second', NOW()) + INTERVAL '1 day', NOW(), NOW(), 1)",
             [$promotion],
         );
         $entityManager->getConnection()->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $promoted]);
@@ -62,7 +63,7 @@ final class GetProductOffersTest extends KernelTestCase
 
         $offers = $bus->dispatch(new GetProductOffers($products, withLowestPriorPrice: true))->last(HandledStamp::class)?->getResult();
 
-        self::assertSame(6, $counter->count() - $before, 'variants, prices, active promotions, the history and the earlier promotions of the Omnibus price, and stock: one query each');
+        self::assertSame(8, $counter->count() - $before, 'variants, prices, active promotions (of the variants and of the categories), the history and the earlier promotions (of the variants and of the categories) of the Omnibus price, and stock: one query each');
         self::assertIsArray($offers);
         self::assertCount(48, $offers);
         self::assertContainsOnlyInstancesOf(ProductOfferView::class, $offers);

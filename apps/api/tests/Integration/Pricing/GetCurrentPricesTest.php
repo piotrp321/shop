@@ -42,8 +42,8 @@ final class GetCurrentPricesTest extends KernelTestCase
     }
 
     /**
-     * 48 products of 100 variants: the most a page of the store list can ask for. One statement for the prices, one
-     * for the active promotions.
+     * 48 products of 100 variants: the most a page of the store list can ask for. One statement for the prices, two
+     * for the active promotions (of the variants and of the categories).
      */
     public function test4800VariantsAreReadWithTwoStatements(): void
     {
@@ -61,7 +61,7 @@ final class GetCurrentPricesTest extends KernelTestCase
         $snapshots = $this->ask($ids);
         $statements = $this->counter->count() - $before;
 
-        self::assertSame(2, $statements);
+        self::assertSame(3, $statements);
         self::assertCount(4800, $snapshots);
         self::assertSame($ids, array_map(static fn (PriceSnapshot $s): string => $s->variantId, $snapshots));
         self::assertEquals(new PriceSnapshot($ids[0], 'standard', 2300, 8130, 1870, 10000, 'PLN', 1, 10000, null), $snapshots[0]);
@@ -71,7 +71,7 @@ final class GetCurrentPricesTest extends KernelTestCase
      * Variants of two active promotions: their promotional prices, and with the flag their Omnibus prices from one
      * statement for the history and one for the earlier promotions of all of them.
      */
-    public function testPromotedVariantsWithTheirOmnibusPricesInFourStatements(): void
+    public function testPromotedVariantsWithTheirOmnibusPricesInSixStatements(): void
     {
         $now = new \DateTimeImmutable()->setTimezone(new \DateTimeZone('UTC'));
         $book = $this->insertPrice(5490, 'printed_book', 500);
@@ -88,13 +88,13 @@ final class GetCurrentPricesTest extends KernelTestCase
         $snapshots = $this->ask([$book, $tent, $regular], withLowestPriorPrice: true);
         $statements = $this->counter->count() - $before;
 
-        self::assertSame(4, $statements);
+        self::assertSame(6, $statements);
         self::assertSame([4392, 54000, 12300], array_map(static fn (PriceSnapshot $s): int => $s->gross, $snapshots));
         self::assertSame([5490, 60000, 12300], array_map(static fn (PriceSnapshot $s): int => $s->regularGross, $snapshots));
         self::assertSame([[4183, 209], [43902, 10098], [10000, 2300]], array_map(static fn (PriceSnapshot $s): array => [$s->net, $s->vat], $snapshots));
         self::assertSame([5490, 30000, null], array_map(static fn (PriceSnapshot $s): ?int => $s->promotion?->lowestPriorGross, $snapshots));
         self::assertSame($autumn, $snapshots[0]->promotion?->promotionId);
-        self::assertSame(['Jesień', 20], [$snapshots[0]->promotion->name, $snapshots[0]->promotion->percentOff]);
+        self::assertSame(['Jesień', 20], [$snapshots[0]->promotion->name, $snapshots[0]->promotion->benefitValue]);
         self::assertSame(
             PromotionPeriod::wholeSecond($now->modify('+1 day'))->format(\DATE_ATOM),
             $snapshots[0]->promotion->endsAt->format(\DATE_ATOM),
@@ -102,7 +102,7 @@ final class GetCurrentPricesTest extends KernelTestCase
 
         $before = $this->counter->count();
         $withoutFlag = $this->ask([$book, $tent, $regular]);
-        self::assertSame(2, $this->counter->count() - $before);
+        self::assertSame(3, $this->counter->count() - $before);
         self::assertSame([null, null], [$withoutFlag[0]->promotion?->lowestPriorGross, $withoutFlag[1]->promotion?->lowestPriorGross]);
         self::assertSame([4392, 54000, 12300], array_map(static fn (PriceSnapshot $s): int => $s->gross, $withoutFlag));
     }
@@ -139,7 +139,7 @@ final class GetCurrentPricesTest extends KernelTestCase
     {
         $id = (string) Uuid::v7();
         $this->connection->executeStatement(
-            'INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), 1)',
+            'INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, \'catalog\', \'percent\', ?, false, true, true, true, ?, ?, NOW(), NOW(), 1)',
             [$id, $name, $percentOff, PromotionPeriod::wholeSecond($startsAt)->format('Y-m-d H:i:sP'), PromotionPeriod::wholeSecond($endsAt)->format('Y-m-d H:i:sP')],
         );
         foreach ($variantIds as $variantId) {

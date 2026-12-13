@@ -39,9 +39,6 @@ final class OrderLineJson
     /**
      * @return array<string, mixed>|null
      */
-    /**
-     * @return array<string, mixed>|null
-     */
     public static function cartPromotion(?OrderCartPromotionView $promotion): ?array
     {
         return null === $promotion ? null : [
