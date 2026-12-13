@@ -29,9 +29,16 @@ VARNISH_PURGE_SECRET - 32'
 # the password of Redis (the server takes it at its start, its data does not hold it), the secret of the client
 # backoffice-api (the realm backoffice of a stack older than the client lacks the client anyway: make keycloak-reset), and
 # the password of the test accounts of the panel in the cluster (seal-secrets takes it from here; the stack has the
-# accounts of the realm file with their own password and does not read it).
+# accounts of the realm file with their own password and does not read it), the passwords of Elasticsearch (the entrypoint
+# of infra/elasticsearch sets the file realm users on every start, also on an existing volume; ELASTIC_PASSWORD of the
+# superuser is read by the image only when the security index does not exist yet), and the secret of the client
+# shop-accounts (make keycloak-accounts-client creates the client in an existing realm shop).
 appendable='BACKOFFICE_API_CLIENT_SECRET - 32
+ELASTIC_PASSWORD - 16
+ELASTICSEARCH_PASSWORD - 16
+ELASTICSEARCH_EXPORTER_PASSWORD - 16
 EXPORTER_DB_PASSWORD - 16
+KEYCLOAK_ACCOUNTS_CLIENT_SECRET - 32
 PANEL_TEST_PASSWORD - 32
 PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET - 32
 PAYMENT_DEMO_CARD_WEBHOOK_SECRET - 32

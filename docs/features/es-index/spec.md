@@ -223,6 +223,12 @@ jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `n
 | warianty F, P, L, N, S, C | sterta i limit pamięci ES, pule wątków, liczba replik `worker-indexing`, rozmiar paczki |
 | wstępny baseline na 10 mln na limitach ES z chartu | baseline wymagań W1–W20 lokalnie, przebieg kontrolny i konfiguracja ES na nowym serwerze, zamrożenie |
 
+Konfiguracja ES dla #781: od #773 (`docs/features/cluster-isolation/spec.md`) Elasticsearch ma włączone uwierzytelnianie
+(X-Pack Basic, bez TLS), API łączy się jako `shop`, Alloy jako `exporter`, a obraz `infra/elasticsearch` tworzy konta
+przy starcie. Ustawień indeksu i zasobów ES ta zmiana nie dotyka. Stos `esidx` (osobne pliki compose w innym worktree)
+nie ma jeszcze tej zmiany: pomiar #781 na nim mierzy ES bez uwierzytelniania, a przeniesienie wymaga nowego obrazu ES,
+haseł z `init-env.sh` i zmiennych `ELASTICSEARCH_USERNAME`/`ELASTICSEARCH_PASSWORD` API.
+
 Wąskie gardła z planu PERF a kontrakt: B18 to wariant N; B1 (głębokie strony i fasety) i B22 (koszt listingu w ES) nie
 wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request cache) i strojenie #781.
 

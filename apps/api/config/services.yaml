@@ -259,6 +259,8 @@ services:
     App\Catalog\Infrastructure\Search\ElasticsearchClientFactory:
         arguments:
             $url: '%env(ELASTICSEARCH_URL)%'
+            $username: '%env(ELASTICSEARCH_USERNAME)%'
+            $password: '%env(ELASTICSEARCH_PASSWORD)%'
             $connectTimeout: '%app.search.connect_timeout%'
             $persistentConnections: '%app.search.persistent_connections%'
 
@@ -456,6 +458,8 @@ services:
     App\Shared\Infrastructure\Health\Probe\ElasticsearchProbe:
         arguments:
             $baseUrl: '%env(ELASTICSEARCH_URL)%'
+            $username: '%env(ELASTICSEARCH_USERNAME)%'
+            $password: '%env(ELASTICSEARCH_PASSWORD)%'
     App\Shared\Infrastructure\Health\Probe\RabbitMqProbe:
         arguments:
             $baseUrl: '%env(RABBITMQ_MANAGEMENT_URL)%'

@@ -55,6 +55,22 @@ final class ElasticsearchClientTest extends TestCase
         }
     }
 
+    public function testCredentialsGoInTheAuthorizationHeaderNeverInTheUrl(): void
+    {
+        $seen = ['url' => '', 'headers' => []];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $normalized = $options['normalized_headers'] ?? [];
+            $seen = ['url' => $url, 'headers' => \is_array($normalized) ? ($normalized['authorization'] ?? []) : []];
+
+            return new MockResponse('{}', ['response_headers' => ['content-type: application/json', 'x-elastic-product: Elasticsearch']]);
+        });
+
+        new ElasticsearchClientFactory('http://elasticsearch:9200', 1.0, false, 'shop', 'pa55')->createWith(new Psr18Client($http))->info();
+
+        self::assertSame(['Authorization: Basic '.base64_encode('shop:pa55')], $seen['headers']);
+        self::assertStringNotContainsString('pa55', $seen['url']);
+    }
+
     /**
      * @return iterable<string, array{int, string, class-string<\Throwable>}>
      */

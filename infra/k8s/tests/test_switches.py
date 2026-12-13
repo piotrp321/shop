@@ -202,7 +202,7 @@ class RealmSettingsTest(unittest.TestCase):
             self.assertEqual(
                 {"shop.json", "backoffice.json", "shop.settings.json", "backoffice.settings.json", "shop.client.store.json",
                  "backoffice.client.admin.json", "backoffice.client.backoffice-api.json", "shop.localization.pl.json",
-                 "shop.client.admin-cli.json", "backoffice.client.admin-cli.json"}
+                 "shop.client.admin-cli.json", "backoffice.client.admin-cli.json", "shop.client.shop-accounts.json"}
                 | {f"backoffice.test-account.test-{role}.json" for role in ("admin", "support", "warehouse", "marketing")},
                 set(data),
                 case,

@@ -21,12 +21,20 @@ use Symfony\Component\HttpClient\Psr18Client;
 final readonly class ElasticsearchClientFactory
 {
     /**
-     * @param bool $persistentConnections whether the clients share the persistent connections of the PHP thread (for an
-     *                                    HTTP request only: a command or a worker keeps its clients, and a forked process
-     *                                    would share the parent's sockets)
+     * @param bool    $persistentConnections whether the clients share the persistent connections of the PHP thread (for an
+     *                                       HTTP request only: a command or a worker keeps its clients, and a forked process
+     *                                       would share the parent's sockets)
+     * @param ?string $username              the user of the security of Elasticsearch; the password is never part of the URL (the URL
+     *                                       reaches messages and logs) and never of a message of this class
      */
-    public function __construct(private string $url, private float $connectTimeout, private bool $persistentConnections = false)
-    {
+    public function __construct(
+        private string $url,
+        private float $connectTimeout,
+        private bool $persistentConnections = false,
+        private ?string $username = null,
+        #[\SensitiveParameter]
+        private ?string $password = null,
+    ) {
     }
 
     /**
@@ -66,11 +74,15 @@ final readonly class ElasticsearchClientFactory
             }
         });
 
-        $client = ClientBuilder::create()
+        $builder = ClientBuilder::create()
             ->setHosts([$this->url])
             ->setHttpClient($httpClient)
-            ->setNodePool($nodePool)
-            ->build();
+            ->setNodePool($nodePool);
+        if (null !== $this->username && '' !== $this->username && null !== $this->password && '' !== $this->password) {
+            // The transport sends it as the Authorization header of each request.
+            $builder->setBasicAuthentication($this->username, $this->password);
+        }
+        $client = $builder->build();
         // ClientBuilder treats 0 retries as "not set" and defaults to one retry per host; set it on the transport.
         $client->getTransport()->setRetries(0);
 
