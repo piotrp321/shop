@@ -51,17 +51,26 @@ describe("notifications store", () => {
     expect(store.unread).toBe(2);
   });
 
-  it("marking all marks every list that shows a notification", async () => {
+  it("after marking all the bell shows what the API says, and a list that left before the mark is dropped", async () => {
     const store = useNotificationsStore();
-    api.GET.mockResolvedValue({ data: { unread: 0 } });
-    const inBell = notification("n1");
-    const onPage = [{ ...inBell }, notification("n2")];
-    store.remember([inBell]);
-    store.remember(onPage);
+    const before = deferred<{ data: { items: StaffNotification[]; unread: number } }>();
+    const fresh = notification("n2");
+    api.GET.mockImplementation((path: string) => {
+      if (path === "/api/v1/admin/notifications/unread") {
+        return Promise.resolve({ data: { unread: 1 } });
+      }
+      return Promise.resolve({ data: { items: [{ ...notification("n1"), read: true }, fresh], unread: 1 } });
+    });
+    api.GET.mockReturnValueOnce(before.promise);
 
-    api.POST.mockResolvedValue({ response: { ok: true } });
-
+    const opening = store.loadRecent();
     await store.markAllRead();
-    expect([store.isRead(inBell), store.isRead(onPage[0]!), store.isRead(onPage[1]!)]).toEqual([true, true, true]);
+    before.resolve({ data: { items: [notification("n1")], unread: 4 } });
+    await opening;
+
+    // Nothing marked here on its own: n2 came after the mark and the API keeps it unread.
+    expect(store.recent.map((n) => [n.id, n.read])).toEqual([["n1", true], ["n2", false]]);
+    expect(store.unread).toBe(1);
+    expect(store.loading).toBe(false);
   });
 });

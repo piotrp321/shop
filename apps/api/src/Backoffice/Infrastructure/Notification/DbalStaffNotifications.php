@@ -27,6 +27,9 @@ final readonly class DbalStaffNotifications implements StaffNotifications, Notif
     /** Who sees a row: its recipient, or a member let in to its group type. */
     private const string VISIBLE = 'n.occurred_at > :since AND (n.recipient_staff_id = :staff OR (n.recipient_staff_id IS NULL AND n.type IN (:types)))';
 
+    /** The first key of the advisory lock of a member's mark (pg_advisory_xact_lock(int, int)); the second hashes the member. */
+    public const int MARK_LOCK_NAMESPACE = 0x424E; // "BN"
+
     private const string MARK = 'LEFT JOIN backoffice_notification_read_mark m ON m.staff_id = :staff';
 
     /**
@@ -101,22 +104,27 @@ final readonly class DbalStaffNotifications implements StaffNotifications, Notif
 
     public function markAllRead(string $staffId): void
     {
-        // The snapshot of the statement (pg_current_snapshot) is the mark. It never moves back: of two concurrent marks
-        // the later snapshot stays, whichever statement writes last.
-        $this->connection->executeStatement(
-            'INSERT INTO backoffice_notification_read_mark (staff_id, read_snapshot, xact_id) VALUES (:staff, pg_current_snapshot()::text, pg_current_xact_id()::text::bigint) '
-            .'ON CONFLICT (staff_id) DO UPDATE SET read_snapshot = EXCLUDED.read_snapshot, xact_id = EXCLUDED.xact_id '
-            .'WHERE pg_snapshot_xmax(backoffice_notification_read_mark.read_snapshot::pg_snapshot) <= pg_snapshot_xmax(EXCLUDED.read_snapshot::pg_snapshot)',
-            ['staff' => $staffId],
-        );
+        $this->connection->transactional(static function (Connection $connection) use ($staffId): void {
+            // Marks of one member one at a time (others, and the writes of notifications, never wait). The snapshot is
+            // taken by the next statement, after the lock: under READ COMMITTED it sees the mark committed before, so
+            // the mark only moves forward. Comparing snapshots instead cannot order two with the same xmax.
+            $connection->executeStatement(
+                'SELECT pg_advisory_xact_lock(CAST(:namespace AS int), hashtext(:staff))',
+                ['namespace' => self::MARK_LOCK_NAMESPACE, 'staff' => $staffId],
+            );
+            $connection->executeStatement(
+                'INSERT INTO backoffice_notification_read_mark (staff_id, read_snapshot, xact_id) VALUES (:staff, pg_current_snapshot()::text, pg_current_xact_id()::text::bigint) '
+                .'ON CONFLICT (staff_id) DO UPDATE SET read_snapshot = EXCLUDED.read_snapshot, xact_id = EXCLUDED.xact_id',
+                ['staff' => $staffId],
+            );
+        });
     }
 
     public function purgeExpired(\DateTimeImmutable $now): int
     {
         return (int) $this->connection->executeStatement(
             'DELETE FROM backoffice_notification WHERE occurred_at <= :since',
-            // A day later than the reads stop showing it: a notification a request still sees is never deleted under
-            // it, so marking it read never meets a missing row (the key of the read).
+            // A day later than the reads stop showing it: a notification a request still sees is never deleted under it.
             ['since' => self::since($now)->modify('-1 day')],
             ['since' => Types::DATETIMETZ_IMMUTABLE],
         );

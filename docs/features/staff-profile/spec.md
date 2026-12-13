@@ -41,27 +41,33 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 - Odbiorcy: powiadomienie grupowe nie przechowuje ról. Widzi je pracownik, któremu voter właściciela pozwala działać
   na obiekcie (`review_pending` → `MODERATE_REVIEWS`, `return_request_submitted` → `DECIDE_RETURN_REQUEST`,
   `refund_required` → `MANAGE_PAYMENT_REFUNDS`); zmiana roli działa od razu. Powiadomienie własne
-  (`recipient_staff_id`) widzi tylko odbiorca, także po zmianie swojej roli. Ten sam filtr obowiązuje listę, licznik, oznaczenie jednego (cudze albo
-  niewidoczne to 404) i oznaczenie wszystkich.
+  (`recipient_staff_id`) widzi tylko odbiorca, także po zmianie swojej roli. Ten sam filtr obowiązuje listę i licznik.
 - Przeczytanie: jeden znacznik na pracownika w `backoffice_notification_read_mark`, bez wiersza na powiadomienie.
   Znacznik to migawka (`pg_current_snapshot()`) instrukcji „Oznacz wszystkie”, a powiadomienie zapisuje identyfikator
   swojej transakcji. Przeczytane jest powiadomienie, którego transakcja była zatwierdzona przed migawką. Ani moment,
   ani UUIDv7, ani kolejność identyfikatorów transakcji nie są kolejnością zatwierdzeń: powiadomienie zatwierdzone po
   „Oznacz wszystkie” zostaje nieprzeczytane. Bez blokad zapisu powiadomień.
-- Znacznik się nie cofa: z dwóch równoczesnych „Oznacz wszystkie” zostaje późniejsza migawka. Obejmuje wszystko
-  zatwierdzone przed nim, także typy roli zyskanej później.
-- Kliknięcie powiadomienia tylko prowadzi do jego ekranu; pojedynczego oznaczania nie ma.
+- Znacznik się nie cofa: „Oznacz wszystkie” jednego pracownika biorą kolejno blokadę doradczą transakcji
+  (`pg_advisory_xact_lock` na skrócie identyfikatora pracownika), a migawkę pobiera następna instrukcja, już pod
+  blokadą, przy READ COMMITTED. Drugie oznaczenie widzi więc pierwsze zatwierdzone i ma późniejszą migawkę.
+  Porównanie samych migawek nie wystarcza: dwie z tym samym `xmax` mogą mieć różne listy trwających transakcji.
+  Blokada dotyczy tylko oznaczeń tego pracownika; zapis powiadomień i oznaczenia innych na nią nie czekają.
+- Znacznik obejmuje wszystko zatwierdzone przed nim, także typy roli zyskanej później.
+- Kliknięcie powiadomienia tylko prowadzi do jego ekranu; API nie ma oznaczania pojedynczego powiadomienia.
 - Licznik czyta przedział indeksu od najstarszej transakcji, której znacznik może nie obejmować (`xmin` migawki),
   z limitem 100 („99+”). Długa transakcja trwająca w czasie „Oznacz wszystkie” wydłuża ten przedział, nie zmienia
   wyniku. Pomiar modelu z wierszem na powiadomienie, który ten zastąpił: `docs/reports/staff-notifications-bench-2026-12-13.md`.
 - Wariant z outboxem odrzucony: kolejność wierszy outboxa też nie jest kolejnością zatwierdzeń, a numer nadany po
   zatwierdzeniu wymagałby konsumenta i zdarzeń, których model nie ma.
 - Retencja 30 dni: odczyty pokazują ostatnie 30 dni, nocny CronJob `transfers-purge` (`backoffice:transfers:purge`)
-  usuwa starsze niż 31 dni, żeby oznaczenie widocznego powiadomienia nigdy
-  nie trafiło na usunięty wiersz. Znacznik zostaje: to jeden wiersz na pracownika.
+  usuwa starsze niż 31 dni (dzień zapasu ponad to, co pokazują odczyty). Znacznik zostaje: to jeden wiersz na
+  pracownika.
 - Panel: dzwonek z licznikiem (powyżej 99 „99+”), lista 10 ostatnich, „Oznacz wszystkie jako przeczytane”, strona
   `/notifications` (20 na stronę, „Pokaż starsze” z kursorem). Licznik odpytywany co 60 s tylko przy widocznej karcie (`visibilitychange`), bez
-  WebSocketów. Jeden store Pinia dla dzwonka i strony: „Oznacz wszystkie” oznacza obie listy; odpowiedź licznika, która wyszła przed nowszym odczytem albo oznaczeniem, jest pomijana.
+  WebSocketów. Stan przeczytania podaje wyłącznie API (pole `read`), panel niczego nie oznacza
+  lokalnie. Po udanym „Oznacz wszystkie” store Pinia pyta ponownie o licznik i listę dzwonka, a strona `/notifications`
+  wczytuje się od pierwszej strony. Odpowiedź licznika albo listy, która wyszła przed nowszym zapytaniem albo
+  oznaczeniem, jest pomijana.
   Lista bez filtrów, więc bez eksportu CSV (`ExportDefinitionsCompletenessTest`).
 
 ## API

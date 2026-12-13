@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { toast } from "vue-sonner";
 import { getApiClient } from "@/api/client";
@@ -19,26 +19,34 @@ const next = ref<string | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 
+// A page answers only if no newer load started since (after "mark all" the list loads again from the first page).
+let generation = 0;
+
 async function load(before: string | null): Promise<void> {
   loading.value = true;
   error.value = null;
   const token = store.countToken();
+  const page = ++generation;
+  let data: { items: StaffNotification[]; unread: number; next?: string | null } | undefined;
   try {
-    const { data } = await getApiClient().GET("/api/v1/admin/notifications", { params: { query: { limit: PAGE, ...(before ? { before } : {}) } } });
-    if (data) {
-      items.value = before ? [...items.value, ...data.items] : data.items;
-      next.value = data.next ?? null;
-      store.remember(data.items);
-      store.applyCount(token, data.unread);
-    } else {
-      error.value = "Nie udało się wczytać powiadomień.";
-    }
+    ({ data } = await getApiClient().GET("/api/v1/admin/notifications", { params: { query: { limit: PAGE, ...(before ? { before } : {}) } } }));
   } catch {
-    error.value = "Nie udało się wczytać powiadomień.";
-  } finally {
-    loading.value = false;
+    data = undefined;
   }
+  if (page !== generation) {
+    return;
+  }
+  if (data) {
+    items.value = before ? [...items.value, ...data.items] : data.items;
+    next.value = data.next ?? null;
+    store.applyCount(token, data.unread);
+  } else {
+    error.value = "Nie udało się wczytać powiadomień.";
+  }
+  loading.value = false;
 }
+
+watch(() => store.marks, () => load(null));
 
 async function markAll(): Promise<void> {
   if (!(await store.markAllRead())) {
@@ -107,19 +115,19 @@ onMounted(() => load(null));
           v-for="notification in items"
           :key="notification.id"
           data-testid="notification"
-          :data-read="store.isRead(notification) || undefined"
+          :data-read="notification.read || undefined"
         >
           <RouterLink
             :to="notificationTarget(notification)"
             class="flex items-start gap-4 px-5 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span
-              :class="['mt-1.5 size-2.5 shrink-0 rounded-full', store.isRead(notification) ? 'bg-transparent' : 'bg-status-success']"
+              :class="['mt-1.5 size-2.5 shrink-0 rounded-full', notification.read ? 'bg-transparent' : 'bg-status-success']"
               aria-hidden="true"
             />
             <span class="grow">
-              <span :class="['block text-sm', store.isRead(notification) ? '' : 'font-semibold']">{{ notificationText(notification) }}<span
-                v-if="!store.isRead(notification)"
+              <span :class="['block text-sm', notification.read ? '' : 'font-semibold']">{{ notificationText(notification) }}<span
+                v-if="!notification.read"
                 class="sr-only"
               > (nieprzeczytane)</span></span>
               <span

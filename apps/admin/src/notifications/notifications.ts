@@ -67,36 +67,26 @@ export function relativeTime(occurredAt: string, now: number = Date.now()): stri
 
 /**
  * The notifications of the signed-in member: the unread count (polled while the tab is visible), the last ten of the
- * bell, and the marking as read. The API decides which notifications the member sees.
+ * bell, and "mark all". The API decides which notifications the member sees and which are read: after "mark all" the
+ * count and the lists shown are asked again, and a response that left before a newer request or mark is dropped.
  */
 export const useNotificationsStore = defineStore("notifications", () => {
   const unread = ref(0);
   const recent = ref<StaffNotification[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
-  // One read state for the bell and the page of all: what "mark all" marked here, whichever list shows it (a click on
-  // a notification only leads to its screen; the API keeps one read mark per member).
-  const readIds = ref(new Set<string>());
-  const shown = new Set<string>();
-  // A count answers only if nothing changed it since its request left: a late poll never undoes a newer mark.
-  let generation = 0;
-
-  function isRead(notification: Pick<StaffNotification, "id" | "read">): boolean {
-    return notification.read || readIds.value.has(notification.id);
-  }
-
-  /** Remembers the notifications a list shows, so that "mark all" marks them in every list. */
-  function remember(items: StaffNotification[]): void {
-    items.forEach((notification) => shown.add(notification.id));
-  }
+  /** Grows with each "mark all": a list not of the store (the page of all) loads again when it changes. */
+  const marks = ref(0);
+  let countGeneration = 0;
+  let recentGeneration = 0;
 
   /** A count of a response that left with `token`: kept only when no newer count or mark came since. */
   function countToken(): number {
-    return ++generation;
+    return ++countGeneration;
   }
 
   function applyCount(token: number, count: number): void {
-    if (token === generation) {
+    if (token === countGeneration) {
       unread.value = count;
     }
   }
@@ -117,30 +107,32 @@ export const useNotificationsStore = defineStore("notifications", () => {
     loading.value = true;
     error.value = null;
     const token = countToken();
+    const list = ++recentGeneration;
+    let data: { items: StaffNotification[]; unread: number } | undefined;
     try {
-      const { data } = await getApiClient().GET("/api/v1/admin/notifications", { params: { query: { limit: RECENT } } });
-      if (data) {
-        recent.value = data.items;
-        remember(data.items);
-        applyCount(token, data.unread);
-      } else {
-        error.value = "Nie udało się wczytać powiadomień.";
-      }
+      ({ data } = await getApiClient().GET("/api/v1/admin/notifications", { params: { query: { limit: RECENT } } }));
     } catch {
-      error.value = "Nie udało się wczytać powiadomień.";
-    } finally {
-      loading.value = false;
+      data = undefined;
     }
+    if (list !== recentGeneration) {
+      return;
+    }
+    if (data) {
+      recent.value = data.items;
+      applyCount(token, data.unread);
+    } else {
+      error.value = "Nie udało się wczytać powiadomień.";
+    }
+    loading.value = false;
   }
 
   async function markAllRead(): Promise<boolean> {
     try {
       const { response } = await getApiClient().POST("/api/v1/admin/notifications/read-all");
       if (response.ok) {
-        countToken();
-        shown.forEach((id) => readIds.value.add(id));
-        unread.value = 0;
-        await refreshCount();
+        marks.value++;
+        // What the bell shows and the count, again from the API; what left before the mark is dropped.
+        await Promise.all([refreshCount(), recent.value.length > 0 || loading.value ? loadRecent() : Promise.resolve()]);
         return true;
       }
     } catch {
@@ -167,5 +159,5 @@ export const useNotificationsStore = defineStore("notifications", () => {
     );
   }
 
-  return { unread, recent, loading, error, isRead, remember, countToken, applyCount, refreshCount, loadRecent, markAllRead, startPolling };
+  return { unread, recent, loading, error, marks, countToken, applyCount, refreshCount, loadRecent, markAllRead, startPolling };
 });

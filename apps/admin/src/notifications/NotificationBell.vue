@@ -108,7 +108,7 @@ async function markAll(): Promise<void> {
           v-for="notification in store.recent"
           :key="notification.id"
           data-testid="notification"
-          :data-read="store.isRead(notification) || undefined"
+          :data-read="notification.read || undefined"
           class="items-start gap-4 rounded-none px-4.5 py-3 whitespace-normal"
           @select="follow(notification)"
         >
@@ -121,14 +121,14 @@ async function markAll(): Promise<void> {
               />
             </span>
             <span
-              v-if="!store.isRead(notification)"
+              v-if="!notification.read"
               class="absolute -top-1 -right-1 size-3 rounded-full border-2 border-popover bg-status-success"
             />
           </span>
           <span class="grow text-muted-foreground">
-            <span :class="['text-foreground', store.isRead(notification) ? '' : 'font-semibold']">{{ notificationText(notification) }}</span>
+            <span :class="['text-foreground', notification.read ? '' : 'font-semibold']">{{ notificationText(notification) }}</span>
             <span
-              v-if="!store.isRead(notification)"
+              v-if="!notification.read"
               class="sr-only"
             > (nieprzeczytane)</span>
             <br>
