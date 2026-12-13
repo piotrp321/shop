@@ -283,7 +283,10 @@ export function useProductList(categories?: CategoryLookup) {
     url.set({ perPage: size });
   }
 
-  /** The filters of the export: the search, the filters and the order the list has now (docs/features/csv-transfer/spec.md, P1). */
+  /**
+   * The filters of both exports of the list (products and prices): the search, the filters and the order the list has now
+   * (docs/features/csv-transfer/spec.md, P1).
+   */
   function filtersOfExport(): ExportFilters {
     const { brand, ...filters } = filterParams(url.query.value);
     // The values of an export filter are texts: the brands go one per line (a brand has no line break).

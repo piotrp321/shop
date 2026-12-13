@@ -134,11 +134,30 @@ describe("ProductsView", () => {
       serve({ "": { items: [item("Buty")], next: null } });
       wrapper = await mountView([role], "/products?q=buty&category=c-sport&status=draft&images=none&sort=-updatedAt&perPage=50");
 
-      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await wrapper.get("[data-export=products] [data-testid=csv-export]").trigger("click");
       await settle();
 
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "products", filters: { q: "buty", category: "c-sport", status: "draft", images: "none", sort: "-updatedAt" } } });
-      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
+      expect(wrapper.get("[data-export=products] [data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
+    });
+
+    it("starts „Eksportuj ceny” with the search, every filter and the order of the list, like the export of products", async () => {
+      serve({ "": { items: [item("Buty")], next: null } });
+      wrapper = await mountView(["marketing"], "/products?q=buty&category=c-sport&status=draft&images=none&sort=-updatedAt&perPage=50");
+
+      const button = wrapper.get("[data-export=prices] [data-testid=csv-export]");
+      expect(button.text()).toContain("Eksportuj ceny");
+      await button.trigger("click");
+      await settle();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "prices", filters: { q: "buty", category: "c-sport", status: "draft", images: "none", sort: "-updatedAt" } } });
+    });
+
+    it("hides „Eksportuj ceny” for a staff member without a role that may export prices", async () => {
+      serve({ "": { items: [item("Buty")], next: null } });
+      wrapper = await mountView([], "/products");
+
+      expect(wrapper.find("[data-export=prices]").exists()).toBe(false);
     });
   });
 

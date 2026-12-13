@@ -50,6 +50,7 @@ final class BackofficeStockController
             new OA\Parameter(name: 'sort', in: 'query', required: false, description: 'The order of the products: `name` (A to Z, the default), `-name`, `-updatedAt` (changed last first) or `updatedAt` (changed first first); the id breaks the ties.', schema: new OA\Schema(type: 'string', enum: BackofficeStockQuery::SORTS, default: 'name')),
             new OA\Parameter(name: 'level', in: 'query', required: false, description: 'Only the products with at least one variant at the level: `out_of_stock` (nothing available) or `low_stock` (1 to 5 available), in ascending order of the product ids, each with all its variants; the variants at the level have `matchesLevel`. Not with `q`, `category` or `sort` (a 400).', schema: new OA\Schema(type: 'string', enum: BackofficeStockQuery::LEVELS)),
             new OA\Parameter(name: 'productId', in: 'query', required: false, description: 'Only this product (a draft too) with all its variants, as the first and only page (`next` is null, `total` is 1); an unknown product gives an empty list. Not with `q`, `category`, `level`, `sort` or `after` (a 400).', schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'warehouseId', in: 'query', required: false, description: 'Scope the stock to this warehouse: each variant carries `warehouse` (its physical units there and their level) and `inTransit` counts only the units on their way to it. Reservations are of the variant, not of a warehouse, so `stock` stays the stock of all warehouses. An unknown warehouse gives 404. Not with `level` (a 400).', schema: new OA\Schema(type: 'string', format: 'uuid')),
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `next` cursor of the previous page of the same sort (of the same level with `level`).', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: BackofficeStockQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ListBackofficeStock::MAX_PER_PAGE, default: ListBackofficeStock::DEFAULT_PER_PAGE)),
         ],
@@ -61,7 +62,7 @@ final class BackofficeStockController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(404, 'The `category` filter names a category that does not exist (problem details).'),
+            new ProblemResponse(404, 'The `category` filter names a category or `warehouseId` a warehouse that does not exist (problem details).'),
             new OA\Response(
                 response: 503,
                 description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).', schema: new OA\Schema(type: 'integer', minimum: 1))],
@@ -75,10 +76,11 @@ final class BackofficeStockController
         $level = \is_string($query->level) ? $query->level : null;
         $sort = \is_string($query->sort) ? $query->sort : null;
         $productId = \is_string($query->productId) ? $query->productId : null;
+        $warehouseId = \is_string($query->warehouseId) ? $query->warehouseId : null;
 
         try {
             /** @var StockList $list */
-            $list = $this->handle(new ListBackofficeStock($query->term(), $query->category, $query->after, $query->perPage, $sort, $level, $productId));
+            $list = $this->handle(new ListBackofficeStock($query->term(), $query->category, $query->after, $query->perPage, $sort, $level, $productId, $warehouseId));
         } catch (InvalidStockListCursor) {
             // A cursor nobody issued is a bad parameter, a 400.
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeStockQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));

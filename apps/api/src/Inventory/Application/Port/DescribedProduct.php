@@ -11,10 +11,12 @@ final readonly class DescribedProduct
 {
     /**
      * @param list<DirectoryVariant> $variants in presentation order
+     * @param ProductThumbnail|null  $image    the thumbnail, when it was asked for and the product has an image
      */
     public function __construct(
         public DirectoryProduct $product,
         public array $variants,
+        public ?ProductThumbnail $image = null,
     ) {
     }
 }

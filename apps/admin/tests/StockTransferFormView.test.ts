@@ -20,8 +20,8 @@ const STOCK = {
       productId: "p1",
       name: "Kubek",
       variants: [
-        { variantId: "v1", sku: "KUB-CZ", label: "Czerwony", stock: null, matchesLevel: false },
-        { variantId: "v2", sku: "", label: "Niebieski", stock: null, matchesLevel: false },
+        { variantId: "v1", sku: "KUB-CZ", label: "Czerwony", stock: null, matchesLevel: false, inTransit: 0, warehouse: null },
+        { variantId: "v2", sku: "", label: "Niebieski", stock: null, matchesLevel: false, inTransit: 0, warehouse: null },
       ],
     },
   ],

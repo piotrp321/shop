@@ -101,7 +101,7 @@ export type SavedProduct = { id: string; publicId: number; slug: string };
  * `/p<publicId>-<slug>`, `productHref` in `support/product-path.ts`).
  */
 export async function createDraftInPanel(page: Page, product: NewProduct): Promise<SavedProduct> {
-  await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");
+  await openMenuItem(page, "Produkty", "Katalog");
   await page.getByTestId("add-product").click();
   await expect(page.getByRole("heading", { level: 1, name: "Nowy produkt" })).toBeVisible();
 
@@ -174,7 +174,7 @@ export async function chooseWarehouse(dialog: Locator, label: string): Promise<v
 }
 
 export async function receiveStockInPanel(page: Page, productName: string, variantLabel: string, quantity: number): Promise<void> {
-  await openMenuItem(page, "Stany magazynowe", "Katalog");
+  await openMenuItem(page, "Stany magazynowe", "Magazyn");
   await page.getByRole("searchbox", { name: "Szukaj po nazwie produktu" }).fill(productName);
   // The row of each product shows its name: the product as the only name means the (debounced) search is applied.
   await expect(page.getByTestId("product-row").getByTestId("name"), "the search narrows the list to the product").toHaveText([productName]);

@@ -84,19 +84,28 @@ final readonly class YamlDemoStockSource implements DemoStockSource
      */
     private static function warehouses(mixed $warehouses): array
     {
-        $invalid = new \InvalidArgumentException('The section "warehouses" must be a list of warehouses, each with exactly an id, a code, a name and a priority.');
+        $invalid = new \InvalidArgumentException('The section "warehouses" must be a list of warehouses, each with an id, a code, a name, a priority and optionally a street, postalCode, city, contactPerson, email and phone.');
         if (!\is_array($warehouses) || !array_is_list($warehouses)) {
             throw $invalid;
         }
 
         return array_map(static function (mixed $warehouse) use ($invalid): DemoWarehouse {
-            if (!\is_array($warehouse) || 4 !== \count($warehouse)
+            $optional = ['street', 'postalCode', 'city', 'contactPerson', 'email', 'phone'];
+            if (!\is_array($warehouse) || [] !== array_diff(array_keys($warehouse), ['id', 'code', 'name', 'priority', ...$optional])
                 || !\is_string($warehouse['id'] ?? null) || !\is_string($warehouse['code'] ?? null)
                 || !\is_string($warehouse['name'] ?? null) || !\is_int($warehouse['priority'] ?? null)) {
                 throw $invalid;
             }
+            $text = static function (string $key) use ($warehouse, $invalid): ?string {
+                $value = $warehouse[$key] ?? null;
 
-            return new DemoWarehouse($warehouse['id'], $warehouse['code'], $warehouse['name'], $warehouse['priority']);
+                return null === $value || \is_string($value) ? $value : throw $invalid;
+            };
+
+            return new DemoWarehouse(
+                $warehouse['id'], $warehouse['code'], $warehouse['name'], $warehouse['priority'],
+                $text('street'), $text('postalCode'), $text('city'), $text('contactPerson'), $text('email'), $text('phone'),
+            );
         }, $warehouses);
     }
 }

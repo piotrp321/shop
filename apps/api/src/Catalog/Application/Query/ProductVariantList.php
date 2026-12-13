@@ -11,6 +11,8 @@ final readonly class ProductVariantList
      * @param list<VariantOption> $variants    in presentation order
      * @param string              $taxClass    the code of the tax class of the product
      * @param string              $productName the name of the product
+     * @param ImageView|null      $image       the first image of the product in the `thumbnail` size; null when it has none or
+     *                                         the query did not ask for images
      */
     public function __construct(
         public string $productId,
@@ -18,6 +20,7 @@ final readonly class ProductVariantList
         public array $variants,
         public string $taxClass,
         public string $productName,
+        public ?ImageView $image = null,
     ) {
     }
 }

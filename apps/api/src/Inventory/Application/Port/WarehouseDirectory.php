@@ -34,11 +34,12 @@ interface WarehouseDirectory
     public function stockOf(VariantId $variantId): array;
 
     /**
-     * The units of many variants in their warehouses in one read, for a batch of a CSV import.
+     * The units of many variants in their warehouses in one read, for a batch of a CSV import or export.
      *
-     * @param list<VariantId> $variantIds
+     * @param list<VariantId>  $variantIds
+     * @param WarehouseId|null $warehouse  only the units in this warehouse; null for every warehouse
      *
      * @return array<string, array<string, int>> the physical units by warehouse id, by variant id; a variant without a row is absent
      */
-    public function unitsOf(array $variantIds): array;
+    public function unitsOf(array $variantIds, ?WarehouseId $warehouse = null): array;
 }

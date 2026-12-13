@@ -8,9 +8,9 @@ describe("categoryProblem: 409 by type", () => {
   it("says a version conflict in the fixed words and asks to reload", () => {
     expect(categoryProblem(409, conflict("category-modified", "Kategoria została w międzyczasie zmieniona. Odśwież drzewo i spróbuj ponownie."))).toEqual({
       kind: "modified",
-      message: "Kategoria została w międzyczasie zmieniona – odśwież",
+      message: "Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie.",
     });
-    expect(MODIFIED_MESSAGE).toBe("Kategoria została w międzyczasie zmieniona – odśwież");
+    expect(MODIFIED_MESSAGE).toBe("Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie.");
   });
 
   it("puts a taken slug at the field with the text of the API", () => {

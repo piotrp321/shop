@@ -53,9 +53,14 @@ export function usePhotoStrip(count: number, initial = 0) {
       // A new width of the strip (a resized window, a rotated phone) keeps the photo: the offset in pixels would land on
       // another one (#372).
       if (typeof ResizeObserver !== "undefined") {
+        // Only a new width moves the strip: the height changes with the caption under the photo (one line or two), and
+        // a scroll then would pull the strip back to the photo shown before the swipe settled.
+        let width = strip.clientWidth;
         resize.current = new ResizeObserver(() => {
+          if (strip.clientWidth === width) return;
+          width = strip.clientWidth;
           const target = pending.current?.target ?? shown.current;
-          if (strip.clientWidth > 0) strip.scrollTo({ left: target * strip.clientWidth, behavior: "auto" });
+          if (width > 0) strip.scrollTo({ left: target * width, behavior: "auto" });
         });
         resize.current.observe(strip);
       }

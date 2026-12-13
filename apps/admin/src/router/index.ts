@@ -33,7 +33,6 @@ import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
 import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
 import ReviewsView from "@/views/ReviewsView.vue";
-import PricesView from "@/views/PricesView.vue";
 import ProductDetailView from "@/views/ProductDetailView.vue";
 import ProductFormView from "@/views/ProductFormView.vue";
 import ProductsView from "@/views/ProductsView.vue";
@@ -83,7 +82,6 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           { path: "products/:id/edit", name: "product-edit", component: ProductFormView },
           // Every staff member with a role reads the tree; the actions are hidden for the others and the API checks who changes it.
           { path: "categories", name: "categories", component: CategoriesView },
-          { path: "prices", name: "prices", component: PricesView },
           {
             // One path for the list and the pages, so the menu item of the promotions stays active on a promotion.
             path: "promotions",

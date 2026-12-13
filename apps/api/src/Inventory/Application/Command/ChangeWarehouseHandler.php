@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Inventory\Application\Command;
 
 use App\Inventory\Domain\Warehouse\InvalidWarehouse;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseModifiedConcurrently;
 use App\Inventory\Domain\Warehouse\WarehouseName;
@@ -27,11 +28,12 @@ final readonly class ChangeWarehouseHandler
     public function __invoke(ChangeWarehouse $command): void
     {
         $name = WarehouseName::fromString($command->name);
+        $contact = WarehouseContact::of($command->street, $command->postalCode, $command->city, $command->contactPerson, $command->email, $command->phone);
         $warehouse = $this->warehouses->lock(WarehouseId::fromString($command->id)) ?? throw new WarehouseNotFound();
         if ($warehouse->version() !== $command->expectedVersion) {
             throw new WarehouseModifiedConcurrently();
         }
-        if ($warehouse->change($name, $command->priority)) {
+        if ($warehouse->change($name, $command->priority, $contact)) {
             $this->warehouses->save($warehouse);
         }
     }

@@ -3,7 +3,7 @@ import { documentWidths, expectControlsReachable, expectWithinWidth, viewports, 
 import { closePanelContexts, go, inState, newPanelPage, type PanelState, signInPanelRoles, violationsOf } from "../support/panel-states";
 
 // The accessibility of representative screens and windows of the panel (docs/features/admin-design/spec.md, criteria 5
-// and 21): axe with the rules of WCAG 2.2 AA (contrast included) and the reflow at 320 px.
+// and 21): axe with the rules of WCAG 2.2 AA (colour contrast excluded: the panel does not have to meet it) and the reflow at 320 px.
 //
 // A staff member logs in once per role (Keycloak asks for the password and the code once); every page after that opens in
 // the same browser context and Keycloak's session signs it in without a question, so the tests do not wait for a new
@@ -121,7 +121,7 @@ async function openProduct(page: Page): Promise<void> {
 const widthsOf = (state: PanelState, candidates: { width: number; height: number }[]) =>
   candidates.filter(({ width }) => width >= (state.minWidth ?? 0) && width <= (state.maxWidth ?? Infinity));
 
-test.describe("criterion 5: axe with the rules of WCAG 2.2 AA", () => {
+test.describe("criterion 5: axe with the rules of WCAG 2.2 AA without colour contrast", () => {
   for (const state of states) {
     test(`${state.name} has no violation at 1280 and 768 px`, async () => {
       test.setTimeout(90_000);

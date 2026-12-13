@@ -178,7 +178,7 @@ describe("useCategoryScreen: revise", () => {
 
     expect(await screen.revise("t", 3, { name: "A", slug: "a" })).toEqual({
       status: "problem",
-      problem: { kind: "modified", message: "Kategoria została w międzyczasie zmieniona – odśwież" },
+      problem: { kind: "modified", message: "Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie." },
     });
     expect(mocks.get).toHaveBeenCalledTimes(2);
 

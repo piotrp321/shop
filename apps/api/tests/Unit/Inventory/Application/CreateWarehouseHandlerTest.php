@@ -8,6 +8,7 @@ use App\Inventory\Application\Command\CreateWarehouse;
 use App\Inventory\Application\Command\CreateWarehouseHandler;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseCode;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseLimitReached;
 use App\Inventory\Domain\Warehouse\WarehouseName;
@@ -25,16 +26,16 @@ final class CreateWarehouseHandlerTest extends TestCase
     {
         $warehouses = new InMemoryWarehouseRepository();
         for ($i = \count($warehouses->warehouses); $i < Warehouse::LIMIT - 1; ++$i) {
-            $warehouses->add(Warehouse::create(WarehouseId::fromString((string) Uuid::v7()), WarehouseCode::fromString('T-'.$i), WarehouseName::fromString('Magazyn '.$i), 10));
+            $warehouses->add(Warehouse::create(WarehouseId::fromString((string) Uuid::v7()), WarehouseCode::fromString('T-'.$i), WarehouseName::fromString('Magazyn '.$i), 10, WarehouseContact::none()));
         }
         $handler = new CreateWarehouseHandler($warehouses);
 
-        $handler(new CreateWarehouse((string) Uuid::v7(), 'OSTATNI', 'Ostatni', 10));
+        $handler(new CreateWarehouse((string) Uuid::v7(), 'OSTATNI', 'Ostatni', 10, null, null, null, null, null, null));
         self::assertCount(Warehouse::LIMIT, $warehouses->warehouses);
 
         $this->expectExceptionObject(new WarehouseLimitReached());
         try {
-            $handler(new CreateWarehouse((string) Uuid::v7(), 'NADMIAR', 'Nadmiar', 10));
+            $handler(new CreateWarehouse((string) Uuid::v7(), 'NADMIAR', 'Nadmiar', 10, null, null, null, null, null, null));
         } finally {
             self::assertCount(Warehouse::LIMIT, $warehouses->warehouses);
         }

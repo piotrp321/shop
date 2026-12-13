@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/combobox";
 import { Label } from "@/components/ui/label";
 import type { CategoryTreeNode } from "@/composables/useCategoryTree";
+import { foldText } from "@/lib/fold";
 import { cn } from "@/lib/utils";
 
 /**
@@ -108,12 +109,11 @@ const options = computed<CategoryOption[]>(() => {
 });
 
 const searchTerm = ref("");
-const fold = (text: string) => text.normalize("NFC").trim().toLocaleLowerCase("pl");
 
 // The path contains the name, so matching the path covers both.
 const visibleOptions = computed(() => {
-  const term = fold(searchTerm.value);
-  return term === "" ? options.value : options.value.filter((option) => fold(option.path).includes(term));
+  const term = foldText(searchTerm.value);
+  return term === "" ? options.value : options.value.filter((option) => foldText(option.path).includes(term));
 });
 
 const nameById = computed(() => new Map(options.value.map((option) => [option.id, option.name])));

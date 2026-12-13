@@ -6,13 +6,16 @@ import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type StockListItem = components["schemas"]["StockListItemResponse"];
 export type ListedStock = components["schemas"]["ListedStockResponse"];
+export type WarehouseListedStock = components["schemas"]["WarehouseListedStockResponse"];
+export type StockListImage = components["schemas"]["StockListImageResponse"];
 /** The levels the list is filtered by: the products with a variant out of stock or with a low stock. */
 export type StockLevelFilter = NonNullable<NonNullable<operations["listStock"]["parameters"]["query"]>["level"]>;
 
 /**
  * The query of the stock list: a part of the name (null: all), a category (null: all), the number of products per page
  * and the order (the default, by name, when it is missing). A level (null: all) excludes the name, the category and the
- * order: the API refuses them together, so only the level is sent.
+ * order: the API refuses them together, so only the level is sent. A warehouse (null: all) scopes the numbers of the
+ * list to it and excludes the level.
  */
 export interface StockQuery {
   q: string | null;
@@ -20,6 +23,7 @@ export interface StockQuery {
   perPage: number;
   sort?: ProductSort;
   level?: StockLevelFilter | null;
+  warehouse?: string | null;
 }
 
 /**
@@ -38,6 +42,12 @@ export interface StockRow {
   first: boolean;
   /** The stock of the variant is at the level the list is filtered by (the API's `matchesLevel`). */
   matchesLevel: boolean;
+  /** The units on their way in dispatched transfers (to the warehouse of the list when it is scoped to one). */
+  inTransit: number;
+  /** The physical units in the warehouse of the list and their level; null when the list is not scoped to one. */
+  warehouse: WarehouseListedStock | null;
+  /** The thumbnail of the product, null when it has no image. */
+  image: StockListImage | null;
 }
 
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do stanów magazynowych.";
@@ -47,7 +57,7 @@ function failureMessage(status: number): string {
     case 403:
       return FORBIDDEN_MESSAGE;
     case 404:
-      return "Wybrana kategoria już nie istnieje. Wybierz inną.";
+      return "Wybrana kategoria albo magazyn już nie istnieje. Wybierz inną.";
     case 400:
       return `Nieprawidłowe parametry wyszukiwania (HTTP ${status}).`;
     default:
@@ -60,9 +70,13 @@ interface StockFilters {
   category?: string;
   sort?: ProductSort;
   level?: StockLevelFilter;
+  warehouseId?: string;
 }
 
-/** The filters and the order of the list as the API takes them: a level alone, the default order not sent. */
+/**
+ * The filters and the order of the list as the API takes them, for the list and its export: a level alone, the default
+ * order not sent.
+ */
 function stockFilters(query: StockQuery): StockFilters {
   const filters: StockFilters = {};
   if (query.level) {
@@ -77,6 +91,9 @@ function stockFilters(query: StockQuery): StockFilters {
   }
   if (query.sort !== undefined && query.sort !== "name") {
     filters.sort = query.sort;
+  }
+  if (query.warehouse) {
+    filters.warehouseId = query.warehouse;
   }
   return filters;
 }
@@ -119,6 +136,9 @@ export function stockRows(items: StockListItem[]): StockRow[] {
       stock: variant.stock,
       first: index === 0,
       matchesLevel: variant.matchesLevel,
+      inTransit: variant.inTransit,
+      warehouse: variant.warehouse,
+      image: item.image,
     })),
   );
 }

@@ -11,12 +11,12 @@ defineProps<{ inverted?: boolean; compact?: boolean }>();
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-2.5">
+  <span class="inline-flex items-center gap-2">
     <svg
       viewBox="3 4 24 25"
       aria-hidden="true"
       focusable="false"
-      class="h-7 w-auto shrink-0"
+      class="h-5.5 w-auto shrink-0"
     >
       <polygon
         points="3,23 9,20 9,29 3,29"
@@ -31,6 +31,6 @@ defineProps<{ inverted?: boolean; compact?: boolean }>();
         :class="inverted ? 'fill-logo-inverse' : 'fill-logo'"
       />
     </svg>
-    <span :class="cn('text-3xl leading-none font-bold tracking-tight', inverted ? 'text-sidebar-active' : 'text-heading', compact && 'sr-only')">Worf</span>
+    <span :class="cn('text-2xl leading-none font-bold tracking-tight', inverted ? 'text-sidebar-active' : 'text-heading', compact && 'sr-only')">Worf</span>
   </span>
 </template>

@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { components } from "@/api/schema";
-import { comboboxNodes, dropCommand, findRow, formatProductCount, moveCommand, moveToCommand, placeOf, subtreeIds, toRows, zoneForRatio } from "@/categories/tree";
+import type { Instruction } from "@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item";
+import { targetOf } from "@/categories/dnd";
+import {
+  categoryStoreUrl,
+  comboboxNodes,
+  CYCLE_MESSAGE,
+  DEPTH_MESSAGE,
+  dropOutcome,
+  type DropZone,
+  filterRows,
+  findRow,
+  formatProductCount,
+  moveCommand,
+  moveToCommand,
+  placeOf,
+  positionOptions,
+  subtreeIds,
+  toRows,
+} from "@/categories/tree";
+import { foldText } from "@/lib/fold";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
 
@@ -58,40 +77,73 @@ describe("moveCommand (up and down among the siblings)", () => {
   });
 });
 
-describe("dropCommand (the same commands as the menu)", () => {
+describe("dropOutcome (the same commands as the menu)", () => {
+  const move = (dragged: string, target: string, zone: DropZone) => dropOutcome(rows, dragged, target, zone);
+
   it("drops before a node: its parent and the place of the node among the siblings without the dragged one", () => {
-    expect(dropCommand(rows, "n", "p", "before")).toEqual({ id: "n", parentId: "t", position: 1 });
-    expect(dropCommand(rows, "o", "t", "before")).toEqual({ id: "o", parentId: null, position: 0 });
-    expect(dropCommand(rows, "s", "n", "before")).toEqual({ id: "s", parentId: "b", position: 0 });
+    expect(move("n", "p", "before")).toEqual({ kind: "move", command: { id: "n", parentId: "t", position: 1 }, level: 2 });
+    expect(move("o", "t", "before")).toEqual({ kind: "move", command: { id: "o", parentId: null, position: 0 }, level: 1 });
+    expect(move("s", "n", "before")).toEqual({ kind: "move", command: { id: "s", parentId: "b", position: 0 }, level: 3 });
   });
 
   it("drops after a node", () => {
-    expect(dropCommand(rows, "n", "s", "after")).toEqual({ id: "n", parentId: "b", position: 1 });
-    expect(dropCommand(rows, "o", "t", "after")).toEqual({ id: "o", parentId: null, position: 1 });
+    expect(move("n", "s", "after")).toEqual({ kind: "move", command: { id: "n", parentId: "b", position: 1 }, level: 3 });
+    expect(move("o", "t", "after")).toEqual({ kind: "move", command: { id: "o", parentId: null, position: 1 }, level: 1 });
+    expect(move("r", "o", "before")).toEqual({ kind: "move", command: { id: "r", parentId: null, position: 2 }, level: 1 });
   });
 
-  it("drops inside a node: it becomes the last child, a root becomes a child", () => {
-    expect(dropCommand(rows, "n", "sp", "inside")).toEqual({ id: "n", parentId: "sp", position: 1 });
-    expect(dropCommand(rows, "o", "r", "inside")).toEqual({ id: "o", parentId: "r", position: 0 });
-    expect(dropCommand(rows, "n", "b", "inside")).toEqual({ id: "n", parentId: "b", position: 1 });
+  it("drops inside a node as its first or last child", () => {
+    expect(move("n", "sp", "inside-last")).toEqual({ kind: "move", command: { id: "n", parentId: "sp", position: 1 }, level: 2 });
+    expect(move("n", "sp", "inside-first")).toEqual({ kind: "move", command: { id: "n", parentId: "sp", position: 0 }, level: 2 });
+    expect(move("o", "r", "inside-last")).toEqual({ kind: "move", command: { id: "o", parentId: "r", position: 0 }, level: 3 });
+    expect(move("n", "b", "inside-last")).toEqual({ kind: "move", command: { id: "n", parentId: "b", position: 1 }, level: 3 });
   });
 
-  it("gives a subcategory a place among the roots", () => {
-    expect(dropCommand(rows, "r", "o", "before")).toEqual({ id: "r", parentId: null, position: 2 });
+  it("does nothing for the node itself, a drop that changes nothing or an unknown node", () => {
+    expect(move("b", "b", "inside-last")).toEqual({ kind: "none" });
+    expect(move("s", "n", "after")).toEqual({ kind: "none" });
+    expect(move("n", "s", "before")).toEqual({ kind: "none" });
+    expect(move("s", "b", "inside-last")).toEqual({ kind: "none" });
+    expect(move("n", "b", "inside-first")).toEqual({ kind: "none" });
+    expect(move("nope", "t", "inside-last")).toEqual({ kind: "none" });
+    expect(move("n", "nope", "inside-last")).toEqual({ kind: "none" });
   });
 
-  it("has no command when nothing would change", () => {
-    expect(dropCommand(rows, "s", "n", "after")).toBeNull();
-    expect(dropCommand(rows, "n", "s", "before")).toBeNull();
-    expect(dropCommand(rows, "s", "b", "inside")).toBeNull();
+  it("blocks a drop into the node's own subtree", () => {
+    expect(move("b", "n", "inside-last")).toEqual({ kind: "blocked", reason: CYCLE_MESSAGE });
+    expect(move("t", "s", "after")).toEqual({ kind: "blocked", reason: CYCLE_MESSAGE });
   });
 
-  it("has no command for the node itself, its own subtree or an unknown node", () => {
-    expect(dropCommand(rows, "b", "b", "inside")).toBeNull();
-    expect(dropCommand(rows, "b", "n", "inside")).toBeNull();
-    expect(dropCommand(rows, "t", "s", "after")).toBeNull();
-    expect(dropCommand(rows, "nope", "t", "inside")).toBeNull();
-    expect(dropCommand(rows, "n", "nope", "inside")).toBeNull();
+  it("blocks a drop that makes the tree deeper than the API takes, and allows the deepest level", () => {
+    expect(move("b", "r", "inside-last")).toEqual({ kind: "move", command: { id: "b", parentId: "r", position: 0 }, level: 3 });
+    expect(move("p", "n", "inside-last")).toEqual({ kind: "move", command: { id: "p", parentId: "n", position: 0 }, level: 4 });
+    const deep = toRows([node("a", "A", [node("b2", "B", [node("c", "C", [node("d", "D")])])]), node("x", "X", [node("y", "Y")])]);
+    expect(dropOutcome(deep, "x", "c", "inside-last")).toEqual({ kind: "blocked", reason: DEPTH_MESSAGE });
+    expect(dropOutcome(deep, "y", "d", "inside-last")).toEqual({ kind: "blocked", reason: DEPTH_MESSAGE });
+    expect(dropOutcome(deep, "y", "c", "inside-last")).toMatchObject({ kind: "move", level: 4 });
+  });
+});
+
+describe("targetOf (the instruction of the tree hitbox as a drop)", () => {
+  const instruction = (value: object) => value as Instruction;
+
+  it("reads above and below as before and after the row", () => {
+    expect(targetOf(rows, "p", instruction({ type: "reorder-above", currentLevel: 1, indentPerLevel: 24 }), false)).toEqual({ targetId: "p", zone: "before" });
+    expect(targetOf(rows, "p", instruction({ type: "reorder-below", currentLevel: 1, indentPerLevel: 24 }), false)).toEqual({ targetId: "p", zone: "after" });
+  });
+
+  it("puts a child first into an open node and last into a closed one", () => {
+    expect(targetOf(rows, "b", instruction({ type: "make-child", currentLevel: 1, indentPerLevel: 24 }), true)).toEqual({ targetId: "b", zone: "inside-first" });
+    expect(targetOf(rows, "b", instruction({ type: "make-child", currentLevel: 1, indentPerLevel: 24 }), false)).toEqual({ targetId: "b", zone: "inside-last" });
+  });
+
+  it("places a drop left of the last row of a group after its ancestor on the chosen level", () => {
+    expect(targetOf(rows, "s", instruction({ type: "reparent", currentLevel: 2, indentPerLevel: 24, desiredLevel: 1 }), false)).toEqual({ targetId: "b", zone: "after" });
+    expect(targetOf(rows, "s", instruction({ type: "reparent", currentLevel: 2, indentPerLevel: 24, desiredLevel: 0 }), false)).toEqual({ targetId: "t", zone: "after" });
+  });
+
+  it("has no place for a blocked instruction", () => {
+    expect(targetOf(rows, "s", instruction({ type: "instruction-blocked", desired: { type: "make-child", currentLevel: 2, indentPerLevel: 24 } }), false)).toBeNull();
   });
 });
 
@@ -115,36 +167,58 @@ describe("formatProductCount", () => {
   });
 });
 
-describe("moveToCommand („Przenieś do…”: the end of the chosen parent)", () => {
-  it("puts the category last under the chosen parent", () => {
-    expect(moveToCommand(rows, "n", "sp")).toEqual({ id: "n", parentId: "sp", position: 1 });
-    expect(moveToCommand(rows, "o", "r")).toEqual({ id: "o", parentId: "r", position: 0 });
-    expect(moveToCommand(rows, "n", "b")).toEqual({ id: "n", parentId: "b", position: 1 });
+describe("positionOptions and moveToCommand („Przenieś…”: a parent and a place)", () => {
+  it("offers the start and a place after each other child", () => {
+    expect(positionOptions(rows, "n", "t")).toEqual([
+      { position: 0, label: "Na początku" },
+      { position: 1, label: "Za: Biwak" },
+      { position: 2, label: "Za: Plecaki" },
+    ]);
+    expect(positionOptions(rows, "n", "b")).toEqual([
+      { position: 0, label: "Na początku" },
+      { position: 1, label: "Za: Śpiwory" },
+    ]);
+    expect(positionOptions(rows, "n", "o")).toEqual([{ position: 0, label: "Na początku" }]);
   });
 
-  it("puts the category last among the roots for the root", () => {
-    expect(moveToCommand(rows, "n", null)).toEqual({ id: "n", parentId: null, position: 3 });
-    expect(moveToCommand(rows, "t", null)).toEqual({ id: "t", parentId: null, position: 2 });
+  it("gives the chosen parent and place", () => {
+    expect(moveToCommand(rows, "n", "sp", 1)).toEqual({ id: "n", parentId: "sp", position: 1 });
+    expect(moveToCommand(rows, "n", null, 0)).toEqual({ id: "n", parentId: null, position: 0 });
+    expect(moveToCommand(rows, "n", "b", 1)).toEqual({ id: "n", parentId: "b", position: 1 });
   });
 
-  it("has no command when the category is already last there, or the parent is its own subtree", () => {
-    expect(moveToCommand(rows, "o", null)).toBeNull();
-    expect(moveToCommand(rows, "s", "b")).toBeNull();
-    expect(moveToCommand(rows, "t", "s")).toBeNull();
-    expect(moveToCommand(rows, "t", "t")).toBeNull();
-    expect(moveToCommand(rows, "nope", null)).toBeNull();
+  it("has no command when the category stays where it is or is unknown", () => {
+    expect(moveToCommand(rows, "s", "b", 1)).toBeNull();
+    expect(moveToCommand(rows, "o", null, 2)).toBeNull();
+    expect(moveToCommand(rows, "nope", null, 0)).toBeNull();
   });
 });
 
-describe("zoneForRatio (where in the row a node was dropped)", () => {
-  it("is before in the top quarter, after in the bottom quarter and inside between", () => {
-    expect(zoneForRatio(0)).toBe("before");
-    expect(zoneForRatio(0.24)).toBe("before");
-    expect(zoneForRatio(0.25)).toBe("inside");
-    expect(zoneForRatio(0.5)).toBe("inside");
-    expect(zoneForRatio(0.75)).toBe("inside");
-    expect(zoneForRatio(0.76)).toBe("after");
-    expect(zoneForRatio(1)).toBe("after");
+describe("categoryStoreUrl", () => {
+  it("joins the slugs of the path to the store address", () => {
+    expect(categoryStoreUrl("https://sklep.test", rows, "n")).toBe("https://sklep.test/turystyka/biwak/namioty");
+    expect(categoryStoreUrl("https://sklep.test", rows, "o")).toBe("https://sklep.test/outlet");
+  });
+});
+
+describe("filterRows (the search of the tree)", () => {
+  it("keeps the matches by name or slug with their ancestors and opens the ancestors", () => {
+    const found = filterRows(rows, "śpiw", foldText);
+    expect(found.rows.map((row) => row.id)).toEqual(["t"]);
+    expect(found.rows[0]!.children.map((row) => row.id)).toEqual(["b"]);
+    expect(found.rows[0]!.children[0]!.children.map((row) => row.id)).toEqual(["s"]);
+    expect([...found.matches]).toEqual(["s"]);
+    expect(found.open.sort()).toEqual(["b", "t"]);
+  });
+
+  it("ignores case and the Unicode form and matches a slug", () => {
+    expect([...filterRows(rows, "  ŚPIWORY ", foldText).matches]).toEqual(["s"]);
+    expect([...filterRows(rows, "S\u0301piw", foldText).matches]).toEqual(["s"]);
+    expect([...filterRows(rows, "bieganie", foldText).matches]).toEqual(["r"]);
+  });
+
+  it("gives nothing for a text that matches nothing", () => {
+    expect(filterRows(rows, "kajak", foldText)).toEqual({ rows: [], matches: new Set(), open: [] });
   });
 });
 

@@ -4,7 +4,7 @@ import { problemDetail, splitViolations } from "@/api/problem";
 import { settleWrite, UNKNOWN_RESULT_MESSAGE, type WriteOutcome } from "@/composables/formRequests";
 import { useWarehouses, type Warehouse, warehouseLabel } from "@/inventory/warehouses";
 
-export type WarehouseField = "code" | "name" | "priority";
+export type WarehouseField = "code" | "name" | "priority" | "street" | "postalCode" | "city" | "contactPerson" | "email" | "phone";
 
 /** Why a write was not confirmed, in words for the staff member: at the fields (422) or in the window (everything else). */
 export type WarehouseProblem = { kind: "invalid"; fields: Partial<Record<WarehouseField, string[]>>; message: string | null } | { kind: "message"; message: string };
@@ -12,12 +12,35 @@ export type WarehouseProblem = { kind: "invalid"; fields: Partial<Record<Warehou
 /** How a write ended. `message` of a saved one is the text of the toast. */
 export type WarehouseOutcome = { status: "saved"; message: string } | { status: "problem"; problem: WarehouseProblem };
 
-export interface WarehouseInput {
+/** The optional address and contact texts as typed: an empty one is sent as none. */
+export interface WarehouseContactInput {
+  street: string;
+  postalCode: string;
+  city: string;
+  contactPerson: string;
+  email: string;
+  phone: string;
+}
+
+export interface WarehouseInput extends WarehouseContactInput {
   name: string;
   priority: number;
 }
 
-const FIELDS: readonly string[] = ["code", "name", "priority"];
+const FIELDS: readonly string[] = ["code", "name", "priority", "street", "postalCode", "city", "contactPerson", "email", "phone"];
+
+/** The texts of the optional fields for a body: the API reads an empty or blank one as none, and none stays none. */
+function contactBody(input: WarehouseContactInput) {
+  const text = (value: string) => (value.trim() === "" ? null : value);
+  return {
+    street: text(input.street),
+    postalCode: text(input.postalCode),
+    city: text(input.city),
+    contactPerson: text(input.contactPerson),
+    email: text(input.email),
+    phone: text(input.phone),
+  };
+}
 
 function refusal(status: number, body: unknown): WarehouseProblem {
   if (status === 422) {
@@ -76,7 +99,7 @@ export function useWarehouseScreen() {
 
   function create(input: WarehouseInput & { code: string }): Promise<WarehouseOutcome> {
     return write(
-      () => getApiClient().POST("/api/v1/admin/warehouses", { body: { code: input.code, name: input.name, priority: input.priority } }),
+      () => getApiClient().POST("/api/v1/admin/warehouses", { body: { code: input.code, name: input.name, priority: input.priority, ...contactBody(input) } }),
       (warehouse) => `Dodano magazyn: ${warehouseLabel(warehouse)}`,
     );
   }
@@ -88,7 +111,7 @@ export function useWarehouseScreen() {
    */
   function revise(id: string, version: number, input: WarehouseInput): Promise<WarehouseOutcome> {
     return write(
-      () => getApiClient().PUT("/api/v1/admin/warehouses/{id}", { params: { path: { id } }, body: { name: input.name, priority: input.priority, version } }),
+      () => getApiClient().PUT("/api/v1/admin/warehouses/{id}", { params: { path: { id } }, body: { name: input.name, priority: input.priority, ...contactBody(input), version } }),
       (warehouse) => `Zapisano magazyn: ${warehouseLabel(warehouse)}`,
     );
   }

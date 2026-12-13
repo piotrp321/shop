@@ -1,7 +1,7 @@
-import { Activity, ChartLine, FileDown, FileText, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
+import { Activity, ChartLine, FileDown, FileText, FileUp, KeyRound, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users, Warehouse } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageContent, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageContent, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -66,15 +66,7 @@ export const MENU: MenuSection[] = [
         label: "Katalog",
         icon: Package,
         children: [
-          {
-            kind: "group",
-            id: "products",
-            label: "Produkty",
-            children: [
-              { kind: "leaf", id: "product-list", label: "Lista produktów", to: { name: "products" }, matches: named("products", "product") },
-              { kind: "leaf", id: "product-new", label: "Dodaj produkt", to: { name: "product-new" }, matches: named("product-new"), visible: canManageProducts },
-            ],
-          },
+          { kind: "leaf", id: "product-list", label: "Produkty", to: { name: "products" }, matches: named("products", "product", "product-new") },
           { kind: "leaf", id: "categories", label: "Kategorie", to: { name: "categories" }, matches: named("categories") },
           // Every staff member reads the list of filterable parameters; changing it is for admin and marketing (the view hides it).
           {
@@ -84,10 +76,18 @@ export const MENU: MenuSection[] = [
             to: { name: "filterable-parameters" },
             matches: named("filterable-parameters"),
           },
-          { kind: "leaf", id: "prices", label: "Ceny", to: { name: "prices" }, matches: named("prices") },
-          { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory") },
+          { kind: "leaf", id: "reviews", label: "Opinie", to: { name: "reviews" }, matches: named("reviews"), visible: canModerateReviews },
+        ],
+      },
+      {
+        kind: "group",
+        id: "warehouse",
+        label: "Magazyn",
+        icon: Warehouse,
+        children: [
           // Every staff member reads the warehouses; adding and editing them is for admin and warehouse (the view hides it).
           { kind: "leaf", id: "warehouses", label: "Magazyny", to: { name: "warehouses" }, matches: named("warehouses") },
+          { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory") },
           // Every staff member reads the transfers; creating and changing them is for admin and warehouse (the views hide it).
           {
             kind: "leaf",
@@ -96,7 +96,6 @@ export const MENU: MenuSection[] = [
             to: { name: "stock-transfers" },
             matches: named("stock-transfers", "stock-transfer-new", "stock-transfer"),
           },
-          { kind: "leaf", id: "reviews", label: "Opinie", to: { name: "reviews" }, matches: named("reviews"), visible: canModerateReviews },
         ],
       },
       {
@@ -213,7 +212,7 @@ export const MENU: MenuSection[] = [
         visible: canManageShopSettings,
       },
       { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: canManageStaffSecurity },
-      { kind: "leaf", id: "login-settings", label: "Ustawienia logowania", to: { name: "login-settings" }, icon: Settings, matches: named("login-settings"), visible: canManageStaffSecurity },
+      { kind: "leaf", id: "login-settings", label: "Ustawienia logowania", to: { name: "login-settings" }, icon: KeyRound, matches: named("login-settings"), visible: canManageStaffSecurity },
     ],
   },
 ];

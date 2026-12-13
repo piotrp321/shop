@@ -15,6 +15,8 @@ namespace App\Inventory\Application\Query;
  * stock records by product id with a keyset, the position in the cursor. The records have no moment of creation, so a
  * product that reaches the level during the export is in the file when its id is after the position; a product is read at
  * most once.
+ *
+ * With a warehouse (not with a level), as the list scoped to it: the same products, the rows of that warehouse only.
  */
 final readonly class ExportStock
 {
@@ -28,6 +30,7 @@ final readonly class ExportStock
         public ?string $level,
         public ?array $cursor,
         public int $limit,
+        public ?string $warehouseId = null,
     ) {
     }
 }

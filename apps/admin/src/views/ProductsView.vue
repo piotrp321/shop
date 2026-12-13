@@ -464,6 +464,12 @@ async function clearFilters() {
             view="list"
             @update:view="list.setView"
           />
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'prices') && !forbidden"
+            type="prices"
+            label="Eksportuj ceny"
+            :filters="list.exportFilters"
+          />
           <Button
             v-if="canAdd"
             as-child
