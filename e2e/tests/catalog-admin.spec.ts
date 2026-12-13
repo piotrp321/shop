@@ -273,7 +273,7 @@ test.describe("categories screen", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Kategorie" })).toBeVisible();
       const tree = page.getByRole("tree", { name: "Drzewo kategorii" });
       await expect(tree.getByRole("treeitem", { name: /^Turystyka turystyka / }), "the tree of the demo data, with the count").toBeVisible();
-      await expect(tree.getByRole("treeitem", { name: /^Turystyka turystyka / }).getByTestId("category-count")).toContainText(/^Produkty: \d+|ponad/);
+      await expect(tree.getByRole("treeitem", { name: /^Turystyka turystyka / }).getByTestId("category-count")).toHaveText(/^(\d+|ponad \d+)$/);
 
       // A root, then two subcategories of it.
       await page.getByTestId("add-category").click();
@@ -297,6 +297,12 @@ test.describe("categories screen", () => {
         await expect(treeItem(page, name)).toHaveAttribute("aria-level", "2");
       }
 
+      // Dragging by the handle (a browser drag, which jsdom has not): Beta before Alfa among the same siblings is saved at once.
+      await treeItem(page, beta).getByTestId("drag-handle").dragTo(treeItem(page, alfa), { targetPosition: { x: 200, y: 4 } });
+      await expect(toast(page)).toContainText(`Zmieniono kolejność: ${beta}`);
+      await expect(treeItem(page, beta)).toHaveAttribute("aria-posinset", "1");
+      await expect(treeItem(page, alfa)).toHaveAttribute("aria-posinset", "2");
+
       // A taken slug is said at the field of the slug, with the focus in it; nothing else changed.
       await treeItem(page, rootName).getByRole("button", { name: `Dodaj podkategorię: ${rootName}` }).click();
       const window = page.getByRole("dialog", { name: "Dodaj podkategorię" });
@@ -317,9 +323,10 @@ test.describe("categories screen", () => {
       await expect(toast(page)).toContainText("Stary adres przekierowuje na nowy.");
 
       // Move under the other subcategory, which makes the tree three levels deep.
-      await treeItem(page, `${alfa} nowa`).getByRole("button", { name: `Przenieś do…: ${alfa} nowa` }).click();
+      await treeItem(page, `${alfa} nowa`).getByRole("button", { name: `Więcej akcji: ${alfa} nowa` }).click();
+      await page.getByRole("menuitem", { name: "Przenieś…" }).click();
       const moveWindow = page.getByRole("dialog", { name: `Przenieś kategorię ${alfa} nowa` });
-      await moveWindow.getByRole("combobox", { name: "Nowa kategoria nadrzędna" }).click();
+      await moveWindow.getByRole("combobox", { name: "Kategoria nadrzędna" }).click();
       await expect(page.getByRole("option", { name: `${rootName} › ${alfa} nowa` }), "the category itself cannot be chosen").toHaveAttribute("aria-disabled", "true");
       await page.getByRole("option", { name: `${rootName} › ${beta}`, exact: true }).click();
       await moveWindow.getByRole("button", { name: "Przenieś", exact: true }).click();

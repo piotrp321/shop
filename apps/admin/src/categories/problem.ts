@@ -1,6 +1,7 @@
 import { problemDetail, problemType, splitViolations } from "@/api/problem";
+import { CYCLE_MESSAGE, DEPTH_MESSAGE } from "./tree";
 
-export const MODIFIED_MESSAGE = "Kategoria została w międzyczasie zmieniona – odśwież";
+export const MODIFIED_MESSAGE = "Kategoria została w międzyczasie zmieniona. Drzewo jest odświeżone, sprawdź je i spróbuj ponownie.";
 
 /** Why a change of the tree was refused, in words for the staff member and with the place the message belongs to. */
 export type CategoryProblem =
@@ -17,8 +18,8 @@ export type CategoryProblem =
   | { kind: "failed"; message: string };
 
 const BLOCKED_FALLBACK: Record<string, string> = {
-  "category-too-deep": "Drzewo kategorii może mieć najwyżej 4 poziomy.",
-  "category-cycle": "Nie można przenieść kategorii do niej samej ani do jej podkategorii.",
+  "category-too-deep": DEPTH_MESSAGE,
+  "category-cycle": CYCLE_MESSAGE,
   "category-not-empty": "Przenieś produkty do innej kategorii, zanim usuniesz tę.",
 };
 const SLUG_TAKEN_FALLBACK = "Ten adres jest już zajęty przez inną kategorię na tym poziomie.";

@@ -188,6 +188,7 @@ wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). K
 | `focus-ring` | 2 px `interface`, odsunięcie 2 px | fokus na jasnym tle | 6,7:1 na bieli, 5,5:1 na `page-title` | wzorzec nie pokazuje fokusu |
 | `focus-ring-dark` | 2 px `brand` | fokus w sidebarze | 5,7:1 na `sidebar` | `interface` na `sidebar` ma 2,1:1 |
 | `kpi-*` | pary pastelowe: granatowa `#4557a3`/`#e8eaf5`, fioletowa `#6d4fd8`/`#ece9fd`, zielona `#11875f`/`#dcf5ee`, turkusowa `#1f86b3`/`#e0f3fa`, bursztynowa `#b7791f`/`#fdf1dc` | ikony kafli KPI i kropki stopki | ≥ 3:1 | ikony ozdobne (`aria-hidden`), znaczenie niesie tekst |
+| `tree-folder`, `tree-leaf`, `tree-guide` | `#f8ac59`, `#587581`, `#9ba6b7` | drzewo kategorii: ikona folderu, ikona liścia, kropkowane linie poziomów (skórka jsTree wzorca) | — | dekoracja (`aria-hidden`), znaczenie niesie nazwa kategorii |
 
 Komponenty shadcn-vue używają własnych nazw zmiennych; `tokens.css` mapuje je na tokeny semantyczne z tabeli:
 `--background`, `--foreground`, `--card`, `--card-foreground` i `--popover`, `--popover-foreground` (= `card`,
@@ -605,7 +606,7 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   `useCategoryTree` w kolejności drzewa, każda z wcięciem według poziomu i pełną ścieżką w nazwie dostępnej
   („Turystyka › Biwak › Namioty”); wpisywanie filtruje po nazwie i ścieżce. Tryb wielokrotny (kategorie dodatkowe
   w formularzu) pokazuje wybrane jako etykiety z przyciskiem „Usuń: Namioty”. Brak nienazwanych przycisków (#250 F13).
-  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś do…” zostaje w oknie). Pole ma
+  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś…” zostaje w oknie). Pole ma
   `aria-activedescendant` tylko przy otwartej liście z podświetloną opcją, nigdy z identyfikatorem elementu spoza DOM.
   Filtr listy (`deselectable`, tryb pojedynczy) nie ma przycisku czyszczenia: wybraną kategorię zdejmuje ponowny wybór
   tej samej albo „Wyczyść filtry”.
@@ -627,6 +628,19 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   Usunięcie istniejącego wariantu i ostatniej osi („Usunąć oś Kolor?”) pyta przez `ConfirmDialog` z nazwą wariantu
   („Usunąć wariant czarny / 42?”) i polskim „Zamknij” (#251 F12); nowy, niezapisany wiersz znika bez pytania. Po
   usunięciu wiersza albo osi fokus trafia na nagłówek „Warianty”.
+
+## Kategorie
+
+Ekran `/categories` (działanie: `docs/features/admin-features/spec.md`, „Ekran „Kategorie””) łączy trzy ekrany wzorca:
+ramę, pasek narzędzi, kolumny i przyciski akcji listy kategorii (`apps-ecommerce-categories`), węzeł drzewa ze skórki
+jsTree (`plugins-tree-view`: kropkowane linie poziomów, trójkąt rozwijania, folder wypełniony i otwarty, dokument dla
+liścia, zaznaczenie i cel „do środka” na tle `interface`/15 z promieniem 4 px, menu kontekstowe) i uchwyt przeciągania
+(`plugins-sortable`, 16 px, kursor przesuwania, najechanie w kolorze `interface`). Okna dodania, edycji i przeniesienia
+mają układ „Add New Category” (48 rem, nagłówek nad przerywaną linią, pola po dwa w rzędzie, stopka nad linią).
+
+Odstępstwo (funkcja, zaakceptowane przez właściciela 2026-12-13, D3 planu drzewa): zamiast trójkątnego znacznika jsTree
+linia 2 px w kolorze `interface` z kółkiem na początku, zaczynająca się na wcięciu poziomu docelowego, bo przy
+przenoszeniu na wyższy poziom trójkąt nie pokazuje, na którym poziomie kategoria wyląduje.
 
 ## Ekrany cen, stanów, promocji, kodów i zamówień
 
