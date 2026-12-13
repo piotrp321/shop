@@ -1,6 +1,6 @@
 # Plan: drzewo kategorii w panelu według Paces
 
-Analiza i plan do decyzji właściciela, przed implementacją. Polecenie: lista kategorii, edycja, dodawanie, zmiana
+Plan zatwierdzony przez właściciela 2026-12-13 (D1–D6 z korektami w §6), w implementacji. Polecenie: lista kategorii, edycja, dodawanie, zmiana
 kolejności i rodzica oraz usuwanie w wyglądzie Paces (skórka Minimal), funkcjonalnie jako drzewo, „jak najbardziej
 profesjonalnie”. Po ukończeniu działanie trafia do `docs/features/admin-features/spec.md` („Ekran „Kategorie””),
 a ten plan się usuwa.
@@ -56,9 +56,7 @@ indeksu produktów poddrzewa (`ReindexSubtreeOnCategoryTreeChange`). Zmiana kole
 - Pomiar (lokalnie, stos `esidx`, 10 001 282 produktów, 180 kategorii): zapytanie liczników `countAll` 38 ms.
   Koszt rośnie liniowo z liczbą kategorii (najwyżej 1001 wierszy indeksu na kategorię), więc przy 2000 kategorii
   szacunkowo poniżej 0,5 s. Całe drzewo w jednym odczycie zostaje; leniwe ładowanie gałęzi nie jest potrzebne.
-- Założenie do sprawdzenia w implementacji: render 2000 węzłów (syntetyczne drzewo w teście przeglądarkowym). Jeśli
-  pierwsze malowanie przekroczy 100 ms albo przeciąganie przycina, drzewo dostaje `TreeVirtualizer` z Reka UI (bez
-  nowej zależności).
+- Bez leniwego ładowania, wirtualizacji i paginacji (decyzja właściciela): całe drzewo renderuje się od razu.
 - Przeniesienie albo zmiana nazwy kategorii głównej reindeksuje wszystkie produkty poddrzewa (przy 10 mln i 7
   działach średnio około 1,4 mln dokumentów). Przeciąganie upraszcza takie zmiany, dlatego zmiana rodzica
   przeciągnięciem wymaga potwierdzenia (D5).
@@ -92,7 +90,7 @@ Pełne wartości: `shots/paces-categories-computed.json`, `shots/paces-tree-comp
 - **Wiersz węzła**: uchwyt (tylko z `MANAGE_CATEGORIES`), wcięcie poziomu z liniami kropkowanymi, przełącznik, ikona
   folderu albo dokumentu, nazwa; slug; liczba produktów („ponad 1000” przy limicie) jako link do listy produktów
   z filtrem tej kategorii; akcje: „Dodaj podkategorię”, „Edytuj”, „Usuń” (jak oko/edycja/kosz wzorca) i „Więcej”
-  (menu: „Zmień nazwę”, „Przenieś do…”, „W górę”, „W dół”, „Zobacz w sklepie”). To samo menu otwiera prawy klik
+  (menu: „Przenieś…”, „W górę”, „W dół”, „Zobacz w sklepie”). To samo menu otwiera prawy klik
   i klawisz menu kontekstowego na węźle (shadcn-vue `context-menu` na Reka UI, bez nowej zależności npm).
 - **Wyszukiwanie**: filtr po nazwie i slugu na wczytanym drzewie (ta sama normalizacja co `CategoryCombobox`:
   NFC, `toLocaleLowerCase("pl")`), widoczne trafienia z przodkami, przodkowie rozwinięci, trafienie podświetlone;
@@ -107,13 +105,14 @@ Pełne wartości: `shots/paces-categories-computed.json`, `shots/paces-tree-comp
   zmiana rodzica po potwierdzeniu (D5). Na czas zapisu drzewo jest zablokowane (`aria-busy`), po odpowiedzi
   przeładowane z API, a fokus wraca na przeniesiony węzeł. Odmowa API (409 sluga, wersji, głębokości) w alercie nad
   drzewem jak dziś.
-- **Klawiatura i dotyk**: strzałki, Enter, spacja, Home/End jak w Reka `Tree`; F2 zmiana nazwy; klawisz menu albo
-  Shift+F10 menu węzła; przenoszenie bez myszy przez „W górę”, „W dół”, „Przenieś do…”. Na ekranie dotykowym te
+- **Klawiatura i dotyk**: strzałki, Enter, spacja, Home/End jak w Reka `Tree`; klawisz menu albo Shift+F10 menu
+  węzła; przenoszenie bez myszy przez „W górę”, „W dół”, „Przenieś…”. Na ekranie dotykowym te
   same pozycje menu (natywne przeciąganie na dotyku zależy od przeglądarki: do sprawdzenia, nie obiecujemy).
-- **Edycja** (D4): okno w układzie „Add New Category” (Nazwa | Slug w dwóch kolumnach, „Anuluj” i „Dodaj” /
-  „Zapisz”), w dodaniu podkategorii informacja o rodzicu; zmiana nazwy w miejscu jak „Rename” jsTree: pole w wierszu,
-  Enter zapisuje (`PUT` z bieżącym slugiem i wersją), Escape anuluje, błąd pod polem, pole zablokowane na czas
-  żądania; nieznany wynik (brak odpowiedzi 10 s, błąd sieci, 5xx) to komunikat i przeładowanie drzewa, bez ponowień.
+- **Edycja** (D4): jedno okno dodania i edycji w układzie „Add New Category” (Nazwa | Slug w dwóch kolumnach,
+  „Anuluj” i „Dodaj” / „Zapisz”), w dodaniu podkategorii informacja o rodzicu; pola zablokowane na czas żądania.
+- **Przenieś…**: okno z wyborem rodzica (`CategoryCombobox`, „Poziom główny”, poddrzewo wyłączone) i pozycji wśród
+  jego dzieci („Na początku”, „Za: <kategoria>”…, domyślnie na końcu); alternatywa dla przeciągania z klawiatury
+  i dotyku. Wynik to ta sama komenda `move` co przy przeciąganiu.
 - **Usuwanie**: `ConfirmDialog` jak dziś (tylko pusta kategoria, odmowa API w oknie). Dla kategorii z podkategoriami
   albo produktami akcja jest widoczna, a okno od razu mówi, dlaczego nie można (liczby z drzewa), zamiast 409 po
   kliknięciu.
@@ -140,11 +139,14 @@ auto-przewijanie, własny wygląd na tokenach panelu, opcjonalna wirtualizacja; 
 ## 5. API (D6)
 
 Zmian kontraktu nie trzeba: przeniesienie z pozycją, wersja, blokada drzewa, przekierowania, purge Varnisha
-i reindeks poddrzewa już działają. Znane ograniczenie: `position` liczy się względem rodzeństwa, które widział
-pracownik, a wersja chroni tylko przenoszoną kategorię. Gdy w tym czasie ktoś inny zmienił kolejność rodzeństwa,
-przeniesienie się uda, ale kategoria może stanąć o miejsce obok zamierzonego (drzewo zostaje spójne, panel od razu
-pokazuje wynik po przeładowaniu). Alternatywa to przeniesienie względem sąsiada (`beforeId`) albo wersja całego
-drzewa w odczycie i przeniesieniu (409 przy nieaktualnym widoku).
+i reindeks poddrzewa już działają.
+
+Wersjonowanie (sprawdzone w `Category`, `CategoryTree::move`): `version` kategorii rośnie przy edycji i każdym
+przeniesieniu, także w obrębie rodzica; edycja, przeniesienie i usunięcie wysyłają wersję z widoku, a inna daje 409
+`category-modified`. Przy konflikcie (409 wersji albo 404) panel przeładowuje drzewo i mówi pracownikowi, że
+kategoria zmieniła się w międzyczasie (decyzja właściciela). Wersja nie obejmuje kolejności rodzeństwa: gdy ktoś inny
+przestawił rodzeństwo, przeniesienie się uda, a kategoria może stanąć o miejsce obok zamierzonego; drzewo zostaje
+spójne i panel od razu pokazuje wynik po przeładowaniu. Bez rozbudowy API (decyzja właściciela).
 
 Cache sklepu: każda zmiana drzewa czyści tag `catalog` (cały katalog w Varnishu). Seria przeciągnięć to seria
 purge'ów; przy rzadkich zmianach drzewa i etapie demo zostaje bez zmian.
@@ -156,18 +158,18 @@ purge'ów; przy rzadkich zmianach drzewa i etapie demo zostaje bez zmian.
 | D1 | Wzorzec ekranu | rama i kolumny z `apps-ecommerce-categories`, drzewo w kolumnie nazwy w skórce jsTree Paces z `plugins-tree-view` (linie, foldery, zaznaczenie, menu kontekstowe), uchwyt i duch z `plugins-sortable` | samo drzewo jsTree w karcie (bez kolumn i akcji w wierszu, wszystko z menu kontekstowego) albo zagnieżdżone ramki `plugins-sortable` |
 | D2 | Silnik przeciągania | A: Reka `Tree` + `@atlaskit/pragmatic-drag-and-drop`, `-hitbox`, `-auto-scroll` (nowa zależność) | B: własne rozszerzenie natywnego DnD bez zależności |
 | D3 | Znacznik upuszczenia | linia 2 px w kolorze primary od wcięcia poziomu docelowego (przed / za, także wyższy poziom), cel „do środka” podświetlony jak zaznaczony węzeł jsTree (primary/15, r 4), pomocnik ✓/✗ jak jsTree; odstępstwo od trójkątnego markera jsTree z powodu funkcji (widać docelowy poziom), zapisane w specyfikacji | marker jsTree 1:1 (trójkąt przy pozycji, bez linii) |
-| D4 | Edycja | okno „Add New Category” do dodania i edycji + zmiana nazwy w miejscu („Zmień nazwę”, F2, dwuklik) jak „Rename” jsTree | tylko okno |
+| D4 | Edycja | **zatwierdzone z korektą:** jedno dopracowane okno dodania i edycji, bez zmiany nazwy w miejscu; „Przenieś…” w menu z wyborem rodzica i pozycji | — |
 | D5 | Zmiana rodzica przeciągnięciem | potwierdzenie w małym oknie („Przenieść Namioty do Turystyka › Biwak? Zmienią się adresy kategorii i podkategorii, stare przekierują; produkty poddrzewa zostaną przeindeksowane.”); zmiana kolejności w obrębie rodzica bez potwierdzenia | bez potwierdzenia (cofnięcie przeciągnięciem z powrotem) |
-| D6 | API | bez zmian; znane ograniczenie pozycji przy równoległej zmianie kolejności opisane w §5 | przeniesienie względem sąsiada (`beforeId`) albo wersja drzewa z 409 przy nieaktualnym widoku |
+| D6 | API | **zatwierdzone z korektą:** bez zmian; przy konflikcie odświeżenie drzewa i komunikat (§5) | — |
 
-Wszystko poza tabelą rozstrzygam sam (szczegóły wyglądu według wartości wzorca, zachowanie klawiatury, testy).
+D1, D2 (A), D3 i D5 zatwierdzone bez zmian. Wszystko poza tabelą rozstrzygam sam (szczegóły wyglądu według wartości wzorca, zachowanie klawiatury, testy).
 
 ## 7. Organizacja pracy
 
 - Gałąź `epic/admin-categories-paces` od `develop`, jeden finalny PR do `develop` (squash).
-- Kolejność: zależności (po D2) → przeciąganie i drzewo (`CategoryTree` w nowym układzie, hitbox, znacznik,
-  pomocnik, auto-przewijanie) → menu kontekstowe i „Więcej” → wyszukiwanie, rozwijanie, stopka → okno w układzie
-  wzorca i zmiana nazwy w miejscu → potwierdzenie zmiany rodzica → 375 px → testy → `make check` → zrzuty →
+- Kolejność: zależności → przeciąganie i drzewo (`CategoryTree` w nowym układzie, hitbox, znacznik, pomocnik,
+  auto-przewijanie) → menu kontekstowe i „Więcej” → wyszukiwanie, rozwijanie, stopka → okno w układzie wzorca
+  i „Przenieś…” z pozycją → potwierdzenie zmiany rodzica → 375 px → testy → `make check` → zrzuty →
   `/code-review medium` przez niezależnego subagenta → poprawki → PR.
 - Wspólne klocki: przyciski akcji 30 px i nagłówki kolumn bierzemy z gałęzi produktów, jeśli wejdą wcześniej do
   `develop`; inaczej powstają raz w `src/components/list/` i sesja produktów je przejmuje (notatka w folderze
@@ -177,8 +179,8 @@ Wszystko poza tabelą rozstrzygam sam (szczegóły wyglądu według wartości wz
 ## 8. Testy i weryfikacja
 
 - Vitest (jeden poziom na przypadek): instrukcja hitboxa → `MoveCommand` (przed, za, do środka, wyższy poziom,
-  zablokowane: własne poddrzewo, głębokość), filtr drzewa (polskie znaki, przodkowie, pusty wynik), zmiana nazwy
-  w miejscu (Enter, Escape, 409, nieznany wynik, blokada pola), potwierdzenie zmiany rodzica, menu kontekstowe
+  zablokowane: własne poddrzewo, głębokość), filtr drzewa (polskie znaki, przodkowie, pusty wynik), „Przenieś…”
+  z pozycją, konflikt wersji (przeładowanie i komunikat), potwierdzenie zmiany rodzica, menu kontekstowe
   (prawy klik, Shift+F10, fokus po zamknięciu), stan rozwinięcia po przeładowaniu. Istniejące testy
   `categoryTree`, `CategoryTreeInteraction`, `CategoriesView` dostosowane, nie osłabione.
 - E2E: jeden scenariusz przeciągnięcia (zmiana kolejności i zmiana rodzica z potwierdzeniem) na danych z
@@ -186,5 +188,5 @@ Wszystko poza tabelą rozstrzygam sam (szczegóły wyglądu według wartości wz
 - `make check`, `make -C apps/admin test`, `quick` na PR.
 - Zrzuty porównawcze (wzorzec po lewej, nasz ekran po prawej) w 1280/768/375 i reflow 320: ekran, najechanie wiersza
   i akcji, zaznaczony węzeł, menu kontekstowe i „Więcej”, przeciąganie (przed, do środka, wyższy poziom,
-  zablokowane), okno dodania i edycji, zmiana nazwy w miejscu, potwierdzenie przeniesienia, wyszukiwanie, stany
+  zablokowane), okno dodania i edycji, „Przenieś…”, potwierdzenie przeniesienia, wyszukiwanie, stany
   pusty i błąd. Katalog: `~/Development/claude/categories-ui-agent/shots/after/`.
