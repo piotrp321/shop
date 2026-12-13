@@ -239,7 +239,7 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
           </span>
         </template>
         <template #cell-review="{ row }">
-          <div class="flex w-80 flex-col">
+          <div class="flex w-64 flex-col 2xl:w-80">
             <span
               class="flex items-center gap-1 text-rating"
               data-testid="review-rating"
