@@ -498,13 +498,16 @@ sklepu się nie zmienia.
   powtarza. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a dostęp sprawdza API (403 widoku). Menu ukrywa
   pozycje tak samo, ale to strażnik i API egzekwują dostęp.
 - Stan listy w adresie (`useListUrlState`): `status` (znany status), `payment` (stan płatności), `deliveryMethodId`, `refund` (`pending`: zwroty do wykonania, `overdue`: tylko po terminie;
-  wybór w „Płatność”: zwrot zdejmuje `payment`, stan płatności zdejmuje `refund`; sort i zakres dat są przy zwrotach
-  wyłączone), `q` (zastosowane wyszukiwanie,
+  wybór w „Płatność”: zwrot zdejmuje `payment`, zakres dat i sort, stan płatności zdejmuje `refund`; sort i zakres dat są
+  przy zwrotach wyłączone), `q` (zastosowane wyszukiwanie,
   np. link „Inne zamówienia klienta” `/orders?q=<e-mail>`), `placedFrom` i `placedTo` (dni `YYYY-MM-DD`), `sort` (klucz API; domyślny `-placedAt` nie jest
   zapisywany ani wysyłany, a zmiana wraca na pierwszą stronę) i `perPage`; czytane przy wejściu i przy każdej zmianie
   `route.query` przy otwartej liście (pozycja menu „Zwroty do wykonania” na `/orders`), zapisywane przez `replace`
   bez nowego wpisu historii. Zmiana z adresu wraca na pierwszą stronę. Nieznana, pusta albo powtórzona wartość jest
-  pomijana, a adres poprawiany.
+  pomijana, a adres poprawiany. Wartości, których API nie łączy (przy `refund`: `payment`, `placedFrom`, `placedTo`
+  i `sort`; sort po kwocie przy `q`, zakresie dat albo `deliveryMethodId`), lista usuwa jedną regułą przy wyborze
+  w filtrach, przy wejściu z adresu i przy zmianie adresu z zewnątrz, więc filtry, adres, zapytanie i eksport CSV są
+  zgodne.
 - `/orders/:orderId` (`OrderDetailView`, wzorzec Paces „Order Details”): H1 „Zamówienie numer”, okruszki „Pulpit ›
   Zamówienia › numer”; od 1024 px siatka czterech kolumn: główna (trzy czwarte, pierwsza w kolejności Tab) i boczna.
   Główna zaczyna się kartą podsumowania: nagłówek z datą i godziną złożenia, stanem płatności, `Badge` statusu

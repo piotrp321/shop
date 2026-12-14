@@ -235,11 +235,13 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       expect(to().attributes("min")).toBe("2026-11-01");
     });
 
-    it("disables „Data” for the refunds to do and says why, and enables it again with the days of the address", async () => {
+    it("disables „Data” for the refunds to do and says why, and drops the days the address had with them", async () => {
       wrapper = await mountView("/orders?refund=pending&placedFrom=2026-11-01");
 
       expect(queries()).toEqual([{ refund: "pending" }]);
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
       expect(wrapper.get("[data-testid=day-filter]").attributes("disabled")).toBeDefined();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
       expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
       const reason = wrapper.get("[data-testid=range-hint]");
       expect(reason.text()).toBe("Zwroty do wykonania nie łączą się z zakresem dat.");
@@ -249,9 +251,22 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       paymentSelect().vm.$emit("update:modelValue", "all");
       await flushPromises();
       expect(wrapper.get("[data-testid=day-filter]").attributes("disabled")).toBeUndefined();
-      expect(value(from())).toBe("2026-11-01");
       expect(wrapper.find("[data-testid=range-hint]").text()).toBe("");
-      expect(queries().at(-1)).toEqual({ placedFrom: "2026-11-01" });
+      expect(queries().at(-1)).toEqual({});
+    });
+
+    it("drops „Ostatnie 7 dni” when the refunds to do are chosen: the select, the address and the request show no days", async () => {
+      wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "7d");
+      await flushPromises();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Ostatnie 7 dni");
+
+      paymentSelect().vm.$emit("update:modelValue", "refund:pending");
+      await flushPromises();
+
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
+      expect(queries().at(-1)).toEqual({ refund: "pending" });
     });
 
     it("says why the amount cannot be sorted while a range is applied", async () => {

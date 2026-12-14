@@ -133,10 +133,29 @@ describe("useOrderList", () => {
     expect(queries().at(-1)).toEqual({ payment: "paid" });
   });
 
-  it("leaves the payment state out of the request when the address has it with the refunds to do", async () => {
-    await start({ "": page(["R-100001"]) }, undefined, "/orders?refund=pending&payment=paid");
+  it("drops the payment state from the address, the request and the export when the address has it with the refunds to do", async () => {
+    serve({ "": page(["R-100001"]) });
+    const { list, router, wrapper: mounted } = await mountList("/orders?refund=pending&payment=paid");
+    wrapper = mounted;
+    await settle();
 
     expect(queries()).toEqual([{ refund: "pending" }]);
+    expect(list.paymentFilter.value).toBe("refund:pending");
+    expect(list.exportFilters()).toEqual({ refund: "pending" });
+    expect(router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
+  });
+
+  it("drops the sort by the amount from the address, the request and the export when the address has it with a delivery method", async () => {
+    const id = "0192f0c4-aaaa-7000-8000-000000000001";
+    serve({ "": page(["R-100001"]) });
+    const { list, router, wrapper: mounted } = await mountList(`/orders?deliveryMethodId=${id}&sort=-total`);
+    wrapper = mounted;
+    await settle();
+
+    expect(queries()).toEqual([{ deliveryMethodId: id }]);
+    expect(list.sort.value).toBe("-placedAt");
+    expect(list.exportFilters()).toEqual({ deliveryMethodId: id });
+    expect(router.currentRoute.value.fullPath).toBe(`/orders?deliveryMethodId=${id}`);
   });
 
   it("has one select for the payment state and the refunds to do: choosing one drops the other", async () => {
@@ -469,10 +488,11 @@ describe("useOrderList", () => {
       expect(router.currentRoute.value.fullPath).toBe("/orders");
     });
 
-    it("disables every sort for the refunds to do, which have an order of their own, says why, and sends none", async () => {
-      const { list } = await startAt("/orders?refund=pending&sort=-total");
+    it("disables every sort for the refunds to do, which have an order of their own, says why, and drops the one of the address", async () => {
+      const { list, router } = await startAt("/orders?refund=pending&sort=-total");
 
       expect(queries()).toEqual([{ refund: "pending" }]);
+      expect(router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
       expect(list.sort.value).toBeNull();
       expect(list.sortOptions.value).toHaveLength(4);
       for (const option of list.sortOptions.value) {
@@ -481,8 +501,8 @@ describe("useOrderList", () => {
 
       list.selectPayment(null);
       await settle();
-      expect(queries().at(-1)).toEqual({ sort: "-total" });
-      expect(list.sort.value).toBe("-total");
+      expect(queries().at(-1)).toEqual({});
+      expect(list.sort.value).toBe("-placedAt");
       expect(list.sortOptions.value.every((option) => option.disabledReason === undefined)).toBe(true);
     });
 

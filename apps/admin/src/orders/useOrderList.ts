@@ -149,16 +149,36 @@ export function useOrderList() {
     query.q !== null || hasRange(query) || query.deliveryMethodId !== null;
 
   /**
-   * The order the list is in: none for the refunds to do (their own, by due date), the newest first for an amount while a
-   * search or a range of days is applied, the sort of the address otherwise.
+   * What of the query the API refuses together, to drop: the refunds to do take no payment state, no days and no sort
+   * (their own, by due date), the amount no search, no days and no delivery method. One rule for a choice in the
+   * toolbar, an address entered or changed from outside, the page and the export: what is not applied is not shown.
    */
-  const sort = computed<OrderSort | null>(() => {
-    const { refund, sort: chosen } = url.query.value;
-    if (refund) {
-      return null;
+  function incompatible(query: typeof url.query.value): Partial<typeof url.query.value> {
+    const drop: Partial<typeof url.query.value> = {};
+    if (query.refund !== null) {
+      if (query.payment !== null) {
+        drop.payment = null;
+      }
+      if (hasRange(query)) {
+        Object.assign(drop, { placedFrom: null, placedTo: null });
+      }
+      if (query.sort !== DEFAULT_ORDER_SORT) {
+        drop.sort = DEFAULT_ORDER_SORT;
+      }
+    } else if (refusesTotal(query) && byTotal(query.sort)) {
+      drop.sort = DEFAULT_ORDER_SORT;
     }
-    return refusesTotal(url.query.value) && byTotal(chosen) ? DEFAULT_ORDER_SORT : chosen;
-  });
+    return drop;
+  }
+
+  // An address entered with values the API refuses together is corrected before the first page is asked for.
+  const dropped = incompatible(url.query.value);
+  if (Object.keys(dropped).length > 0) {
+    url.set(dropped);
+  }
+
+  /** The order the list is in: none for the refunds to do (their own, by due date), the sort of the address otherwise. */
+  const sort = computed<OrderSort | null>(() => (url.query.value.refund ? null : url.query.value.sort));
 
   /** Every order, each with the reason it cannot be chosen now (the refunds to do take none, the amount no search and no days). */
   const sortOptions = computed<SortOption<OrderSort>[]>(() =>
@@ -175,7 +195,8 @@ export function useOrderList() {
   );
 
   /** The search, the filters and the order of the list as the API takes them, the same for a page and for the export. */
-  function filterQuery(query: typeof url.query.value): OrderQuery {
+  function filterQuery(address: typeof url.query.value): OrderQuery {
+    const query = { ...address, ...incompatible(address) };
     const apiQuery: OrderQuery = {};
     if (query.status !== null) {
       apiQuery.status = query.status;
@@ -183,8 +204,7 @@ export function useOrderList() {
     if (query.refund) {
       apiQuery.refund = query.refund;
     }
-    // The payment state does not go with the refunds to do, whatever the address says: the API refuses them together.
-    if (!query.refund && query.payment !== null) {
+    if (query.payment !== null) {
       apiQuery.payment = query.payment;
     }
     if (query.deliveryMethodId !== null) {
@@ -193,16 +213,14 @@ export function useOrderList() {
     if (query.q !== null) {
       apiQuery.q = query.q;
     }
-    // The refunds to do take no sort and no days, the amount no search and no days, whatever the address says: the API refuses them.
-    if (!query.refund && query.placedFrom !== null) {
+    if (query.placedFrom !== null) {
       apiQuery.placedFrom = query.placedFrom;
     }
-    if (!query.refund && query.placedTo !== null) {
+    if (query.placedTo !== null) {
       apiQuery.placedTo = query.placedTo;
     }
-    const effective = query.refund ? null : refusesTotal(query) && byTotal(query.sort) ? DEFAULT_ORDER_SORT : query.sort;
-    if (effective !== null && effective !== DEFAULT_ORDER_SORT) {
-      apiQuery.sort = effective;
+    if (query.sort !== DEFAULT_ORDER_SORT) {
+      apiQuery.sort = query.sort;
     }
     return apiQuery;
   }
@@ -236,12 +254,16 @@ export function useOrderList() {
   const placedFromField = days.fromField;
   const placedToField = days.toField;
 
-  // The address changed from outside: it is the new truth, also for what is in the fields.
+  // The address changed from outside: it is the new truth, also for what is in the fields, less what the API refuses together.
   watch(url.address, (address) => {
+    const drop = incompatible(url.query.value);
+    if (Object.keys(drop).length > 0) {
+      url.set(drop);
+    }
     search.value = address.q ?? "";
     days.sync();
-    // An address without days (a tile, the menu, Back) closes an empty „Własny zakres”.
-    if (address.placedFrom === null && address.placedTo === null) {
+    // An address without days (a tile, the menu, Back, days dropped for the refunds to do) closes an empty „Własny zakres”.
+    if (url.query.value.placedFrom === null && url.query.value.placedTo === null) {
       customRange.value = false;
     }
   });
@@ -271,10 +293,16 @@ export function useOrderList() {
     return refund !== null ? `refund:${refund}` : payment;
   });
 
-  /** A choice of „Płatność”: a payment state drops the refunds to do and a refund option drops the payment state (the API takes one of them). */
+  /**
+   * A choice of „Płatność”: a payment state drops the refunds to do; a refund option drops the payment state, the days
+   * and the sort, which the API does not take with it, so the toolbar, the address and the export show none of them.
+   */
   function selectPayment(selected: PaymentFilter | null): void {
     if (selected === "refund:pending" || selected === "refund:overdue") {
-      url.set({ refund: selected === "refund:pending" ? "pending" : "overdue", payment: null });
+      const query = { ...url.query.value, refund: selected === "refund:pending" ? "pending" : "overdue", payment: null } as const;
+      url.set({ ...query, ...incompatible(query) });
+      customRange.value = false;
+      days.sync();
       return;
     }
     url.set({ payment: selected, refund: null });
