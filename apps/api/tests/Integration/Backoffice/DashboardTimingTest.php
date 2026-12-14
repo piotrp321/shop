@@ -28,6 +28,7 @@ use App\Shared\Infrastructure\Health\Probe\RedisProbe;
 use App\Shared\Infrastructure\Health\ServiceProbe;
 use App\Tests\Support\MessengerRows;
 use App\Tests\Support\Monotonic;
+use App\Tests\Unit\Backoffice\Application\RecordingKsefRejectionQueue;
 use App\Tests\Unit\Backoffice\Application\RecordingOrderQueues;
 use App\Tests\Unit\Backoffice\Application\RecordingPaymentRefundQueue;
 use App\Tests\Unit\Backoffice\Application\RecordingReviewQueue;
@@ -85,6 +86,7 @@ final class DashboardTimingTest extends KernelTestCase
             new RecordingSalesSummary(),
             new RecordingPaymentRefundQueue(),
             new RecordingReviewQueue(),
+            new RecordingKsefRejectionQueue(),
         );
 
         $started = Monotonic::seconds();
@@ -163,7 +165,7 @@ final class DashboardTimingTest extends KernelTestCase
         };
 
         $started = Monotonic::seconds();
-        $dashboard = (new GetDashboardHandler($slowCatalog, $health, $messaging, new MessagingHealth($messaging, 600), new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)), new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))), new RecordingSalesSummary(), new RecordingPaymentRefundQueue(), new RecordingReviewQueue()))(new GetDashboard(true, QueueAccess::none()));
+        $dashboard = (new GetDashboardHandler($slowCatalog, $health, $messaging, new MessagingHealth($messaging, 600), new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)), new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))), new RecordingSalesSummary(), new RecordingPaymentRefundQueue(), new RecordingReviewQueue(), new RecordingKsefRejectionQueue()))(new GetDashboard(true, QueueAccess::none()));
         $elapsed = Monotonic::seconds() - $started;
 
         self::assertNotNull($dashboard->system);

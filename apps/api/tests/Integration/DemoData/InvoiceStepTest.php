@@ -176,12 +176,17 @@ final class InvoiceStepTest extends KernelTestCase
         $this->generatedSteps();
         $this->orderSteps();
         $connection = $this->connection();
-        self::assertSame(FakeKsefGateway::PROCESSING_SECONDS, InvoicesLoader::KSEF_PROCESSING_SECONDS);
         $from = "CAST('2026-04-01 00:00:00 Europe/Warsaw' AS timestamptz)";
 
         // D14: off before KSeF was turned on, accepted after it; a correction has the state of its invoice.
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'VAT' AND (issued_at < $from) <> (ksef_status = 'off')")));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id WHERE c.kind = 'KOR' AND c.ksef_status <> i.ksef_status")));
+        // Accepted as long after the sending (the time in the reference, UTC) as the gateway takes.
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM invoicing_invoice WHERE ksef_status = 'accepted' AND date_trunc('second', ksef_accepted_at)"
+            ." <> to_timestamp(left(ksef_reference, 14), 'YYYYMMDDHH24MISS')::timestamp AT TIME ZONE 'UTC' + make_interval(secs => ?)",
+            [FakeKsefGateway::PROCESSING_SECONDS],
+        )));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE ksef_status = 'off' AND (ksef_reference IS NOT NULL OR ksef_number IS NOT NULL OR ksef_accepted_at IS NOT NULL OR ksef_error IS NOT NULL)")));
         foreach (["kind = 'VAT' AND ksef_status = 'off'", "kind = 'VAT' AND ksef_status = 'accepted'", "kind = 'KOR' AND ksef_status = 'off'", "kind = 'KOR' AND ksef_status = 'accepted'"] as $where) {
             self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE $where")), $where);
