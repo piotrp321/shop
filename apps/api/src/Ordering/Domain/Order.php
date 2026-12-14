@@ -790,10 +790,6 @@ final class Order
     }
 
     /**
-     * The refund a cancellation by staff at $now makes due: the whole gross of the order (with the delivery) for 14
-     * days, or none when nothing was paid. cancel() makes this one due.
-     */
-    /**
      * The due date of a refund opened at $now (of a cancellation or of a return).
      */
     public static function refundDueAt(\DateTimeImmutable $now): \DateTimeImmutable
@@ -801,6 +797,10 @@ final class Order
         return $now->modify(self::REFUND_TIME);
     }
 
+    /**
+     * The refund a cancellation by staff at $now makes due: the whole gross of the order (with the delivery) for 14
+     * days, or none when nothing was paid. cancel() makes this one due.
+     */
     public function cancellationRefund(\DateTimeImmutable $now): ?Refund
     {
         return $this->status->isPaidFor() ? Refund::due($this->totals->gross(), self::refundDueAt($now)) : null;

@@ -176,7 +176,7 @@ final readonly class BackofficeOrderListQuery
 
     /**
      * The combinations that no index serves, or that have no meaning: the pending refunds have their own order and no
-     * range of days, and the amount takes no search term and no range of days. The violation is on the field to change:
+     * range of days, and the amount takes no search term, no range of days and no delivery method. The violation is on the field to change:
      * `sort` for the amount, `sort` for the pending refunds with a sort, the days for the pending refunds with them.
      */
     #[Assert\Callback]
@@ -195,8 +195,8 @@ final readonly class BackofficeOrderListQuery
         }
         if (null !== $this->refund) {
             $context->buildViolation('Zwroty do wykonania mają własną kolejność, więc nie przyjmują sortowania.')->atPath('sort')->addViolation();
-        } elseif (\in_array($this->sort, ['-total', 'total'], true) && (null !== $this->q || $hasRange)) {
-            $context->buildViolation('Sortowania po kwocie nie da się połączyć z zakresem dat ani z wyszukiwaniem.')->atPath('sort')->addViolation();
+        } elseif (\in_array($this->sort, ['-total', 'total'], true) && (null !== $this->q || $hasRange || null !== $this->deliveryMethodId)) {
+            $context->buildViolation('Sortowania po kwocie nie da się połączyć z zakresem dat, wyszukiwaniem ani metodą dostawy.')->atPath('sort')->addViolation();
         }
     }
 }

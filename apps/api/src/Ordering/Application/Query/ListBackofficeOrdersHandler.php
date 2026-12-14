@@ -29,7 +29,7 @@ final readonly class ListBackofficeOrdersHandler
      * order and with the same cursor.
      *
      * @throws InvalidBackofficeOrderCursor
-     * @throws InvalidBackofficeOrderList   a sort with the pending refunds, the amount with a search or a range of days,
+     * @throws InvalidBackofficeOrderList   a sort with the pending refunds, the amount with a search, a range of days or a delivery method,
      *                                      the pending refunds with a range of days, a search term or a day that is
      *                                      refused, a range that ends before it starts, the orders of a customer
      *                                      with a search, a sort, a range of days or the refunds
@@ -123,13 +123,17 @@ final readonly class ListBackofficeOrdersHandler
             throw InvalidBackofficeOrderList::dueDateAsASort();
         }
         $sort = $query->sort ?? BackofficeOrderSort::PlacedDescending;
-        // No index serves the amount together with the search or the range of days: the list would read every order of them first.
+        // No index serves the amount together with the search, the range of days or the delivery method: the list would read
+        // every order of them first.
         if ($sort->byTotal()) {
             if (null !== $query->q) {
                 throw InvalidBackofficeOrderList::totalWithSearch();
             }
             if (null !== $query->placedFrom || null !== $query->placedTo) {
                 throw InvalidBackofficeOrderList::totalWithDateRange();
+            }
+            if (null !== $query->deliveryMethodId) {
+                throw InvalidBackofficeOrderList::totalWithDeliveryMethod();
             }
         }
 

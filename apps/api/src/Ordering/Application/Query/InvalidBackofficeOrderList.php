@@ -17,6 +17,11 @@ final class InvalidBackofficeOrderList extends \DomainException implements Inval
         return new self('The pending refunds have their own order, so they take no sort.');
     }
 
+    public static function totalWithDeliveryMethod(): self
+    {
+        return new self('Sorting by the amount cannot be combined with the delivery method.');
+    }
+
     public static function totalWithSearch(): self
     {
         return new self('Sorting by the amount cannot be combined with the search.');

@@ -113,6 +113,7 @@ final class OrderSearchEndpointTest extends WebTestCase
         yield 'the pending refunds with both ends' => ['refund=pending&placedFrom=2026-11-01&placedTo=2026-11-02', ['placedFrom', 'placedTo']];
         yield 'the overdue refunds with the end of a range' => ['refund=overdue&placedTo=2026-11-02', ['placedTo']];
         yield 'the amount with a search' => ['sort=-total&q=kowalski', ['sort']];
+        yield 'the amount with a delivery method' => ['sort=total&deliveryMethodId=01a270b0-d92c-72c9-b10a-9ea30462f39b', ['sort']];
         yield 'the amount with a bad term and a range' => ['sort=total&q=ab&placedFrom=2026-11-01', ['q', 'sort']];
     }
 
@@ -141,7 +142,7 @@ final class OrderSearchEndpointTest extends WebTestCase
         self::assertSame('Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.', $this->firstViolationTitle($problem));
 
         $problem = $this->list('sort=total&placedFrom=2026-11-01');
-        self::assertSame('Sortowania po kwocie nie da się połączyć z zakresem dat ani z wyszukiwaniem.', $this->firstViolationTitle($problem));
+        self::assertSame('Sortowania po kwocie nie da się połączyć z zakresem dat, wyszukiwaniem ani metodą dostawy.', $this->firstViolationTitle($problem));
 
         $problem = $this->list('refund=pending&placedTo=2026-11-01');
         self::assertSame('Zwroty do wykonania nie łączą się z zakresem dat.', $this->firstViolationTitle($problem));

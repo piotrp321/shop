@@ -37,7 +37,8 @@ final readonly class BackofficeOrderFilter
      *
      * @throws \LogicException a sort other than the due date with the pending refunds (but newest first in an export), or
      *                         the due date without them; the
-     *                         sort by the amount, or the pending refunds, with a search by fragment or a range of days; a due
+     *                         sort by the amount, or the pending refunds, with a search by fragment or a range of days; the
+     *                         sort by the amount with a delivery method; a due
      *                         moment without the pending refunds; a customer with anything but the status and the
      *                         sort newest first
      */
@@ -70,6 +71,9 @@ final readonly class BackofficeOrderFilter
         }
         if (null !== $fragment && $sorted->byTotal()) {
             throw new \LogicException('No index serves a search by fragment with the sort by the amount.');
+        }
+        if (null !== $deliveryMethodId && $sorted->byTotal()) {
+            throw new \LogicException('No index serves a delivery method with the sort by the amount.');
         }
         if (null !== $customerId && (BackofficeOrderSort::PlacedDescending !== $sorted || null !== $number || null !== $email || null !== $fragment || null !== $placedFrom || null !== $placedBefore || null !== $paymentState || null !== $deliveryMethodId)) {
             throw new \LogicException('The history of a customer is read newest first with the status filter only.');

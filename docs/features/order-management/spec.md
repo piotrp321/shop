@@ -475,7 +475,8 @@ sklepu się nie zmienia.
   niezależnie od listy). Tabela (numer, data, klient z e-mailem, liczba pozycji, kwota, stan płatności, status jako
   `Badge`, metoda dostawy, akcja „Zobacz” w `RowActions`), od 640 px; poniżej 640 px lista kart z tych samych danych
   (jeden układ naraz). Filtry jako zwarte `Select` z ikoną (pusty pokazuje nazwę filtru, wybrany samą wartość):
-  „Status”, „Płatność” (stany płatności oraz „Zwroty do wykonania” i „Zwroty po terminie”, które pokazują kolumny kwoty
+  „Status”, „Płatność” (stany płatności bez „Zwrot do wykonania”, który zastępuje „Zwroty do wykonania”, oraz „Zwroty
+  do wykonania” i „Zwroty po terminie”, które pokazują kolumny kwoty
   i terminu zwrotu z `Badge` „Po terminie” według `overdue`), „Dostawa” (metody dostawy z API) i „Data” („Wszystkie”,
   „Dziś”, „Ostatnie 7 dni”, „Ostatnie 30 dni”, „Ten rok” liczone w czasie polskim, „Własny zakres”); pole wyszukiwania
   (numer, e-mail albo fragment od 3 znaków, po Enter; tekst o 1–2 znakach nie wyszukuje, podpowiedź mówi,
@@ -484,8 +485,9 @@ sklepu się nie zmienia.
   w `role="alert"`); filtr daty jest wyłączony przy zwrotach do wykonania z opisem; `Select` „Sortuj”
   („Najnowsze”, „Najstarsze”, „Najwyższa kwota”, „Najniższa kwota”; także nad kartami poniżej 640 px; nagłówki „Data”
   i „Kwota” mają `aria-sort` posortowanej kolumny; opcje niedozwolone są wyłączone z opisem: wszystkie dla zwrotów do
-  wykonania, które mają własną kolejność wg terminu zwrotu, kwota przy zastosowanym wyszukiwaniu albo zakresie dat, a zatwierdzenie
-  wyszukiwania albo wybór dnia przy sortowaniu po kwocie wraca do „Najnowsze”), rozmiar strony
+  wykonania, które mają własną kolejność wg terminu zwrotu, kwota przy zastosowanym wyszukiwaniu, zakresie dat albo metodzie
+  dostawy, a zatwierdzenie wyszukiwania, wybór dnia albo metody dostawy przy sortowaniu po kwocie wraca do „Najnowsze”;
+  API odrzuca te połączenia 400 przy `sort`, bo żaden indeks ich nie obsługuje), rozmiar strony
   10, 25 albo 50 i stronicowanie po kursorach (`useCursorPager`). Błąd listy: komunikat z „Spróbuj ponownie”; 403
   (zabezpieczenie, gdy API odmówi mimo strażnika trasy): „Nie masz dostępu do zamówień.”. Pusta lista bez filtrów
   i wyszukiwania: „Nie ma jeszcze zamówień.”; z filtrem albo wyszukiwaniem: „Brak wyników dla wybranych filtrów.”.
