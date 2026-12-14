@@ -3134,7 +3134,7 @@ nelmio_api_doc:
                         BackofficeInvoice:
                             type: object
                             description: The card of a document as issued (docs/features/invoicing/spec.md, F15). Amounts in grosze, rates in basis points.
-                            required: [invoiceId, kind, correctionKind, number, version, orderId, orderNumber, issuedAt, saleDate, paidAt, seller, buyer, buyerEmail, personalDataRemoved, lines, rates, totalGross, totalNet, totalVat, currency, corrected, correctionReason, ksef, related, actions]
+                            required: [invoiceId, kind, correctionKind, number, version, orderId, orderNumber, customerId, issuedAt, saleDate, paidAt, seller, buyer, buyerEmail, personalDataRemoved, lines, rates, totalGross, totalNet, totalVat, currency, corrected, correctionReason, ksef, related, actions]
                             properties:
                                 invoiceId:
                                     type: string
@@ -3156,6 +3156,11 @@ nelmio_api_doc:
                                 orderNumber:
                                     type: string
                                     example: R-100001
+                                customerId:
+                                    type: string
+                                    nullable: true
+                                    description: The account of the store that placed the order (`sub` of its token), the key of the customer card and of `customerId` of the invoice list; null for a guest.
+                                    example: 5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b
                                 issuedAt:
                                     type: string
                                     format: date-time

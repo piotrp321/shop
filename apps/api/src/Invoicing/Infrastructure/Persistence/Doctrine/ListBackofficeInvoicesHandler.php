@@ -22,7 +22,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * The invoice list of the panel read with DBAL by a keyset (docs/features/invoicing/spec.md, F14, "Indeksy"). Each
  * page reads an index in its order: a document number its unique index, an order the index of the order, a NIP
- * invoicing_invoice_buyer_nip_issued_at_id_idx, the kind and the state in KSeF their indexes in the order of the issue,
+ * invoicing_invoice_buyer_nip_issued_at_id_idx, a customer invoicing_invoice_customer_issued_at_id_idx, the kind and
+ * the state in KSeF their indexes in the order of the issue,
  * the dates and no filter (issued_at, id), the sort by the total (total_gross, id). The total (BoundedCounter, the same
  * conditions) only on a first page that has a next one.
  */
@@ -113,6 +114,10 @@ final readonly class ListBackofficeInvoicesHandler
                 $conditions[] = 'buyer_nip = :nip';
                 $parameters['nip'] = $search->value;
             }
+        }
+        if (null !== $query->customerId) {
+            $conditions[] = 'customer_id = :customerId';
+            $parameters['customerId'] = $query->customerId;
         }
         if (null !== $query->kind) {
             $conditions[] = 'kind = :kind';

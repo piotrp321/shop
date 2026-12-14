@@ -68,6 +68,11 @@ final class AdminInvoiceListEndpointTest extends WebTestCase
         self::assertSame(['zero'], $this->names($this->list(self::MARCH.'&ksefStatus=waiting&kind=correction')));
         self::assertSame([], $this->names($this->list(self::MARCH.'&ksefStatus=rejected')));
         self::assertSame(['a', 'c'], $this->names($this->list('issuedFrom=2001-03-03&issuedTo=2001-03-04')));
+
+        $this->connection->executeStatement("UPDATE invoicing_invoice SET customer_id = 'customer-1' WHERE id IN (?, ?)", [$this->documents['b']['id'], $this->documents['c']['id']]);
+        self::assertSame(['c', 'b'], $this->names($this->list('customerId=customer-1')));
+        self::assertSame(['c'], $this->names($this->list('customerId=customer-1&kind=invoice&ksefStatus=waiting&issuedFrom=2001-03-03')));
+        self::assertSame([], $this->names($this->list('customerId=customer-2')));
     }
 
     public function testTheSearchFindsADocumentAnOrderOrANipWithAnySortAndFilter(): void
@@ -118,6 +123,11 @@ final class AdminInvoiceListEndpointTest extends WebTestCase
             'issuedTo[]=2026-02-01' => ['issuedTo', InvoiceListQuery::BAD_DAY],
             'issuedFrom=2026-03-02&issuedTo=2026-03-01' => ['issuedTo', InvoiceListQuery::INVERTED_RANGE],
             'after=bm90LWEtY3Vyc29y' => ['after', InvoiceListQuery::BAD_CURSOR],
+            'customerId[]=a' => ['customerId', InvoiceListQuery::BAD_CUSTOMER],
+            'customerId=' => ['customerId', InvoiceListQuery::BAD_CUSTOMER],
+            'customerId=a%0Ab' => ['customerId', InvoiceListQuery::BAD_CUSTOMER],
+            'customerId='.str_repeat('a', 256) => ['customerId', InvoiceListQuery::BAD_CUSTOMER],
+            'customerId=a&sort=-total' => ['sort', InvoiceListQuery::SORT_EXCLUDES],
         ];
         foreach ($cases as $query => [$path, $message]) {
             $problem = $this->list($query);

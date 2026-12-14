@@ -9,8 +9,9 @@ use App\Invoicing\Domain\KsefStatus;
 
 /**
  * A page of the invoice list of the panel (docs/features/invoicing/spec.md, F14). The search narrows the list to a few
- * documents, so it goes with every filter and sort; without it the filters of kind, of KSeF and of dates go with the
- * sorts by date only (isSupported()), so each page reads an index in its order. $issuedFrom and $issuedBefore are the
+ * documents, so it goes with every filter and sort; without it the filters of kind, of KSeF, of dates and of the
+ * customer (the `sub` of an account) go with the sorts by date only (isSupported()), so each page reads an index in
+ * its order. $issuedFrom and $issuedBefore are the
  * instants [from, before) of the days of the filter. $after is the nextCursor of the previous page of the same sort.
  */
 final readonly class ListBackofficeInvoices
@@ -27,11 +28,12 @@ final readonly class ListBackofficeInvoices
         public BackofficeInvoiceSort $sort = BackofficeInvoiceSort::IssuedDescending,
         public ?string $after = null,
         public int $perPage = self::DEFAULT_PER_PAGE,
+        public ?string $customerId = null,
     ) {
         if ($perPage < 1 || $perPage > self::MAX_PER_PAGE) {
             throw new \InvalidArgumentException(\sprintf('A page has 1 to %d documents.', self::MAX_PER_PAGE));
         }
-        if (!self::isSupported($search, null !== $kind || null !== $ksefStatus || null !== $issuedFrom || null !== $issuedBefore, $sort)) {
+        if (!self::isSupported($search, null !== $kind || null !== $ksefStatus || null !== $issuedFrom || null !== $issuedBefore || null !== $customerId, $sort)) {
             throw new \InvalidArgumentException('The sort by the total goes with the filters only in a search.');
         }
     }

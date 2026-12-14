@@ -7625,7 +7625,7 @@
                     "Invoicing"
                 ],
                 "summary": "Invoices and corrections",
-                "description": "The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus` and the days `issuedFrom`\u2013`issuedTo` (Europe/Warsaw, both included) filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.",
+                "description": "The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus`, the days `issuedFrom`\u2013`issuedTo` (Europe/Warsaw, both included) and `customerId` filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.",
                 "operationId": "listBackofficeInvoices",
                 "parameters": [
                     {
@@ -7686,6 +7686,17 @@
                         "schema": {
                             "type": "string",
                             "format": "date"
+                        }
+                    },
+                    {
+                        "name": "customerId",
+                        "in": "query",
+                        "description": "The documents of one account of the shop (its `sub`).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255,
+                            "minLength": 1
                         }
                     },
                     {
@@ -14956,6 +14967,7 @@
                     "version",
                     "orderId",
                     "orderNumber",
+                    "customerId",
                     "issuedAt",
                     "saleDate",
                     "paidAt",
@@ -15002,6 +15014,12 @@
                     "orderNumber": {
                         "type": "string",
                         "example": "R-100001"
+                    },
+                    "customerId": {
+                        "description": "The account of the store that placed the order (`sub` of its token), the key of the customer card and of `customerId` of the invoice list; null for a guest.",
+                        "type": "string",
+                        "example": "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+                        "nullable": true
                     },
                     "issuedAt": {
                         "description": "RFC 3339, UTC.",
@@ -17303,6 +17321,13 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    },
+                    "customerId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 255,
+                        "minLength": 1
                     }
                 },
                 "type": "object"

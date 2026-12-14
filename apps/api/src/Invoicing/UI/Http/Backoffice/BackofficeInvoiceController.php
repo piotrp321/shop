@@ -67,8 +67,8 @@ final readonly class BackofficeInvoiceController
         operationId: 'listBackofficeInvoices',
         summary: 'Invoices and corrections',
         description: 'The documents of all orders, newest first by default. `q` finds the exact number of a document, the number '
-            .'of an order or a NIP; `kind`, `ksefStatus` and the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) '
-            .'filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset '
+            .'of an order or a NIP; `kind`, `ksefStatus`, the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) '
+            .'and `customerId` filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset '
             .'pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.',
         tags: ['Invoicing'],
         parameters: [
@@ -77,6 +77,7 @@ final readonly class BackofficeInvoiceController
             new OA\Parameter(name: 'ksefStatus', in: 'query', required: false, description: 'The state in KSeF.', schema: new OA\Schema(type: 'string', enum: InvoiceListQuery::KSEF_STATUSES)),
             new OA\Parameter(name: 'issuedFrom', in: 'query', required: false, description: 'The first day of the issue (Europe/Warsaw).', schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'issuedTo', in: 'query', required: false, description: 'The last day of the issue (Europe/Warsaw), not before `issuedFrom`.', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'customerId', in: 'query', required: false, description: 'The documents of one account of the shop (its `sub`).', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: InvoiceListQuery::MAX_CUSTOMER_ID_LENGTH)),
             new OA\Parameter(name: 'sort', in: 'query', required: false, description: 'By the moment of the issue or by the gross; `-` for descending.', schema: new OA\Schema(type: 'string', enum: InvoiceListQuery::SORTS, default: '-issuedAt')),
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page of the same sort.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: InvoiceListQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 25)),

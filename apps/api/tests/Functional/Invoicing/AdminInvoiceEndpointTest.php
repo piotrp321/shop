@@ -28,14 +28,14 @@ final class AdminInvoiceEndpointTest extends WebTestCase
 
     public function testTheCardShowsTheDocumentAsIssuedWithTheActionsOfItsState(): void
     {
-        [$orderId, $invoiceId, $number] = $this->invoicedOrder();
+        [$orderId, $invoiceId, $number] = $this->invoicedOrder('customer-1');
 
         $card = $this->getJson('/api/v1/admin/invoices/'.strtoupper($invoiceId), self::staff(['support']));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
         self::assertMatchesSchema('BackofficeInvoice', $card);
-        self::assertSame([$invoiceId, 'invoice', null, $number, 1, $orderId], [$card['invoiceId'], $card['kind'], $card['correctionKind'], $card['number'], $card['version'], $card['orderId']]);
+        self::assertSame([$invoiceId, 'invoice', null, $number, 1, $orderId, 'customer-1'], [$card['invoiceId'], $card['kind'], $card['correctionKind'], $card['number'], $card['version'], $card['orderId'], $card['customerId']]);
         self::assertUtc($card['issuedAt']);
         self::assertSame(1_230, $card['totalGross']);
         self::assertSame([['name' => 'Produkt 1, Standard', 'quantity' => 1, 'unitGross' => 1_230, 'rateBp' => 2_300, 'discount' => 0, 'gross' => 1_230]], $card['lines']);
@@ -251,9 +251,9 @@ final class AdminInvoiceEndpointTest extends WebTestCase
     /**
      * @return array{string, string, string} the order, its invoice and the number of the invoice
      */
-    private function invoicedOrder(): array
+    private function invoicedOrder(?string $customerId = null): array
     {
-        $orderId = InvoicingFixture::shippedOrder($this->connection);
+        $orderId = InvoicingFixture::shippedOrder($this->connection, customerId: $customerId);
         $this->dispatch(new IssueInvoiceForOrder($orderId));
         $invoice = InvoicingFixture::invoices($this->connection, $orderId)[0];
         self::assertIsString($invoice['id']);

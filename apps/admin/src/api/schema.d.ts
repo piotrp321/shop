@@ -1253,7 +1253,7 @@ export interface paths {
         };
         /**
          * Invoices and corrections
-         * @description The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus` and the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.
+         * @description The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus`, the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) and `customerId` filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.
          */
         get: operations["listBackofficeInvoices"];
         put?: never;
@@ -3032,6 +3032,11 @@ export interface components {
             /** @example R-100001 */
             orderNumber: string;
             /**
+             * @description The account of the store that placed the order (`sub` of its token), the key of the customer card and of `customerId` of the invoice list; null for a guest.
+             * @example 5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+             */
+            customerId: string | null;
+            /**
              * Format: date-time
              * @description RFC 3339, UTC.
              */
@@ -4186,6 +4191,8 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+            /** @default null */
+            customerId: string | null;
         };
         /** @description The corrected buyer of the current invoice of an order. */
         CorrectBuyerRequest: {
@@ -12562,6 +12569,8 @@ export interface operations {
                 issuedFrom?: string;
                 /** @description The last day of the issue (Europe/Warsaw), not before `issuedFrom`. */
                 issuedTo?: string;
+                /** @description The documents of one account of the shop (its `sub`). */
+                customerId?: string;
                 /** @description By the moment of the issue or by the gross; `-` for descending. */
                 sort?: "-issuedAt" | "issuedAt" | "-total" | "total";
                 /** @description The `nextCursor` of the previous page of the same sort. */
