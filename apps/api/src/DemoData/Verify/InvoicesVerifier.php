@@ -49,8 +49,8 @@ final readonly class InvoicesVerifier
                  ORDER BY o.number", $parameters),
             // D14: KSeF is on from KSEF_FROM; before it a document is off, from it accepted with the reference and the number of the fake KSeF.
             ...$this->listed('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents)',
-                "SELECT i.number, count(*) OVER () FROM invoicing_invoice i JOIN ordering_order o ON o.id = i.order_id
-                 WHERE ".Sql::GENERATED_ORDER." AND i.demo
+                'SELECT i.number, count(*) OVER () FROM invoicing_invoice i JOIN ordering_order o ON o.id = i.order_id
+                 WHERE '.Sql::GENERATED_ORDER." AND i.demo
                    AND ((CASE WHEN i.kind = 'VAT' THEN i.issued_at < CAST(:ksef_from AS timestamptz) ELSE (SELECT v.ksef_status = 'off' FROM invoicing_invoice v WHERE v.id = i.corrected_invoice_id) END)
                             IS DISTINCT FROM (i.ksef_status = 'off')
                         OR (i.ksef_status = 'accepted' AND (i.ksef_reference IS NULL OR i.ksef_number IS NULL OR i.ksef_accepted_at IS NULL))

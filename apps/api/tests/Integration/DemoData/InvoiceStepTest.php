@@ -242,7 +242,7 @@ final class InvoiceStepTest extends KernelTestCase
             WHERE (o.billing_details->>'type' = 'company') <> (i.buyer->>'type' = 'company')
                OR (i.buyer->>'type' = 'company' AND (i.buyer_nip IS DISTINCT FROM i.buyer->>'nip' OR i.buyer->>'nip' IS DISTINCT FROM o.billing_details->>'nip' OR i.buyer->>'name' IS DISTINCT FROM o.billing_details->>'name'))
                OR (i.buyer->>'type' = 'person' AND (i.buyer_nip IS NOT NULL OR i.buyer->>'nip' IS NOT NULL))")));
-        foreach ($connection->fetchFirstColumn("SELECT DISTINCT buyer_nip FROM invoicing_invoice WHERE buyer_nip IS NOT NULL") as $nip) {
+        foreach ($connection->fetchFirstColumn('SELECT DISTINCT buyer_nip FROM invoicing_invoice WHERE buyer_nip IS NOT NULL') as $nip) {
             self::assertNotNull(Nip::digits($this->text($nip)), $this->text($nip));
         }
         // The correction has the buyer of its invoice.

@@ -15,7 +15,7 @@ final readonly class DeliverySpec
     /**
      * @param list<array{rateBp: int, gross: int, net: int, vat: int}>                                                       $shares
      * @param array{code: string, name: string, street: string, postalCode: string, city: string, openingHours: string}|null $pickupPoint
-     * @param array{type: string, name: string, nip: ?string, street: string, postalCode: string, city: string}|null          $billing
+     * @param array{type: string, name: string, nip: ?string, street: string, postalCode: string, city: string}|null         $billing
      */
     public function __construct(
         public string $methodId,

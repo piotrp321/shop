@@ -267,11 +267,11 @@ final readonly class InvoicesLoader
                        CASE WHEN n.ksef THEN ".self::reference('n.shipped_at', 's.seller_nip', 'n.technical').' END,
                        CASE WHEN n.ksef THEN pg_temp.ksef_number(s.seller_nip, '.self::accepted('n.shipped_at').', n.technical) END,
                        CASE WHEN n.ksef THEN '.self::accepted('n.shipped_at').' END,
-                       CASE WHEN n.ksef THEN '.self::ACCEPTED_VERSION." ELSE 1 END + CASE WHEN n.returned_at IS NULL THEN 0 ELSE 1 END
+                       CASE WHEN n.ksef THEN '.self::ACCEPTED_VERSION.' ELSE 1 END + CASE WHEN n.returned_at IS NULL THEN 0 ELSE 1 END
                 FROM numbered n
                 JOIN line_rows lr ON lr.order_id = n.id
                 JOIN rate_rows rr ON rr.order_id = n.id
-                CROSS JOIN configuration_shop_settings s";
+                CROSS JOIN configuration_shop_settings s';
     }
 
     /**

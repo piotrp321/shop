@@ -541,7 +541,7 @@ final class OrderGenerator
      * number candidate (tracked() keeps it for a shipped order of a method with a template). Every order draws the same
      * numbers.
      *
-     * @param list<OrderLineSpec>                                                                                  $lines
+     * @param list<OrderLineSpec>                                                                                   $lines
      * @param array{type: string, name: string, nip: string, street: string, postalCode: string, city: string}|null $company the billing details of a company buyer, whatever the method
      */
     private function delivery(array $lines, int $subtotal, Person $person, ?array $company): DeliverySpec

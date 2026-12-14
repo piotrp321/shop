@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
-use App\Invoicing\Application\Command\IssueInvoiceForOrder;
-use App\Tests\Integration\Invoicing\InvoicingFixture;
-use Symfony\Component\Messenger\MessageBusInterface;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\SystemClock;
+use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
+use App\Tests\Integration\Invoicing\InvoicingFixture;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -20,6 +19,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
