@@ -159,8 +159,8 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         [$ship, $cancel] = $order['transitionEffects'];
         self::assertIsArray($ship);
         self::assertIsArray($cancel);
-        self::assertSame(['transition' => 'ship', 'refund' => null, 'customerNotified' => true, 'stockReleased' => false, 'invoiceIssued' => true], $ship);
-        self::assertSame([true, true, false], [$cancel['customerNotified'], $cancel['stockReleased'], $cancel['invoiceIssued']]);
+        self::assertSame(['transition' => 'ship', 'refund' => null, 'customerNotified' => true, 'stockReleased' => false, 'invoiceIssued' => true, 'invoiceCorrected' => false], $ship);
+        self::assertSame([true, true, false, false], [$cancel['customerNotified'], $cancel['stockReleased'], $cancel['invoiceIssued'], $cancel['invoiceCorrected']]);
         self::assertIsArray($cancel['refund']);
         self::assertSame([24_600, 'PLN'], [$cancel['refund']['amount'], $cancel['refund']['currency']], 'the whole gross of a paid order');
         self::assertUtc($cancel['refund']['dueAt']);
@@ -171,6 +171,15 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         $support = $this->getJson($this->path($orderId), self::staff(['support']));
         self::assertIsArray($support['transitionEffects']);
         self::assertSame(['cancel'], array_column($support['transitionEffects'], 'transition'), 'only the transitions the staff member may make');
+
+        // A return of a shipped order gets a correction of its invoice (CorrectInvoiceOnReturn); its refund is quoted.
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
+        $shipped = $this->getJson($this->path($orderId), self::staff(['admin']));
+        self::assertIsArray($shipped['transitionEffects']);
+        self::assertSame(
+            [['transition' => 'deliver', 'refund' => null, 'customerNotified' => false, 'stockReleased' => false, 'invoiceIssued' => false, 'invoiceCorrected' => false], ['transition' => 'return', 'refund' => null, 'customerNotified' => true, 'stockReleased' => false, 'invoiceIssued' => false, 'invoiceCorrected' => true]],
+            $shipped['transitionEffects'],
+        );
     }
 
     public function testAnUnpaidOrderIsCancelledWithoutARefund(): void
@@ -180,7 +189,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         $order = $this->getJson($this->path($orderId), self::staff(['admin']));
 
         self::assertSame('awaiting', $order['paymentState']);
-        self::assertSame([['transition' => 'cancel', 'refund' => null, 'customerNotified' => true, 'stockReleased' => true, 'invoiceIssued' => false]], $order['transitionEffects']);
+        self::assertSame([['transition' => 'cancel', 'refund' => null, 'customerNotified' => true, 'stockReleased' => true, 'invoiceIssued' => false, 'invoiceCorrected' => false]], $order['transitionEffects']);
     }
 
     public function testALineHasItsProductItsSkuAndTheImageOfTheCurrentCatalogAndNoImageOnceTheProductIsGone(): void

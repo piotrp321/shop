@@ -2464,6 +2464,8 @@ export interface components {
             stockReleased: boolean;
             /** @description The invoice of the order is issued. */
             invoiceIssued: boolean;
+            /** @description A correction of the invoice of the order is issued (a return). */
+            invoiceCorrected: boolean;
         };
         /** @description The main image of the product as Catalog has it now, with signed URLs. */
         BackofficeOrderLineImage: {

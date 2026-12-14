@@ -52,8 +52,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     paymentState: "paid",
     transitionEffects: [
-      { transition: "ship", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false },
-      { transition: "cancel", refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00" }, customerNotified: true, stockReleased: true, invoiceIssued: false },
+      { transition: "ship", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: false },
+      { transition: "cancel", refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00" }, customerNotified: true, stockReleased: true, invoiceIssued: false, invoiceCorrected: false },
     ],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,

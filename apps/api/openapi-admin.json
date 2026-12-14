@@ -13610,7 +13610,8 @@
                     "refund",
                     "customerNotified",
                     "stockReleased",
-                    "invoiceIssued"
+                    "invoiceIssued",
+                    "invoiceCorrected"
                 ],
                 "properties": {
                     "transition": {
@@ -13653,6 +13654,10 @@
                     },
                     "invoiceIssued": {
                         "description": "The invoice of the order is issued.",
+                        "type": "boolean"
+                    },
+                    "invoiceCorrected": {
+                        "description": "A correction of the invoice of the order is issued (a return).",
                         "type": "boolean"
                     }
                 },

@@ -59,8 +59,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     paymentState: "paid",
     transitionEffects: [
-      { transition: "ship", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false },
-      { transition: "cancel", refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00" }, customerNotified: true, stockReleased: true, invoiceIssued: false },
+      { transition: "ship", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: false },
+      { transition: "cancel", refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00" }, customerNotified: true, stockReleased: true, invoiceIssued: false, invoiceCorrected: false },
     ],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
@@ -1823,7 +1823,7 @@ describe("OrderDetailView", () => {
     });
 
     it("shows the effects of the chosen change only, and says when the customer gets no email", async () => {
-      serve(order({ transitionEffects: [{ transition: "ship", refund: null, customerNotified: false, stockReleased: false, invoiceIssued: true }, { transition: "cancel", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false }] }));
+      serve(order({ transitionEffects: [{ transition: "ship", refund: null, customerNotified: false, stockReleased: false, invoiceIssued: true, invoiceCorrected: false }, { transition: "cancel", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: false }] }));
       wrapper = await mountView();
 
       await wrapper.get("[data-testid=action-ship]").trigger("click");
@@ -2125,14 +2125,15 @@ describe("OrderDetailView", () => {
       await settle();
     }
 
-    it("says under the refund when it is due and whether the customer gets an email", async () => {
-      serve(shipped());
+    it("says under the refund when it is due, and the email and the invoice correction once, in the effects", async () => {
+      serve(shipped({ transitionEffects: [{ transition: "return", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: true }] }));
       wrapper = await mountView();
 
       await openReturn();
 
       expect(dialog("return-quote-due").text()).toMatch(/^Termin zwrotu: /);
-      expect(dialog("return-quote-email").text()).toBe("Klient dostanie e-mail");
+      expect(dialog("effect-invoice-correction").text()).toBe("Zostanie wystawiona korekta faktury");
+      expect(page().get("[data-testid=change-dialog]").text().match(/Klient dostanie e-mail/g)).toHaveLength(1);
     });
 
     it("starts from every piece of every line, with the focus on the first, and shows the refund the API quotes", async () => {

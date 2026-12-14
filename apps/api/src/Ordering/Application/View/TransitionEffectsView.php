@@ -12,7 +12,8 @@ use App\Ordering\Domain\StaffTransition;
  * the refund the cancellation opens (Order::cancellationRefund(), the very rule of Order::cancel()), whether the
  * customer gets an email (shipped, cancelled and every return, unless the contact is anonymized: NotificationSender),
  * whether the reservations go back on the stock (the cancellation, ChangeOrderStatusHandler) and whether an invoice is
- * issued (the shipment, IssueInvoiceOnShipment). The refund of a return depends on its pieces: QuoteReturn counts it.
+ * issued (the shipment, IssueInvoiceOnShipment) or corrected (a return, always of a shipped order: CorrectInvoiceOnReturn).
+ * The refund of a return depends on its pieces: QuoteReturn counts it.
  */
 final readonly class TransitionEffectsView
 {
@@ -27,6 +28,7 @@ final readonly class TransitionEffectsView
         public bool $customerNotified,
         public bool $stockReleased,
         public bool $invoiceIssued,
+        public bool $invoiceCorrected,
     ) {
     }
 
@@ -43,6 +45,7 @@ final readonly class TransitionEffectsView
             $notified,
             StaffTransition::Cancel === $transition,
             StaffTransition::Ship === $transition,
+            StaffTransition::Return === $transition,
         );
     }
 }

@@ -372,10 +372,11 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   z ostrzeżeniem w logu. Bez workerów i tabel agregatów.
 - **Skutki operacji** (`transitionEffects` w `BackofficeOrder`, `TransitionEffectsView`): dla każdego przejścia
   z `allowedTransitions` panel dostaje `{transition, refund: {amount, currency, dueAt} | null, customerNotified,
-  stockReleased, invoiceIssued}` policzone regułami agregatu: kwota zwrotu przy anulowaniu z `Order::cancellationRefund()`
+  stockReleased, invoiceIssued, invoiceCorrected}` policzone regułami agregatu: kwota zwrotu przy anulowaniu z `Order::cancellationRefund()`
   (ta sama metoda, której używa `cancel()`), termin `Order::refundDueAt()` (+14 dni), e-mail przy każdym przejściu poza
-  `deliver`, gdy kontakt nie jest zanonimizowany, zwolnienie rezerwacji przy `cancel`, faktura przy `ship`. Wycena
-  zwrotu (`return-quote`) ma też `dueAt` i `customerNotified`. `allowedTransitions` zostaje (przyciski), skutki są
+  `deliver`, gdy kontakt nie jest zanonimizowany, zwolnienie rezerwacji przy `cancel`, faktura przy `ship`, korekta faktury przy `return` (zwrot jest zawsze po wysyłce:
+  `CorrectInvoiceOnReturn`, `docs/features/invoicing/spec.md`). Wycena zwrotu (`return-quote`) ma też `dueAt`
+  i `customerNotified`; okno zwrotu pokazuje e-mail tylko w „Skutki”, pod kwotą sam termin. `allowedTransitions` zostaje (przyciski), skutki są
   obok niego.
 - **Pozycje**: `sku` to kopia SKU wariantu z chwili złożenia (`ordering_order_line.sku`, `null` dla zamówień
   sprzed kopii i wariantów bez SKU). Miniatura i link produktu w szczegółach panelu pochodzą z bieżącego katalogu jednym

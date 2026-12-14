@@ -226,7 +226,7 @@ const trackingNumberError = ref<string | null>(null);
 const pieces = ref<(string | number)[]>([]);
 const pieceErrors = ref<(string | null)[]>([]);
 // The refund of the pieces typed, as the API counts it (F8 of docs/features/invoicing/spec.md): the panel counts no money.
-const quote = ref<{ state: "idle" | "loading" } | { state: "quoted"; amount: number; currency: string; dueAt: string; customerNotified: boolean } | { state: "error"; message: string }>({
+const quote = ref<{ state: "idle" | "loading" } | { state: "quoted"; amount: number; currency: string; dueAt: string } | { state: "error"; message: string }>({
   state: "idle",
 });
 // Counts the questions about the refund: only the answer to the newest one is shown.
@@ -458,7 +458,7 @@ async function askQuote(): Promise<void> {
   }
   switch (answer.status) {
     case "quoted":
-      quote.value = { state: "quoted", amount: answer.amount, currency: answer.currency, dueAt: answer.dueAt, customerNotified: answer.customerNotified };
+      quote.value = { state: "quoted", amount: answer.amount, currency: answer.currency, dueAt: answer.dueAt };
       break;
     case "invalid":
       applyPieceErrors(answer.fields);
@@ -1809,6 +1809,12 @@ function statusName(status: string | undefined): string {
             >
               Zostanie wystawiona faktura
             </li>
+            <li
+              v-if="effects.invoiceCorrected"
+              data-testid="effect-invoice-correction"
+            >
+              Zostanie wystawiona korekta faktury
+            </li>
           </ul>
         </section>
         <fieldset
@@ -1925,10 +1931,6 @@ function statusName(status: string | undefined): string {
                 data-testid="return-quote-due"
                 class="block"
               >Termin zwrotu: {{ formatDateTime(quote.dueAt) }}</span>
-              <span
-                data-testid="return-quote-email"
-                class="block text-muted-foreground"
-              >{{ quote.customerNotified ? "Klient dostanie e-mail" : "Klient nie dostanie e-maila" }}</span>
             </template>
             <template v-else-if="quote.state === 'error'">
               <span class="text-status-danger">{{ quote.message }}</span>

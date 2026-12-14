@@ -139,6 +139,7 @@ final class BackofficeOrderJson
                 'customerNotified' => $effects->customerNotified,
                 'stockReleased' => $effects->stockReleased,
                 'invoiceIssued' => $effects->invoiceIssued,
+                'invoiceCorrected' => $effects->invoiceCorrected,
             ], array_filter($order->transitionEffects, static fn (TransitionEffectsView $effects): bool => \in_array($effects->transition, $allowedTransitions, true)))),
             'canCompleteRefund' => $canCompleteRefund,
             'canChangeTrackingNumber' => $canChangeTrackingNumber,

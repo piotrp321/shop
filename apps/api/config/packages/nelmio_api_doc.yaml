@@ -2245,7 +2245,7 @@ nelmio_api_doc:
                                     enum: [PL]
                         BackofficeOrderTransitionEffects:
                             type: object
-                            required: [transition, refund, customerNotified, stockReleased, invoiceIssued]
+                            required: [transition, refund, customerNotified, stockReleased, invoiceIssued, invoiceCorrected]
                             properties:
                                 transition:
                                     $ref: '#/components/schemas/BackofficeOrderTransition'
@@ -2274,6 +2274,9 @@ nelmio_api_doc:
                                 invoiceIssued:
                                     type: boolean
                                     description: The invoice of the order is issued.
+                                invoiceCorrected:
+                                    type: boolean
+                                    description: A correction of the invoice of the order is issued (a return).
                         BackofficeOrderLineImage:
                             type: object
                             description: The main image of the product as Catalog has it now, with signed URLs.
