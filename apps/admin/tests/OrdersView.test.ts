@@ -689,6 +689,43 @@ describe("OrdersView", () => {
       expect(queries().at(-1)).toEqual({ refund: "overdue" });
     });
 
+    it("offers a pending refund once, as „Zwroty do wykonania” with the columns of the refund", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      const labels = paymentSelect().findAllComponents({ name: "SelectItem" }).map((item) => item.text());
+      expect(labels).toContain("Zwroty do wykonania");
+      expect(labels).not.toContain("Zwrot do wykonania");
+    });
+
+    it("refuses the amount with a delivery method and chooses a method over it with the newest first, as the API takes it", async () => {
+      const id = METHODS.items[0]!.id;
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView("/orders?sort=-total");
+
+      deliverySelect().vm.$emit("update:modelValue", id);
+      await flushPromises();
+
+      expect(wrapper.router.currentRoute.value.query).toEqual({ deliveryMethodId: id });
+      expect(queries().at(-1)).toEqual({ deliveryMethodId: id });
+      expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Kwoty nie da się sortować przy filtrze dostawy.");
+    });
+
+    it("keeps the delivery filter off while the methods load and says so", async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      deliveryAnswer = () => new Promise((resolve) => (answer = resolve));
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=delivery-filter]").attributes("disabled")).toBeDefined();
+      expect(wrapper.get("[data-testid=delivery-hint]").text()).toBe("Wczytywanie metod dostawy…");
+
+      answer({ data: METHODS, response: { status: 200 } });
+      await flushPromises();
+      expect(wrapper.get("[data-testid=delivery-filter]").attributes("disabled")).toBeUndefined();
+      expect(wrapper.get("[data-testid=delivery-hint]").text()).toBe("");
+    });
+
     it("turns the delivery filter off with a short note when the methods cannot be read, and the list works on", async () => {
       deliveryAnswer = async () => ({ data: undefined, response: { status: 500 } });
       serve({ items: [order("R-100001")], nextCursor: null });

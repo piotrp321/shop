@@ -63,6 +63,7 @@ const ORDER_SORTS: readonly SortOption<OrderSort>[] = [
 export const REFUND_SORT_MESSAGE = "Zwroty do wykonania są w kolejności terminu zwrotu.";
 export const TOTAL_SORT_MESSAGE = "Kwoty nie da się sortować przy wyszukiwaniu.";
 export const TOTAL_RANGE_SORT_MESSAGE = "Kwoty nie da się sortować przy zakresie dat.";
+export const TOTAL_DELIVERY_SORT_MESSAGE = "Kwoty nie da się sortować przy filtrze dostawy.";
 
 const byTotal = (sort: OrderSort) => sort === "-total" || sort === "total";
 
@@ -142,9 +143,10 @@ export function useOrderList() {
     } satisfies ListParam<number, number>,
   });
 
-  /** True while a search or a range of days is applied: the amount cannot be sorted then, the API refuses it (no index serves both). */
+  /** True while a search, a range of days or a delivery method is applied: the amount cannot be sorted then, the API refuses it (no index serves both). */
   const hasRange = (query: { placedFrom: string | null; placedTo: string | null }) => query.placedFrom !== null || query.placedTo !== null;
-  const refusesTotal = (query: { q: string | null; placedFrom: string | null; placedTo: string | null }) => query.q !== null || hasRange(query);
+  const refusesTotal = (query: { q: string | null; placedFrom: string | null; placedTo: string | null; deliveryMethodId: string | null }) =>
+    query.q !== null || hasRange(query) || query.deliveryMethodId !== null;
 
   /**
    * The order the list is in: none for the refunds to do (their own, by due date), the newest first for an amount while a
@@ -167,7 +169,8 @@ export function useOrderList() {
       if (!byTotal(option.value) || !refusesTotal(url.query.value)) {
         return option;
       }
-      return { ...option, disabledReason: url.query.value.q !== null ? TOTAL_SORT_MESSAGE : TOTAL_RANGE_SORT_MESSAGE };
+      const reason = url.query.value.q !== null ? TOTAL_SORT_MESSAGE : hasRange(url.query.value) ? TOTAL_RANGE_SORT_MESSAGE : TOTAL_DELIVERY_SORT_MESSAGE;
+      return { ...option, disabledReason: reason };
     }),
   );
 
@@ -237,6 +240,10 @@ export function useOrderList() {
   watch(url.address, (address) => {
     search.value = address.q ?? "";
     days.sync();
+    // An address without days (a tile, the menu, Back) closes an empty „Własny zakres”.
+    if (address.placedFrom === null && address.placedTo === null) {
+      customRange.value = false;
+    }
   });
 
   /** Says what the field takes; while the text is 1 or 2 characters long it says that the search needs 3. */
@@ -302,8 +309,9 @@ export function useOrderList() {
     applyRange();
   }
 
+  /** The amount cannot be sorted with a delivery method, so choosing one over it returns to the newest first. */
   function selectDelivery(selected: string | null): void {
-    url.set({ deliveryMethodId: selected });
+    url.set(selected !== null && byTotal(url.query.value.sort) ? { deliveryMethodId: selected, sort: DEFAULT_ORDER_SORT } : { deliveryMethodId: selected });
   }
 
   /** Applies the days in the fields, unless the end is before the start; the amount cannot be sorted with days, so it returns to the newest first. */

@@ -1002,7 +1002,7 @@ function statusName(status: string | undefined): string {
                           <RouterLink
                             data-testid="line-name"
                             class="rounded-sm font-semibold break-words hover:text-primary hover:underline"
-                            :to="{ name: 'product-edit', params: { id: line.productId } }"
+                            :to="{ name: 'product', params: { id: line.productId } }"
                           >{{ line.productName }}</RouterLink>
                           <span
                             v-if="line.variantLabel"

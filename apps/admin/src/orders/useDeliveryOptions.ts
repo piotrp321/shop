@@ -2,10 +2,11 @@ import { computed, onMounted, ref } from "vue";
 import { getApiClient } from "@/api/client";
 
 export const DELIVERY_OPTIONS_ERROR = "Nie udało się pobrać metod dostawy.";
+export const DELIVERY_OPTIONS_LOADING = "Wczytywanie metod dostawy…";
 
 /**
- * The delivery methods for the filter „Dostawa” of the order list, in the order of the API (the active ones first). A
- * failure disables the filter and says so; the list works on.
+ * The delivery methods for the filter „Dostawa” of the order list, in the order of the API (the active ones first). While
+ * they load and after a failure the filter is disabled and says why; the list works on.
  */
 export function useDeliveryOptions() {
   const items = ref<{ id: string; name: string; active: boolean }[]>([]);

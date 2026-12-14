@@ -218,8 +218,8 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
 - **Lista** (`/orders`, H1 „Zamówienia”; na `?refund=pending` H1 „Zwroty do wykonania”; okruszki „Pulpit › Zamówienia”
   albo „Pulpit › Zamówienia › Zwroty do wykonania”): wyszukiwanie numeru, e-maila albo fragmentu numeru, e-maila lub nazwiska po Enterze (3–254 znaki
   po przycięciu, z podpowiedzią; ponowny Enter z tą samą frazą odświeża listę), nad listą kafle kolejek (`OrderQueues`),
-  zwarte filtry `Select` z ikoną: „Status”, „Płatność” (stany płatności, „Zwroty do wykonania”, „Zwroty po terminie”),
-  „Dostawa” i „Data” (okresy i „Własny zakres” z polami „Od” i „Do”), rozmiar strony 10/25/50 (domyślnie 25), stan
+  zwarte filtry `Select` z ikoną: „Status”, „Płatność” (stany płatności poza stanem zwrotu do wykonania, „Zwroty do
+  wykonania”, „Zwroty po terminie”), „Dostawa” (wyłączona z opisem w czasie wczytywania metod i po błędzie) i „Data” (okresy i „Własny zakres” z polami „Od” i „Do”), rozmiar strony 10/25/50 (domyślnie 25), stan
   w adresie (`q`, `status`, `payment`, `deliveryMethodId`, `refund`, `placedFrom`, `placedTo`, `perPage`; e-mail w `q`
   trafia do adresu, przyjęte w ADMIN-DESIGN). Kolumny: Numer (link, bez łamania, #261), Data (data i godzina), Klient
   (imię i nazwisko, pod spodem e-mail obcięty (`truncate`) z pełną wartością w podpowiedzi `title`), Pozycje

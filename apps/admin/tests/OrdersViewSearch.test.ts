@@ -122,6 +122,18 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
     });
 
+    it("closes an empty „Własny zakres” when the address changes from outside to one without days", async () => {
+      wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "custom");
+      await flushPromises();
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(true);
+
+      await wrapper.router.push("/orders?status=paid");
+      await flushPromises();
+
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
+    });
+
     it("shows two date fields with their labels, in a group with a name, for „Własny zakres”", async () => {
       wrapper = await mountView();
 

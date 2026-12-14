@@ -92,7 +92,7 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: OrderDetailView },
       { path: "/customers/:customerId", name: "customer", component: empty },
-      { path: "/products/:id/edit", name: "product-edit", component: empty },
+      { path: "/products/:id", name: "product", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
       { path: "/invoices/:invoiceId", name: "invoice", component: empty },
       { path: "/return-requests/:requestId", name: "return-request", component: empty },
@@ -1850,7 +1850,7 @@ describe("OrderDetailView", () => {
 
       const rows = wrapper.findAll("[data-testid=line-row]");
       expect(rows[0]!.get("[data-testid=line-image]").attributes("alt")).toBe("Buty szosowe");
-      expect(rows[0]!.get("[data-testid=line-name]").attributes("href")).toBe("/products/p-v-1/edit");
+      expect(rows[0]!.get("[data-testid=line-name]").attributes("href")).toBe("/products/p-v-1");
       expect(rows[0]!.get("[data-testid=line-sku]").text()).toBe("SKU: TAR-ASF-200");
       expect(rows[1]!.find("[data-testid=line-image]").exists()).toBe(false);
       expect(rows[1]!.find("[data-testid=line-image-placeholder]").exists()).toBe(true);

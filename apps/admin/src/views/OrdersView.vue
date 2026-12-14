@@ -24,7 +24,7 @@ import { useAuthStore } from "@/stores/auth";
 import { type OrderStatus, PAYMENT_OPTIONS, paymentStateLabel, STATUS_OPTIONS, statusLabel } from "@/orders/format";
 import OrderQueues from "@/orders/OrderQueues.vue";
 import PaymentStateLabel from "@/orders/PaymentState.vue";
-import { useDeliveryOptions } from "@/orders/useDeliveryOptions";
+import { DELIVERY_OPTIONS_LOADING as DELIVERY_LOADING, useDeliveryOptions } from "@/orders/useDeliveryOptions";
 import { useOrderQueues } from "@/orders/useOrderQueues";
 import { DAY_PRESETS, type DayPreset, EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, type PaymentFilter, REFUND_FILTER_OPTIONS, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
 import { formatDateTime, formatMoney } from "@/prices/format";
@@ -51,7 +51,8 @@ function selectStatus(value: unknown): void {
 }
 
 // One select for the payment state and the refunds to do: the API takes one of them, so choosing one drops the other.
-const PAYMENT_FILTERS: { label: string; value: PaymentFilter }[] = [...PAYMENT_OPTIONS, ...REFUND_FILTER_OPTIONS];
+// „Zwroty do wykonania” is the payment state `refund_pending` with the columns of the refund, so the state is not offered twice.
+const PAYMENT_FILTERS: { label: string; value: PaymentFilter }[] = [...PAYMENT_OPTIONS.filter((option) => option.value !== "refund_pending"), ...REFUND_FILTER_OPTIONS];
 const paymentFilterLabel = computed(() => PAYMENT_FILTERS.find((option) => option.value === list.paymentFilter.value)?.label ?? "Płatność");
 const deliveryFilterLabel = computed(() => (query.value.deliveryMethodId === null ? "Dostawa" : (delivery.nameOf(query.value.deliveryMethodId) ?? "Wybrana metoda")));
 const dayFilterLabel = computed(() => {
@@ -200,8 +201,8 @@ async function clearFilters() {
               :value-text="deliveryFilterLabel"
               testid="delivery-filter"
               class="md:w-48"
-              :disabled="delivery.error.value !== null"
-              :described-by="delivery.error.value === null ? undefined : deliveryHintId"
+              :disabled="delivery.loading.value || delivery.error.value !== null"
+              :described-by="delivery.loading.value || delivery.error.value !== null ? deliveryHintId : undefined"
               @update:model-value="selectDelivery"
             >
               <SelectItem :value="ALL">
@@ -221,7 +222,7 @@ async function clearFilters() {
               data-testid="delivery-hint"
               class="max-w-48 text-xs text-muted-foreground empty:hidden"
             >
-              {{ delivery.error.value }}
+              {{ delivery.loading.value ? DELIVERY_LOADING : delivery.error.value }}
             </p>
           </div>
           <div class="flex min-w-0 flex-col gap-1.5">
