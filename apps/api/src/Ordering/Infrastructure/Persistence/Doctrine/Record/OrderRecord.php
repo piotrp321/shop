@@ -47,6 +47,7 @@ use Doctrine\ORM\Mapping as ORM;
 // The filter by the payment state with either sort, of the orders not simply paid (Version20261214100100).
 #[ORM\Index(name: 'ordering_order_payment_state_placed_idx', columns: ['payment_state', 'placed_at', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
 #[ORM\Index(name: 'ordering_order_payment_state_total_idx', columns: ['payment_state', 'total_gross', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
+#[ORM\Index(name: 'ordering_order_payment_state_status_placed_idx', columns: ['payment_state', 'status', 'placed_at', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
 #[ORM\Index(name: 'ordering_order_delivery_method_placed_idx', columns: ['delivery_method_id', 'placed_at', 'id'])]
 #[ORM\Index(name: 'ordering_order_status_total_gross_id_idx', columns: ['status', 'total_gross', 'id'])]
 // The rebuild of the hourly sales: the paid orders by the moment of their payment, created CONCURRENTLY by the migration.

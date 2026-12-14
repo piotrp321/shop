@@ -26,7 +26,8 @@ use Doctrine\DBAL\ParameterType;
  * FragmentRoute); the orders of a
  * customer the partial (customer_id, placed_at DESC, id DESC) of the orders of customers, whose condition is repeated. A
  * payment state other than paid reads the partial (payment_state, placed_at DESC, id DESC) or (payment_state, total_gross,
- * id) of Version20261214100100; the paid orders, most of the table, the indexes of the sort with the state as a filter. The cursor is a
+ * id) of Version20261214100100, with a status sorted by placement and in the count the partial (payment_state, status,
+ * placed_at DESC, id DESC) of the same migration; the paid orders, most of the table, the indexes of the sort with the state as a filter. The cursor is a
  * row comparison of the columns of the sort in its direction, so it stays an index condition. The units of an order are
  * summed from its lines (index on order_id), only for the orders of the page.
  */

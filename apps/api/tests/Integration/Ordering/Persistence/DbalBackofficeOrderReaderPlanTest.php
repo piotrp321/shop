@@ -122,6 +122,28 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
     }
 
     /**
+     * A status that the payment state rarely or never has (delivered and awaiting) is not found by reading every order
+     * of the state: the first page and the count go straight to the orders of both.
+     */
+    public function testTheFirstPageAndTheCountOfAStatusWithAPaymentStateAreServedByTheirPartialIndex(): void
+    {
+        $recording = RecordingConnection::like($this->connection);
+        $reader = new DbalBackofficeOrderReader($recording, new BoundedCounter($recording));
+        $filter = new BackofficeOrderFilter(OrderStatus::Delivered, false, null, null, BackofficeOrderSort::PlacedDescending, paymentState: PaymentState::Awaiting);
+
+        $reader->page($filter, null, 26);
+        $page = $recording->planOfTheLastQuery($this->connection);
+        $reader->count($filter);
+        $count = $recording->planOfTheLastQuery($this->connection);
+
+        self::assertStringNotContainsString('Sort', $page);
+        foreach ([$page, $count] as $plan) {
+            self::assertStringContainsString('ordering_order_payment_state_status_placed_idx', $plan);
+            self::assertStringNotContainsString('Seq Scan', $plan);
+        }
+    }
+
+    /**
      * A method without orders (a new one) is not read through the whole table: the first page and the count.
      */
     public function testTheFirstPageAndTheCountOfARareDeliveryMethodAreServedByItsIndex(): void

@@ -412,8 +412,13 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   `(status, total_gross, id)` (oba kierunki sortu czytają ten sam indeks wprzód albo wstecz), `(lower(email))`,
   `(customer_id, placed_at DESC, id DESC) WHERE owner_type = 'customer'`,
   `(refund_due_at, id) WHERE refund_amount IS NOT NULL AND refund_completed_at IS NULL`, dla filtra płatności
-  częściowe `(payment_state, placed_at DESC, id DESC)` i `(payment_state, total_gross, id)` `WHERE payment_state <>
-  'paid'` (`paid` to większość zamówień i czyta indeksy bez filtra; pomiary w opisie PR epiku ORDERS-ADMIN), dla
+  częściowe `(payment_state, placed_at DESC, id DESC)`, `(payment_state, total_gross, id)` i, dla statusu ze stanem
+  płatności przy sortowaniu po dacie i w liczniku, `(payment_state, status, placed_at DESC, id DESC)`, wszystkie `WHERE
+  payment_state <> 'paid'` (`paid` to większość zamówień i czyta indeksy bez filtra). Bez trzeciego status, którego
+  stan płatności prawie albo wcale nie ma (dostarczone i zwrócone), czytał na 10 mln zamówień wszystkie zamówienia stanu
+  (0,6–0,8 s strona); `(payment_state, status)` bez daty nie wystarczał, bo planer i tak wybiera indeks posortowany.
+  Sortowanie po kwocie takiej kombinacji bez wyników nadal czyta zamówienia stanu (0,9–1,3 s); drugiego indeksu nie ma
+  (decyzja właściciela: jeden indeks). Pomiary w opisie PR epiku ORDERS-ADMIN. Dla
   filtra metody dostawy `(delivery_method_id, placed_at DESC, id DESC)` (metoda rzadka albo nowa bez niego czyta całą
   tabelę przy pierwszej stronie i liczniku).
 - `ordering_order_status_change`: `order_id` (FK do `ordering_order`), `position`, `from_status NULL`, `to_status`,
