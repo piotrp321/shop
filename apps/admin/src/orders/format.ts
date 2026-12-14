@@ -9,6 +9,15 @@ type CancellationReason = components["schemas"]["BackofficeOrder"]["cancellation
 /** The variants of `Badge` that are the status colours of the panel. */
 export type StatusVariant = "info" | "success" | "neutral" | "warning" | "danger";
 
+/** The text colour of each status variant (whole class names, so that Tailwind finds them). */
+export const STATUS_TEXT: Record<StatusVariant, string> = {
+  success: "text-status-success",
+  warning: "text-status-warning",
+  danger: "text-status-danger",
+  info: "text-status-info",
+  neutral: "text-status-neutral",
+};
+
 const statusLabels: Record<OrderStatus, { label: string; variant: StatusVariant }> = {
   new: { label: "Czeka na płatność", variant: "warning" },
   paid: { label: "Opłacone", variant: "info" },

@@ -397,12 +397,12 @@ function correctionClosed(): void {
             </dt>
             <dd>{{ ksef?.label }}</dd>
             <template v-if="invoice.ksef.number">
-              <dt class="text-muted-foreground">
+              <dt class="col-span-2 text-muted-foreground">
                 Numer KSeF
               </dt>
               <dd
                 data-testid="ksef-number"
-                class="min-w-0 break-all"
+                class="col-span-2 -mt-1 min-w-0 break-all"
               >
                 {{ invoice.ksef.number }}
               </dd>
@@ -416,12 +416,12 @@ function correctionClosed(): void {
               </dd>
             </template>
             <template v-if="invoice.ksef.reference">
-              <dt class="text-muted-foreground">
+              <dt class="col-span-2 text-muted-foreground">
                 Numer referencyjny
               </dt>
               <dd
                 data-testid="ksef-reference"
-                class="min-w-0 break-all"
+                class="col-span-2 -mt-1 min-w-0 break-all"
               >
                 {{ invoice.ksef.reference }}
               </dd>

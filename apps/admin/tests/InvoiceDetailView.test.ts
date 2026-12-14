@@ -306,6 +306,19 @@ describe("InvoiceDetailView", () => {
       expect(text("file-error")).toBe("Nie udało się pobrać pliku (HTTP 500).");
       expect(wrapper.get("[data-testid=file-error]").attributes("aria-live")).toBe("polite");
     });
+
+    it("says that the browser blocked the tab and reads no PDF", async () => {
+      vi.spyOn(window, "open").mockReturnValue(null);
+      serve();
+      wrapper = await mountView();
+
+      mocks.get.mockClear();
+      await wrapper.get("[data-testid=print]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.get).not.toHaveBeenCalled();
+      expect(text("file-error")).toBe("Przeglądarka zablokowała nową kartę. Zezwól tej stronie na wyskakujące okna albo pobierz PDF.");
+    });
   });
 
   describe("the card of the customer", () => {

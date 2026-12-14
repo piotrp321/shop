@@ -20,6 +20,7 @@ import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
 import { saveFile } from "@/csv/csvExport";
 import { documentKindLabel, KIND_OPTIONS, KSEF_STATUS_OPTIONS, ksefStatusLabel } from "@/invoices/format";
+import { STATUS_TEXT } from "@/orders/format";
 import { readInvoiceFile } from "@/invoices/useInvoiceDetail";
 import { EMPTY_MESSAGE, type InvoiceListItem, MAX_SEARCH_LENGTH, SEARCH_HINT, useInvoiceList } from "@/invoices/useInvoiceList";
 import { nameOrRemoved } from "@/lib/personalData";
@@ -234,7 +235,7 @@ async function clearCustomer() {
         <template #cell-number="{ row }">
           <div class="flex items-center gap-2.5">
             <FileText
-              class="size-5 shrink-0 text-muted-foreground"
+              :class="['size-5 shrink-0', STATUS_TEXT[ksefStatusLabel(row.ksefStatus).variant]]"
               aria-hidden="true"
             />
             <div class="min-w-0">
