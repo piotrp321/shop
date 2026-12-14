@@ -80,16 +80,20 @@ Układ ekranu przy szerokości od 1024 px:
   listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
   „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
   wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
-- **Pager**: kwadratowe przyciski 30 px z jasną ramką (poprzednia, następna) i bieżący numer strony w kwadracie
-  wypełnionym granatem.
+- **Pager**: kwadratowe przyciski 30 px z promieniem 10 px i ramką `input-border` (poprzednia, następna) i bieżący
+  numer strony (14 px, 400) w kwadracie wypełnionym granatem.
 - **Kafel KPI**: tytuł (16 px, 600) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
   kółku 46 px, liczba (26 px, 700, cyfry tabelaryczne), opcjonalna etykieta zmiany (pastelowa: zielona wzrost,
   czerwona spadek) i stopka: kolorowa kropka 10 px, etykieta i wartość.
-- **Tabela**: nagłówki wielkimi literami (12 px, 700, lekko rozstrzelone) na bardzo jasnym tle, wiersze 14 px
-  z poziomymi liniami (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), podświetlenie wiersza
-  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa 14 px 500 (kolor `heading`) z drugą linią 13 px pod spodem,
-  status jako pastelowa etykieta (12 px 500), akcje jako kwadratowe przyciski 30 px z ikoną i jasną ramką; pusta
-  wartość komórki to „—”.
+- **Tabela** (`DataTable`, jak tabela zamówień wzorca z `thead-sm`): nagłówki wielkimi literami (11 px, 700, bez
+  rozstrzelenia, odstęp 8 px, 18 px przy krawędziach karty) na tle `table-head`, wiersze 14 px z poziomymi liniami
+  (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), wiersz pod kursorem na tle
+  `table-row-hover`, miniatura 42 px z promieniem 8 px, nazwa 14 px 500 (kolor `heading`) z drugą linią 13 px pod
+  spodem, data w dwóch wierszach (`DateTimeCell`: dzień, pod nim godzina w `small` 0,85 em, 11,9 px, kolor
+  `muted-foreground`), status jako pastelowa etykieta, akcje jako kwadratowe przyciski 30 px z ikoną i ramką
+  `input-border` co 5 px; pusta wartość komórki to „—”.
+- **Etykieta statusu** (`Badge`, `.badge` wzorca): 0,75 em otaczającego tekstu (10,5 px w komórce 14 px), 500,
+  odstęp 0,15/0,5 em, promień 10 px, bez ramki (ramkę ma tylko wariant `outline`).
 - **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
 - **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 37 px, promień 10 px, etykieta
   500, ikona i etykieta. Pozostałe przyciski: ten sam granat dla akcji interfejsu (np. „Zapisz” w oknie), obrysowany
@@ -178,7 +182,9 @@ Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z
 | `topbar-item` | `#6c757d` | `#adb5bf` | ikony, wyszukiwarka i konto w topbarze |
 | `search`, `search-border` | `#f7f8fd`, `#e8e9ef` | `#2d2e3c`, `#2d2e3c` | pole wyszukiwania w topbarze |
 | `page-title` | `#e9e9ef` | przezroczysty | pasek tytułu strony (H1 i okruszki); w ciemnym motywie Paces nie ma tła paska |
-| `table-head` (`muted`) | `#f9fafc` | `#272832` | tło nagłówka tabeli, pole tylko do odczytu |
+| `table-head` | `#eef2f7` 25% | `#252630` 25% | tło nagłówka tabeli listy (`bg-light/25` wzorca) |
+| `table-row-hover` | `#eef2f7` 45% | `#252630` 45% | wiersz tabeli listy pod kursorem (`table-hover` wzorca) |
+| `muted` | `#f9fafc` | `#272832` | nagłówki pozostałych tabel, pole tylko do odczytu, tło miniatury |
 | `accent` | `#f6f7fb` | `#272832` | pozycja menu wyskakującego pod kursorem i wybrana, podświetlenie kafla |
 | `separator` | `#eceef2` | `#293036` | linie wierszy i kart |
 | `foreground` | `#4c4c5c` | `#aab8c5` | tekst, H1, okruszki |
@@ -217,8 +223,8 @@ Komponenty shadcn-vue używają własnych nazw zmiennych; `tokens.css` mapuje je
 o przezroczystości 50% dla tła okien, zamiast `bg-black/50`, którego po `--color-*: initial` nie ma). Kopiowane
 komponenty używają wyłącznie tych nazw; klasy palety Tailwinda w ich kodzie są zastąpione tokenami.
 
-Kształt i odstępy: promień 10 px kontrolek, kart, okien, menu i paska tytułu, 5 px pozycji menu, 4 px etykiet statusu
-i pól zaznaczenia; karty bez cienia (cień mają elementy wyskakujące i topbar po przewinięciu); siatka 4 px; odstęp
+Kształt i odstępy: promień 10 px kontrolek, kart, okien, menu, paska tytułu i etykiet statusu, 5 px pozycji menu, 4 px
+pól zaznaczenia; karty bez cienia (cień mają elementy wyskakujące i topbar po przewinięciu); siatka 4 px; odstęp
 między kartami 12 px; kontrolki 37 px (małe 30 px). Fokus klawiatury jest widoczny na każdym elemencie interaktywnym:
 pola ciemniejszą ramką jak we wzorcu, pozycje menu wyskakujących tłem `accent`, pozycje sidebaru tłem i jasnym tekstem
 jak rozwinięta grupa, pozostałe elementy pierścieniem `focus-ring` (`:focus-visible`). Wyjątek: H1 z `tabindex="-1"`
@@ -231,7 +237,7 @@ warstwa `base` w `tokens.css` (reguła poza warstwami wygrywałaby z Tailwindem)
 (`https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700`, pliki `fonts.gstatic.com` dla podzbiorów
 `latin` i `latin-ext`); `THIRD_PARTY_NOTICES.md` zapisuje adres, wersję kroju z adresu pliku (`v12`), licencję i sumy
 SHA-256 plików (sprawdza je `tests/fonts.test.ts`). Korzeń 16 px; tekst interfejsu 14 px, drugie linie i podpowiedzi
-13 px, nagłówki tabel 12 px, nagłówki sekcji menu 9,8 px, H1 16 px 700, tytuł karty 16 px 600. Wagi: 400 tekst, 500 etykiety pól,
+13 px, nagłówki tabel 11 px, etykiety statusu 0,75 em i `small` 0,85 em otaczającego tekstu, nagłówki sekcji menu 9,8 px, H1 16 px 700, tytuł karty 16 px 600. Wagi: 400 tekst, 500 etykiety pól,
 nazwy w wierszach, przyciski, pozycje menu i etykiety statusu, 600 tytuły kart, 700 H1, liczby KPI i nagłówki tabel.
 Liczby w tabelach i kaflach mają
 `tabular-nums`, a w kolumnach tabel są wyrównane do prawej. Hanken Grotesk z Google Fonts nie ma cechy `tnum`, ale

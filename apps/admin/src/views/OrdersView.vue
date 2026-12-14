@@ -6,6 +6,7 @@ import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import { canExport } from "@/csv/csvExport";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
@@ -243,7 +244,10 @@ async function clearFilters() {
           </RouterLink>
         </template>
         <template #cell-placedAt="{ row }">
-          <span data-testid="placed-at">{{ dateOf(row) }}</span>
+          <DateTimeCell
+            testid="placed-at"
+            :moment="row.placedAt"
+          />
         </template>
         <template #cell-customer="{ row }">
           <span
@@ -284,7 +288,15 @@ async function clearFilters() {
         </template>
         <template #cell-refundDue="{ row }">
           <div class="flex flex-wrap items-center gap-2">
-            <span data-testid="refund-due">{{ refundDueOf(row) }}</span>
+            <DateTimeCell
+              v-if="row.refund"
+              testid="refund-due"
+              :moment="row.refund.dueAt"
+            />
+            <span
+              v-else
+              data-testid="refund-due"
+            >—</span>
             <Badge
               v-if="row.refund?.overdue"
               data-testid="refund-overdue"

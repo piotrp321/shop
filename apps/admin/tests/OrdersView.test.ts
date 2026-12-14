@@ -142,7 +142,9 @@ describe("OrdersView", () => {
     expect(row.get("[data-testid=number]").text()).toBe("R-100001");
     expect(row.get("[data-testid=number]").attributes("href")).toBe("/orders/id-R-100001");
     expect(row.get("[data-testid=number]").classes()).toContain("whitespace-nowrap");
-    expect(row.get("[data-testid=placed-at]").text()).toBe("05.11.2026, 13:30:00");
+    // The date column of the pattern: the day, and the time under it in `small`.
+    expect(row.get("[data-testid=placed-at] span").text()).toBe("05.11.2026");
+    expect(row.get("[data-testid=placed-at] small").text()).toBe("13:30");
     expect(row.get("[data-testid=full-name]").text()).toBe("Anna Nowak");
     const email = row.get("[data-testid=email]");
     expect(email.text()).toBe("anna.nowak@example.com");
@@ -193,7 +195,8 @@ describe("OrdersView", () => {
     expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Numer", "Data", "Klient", "Pozycje", "Kwota", "Status", "Kwota zwrotu", "Termin zwrotu"]);
     const rows = wrapper.findAll("[data-testid=order-row]");
     expect(rows[0]!.get("[data-testid=refund-amount]").text().replace(/\s/g, " ")).toBe("399,98 zł");
-    expect(rows[0]!.get("[data-testid=refund-due]").text()).toBe("01.11.2026, 13:30:00");
+    expect(rows[0]!.get("[data-testid=refund-due] span").text()).toBe("01.11.2026");
+    expect(rows[0]!.get("[data-testid=refund-due] small").text()).toBe("13:30");
     expect(rows[0]!.get("[data-testid=refund-overdue]").text()).toBe("Po terminie");
     expect(rows[1]!.find("[data-testid=refund-overdue]").exists()).toBe(false);
   });

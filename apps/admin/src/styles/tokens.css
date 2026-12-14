@@ -116,7 +116,9 @@
   --card: var(--palette-white);
   --search: var(--palette-snow);
   --page-title: var(--palette-cloud);
-  --table-head: var(--palette-frost);
+  /* The head of a list table and the hovered row: the `light` of Paces (#eef2f7) at 25% and 45% (`bg-light/25`, `table-hover`). */
+  --table-head: color-mix(in srgb, var(--palette-gray-soft) 25%, transparent);
+  --table-row-hover: color-mix(in srgb, var(--palette-gray-soft) 45%, transparent);
   --separator: var(--palette-hair);
   --foreground: var(--palette-ink);
   --heading: var(--palette-ink-strong);
@@ -180,7 +182,7 @@
   --popover-foreground: var(--foreground);
   --secondary: var(--background);
   --secondary-foreground: var(--foreground);
-  --muted: var(--table-head);
+  --muted: var(--palette-frost);
   --accent: var(--palette-haze);
   --accent-foreground: var(--foreground);
   --border: var(--separator);
@@ -209,7 +211,9 @@
   --topbar: #252630;
   --topbar-item: #adb5bf;
   --page-title: transparent;
-  --table-head: #272832;
+  --table-head: color-mix(in srgb, #252630 25%, transparent);
+  --table-row-hover: color-mix(in srgb, #252630 45%, transparent);
+  --muted: #272832;
   --separator: #293036;
   --foreground: #aab8c5;
   --heading: #dce0fb;
@@ -234,6 +238,7 @@
   --color-search: var(--search);
   --color-page-title: var(--page-title);
   --color-table-head: var(--table-head);
+  --color-table-row-hover: var(--table-row-hover);
   --color-separator: var(--separator);
   --color-foreground: var(--foreground);
   --color-heading: var(--heading);
@@ -309,7 +314,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-overlay: var(--overlay);
 
-  /* 4 px label of a status and check boxes, 10 px controls, cards, dialogs and the page title (Paces Minimal). */
+  /* 4 px check boxes, 10 px controls, status labels, cards, dialogs and the page title (Paces Minimal). */
   --radius-xs: 0.25rem;
   --radius-sm: 0.25rem;
   --radius-md: var(--radius);
@@ -333,14 +338,19 @@
   --shadow-xl: 0 8px 24px rgb(0 0 0 / 12%);
   --shadow-2xl: 0 8px 24px rgb(0 0 0 / 12%);
 
-  /* The type scale (1 rem = 16 px): table headers 12 px, interface text 14 px, second lines and hints 13 px, card title
-     and H1 16 px, KPI number and the wordmark 26 px. */
+  /* The type scale (1 rem = 16 px): table headers 11 px, interface text 14 px, second lines and hints 13 px, card title
+     and H1 16 px, KPI number and the wordmark 26 px. `badge` and `small` are relative to the text around them, as the
+     `.badge` (0.75 em) and `small` (0.85 em) of Paces: 10.5 px and 11.9 px in a 14 px table cell. */
   --text-*: initial;
   /* The section titles of the menu (Paces: 70% of the 14 px item). */
   --text-menu-title: 0.6125rem;
   --text-menu-title--line-height: 1.5;
-  --text-2xs: 0.75rem;
-  --text-2xs--line-height: 1.4;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.5;
+  --text-badge: 0.75em;
+  --text-badge--line-height: 1.5;
+  --text-small: 0.85em;
+  --text-small--line-height: 1.5;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.4;
   --text-sm: 0.875rem;

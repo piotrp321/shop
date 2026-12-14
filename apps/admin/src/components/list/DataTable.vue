@@ -229,7 +229,8 @@ const { edges, measure } = useScrollEdges(region, table);
             class="w-full caption-bottom text-sm"
           >
             <TableHeader>
-              <TableRow class="bg-muted hover:bg-muted">
+              <!-- The `thead-sm` of the pattern: 11 px bold capitals, 8 px around (18 px at the card edges), `light` at 25%. -->
+              <TableRow class="bg-table-head hover:bg-table-head">
                 <TableHead
                   v-for="column in columns"
                   :key="column.key"
@@ -237,7 +238,7 @@ const { edges, measure } = useScrollEdges(region, table);
                   :aria-sort="column.sort"
                   :class="
                     cn(
-                      'px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
+                      'h-auto p-2 text-2xs font-bold whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
                       column.align === 'right' && 'text-right',
                       column.hideBelow && hiddenCell(column.hideBelow),
                     )
@@ -247,23 +248,23 @@ const { edges, measure } = useScrollEdges(region, table);
                     v-if="column.sortable"
                     type="button"
                     :data-testid="`sort-${column.key}`"
-                    class="inline-flex items-center gap-1 rounded-sm uppercase hover:text-interface"
+                    class="inline-flex items-center gap-1.5 rounded-sm uppercase hover:text-interface"
                     @click="emit('sort', column.key)"
                   >
                     {{ column.header }}
                     <ArrowUp
                       v-if="column.sort === 'ascending'"
-                      class="size-3"
+                      class="size-3.25"
                       aria-hidden="true"
                     />
                     <ArrowDown
                       v-else-if="column.sort === 'descending'"
-                      class="size-3"
+                      class="size-3.25"
                       aria-hidden="true"
                     />
                     <ArrowUpDown
                       v-else
-                      class="size-3 text-muted-foreground"
+                      class="size-3.25 text-muted-foreground"
                       aria-hidden="true"
                     />
                   </button>
@@ -298,6 +299,7 @@ const { edges, measure } = useScrollEdges(region, table);
                 v-for="row in section.rows"
                 :key="rowKey(row)"
                 :data-testid="rowTestid"
+                class="hover:bg-table-row-hover"
               >
                 <TableCell
                   v-for="column in columns"
