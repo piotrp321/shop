@@ -136,7 +136,10 @@ onMounted(() => {
   if (noStaffRole.value) {
     void focusNoRoleHeading();
   }
-  void auth.load();
+  // A guard of the route (/orders, /system, …) may have loaded /me already: the staff member is then not read a second time.
+  if (auth.staff === null) {
+    void auth.load();
+  }
 });
 
 onBeforeUnmount(() => idle?.stop());

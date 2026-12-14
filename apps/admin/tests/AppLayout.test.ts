@@ -1,10 +1,11 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "vue-sonner";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { clearLoginProblem } from "@/auth/loginProblem";
 import AppLayout from "@/layout/AppLayout.vue";
+import { useAuthStore } from "@/stores/auth";
 
 const mocks = vi.hoisted(() => ({ signoutRedirect: vi.fn(), get: vi.fn() }));
 
@@ -13,7 +14,7 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
 const MINUTE = 60_000;
 
-async function mountLayout(path = "/", attach = false) {
+async function mountLayout(path = "/", attach = false, pinia = createPinia()) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -54,7 +55,7 @@ async function mountLayout(path = "/", attach = false) {
   });
   await router.push(path);
   const wrapper = mount(RouterView, {
-    global: { plugins: [createPinia(), router] },
+    global: { plugins: [pinia, router] },
     attachTo: attach ? document.body : undefined,
   });
   return Object.assign(wrapper, { router });
@@ -112,8 +113,8 @@ describe("AppLayout shell", () => {
     document.body.innerHTML = "";
   });
 
-  async function mountShell(path = "/") {
-    wrapper = await mountLayout(path, true);
+  async function mountShell(path = "/", pinia = createPinia()) {
+    wrapper = await mountLayout(path, true, pinia);
     await flushPromises();
     return wrapper;
   }
@@ -272,5 +273,15 @@ describe("AppLayout shell", () => {
     const error = layout.get("[data-testid=staff-error]");
     expect(error.attributes("role")).toBe("alert");
     expect(error.text()).toBe("Nie udało się pobrać danych pracownika.");
+  });
+
+  it("does not read /me again when a route guard has loaded the staff member", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useAuthStore().staff = { id: "1", username: "admin", roles: ["admin"] };
+
+    await mountShell("/", pinia);
+
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/me");
   });
 });
