@@ -11,8 +11,11 @@ Research przed decyzją, bez zmian kodu, bez pomiarów. Źródło: znalezisko Z9
   wiersz tylko mówi, że następna strona istnieje; kursor to keyset, bez `OFFSET`.
 - **PostgreSQL.** `BoundedCounter` (`Shared/Infrastructure/Persistence`) liczy
   `SELECT count(*) FROM (SELECT 1 FROM … WHERE … LIMIT 10001) t`, na tych samych warunkach i indeksie co strona
-  (limit domyślny 10 000, `BoundedCount::ofRowsRead`). Koszt zależy od limitu, nie od rozmiaru tabeli
-  (`docs/features/admin-queries/spec.md`, zasada 4: ograniczony tylko na drodze keyset z gęstymi trafieniami albo na
+  (limit domyślny 10 000, `BoundedCount::ofRowsRead`). `LIMIT 10001` ogranicza liczbę **pasujących wyników**, nie
+  liczbę odczytanych rekordów ani koszt zapytania: gdy trafienia są rzadkie w przechodzonym porządku, silnik czyta
+  wiele rekordów, zanim zbierze 10 001 trafień. PostgreSQL nie gwarantuje też, że strona i licznik użyją tego samego
+  indeksu (plan wybiera planer osobno dla każdego zapytania). Koszt jest więc ograniczony limitem tylko tam, gdzie
+  trafienia są gęste (`docs/features/admin-queries/spec.md`, zasada 4: ograniczony tylko na drodze keyset z gęstymi trafieniami albo na
   częściowym indeksie; przez GIN albo rzadki filtr płaci pełny koszt takiej drogi). Wołany tylko na pierwszej
   stronie i tylko gdy jest następna; gdy następnej nie ma, `total` to liczba wierszy strony bez dodatkowego zapytania.
 - **Elasticsearch** (lista produktów, `ElasticsearchBackofficeProductSource`): strona ma `track_total_hits: false`,
@@ -35,7 +38,7 @@ Obserwacje z dokumentacji (stan na 2026-12-14); sposób działania ich UI zaplec
 |---|---|---|
 | Shopware 6 | API ma `total-count-mode`: `0` (domyślnie) bez sumy, bo `SQL_CALC_FOUND_ROWS` jest kosztowny; `1` suma dokładna; w referencji API także `next-pages` („licz tylko dla następnych stron”, szybki), z dokumentacją, że to tryb do stronicowania bez pełnej sumy. | [Search Criteria](https://developer.shopware.com/docs/guides/integrations-api/general-concepts/search-criteria.html), [Admin API: wyszukiwanie](https://shopware.stoplight.io/docs/admin-api/512844ec93126-search-for-the-product-media-resources) |
 | Shopify | Liczniki to osobne zapytania (`ordersCount`, `productsCount`) z domyślnym limitem 10 000 i `precision: AT_LEAST`, gdy limit osiągnięto; `limit: null` wyłącza limit. Listy stronicuje kursor (connections), bez sumy. | [ordersCount](https://shopify.dev/docs/api/admin-graphql/latest/queries/ordersCount), [Count](https://shopify.dev/docs/api/admin-graphql/latest/objects/Count), [CountPrecision](https://shopify.dev/docs/api/admin-graphql/latest/enums/countprecision) |
-| commercetools | `total` w `PagedQueryResult` jest opcją: `withTotal=false` poprawia wydajność i dokumentacja zaleca wyłączać go, gdy suma niepotrzebna; stronicowanie `offset` ma też limit (rzędu 10 000) i zalecany jest `sort` + `id > last` dla dalszych wyników. | [Query Predicates](https://docs.commercetools.com/api/predicates/query), [General concepts](https://docs.commercetools.com/api/general-concepts) |
+| commercetools | `total` w `PagedQueryResult` jest opcją: `withTotal=false` poprawia wydajność i dokumentacja zaleca wyłączać go, gdy suma niepotrzebna; `offset` ma maksimum 10 000 (General concepts). Według właściciela commercetools ogranicza też licznik do 10 000 dla zapytań z predykatami; tego zdania nie znalazłem w przeczytanych stronach dokumentacji, więc to informacja niezweryfikowana przeze mnie. | [Query Predicates](https://docs.commercetools.com/api/predicates/query), [General concepts](https://docs.commercetools.com/api/general-concepts) |
 
 Wnioski (obserwacje): wszystkie trzy traktują dokładną sumę jako koszt do świadomego włączenia; Shopify robi dokładnie
 to, co my (limit 10 000 + znacznik „co najmniej”). **Hipoteza** (nie sprawdzano ich UI): ich panele pokazują licznik
@@ -55,7 +58,12 @@ zmienia kontrakt (`total` znika z OpenAPI, klienta, pamięci list, eksportu). Ko
 na wzór osobnych zapytań `…Count` Shopify. Koszt płacony tylko, gdy ktoś go chce. Wada: nowy endpoint na listę,
 dodatkowy stan w panelu i pamięci list, więcej kodu niż A i B razem.
 
-## Rekomendacja
+## Decyzja właściciela (2026-12-14)
+
+Wariant **A**: liczniki list zostają bez zmian. Bez zmian kodu, bez benchmarków i dodatkowych zgłoszeń. Ewentualny
+wariant C wraca tylko, jeśli pomiar na `server` pokaże wolny licznik konkretnego filtra.
+
+## Rekomendacja (przed decyzją)
 
 **A, bez zmian.** Licznik jest już ograniczony konstrukcją, liczony tylko raz na zapytanie i pierwszej stronie, zgodny
 z praktyką Shopify, a B i C to zmiana kontraktu i pracy bez udokumentowanego problemu (nie mamy pomiaru wskazującego
