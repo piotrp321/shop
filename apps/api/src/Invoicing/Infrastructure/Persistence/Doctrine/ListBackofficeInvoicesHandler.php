@@ -26,11 +26,17 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * the state in KSeF their indexes in the order of the issue,
  * the dates and no filter (issued_at, id), the sort by the total (total_gross, id). The total (BoundedCounter, the same
  * conditions) only on a first page that has a next one.
+ *
+ * The page takes the ids and keys from the index alone and only then reads its rows by the primary key (a nested loop
+ * keeps the order). With the whole row the planner weighs the reads of the table too, and the index of the dates, in the
+ * order of the table, wins over the index of the filter: the state in KSeF follows the date (from the day KSeF was
+ * turned on every document is accepted), so the newest page of `off` walked millions of accepted rows (2.4 s on 9.8
+ * million documents, 0.4 ms read this way).
  */
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class ListBackofficeInvoicesHandler
 {
-    private const string COLUMNS = "id, kind, correction_kind, number, order_id, order_number, issued_at, total_gross, buyer->>'name' AS buyer_name, buyer_nip, personal_data_removed, ksef_status";
+    private const string COLUMNS = "i.id, i.kind, i.correction_kind, i.number, i.order_id, i.order_number, i.issued_at, i.total_gross, i.buyer->>'name' AS buyer_name, i.buyer_nip, i.personal_data_removed, i.ksef_status";
 
     public function __construct(
         private Connection $connection,
@@ -63,11 +69,11 @@ final readonly class ListBackofficeInvoicesHandler
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->connection->fetchAllAssociative(
             \sprintf(
-                'SELECT %s FROM invoicing_invoice%s ORDER BY %s %s, id %s LIMIT %d',
+                'SELECT %1$s FROM (SELECT id, %3$s FROM invoicing_invoice%2$s ORDER BY %3$s %4$s, id %4$s LIMIT %5$d) page'
+                .' JOIN invoicing_invoice i ON i.id = page.id ORDER BY page.%3$s %4$s, page.id %4$s',
                 self::COLUMNS,
                 [] === $page ? '' : ' WHERE '.implode(' AND ', $page),
                 $key,
-                $direction,
                 $direction,
                 $query->perPage + 1,
             ),

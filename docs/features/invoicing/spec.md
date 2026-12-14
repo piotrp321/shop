@@ -581,6 +581,12 @@ Indeksy na `invoicing_invoice`:
   (numer dokumentu: unikalny `number`) i sortuje swoje kilka wierszy;
 - retencja częściowy `(order_placed_at, id) WHERE NOT demo AND NOT personal_data_removed`.
 
+Strona listy panelu najpierw bierze z indeksu same identyfikatory i klucze sortu, a dopiero potem czyta ich wiersze po
+kluczu głównym. Przy odczycie całych wierszy planer wybierał indeks dat, bo jest w kolejności tabeli: stan KSeF zależy
+od daty (od włączenia KSeF wszystko jest `accepted`), więc najnowsza strona `off` przechodziła miliony dokumentów
+(2,4 s na 9,8 mln, tym sposobem 0,4 ms). Znane ograniczenie: typ, stan `off` i zakres dni naraz, bez wyników, czyta
+zakres dni indeksem typu albo dat (około 0,5 s na miesiąc przy 9,8 mln dokumentów), bo żaden indeks nie ma obu kolumn.
+
 Kwoty są w groszach, stawka w punktach bazowych.
 
 Dysk: 1 455 B na dokument z indeksami (pomiar `medium` 2026-12-07: 977 681 dokumentów, 1,42 GB, i 1,92 GB WAL kroku).
