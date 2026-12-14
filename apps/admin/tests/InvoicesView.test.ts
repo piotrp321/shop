@@ -1,17 +1,20 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import InvoicesView from "@/views/InvoicesView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
 type InvoiceList = WithOptionalTotal<components["schemas"]["BackofficeInvoiceList"]>;
 type InvoiceListItem = components["schemas"]["BackofficeInvoiceListItem"];
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), saveFile: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/csv/csvExport", () => ({ saveFile: mocks.saveFile }));
 
 function invoice(id: string, overrides: Partial<InvoiceListItem> = {}): InvoiceListItem {
   return {
@@ -58,12 +61,13 @@ function screen(wide: boolean) {
   }));
 }
 
-async function mountView(path = "/invoices") {
+async function mountView(path = "/invoices", roles: StaffMe["roles"] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/invoices", name: "invoices", component: empty },
@@ -71,7 +75,10 @@ async function mountView(path = "/invoices") {
     ],
   });
   await router.push(path);
-  const wrapper = mount(InvoicesView, { attachTo: document.body, global: { plugins: [router] } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  const wrapper = mount(InvoicesView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }
@@ -81,6 +88,7 @@ describe("InvoicesView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    mocks.saveFile.mockReset();
     screen(true);
   });
 
@@ -111,7 +119,7 @@ describe("InvoicesView", () => {
     serve({ items: [invoice("i1", { kind: "correction", correctionKind: "return", number: "KOR/1/12/2026" })], nextCursor: null, total: { value: 1, capped: false } });
     wrapper = await mountView();
 
-    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Numer", "Data wystawienia", "Zamówienie", "Nabywca", "Kwota", "KSeF"]);
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Numer", "Data wystawienia", "Nabywca", "Zamówienie", "Kwota", "KSeF", "Akcje"]);
     const row = wrapper.get("[data-testid=invoice-row]");
     expect(row.get("[data-testid=invoice-number]").text()).toBe("KOR/1/12/2026");
     expect(row.get("[data-testid=invoice-number]").attributes("href")).toBe("/invoices/i1");
@@ -122,6 +130,68 @@ describe("InvoicesView", () => {
     expect(row.get("[data-testid=total-gross]").text().replace(/\s/g, " ")).toBe("246,00 zł");
     expect(row.get("[data-testid=ksef-status]").text()).toBe("Przyjęty");
     expect(wrapper.get("[data-testid=range]").text()).toContain("z 1");
+  });
+
+  it("puts the NIP of a company under the name of the buyer, and nothing under a person", async () => {
+    serve({ items: [invoice("i1"), invoice("i2", { buyerName: "Anna Nowak", buyerNip: null })], nextCursor: null });
+    wrapper = await mountView();
+
+    const [company, person] = wrapper.findAll("[data-testid=invoice-row]");
+    const cell = company!.get("[data-testid=buyer-name]").element.parentElement!;
+    expect([...cell.children].map((child) => child.getAttribute("data-testid"))).toEqual(["buyer-name", "buyer-nip"]);
+    expect(person!.find("[data-testid=buyer-nip]").exists()).toBe(false);
+  });
+
+  it("has the actions of a row: the card of the document and its PDF, read as a blob and saved under the name of the API", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    const view = wrapper.get("[data-testid=action-view]");
+    expect(view.attributes("href")).toBe("/invoices/i1");
+    expect(view.attributes("aria-label")).toBe("Zobacz: FV/1/12/2026");
+
+    mocks.get.mockClear();
+    mocks.get.mockResolvedValue({ data: new Blob(["%PDF"]), response: { status: 200 } });
+    await wrapper.get("[data-testid=action-pdf]").trigger("click");
+    await flushPromises();
+
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices/{invoiceId}/pdf", { params: { path: { invoiceId: "i1" } }, parseAs: "blob" });
+    expect(mocks.saveFile).toHaveBeenCalledWith(expect.any(Blob), "FV-1-12-2026.pdf");
+  });
+
+  it("says in a live region why the PDF of a row was not given, and saves nothing", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    mocks.get.mockResolvedValue({ data: undefined, response: { status: 500 } });
+    await wrapper.get("[data-testid=action-pdf]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[data-testid=file-error]").text()).toBe("Nie udało się pobrać pliku (HTTP 500).");
+    expect(wrapper.get("[data-testid=file-error]").attributes("aria-live")).toBe("polite");
+    expect(mocks.saveFile).not.toHaveBeenCalled();
+  });
+
+  it("shows the marker „Faktury klienta” with the link to the card of the customer, and drops the filter with its button", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView("/invoices?customerId=customer-1");
+
+    expect(wrapper.get("[data-testid=customer-marker]").text()).toContain("Faktury klienta");
+    expect(wrapper.get("[data-testid=customer-marker-link]").attributes("href")).toBe("/customers/customer-1");
+
+    await wrapper.get("[data-testid=customer-marker-clear]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find("[data-testid=customer-marker]").exists()).toBe(false);
+    expect(queries().at(-1)).toEqual({});
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices");
+  });
+
+  it("has no marker without the customer in the address", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+
+    expect(wrapper.find("[data-testid=customer-marker]").exists()).toBe(false);
   });
 
   it("shows the rows as cards on a phone, and „Dane usunięte” for a buyer whose data the retention removed", async () => {

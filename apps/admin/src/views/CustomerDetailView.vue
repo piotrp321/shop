@@ -3,6 +3,7 @@ import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import { canManageInvoices } from "@/auth/permissions";
 import CardHeader from "@/components/CardHeader.vue";
 import FormSection from "@/components/FormSection.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -14,16 +15,21 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import CustomerInvoices from "@/invoices/CustomerInvoices.vue";
 import { EMPTY_MESSAGE, type CustomerOrderItem, useCustomerOrders } from "@/customers/useCustomerOrders";
 import { useCustomerDetail } from "@/customers/useCustomerDetail";
 import { focusAfterAction } from "@/lib/focus";
 import { statusLabel } from "@/orders/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
 const customerId = () => String(route.params.customerId);
 const { customer, loading, error, forbidden, notFound, notFoundMessage, retry } = useCustomerDetail(customerId);
 const orders = useCustomerOrders(customerId);
+const auth = useAuthStore();
+// The documents of the customer are for the roles that see the invoices (the API checks it again).
+const showInvoices = computed(() => canManageInvoices(auth.staff));
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
 const tableLayout = useMediaQuery("(min-width: 640px)");
@@ -374,6 +380,11 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
             />
           </div>
         </section>
+
+        <CustomerInvoices
+          v-if="showInvoices"
+          :customer-id="customerId()"
+        />
       </div>
     </div>
   </div>

@@ -57,6 +57,27 @@ function refusal(status: number, body: unknown, what: string): string {
   return problemDetail(body) ?? `Nie udało się ${what} (HTTP ${status}).`;
 }
 
+/** Reads a file of a document (PDF, XML, UPO) as a blob, or says why the API did not give it; shared by the card and the list. */
+export async function readInvoiceFile(invoiceId: string, number: string, kind: InvoiceFile): Promise<FileResult> {
+  const path = { invoiceId };
+  try {
+    const client = getApiClient();
+    const answer =
+      kind === "pdf"
+        ? await client.GET("/api/v1/admin/invoices/{invoiceId}/pdf", { params: { path }, parseAs: "blob" })
+        : kind === "xml"
+          ? await client.GET("/api/v1/admin/invoices/{invoiceId}/xml", { params: { path }, parseAs: "blob" })
+          : await client.GET("/api/v1/admin/invoices/{invoiceId}/upo", { params: { path }, parseAs: "blob" });
+    if (answer.data) {
+      return { file: answer.data, fileName: fileNameOf(number, kind) };
+    }
+    const status = answer.response.status;
+    return { error: status === 409 ? "UPO jest tylko dla dokumentu przyjętego w KSeF. Odśwież kartę." : refusal(status, undefined, "pobrać pliku") };
+  } catch {
+    return { error: "Nie udało się pobrać pliku. Sprawdź połączenie z API." };
+  }
+}
+
 /**
  * The card of a document of the panel (docs/features/invoicing/spec.md, F15): the document as the API sent it, its files
  * and its actions. Which actions there are is `actions` of the API; the panel computes nothing. The actions share one
@@ -136,26 +157,7 @@ export function useInvoiceDetail(invoiceId: MaybeRefOrGetter<string>) {
   /** Reads a file of the document (PDF, XML, UPO); it changes nothing, so it does not take the lock. */
   async function file(kind: InvoiceFile): Promise<FileResult> {
     const current = invoice.value;
-    if (current === null) {
-      return { error: NOT_FOUND_MESSAGE };
-    }
-    const path = { invoiceId: current.invoiceId };
-    try {
-      const client = getApiClient();
-      const answer =
-        kind === "pdf"
-          ? await client.GET("/api/v1/admin/invoices/{invoiceId}/pdf", { params: { path }, parseAs: "blob" })
-          : kind === "xml"
-            ? await client.GET("/api/v1/admin/invoices/{invoiceId}/xml", { params: { path }, parseAs: "blob" })
-            : await client.GET("/api/v1/admin/invoices/{invoiceId}/upo", { params: { path }, parseAs: "blob" });
-      if (answer.data) {
-        return { file: answer.data, fileName: fileNameOf(current.number, kind) };
-      }
-      const status = answer.response.status;
-      return { error: status === 409 ? "UPO jest tylko dla dokumentu przyjętego w KSeF. Odśwież kartę." : refusal(status, undefined, "pobrać pliku") };
-    } catch {
-      return { error: "Nie udało się pobrać pliku. Sprawdź połączenie z API." };
-    }
+    return current === null ? { error: NOT_FOUND_MESSAGE } : readInvoiceFile(current.invoiceId, current.number, kind);
   }
 
   /** Sends the email with the PDF again to the address of the document. */

@@ -1,11 +1,14 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import CustomerDetailView from "@/views/CustomerDetailView.vue";
 
 type Customer = components["schemas"]["BackofficeCustomerResponse"];
 type OrderListItem = components["schemas"]["BackofficeOrderListItem"];
+type InvoiceListItem = components["schemas"]["BackofficeInvoiceListItem"];
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -28,14 +31,34 @@ function order(number: string, overrides: Partial<OrderListItem> = {}): OrderLis
   return { orderId: `id-${number}`, number, placedAt: "2026-11-05T12:30:00+00:00", status: "paid", email: "anna.nowak@example.com", fullName: "Anna Nowak", totalGross: 39998, currency: "PLN", itemCount: 3, refund: null, paymentState: "paid", deliveryMethodName: "Kurier standardowy", pickup: false, ...overrides };
 }
 
+function invoice(number: string, overrides: Partial<InvoiceListItem> = {}): InvoiceListItem {
+  return {
+    invoiceId: `inv-${number.replace("/", "")}`,
+    kind: "invoice",
+    correctionKind: null,
+    number,
+    orderId: "o1",
+    orderNumber: "R-1",
+    issuedAt: "2026-12-02T10:15:00+00:00",
+    totalGross: 24600,
+    currency: "PLN",
+    buyerName: "Anna Nowak",
+    buyerNip: null,
+    personalDataRemoved: false,
+    ksefStatus: "accepted",
+    ...overrides,
+  };
+}
+
 interface Served {
   customer?: Customer | number;
+  invoices?: { items: InvoiceListItem[]; nextCursor: string | null } | number;
   orders?: { items: OrderListItem[]; nextCursor: string | null; total?: { value: number; capped: boolean } | null } | number;
 }
 
-function serve({ customer: card = customer(), orders = { items: [order("R-2"), order("R-1", { status: "new" })], nextCursor: null, total: { value: 2, capped: false } } }: Served = {}) {
+function serve({ customer: card = customer(), invoices = { items: [], nextCursor: null }, orders = { items: [order("R-2"), order("R-1", { status: "new" })], nextCursor: null, total: { value: 2, capped: false } } }: Served = {}) {
   mocks.get.mockImplementation(async (path: string) => {
-    const answer = path === "/api/v1/admin/orders" ? orders : card;
+    const answer = path === "/api/v1/admin/orders" ? orders : path === "/api/v1/admin/invoices" ? invoices : card;
     return typeof answer === "number" ? { data: undefined, response: { status: answer } } : { data: answer, response: { status: 200 } };
   });
 }
@@ -51,7 +74,7 @@ function screen(wide: boolean) {
   }));
 }
 
-async function mountView(customerId = "c-1") {
+async function mountView(customerId = "c-1", roles: StaffMe["roles"] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -60,10 +83,15 @@ async function mountView(customerId = "c-1") {
       { path: "/customers", name: "customers", component: empty },
       { path: "/customers/:customerId", name: "customer", component: CustomerDetailView },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
+      { path: "/invoices", name: "invoices", component: empty },
+      { path: "/invoices/:invoiceId", name: "invoice", component: empty },
     ],
   });
   await router.push(`/customers/${customerId}`);
-  const wrapper = mount(CustomerDetailView, { attachTo: document.body, global: { plugins: [router] } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  const wrapper = mount(CustomerDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }
@@ -111,7 +139,7 @@ describe("CustomerDetailView", () => {
     const side = wrapper.get("[data-testid=customer-side]").element;
     const main = wrapper.get("[data-testid=customer-main]").element;
     expect(side.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...wrapper.findAll("h2")].map((heading) => heading.text())).toEqual(["Kontakt", "Podsumowanie", "Adresy", "Zamówienia"]);
+    expect([...wrapper.findAll("h2")].map((heading) => heading.text())).toEqual(["Kontakt", "Podsumowanie", "Adresy", "Zamówienia", "Faktury"]);
   });
 
   it("links the e-mail with mailto: and the phone with tel:", async () => {
@@ -230,5 +258,36 @@ describe("CustomerDetailView", () => {
     wrapper = await mountView();
     expect(text("customer-error")).toContain("Nie masz dostępu do klientów.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
+  });
+  describe("the invoices of the customer", () => {
+    const five = ["FV/5", "FV/4", "FV/3", "FV/2", "FV/1"].map((number) => invoice(number));
+
+    it("asks for the five newest documents of the customer and links each to its card and all of them to the list with the customer filter", async () => {
+      serve({ invoices: { items: five, nextCursor: "next" } });
+      wrapper = await mountView();
+
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", { params: { query: { customerId: "c-1", perPage: 5 } } });
+      const links = wrapper.findAll("[data-testid=customer-invoice-link]");
+      expect(links.map((link) => link.text())).toEqual(["FV/5", "FV/4", "FV/3", "FV/2", "FV/1"]);
+      expect(links[0]!.attributes("href")).toBe("/invoices/inv-FV5");
+      expect(wrapper.get("[data-testid=customer-invoices-all]").text()).toBe("Wszystkie faktury klienta");
+      expect(wrapper.get("[data-testid=customer-invoices-all]").attributes("href")).toBe("/invoices?customerId=c-1");
+    });
+
+    it("says that the customer has no invoices, without the link to the list", async () => {
+      serve();
+      wrapper = await mountView();
+
+      expect(text("customer-invoices-empty")).toBe("Klient nie ma jeszcze faktur.");
+      expect(wrapper.find("[data-testid=customer-invoices-all]").exists()).toBe(false);
+    });
+
+    it("has no section and asks for no documents for a role without access to the invoices", async () => {
+      serve({ invoices: { items: five, nextCursor: null } });
+      wrapper = await mountView("c-1", ["warehouse"]);
+
+      expect(wrapper.find("[data-testid=customer-invoices]").exists()).toBe(false);
+      expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/invoices", expect.anything());
+    });
   });
 });

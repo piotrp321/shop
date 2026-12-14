@@ -1,8 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import InvoiceDetailView from "@/views/InvoiceDetailView.vue";
 
 type Invoice = components["schemas"]["BackofficeInvoice"];
@@ -71,12 +73,13 @@ function screen() {
   }));
 }
 
-async function mountView() {
+async function mountView(roles: StaffMe["roles"] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/invoices", name: "invoices", component: empty },
@@ -84,7 +87,10 @@ async function mountView() {
     ],
   });
   await router.push("/invoices/i1");
-  const wrapper = mount(InvoiceDetailView, { attachTo: document.body, global: { plugins: [router] } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  const wrapper = mount(InvoiceDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }
@@ -254,6 +260,64 @@ describe("InvoiceDetailView", () => {
       expect(text("file-error")).toBe("UPO jest tylko dla dokumentu przyjętego w KSeF. Odśwież kartę.");
       expect(wrapper.get("[data-testid=file-error]").attributes("aria-live")).toBe("polite");
       expect(mocks.saveFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("print", () => {
+    function tab() {
+      return { location: { href: "" }, close: vi.fn(), opener: {} as unknown };
+    }
+
+    beforeEach(() => {
+      URL.createObjectURL = vi.fn(() => "blob:pdf-1");
+      URL.revokeObjectURL = vi.fn();
+    });
+
+    it("opens the tab at the click, reads the PDF with the request of „Pobierz PDF” and shows it in that tab from a blob address", async () => {
+      const opened = tab();
+      const open = vi.spyOn(window, "open").mockReturnValue(opened as unknown as Window);
+      serve();
+      wrapper = await mountView();
+
+      mocks.get.mockClear();
+      const click = wrapper.get("[data-testid=print]").trigger("click");
+      expect(open).toHaveBeenCalledWith("", "_blank");
+      await click;
+      await flushPromises();
+
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices/{invoiceId}/pdf", { params: { path: { invoiceId: "i1" } }, parseAs: "blob" });
+      expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+      expect(opened.location.href).toBe("blob:pdf-1");
+      expect(opened.close).not.toHaveBeenCalled();
+      expect(mocks.saveFile).not.toHaveBeenCalled();
+    });
+
+    it("closes the tab and says the refusal next to the buttons when the PDF was not given", async () => {
+      const opened = tab();
+      vi.spyOn(window, "open").mockReturnValue(opened as unknown as Window);
+      serve(card(), { "/api/v1/admin/invoices/{invoiceId}/pdf": { data: undefined, response: { status: 500 } } });
+      wrapper = await mountView();
+
+      await wrapper.get("[data-testid=print]").trigger("click");
+      await flushPromises();
+
+      expect(opened.close).toHaveBeenCalledTimes(1);
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(text("file-error")).toBe("Nie udało się pobrać pliku (HTTP 500).");
+      expect(wrapper.get("[data-testid=file-error]").attributes("aria-live")).toBe("polite");
+    });
+  });
+
+  describe("the card of the customer", () => {
+    it("leads to it from the buyer, and has no link for a document without a customer", async () => {
+      serve();
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=customer-link]").attributes("href")).toBe("/customers/customer-1");
+      wrapper.unmount();
+
+      serve(card({ customerId: null }));
+      wrapper = await mountView();
+      expect(wrapper.find("[data-testid=customer-link]").exists()).toBe(false);
     });
   });
 
