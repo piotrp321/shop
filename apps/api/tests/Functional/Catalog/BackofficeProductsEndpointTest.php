@@ -142,16 +142,17 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     public function testTheDegradationOfOneListIsNotTheStateOfTheNext(): void
     {
-        $this->createProduct(['name' => 'Bidon 1']);
+        $product = $this->createProduct(['name' => 'Bidon 1']);
         $http = ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
         self::assertTrue($this->api('GET', '/api/v1/admin/products')['degraded']);
 
-        // The cluster is back (and has nothing indexed in the tests): an answering index is no degradation.
+        // The cluster is back: an answering index is no degradation. The page is the index's, which never got the product
+        // of the database (other suites may have left their own products in the index of the tests).
         $http->fault = null;
         $body = $this->api('GET', '/api/v1/admin/products?perPage=25');
 
         self::assertFalse($body['degraded']);
-        self::assertSame([], $body['items']);
+        self::assertNotContains($product['id'], array_column(self::list($body['items']), 'id'));
     }
 
     public function testWhenTheIndexFailsAndTheTwoPlacesOfTheFallbackAreTakenTheListIsUnavailableWithRetryAfter(): void
