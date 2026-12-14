@@ -105,6 +105,9 @@ tras.
   wierszy kolejki: zamówienia istniejącym `(status, placed_at DESC, id DESC)` i częściowym indeksem zwrotów, stany
   indeksami częściowymi z „Rekordu stanu każdego wariantu”, produkty bez zdjęć indeksem częściowym `catalog_product
   (id) WHERE images = '[]'::jsonb`.
+- Kolejki zamówień (`paidToShip`, `awaitingPayment`, `pendingRefunds`, `overdueRefunds`) liczy to samo zapytanie co
+  kafle listy zamówień (`GetOrderQueues`): każda jest w Redisie przez 300 s (`docs/features/order-management/spec.md`,
+  „Stan płatności, kolejki i skutki operacji”), więc może być do 5 minut stara.
 - **Liczba produktów** (`catalog.productCount`) nigdy nie jest `count(*)`: to szacunek z `pg_class.reltuples`
   (`{value, estimated: true}`; panel „ok. 10 mln”, `KpiTile` dostaje oznaczenie wartości szacunkowej). Statystyki
   aktualizuje autovacuum, a po masowych zmianach jawne `ANALYZE catalog_product`: na końcu `catalog:seed-demo`

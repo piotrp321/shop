@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Ordering\UI\Http\BackofficeOrderListQuery;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -386,7 +387,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         self::assertIsArray($problem['violations']);
         foreach ($problem['violations'] as $violation) {
             self::assertIsArray($violation);
-            self::assertSame('Zamówienia klienta łączą się tylko z filtrem statusu: bez wyszukiwania, sortowania, zakresu dat i zwrotów.', $violation['title']);
+            self::assertSame(BackofficeOrderListQuery::CUSTOMER_EXCLUDES, $violation['title']);
         }
     }
 
@@ -435,6 +436,76 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
 
             return $item['orderId'];
         }, array_values($list['items']));
+    }
+
+    public function testThePaymentFilterListsTheOrdersOfOnePaymentStateWithTheStateAndTheDeliveryInTheList(): void
+    {
+        $paid = $this->order('paid', '-5 days', 'R-100001');
+        $awaiting = $this->order('new', '-4 days', 'R-100002');
+        $unpaid = $this->order('cancelled', '-3 days', 'R-100003');
+        $pending = $this->order('cancelled_by_staff', '-2 days', 'R-100004');
+        $refunded = $this->order('returned', '-1 day', 'R-100005', refundCompletedAt: '-1 hour');
+        $token = self::staff(['admin']);
+
+        foreach (['paid' => [$paid], 'awaiting' => [$awaiting], 'unpaid' => [$unpaid], 'refund_pending' => [$pending], 'refunded' => [$refunded], 'partially_refunded' => []] as $state => $expected) {
+            $list = $this->list('payment='.$state, $token);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame($expected, $this->ids($list), $state);
+            self::assertSame(['value' => \count($expected), 'capped' => false], $list['total'], $state);
+            self::assertIsArray($list['items']);
+            foreach ($list['items'] as $item) {
+                self::assertIsArray($item);
+                self::assertSame($state, $item['paymentState']);
+            }
+        }
+        $list = $this->list('payment=paid&sort=-total&status=paid', $token);
+        self::assertSame([$paid], $this->ids($list));
+        self::assertIsArray($list['items']);
+        self::assertIsArray($list['items'][0]);
+        self::assertSame([null, false], [$list['items'][0]['deliveryMethodName'], $list['items'][0]['pickup']]);
+    }
+
+    public function testTheDeliveryFilterListsTheOrdersOfOneMethodInAnyLetterCase(): void
+    {
+        $courier = '0192f0c4-7c1a-7c4e-9a6e-0000000000c1';
+        $withCourier = BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-05 10:00:00+00:00', 'R-100001', deliveryMethodId: $courier, deliveryMethodName: 'Kurier');
+        BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-05 11:00:00+00:00', 'R-100002', deliveryMethodId: '0192f0c4-7c1a-7c4e-9a6e-0000000000c2', deliveryMethodName: 'Paczkomat');
+        BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-05 12:00:00+00:00', 'R-100003');
+        $token = self::staff(['warehouse']);
+
+        foreach ([$courier, strtoupper($courier)] as $id) {
+            $list = $this->list('deliveryMethodId='.$id.'&status=paid', $token);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame([$withCourier], $this->ids($list));
+            self::assertIsArray($list['items']);
+            self::assertIsArray($list['items'][0]);
+            self::assertSame('Kurier', $list['items'][0]['deliveryMethodName']);
+        }
+        self::assertSame([], $this->ids($this->list('deliveryMethodId=0192f0c4-7c1a-7c4e-9a6e-0000000000c9', $token)));
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function badPaymentAndDeliveryFilters(): iterable
+    {
+        yield 'an unknown payment state' => ['payment=lost', ['payment']];
+        yield 'a payment state as an array' => ['payment[]=paid', ['payment']];
+        yield 'payments with the pending refunds' => ['payment=paid&refund=pending', ['payment']];
+        yield 'payments with the overdue refunds' => ['payment=refunded&refund=overdue', ['payment']];
+        yield 'a method that is no UUID' => ['deliveryMethodId=kurier', ['deliveryMethodId']];
+        yield 'an empty method' => ['deliveryMethodId=', ['deliveryMethodId']];
+        yield 'payments of a customer' => ['customerId=kc-1&payment=paid', ['payment']];
+        yield 'a method of a customer' => ['customerId=kc-1&deliveryMethodId=0192f0c4-7c1a-7c4e-9a6e-0000000000c1', ['deliveryMethodId']];
+    }
+
+    /**
+     * @param list<string> $paths
+     */
+    #[DataProvider('badPaymentAndDeliveryFilters')]
+    public function testThePaymentAndTheDeliveryFiltersRejectWhatTheyDoNotTakeOrCombineWith(string $query, array $paths): void
+    {
+        self::assertSame($paths, $this->violationPaths(400, $this->list($query, self::staff(['admin']))));
     }
 
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void

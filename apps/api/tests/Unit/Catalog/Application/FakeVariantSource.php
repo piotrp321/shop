@@ -48,6 +48,7 @@ final class FakeVariantSource implements VariantSource
                         'values' => $variant['values'],
                         'mainImage' => $product['mainImage'],
                         'published' => self::published($product),
+                        'sku' => null,
                     ];
                 }
             }

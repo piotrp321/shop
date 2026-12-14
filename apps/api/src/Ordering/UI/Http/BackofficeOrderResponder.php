@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\Port\CatalogImage;
+use App\Ordering\Application\Query\GetOrderLineImages;
 use App\Ordering\Application\Query\ListOrderNotes;
 use App\Ordering\Application\Query\ListOrderReturnRequests;
 use App\Ordering\Application\View\BackofficeOrderTimeline;
 use App\Ordering\Application\View\BackofficeOrderView;
+use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderNoteView;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Domain\StaffTransition;
@@ -24,7 +27,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * order is shipped or delivered and the voter grants it, the goods of a return may be put back on the stock while
  * they wait for it and the voter grants it; the rule of the roles stays in the voter. The timeline merges the history
  * with the internal notes of the order, read after the order (docs/features/admin-tools/spec.md, N5), as are
- * the return and complaint requests of the customer (docs/features/post-sale/spec.md).
+ * the return and complaint requests of the customer (docs/features/post-sale/spec.md), and the images of the lines
+ * as Catalog has them now (none when Catalog fails, GetOrderLineImagesHandler).
  */
 final readonly class BackofficeOrderResponder
 {
@@ -42,6 +46,9 @@ final readonly class BackofficeOrderResponder
         /** @var list<ReturnRequestView> $requests */
         $requests = $this->queryBus->dispatch(new ListOrderReturnRequests($order->orderId, $order->number))->last(HandledStamp::class)?->getResult()
             ?? throw new \LogicException('ListOrderReturnRequests was not handled.');
+        /** @var array<string, CatalogImage> $images */
+        $images = $this->queryBus->dispatch(new GetOrderLineImages(array_map(static fn (OrderLineView $line): string => $line->variantId, $order->lines)))->last(HandledStamp::class)?->getResult()
+            ?? throw new \LogicException('GetOrderLineImages was not handled.');
         $allowed = array_values(array_filter(
             $order->statusTransitions,
             fn (string $transition): bool => $this->authorization->isGranted(BackofficeOrderAttributes::CHANGE_ORDER_STATUS, StaffTransition::from($transition)),
@@ -55,6 +62,6 @@ final readonly class BackofficeOrderResponder
         $canRestockReturn = $order->hasPendingRestock()
             && $this->authorization->isGranted(BackofficeOrderAttributes::RESTOCK_RETURN);
 
-        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->returns), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn, $requests), $status);
+        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->returns), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn, $requests, $images), $status);
     }
 }

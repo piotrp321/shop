@@ -53,9 +53,9 @@ test("Jan pays an order and finds it in his history, warehouse ships it in the p
     await panel.page.getByTestId("action-ship").click();
     await confirmWithNote(panel.page, "E2E: paczka u kuriera");
     await expect(panel.page.getByTestId("status")).toHaveText("Wysłane");
-    // The toast names the status of the answer, and the focus is on the card whose buttons changed.
+    // The toast names the status of the answer, and the focus is on the H1, since the buttons of the header changed.
     await expect(panel.page.getByRole("region", { name: "Powiadomienia", exact: true })).toContainText("Status zamówienia zmieniony: Wysłane.");
-    await expect(panel.page.getByRole("heading", { level: 2, name: "Akcje" })).toBeFocused();
+    await expect(panel.page.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeFocused();
     // Shipped without a number: no shipment card, and the warehouse may add the number (the action is its own).
     await expect(panel.page.getByTestId("shipment")).toHaveCount(0);
     await expect(panel.page.getByTestId("change-tracking-number")).toHaveText("Dodaj numer przesyłki");
@@ -121,7 +121,7 @@ test("support cancels Anna's paid order with a note, the panel shows the refund 
     await expect(refund.getByTestId("refund-overdue")).toHaveCount(0);
     await expect(admin.getByTestId("action-cancel")).toHaveCount(0);
     await expect(admin.getByRole("region", { name: "Powiadomienia", exact: true })).toContainText("Status zamówienia zmieniony: Anulowane.");
-    await expect(admin.getByRole("heading", { level: 2, name: "Akcje" }), "the refund can still be completed, so the card stays").toBeFocused();
+    await expect(admin.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeFocused();
 
     // "Zwroty do wykonania" lists the order (found by its number among the refunds of earlier runs) with the amount.
     await backToOrders(admin);
@@ -140,7 +140,7 @@ test("support cancels Anna's paid order with a note, the panel shows the refund 
     await expect(admin.getByTestId("refund-note")).toHaveText("E2E: przelew zwrotny wykonany");
     await expect(admin.getByTestId("complete-refund")).toHaveCount(0);
     await expect(admin.getByRole("region", { name: "Powiadomienia", exact: true })).toContainText("Zwrot oznaczony jako wykonany.");
-    await expect(admin.getByRole("heading", { level: 2, name: "Historia" }), "the card Akcje is gone").toBeFocused();
+    await expect(admin.getByRole("heading", { level: 1, name: `Zamówienie ${number}` }), "the button is gone").toBeFocused();
     await expect(admin.getByTestId("status"), "completing the refund does not change the status").toHaveText("Anulowane");
 
     // It is gone from the refunds to do (the menu item opens the list with the switch on, from the address).

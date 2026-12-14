@@ -129,12 +129,12 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, cancelled_at, cancellation_reason, version, demo
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, cancelled_at, cancellation_reason, version, demo, payment_state
                 )
                 SELECT gen_random_uuid(), 'R-'||n, 'cancelled', 'guest', substr(md5('t'||n)||md5('u'||n), 1, 43), substr(md5('e'||n), 1, 12)||'@example.com', 'Jan Kowalski',
                        '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000, 'plan-'||n, repeat('a', 64),
                        timestamptz '2025-01-01 00:00:00+00' + n * interval '5 minutes', timestamptz '2025-01-01 00:30:00+00' + n * interval '5 minutes',
-                       timestamptz '2025-01-01 00:35:00+00' + n * interval '5 minutes', 'payment_timeout', 1, n <= 100000
+                       timestamptz '2025-01-01 00:35:00+00' + n * interval '5 minutes', 'payment_timeout', 1, n <= 100000, 'unpaid'
                 FROM generate_series(1, 100003) AS n
                 SQL,
         );

@@ -195,7 +195,7 @@ final class OrderSearchPlanTest extends KernelTestCase
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, version
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-'||(100000 + n), 'paid', 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43),
                        CASE WHEN n = 77777 THEN :email ELSE substr(md5('e'||n), 1, 12)||'@'||(ARRAY['gmail.com', 'wp.pl', 'example.com', 'onet.pl', 'o2.pl'])[1 + n % 5] END,
@@ -208,7 +208,7 @@ final class OrderSearchPlanTest extends KernelTestCase
                             || CASE WHEN n % 5 = 3 THEN ' ~~~' ELSE '' END,
                        '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000,
                        'plan-'||n, repeat('a', 64), timestamptz '2026-01-01 00:00:00+00' + n * interval '5 minutes',
-                       timestamptz '2026-01-01 00:30:00+00' + n * interval '5 minutes', timestamptz '2026-01-01 00:05:00+00' + n * interval '5 minutes', gen_random_uuid(), 1
+                       timestamptz '2026-01-01 00:30:00+00' + n * interval '5 minutes', timestamptz '2026-01-01 00:05:00+00' + n * interval '5 minutes', gen_random_uuid(), 'paid', 1
                 FROM generate_series(1, :orders) AS n
                 SQL,
             ['email' => self::UNIQUE_EMAIL, 'surname' => self::UNIQUE_SURNAME, 'orders' => self::ORDERS],

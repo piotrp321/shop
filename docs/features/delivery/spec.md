@@ -82,9 +82,9 @@ Decyzje właściciela:
 | P14 | Statystyki sprzedaży (podsumowania sprzedaży na pulpicie) liczą towary po rabatach, BEZ dostawy. „Suma zamówień” klienta w panelu liczy pełne kwoty zamówień Z dostawą. Anulowanie i zwrot nie zmieniają żadnego z tych podsumowań, jak dziś (W7). |
 | P15 | Wdrożenie: `deliveryMethodId` jest wymagany od pierwszego wydania, bez warstwy zgodności. Żądanie bez klucza dostaje 422 przy polu `deliveryMethodId` z komunikatem „Kasa została zaktualizowana. Odśwież stronę i wybierz sposób dostawy.”. Stara karta kasy pokazuje go bez zmian po swojej stronie, a klient sam odświeża stronę. Nowa kasa sprawdza wybór przed wysłaniem („Wybierz sposób dostawy.”). Stara karta panelu: wysyłka bez klucza `trackingNumber` dostaje 422 do przeładowania karty (zaakceptowane). |
 | P16 | Metod się nie usuwa, tylko wyłącza. Limit: 20 aktywnych metod (lista w panelu bez stronicowania, ograniczona wycena). |
-| P17 | Wygenerowane zamówienia historii demo nie mają dostawy (koszt 0, bez metody). Istniejące zamówienia: koszt 0, bez metody; wszystko działa jak dziś. |
+| P17 | Zamówienia sprzed epiku dostawy: koszt 0, bez metody; wszystko działa jak dziś. Wygenerowana historia demo ma metody dostawy z kosztem (`docs/features/demo-data/spec.md`, „Dostawa zamówień”). |
 | P18 | Numer przesyłki można dodać albo poprawić po wysyłce: te same role, które dziś wysyłają zamówienie (`admin` i `warehouse`, `docs/features/order-management/spec.md`, P6), tylko w zamówieniu `shipped` albo `delivered`. Bez zdarzenia, e-maila, powiadomienia i wpisu w historii (W8a). |
-| P19 | Na obecnym demo zamówienie bez metody dostawy może powstać tylko w krótkim oknie wymiany wersji podczas wdrożenia epiku; po zakończeniu wdrożenia każde nowe zamówienie ma metodę dostawy. Zamówienia sprzed epiku i wygenerowana historia demo zostają bez metody (P17). Sprawdzenie po wdrożeniu: sekcja „Wdrożenie i zgodność wersji”. |
+| P19 | Na obecnym demo zamówienie bez metody dostawy może powstać tylko w krótkim oknie wymiany wersji podczas wdrożenia epiku; po zakończeniu wdrożenia każde nowe zamówienie ma metodę dostawy. Zamówienia sprzed epiku zostają bez metody (P17). Sprawdzenie po wdrożeniu: sekcja „Wdrożenie i zgodność wersji”. |
 
 Założenia architektoniczne:
 
@@ -194,7 +194,9 @@ Założenia architektoniczne:
 ### W1. API panelu
 
 Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin` (`DeliveryVoter`, wzorzec
-`Pricing/Infrastructure/Security/DiscountCodeVoter.php`, z jedną rolą); inne role 403, bez tokena 401;
+`Pricing/Infrastructure/Security/DiscountCodeVoter.php`, z jedną rolą); wyjątek: listę (`GET
+/api/v1/admin/delivery-methods`) czytają też `support` i `warehouse`, bo to opcje filtra listy zamówień
+(`docs/features/order-management/spec.md`); inne role 403, bez tokena 401;
 `AdminRouteAccessTest` obejmuje nowe trasy.
 
 - `GET /api/v1/admin/delivery-methods`: `{items: DeliveryMethod[]}` bez stronicowania: najpierw aktywne po `position`,
@@ -312,7 +314,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   = `gross`, netto + VAT = brutto dla całości i każdego udziału, udział > 0, stawka każdego udziału jest stawką
   którejś linii zamówienia, `gross` = 0 ⇔ brak udziałów.
 - `Order::place(…, OrderDelivery $delivery)`: każde nowe zamówienie ma metodę (P15). Odtworzenie zamówienia z bazy
-  przyjmuje `null` (zamówienia sprzed epiku i wygenerowane, P17).
+  przyjmuje `null` (zamówienia sprzed epiku, P17).
 - `OrderTotals::of($lines, ?OrderDelivery $delivery)`: netto, VAT i brutto obejmują dostawę; `goodsGross()` = Σ brutto
   linii (towary po rabacie). Płatność, kontrola kwoty `markPaid`, anulowanie
   i zwrot wszystkich sztuk biorą sumę z dostawą (P13).
@@ -468,7 +470,8 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   999,00 zł, „Dostawa następnego dnia roboczego”, kolejność 20, bez szablonu).
 - Komenda `delivery:seed-demo` (warstwa UI Delivery): usuwa metody i ładuje plik; w `prod` tylko z `--force-reset`
   (wzorzec `ordering:seed-demo`). `bin/seed-demo` uruchamia ją po `pricing`.
-- Generator danych demo: zamówienia historii bez dostawy (P17; `COPY` bez nowych kolumn). `OrdersVerifier`
+- Generator danych demo: zamówienia historii z metodą, kosztem i udziałami VAT dostawy (`docs/features/demo-data/spec.md`,
+  „Dostawa zamówień”). `OrdersVerifier`
   (`:67-68`, krotka sum netto, VAT i brutto linii wobec `total_net`, `total_vat`, `total_gross`) dolicza do sum linii
   `delivery_net`, `delivery_vat` i `delivery_gross`, a do kontroli wartość − rabat także `delivery_gross`.
 - E2E zakładają metody seeda; testy panelu tworzą własne metody z unikalnymi nazwami, droższe od metod seeda, z
@@ -505,7 +508,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   z kosztem dostawy, także opłaconego. Zostaje poprawka w przód albo odtworzenie kopii zapasowej.
 - Zamówienie bez metody tylko w oknie wymiany wersji (P19): nowe API odrzuca złożenie bez `deliveryMethodId` (422,
   W5), a `Order::place` wymaga dostawy (W6), więc gdy działają już tylko nowe pody `api`, takie zamówienie nie może
-  powstać. Bez metody zostają zamówienia sprzed epiku i wygenerowana historia demo (P17).
+  powstać. Bez metody zostają zamówienia sprzed epiku (P17).
 - **Po wdrożeniu**, po zgodzie użytkownika jak przy innych sprawdzeniach po wdrożeniu (kryteria „po wdrożeniu”
   w opisie PR): liczba zamówień złożonych po zakończeniu wymiany podów bez metody wynosi 0, czyli
   `SELECT count(*) FROM ordering_order WHERE placed_at > :koniec_wdrozenia AND delivery_method_id IS NULL` = 0

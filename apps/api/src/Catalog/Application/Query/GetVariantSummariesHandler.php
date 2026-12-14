@@ -64,6 +64,7 @@ final readonly class GetVariantSummariesHandler
                 $row['name'],
                 new ProductVariant($ids[$key], VariantValues::stored($row['values']))->label(),
                 null === $image ? null : ListingImage::view($this->imageUrls, $image['key'], $image['alt']),
+                $row['sku'],
             );
         }
 

@@ -7,6 +7,7 @@ namespace App\DemoData\Orders;
 use App\Catalog\Domain\Product\VariantValues;
 use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\GeneratedAccount;
+use App\DemoData\Accounts\Person;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
@@ -25,16 +26,22 @@ use App\DemoData\Pricing\UnitPrice;
 use App\DemoData\Profile\RunContext;
 use App\DemoData\Random\Prng;
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\Contact;
 use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\EmailAddress;
 use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\LineAmounts;
 use App\Ordering\Domain\OrderNumber;
+use App\Ordering\Domain\OrderPickupPoint;
+use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\PaymentState;
 use App\Ordering\Domain\PromotionCopy;
 use App\Ordering\Domain\RequestFingerprint;
 use App\Ordering\Domain\ShippingAddress;
+use App\Ordering\Domain\TrackingNumber;
 use App\Pricing\Domain\Basket\BasketQuote;
+use App\Pricing\Domain\Basket\DeliveryCostSplit;
 use App\Pricing\Domain\Money\Currency as PricingCurrency;
 use App\Pricing\Domain\Money\Money;
 use App\Pricing\Domain\Price\PriceBreakdown;
@@ -66,6 +73,15 @@ use Symfony\Component\Uid\Uuid;
  * The guest access token and the idempotency keys of the order and the payment are random (random_bytes), never from
  * the seed, which is public: an order cannot be read or placed again from a value computed from the seed.
  *
+ * Every order has a delivery as PlaceOrder copies it (DeliveryMethods: about 70% the standard courier, 20% the express
+ * courier, 10% the pickup point of fixtures/delivery-methods.yaml): the cost of the method (0 from its threshold, compared
+ * with the goods before the code), split over the VAT rates of the goods by DeliveryCostSplit and added to the totals,
+ * so the payment, the refunds (the gross total, the delivery included: every return is whole) and the invoice follow it.
+ * An order to a pickup point has a generated point in the city of the contact and its billing details instead of a
+ * shipping address; a shipped order of a method with a tracking template has a tracking number. The draws of the delivery
+ * have a stream of their own (`order-delivery`), so the rest of the order is as it was without them. The payment state is
+ * the one Order::paymentState() derives (paymentStateOf), the SKU of a line the one of its variant.
+ *
  * The catalog the lines take is computed, not read: a product is ProductGenerator::product of its index, the timeline of
  * a variant PriceGenerator::forProduct over the promotions of the plan (PromotionPlanner), the same functions the products
  * step writes its rows from, so the lines hold exactly what the tables hold, and the step needs no table of the catalog.
@@ -76,6 +92,8 @@ final class OrderGenerator
     public const string STREAM = 'order';
     /** The draws of the requests have a stream of their own, so the orders stay as they were without them. */
     public const string REQUEST_STREAM = 'return-request';
+    /** The draws of the delivery (method, pickup point, tracking number) have a stream of their own too. */
+    public const string DELIVERY_STREAM = 'order-delivery';
     public const float GUEST_SHARE = 0.40;
     public const float CODE_SHARE = 0.10;
     private const float TIMEOUT_SHARE = 0.04;
@@ -121,6 +139,8 @@ final class OrderGenerator
         'Nie stwierdziliśmy wady produktu.',
         'Produkt nosi ślady używania.',
     ];
+    private const array POINT_STREETS = ['ul. Mickiewicza', 'ul. Kościuszki', 'ul. Sienkiewicza', 'ul. Polna', 'ul. Parkowa', 'ul. Kolejowa', 'al. Niepodległości', 'ul. 3 Maja'];
+    private const array POINT_HOURS = ['całodobowo', 'pn.–pt. 8:00–20:00, sob. 9:00–15:00', 'pn.–sob. 7:00–22:00'];
     private const array DELAYS = [
         'pay' => [60, 1_500],
         'cancel' => [3_600, 129_600],
@@ -147,6 +167,7 @@ final class OrderGenerator
     /** @var array<string, PriceTimeline> their timelines, by the id of the variant */
     private array $timelines = [];
     private ?Prng $requests = null;
+    private ?Prng $deliveryDraws = null;
 
     public function __construct(
         private readonly string $namespace,
@@ -160,6 +181,7 @@ final class OrderGenerator
         private readonly PromotionIndex $promotions,
         PersonDictionaries $people,
         DiscountCodePlan $codes,
+        private readonly DeliveryMethods $deliveries,
     ) {
         if ($orders < 1 || $customers < 1 || $staff < 1) {
             throw new \InvalidArgumentException('The orders need at least one order, customer and staff member.');
@@ -195,7 +217,11 @@ final class OrderGenerator
         $this->codeChance = 0 === $covered ? 0.0 : min(1.0, self::CODE_SHARE * $orders / $covered);
     }
 
-    public static function forRun(Dictionaries $dictionaries, PersonDictionaries $people, RunContext $context): self
+    /**
+     * @param array<string, string> $deliveryMethodIds the ids of the delivery methods of the shop by lower-case name (the
+     *                                                 loader reads them); the others get an id of the seed
+     */
+    public static function forRun(Dictionaries $dictionaries, PersonDictionaries $people, RunContext $context, array $deliveryMethodIds = []): self
     {
         return new self(
             $context->namespace,
@@ -209,6 +235,7 @@ final class OrderGenerator
             PromotionIndex::of(PromotionPlanner::forRun($dictionaries, $context)->plan(), $dictionaries, $context->namespace),
             $people,
             new DiscountCodePlan($context->namespace, $context->anchor),
+            DeliveryMethods::fromFile($dictionaries->deliveryMethodsFile(), $context->namespace, $deliveryMethodIds),
         );
     }
 
@@ -233,6 +260,7 @@ final class OrderGenerator
         }
         $prng = Prng::forPart($this->namespace, self::STREAM, $part);
         $this->requests = Prng::forPart($this->namespace, self::REQUEST_STREAM, $part);
+        $this->deliveryDraws = Prng::forPart($this->namespace, self::DELIVERY_STREAM, $part);
         $this->specs = [];
         $this->timelines = [];
 
@@ -445,6 +473,7 @@ final class OrderGenerator
                 $unit->net()->amount(), $unit->vat()->amount(), $unit->gross()->amount(), $price->rate->basisPoints(), $product->taxClass,
                 $amounts->net()->amount(), $amounts->vat()->amount(), $amounts->gross()->amount(), $amounts->discount()->amount(),
                 $promotion?->promotionId(), $promotion?->name(), $promotion?->percentOff(), $promotion?->regularUnitGross()->amount(), $promotion?->amountOff(),
+                $variant->sku,
             );
             $net += $amounts->net()->amount();
             $vat += $amounts->vat()->amount();
@@ -457,7 +486,14 @@ final class OrderGenerator
         $contact = Contact::of(EmailAddress::fromString($email), $person->fullName(), $person->phone);
         $address = ShippingAddress::inPoland($person->street, $person->postalCode, $person->city);
         $cart = null === $account ? 'guest:'.DemoUuid::v5($this->namespace, 'cart:'.$draft->index) : 'customer:'.$account->id;
-        $fingerprint = RequestFingerprint::of($cart, $contact, $address, $gross, $code?->code->toString());
+
+        $delivery = $this->delivery($lineSpecs, $subtotal, $person);
+        $net += $delivery->net;
+        $vat += $delivery->vat;
+        $gross += $delivery->gross;
+        $pickupPointId = null === $delivery->pickupPoint ? null : DemoUuid::v5($this->namespace, 'pickup-point:'.$delivery->pickupPoint['code']);
+        $billing = null === $delivery->billing ? null : BillingDetails::stored(...$delivery->billing);
+        $fingerprint = RequestFingerprint::of($cart, $contact, null === $pickupPointId ? $address : null, $gross, $code?->code->toString(), $delivery->methodId, null, $billing, $pickupPointId);
 
         $cycle = $this->cycle($draft, $gross);
 
@@ -489,8 +525,103 @@ final class OrderGenerator
                 $cycle['paidAt'],
             ),
             null === $code ? null : new CodeUsageSpec($draft->usageId, $code->id, $at, 'payment_timeout' === $cycle['cancellationReason'] ? $cycle['cancelledAt'] : null),
+            self::paymentStateOf($cycle['status'], $cycle['paidAt'], $cycle['refundAmount'], $cycle['refundCompletedAt'], null !== $cycle['returnedAt'])->value,
+            self::tracked($delivery, null !== $cycle['shippedAt']),
             $this->request($draft, $cycle, $lineSpecs),
         );
+    }
+
+    /**
+     * The delivery of the order: the method of the draw, its cost for the goods (the threshold against the goods before
+     * the code) split over the VAT rates of the goods after the discounts, a pickup point in the city of the contact for
+     * a method to a pickup point (with the billing details of the contact, as the checkout requires them) and a tracking
+     * number candidate (tracked() keeps it for a shipped order of a method with a template). Every order draws the same
+     * numbers.
+     *
+     * @param list<OrderLineSpec> $lines
+     */
+    private function delivery(array $lines, int $subtotal, Person $person): DeliverySpec
+    {
+        $prng = $this->deliveryDraws ?? throw new \LogicException('A delivery is drawn in a part only.');
+        $method = $this->deliveries->draw($prng);
+        $pointNumber = $prng->int(1, 999);
+        $street = $prng->pick(self::POINT_STREETS);
+        $house = $prng->int(1, 120);
+        $hours = $prng->pick(self::POINT_HOURS);
+        $trackingNumber = \sprintf('PL%012d', $prng->int(0, 999_999_999_999));
+        TrackingNumber::fromString($trackingNumber);
+
+        $cost = $method->costFor($subtotal);
+        $goodsByRate = [];
+        foreach ($lines as $line) {
+            $goodsByRate[$line->vatRateBp] = ($goodsByRate[$line->vatRateBp] ?? 0) + $line->lineGross;
+        }
+        $shares = [];
+        $net = $vat = 0;
+        if ($cost > 0) {
+            foreach (DeliveryCostSplit::of($cost, $goodsByRate) as $share) {
+                $shares[] = ['rateBp' => $share->rate()->basisPoints(), 'gross' => $share->gross()->amount(), 'net' => $share->net()->amount(), 'vat' => $share->vat()->amount()];
+                $net += $share->net()->amount();
+                $vat += $share->vat()->amount();
+            }
+        }
+
+        $point = $billing = null;
+        if ($method->toPickupPoint) {
+            $code = self::cityCode($person->city).\sprintf('%03d', $pointNumber);
+            $copy = OrderPickupPoint::of($code, 'Automat paczkowy '.$code, \sprintf('%s %d', $street, $house), $person->postalCode, $person->city, $hours);
+            $point = ['code' => $copy->code(), 'name' => $copy->name(), 'street' => $copy->street(), 'postalCode' => $copy->postalCode(), 'city' => $copy->city(), 'openingHours' => $copy->openingHours()];
+            $billing = ['type' => 'person', 'name' => $person->fullName(), 'nip' => null, 'street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city];
+        }
+
+        return new DeliverySpec($method->id, $method->name, $method->trackingUrlTemplate, $cost, $net, $vat, $shares, $point, $billing, $trackingNumber);
+    }
+
+    /**
+     * The delivery with its tracking number only when the order was shipped and its method has a template (a shipment of
+     * a method without one is not followed).
+     */
+    private static function tracked(DeliverySpec $delivery, bool $shipped): DeliverySpec
+    {
+        if ($shipped && null !== $delivery->trackingUrlTemplate) {
+            return $delivery;
+        }
+
+        return new DeliverySpec($delivery->methodId, $delivery->methodName, $delivery->trackingUrlTemplate, $delivery->gross, $delivery->net, $delivery->vat, $delivery->shares, $delivery->pickupPoint, $delivery->billing, null);
+    }
+
+    /**
+     * The three letters of a city in capitals without the Polish letters: the first part of the code of a point.
+     */
+    private static function cityCode(string $city): string
+    {
+        $ascii = strtr($city, ['ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z', 'Ą' => 'A', 'Ć' => 'C', 'Ę' => 'E', 'Ł' => 'L', 'Ń' => 'N', 'Ó' => 'O', 'Ś' => 'S', 'Ź' => 'Z', 'Ż' => 'Z']);
+
+        return str_pad(strtoupper(substr((string) preg_replace('/[^A-Za-z]/', '', $ascii), 0, 3)), 3, 'X');
+    }
+
+    /**
+     * Where the money of an order stands, by the rule of Order::paymentState() on what the cycle decided: a refund not
+     * transferred (of a cancellation or of a return) first, then a new order waiting, then one never paid, then one with
+     * nothing refunded, then the refunded one (cancelled or returned as a whole, every refund transferred).
+     */
+    public static function paymentStateOf(string $status, ?\DateTimeImmutable $paidAt, ?int $refundAmount, ?\DateTimeImmutable $refundCompletedAt, bool $returned): PaymentState
+    {
+        if (null !== $refundAmount && null === $refundCompletedAt) {
+            return PaymentState::RefundPending;
+        }
+        $status = OrderStatus::from($status);
+        if (OrderStatus::New === $status) {
+            return PaymentState::Awaiting;
+        }
+        if (null === $paidAt) {
+            return PaymentState::Unpaid;
+        }
+        if (null === $refundAmount && !$returned) {
+            return PaymentState::Paid;
+        }
+
+        return OrderStatus::Cancelled === $status || OrderStatus::Returned === $status ? PaymentState::Refunded : PaymentState::PartiallyRefunded;
     }
 
     /**
@@ -628,7 +759,7 @@ final class OrderGenerator
     }
 
     /**
-     * @return array{'customer'|'guest', GeneratedAccount|null, \App\DemoData\Accounts\Person}
+     * @return array{'customer'|'guest', GeneratedAccount|null, Person}
      */
     private function owner(OrderDraft $draft): array
     {

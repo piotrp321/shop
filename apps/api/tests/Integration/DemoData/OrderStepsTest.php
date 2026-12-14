@@ -15,6 +15,7 @@ use App\Inventory\Domain\Stock\VariantId as StockVariantId;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineReservationRepository;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Ordering\Domain\IdempotencyKey;
+use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNumber;
 use App\Ordering\Domain\OrderStatus;
@@ -153,10 +154,11 @@ final class OrderStepsTest extends KernelTestCase
         $reservations = new DoctrineReservationRepository($connection);
         $stock = new DoctrineStockItemRepository($connection, new RecordingDomainEventPublisher());
 
-        foreach ($connection->fetchAllAssociative('SELECT id, paid_at, discount_code, total_gross FROM ordering_order ORDER BY number') as $position => $row) {
+        foreach ($connection->fetchAllAssociative('SELECT id, paid_at, discount_code, total_gross, payment_state, tracking_number, pickup_point IS NOT NULL AS pickup, delivery_gross FROM ordering_order ORDER BY number') as $position => $row) {
             $id = $this->text($row['id']);
             $order = $orders->get(OrderId::fromString($id));
             self::assertSame($id, $order->id()->toString());
+            $this->assertTheDeliveryAndThePaymentStateAreTheOnesOfTheAggregate($order, $row);
             if (null !== $row['paid_at']) {
                 $payment = $payments->latestOfOrder(PaymentOrderId::fromString($id));
                 self::assertNotNull($payment, $id);
@@ -184,6 +186,28 @@ final class OrderStepsTest extends KernelTestCase
         self::assertSame(\count($variants), $found);
         self::assertContains(ProviderCode::DemoCard->value, array_map($this->text(...), $connection->fetchFirstColumn('SELECT DISTINCT provider FROM payment_payment')));
         $this->assertTheRequestsReconstituteWithTheReturnsTheyRegistered();
+    }
+
+    /**
+     * The aggregate derives from the stored order what the generator wrote: its payment state, the total with the
+     * delivery, the delivery with its shares, the pickup point, the tracking number and the SKU of each line.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function assertTheDeliveryAndThePaymentStateAreTheOnesOfTheAggregate(Order $order, array $row): void
+    {
+        $number = $order->number()->toString();
+        self::assertSame($this->text($row['payment_state']), $order->paymentState()->value, $number);
+        self::assertSame($this->int($row['total_gross']), $order->totals()->gross()->amount(), $number);
+        $delivery = $order->delivery();
+        self::assertNotNull($delivery, $number);
+        self::assertSame($this->int($row['delivery_gross']), $delivery->gross()->amount(), $number);
+        self::assertSame((bool) $row['pickup'], null !== $order->pickupPoint(), $number);
+        self::assertSame(null === $row['tracking_number'] ? null : $this->text($row['tracking_number']), $order->trackingNumber()?->toString(), $number);
+        foreach ($order->lines() as $line) {
+            $sku = $this->connection()->fetchOne('SELECT sku FROM catalog_product_variant WHERE id = ?', [$line->variantId()->toString()]);
+            self::assertSame($this->text($sku), $line->sku(), $number);
+        }
     }
 
     /**

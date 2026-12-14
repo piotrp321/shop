@@ -25,7 +25,7 @@ function customer(overrides: Partial<Customer> = {}): Customer {
 }
 
 function order(number: string, overrides: Partial<OrderListItem> = {}): OrderListItem {
-  return { orderId: `id-${number}`, number, placedAt: "2026-11-05T12:30:00+00:00", status: "paid", email: "anna.nowak@example.com", fullName: "Anna Nowak", totalGross: 39998, currency: "PLN", itemCount: 3, refund: null, ...overrides };
+  return { orderId: `id-${number}`, number, placedAt: "2026-11-05T12:30:00+00:00", status: "paid", email: "anna.nowak@example.com", fullName: "Anna Nowak", totalGross: 39998, currency: "PLN", itemCount: 3, refund: null, paymentState: "paid", deliveryMethodName: "Kurier standardowy", pickup: false, ...overrides };
 }
 
 interface Served {

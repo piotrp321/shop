@@ -5819,7 +5819,7 @@
                     "Delivery"
                 ],
                 "summary": "The delivery methods",
-                "description": "Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the inactive ones by name (a method is never deleted, only disabled). Administrators only.",
+                "description": "Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the inactive ones by name (a method is never deleted, only disabled). The staff who see the orders (administrator, support, warehouse): the filter of the order list.",
                 "operationId": "listDeliveryMethods",
                 "responses": {
                     "200": {
@@ -5843,7 +5843,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member sees no orders (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -8978,7 +8978,7 @@
                     "Ordering"
                 ],
                 "summary": "Order list",
-                "description": "A page of orders, newest first (then by id) or in the order of `sort` (by the moment of placement or by the amount, then by id); with `refund=pending` only the orders with a refund to do, the nearest due date first (then by id), with `refund=overdue` only those past their due date (a subset of the pending ones in the same order, so the cursor of one leads the other); both take no `sort` and no range of days. The status filter, the search and the range of days combine with it (the search with `refund=pending` too); sorting by the amount takes no search and no range of days. The search `q` is an exact order number (`R-100001`, any letter case), or a complete email address (a domain with a dot), exactly and in any letter case, otherwise a fragment of 3 to 100 characters of the number, the email or the name (any letter case, `%` and `_` mean themselves; `jan@gm` is a fragment); anything else is a 400 at `q`. `placedFrom` and `placedTo` are days of Europe/Warsaw (`YYYY-MM-DD`, both included), `placedFrom` after `placedTo` is a 400. Page with the opaque `nextCursor` as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching orders, counted up to 10 000. With `customerId` only the orders of that customer, newest first, with the status filter only (its history on the card of the customer). Administrators, support and the warehouse only.",
+                "description": "A page of orders, newest first (then by id) or in the order of `sort` (by the moment of placement or by the amount, then by id); with `refund=pending` only the orders with a refund to do, the nearest due date first (then by id), with `refund=overdue` only those past their due date (a subset of the pending ones in the same order, so the cursor of one leads the other); both take no `sort` and no range of days. The status filter, the search and the range of days combine with it (the search with `refund=pending` too); sorting by the amount takes no search, no range of days and no delivery method. The search `q` is an exact order number (`R-100001`, any letter case), or a complete email address (a domain with a dot), exactly and in any letter case, otherwise a fragment of 3 to 100 characters of the number, the email or the name (any letter case, `%` and `_` mean themselves; `jan@gm` is a fragment); anything else is a 400 at `q`. `placedFrom` and `placedTo` are days of Europe/Warsaw (`YYYY-MM-DD`, both included), `placedFrom` after `placedTo` is a 400. Page with the opaque `nextCursor` as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching orders, counted up to 10 000. With `customerId` only the orders of that customer, newest first, with the status filter only (its history on the card of the customer). Administrators, support and the warehouse only.",
                 "operationId": "listOrders",
                 "parameters": [
                     {
@@ -9039,7 +9039,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "The order: `-placedAt` (newest first, the default), `placedAt`, `-total` (the highest amount first) or `total`; the id breaks the ties. Not with `refund=pending`; the amount not with `q` or the range of days.",
+                        "description": "The order: `-placedAt` (newest first, the default), `placedAt`, `-total` (the highest amount first) or `total`; the id breaks the ties. Not with `refund=pending`; the amount not with `q`, the range of days or `deliveryMethodId`.",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -9061,6 +9061,33 @@
                             "type": "string",
                             "maxLength": 255,
                             "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "payment",
+                        "in": "query",
+                        "description": "Only the orders whose money stands so: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded`, `refunded`. Not with `refund` or `customerId`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "awaiting",
+                                "unpaid",
+                                "paid",
+                                "refund_pending",
+                                "partially_refunded",
+                                "refunded"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "deliveryMethodId",
+                        "in": "query",
+                        "description": "Only the orders delivered by this method (the `id` of a delivery method). Not with `customerId` or `sort` by the amount.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
                         }
                     },
                     {
@@ -9717,6 +9744,63 @@
                     },
                     "422": {
                         "description": "The version is not an integer of at least 1, the note breaks its rules, or a key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/orders/queues": {
+            "get": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Order queues",
+                "description": "The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.",
+                "operationId": "getOrderQueues",
+                "responses": {
+                    "200": {
+                        "description": "The queues.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderQueues"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see orders (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -12533,6 +12617,65 @@
                 },
                 "type": "object"
             },
+            "OrderQueues": {
+                "description": "The queues of work over the orders; null for a queue the roles of the staff member do not show.",
+                "required": [
+                    "paidToShip",
+                    "awaitingPayment",
+                    "pendingRefunds",
+                    "overdueRefunds",
+                    "returnRequests",
+                    "limit"
+                ],
+                "properties": {
+                    "paidToShip": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "awaitingPayment": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "pendingRefunds": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "overdueRefunds": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "returnRequests": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "limit": {
+                        "description": "The limit of every count; a capped count is shown as more than it.",
+                        "type": "integer",
+                        "example": 1000
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderList": {
                 "description": "A page of the order list.",
                 "required": [
@@ -12577,7 +12720,10 @@
                     "totalGross",
                     "currency",
                     "itemCount",
-                    "refund"
+                    "refund",
+                    "paymentState",
+                    "deliveryMethodName",
+                    "pickup"
                 ],
                 "properties": {
                     "orderId": {
@@ -12628,9 +12774,34 @@
                                 "$ref": "#/components/schemas/BackofficeOrderListRefund"
                             }
                         ]
+                    },
+                    "paymentState": {
+                        "$ref": "#/components/schemas/BackofficeOrderPaymentState"
+                    },
+                    "deliveryMethodName": {
+                        "description": "The name of the delivery method as copied at the placement; null for an order placed without one.",
+                        "type": "string",
+                        "example": "Kurier standardowy",
+                        "nullable": true
+                    },
+                    "pickup": {
+                        "description": "Whether the order goes to a pickup point.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
+            },
+            "BackofficeOrderPaymentState": {
+                "description": "Where the money of the order stands, derived from the order: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded` (refunds of returns made, part of the order kept), `refunded` (all of it made back).",
+                "type": "string",
+                "enum": [
+                    "awaiting",
+                    "unpaid",
+                    "paid",
+                    "refund_pending",
+                    "partially_refunded",
+                    "refunded"
+                ]
             },
             "BackofficeOrderListRefund": {
                 "required": [
@@ -12712,7 +12883,9 @@
                     "history",
                     "refund",
                     "returns",
+                    "paymentState",
                     "allowedTransitions",
+                    "transitionEffects",
                     "canCompleteRefund",
                     "canChangeTrackingNumber",
                     "canRestockReturn",
@@ -12914,11 +13087,21 @@
                             "$ref": "#/components/schemas/BackofficeOrderReturn"
                         }
                     },
+                    "paymentState": {
+                        "$ref": "#/components/schemas/BackofficeOrderPaymentState"
+                    },
                     "allowedTransitions": {
                         "description": "The changes of the status the staff member of the token may make now (the status allows them and so do their roles).",
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/BackofficeOrderTransition"
+                        }
+                    },
+                    "transitionEffects": {
+                        "description": "What each of `allowedTransitions` does besides the status, in the same order, for the window that confirms it.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BackofficeOrderTransitionEffects"
                         }
                     },
                     "canCompleteRefund": {
@@ -13432,9 +13615,108 @@
                 },
                 "type": "object"
             },
+            "BackofficeOrderTransitionEffects": {
+                "required": [
+                    "transition",
+                    "refund",
+                    "customerNotified",
+                    "stockReleased",
+                    "invoiceIssued",
+                    "invoiceCorrected"
+                ],
+                "properties": {
+                    "transition": {
+                        "$ref": "#/components/schemas/BackofficeOrderTransition"
+                    },
+                    "refund": {
+                        "description": "The refund the change opens (the cancellation of a paid order); null when none. The refund of a return depends on its pieces, see `POST /orders/{orderId}/return-quote`.",
+                        "required": [
+                            "amount",
+                            "currency",
+                            "dueAt"
+                        ],
+                        "properties": {
+                            "amount": {
+                                "type": "integer",
+                                "example": 39998
+                            },
+                            "currency": {
+                                "type": "string",
+                                "enum": [
+                                    "PLN"
+                                ]
+                            },
+                            "dueAt": {
+                                "description": "RFC 3339, UTC; the due date if the change were made now.",
+                                "type": "string",
+                                "format": "date-time"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "customerNotified": {
+                        "description": "The customer gets an email about it.",
+                        "type": "boolean"
+                    },
+                    "stockReleased": {
+                        "description": "The reservations of the order go back on the stock.",
+                        "type": "boolean"
+                    },
+                    "invoiceIssued": {
+                        "description": "The invoice of the order is issued.",
+                        "type": "boolean"
+                    },
+                    "invoiceCorrected": {
+                        "description": "A correction of the invoice of the order is issued (a return).",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeOrderLineImage": {
+                "description": "The main image of the product as Catalog has it now, with signed URLs.",
+                "required": [
+                    "alt",
+                    "variants"
+                ],
+                "properties": {
+                    "alt": {
+                        "type": "string"
+                    },
+                    "variants": {
+                        "description": "Signed URLs by output format (the file extension), widths ascending.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "required": [
+                                    "width",
+                                    "url"
+                                ],
+                                "properties": {
+                                    "width": {
+                                        "type": "integer",
+                                        "example": 96
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "format": "uri"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderLine": {
                 "required": [
                     "variantId",
+                    "productId",
+                    "sku",
+                    "image",
                     "productName",
                     "variantLabel",
                     "quantity",
@@ -13448,6 +13730,26 @@
                     "returnableQuantity"
                 ],
                 "properties": {
+                    "productId": {
+                        "description": "The product of the variant at the placement (the link to the product works also for a draft).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sku": {
+                        "description": "The SKU of the variant at the placement; null when it had none.",
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 40
+                    },
+                    "image": {
+                        "description": "The main image of the product as Catalog has it now; null without one, for a product removed or in a draft, or when Catalog cannot be read.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderLineImage"
+                            }
+                        ]
+                    },
                     "variantId": {
                         "type": "string",
                         "format": "uuid"
@@ -13894,7 +14196,9 @@
                 "description": "The refund a return of the given pieces would make, counted as the return counts it.",
                 "required": [
                     "amount",
-                    "currency"
+                    "currency",
+                    "dueAt",
+                    "customerNotified"
                 ],
                 "properties": {
                     "amount": {
@@ -13906,6 +14210,15 @@
                     "currency": {
                         "type": "string",
                         "example": "PLN"
+                    },
+                    "dueAt": {
+                        "description": "RFC 3339, UTC; the due date of the refund if the return were registered now.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "customerNotified": {
+                        "description": "The customer gets an email about the return.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -17516,6 +17829,24 @@
                         "default": null,
                         "maxLength": 255,
                         "minLength": 1
+                    },
+                    "payment": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "awaiting",
+                            "unpaid",
+                            "paid",
+                            "refund_pending",
+                            "partially_refunded",
+                            "refunded"
+                        ]
+                    },
+                    "deliveryMethodId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"

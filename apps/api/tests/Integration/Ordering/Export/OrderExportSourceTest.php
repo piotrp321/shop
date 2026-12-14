@@ -37,13 +37,13 @@ final class OrderExportSourceTest extends KernelTestCase
 
     public function testTheHeaderAndARowOfAnOrderWithAndWithoutAPendingRefund(): void
     {
-        self::assertSame(['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'id_zamowienia'], $this->source->header());
+        self::assertSame(['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'platnosc', 'dostawa', 'id_zamowienia'], $this->source->header());
         $returned = BackofficeOrderFixture::order($this->connection, 'returned', '2026-11-05 10:00:00+00:00', 'R-100001', email: 'anna@example.com', quantities: [2, 3], refundDueAt: '2026-11-19 11:00:00+00:00', fullName: 'Anna Nowak');
         $paid = BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-04 10:00:00+00:00', 'R-100002');
 
         self::assertSame([
-            ['R-100001', '2026-11-05 11:00:00', 'Zwrócone', 'anna@example.com', 'Anna Nowak', '50,00', 'PLN', 5, '50,00', '2026-11-19 12:00:00', $returned],
-            ['R-100002', '2026-11-04 11:00:00', 'Opłacone', 'jan@example.com', 'Jan Kowalski', '10,00', 'PLN', 1, null, null, $paid],
+            ['R-100001', '2026-11-05 11:00:00', 'Zwrócone', 'anna@example.com', 'Anna Nowak', '50,00', 'PLN', 5, '50,00', '2026-11-19 12:00:00', 'Zwrot do wykonania', null, $returned],
+            ['R-100002', '2026-11-04 11:00:00', 'Opłacone', 'jan@example.com', 'Jan Kowalski', '10,00', 'PLN', 1, null, null, 'Opłacone', null, $paid],
         ], $this->rows(new OrderExportQuery()));
     }
 
@@ -71,14 +71,14 @@ final class OrderExportSourceTest extends KernelTestCase
         $startedAt = new \DateTimeImmutable(self::STARTED_AT);
 
         $page = $this->source->page($filters, null, $startedAt, 2);
-        self::assertSame([$a, $b], array_column($page->rows, 10));
+        self::assertSame([$a, $b], array_column($page->rows, 12));
         self::assertFalse($page->ended);
         BackofficeOrderFixture::order($this->connection, 'new', '2026-12-01 12:30:00+00:00', 'R-100100');
         $this->connection->update('ordering_order', ['status' => 'shipped', 'shipped_at' => '2026-11-04 10:00:00+00:00'], ['id' => $a]);
         $this->connection->update('ordering_order', ['status' => 'shipped', 'shipped_at' => '2026-11-04 10:00:00+00:00'], ['id' => $c]);
         $rest = $this->source->page($filters, $page->cursor, $startedAt, 2);
 
-        self::assertSame([[$c, 'Wysłane'], [$atTheStart, 'Czeka na płatność']], array_map(static fn (array $row): array => [$row[10], $row[2]], $rest->rows));
+        self::assertSame([[$c, 'Wysłane'], [$atTheStart, 'Czeka na płatność']], array_map(static fn (array $row): array => [$row[12], $row[2]], $rest->rows));
         self::assertTrue($rest->ended);
         self::assertSame($rest->cursor, $this->source->page($filters, $rest->cursor, $startedAt, 2)->cursor, 'the end stays the end');
     }
@@ -97,6 +97,10 @@ final class OrderExportSourceTest extends KernelTestCase
         self::assertSame([$overdue, $laterDue], $this->ids(new OrderExportQuery(refund: 'pending'), 1), 'the nearest due date first');
         self::assertSame([$overdue], $this->ids(new OrderExportQuery(refund: 'overdue')), 'due before the start of the job');
         self::assertSame([$shipped, $overdue], $this->ids(new OrderExportQuery(placedFrom: '2026-11-02', placedTo: '2026-11-03')));
+        self::assertSame([$overdue, $laterDue], $this->ids(new OrderExportQuery(payment: 'refund_pending'), 1));
+        $courier = BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-06 10:00:00+00:00', 'R-100006', deliveryMethodId: '0192f0c4-7c1a-7c4e-9a6e-0000000000c1', deliveryMethodName: 'Kurier');
+        self::assertSame([$courier], $this->ids(new OrderExportQuery(deliveryMethodId: '0192F0C4-7C1A-7C4E-9A6E-0000000000C1')));
+        self::assertSame('Kurier', $this->rows(new OrderExportQuery(deliveryMethodId: '0192f0c4-7c1a-7c4e-9a6e-0000000000c1'))[0][11]);
     }
 
     public function testTheFiltersAreDescribedInPolish(): void
@@ -106,6 +110,7 @@ final class OrderExportSourceTest extends KernelTestCase
             $this->source->describe(new OrderExportQuery(status: 'shipped', refund: 'overdue', q: 'jan', placedFrom: '2026-11-01', placedTo: '2026-11-30', customerId: 'kc-customer-1')),
         );
         self::assertSame(['Zwroty: do wykonania'], $this->source->describe(new OrderExportQuery(refund: 'pending')));
+        self::assertSame(['Płatność: Częściowo zwrócone', 'Metoda dostawy: 0192f0c4-7c1a-7c4e-9a6e-0000000000c1'], $this->source->describe(new OrderExportQuery(payment: 'partially_refunded', deliveryMethodId: '0192f0c4-7c1a-7c4e-9a6e-0000000000c1')));
         self::assertSame([], $this->source->describe(new OrderExportQuery(sort: 'total')));
     }
 
@@ -114,7 +119,7 @@ final class OrderExportSourceTest extends KernelTestCase
      */
     private function ids(OrderExportQuery $filters, int $limit = 10): array
     {
-        return array_column($this->rows($filters, $limit), 10);
+        return array_column($this->rows($filters, $limit), 12);
     }
 
     /**

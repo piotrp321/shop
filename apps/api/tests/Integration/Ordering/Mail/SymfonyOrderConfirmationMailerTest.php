@@ -94,7 +94,7 @@ final class SymfonyOrderConfirmationMailerTest extends KernelTestCase
             'Jan Kowalski',
             '+48600100200',
             new ShippingAddressView('Długa 1', '00-950', 'Warszawa', 'PL'),
-            [new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'Buty Asfalt', '42', 2, 61_728, 123_456, 0, 123_456, null)],
+            [new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'Buty Asfalt', '42', 2, 61_728, 123_456, 0, 123_456, null, '0192f0c4-7c1a-7c4e-9a6e-0000000000aa', null)],
             null,
             null,
             null,

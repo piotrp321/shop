@@ -15,9 +15,16 @@ use App\DemoData\Pricing\DiscountCodeSpec;
 use App\DemoData\Profile\DemoProfile;
 use App\DemoData\Profile\RunContext;
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\Order;
+use App\Ordering\Domain\OrderDelivery;
+use App\Ordering\Domain\OrderDeliveryShare;
 use App\Ordering\Domain\OrderNumber;
+use App\Ordering\Domain\OrderPickupPoint;
+use App\Ordering\Domain\PaymentState;
+use App\Ordering\Domain\TrackingNumber;
+use App\Pricing\Domain\Basket\BasketDeliveryOption;
 use App\Pricing\Domain\Basket\BasketLine;
 use App\Pricing\Domain\Basket\BasketPrice;
 use App\Pricing\Domain\Basket\BasketPromotion;
@@ -32,6 +39,7 @@ use App\Pricing\Domain\Promotion\EffectivePrice;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * The orders of the profile small as a pure function of the seed, the anchor and the index, over the catalog the earlier
@@ -193,6 +201,8 @@ final class OrderGeneratorTest extends TestCase
                 self::assertSame($price->promotion?->benefit->amountOff(), $line->promotionAmountOff);
                 self::assertSame(null === $price->promotion ? null : $price->regular->amount(), $line->regularUnitGross);
                 self::assertSame($product->taxClass, $line->taxClass);
+                $sku = array_values(array_filter($product->variants, static fn ($variant): bool => $variant->id === $line->variantId))[0]->sku;
+                self::assertSame($sku, $line->sku, 'A line copies the SKU of its variant.');
             }
             self::assertSame(\count($variants), \count(array_unique($variants)), 'A variant is on one line of an order.');
         }
@@ -221,11 +231,18 @@ final class OrderGeneratorTest extends TestCase
                 $prices[$line->variantId] = new BasketPrice($effective, TaxClass::fromString($line->taxClass), $promotion);
             }
             $code = null === $order->discountCode ? null : self::aggregate($codes[$order->discountCode]);
-            $quote = BasketQuote::of($lines, $prices, [], $code, 0, [], $order->placedAt);
+            $method = self::methodOf($order);
+            $quote = BasketQuote::of($lines, $prices, [], $code, 0, [new BasketDeliveryOption($order->delivery->methodId, $method['priceGross'], $method['freeFromGross'] ?? null)], $order->placedAt);
 
             self::assertNull($quote->rejection(), $order->number);
             self::assertSame($quote->discountGross()->amount(), $order->discountGross ?? 0);
-            self::assertSame([$quote->net()->amount(), $quote->vat()->amount(), $quote->gross()->amount()], [$order->totalNet, $order->totalVat, $order->totalGross]);
+            // The total of the order is the goods of the quote and the delivery at the cost the quote gives the method.
+            self::assertSame(
+                [$quote->net()->amount() + $order->delivery->net, $quote->vat()->amount() + $order->delivery->vat, $quote->gross()->amount() + $order->delivery->gross],
+                [$order->totalNet, $order->totalVat, $order->totalGross],
+            );
+            self::assertSame($quote->deliveries()[0]->costGross, $order->delivery->gross, $order->number);
+            self::assertSame($quote->deliveries()[0]->totalGross, $order->totalGross, $order->number);
             foreach ($quote->lines() as $position => $quoted) {
                 $line = $order->lines[$position];
                 self::assertSame(
@@ -245,6 +262,133 @@ final class OrderGeneratorTest extends TestCase
             }
         }
         self::assertGreaterThan(0, $withCode);
+    }
+
+    /**
+     * The method of the fixture an order copied (the generator takes its id from the seed: the test finds it by name).
+     *
+     * @return array{name: string, priceGross: int, freeFromGross?: int, trackingUrlTemplate?: string, kind?: string}
+     */
+    private static function methodOf(OrderSpec $order): array
+    {
+        $methods = Yaml::parseFile(self::directory().'/../delivery-methods.yaml');
+        self::assertIsArray($methods);
+        foreach ($methods as $method) {
+            if (\is_array($method) && ($method['name'] ?? null) === $order->delivery->methodName) {
+                /** @var array{name: string, priceGross: int, freeFromGross?: int, trackingUrlTemplate?: string, kind?: string} $method */
+                return $method;
+            }
+        }
+        self::fail('The order '.$order->number.' has a method that is not in fixtures/delivery-methods.yaml.');
+    }
+
+    /**
+     * Every order has the copy of a method of the fixture as PlaceOrder makes it: the name and the template of the method,
+     * its cost shared out over the VAT rates of the goods so that the delivery is valid for the aggregate, a free one
+     * (over the threshold) with no share; the shares of the Pricing rule (the quote of the test above gives the cost).
+     */
+    public function testTheDeliveryIsTheCopyOfAMethodOfTheFixtureAsTheAggregateKeepsIt(): void
+    {
+        $free = $paid = 0;
+        foreach (self::orders() as $order) {
+            $method = self::methodOf($order);
+            $delivery = $order->delivery;
+            self::assertSame($method['trackingUrlTemplate'] ?? null, $delivery->trackingUrlTemplate);
+            $shares = array_map(static fn (array $share): OrderDeliveryShare => OrderDeliveryShare::of($share['rateBp'], $share['gross'], $share['net'], $share['vat'], Currency::PLN), $delivery->shares);
+            // OrderDelivery refuses shares that are not the cost; a share is at the rate of a line (Order::place).
+            $copy = OrderDelivery::of($delivery->methodId, $delivery->methodName, $delivery->trackingUrlTemplate, $delivery->gross, $shares, Currency::PLN);
+            self::assertSame([$delivery->net, $delivery->vat], [$copy->net()->amount(), $copy->vat()->amount()]);
+            $rates = array_map(static fn ($line): int => $line->vatRateBp, $order->lines);
+            foreach ($delivery->shares as $share) {
+                self::assertContains($share['rateBp'], $rates, $order->number);
+            }
+            self::assertSame([] === $delivery->shares, 0 === $delivery->gross);
+            0 === $delivery->gross ? ++$free : ++$paid;
+            // The refund of a cancellation or a whole return is the total with the delivery; so is the payment.
+            if (null !== $order->refundAmount) {
+                self::assertSame($order->totalGross, $order->refundAmount, $order->number);
+            }
+            if (null !== $order->payment) {
+                self::assertSame($order->totalGross, $order->payment->amount, $order->number);
+            }
+        }
+        self::assertGreaterThan(0, $free, 'No order over the free delivery threshold.');
+        self::assertGreaterThan(0, $paid);
+    }
+
+    public function testAnOrderToAPickupPointHasACopyOfThePointAndBillingDetailsInsteadOfAnAddressTheOthersNone(): void
+    {
+        $pickup = 0;
+        foreach (self::orders() as $order) {
+            $delivery = $order->delivery;
+            $toPickupPoint = 'pickup_point' === (self::methodOf($order)['kind'] ?? 'courier');
+            self::assertSame($toPickupPoint, null !== $delivery->pickupPoint, $order->number);
+            self::assertSame($toPickupPoint, null !== $delivery->billing, $order->number);
+            if (null === $delivery->pickupPoint || null === $delivery->billing) {
+                continue;
+            }
+            ++$pickup;
+            $point = OrderPickupPoint::of(...$delivery->pickupPoint);
+            self::assertSame([$order->postalCode, $order->city], [$point->postalCode(), $point->city()], 'The point is in the city of the contact.');
+            GeneratedText::assertInTheFormOfTheRule($point->name(), 'point of '.$order->number);
+            self::assertSame(['person', $order->fullName, null, $order->street, $order->postalCode, $order->city], array_values($delivery->billing));
+        }
+        self::assertGreaterThan(0, $pickup);
+    }
+
+    public function testAShippedOrderOfAMethodWithATemplateHasAValidTrackingNumberTheOthersNone(): void
+    {
+        $tracked = 0;
+        foreach (self::orders() as $order) {
+            $shipped = null !== $order->shippedAt;
+            if ($shipped && null !== $order->delivery->trackingUrlTemplate) {
+                self::assertNotNull($order->delivery->trackingNumber, $order->number);
+                self::assertSame($order->delivery->trackingNumber, TrackingNumber::fromString($order->delivery->trackingNumber)->toString());
+                ++$tracked;
+            } else {
+                self::assertNull($order->delivery->trackingNumber, $order->number);
+            }
+        }
+        self::assertGreaterThan(0, $tracked);
+    }
+
+    /**
+     * The rule of Order::paymentState() on the cycle of each order; the aggregate itself is compared in OrderStepsTest.
+     */
+    public function testThePaymentStateFollowsTheStatusAndTheRefunds(): void
+    {
+        $states = [];
+        foreach (self::orders() as $order) {
+            $returned = null !== $order->returnedAt;
+            $pending = null !== $order->refundAmount && null === $order->refundCompletedAt;
+            $expected = match (true) {
+                $pending => PaymentState::RefundPending,
+                null === $order->paidAt => PaymentState::Unpaid,
+                null !== $order->refundAmount => PaymentState::Refunded,
+                default => PaymentState::Paid,
+            };
+            self::assertSame($expected->value, $order->paymentState, $order->number.' '.$order->status);
+            $states[] = $order->paymentState;
+            if ($returned) {
+                self::assertContains($order->paymentState, ['refund_pending', 'refunded']);
+            }
+        }
+        $states = array_values(array_unique($states));
+        sort($states);
+        self::assertSame(['paid', 'refund_pending', 'refunded', 'unpaid'], $states);
+    }
+
+    public function testThePaymentStateRuleOfEachCase(): void
+    {
+        $at = new \DateTimeImmutable(self::ANCHOR);
+        self::assertSame(PaymentState::Awaiting, OrderGenerator::paymentStateOf('new', null, null, null, false));
+        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('cancelled', $at, 100, null, false));
+        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('returned', $at, 100, null, true));
+        self::assertSame(PaymentState::Unpaid, OrderGenerator::paymentStateOf('cancelled', null, null, null, false));
+        self::assertSame(PaymentState::Paid, OrderGenerator::paymentStateOf('delivered', $at, null, null, false));
+        self::assertSame(PaymentState::Refunded, OrderGenerator::paymentStateOf('cancelled', $at, 100, $at, false));
+        self::assertSame(PaymentState::Refunded, OrderGenerator::paymentStateOf('returned', $at, 100, $at, true));
+        self::assertSame(PaymentState::PartiallyRefunded, OrderGenerator::paymentStateOf('delivered', $at, 100, $at, true));
     }
 
     public function testTheHistoryFollowsTheColumnsWithTheActorsAllowedForEachTransition(): void
@@ -400,6 +544,12 @@ final class OrderGeneratorTest extends TestCase
         self::assertGreaterThan(0.85, $count(static fn (OrderSpec $order): bool => 'delivered' === $order->status, $old) / \count($old));
         self::assertSame(0, $count(static fn (OrderSpec $order): bool => \in_array($order->status, ['paid', 'shipped'], true), $old));
         self::assertEqualsWithDelta(0.04, $count(static fn (OrderSpec $order): bool => 'returned' === $order->status, $old) / \count($old), 0.015);
+
+        // The methods: about 70% the standard courier, 20% the express one, 10% the pickup point.
+        $method = static fn (string $name): callable => static fn (OrderSpec $order): bool => $order->delivery->methodName === $name;
+        self::assertEqualsWithDelta(0.70, $count($method('Kurier standardowy'), $orders) / $total, 0.03);
+        self::assertEqualsWithDelta(0.20, $count($method('Kurier ekspresowy'), $orders) / $total, 0.03);
+        self::assertEqualsWithDelta(0.10, $count($method('Odbiór w punkcie'), $orders) / $total, 0.03);
 
         $recent = array_filter($orders, static fn (OrderSpec $order): bool => $order->placedAt >= $anchor->modify('-2 days'));
         $statuses = array_count_values(array_map(static fn (OrderSpec $order): string => $order->status, $recent));

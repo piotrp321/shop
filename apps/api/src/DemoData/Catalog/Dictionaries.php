@@ -40,6 +40,14 @@ final class Dictionaries
     }
 
     /**
+     * The file of the demo delivery methods (`delivery:seed-demo` reads it too), next to the directory of the dictionaries.
+     */
+    public function deliveryMethodsFile(): string
+    {
+        return \dirname($this->directory).'/delivery-methods.yaml';
+    }
+
+    /**
      * @return list<array{name: string, slug: string, groups: list<array{name: string, slug: string, leaves: list<array{name: string, slug: string}>}>}>
      */
     public function departments(): array

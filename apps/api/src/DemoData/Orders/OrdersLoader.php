@@ -7,6 +7,7 @@ namespace App\DemoData\Orders;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Copy\CopyWriter;
+use App\DemoData\Copy\Sql;
 use App\DemoData\Profile\RunContext;
 use Doctrine\DBAL\Connection;
 
@@ -16,7 +17,7 @@ use Doctrine\DBAL\Connection;
  * nothing is in progress, P8). The products, variants and prices the lines hold are computed by the generators of the products
  * step (OrderGenerator), so the step reads no table of the catalog; the discount codes (FK of the usages) come from the promotions step.
  *
- * Tables written: ordering_order, ordering_order_line, ordering_order_status_change, payment_payment,
+ * Tables written: ordering_order (with its payment state and its delivery), ordering_order_line (with the SKU), ordering_order_delivery_vat, ordering_order_status_change, payment_payment,
  * pricing_discount_code_usage, ordering_order_return (the returns, all whole; restocked by nobody), ordering_return_request
  * (the requests, at most one per order).
  */
@@ -27,7 +28,9 @@ final readonly class OrdersLoader
         'total_net', 'total_vat', 'total_gross', 'idempotency_key', 'request_fingerprint', 'placed_at', 'version', 'payment_deadline', 'access_token',
         'paid_at', 'payment_id', 'cancelled_at', 'cancellation_reason', 'shipped_at', 'delivered_at', 'returned_at', 'refund_amount', 'refund_due_at',
         'refund_completed_at', 'refund_completed_by_staff_id', 'refund_completed_by_username', 'refund_note', 'discount_code', 'discount_kind',
-        'discount_value', 'discount_gross', 'pending_refund_amount', 'pending_refund_due_at', 'demo',
+        'discount_value', 'discount_gross', 'pending_refund_amount', 'pending_refund_due_at', 'demo', 'payment_state',
+        'delivery_method_id', 'delivery_method_name', 'delivery_tracking_url_template', 'delivery_gross', 'delivery_net', 'delivery_vat', 'tracking_number',
+        'pickup_point', 'billing_details',
     ];
     private const array RETURN_COLUMNS = [
         'id', 'order_id', 'sequence', 'registered_at', 'staff_id', 'staff_username', 'note', 'lines', 'refund_amount', 'refund_due_at',
@@ -42,7 +45,7 @@ final readonly class OrdersLoader
     private const array LINE_COLUMNS = [
         'id', 'order_id', 'position', 'variant_id', 'product_id', 'product_name', 'variant_label', 'quantity', 'unit_net', 'unit_vat', 'unit_gross',
         'vat_rate_bp', 'tax_class', 'line_net', 'line_vat', 'line_gross', 'discount_gross', 'promotion_id', 'promotion_name', 'promotion_percent_off',
-        'promotion_amount_off', 'regular_unit_gross',
+        'promotion_amount_off', 'regular_unit_gross', 'sku',
     ];
 
     public function __construct(
@@ -64,7 +67,7 @@ final readonly class OrdersLoader
      */
     public function load(RunContext $context, int $worker, int $workers, ?\Closure $progress = null): array
     {
-        $generator = OrderGenerator::forRun($this->dictionaries, $this->people, $context);
+        $generator = OrderGenerator::forRun($this->dictionaries, $this->people, $context, $this->deliveryMethodIds());
         $totals = ['parts' => 0, 'orders' => 0, 'lines' => 0];
         for ($part = $worker; $part < $generator->parts(); $part += $workers) {
             [$orders, $lines] = $this->connection->transactional(fn (): array => $this->loadPart($generator->part($part)));
@@ -80,6 +83,23 @@ final readonly class OrdersLoader
     }
 
     /**
+     * The ids the shop has for its delivery methods (the panel filters the orders by them), by lower-case name: the ones
+     * of `delivery:seed-demo`, which the generator runs before the orders. Empty without them (the generator takes ids of
+     * the seed).
+     *
+     * @return array<string, string>
+     */
+    private function deliveryMethodIds(): array
+    {
+        $ids = [];
+        foreach ($this->connection->fetchAllNumeric('SELECT lower(name), id FROM delivery_method') as [$name, $id]) {
+            $ids[Sql::string($name)] = Sql::string($id);
+        }
+
+        return $ids;
+    }
+
+    /**
      * @param list<OrderSpec> $orders
      *
      * @return array{int, int} the orders and the lines written
@@ -89,6 +109,7 @@ final readonly class OrdersLoader
         $this->copy->relaxDurability();
         $written = $this->copy->copy('ordering_order', self::ORDER_COLUMNS, $this->orderRows($orders));
         $lines = $this->copy->copy('ordering_order_line', self::LINE_COLUMNS, $this->lineRows($orders));
+        $this->copy->copy('ordering_order_delivery_vat', ['order_id', 'vat_rate_bp', 'gross', 'net', 'vat'], $this->deliveryShareRows($orders));
         $this->copy->copy(
             'ordering_order_status_change',
             ['order_id', 'position', 'from_status', 'to_status', 'occurred_at', 'actor_type', 'staff_id', 'staff_username', 'note'],
@@ -118,16 +139,39 @@ final readonly class OrdersLoader
             // summary of the refunds to make is the pending one of either.
             $cancellation = null === $o->returnId;
             $pending = null === $o->refundCompletedAt;
+            $d = $o->delivery;
+            $toAddress = null === $d->pickupPoint;
             yield [
-                $o->id, $o->number, $o->status, $o->ownerType, $o->customerId, $o->email, $o->fullName, $o->phone, $o->street, $o->postalCode, $o->city, 'PL', 'PLN',
+                $o->id, $o->number, $o->status, $o->ownerType, $o->customerId, $o->email, $o->fullName, $o->phone,
+                // An order to a pickup point has no shipping address (CHECK ordering_order_destination_check).
+                $toAddress ? $o->street : null, $toAddress ? $o->postalCode : null, $toAddress ? $o->city : null, 'PL', 'PLN',
                 $o->totalNet, $o->totalVat, $o->totalGross, $o->idempotencyKey, $o->requestFingerprint, $o->placedAt, $o->version, $o->paymentDeadline, $o->accessToken,
                 $o->paidAt, $o->paymentId, $o->cancelledAt, $o->cancellationReason, $o->shippedAt, $o->deliveredAt, $o->returnedAt,
                 $cancellation ? $o->refundAmount : null, $cancellation ? $o->refundDueAt : null, $cancellation ? $o->refundCompletedAt : null,
                 $cancellation ? $o->refundCompletedById : null, $cancellation ? $o->refundCompletedByUsername : null, null, $o->discountCode, $o->discountKind,
                 $o->discountValue, $o->discountGross, $pending ? $o->refundAmount : null, $pending ? $o->refundDueAt : null,
                 // Only the generator marks an order as demo; the retention of personal data leaves it alone (docs/features/demo-data/spec.md, "Flaga `demo`").
-                true,
+                true, $o->paymentState,
+                $d->methodId, $d->methodName, $d->trackingUrlTemplate, $d->gross, $d->net, $d->vat, $d->trackingNumber,
+                null === $d->pickupPoint ? null : json_encode($d->pickupPoint, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE),
+                null === $d->billing ? null : json_encode($d->billing, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE),
             ];
+        }
+    }
+
+    /**
+     * The shares of the cost of the delivery by VAT rate (none for a free delivery).
+     *
+     * @param list<OrderSpec> $orders
+     *
+     * @return \Generator<int, list<mixed>>
+     */
+    private function deliveryShareRows(array $orders): \Generator
+    {
+        foreach ($orders as $order) {
+            foreach ($order->delivery->shares as $share) {
+                yield [$order->id, $share['rateBp'], $share['gross'], $share['net'], $share['vat']];
+            }
         }
     }
 
@@ -143,7 +187,7 @@ final readonly class OrdersLoader
                 yield [
                     $l->id, $order->id, $l->position, $l->variantId, $l->productId, $l->productName, $l->variantLabel, $l->quantity, $l->unitNet, $l->unitVat, $l->unitGross,
                     $l->vatRateBp, $l->taxClass, $l->lineNet, $l->lineVat, $l->lineGross, $l->discountGross, $l->promotionId, $l->promotionName, $l->promotionPercentOff,
-                    $l->promotionAmountOff, $l->regularUnitGross,
+                    $l->promotionAmountOff, $l->regularUnitGross, $l->sku,
                 ];
             }
         }

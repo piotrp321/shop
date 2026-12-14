@@ -32,6 +32,10 @@ final readonly class OrderExportQuery
         public mixed $placedTo = null,
         #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)]
         public mixed $customerId = null,
+        #[OA\Property(type: 'string', enum: BackofficeOrderListQuery::PAYMENTS, nullable: true)]
+        public mixed $payment = null,
+        #[OA\Property(type: 'string', format: 'uuid', nullable: true)]
+        public ?string $deliveryMethodId = null,
     ) {
     }
 
@@ -40,7 +44,7 @@ final readonly class OrderExportQuery
      */
     public function list(): BackofficeOrderListQuery
     {
-        return new BackofficeOrderListQuery($this->status, $this->refund, $this->q, $this->sort, null, ListBackofficeOrders::DEFAULT_PER_PAGE, $this->placedFrom, $this->placedTo, $this->customerId);
+        return new BackofficeOrderListQuery($this->status, $this->refund, $this->q, $this->sort, null, ListBackofficeOrders::DEFAULT_PER_PAGE, $this->placedFrom, $this->placedTo, $this->customerId, $this->payment, $this->deliveryMethodId);
     }
 
     /**

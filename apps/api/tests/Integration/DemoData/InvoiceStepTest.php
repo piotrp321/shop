@@ -106,9 +106,19 @@ final class InvoiceStepTest extends KernelTestCase
              UNION (SELECT id FROM ordering_order WHERE discount_code IS NOT NULL AND shipped_at IS NOT NULL ORDER BY id LIMIT 8)
              UNION (SELECT o.id FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(DISTINCT l.vat_rate_bp) FROM ordering_order_line l WHERE l.order_id = o.id) > 1 ORDER BY o.id LIMIT 8)
              UNION (SELECT o.id FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND EXISTS (SELECT 1 FROM ordering_order_line l WHERE l.order_id = o.id AND l.variant_label <> '') ORDER BY o.id LIMIT 4)
-             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND returned_at IS NULL ORDER BY id DESC LIMIT 4)",
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND returned_at IS NULL ORDER BY id DESC LIMIT 4)
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND pickup_point IS NOT NULL AND returned_at IS NULL ORDER BY id LIMIT 4)
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND pickup_point IS NOT NULL AND returned_at IS NOT NULL ORDER BY id LIMIT 2)
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND delivery_gross > 0 AND returned_at IS NOT NULL ORDER BY id LIMIT 4)
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND delivery_gross = 0 ORDER BY id LIMIT 4)
+             UNION (SELECT o.id FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM ordering_order_delivery_vat v WHERE v.order_id = o.id) > 1 ORDER BY o.id LIMIT 4)",
         );
         self::assertGreaterThan(20, \count($orders));
+        // The delivery in the invoice: one line per share, a free delivery none, an order to a pickup point with the address of its billing details.
+        $deliveryOrders = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE id = ANY(CAST(? AS uuid[])) AND delivery_gross > 0', ['{'.implode(',', array_map($this->text(...), $orders)).'}']));
+        $pickupOrders = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE id = ANY(CAST(? AS uuid[])) AND pickup_point IS NOT NULL', ['{'.implode(',', array_map($this->text(...), $orders)).'}']));
+        self::assertGreaterThan(0, $deliveryOrders);
+        self::assertGreaterThan(0, $pickupOrders);
         $bus = $this->service(MessageBusInterface::class, 'command.bus');
         $entities = $this->service(EntityManagerInterface::class);
         $multiRate = 0;

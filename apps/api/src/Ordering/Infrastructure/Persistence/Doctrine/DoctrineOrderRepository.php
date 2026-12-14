@@ -95,6 +95,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             $lineRecord->productId = $line->productId()->toString();
             $lineRecord->productName = $line->productName();
             $lineRecord->variantLabel = $line->variantLabel();
+            $lineRecord->sku = $line->sku();
             $lineRecord->quantity = $line->quantity();
             $lineRecord->unitNet = $line->unitPrice()->net()->amount();
             $lineRecord->unitVat = $line->unitPrice()->vat()->amount();
@@ -288,6 +289,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $pending = $order->pendingRefunds();
         $record->pendingRefundAmount = [] === $pending ? null : array_sum(array_map(static fn (Refund $refund): int => $refund->amount()->amount(), $pending));
         $record->pendingRefundDueAt = [] === $pending ? null : min(array_map(static fn (Refund $refund): \DateTimeImmutable => $refund->dueAt(), $pending));
+        $record->paymentState = $order->paymentState()->value;
         foreach ($record->returns as $returnRecord) {
             $return = $order->returnOf(OrderReturnId::fromString($returnRecord->id));
             \assert(null !== $return);
@@ -441,6 +443,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
                     null !== $line->promotionAmountOff => PromotionCopy::amount($line->promotionId, $line->promotionName ?? '', $line->promotionAmountOff, $line->regularUnitGross ?? 0),
                     default => PromotionCopy::of($line->promotionId, $line->promotionName ?? '', $line->promotionPercentOff ?? 0, $line->regularUnitGross ?? 0),
                 },
+                $line->sku,
             );
         }
 

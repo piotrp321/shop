@@ -712,6 +712,22 @@ przenoszeniu na wyższy poziom trójkąt nie pokazuje, na którym poziomie kateg
 Stany magazynowe, promocje i kody rabatowe oraz zamówienia (lista i szczegóły z osią czasu) stoją na standardach
 z tego dokumentu; ich wygląd i zachowanie opisuje `docs/features/admin-screens/spec.md`.
 
+Zamówienia odtwarzają ekrany Paces `apps-ecommerce-orders` i `apps-ecommerce-order-details` (działanie:
+`docs/features/order-management/spec.md`, „Panel”): kafle kolejek jak `OrderStatisticWidget` (siatka do pięciu
+kolumn), lista ze zwartymi filtrami z ikoną, szczegóły w siatce 3 + 1 z kartą podsumowania (nagłówek z datą, stanami
+i przyciskami, tabela z obramowaniem i wierszami sum jak w „Order Summary”) i historią jak „Shipping Activity”.
+Odstępstwa (funkcja):
+
+- H1 zostaje „Zamówienie numer” jak na pozostałych ekranach szczegółów, więc nagłówek karty nie powtarza numeru;
+  fokus po operacji wraca na H1, bo przyciski stoją w nagłówku karty i znikają z przejściem.
+- Brak kolumny zaznaczania, akcji edycji i usuwania oraz awatara klienta (panel nie ma zaznaczania, zamówienia się nie
+  edytuje ani nie usuwa); zamiast metody płatności kolumna i filtr „Dostawa” (wartość operacyjna dla magazynu).
+- Wiersze sum pokazują tylko to, co liczy API (netto, VAT, brutto, rabaty, dostawa), bez „Sub Total” i podatku
+  w procentach; ostatni wiersz to „Razem brutto”.
+- „Faktury” są w kolumnie bocznej, a „Płatności” i „Kompletacja” w głównej, bo Paces ich nie ma.
+- „Płatność” na liście zawiera też „Zwroty do wykonania” i „Zwroty po terminie” (zamiast przełączników), a filtr
+  „Data” ma okresy i „Własny zakres” z polami „Od” i „Do”.
+
 ## Responsywność
 
 - ≥ 1280 px: pełny układ; formularze w dwóch kolumnach.
@@ -775,7 +791,7 @@ Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma te
 - **Kody rabatowe**: lista z filtrem statusu i wyszukiwaniem po początku kodu (limit 32 znaków z komunikatem),
   kolumny kodu, rabatu, minimum, okresu, użyć i statusu, formularz z regułami pól (`termsLocked`, `limitLocked`),
   kwoty w złotych, obsługa 409 i 422.
-- **Zamówienia**: lista z filtrem statusu, przełącznikiem zwrotów (kwota, termin, „Po terminie”), wyszukiwaniem po
+- **Zamówienia**: lista z filtrami statusu, płatności (z wyborem zwrotów: kwota, termin, „Po terminie”), dostawy i daty, wyszukiwaniem po
   Enterze i stronicowaniem; szczegóły: kontakt, adres, pozycje z promocją i rabatem z kodu, sumy, daty statusów,
   termin płatności dla `new`, powód anulowania, historia z aktorem i notatką, zwrot (kwota, termin, wykonanie,
   płatność do zwrotu), przejścia z `allowedTransitions` z notatką (wymaganą przy anulowaniu i zwrocie), wykonanie

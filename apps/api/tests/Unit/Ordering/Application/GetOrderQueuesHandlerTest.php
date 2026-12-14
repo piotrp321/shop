@@ -9,7 +9,10 @@ use App\Ordering\Application\Query\GetOrderQueues;
 use App\Ordering\Application\Query\GetOrderQueuesHandler;
 use App\Ordering\Application\Query\OrderQueues;
 use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\Domain\BoundedCount;
+use App\Tests\Unit\Ordering\ArrayOrderQueueCache;
+use App\Tests\Unit\Ordering\CountingReturnRequestReader;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryBackofficeOrderReader;
 use PHPUnit\Framework\TestCase;
@@ -22,10 +25,14 @@ final class GetOrderQueuesHandlerTest extends TestCase
     private const string NOW = '2026-11-20 09:00:00+00:00';
 
     private InMemoryBackofficeOrderReader $reader;
+    private CountingReturnRequestReader $requests;
+    private ArrayOrderQueueCache $cache;
 
     protected function setUp(): void
     {
         $this->reader = new InMemoryBackofficeOrderReader();
+        $this->requests = new CountingReturnRequestReader();
+        $this->cache = new ArrayOrderQueueCache();
     }
 
     public function testEveryQueueCountsWithTheFilterOfItsListUpToTheLimitOfTheDashboard(): void
@@ -62,6 +69,32 @@ final class GetOrderQueuesHandlerTest extends TestCase
         self::assertSame([], $this->reader->counts);
     }
 
+    public function testTheSubmittedReturnRequestsAreCountedUpToTheLimit(): void
+    {
+        $this->requests->total = new BoundedCount(1000, true);
+
+        $queues = $this->handler()(new GetOrderQueues(false, false, false, false, true));
+
+        self::assertEquals(new BoundedCount(1000, true), $queues->returnRequests);
+        self::assertSame([[ReturnRequestStatus::Submitted, null, 1000]], $this->requests->counts);
+        self::assertSame([], $this->reader->counts);
+    }
+
+    public function testACountIsTakenFromTheCacheUnderTheKeyOfItsQueue(): void
+    {
+        $this->reader->total = new BoundedCount(7, false);
+        $handler = $this->handler();
+        $handler(new GetOrderQueues(true, true, true, true, true));
+        $this->reader->total = new BoundedCount(9, false);
+
+        $queues = $handler(new GetOrderQueues(true, true, true, true, true));
+
+        self::assertEquals(new OrderQueues(new BoundedCount(7, false), new BoundedCount(7, false), new BoundedCount(7, false), new BoundedCount(7, false), new BoundedCount(0, false)), $queues);
+        self::assertCount(4, $this->reader->counts);
+        self::assertCount(1, $this->requests->counts);
+        self::assertSame(['paid', 'new', 'pending_refunds', 'overdue_refunds', 'return_requests'], array_keys($this->cache->counts));
+    }
+
     public function testACappedCountIsPassedOn(): void
     {
         $this->reader->total = new BoundedCount(1000, true);
@@ -73,6 +106,6 @@ final class GetOrderQueuesHandlerTest extends TestCase
 
     private function handler(): GetOrderQueuesHandler
     {
-        return new GetOrderQueuesHandler($this->reader, new FixedOrderingClock(new \DateTimeImmutable(self::NOW)));
+        return new GetOrderQueuesHandler($this->reader, $this->requests, $this->cache, new FixedOrderingClock(new \DateTimeImmutable(self::NOW)));
     }
 }

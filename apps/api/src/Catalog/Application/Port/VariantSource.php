@@ -19,7 +19,7 @@ interface VariantSource
      *
      * @param list<VariantId> $ids
      *
-     * @return list<array{id: string, productId: string, name: string, values: list<string>, mainImage: array{key: string, alt: string}|null, published: bool}>
+     * @return list<array{id: string, productId: string, name: string, values: list<string>, mainImage: array{key: string, alt: string}|null, published: bool, sku: string|null}>
      */
     public function summaries(array $ids): array;
 

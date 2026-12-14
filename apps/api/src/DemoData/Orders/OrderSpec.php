@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\DemoData\Orders;
 
 /**
- * A generated order: the row of ordering_order with its lines, its history, its payment and the usage of its code. The
+ * A generated order: the row of ordering_order with its lines, its history, its payment, the usage of its code, its
+ * delivery and its payment state (the total includes the delivery; the address is the contact's, the billing address of an
+ * order to a pickup point). The
  * guest access token and the idempotency keys are random (spec: "Model zagrożeń"); everything else is a function of the
  * seed, the anchor and the global index.
  */
@@ -61,6 +63,8 @@ final readonly class OrderSpec
         public array $history,
         public ?PaymentSpec $payment,
         public ?CodeUsageSpec $codeUsage,
+        public string $paymentState,
+        public DeliverySpec $delivery,
         public ?ReturnRequestSpec $request = null,
     ) {
     }
