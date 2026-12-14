@@ -36,7 +36,7 @@ export const buttonVariants = cva(
         "lg": "h-11 rounded-md px-6 has-[>svg]:px-4",
         "icon": "size-9.25",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-7.5 border border-separator bg-card",
+        "icon-sm": "size-7.5 border border-input bg-card",
         "icon-lg": "size-11",
       },
     },

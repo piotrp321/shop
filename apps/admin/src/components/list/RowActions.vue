@@ -58,7 +58,7 @@ const labelOf = (action: RowAction) => `${action.label}: ${props.name}`;
 
 <template>
   <TooltipProvider v-if="actions.length > 0">
-    <div :class="['flex items-center justify-end gap-2', wrap && 'flex-wrap']">
+    <div :class="['flex items-center justify-end gap-1.25', wrap && 'flex-wrap']">
       <Tooltip
         v-for="action in actions"
         :key="action.key"
