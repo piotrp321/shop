@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ArrowUpDown, Search } from "lucide-vue-next";
+import { ArrowUpDown, Search, SlidersHorizontal } from "lucide-vue-next";
 import { computed, ref, useId } from "vue";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectItem } from "@/components/ui/select";
@@ -12,7 +13,9 @@ import ListSelect from "./ListSelect.vue";
  * hint under it for a text that is too short; `submit` is Enter in it, for a list that searches on Enter), the filters of the list (slot `filters`), „Wyczyść filtry” while a filter
  * or the search is set, the order of the list (`Select` „Sortuj”, when the list has `sortOptions`; an option that the filters
  * in use do not allow is disabled with its reason, which is also in a status text under the field), the number of rows per
- * page (10, 25 or 50) and the main action of the list on the right (slot `actions`).
+ * page (10, 25 or 50) and the main action of the list on the right (slot `actions`). Below 640 px the filters, the order and
+ * the page size are folded under „Filtry” (with the number of the filters set, `aria-expanded`); a filter set does not
+ * fold them. The folding is CSS only (`max-sm:hidden`), so the controls stay in the DOM at every width.
  */
 const props = withDefaults(
   defineProps<{
@@ -47,6 +50,8 @@ const props = withDefaults(
      * below 768 px).
      */
     variant?: "default" | "paces";
+    /** How many filters are set, shown on „Filtry” below 640 px; undefined shows none. */
+    filterCount?: number;
   }>(),
   {
     search: undefined,
@@ -62,12 +67,17 @@ const props = withDefaults(
     sort: null,
     sortPlaceholder: undefined,
     variant: "default",
+    filterCount: undefined,
   },
 );
 
 defineEmits<{ "update:search": [value: string]; "update:perPage": [value: number]; "update:sort": [value: string]; clear: []; submit: [] }>();
 
-const ids = { hint: useId(), rule: useId(), sortHint: useId() };
+const ids = { hint: useId(), rule: useId(), sortHint: useId(), filters: useId(), order: useId() };
+// Below 640 px the filters are folded until „Filtry” opens them; from 640 px the class does nothing.
+const filtersOpen = ref(false);
+const folded = computed(() => (filtersOpen.value ? "" : "max-sm:hidden"));
+const folds = computed(() => props.variant === "paces" ? ids.filters : `${ids.filters} ${ids.order}`);
 const shownHint = computed(() => (props.searchHint === props.searchRule ? null : props.searchHint));
 const sortLabel = computed(() => props.sortOptions?.find((option) => option.value === props.sort)?.label ?? props.sortPlaceholder ?? "");
 // What the disabled options say, once each: a visible text (the options themselves are dimmed as disabled).
@@ -124,9 +134,29 @@ defineExpose({
         class="sr-only"
       >{{ searchRule }}</span>
     </div>
+    <Button
+      type="button"
+      variant="outline"
+      class="self-start sm:hidden"
+      data-testid="filters-toggle"
+      :aria-expanded="filtersOpen"
+      :aria-controls="folds"
+      @click="filtersOpen = !filtersOpen"
+    >
+      <SlidersHorizontal aria-hidden="true" />
+      Filtry
+      <Badge
+        v-if="filterCount !== undefined && filterCount > 0"
+        variant="secondary"
+        data-testid="filters-count"
+      >
+        {{ filterCount }}
+      </Badge>
+    </Button>
     <div
       v-if="variant === 'paces'"
-      class="grid grid-cols-2 items-center gap-2.5 md:col-span-2 md:row-start-2 md:flex md:flex-wrap"
+      :id="ids.filters"
+      :class="['grid grid-cols-2 items-center gap-2.5 md:col-span-2 md:row-start-2 md:flex md:flex-wrap', folded]"
     >
       <span class="col-span-2 text-sm font-semibold text-heading md:col-auto">Filtruj:</span>
       <slot name="filters" />
@@ -178,7 +208,11 @@ defineExpose({
         </SelectItem>
       </ListSelect>
     </div>
-    <template v-else>
+    <div
+      v-else
+      :id="ids.filters"
+      :class="['contents', folded]"
+    >
       <slot name="filters" />
       <Button
         v-if="filtered"
@@ -189,7 +223,7 @@ defineExpose({
       >
         Wyczyść filtry
       </Button>
-    </template>
+    </div>
     <div
       v-if="variant === 'paces' && $slots.actions"
       class="flex flex-wrap items-center gap-2.5 md:col-start-2 md:row-start-1 md:justify-end"
@@ -201,60 +235,65 @@ defineExpose({
       class="flex flex-col gap-3 md:ml-auto md:flex-row md:flex-wrap md:items-start"
     >
       <div
-        v-if="sortOptions !== undefined"
-        class="flex flex-col gap-1"
+        :id="ids.order"
+        :class="['contents', folded]"
       >
+        <div
+          v-if="sortOptions !== undefined"
+          class="flex flex-col gap-1"
+        >
+          <ListSelect
+            label="Sortuj"
+            :model-value="sort ?? undefined"
+            :value-text="sortLabel"
+            testid="sort"
+            :described-by="ids.sortHint"
+            class="md:w-60"
+            @update:model-value="$emit('update:sort', $event)"
+          >
+            <SelectItem
+              v-for="option in sortOptions"
+              :key="option.value"
+              :value="option.value"
+              :disabled="option.disabledReason !== undefined"
+              data-testid="sort-option"
+            >
+              <span class="flex flex-col">
+                <span>{{ option.label }}</span>
+                <span
+                  v-if="option.disabledReason !== undefined"
+                  class="text-xs text-muted-foreground"
+                >{{ option.disabledReason }}</span>
+              </span>
+            </SelectItem>
+          </ListSelect>
+          <p
+            :id="ids.sortHint"
+            role="status"
+            data-testid="sort-hint"
+            class="max-w-60 text-xs text-muted-foreground empty:hidden"
+          >
+            {{ sortHint }}
+          </p>
+        </div>
         <ListSelect
-          label="Sortuj"
-          :model-value="sort ?? undefined"
-          :value-text="sortLabel"
-          testid="sort"
-          :described-by="ids.sortHint"
-          class="md:w-60"
-          @update:model-value="$emit('update:sort', $event)"
+          label="Wierszy na stronie"
+          prefix="Na stronie"
+          :model-value="String(perPage)"
+          :value-text="String(perPage)"
+          testid="per-page"
+          class="md:w-36"
+          @update:model-value="$emit('update:perPage', Number($event))"
         >
           <SelectItem
-            v-for="option in sortOptions"
-            :key="option.value"
-            :value="option.value"
-            :disabled="option.disabledReason !== undefined"
-            data-testid="sort-option"
+            v-for="option in perPageOptions"
+            :key="option"
+            :value="String(option)"
           >
-            <span class="flex flex-col">
-              <span>{{ option.label }}</span>
-              <span
-                v-if="option.disabledReason !== undefined"
-                class="text-xs text-muted-foreground"
-              >{{ option.disabledReason }}</span>
-            </span>
+            {{ option }}
           </SelectItem>
         </ListSelect>
-        <p
-          :id="ids.sortHint"
-          role="status"
-          data-testid="sort-hint"
-          class="max-w-60 text-xs text-muted-foreground empty:hidden"
-        >
-          {{ sortHint }}
-        </p>
       </div>
-      <ListSelect
-        label="Wierszy na stronie"
-        prefix="Na stronie"
-        :model-value="String(perPage)"
-        :value-text="String(perPage)"
-        testid="per-page"
-        class="md:w-36"
-        @update:model-value="$emit('update:perPage', Number($event))"
-      >
-        <SelectItem
-          v-for="option in perPageOptions"
-          :key="option"
-          :value="String(option)"
-        >
-          {{ option }}
-        </SelectItem>
-      </ListSelect>
       <div
         v-if="$slots.actions"
         class="flex flex-col gap-3 md:flex-row md:items-start"

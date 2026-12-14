@@ -193,4 +193,27 @@ describe("ListToolbar", () => {
 
     expect(toolbar.emitted("submit")).toHaveLength(1);
   });
+
+  it.each(["default", "paces"])("folds the filters, the order and the page size under „Filtry” below 640 px (%s)", async (variant) => {
+    const toolbar = mountToolbar({ variant, filterCount: 2, sortOptions: [{ value: "-a", label: "Najnowsze" }], sort: "-a" });
+    const toggle = toolbar.get("[data-testid=filters-toggle]");
+    const folded = () => (toggle.attributes("aria-controls") ?? "").split(" ").map((id) => document.getElementById(id));
+
+    expect(toggle.classes()).toContain("sm:hidden");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(toolbar.get("[data-testid=filters-count]").text()).toBe("2");
+    expect(folded().every((region) => region?.classList.contains("max-sm:hidden"))).toBe(true);
+    expect(folded().some((region) => region?.contains(toolbar.get("[data-testid=filters]").element))).toBe(true);
+    expect(folded().some((region) => region?.contains(toolbar.get("[data-testid=per-page]").element))).toBe(true);
+    expect(folded().some((region) => region?.contains(toolbar.get("[data-testid=add-product]").element))).toBe(false);
+
+    await toggle.trigger("click");
+
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect(folded().some((region) => region?.classList.contains("max-sm:hidden"))).toBe(false);
+  });
+
+  it("shows no count on „Filtry” without set filters", () => {
+    expect(mountToolbar({ filterCount: 0 }).find("[data-testid=filters-count]").exists()).toBe(false);
+  });
 });

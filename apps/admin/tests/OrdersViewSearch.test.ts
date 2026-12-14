@@ -53,8 +53,8 @@ describe("OrdersView: the search by fragment and the range of days", () => {
     vi.unstubAllGlobals();
   });
 
-  const from = () => wrapper!.get("[data-testid=placed-from]");
-  const to = () => wrapper!.get("[data-testid=placed-to]");
+  const from = () => wrapper!.get("[data-testid=range-from]");
+  const to = () => wrapper!.get("[data-testid=range-to]");
   const value = (input: ReturnType<typeof from>) => (input.element as HTMLInputElement).value;
   // The selects of the toolbar: status, payment, delivery, the days, the sort and the page size.
   const daySelect = () => wrapper!.findAllComponents(Select)[3]!;

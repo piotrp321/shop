@@ -5,10 +5,9 @@ import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
-import { useDayRangeFields, validDay } from "@/composables/dayRange";
+import { useDayPreset, useDayRangeFields, validDay } from "@/composables/dayRange";
 import { type OrderStatus, PAYMENT_OPTIONS, type PaymentState, STATUS_OPTIONS } from "./format";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
-import { presetRange, warsawToday } from "@/reports/salesRange";
 
 export type OrderListItem = components["schemas"]["BackofficeOrderListItem"];
 
@@ -30,14 +29,6 @@ export const REFUND_FILTER_OPTIONS: { label: string; value: PaymentFilter }[] = 
   { label: "Zwroty po terminie", value: "refund:overdue" },
 ];
 
-/** The ranges of the select „Data”: days counted from today on the Polish clock; „custom” shows the fields „Od” and „Do”. */
-export const DAY_PRESETS = [
-  { value: "today", label: "Dziś" },
-  { value: "7d", label: "Ostatnie 7 dni" },
-  { value: "30d", label: "Ostatnie 30 dni" },
-  { value: "year", label: "Ten rok" },
-] as const;
-export type DayPreset = (typeof DAY_PRESETS)[number]["value"] | "custom" | "all";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -253,6 +244,7 @@ export function useOrderList() {
   const days = useDayRangeFields(() => ({ from: url.query.value.placedFrom, to: url.query.value.placedTo }));
   const placedFromField = days.fromField;
   const placedToField = days.toField;
+  const { customRange, dayPreset, selectDayPreset } = useDayPreset(days, () => ({ from: url.query.value.placedFrom, to: url.query.value.placedTo }), () => applyRange());
 
   // The address changed from outside: it is the new truth, also for what is in the fields, less what the API refuses together.
   watch(url.address, (address) => {
@@ -281,6 +273,11 @@ export function useOrderList() {
   const status = computed(() => url.query.value.status);
   const refundPending = computed(() => url.query.value.refund !== null);
   const refundOverdue = computed(() => url.query.value.refund === "overdue");
+  /** The filters set, the days counting as one and the payment with the refunds as one select: the number on „Filtry” below 640 px. */
+  const filterCount = computed(() => {
+    const { status, refund, payment, deliveryMethodId, placedFrom, placedTo } = url.query.value;
+    return [status, refund ?? payment, deliveryMethodId, placedFrom ?? placedTo].filter((value) => value !== null).length;
+  });
   const filtered = computed(() => url.query.value.q !== null || url.query.value.status !== null || url.query.value.refund !== null || url.query.value.payment !== null || url.query.value.deliveryMethodId !== null || hasRange(url.query.value));
 
   function selectStatus(selected: OrderStatus | null): void {
@@ -306,35 +303,6 @@ export function useOrderList() {
       return;
     }
     url.set({ payment: selected, refund: null });
-  }
-
-  // „Własny zakres” chosen while no day is set yet: the fields show before a day is in the address.
-  const customRange = ref(false);
-
-  /** The value of the select „Data”: the preset whose days the address has, an own range, or every day. */
-  const dayPreset = computed<DayPreset>(() => {
-    const { placedFrom, placedTo } = url.query.value;
-    if (placedFrom === null && placedTo === null) {
-      return customRange.value ? "custom" : "all";
-    }
-    const today = warsawToday();
-    const preset = DAY_PRESETS.find(({ value }) => {
-      const days = presetRange(value, today);
-      return days.from === placedFrom && days.to === placedTo;
-    });
-    return customRange.value || preset === undefined ? "custom" : preset.value;
-  });
-
-  /** A choice of „Data”: a preset sets its days, „all” drops them, „custom” keeps them and shows the fields. */
-  function selectDayPreset(selected: DayPreset): void {
-    customRange.value = selected === "custom";
-    if (selected === "custom") {
-      return;
-    }
-    const days = selected === "all" ? { from: null, to: null } : presetRange(selected, warsawToday());
-    placedFromField.value = days.from ?? "";
-    placedToField.value = days.to ?? "";
-    applyRange();
   }
 
   /** The amount cannot be sorted with a delivery method, so choosing one over it returns to the newest first. */
@@ -423,6 +391,7 @@ export function useOrderList() {
     sort,
     sortOptions,
     filtered,
+    filterCount,
     items: pager.items,
     loading: pager.loading,
     loaded: pager.loaded,

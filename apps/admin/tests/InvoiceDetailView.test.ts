@@ -24,6 +24,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     version: 3,
     orderId: "o1",
     orderNumber: "R-100001",
+    customerId: "customer-1",
     issuedAt: "2026-12-02T10:15:00+00:00",
     saleDate: "2026-12-02",
     paidAt: "2026-12-02T10:10:00+00:00",

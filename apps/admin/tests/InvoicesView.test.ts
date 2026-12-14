@@ -91,11 +91,12 @@ describe("InvoicesView", () => {
     vi.unstubAllGlobals();
   });
 
-  // The selects in the order of the page: Typ, Status KSeF, Sortuj, the page size.
+  // The selects in the order of the page: Typ, Status KSeF, Data, Sortuj, the page size.
   const select = (index: number) => wrapper!.findAllComponents(Select)[index]!;
   const kindSelect = () => select(0);
   const ksefSelect = () => select(1);
-  const sortSelect = () => select(2);
+  const daySelect = () => select(2);
+  const sortSelect = () => select(3);
   const head = (label: string) => wrapper!.findAll("th").find((th) => th.text() === label)!;
 
   it("has the H1 „Faktury” and the crumbs „Pulpit › Zamówienia › Faktury”", async () => {
@@ -176,22 +177,37 @@ describe("InvoicesView", () => {
   it("applies the days of the issue, and an end before the start is not applied and says why", async () => {
     serve({ items: [invoice("i1")], nextCursor: null });
     wrapper = await mountView();
+    daySelect().vm.$emit("update:modelValue", "custom");
+    await flushPromises();
 
-    await wrapper.get("[data-testid=issued-from]").setValue("2026-12-01");
+    await wrapper.get("[data-testid=range-from]").setValue("2026-12-01");
     await flushPromises();
     expect(queries().at(-1)).toEqual({ issuedFrom: "2026-12-01" });
 
     const calls = mocks.get.mock.calls.length;
-    await wrapper.get("[data-testid=issued-to]").setValue("2026-11-30");
+    await wrapper.get("[data-testid=range-to]").setValue("2026-11-30");
     await flushPromises();
     expect(mocks.get.mock.calls.length).toBe(calls);
     expect(wrapper.get("[data-testid=range-error]").text()).toBe("Data „Do” nie może być wcześniejsza niż data „Od”.");
-    expect(wrapper.get("[data-testid=issued-to]").attributes("aria-invalid")).toBe("true");
+    expect(wrapper.get("[data-testid=range-to]").attributes("aria-invalid")).toBe("true");
 
-    await wrapper.get("[data-testid=issued-to]").setValue("2026-12-31");
+    await wrapper.get("[data-testid=range-to]").setValue("2026-12-31");
     await flushPromises();
     expect(queries().at(-1)).toEqual({ issuedFrom: "2026-12-01", issuedTo: "2026-12-31" });
     expect(wrapper.find("[data-testid=range-error]").exists()).toBe(false);
+  });
+
+  it("lists the documents of the customer of the address, and picks a preset of days", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView("/invoices?customerId=customer-1");
+    expect(queries().at(-1)).toEqual({ customerId: "customer-1" });
+
+    daySelect().vm.$emit("update:modelValue", "30d");
+    await flushPromises();
+
+    expect(Object.keys(queries().at(-1)!).sort()).toEqual(["customerId", "issuedFrom", "issuedTo"]);
+    expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Ostatnie 30 dni");
+    expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
   });
 
   it("sorts by the gross and marks the column, and a filter outside a search brings the newest first back with the reason", async () => {
@@ -208,7 +224,7 @@ describe("InvoicesView", () => {
     await flushPromises();
     expect(queries().at(-1)).toEqual({ kind: "invoice" });
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/invoices?kind=invoice");
-    expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Kwoty nie da się sortować przy filtrach typu, statusu KSeF i dat (chyba że przy wyszukiwaniu).");
+    expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Kwoty nie da się sortować przy filtrach typu, statusu KSeF, dat i klienta (chyba że przy wyszukiwaniu).");
   });
 
   it("sends the gross sort with a filter during a search, and ignores it with a filter from the address outside one", async () => {

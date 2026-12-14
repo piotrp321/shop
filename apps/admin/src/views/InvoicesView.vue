@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DayRangeFilter from "@/components/list/DayRangeFilter.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
@@ -10,8 +11,6 @@ import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
 import { documentKindLabel, KIND_OPTIONS, KSEF_STATUS_OPTIONS, ksefStatusLabel } from "@/invoices/format";
@@ -26,7 +25,6 @@ const { search, query, sort, filtered, items, loading, loaded, error, forbidden,
 const tableLayout = useMediaQuery("(min-width: 640px)");
 
 const ALL = "all";
-const rangeIds = { from: useId(), to: useId(), error: useId() };
 const kindFilterLabel = computed(() => KIND_OPTIONS.find((option) => option.value === query.value.kind)?.label ?? "Wszystkie");
 const ksefFilterLabel = computed(() => KSEF_STATUS_OPTIONS.find((option) => option.value === query.value.ksefStatus)?.label ?? "Wszystkie");
 
@@ -76,6 +74,7 @@ async function clearFilters() {
         :search-max="MAX_SEARCH_LENGTH"
         :search-rule="SEARCH_HINT"
         :filtered="filtered"
+        :filter-count="list.filterCount.value"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
         :sort="sort"
@@ -123,54 +122,17 @@ async function clearFilters() {
               {{ option.label }}
             </SelectItem>
           </ListSelect>
-          <fieldset class="flex min-w-0 flex-col gap-1.5">
-            <legend class="mb-1.5 text-sm leading-none font-medium">
-              Data wystawienia
-            </legend>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.from">
-                  Od
-                </Label>
-                <Input
-                  :id="rangeIds.from"
-                  type="date"
-                  data-testid="issued-from"
-                  class="w-40"
-                  :model-value="list.issuedFromField.value"
-                  :min="list.dayBounds.value.fromMin"
-                  :max="list.dayBounds.value.fromMax"
-                  @update:model-value="list.setIssuedFrom(String($event ?? ''))"
-                />
-              </div>
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.to">
-                  Do
-                </Label>
-                <Input
-                  :id="rangeIds.to"
-                  type="date"
-                  data-testid="issued-to"
-                  class="w-40"
-                  :model-value="list.issuedToField.value"
-                  :min="list.dayBounds.value.toMin"
-                  :max="list.dayBounds.value.toMax"
-                  :aria-invalid="list.rangeError.value === null ? undefined : 'true'"
-                  :aria-describedby="list.rangeError.value === null ? undefined : rangeIds.error"
-                  @update:model-value="list.setIssuedTo(String($event ?? ''))"
-                />
-              </div>
-            </div>
-            <p
-              v-if="list.rangeError.value !== null"
-              :id="rangeIds.error"
-              role="alert"
-              data-testid="range-error"
-              class="max-w-72 text-xs text-destructive"
-            >
-              {{ list.rangeError.value }}
-            </p>
-          </fieldset>
+          <DayRangeFilter
+            :preset="list.dayPreset.value"
+            :from="list.issuedFromField.value"
+            :to="list.issuedToField.value"
+            :bounds="list.dayBounds.value"
+            :error="list.rangeError.value"
+            legend="Własny zakres dat wystawienia"
+            @update:preset="list.selectDayPreset"
+            @update:from="list.setIssuedFrom"
+            @update:to="list.setIssuedTo"
+          />
         </template>
       </ListToolbar>
 
