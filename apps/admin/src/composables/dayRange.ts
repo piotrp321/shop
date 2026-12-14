@@ -1,3 +1,4 @@
+import { useIntervalFn, useNow } from "@vueuse/core";
 import { computed, type Ref, ref } from "vue";
 import { presetRange, warsawToday } from "@/reports/salesRange";
 
@@ -74,13 +75,15 @@ export type DayPreset = (typeof DAY_PRESETS)[number]["value"] | "custom" | "all"
 export function useDayPreset(days: ReturnType<typeof useDayRangeFields>, applied: () => { from: string | null; to: string | null }, apply: () => void) {
   // „Własny zakres” chosen while no day is set yet: the fields show before a day is in the address.
   const customRange = ref(false);
+  // The clock, read again every minute: after midnight the days of „Dziś” are yesterday and the select says so.
+  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) });
 
   const dayPreset = computed<DayPreset>(() => {
     const { from, to } = applied();
     if (from === null && to === null) {
       return customRange.value ? "custom" : "all";
     }
-    const today = warsawToday();
+    const today = warsawToday(now.value);
     const preset = DAY_PRESETS.find(({ value }) => {
       const range = presetRange(value, today);
       return range.from === from && range.to === to;
