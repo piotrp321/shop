@@ -628,6 +628,7 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   - „Czekają na płatność” → `/orders?status=new` (`admin`, `support`);
   - „Zwroty do wykonania” → `/orders?refund=pending` (`admin`, `support`);
   - „Zwroty po terminie” → `/orders?refund=overdue` (`admin`, `support`);
+  - „Odrzucone w KSeF” → `/invoices?ksefStatus=rejected` (`admin`, `support`);
   - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`admin`, `warehouse`);
   - „Niski stan” → `/inventory?level=low_stock` (`admin`, `warehouse`);
   - „Produkty bez zdjęć” → `/products?images=none` (`admin`, `marketing`);

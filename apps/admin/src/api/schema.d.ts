@@ -4849,6 +4849,8 @@ export interface components {
             paymentRefunds: components["schemas"]["BoundedCountResponse"] | null;
             /** @description Reviews waiting for moderation (`/reviews?status=pending`). Administrators and marketing. */
             pendingReviews: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). Administrators and support. */
+            rejectedInKsef: components["schemas"]["BoundedCountResponse"] | null;
         };
         /** @description The sales of one period. Amounts in grosze. Every field is null for a period without a completed hour (today between 0:00 and 1:00). */
         DashboardSalesPeriodResponse: {

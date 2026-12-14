@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Invoicing\Application\Command\IssueInvoiceForOrder;
+use App\Tests\Integration\Invoicing\InvoicingFixture;
+use Symfony\Component\Messenger\MessageBusInterface;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\SystemClock;
@@ -29,7 +32,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
 {
     use Factories;
 
-    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews'];
+    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef'];
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -60,9 +63,10 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         yield 'admin' => [['admin'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
             'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
+            'rejectedInKsef' => $count(2),
         ]];
         yield 'support' => [['support'], [
-            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2),
+            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2), 'rejectedInKsef' => $count(2),
         ]];
         yield 'warehouse' => [['warehouse'], [
             'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2),
@@ -70,6 +74,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2), 'pendingReviews' => $count(2)]];
         yield 'support and marketing' => [['support', 'marketing'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
+            'rejectedInKsef' => $count(2),
         ]];
     }
 
@@ -207,6 +212,15 @@ final class DashboardQueuesEndpointTest extends WebTestCase
                 "INSERT INTO review_product_review (id, product_id, customer_id, author_name, rating, status, submitted_at, moderated_at, moderated_by) VALUES (?, ?, 'kc-customer', 'Jan K.', 5, ?, now(), ?, ?)",
                 [(string) Uuid::v7(), (string) Uuid::v7(), $status, 'pending' === $status ? null : self::at('now'), 'pending' === $status ? null : 'kc-staff'],
             );
+        }
+
+        // Two documents rejected in KSeF and one never sent (their orders are shipped: in no queue of the orders).
+        $commands = self::getContainer()->get('command.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $commands);
+        foreach (['rejected', 'rejected', 'off'] as $state) {
+            $orderId = InvoicingFixture::shippedOrder($this->connection);
+            $commands->dispatch(new IssueInvoiceForOrder($orderId));
+            $this->connection->executeStatement('UPDATE invoicing_invoice SET ksef_status = ? WHERE order_id = ?', [$state, $orderId]);
         }
     }
 

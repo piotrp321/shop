@@ -22,6 +22,7 @@ final readonly class QueuesSection
         public ?BoundedCount $productsWithoutImages,
         public ?BoundedCount $paymentRefunds,
         public ?BoundedCount $pendingReviews,
+        public ?BoundedCount $rejectedInKsef,
     ) {
     }
 }

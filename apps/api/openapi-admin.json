@@ -18748,7 +18748,8 @@
                     "lowStockVariants",
                     "productsWithoutImages",
                     "paymentRefunds",
-                    "pendingReviews"
+                    "pendingReviews",
+                    "rejectedInKsef"
                 ],
                 "properties": {
                     "paidToShip": {
@@ -18825,6 +18826,15 @@
                     },
                     "pendingReviews": {
                         "description": "Reviews waiting for moderation (`/reviews?status=pending`). Administrators and marketing.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "rejectedInKsef": {
+                        "description": "Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). Administrators and support.",
                         "nullable": true,
                         "allOf": [
                             {
