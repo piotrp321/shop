@@ -114,8 +114,8 @@ describe("OrderTimeline", () => {
 
   it("shows a return and its restock with the number of the return and the pieces of the return the order has", () => {
     const lines = [
-      { variantId: "v-1", productName: "Buty", variantLabel: "czarne, 42", quantity: 3, unitGross: 100, grossBeforeDiscount: 300, discountGross: 0, lineGross: 300, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 1 },
-      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 100, grossBeforeDiscount: 100, discountGross: 0, lineGross: 100, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
+      { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty", variantLabel: "czarne, 42", quantity: 3, unitGross: 100, grossBeforeDiscount: 300, discountGross: 0, lineGross: 300, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 1 },
+      { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 100, grossBeforeDiscount: 100, discountGross: 0, lineGross: 100, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
     ];
     const returns: OrderReturn[] = [
       {

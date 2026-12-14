@@ -217,12 +217,14 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
 
 - **Lista** (`/orders`, H1 „Zamówienia”; na `?refund=pending` H1 „Zwroty do wykonania”; okruszki „Pulpit › Zamówienia”
   albo „Pulpit › Zamówienia › Zwroty do wykonania”): wyszukiwanie numeru, e-maila albo fragmentu numeru, e-maila lub nazwiska po Enterze (3–254 znaki
-  po przycięciu, z podpowiedzią; pola daty „Od” i „Do”; ponowny Enter z tą samą frazą odświeża listę), filtr statusu (`Select` „Status”),
-  przełącznik `Switch` „Zwroty do wykonania” (`refund-pending`), rozmiar strony 10/25/50 (domyślnie 25), stan w adresie
-  (`q`, `status`, `refund`, `placedFrom`, `placedTo`, `perPage`; e-mail w `q` trafia do adresu, przyjęte w ADMIN-DESIGN). Kolumny: Numer (link,
-  bez łamania, #261), Data (data i godzina), Klient (imię i nazwisko, pod spodem e-mail obcięty (`truncate`) z pełną
-  wartością w podpowiedzi `title`), Pozycje (`itemCount`), Kwota (do prawej), Status (`Badge`); przy zwrotach dodatkowo
-  Kwota zwrotu i Termin zwrotu (z etykietą „Po terminie”). Poniżej 1024 px Pozycje i Data jako linie komórki Numer;
+  po przycięciu, z podpowiedzią; ponowny Enter z tą samą frazą odświeża listę), nad listą kafle kolejek (`OrderQueues`),
+  zwarte filtry `Select` z ikoną: „Status”, „Płatność” (stany płatności, „Zwroty do wykonania”, „Zwroty po terminie”),
+  „Dostawa” i „Data” (okresy i „Własny zakres” z polami „Od” i „Do”), rozmiar strony 10/25/50 (domyślnie 25), stan
+  w adresie (`q`, `status`, `payment`, `deliveryMethodId`, `refund`, `placedFrom`, `placedTo`, `perPage`; e-mail w `q`
+  trafia do adresu, przyjęte w ADMIN-DESIGN). Kolumny: Numer (link, bez łamania, #261), Data (data i godzina), Klient
+  (imię i nazwisko, pod spodem e-mail obcięty (`truncate`) z pełną wartością w podpowiedzi `title`), Pozycje
+  (`itemCount`), Kwota (do prawej), Płatność (stan płatności), Status (`Badge`), Dostawa (metoda), Akcje („Zobacz”
+  w `RowActions`); przy zwrotach dodatkowo Kwota zwrotu i Termin zwrotu (z etykietą „Po terminie”). Poniżej 1024 px Pozycje i Data jako linie komórki Numer;
   poniżej 640 px tabela zamienia się w listę kart (numer jako link, status, klient z e-mailem, kwota, liczba pozycji,
   data; w widoku „Zwroty do wykonania” także kwota i termin zwrotu, jak kolumny tabeli), bez przewijania w poziomie.
   Widok renderuje dokładnie jeden układ według `useMediaQuery("(min-width: 640px)")` (`@vueuse/core`, jak `AppLayout`),
@@ -230,21 +232,23 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
   obu; karty to lista `<ul>` z nazwą „Zamówienia”. Puste stany: „Nie ma jeszcze zamówień.” i wspólne „Brak wyników dla
   wybranych filtrów.”; 403 „Nie masz dostępu do zamówień.” bez ponowienia, 400 „Nieprawidłowe parametry wyszukiwania
   (HTTP 400).”.
-- **Szczegóły** (`/orders/:id`, H1 „Zamówienie R-100002” z etykietą statusu obok; okruszki „Pulpit › Zamówienia ›
-  R-100002” zamiast „Wróć do listy”), od 1280 px dwie kolumny, poniżej jedna (boczna nad główną):
-  - kolumna główna: karta „Pozycje” (tabela `line-row` w przewijanym regionie z kolumnami: Produkt (`line-name` z
+- **Szczegóły** (`/orders/:id`, H1 „Zamówienie R-100002”; okruszki „Pulpit › Zamówienia › R-100002” zamiast „Wróć do
+  listy”), od 1024 px siatka czterech kolumn (główna na trzy, boczna na jedną), poniżej jedna (główna nad boczną):
+  - kolumna główna: karta podsumowania (`order-summary`): nagłówek z datą i godziną złożenia (`placed-at`), stanem
+    płatności (`payment-state`), statusem (`status`) i grupą przycisków „Akcje” (`actions`: przyciski
+    z `allowedTransitions`, „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i „Zmień numer przesyłki” („Dodaj
+    numer przesyłki”, gdy numeru nie ma) przy `canChangeTrackingNumber`, czyli dla `admin` i `warehouse` w zamówieniu
+    `shipped` albo `delivered`; grupy nie ma bez żadnej akcji), a pod nim „Pozycje” (tabela z obramowaniem `line-row` w przewijanym regionie z kolumnami: Produkt (`line-name` z
     wariantem i opisem promocji `line-promotion`), Ilość (`line-quantity`), Cena brutto (jednostkowa), a przy `discount`
     dodatkowo Wartość przed rabatem (`line-gross-before-discount`) i Rabat (`line-discount`); na końcu „Wartość brutto”,
-    a przy `discount` „Wartość po rabacie” (`line-gross`); linia kodu rabatowego `discount-line` i sumy `totals` z API
-    (Netto, VAT, Brutto albo „Brutto po rabacie”); poniżej 640 px widoczne Produkt, Ilość i ostatnia Wartość, a
+    a przy `discount` „Wartość po rabacie” (`line-gross`); stopka tabeli `totals` z wierszami z API: promocja koszykowa
+    `cart-promotion-line`, kod rabatowy `discount-line`, dostawa `delivery-line` „Dostawa (<nazwa metody>)” z kosztem
+    (także „0,00 zł” przy darmowej dostawie), darmowa dostawa `free-delivery-line`, Netto, VAT i „Razem brutto” albo
+    „Razem brutto po rabacie” (`total-gross`); poniżej 640 px widoczne Produkt, Ilość i ostatnia Wartość, a
     pozostałe kolumny są liniami komórki produktu), karta „Historia” z osią czasu i karta „Zwrot pieniędzy” (gdy
     `refund`: kwota, termin z „Po terminie”, stan „Do wykonania” albo „Wykonany”, wykonanie: data, pracownik, notatka,
-    płatność do zwrotu); nad sumami wiersz `delivery-line` „Dostawa (<nazwa metody>): 19,99 zł” (także „0,00 zł” przy
-    darmowej dostawie), gdy zamówienie ma metodę dostawy; sumy z API obejmują dostawę;
-  - kolumna boczna: karta „Akcje” (przyciski z `allowedTransitions`, „Oznacz zwrot jako wykonany” przy
-    `canCompleteRefund` i „Zmień numer przesyłki” („Dodaj numer przesyłki”, gdy numeru nie ma) przy
-    `canChangeTrackingNumber`, czyli dla `admin` i `warehouse` w zamówieniu `shipped` albo `delivered`; karta jest ukryta
-    bez żadnej akcji), „Klient” (imię i nazwisko, e-mail jako `mailto:` z
+    płatność do zwrotu); sumy z API obejmują dostawę;
+  - kolumna boczna: „Klient” (imię i nazwisko, e-mail jako `mailto:` z
     zawijaniem w karcie, telefon, link „Inne zamówienia klienta” → `/orders?q=<e-mail>`), „Adres dostawy”, „Przesyłka”
     (tylko z `shipment`: „Numer przesyłki” krojem o stałej szerokości i link „Śledź przesyłkę (otwiera się w nowej
     karcie)” z `target="_blank"` i `rel="noopener noreferrer"`, tylko przy `trackingUrl`), „Płatność”
@@ -259,20 +263,18 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
     R-100002?”, „Oznaczyć zwrot pieniędzy za R-100002 jako wykonany?”), pole „Notatka” z fokusem po otwarciu (wymagane
     przy anulowaniu i przyjęciu zwrotu, 500 znaków), przy wysyłce także opcjonalne pole „Numer przesyłki (opcjonalnie)”
     z podpowiedzią „Litery, cyfry i myślniki, do 40 znaków” (puste pole to brak numeru; żądanie niesie `trackingNumber`
-    tylko przy wysyłce, przy innych zmianach `null`; wysyłka niesie też plan z sekcji „Kompletacja”, `docs/features/warehouses/spec.md`, P5), przycisk skutku (czerwony przy anulowaniu i zwrocie) i „Wróć”. 422
+    tylko przy wysyłce, przy innych zmianach `null`; wysyłka niesie też plan z sekcji „Kompletacja”, `docs/features/warehouses/spec.md`, P5), lista „Skutki” z `transitionEffects` (zwrot pieniędzy z kwotą i terminem, e-mail do klienta, zwolnienie rezerwacji, faktura), przy anulowaniu zamówienia `new` ostrzeżenie „Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.”, gdy płatność jest w toku, opłacona albo nieznana, przycisk skutku (czerwony przy anulowaniu i zwrocie) i „Wróć”. 422
     przy polu notatki albo numeru przesyłki (z fokusem w polu i `aria-describedby`), 403 i inne błędy w komunikacie okna z fokusem na nim (#260 F8), 409 zamyka okno, pokazuje
     komunikat `conflict` (`tabindex="-1"`) z fokusem na nim i wczytuje zamówienie ponownie. Po udanej akcji toast
     „Status zamówienia zmieniony: Wysłane.” (polska etykieta pola `status` z odpowiedzi API na zmianę statusu, ta sama
     co w etykiecie statusu, `statusLabel`; nigdy pusta: nieznany status pokazuje wartość z API) albo „Zwrot oznaczony
-    jako wykonany.”, a fokus trafia na nagłówek karty „Akcje” (zestaw przycisków się zmienił); gdy karta „Akcje”
-    zniknęła (brak dalszych akcji, np. po anulowaniu nieopłaconego zamówienia albo po wykonaniu zwrotu), na nagłówek
-    karty „Historia”.
+    jako wykonany.”, a fokus trafia na H1 (zestaw przycisków w nagłówku karty podsumowania się zmienił albo zniknął).
   - **Okno numeru przesyłki** (akcja „Zmień numer przesyłki” albo „Dodaj numer przesyłki”, osobne małe okno): tytuł
     „Zmienić numer przesyłki zamówienia R-100002?” („Dodać …”), pole „Numer przesyłki” z fokusem po otwarciu i z obecnym
     numerem, podpowiedź „Litery, cyfry i myślniki, do 40 znaków. Puste pole usuwa numer.”, „Zapisz numer” i „Wróć”;
     Enter w polu zapisuje. Wysyła `PUT /api/v1/admin/orders/{id}/tracking-number` z `version` widoku; pusty tekst to
     `null` (usunięcie). Po zapisie toast „Numer przesyłki zapisany.” albo „Numer przesyłki usunięty.”, okno się zamyka
-    i fokus wraca na akcję (a gdy jej nie ma, na nagłówek karty „Akcje” albo „Historia”). Odmowy zostają w oknie:
+    i fokus wraca na akcję (a gdy jej nie ma, na H1). Odmowy zostają w oknie:
     422 przy polu numeru (z fokusem w polu), 409 (wersja albo status: zamówienie jest wczytywane ponownie, komunikat jak
     w oknie zmiany statusu), 403 i inne błędy w komunikacie okna (`role="alert"`, fokus na nim).
   - **Okna zamówienia w trakcie zapisu** (zmiana statusu, numer przesyłki): okno, z którego wyszło żądanie, zostaje

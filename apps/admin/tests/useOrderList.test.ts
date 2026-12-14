@@ -28,6 +28,9 @@ function order(number: string, overrides: Partial<OrderListItem> = {}): OrderLis
     currency: "PLN",
     itemCount: 3,
     refund: null,
+    paymentState: "paid",
+    deliveryMethodName: "Kurier standardowy",
+    pickup: false,
     ...overrides,
   };
 }
@@ -118,48 +121,40 @@ describe("useOrderList", () => {
     expect(queries()).toEqual([{}, { status: "shipped" }, {}]);
   });
 
-  it("asks for the refunds to do when the switch is on and for all orders when it is off", async () => {
-    const list = await start({ "": page(["R-100001"]) });
+  it("filters by the payment state and the delivery method, ignores an address that is no method, and leaves the payment out of the refunds to do", async () => {
+    const id = "0192f0c4-aaaa-7000-8000-000000000001";
+    const list = await start({ "": page(["R-100001"]) }, undefined, `/orders?payment=paid&deliveryMethodId=${id}`);
 
-    list.setRefundPending(true);
-    await settle();
-    list.setRefundPending(false);
-    await settle();
+    expect(queries()).toEqual([{ payment: "paid", deliveryMethodId: id }]);
+    expect(list.exportFilters()).toEqual({ payment: "paid", deliveryMethodId: id });
 
-    expect(queries()).toEqual([{}, { refund: "pending" }, {}]);
-    expect(list.refundPending.value).toBe(false);
+    list.selectDelivery(null);
+    await settle();
+    expect(queries().at(-1)).toEqual({ payment: "paid" });
   });
 
-  it("asks for the overdue refunds when „Tylko po terminie” is on, and for the refunds to do when it is off", async () => {
-    const list = await start({ "": page(["R-100001"]) });
+  it("leaves the payment state out of the request when the address has it with the refunds to do", async () => {
+    await start({ "": page(["R-100001"]) }, undefined, "/orders?refund=pending&payment=paid");
 
-    list.setRefundPending(true);
-    await settle();
-    list.setRefundOverdue(true);
-    await settle();
-    expect(list.refundPending.value).toBe(true);
-    expect(list.refundOverdue.value).toBe(true);
-    list.setRefundOverdue(false);
-    await settle();
-
-    expect(queries()).toEqual([{}, { refund: "pending" }, { refund: "overdue" }, { refund: "pending" }]);
-    expect(list.refundOverdue.value).toBe(false);
-    expect(list.refundPending.value).toBe(true);
+    expect(queries()).toEqual([{ refund: "pending" }]);
   });
 
-  it("drops the overdue refunds with the refunds to do, and does not turn them on by switching off what is off", async () => {
-    const list = await start({ "": page(["R-100001"]) });
+  it("has one select for the payment state and the refunds to do: choosing one drops the other", async () => {
+    const list = await start({ "": page(["R-100001"]) }, undefined, "/orders?payment=awaiting");
 
-    list.setRefundOverdue(false);
+    expect(list.paymentFilter.value).toBe("awaiting");
+    list.selectPayment("refund:pending");
     await settle();
-    list.setRefundOverdue(true);
+    expect(list.paymentFilter.value).toBe("refund:pending");
+    list.selectPayment("refund:overdue");
     await settle();
-    list.setRefundPending(false);
+    list.selectPayment("refunded");
+    await settle();
+    list.selectPayment(null);
     await settle();
 
-    expect(queries()).toEqual([{}, { refund: "overdue" }, {}]);
+    expect(queries()).toEqual([{ payment: "awaiting" }, { refund: "pending" }, { refund: "overdue" }, { payment: "refunded" }, {}]);
     expect(list.refundPending.value).toBe(false);
-    expect(list.refundOverdue.value).toBe(false);
   });
 
   it("combines the refund switch with the status and the search", async () => {
@@ -170,7 +165,7 @@ describe("useOrderList", () => {
     list.search.value = "anna.nowak@example.com";
     list.submitSearch();
     await settle();
-    list.setRefundPending(true);
+    list.selectPayment("refund:pending");
     await settle();
 
     expect(queries().at(-1)).toEqual({ status: "cancelled", q: "anna.nowak@example.com", refund: "pending" });
@@ -197,7 +192,7 @@ describe("useOrderList", () => {
     const list = await start({ "": page(["R-3"], "c1"), c1: page(["R-2"], "c2") });
     await list.goNext();
 
-    list.setRefundPending(true);
+    list.selectPayment("refund:pending");
     await settle();
 
     expect(queries().at(-1)).toEqual({ refund: "pending" });
@@ -207,7 +202,7 @@ describe("useOrderList", () => {
 
   it.each([
     ["a status", (list: ReturnType<typeof useOrderList>) => list.selectStatus("shipped")],
-    ["the refund switch", (list: ReturnType<typeof useOrderList>) => list.setRefundPending(true)],
+    ["the refund switch", (list: ReturnType<typeof useOrderList>) => list.selectPayment("refund:pending")],
     [
       "a search",
       (list: ReturnType<typeof useOrderList>) => {
@@ -243,7 +238,7 @@ describe("useOrderList", () => {
 
   it.each([
     ["a status", (list: ReturnType<typeof useOrderList>) => list.selectStatus("new")],
-    ["the refund switch", (list: ReturnType<typeof useOrderList>) => list.setRefundPending(true)],
+    ["the refund switch", (list: ReturnType<typeof useOrderList>) => list.selectPayment("refund:pending")],
     [
       "a search",
       (list: ReturnType<typeof useOrderList>) => {
@@ -484,7 +479,7 @@ describe("useOrderList", () => {
         expect(option.disabledReason, option.value).toBe("Zwroty do wykonania są w kolejności terminu zwrotu.");
       }
 
-      list.setRefundPending(false);
+      list.selectPayment(null);
       await settle();
       expect(queries().at(-1)).toEqual({ sort: "-total" });
       expect(list.sort.value).toBe("-total");
@@ -571,11 +566,11 @@ describe("useOrderList", () => {
       expect(list.refundOverdue.value).toBe(true);
       expect(list.filtered.value).toBe(true);
 
-      list.setRefundOverdue(false);
+      list.selectPayment("refund:pending");
       await settle();
       expect(router.currentRoute.value.fullPath).toBe("/orders?status=returned&refund=pending");
 
-      list.setRefundOverdue(true);
+      list.selectPayment("refund:overdue");
       await settle();
       expect(router.currentRoute.value.fullPath).toBe("/orders?status=returned&refund=overdue");
     });
@@ -636,7 +631,7 @@ describe("useOrderList", () => {
       const push = vi.spyOn(router, "push");
 
       list.selectStatus("paid");
-      list.setRefundPending(true);
+      list.selectPayment("refund:pending");
       list.setPerPage(50);
       list.search.value = "anna@example.com";
       list.submitSearch();

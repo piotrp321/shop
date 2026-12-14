@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
+import { CalendarDays, CreditCard, Eye, PackageOpen, Truck } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -9,6 +10,7 @@ import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -17,14 +19,19 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectItem } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { ariaSortOf } from "@/composables/listSort";
 import { useAuthStore } from "@/stores/auth";
-import { type OrderStatus, STATUS_OPTIONS, statusLabel } from "@/orders/format";
-import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
+import { type OrderStatus, PAYMENT_OPTIONS, paymentStateLabel, STATUS_OPTIONS, statusLabel } from "@/orders/format";
+import OrderQueues from "@/orders/OrderQueues.vue";
+import PaymentStateLabel from "@/orders/PaymentState.vue";
+import { useDeliveryOptions } from "@/orders/useDeliveryOptions";
+import { useOrderQueues } from "@/orders/useOrderQueues";
+import { DAY_PRESETS, type DayPreset, EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, type PaymentFilter, REFUND_FILTER_OPTIONS, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
 import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useOrderList();
+const queues = useOrderQueues();
+const delivery = useDeliveryOptions();
 const auth = useAuthStore();
 // The export is for the roles that may have it (the API checks it again); the warehouse sees the list without it.
 const mayExport = computed(() => canExport(auth.staff, "orders"));
@@ -33,17 +40,42 @@ const { search, query, sort, filtered, items, loading, loaded, error, forbidden,
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
 const tableLayout = useMediaQuery("(min-width: 640px)");
 
-const ALL_STATUSES = "all";
+const ALL = "all";
 
 const rangeIds = { from: useId(), to: useId(), error: useId(), hint: useId() };
-// What describes a date field: the reason the range is off, and (on „Do”, which the message names) the error of the range.
-const fromDescription = computed(() => (list.rangeDisabledReason.value === null ? undefined : rangeIds.hint));
-const toDescription = computed(() => [list.rangeDisabledReason.value === null ? null : rangeIds.hint, list.rangeError.value === null ? null : rangeIds.error].filter((id) => id !== null).join(" ") || undefined);
-const statusFilterLabel = computed(() => STATUS_OPTIONS.find((option) => option.value === query.value.status)?.label ?? "Wszystkie");
+const statusFilterLabel = computed(() => STATUS_OPTIONS.find((option) => option.value === query.value.status)?.label ?? "Status");
 
 function selectStatus(value: unknown): void {
   const option = STATUS_OPTIONS.find((candidate) => candidate.value === value);
   list.selectStatus(option === undefined ? null : (option.value as OrderStatus));
+}
+
+// One select for the payment state and the refunds to do: the API takes one of them, so choosing one drops the other.
+const PAYMENT_FILTERS: { label: string; value: PaymentFilter }[] = [...PAYMENT_OPTIONS, ...REFUND_FILTER_OPTIONS];
+const paymentFilterLabel = computed(() => PAYMENT_FILTERS.find((option) => option.value === list.paymentFilter.value)?.label ?? "Płatność");
+const deliveryFilterLabel = computed(() => (query.value.deliveryMethodId === null ? "Dostawa" : (delivery.nameOf(query.value.deliveryMethodId) ?? "Wybrana metoda")));
+const dayFilterLabel = computed(() => {
+  const preset = list.dayPreset.value;
+  return preset === "all" ? "Data" : preset === "custom" ? "Własny zakres" : (DAY_PRESETS.find((option) => option.value === preset)?.label ?? "Data");
+});
+// A method the address names but the list of methods does not have (or has not yet) still has to be an option of the select.
+const deliveryOptions = computed(() => {
+  const id = query.value.deliveryMethodId;
+  return id !== null && delivery.nameOf(id) === null ? [...delivery.items.value, { id, name: "Wybrana metoda", active: true }] : delivery.items.value;
+});
+const deliveryHintId = useId();
+
+function selectPayment(value: unknown): void {
+  list.selectPayment(PAYMENT_FILTERS.find((candidate) => candidate.value === value)?.value ?? null);
+}
+
+function selectDelivery(value: unknown): void {
+  list.selectDelivery(value === ALL ? null : String(value));
+}
+
+function selectDayPreset(value: unknown): void {
+  const known: DayPreset[] = ["all", "custom", ...DAY_PRESETS.map((option) => option.value)];
+  list.selectDayPreset(known.find((preset) => preset === value) ?? "all");
 }
 
 const refundPending = computed(() => query.value.refund !== null);
@@ -54,13 +86,18 @@ const dateOf = (order: OrderListItem) => formatDateTime(order.placedAt);
 const refundAmountOf = (order: OrderListItem) => (order.refund ? formatMoney(order.refund.amount, order.currency) : "—");
 const refundDueOf = (order: OrderListItem) => (order.refund ? formatDateTime(order.refund.dueAt) : "—");
 
+const paymentOf = (order: OrderListItem) => paymentStateLabel(order.paymentState).label;
+const deliveryOf = (order: OrderListItem) => (order.deliveryMethodName ?? "—") + (order.pickup ? " (punkt odbioru)" : "");
+
 const columns = computed<ListColumn<OrderListItem>[]>(() => [
   { key: "number", header: "Numer", main: true },
   { key: "placedAt", header: "Data", hideBelow: "lg", text: dateOf, sort: ariaSortOf(sort.value, "placedAt") },
   { key: "customer", header: "Klient" },
   { key: "items", header: "Pozycje", hideBelow: "lg", align: "right", text: (order) => String(order.itemCount) },
   { key: "total", header: "Kwota", align: "right", sort: ariaSortOf(sort.value, "total") },
+  { key: "payment", header: "Płatność", hideBelow: "lg", text: paymentOf },
   { key: "status", header: "Status" },
+  { key: "delivery", header: "Dostawa", hideBelow: "xl", text: deliveryOf },
   ...(refundPending.value
     ? [
         { key: "refundAmount", header: "Kwota zwrotu", align: "right" as const },
@@ -68,7 +105,10 @@ const columns = computed<ListColumn<OrderListItem>[]>(() => [
         { key: "refundDue", header: "Termin zwrotu", sort: "ascending" as const },
       ]
     : []),
+  { key: "actions", header: "Akcje", align: "right" },
 ]);
+
+const actionsOf = (order: OrderListItem): RowAction[] => [{ key: "view", label: "Zobacz", icon: Eye, to: { name: "order-detail", params: { orderId: order.orderId } } }];
 
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
 
@@ -86,6 +126,8 @@ async function clearFilters() {
       :title="title"
       :crumbs="crumbs"
     />
+
+    <OrderQueues :queues="queues" />
 
     <Card class="gap-0 py-0">
       <ListToolbar
@@ -109,13 +151,15 @@ async function clearFilters() {
         <template #filters>
           <ListSelect
             label="Status"
-            :model-value="query.status ?? ALL_STATUSES"
+            :icon="Truck"
+            :empty-value="ALL"
+            :model-value="query.status ?? ALL"
             :value-text="statusFilterLabel"
             testid="status-filter"
-            class="md:w-52"
+            class="md:w-44"
             @update:model-value="selectStatus"
           >
-            <SelectItem :value="ALL_STATUSES">
+            <SelectItem :value="ALL">
               Wszystkie
             </SelectItem>
             <SelectItem
@@ -126,9 +170,103 @@ async function clearFilters() {
               {{ option.label }}
             </SelectItem>
           </ListSelect>
-          <fieldset class="flex min-w-0 flex-col gap-1.5">
-            <legend class="mb-1.5 text-sm leading-none font-medium">
-              Data zamówienia
+          <ListSelect
+            label="Płatność"
+            :icon="CreditCard"
+            :empty-value="ALL"
+            :model-value="list.paymentFilter.value ?? ALL"
+            :value-text="paymentFilterLabel"
+            testid="payment-filter"
+            class="md:w-52"
+            @update:model-value="selectPayment"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in PAYMENT_FILTERS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <ListSelect
+              label="Dostawa"
+              :icon="PackageOpen"
+              :empty-value="ALL"
+              :model-value="query.deliveryMethodId ?? ALL"
+              :value-text="deliveryFilterLabel"
+              testid="delivery-filter"
+              class="md:w-48"
+              :disabled="delivery.error.value !== null"
+              :described-by="delivery.error.value === null ? undefined : deliveryHintId"
+              @update:model-value="selectDelivery"
+            >
+              <SelectItem :value="ALL">
+                Wszystkie
+              </SelectItem>
+              <SelectItem
+                v-for="method in deliveryOptions"
+                :key="method.id"
+                :value="method.id"
+              >
+                {{ method.name }}{{ method.active ? "" : " (wyłączona)" }}
+              </SelectItem>
+            </ListSelect>
+            <p
+              :id="deliveryHintId"
+              role="status"
+              data-testid="delivery-hint"
+              class="max-w-48 text-xs text-muted-foreground empty:hidden"
+            >
+              {{ delivery.error.value }}
+            </p>
+          </div>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <ListSelect
+              label="Data"
+              :icon="CalendarDays"
+              empty-value="all"
+              :model-value="list.dayPreset.value"
+              :value-text="dayFilterLabel"
+              testid="day-filter"
+              class="md:w-48"
+              :disabled="list.rangeDisabled.value"
+              :described-by="list.rangeDisabledReason.value === null ? undefined : rangeIds.hint"
+              @update:model-value="selectDayPreset"
+            >
+              <SelectItem value="all">
+                Wszystkie
+              </SelectItem>
+              <SelectItem
+                v-for="option in DAY_PRESETS"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </SelectItem>
+              <SelectItem value="custom">
+                Własny zakres
+              </SelectItem>
+            </ListSelect>
+            <p
+              :id="rangeIds.hint"
+              role="status"
+              data-testid="range-hint"
+              class="max-w-48 text-xs text-muted-foreground empty:hidden"
+            >
+              {{ list.rangeDisabledReason.value }}
+            </p>
+          </div>
+          <fieldset
+            v-if="list.dayPreset.value === 'custom' && !list.rangeDisabled.value"
+            data-testid="custom-range"
+            class="flex min-w-0 flex-col gap-1.5"
+          >
+            <legend class="sr-only">
+              Własny zakres dat zamówienia
             </legend>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div class="flex items-center gap-2">
@@ -143,8 +281,6 @@ async function clearFilters() {
                   :model-value="list.placedFromField.value"
                   :min="list.dayBounds.value.fromMin"
                   :max="list.dayBounds.value.fromMax"
-                  :disabled="list.rangeDisabled.value"
-                  :aria-describedby="fromDescription"
                   @update:model-value="list.setPlacedFrom(String($event ?? ''))"
                 />
               </div>
@@ -160,21 +296,12 @@ async function clearFilters() {
                   :model-value="list.placedToField.value"
                   :min="list.dayBounds.value.toMin"
                   :max="list.dayBounds.value.toMax"
-                  :disabled="list.rangeDisabled.value"
                   :aria-invalid="list.rangeError.value === null ? undefined : 'true'"
-                  :aria-describedby="toDescription"
+                  :aria-describedby="list.rangeError.value === null ? undefined : rangeIds.error"
                   @update:model-value="list.setPlacedTo(String($event ?? ''))"
                 />
               </div>
             </div>
-            <p
-              :id="rangeIds.hint"
-              role="status"
-              data-testid="range-hint"
-              class="max-w-72 text-xs text-muted-foreground empty:hidden"
-            >
-              {{ list.rangeDisabledReason.value }}
-            </p>
             <p
               v-if="list.rangeError.value !== null"
               :id="rangeIds.error"
@@ -185,31 +312,6 @@ async function clearFilters() {
               {{ list.rangeError.value }}
             </p>
           </fieldset>
-          <div class="flex items-center gap-2 self-end pb-2">
-            <Switch
-              id="refund-pending"
-              data-testid="refund-pending"
-              :model-value="refundPending"
-              @update:model-value="list.setRefundPending($event === true)"
-            />
-            <Label for="refund-pending">
-              Zwroty do wykonania
-            </Label>
-          </div>
-          <div
-            v-if="refundPending"
-            class="flex items-center gap-2 self-end pb-2"
-          >
-            <Switch
-              id="refund-overdue-only"
-              data-testid="refund-overdue-only"
-              :model-value="list.refundOverdue.value"
-              @update:model-value="list.setRefundOverdue($event === true)"
-            />
-            <Label for="refund-overdue-only">
-              Tylko po terminie
-            </Label>
-          </div>
         </template>
         <template #actions>
           <CsvExportButton
@@ -242,6 +344,12 @@ async function clearFilters() {
           >
             {{ row.number }}
           </RouterLink>
+        </template>
+        <template #cell-actions="{ row }">
+          <RowActions
+            :name="row.number"
+            :actions="actionsOf(row)"
+          />
         </template>
         <template #cell-placedAt="{ row }">
           <DateTimeCell
@@ -279,6 +387,21 @@ async function clearFilters() {
           >
             {{ statusLabel(row.status).label }}
           </Badge>
+        </template>
+        <template #cell-payment="{ row }">
+          <span data-testid="payment">
+            <PaymentStateLabel :state="row.paymentState" />
+          </span>
+        </template>
+        <template #cell-delivery="{ row }">
+          <span
+            data-testid="delivery"
+            class="block min-w-0 whitespace-normal wrap-anywhere"
+          >{{ row.deliveryMethodName ?? "—" }}<span
+            v-if="row.pickup"
+            data-testid="pickup"
+            class="block text-xs text-muted-foreground"
+          >punkt odbioru</span></span>
         </template>
         <template #cell-refundAmount="{ row }">
           <span
@@ -323,6 +446,13 @@ async function clearFilters() {
               >
                 {{ statusLabel(row.status).label }}
               </Badge>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+              <span data-testid="payment"><PaymentStateLabel :state="row.paymentState" /></span>
+              <span
+                data-testid="delivery"
+                class="text-xs text-muted-foreground"
+              >{{ deliveryOf(row) }}</span>
             </div>
             <div class="min-w-0 text-sm">
               <span

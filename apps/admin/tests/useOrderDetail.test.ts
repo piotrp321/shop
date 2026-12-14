@@ -50,6 +50,11 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     refund: null,
     shipment: null,
     allowedTransitions: ["ship", "cancel"],
+    paymentState: "paid",
+    transitionEffects: [
+      { transition: "ship", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false },
+      { transition: "cancel", refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00" }, customerNotified: true, stockReleased: true, invoiceIssued: false },
+    ],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
     returns: [],
@@ -731,9 +736,9 @@ describe("useOrderDetail", () => {
 
     it("asks the API for the refund of the pieces without the lock of the writes and changes nothing", async () => {
       const detail = await start(shipped());
-      mocks.post.mockResolvedValue({ data: { amount: 12300, currency: "PLN" }, response: { status: 200 } });
+      mocks.post.mockResolvedValue({ data: { amount: 12300, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00", customerNotified: false }, response: { status: 200 } });
 
-      expect(await detail.quoteReturn(LINES)).toEqual({ status: "quoted", amount: 12300, currency: "PLN" });
+      expect(await detail.quoteReturn(LINES)).toEqual({ status: "quoted", amount: 12300, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00", customerNotified: false });
       expect(posted()).toEqual({ path: "/api/v1/admin/orders/{orderId}/return-quote", options: { params: { path: { orderId: "o-1" } }, body: { lines: LINES } } });
       expect(detail.order.value?.version).toBe(3);
       expect(detail.saving.value).toBe(false);

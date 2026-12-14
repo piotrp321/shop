@@ -2,6 +2,7 @@ import type { components } from "@/api/schema";
 
 export type OrderStatus = components["schemas"]["BackofficeOrderStatus"];
 export type OrderTransition = components["schemas"]["BackofficeOrderTransition"];
+export type PaymentState = components["schemas"]["BackofficeOrderPaymentState"];
 type StatusChange = components["schemas"]["BackofficeOrderStatusChange"];
 type CancellationReason = components["schemas"]["BackofficeOrder"]["cancellationReason"];
 
@@ -26,6 +27,26 @@ export function statusLabel(status: OrderStatus): { label: string; variant: Stat
 export const STATUS_OPTIONS: { label: string; value: OrderStatus }[] = (Object.keys(statusLabels) as OrderStatus[]).map((status) => ({
   label: statusLabels[status].label,
   value: status,
+}));
+
+const paymentLabels: Record<PaymentState, { label: string; variant: StatusVariant }> = {
+  awaiting: { label: "Oczekuje na płatność", variant: "warning" },
+  unpaid: { label: "Nieopłacone", variant: "warning" },
+  paid: { label: "Opłacone", variant: "success" },
+  refund_pending: { label: "Zwrot do wykonania", variant: "warning" },
+  partially_refunded: { label: "Częściowo zwrócone", variant: "info" },
+  refunded: { label: "Zwrócone", variant: "danger" },
+};
+
+/** The label and the status colour of the payment state the API derived; a state the panel does not know is shown as sent. */
+export function paymentStateLabel(state: PaymentState): { label: string; variant: StatusVariant } {
+  return paymentLabels[state] ?? { label: state, variant: "neutral" };
+}
+
+/** The payment states of the filter of the order list, in the order of the money's way. */
+export const PAYMENT_OPTIONS: { label: string; value: PaymentState }[] = (Object.keys(paymentLabels) as PaymentState[]).map((state) => ({
+  label: paymentLabels[state].label,
+  value: state,
 }));
 
 /** Who made a change of the status: the staff member by user name, else the customer or the system. */
