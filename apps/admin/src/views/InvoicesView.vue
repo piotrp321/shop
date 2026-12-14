@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
 import { Download, Eye, FileText, X } from "lucide-vue-next";
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { canViewCustomers } from "@/auth/permissions";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -69,6 +69,10 @@ const actionsOf = (invoice: InvoiceListItem): RowAction[] => [
 // The PDF of a row: one read at a time; a refusal is said above the table (aria-live).
 const downloading = ref(false);
 const fileError = ref<string | null>(null);
+// The refusal belongs to a row of the page shown: another page, filter or search drops it.
+watch(items, () => {
+  fileError.value = null;
+});
 
 async function rowAction(key: string, invoice: InvoiceListItem): Promise<void> {
   if (key !== "pdf" || downloading.value) {

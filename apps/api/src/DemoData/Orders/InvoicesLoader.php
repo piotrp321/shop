@@ -137,7 +137,7 @@ final readonly class InvoicesLoader
 
     /**
      * pg_temp.ksef_number(nip, accepted, technical): KsefNumber::of in SQL, the CRC-8 (polynomial 0x07, initial 0x00) by
-     * a table of its 256 values. The function lives in the transaction (the schema pg_temp of the session).
+     * a table of its 256 values. The function lives in the schema pg_temp of the session, until the connection closes.
      */
     private static function ksefFunction(): string
     {

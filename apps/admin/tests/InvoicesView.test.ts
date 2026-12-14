@@ -172,6 +172,28 @@ describe("InvoicesView", () => {
     expect(mocks.saveFile).not.toHaveBeenCalled();
   });
 
+  it("drops the refusal of a PDF with the rows it was about", async () => {
+    serve({ items: [invoice("i1")], nextCursor: null });
+    wrapper = await mountView();
+    mocks.get.mockResolvedValue({ data: undefined, response: { status: 500 } });
+    await wrapper.get("[data-testid=action-pdf]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=file-error]").text()).not.toBe("");
+
+    serve({ items: [invoice("i2")], nextCursor: null });
+    await wrapper.router.push("/invoices?kind=invoice");
+    await flushPromises();
+
+    expect(wrapper.get("[data-testid=file-error]").text()).toBe("");
+  });
+
+  it("drops a customer id the API would refuse, like any other wrong value of the address", async () => {
+    serve({ items: [], nextCursor: null });
+    wrapper = await mountView("/invoices?customerId=%00abc");
+
+    expect(queries().at(-1)).toEqual({});
+  });
+
   it("shows the marker „Faktury klienta” with the link to the card of the customer, and drops the filter with its button", async () => {
     serve({ items: [invoice("i1")], nextCursor: null });
     wrapper = await mountView("/invoices?customerId=customer-1");
