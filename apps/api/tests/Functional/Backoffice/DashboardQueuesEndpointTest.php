@@ -99,10 +99,10 @@ final class DashboardQueuesEndpointTest extends WebTestCase
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, version
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-9'||n, 'new', 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43), 'a'||n||'@example.com', 'Jan Kowalski',
-                       '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000, 'many-'||n, repeat('a', 64), now(), now() + interval '30 minutes', 1
+                       '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000, 'many-'||n, repeat('a', 64), now(), now() + interval '30 minutes', 'awaiting', 1
                 FROM generate_series(1, 1001) n
                 SQL,
         );

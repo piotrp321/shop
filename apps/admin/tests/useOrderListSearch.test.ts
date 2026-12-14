@@ -316,16 +316,17 @@ describe("useOrderList: the search by fragment and the range of days", () => {
       expect(queries().at(-1)).toEqual({ placedTo: "2026-12-01" });
     });
 
-    it("sends no days with the refunds to do, which have their own order: the API refuses both", async () => {
+    it("drops the days of the address with the refunds to do, which have their own order: the API refuses both", async () => {
       const { list } = await startAt("/orders?refund=pending&placedFrom=2026-11-01");
 
       expect(queries()).toEqual([{ refund: "pending" }]);
+      expect(list.placedFrom.value).toBeNull();
       expect(list.rangeDisabled.value).toBe(true);
       expect(list.rangeDisabledReason.value).toBe("Zwroty do wykonania nie łączą się z zakresem dat.");
 
-      list.setRefundPending(false);
+      list.selectPayment(null);
       await flushPromises();
-      expect(queries().at(-1)).toEqual({ placedFrom: "2026-11-01" });
+      expect(queries().at(-1)).toEqual({});
       expect(list.rangeDisabled.value).toBe(false);
     });
 

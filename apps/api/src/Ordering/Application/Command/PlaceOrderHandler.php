@@ -300,7 +300,7 @@ final readonly class PlaceOrderHandler
             if (null === $quoted || null === $variant) {
                 throw new CartNotOrderable();
             }
-            $lines[] = OrderLine::of($cartLine->variantId, $variant->productId, $variant->productName, $variant->variantLabel, $cartLine->quantity, $quoted->unitPrice, $quoted->amounts, $quoted->promotion);
+            $lines[] = OrderLine::of($cartLine->variantId, $variant->productId, $variant->productName, $variant->variantLabel, $cartLine->quantity, $quoted->unitPrice, $quoted->amounts, $quoted->promotion, $variant->sku);
         }
 
         return $lines;

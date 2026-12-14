@@ -29,10 +29,14 @@ final readonly class BackofficeOrderListQuery
     /** The values of the `refund` parameter. */
     public const array REFUNDS = ['pending', 'overdue'];
     public const string BAD_REFUND = 'Filtr zwrotów może mieć tylko wartość pending albo overdue.';
+    /** The values of PaymentState, the `payment` parameter. */
+    public const array PAYMENTS = ['awaiting', 'unpaid', 'paid', 'refund_pending', 'partially_refunded', 'refunded'];
+    public const string BAD_PAYMENT = 'Filtr płatności może mieć tylko wartość awaiting, unpaid, paid, refund_pending, partially_refunded albo refunded.';
+    public const string BAD_DELIVERY_METHOD = 'Identyfikator metody dostawy jest nieprawidłowy.';
     public const string BAD_TERM = 'Szukana fraza to numer zamówienia albo tekst od 3 do 100 znaków bez znaków sterujących.';
     public const string BAD_DAY = 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.';
     public const string BAD_CUSTOMER = 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.';
-    public const string CUSTOMER_EXCLUDES = 'Zamówienia klienta łączą się tylko z filtrem statusu: bez wyszukiwania, sortowania, zakresu dat i zwrotów.';
+    public const string CUSTOMER_EXCLUDES = 'Zamówienia klienta łączą się tylko z filtrem statusu: bez wyszukiwania, sortowania, zakresu dat, zwrotów, płatności i metody dostawy.';
     /** Longer than any cursor the API hands out (a sort, a moment and a UUID in JSON and base64url). */
     public const int MAX_CURSOR_LENGTH = 2048;
     /** Also of the cursor of the orders of a customer (CustomerOrderListQuery). */
@@ -65,6 +69,12 @@ final readonly class BackofficeOrderListQuery
         // control character.
         #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)]
         public mixed $customerId = null,
+        // A string checked by validatePayment.
+        #[OA\Property(type: 'string', enum: self::PAYMENTS, nullable: true)]
+        public mixed $payment = null,
+        #[Assert\NotBlank(allowNull: true, message: self::BAD_DELIVERY_METHOD)]
+        #[Assert\Uuid(message: self::BAD_DELIVERY_METHOD)]
+        public ?string $deliveryMethodId = null,
     ) {
     }
 
@@ -87,6 +97,23 @@ final readonly class BackofficeOrderListQuery
     {
         if (null !== $this->refund && !\in_array($this->refund, self::REFUNDS, true)) {
             $context->buildViolation(self::BAD_REFUND)->atPath('refund')->addViolation();
+        }
+    }
+
+    /**
+     * The payment filter is one of PAYMENTS; a value of another kind (`payment[]=…`) is the same violation. The pending
+     * refunds are a payment state of their own (refund_pending), so the two filters do not combine.
+     */
+    #[Assert\Callback]
+    public function validatePayment(ExecutionContextInterface $context): void
+    {
+        if (null === $this->payment) {
+            return;
+        }
+        if (!\in_array($this->payment, self::PAYMENTS, true)) {
+            $context->buildViolation(self::BAD_PAYMENT)->atPath('payment')->addViolation();
+        } elseif (null !== $this->refund) {
+            $context->buildViolation('Zwroty do wykonania nie łączą się z filtrem płatności.')->atPath('payment')->addViolation();
         }
     }
 
@@ -140,7 +167,7 @@ final readonly class BackofficeOrderListQuery
         if (!\is_string($this->customerId) || '' === $this->customerId || mb_strlen($this->customerId) > OrderOwner::MAX_CUSTOMER_ID_LENGTH || ControlCharacters::in($this->customerId)) {
             $context->buildViolation(self::BAD_CUSTOMER)->atPath('customerId')->addViolation();
         }
-        foreach (['q' => $this->q, 'sort' => $this->sort, 'placedFrom' => $this->placedFrom, 'placedTo' => $this->placedTo, 'refund' => $this->refund] as $path => $value) {
+        foreach (['q' => $this->q, 'sort' => $this->sort, 'placedFrom' => $this->placedFrom, 'placedTo' => $this->placedTo, 'refund' => $this->refund, 'payment' => $this->payment, 'deliveryMethodId' => $this->deliveryMethodId] as $path => $value) {
             if (null !== $value) {
                 $context->buildViolation(self::CUSTOMER_EXCLUDES)->atPath($path)->addViolation();
             }
@@ -149,7 +176,7 @@ final readonly class BackofficeOrderListQuery
 
     /**
      * The combinations that no index serves, or that have no meaning: the pending refunds have their own order and no
-     * range of days, and the amount takes no search term and no range of days. The violation is on the field to change:
+     * range of days, and the amount takes no search term, no range of days and no delivery method. The violation is on the field to change:
      * `sort` for the amount, `sort` for the pending refunds with a sort, the days for the pending refunds with them.
      */
     #[Assert\Callback]
@@ -168,8 +195,8 @@ final readonly class BackofficeOrderListQuery
         }
         if (null !== $this->refund) {
             $context->buildViolation('Zwroty do wykonania mają własną kolejność, więc nie przyjmują sortowania.')->atPath('sort')->addViolation();
-        } elseif (\in_array($this->sort, ['-total', 'total'], true) && (null !== $this->q || $hasRange)) {
-            $context->buildViolation('Sortowania po kwocie nie da się połączyć z zakresem dat ani z wyszukiwaniem.')->atPath('sort')->addViolation();
+        } elseif (\in_array($this->sort, ['-total', 'total'], true) && (null !== $this->q || $hasRange || null !== $this->deliveryMethodId)) {
+            $context->buildViolation('Sortowania po kwocie nie da się połączyć z zakresem dat, wyszukiwaniem ani metodą dostawy.')->atPath('sort')->addViolation();
         }
     }
 }

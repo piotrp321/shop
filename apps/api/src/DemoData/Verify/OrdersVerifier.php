@@ -24,7 +24,9 @@ use Doctrine\DBAL\Connection;
  * orders with the number index from 0 to the orders of the profile, index = number - the first number); every generated variant has a stock record, its reserved stock is the sum of its active reservations and its last
  * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
- * a customer is of a generated account; the unit price of a line is the
+ * a customer is of a generated account; the delivery of an order is its shares by rate; an order of the generator has a delivery method, a pickup
+ * point (and billing details, no shipping address) or a shipping address, and a tracking number only when shipped with a template; its refund is its
+ * total; its payment state is the one Order::paymentState() derives; a line of it has the SKU of its variant; the unit price of a line is the
  * effective price of its variant at the placement (the last history entry then, lowered by the best promotion running then
  * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
  * every order in the small profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones;
@@ -90,11 +92,48 @@ final readonly class OrdersVerifier
                  WHERE s.physical <> coalesce(w.physical, 0) ORDER BY s.variant_id'),
             ...$this->listed('A paid order has no active reservation',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = o.id::text AND r.status = 'active') ORDER BY o.number"),
-            // The totals of an order are its lines with its delivery (0 for the generated orders, without a method).
+            // The totals of an order are its lines with its delivery.
             ...$this->listed('The lines of an order less its discount and with its delivery are not its total',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o JOIN (SELECT order_id, sum(unit_gross * quantity) AS value, sum(discount_gross) AS discount, sum(line_net) AS net, sum(line_vat) AS vat, sum(line_gross) AS gross FROM '.$lines.' GROUP BY order_id) l ON l.order_id = o.id
                  WHERE l.value - coalesce(o.discount_gross, 0) + o.delivery_gross <> o.total_gross OR l.discount <> coalesce(o.discount_gross, 0)
                     OR (l.net + o.delivery_net, l.vat + o.delivery_vat, l.gross + o.delivery_gross) IS DISTINCT FROM (o.total_net, o.total_vat, o.total_gross) ORDER BY o.number'),
+            ...$this->listed('The delivery of an order is not the sum of its shares by VAT rate (or a share has a rate no line has)',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 LEFT JOIN (SELECT order_id, count(*) AS shares, sum(gross) AS gross, sum(net) AS net, sum(vat) AS vat FROM ordering_order_delivery_vat GROUP BY order_id) v ON v.order_id = o.id
+                 WHERE (coalesce(v.shares, 0) = 0) <> (o.delivery_gross = 0) OR (coalesce(v.gross, 0), coalesce(v.net, 0), coalesce(v.vat, 0)) <> (o.delivery_gross, o.delivery_net, o.delivery_vat)
+                    OR EXISTS (SELECT 1 FROM ordering_order_delivery_vat s WHERE s.order_id = o.id AND NOT EXISTS (SELECT 1 FROM ordering_order_line l WHERE l.order_id = o.id AND l.vat_rate_bp = s.vat_rate_bp))
+                 ORDER BY o.number'),
+            ...$this->listed('An order of the generator has no delivery method, or its pickup point, shipping address, billing details or tracking number do not fit its method and status',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o LEFT JOIN delivery_method m ON m.id = o.delivery_method_id
+                 WHERE '.self::inRange('o', (string) $context->profile->orders)." AND (
+                       o.delivery_method_id IS NULL OR o.delivery_method_name IS NULL
+                    OR (m.id IS NOT NULL AND (m.kind = 'pickup_point') <> (o.pickup_point IS NOT NULL))
+                    OR (o.pickup_point IS NULL AND (o.street IS NULL OR o.postal_code IS NULL OR o.city IS NULL))
+                    OR (o.pickup_point IS NOT NULL AND (o.street IS NOT NULL OR o.billing_details IS NULL
+                        OR NOT jsonb_exists_all(o.pickup_point, ARRAY['code', 'name', 'street', 'postalCode', 'city', 'openingHours'])
+                        OR EXISTS (SELECT 1 FROM jsonb_each(o.pickup_point) p WHERE jsonb_typeof(p.value) <> 'string' OR p.value = '\"\"'::jsonb)))
+                    OR (o.tracking_number IS NOT NULL AND (o.shipped_at IS NULL OR o.delivery_tracking_url_template IS NULL OR o.tracking_number !~ '^[A-Za-z0-9-]{1,40}$'))
+                 ) ORDER BY o.number"),
+            ...$this->listed('A refund of an order of the generator is not its gross total with the delivery',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND ((o.refund_amount IS NOT NULL AND o.refund_amount <> o.total_gross)
+                    OR EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id AND r.refund_amount <> o.total_gross))
+                 ORDER BY o.number'),
+            // Order::paymentState() on the columns: a refund not transferred (of the cancellation or of a return), then a new order, one never paid, one with nothing refunded, the refunded one.
+            ...$this->listed('The payment state of an order is not the one its status, payment and refunds give',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 WHERE o.payment_state IS DISTINCT FROM CASE
+                     WHEN (o.refund_amount IS NOT NULL AND o.refund_completed_at IS NULL) OR EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id AND r.refund_completed_at IS NULL) THEN \'refund_pending\'
+                     WHEN o.status = \'new\' THEN \'awaiting\'
+                     WHEN o.paid_at IS NULL THEN \'unpaid\'
+                     WHEN o.refund_amount IS NULL AND NOT EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id) THEN \'paid\'
+                     WHEN o.status IN (\'cancelled\', \'returned\') THEN \'refunded\'
+                     ELSE \'partially_refunded\' END
+                 ORDER BY o.number'),
+            // The SKU of the variant at the placement; a variant the generator wrote keeps it (an order of the generator only: the shop lets staff change a SKU later).
+            ...$this->listed('A line of an order of the generator has not the SKU of its variant',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o JOIN '.$lines.' l ON l.order_id = o.id JOIN catalog_product_variant v ON v.id = l.variant_id
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND l.sku IS DISTINCT FROM v.sku ORDER BY o.number'),
             ...$this->listed('A paid order has no succeeded payment of its total',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_payment p WHERE p.id = o.payment_id AND p.order_id = o.id AND p.status = 'succeeded' AND p.amount = o.total_gross) ORDER BY o.number"),
             ...$this->listed('An order with a discount code has no usage of the code',

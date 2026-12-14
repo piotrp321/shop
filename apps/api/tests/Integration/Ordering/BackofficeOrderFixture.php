@@ -54,6 +54,8 @@ final class BackofficeOrderFixture
         ?string $orderId = null,
         ?string $customerId = null,
         string $fullName = 'Jan Kowalski',
+        ?string $deliveryMethodId = null,
+        ?string $deliveryMethodName = null,
     ): string {
         $orderId ??= Uuid::v7()->toRfc4122();
         $placed = new \DateTimeImmutable($placedAt);
@@ -64,6 +66,14 @@ final class BackofficeOrderFixture
         $completed = $hasRefund && null !== $refundCompletedAt;
         $dueAt = $refundDueAt ?? $at('+14 days');
         $cancelledByStaff = 'cancelled_by_staff' === $status;
+        // As Order::paymentState() derives it.
+        $paymentState = match (true) {
+            $hasRefund && !$completed => 'refund_pending',
+            'new' === $status => 'awaiting',
+            !$paid => 'unpaid',
+            $hasRefund => 'refunded',
+            default => 'paid',
+        };
 
         $connection->insert('ordering_order', [
             'id' => $orderId,
@@ -109,6 +119,9 @@ final class BackofficeOrderFixture
             'refund_completed_by_username' => $cancelledByStaff && $completed ? 'bartek' : null,
             'pending_refund_amount' => $hasRefund && !$completed ? $total : null,
             'pending_refund_due_at' => $hasRefund && !$completed ? $dueAt : null,
+            'payment_state' => $paymentState,
+            'delivery_method_id' => $deliveryMethodId,
+            'delivery_method_name' => $deliveryMethodName,
             'version' => 1,
         ]);
         $returned = [];

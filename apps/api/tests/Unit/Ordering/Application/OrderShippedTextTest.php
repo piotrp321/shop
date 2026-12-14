@@ -110,7 +110,7 @@ final class OrderShippedTextTest extends TestCase
             'Jan Kowalski',
             '+48600100200',
             new ShippingAddressView('Długa 1', '00-950', 'Warszawa', 'PL'),
-            [new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'Buty Asfalt', '42', 1, 125_456, 125_456, 0, 125_456, null)],
+            [new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'Buty Asfalt', '42', 1, 125_456, 125_456, 0, 125_456, null, '0192f0c4-7c1a-7c4e-9a6e-0000000000aa', null)],
             null,
             $delivery,
             $shipment,

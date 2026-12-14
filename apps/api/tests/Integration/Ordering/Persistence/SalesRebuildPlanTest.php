@@ -38,7 +38,7 @@ final class SalesRebuildPlanTest extends KernelTestCase
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, version
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-'||(100000 + n), CASE WHEN n % 10 = 0 THEN 'new' ELSE 'paid' END, 'guest',
                        substr(md5('t'||n)||md5('u'||n), 1, 43), 'jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950',
@@ -46,7 +46,7 @@ final class SalesRebuildPlanTest extends KernelTestCase
                        timestamptz '2026-01-01 00:00:00+00' + n * interval '86 seconds',
                        timestamptz '2026-01-01 00:30:00+00' + n * interval '86 seconds',
                        CASE WHEN n % 10 = 0 THEN NULL ELSE timestamptz '2026-01-01 00:05:00+00' + n * interval '86 seconds' END,
-                       CASE WHEN n % 10 = 0 THEN NULL ELSE gen_random_uuid() END, 1
+                       CASE WHEN n % 10 = 0 THEN NULL ELSE gen_random_uuid() END, CASE WHEN n % 10 = 0 THEN 'awaiting' ELSE 'paid' END, 1
                 FROM generate_series(1, :orders) AS n
                 SQL,
             ['orders' => self::ORDERS],

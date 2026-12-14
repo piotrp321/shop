@@ -94,6 +94,9 @@ export function order(number: string, overrides: Partial<OrderItem> = {}): Order
     currency: "PLN",
     itemCount: 3,
     refund: null,
+    paymentState: "paid",
+    deliveryMethodName: "Kurier standardowy",
+    pickup: false,
     ...overrides,
   };
 }

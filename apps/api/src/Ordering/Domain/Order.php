@@ -347,17 +347,15 @@ final class Order
     {
         $note = StaffNote::required($note);
         $this->assertAllowed(StaffTransition::Cancel);
-        $paid = $this->status->isPaidFor();
+        $refund = $this->cancellationRefund($now);
 
         $this->changeStatus(OrderStatus::Cancelled, $now, StatusActor::staff($staff), $note);
         $this->cancelledAt = $now;
         $this->cancellationReason = CancellationReason::Staff;
-        if ($paid) {
-            $this->refund = Refund::due($this->totals->gross(), $now->modify(self::REFUND_TIME));
-        }
+        $this->refund = $refund;
         $this->events[] = new OrderCancelled($this->id->toString(), CancellationReason::Staff->value, $now);
 
-        return $paid;
+        return null !== $refund;
     }
 
     /**
@@ -380,7 +378,7 @@ final class Order
         $refund = $this->returnRefund($quantities);
         $returned = $this->returnedNow($quantities);
 
-        $return = OrderReturn::register($returnId, \count($this->returns) + 1, $now, $staff, $note, $returned, Refund::due($refund, $now->modify(self::REFUND_TIME)), $requestId);
+        $return = OrderReturn::register($returnId, \count($this->returns) + 1, $now, $staff, $note, $returned, Refund::due($refund, self::refundDueAt($now)), $requestId);
         $this->returns[] = $return;
         if ($this->isReturnedInFull()) {
             $this->changeStatus(OrderStatus::Returned, $now, StatusActor::staff($staff), $note);
@@ -789,6 +787,45 @@ final class Order
         }
 
         return [] !== $this->returns;
+    }
+
+    /**
+     * The due date of a refund opened at $now (of a cancellation or of a return).
+     */
+    public static function refundDueAt(\DateTimeImmutable $now): \DateTimeImmutable
+    {
+        return $now->modify(self::REFUND_TIME);
+    }
+
+    /**
+     * The refund a cancellation by staff at $now makes due: the whole gross of the order (with the delivery) for 14
+     * days, or none when nothing was paid. cancel() makes this one due.
+     */
+    public function cancellationRefund(\DateTimeImmutable $now): ?Refund
+    {
+        return $this->status->isPaidFor() ? Refund::due($this->totals->gross(), self::refundDueAt($now)) : null;
+    }
+
+    /**
+     * Where the money of the order stands (PaymentState, the only place of the rule): a pending refund first, then
+     * the payment, then the refunds transferred.
+     */
+    public function paymentState(): PaymentState
+    {
+        if ([] !== $this->pendingRefunds()) {
+            return PaymentState::RefundPending;
+        }
+        if (OrderStatus::New === $this->status) {
+            return PaymentState::Awaiting;
+        }
+        if (null === $this->paidAt) {
+            return PaymentState::Unpaid;
+        }
+        if (null === $this->refund && [] === $this->returns) {
+            return PaymentState::Paid;
+        }
+
+        return OrderStatus::Cancelled === $this->status || OrderStatus::Returned === $this->status ? PaymentState::Refunded : PaymentState::PartiallyRefunded;
     }
 
     /**

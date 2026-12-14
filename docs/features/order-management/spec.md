@@ -223,7 +223,11 @@ Decyzje użytkownika:
   - kursor keyset (base64url JSON `{s: klucz sortu, v: chwila albo kwota, i: id}`), `perPage` 1–100 (domyślnie 25), zły
     kursor albo kursor innego sortu 400 przy `after`;
   - element: `orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund:
-    {amount, dueAt, overdue} | null` (suma i najbliższy termin niewykonanych płatności do zwrotu).
+    {amount, dueAt, overdue} | null` (suma i najbliższy termin niewykonanych płatności do zwrotu), `paymentState`
+    (sekcja „Stan płatności”), `deliveryMethodName` (kopia z zamówienia, `null` bez metody) i `pickup` (dostawa do
+    punktu odbioru).
+  - filtry `payment` (stan płatności) i `deliveryMethodId` (metoda dostawy z kopii w zamówieniu); `payment` nie łączy
+    się z `refund`, a oba nie łączą się z `customerId` (400 przy polu).
 - `GetBackofficeOrder(orderId)` → `BackofficeOrderView`: `customerId` (`sub` konta, `null` dla gościa), kontakt, adres, pozycje (z `grossBeforeDiscount`,
   `discountGross`, wartością po rabacie i kopią promocji `promotion {name, percentOff | amountOff, regularUnitGross} | null`),
   kopia kodu `discount {code, kind, value, amountGross} | null`, kopia rabatu koszykowego `cartPromotion {name, kind, value, amountGross} | null` i darmowej dostawy `freeDelivery {name} | null` (R14, `docs/features/promotions/spec.md`), sumy po rabacie, daty statusów,
@@ -351,6 +355,34 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   i kluczem) i w historii zamówienia w panelu (wpis „Przyjęto na stan” z czasem, pracownikiem, liczbą sztuk
   i notatką po wpisach statusów, a wśród notatek wewnętrznych według chwili; `docs/features/admin-tools/spec.md`, N5).
 
+## Stan płatności, kolejki i skutki operacji
+
+- **Stan płatności** (`PaymentState`, `Order::paymentState()`) to pochodna istniejącego stanu agregatu, nie osobne
+  źródło prawdy: `refund_pending` (jest niewykonany zwrot pieniędzy), `awaiting` (status `new`), `unpaid` (bez
+  `paidAt`: anulowane albo wygasłe przed płatnością), `paid` (opłacone bez zwrotów), `refunded` (anulowane albo
+  zwrócone w całości z wykonanym zwrotem), `partially_refunded` (pozostałe ze zwrotem). Repozytorium zapisuje wartość
+  w `ordering_order.payment_state` przy każdym zapisie agregatu, tylko na potrzeby filtra i eksportu. Kolumna nie ma
+  wartości domyślnej.
+- **Kolejki** (`GET /api/v1/admin/orders/queues`, `GetOrderQueues`): liczniki kafli listy i pulpitu, każdy z filtrem
+  listy, do którego prowadzi (`paidToShip`: `status=paid`; `awaitingPayment`: `new`; `pendingRefunds`, `overdueRefunds`:
+  zwroty do wykonania i po terminie; `returnRequests`: zgłoszenia `submitted`), do 1000 (`BoundedCount`, powyżej
+  „1000+”). Licznik, którego rola nie widzi (te same uprawnienia co lista, do której prowadzi), to `null`. Każdy licznik
+  jest w Redisie (`cache.order_queues`, połączenie `rate_limiter.redis_connection`) przez 300 s, osobny klucz na
+  kolejkę, bez unieważniania: liczba może być do 5 minut stara. Redis niedostępny: licznik liczony bez cache
+  z ostrzeżeniem w logu. Bez workerów i tabel agregatów.
+- **Skutki operacji** (`transitionEffects` w `BackofficeOrder`, `TransitionEffectsView`): dla każdego przejścia
+  z `allowedTransitions` panel dostaje `{transition, refund: {amount, currency, dueAt} | null, customerNotified,
+  stockReleased, invoiceIssued, invoiceCorrected}` policzone regułami agregatu: kwota zwrotu przy anulowaniu z `Order::cancellationRefund()`
+  (ta sama metoda, której używa `cancel()`), termin `Order::refundDueAt()` (+14 dni), e-mail przy każdym przejściu poza
+  `deliver`, gdy kontakt nie jest zanonimizowany, zwolnienie rezerwacji przy `cancel`, faktura przy `ship`, korekta faktury przy `return` (zwrot jest zawsze po wysyłce:
+  `CorrectInvoiceOnReturn`, `docs/features/invoicing/spec.md`). Wycena zwrotu (`return-quote`) ma też `dueAt`
+  i `customerNotified`; okno zwrotu pokazuje e-mail tylko w „Skutki”, pod kwotą sam termin. `allowedTransitions` zostaje (przyciski), skutki są
+  obok niego.
+- **Pozycje**: `sku` to kopia SKU wariantu z chwili złożenia (`ordering_order_line.sku`, `null` dla zamówień
+  sprzed kopii i wariantów bez SKU). Miniatura i link produktu w szczegółach panelu pochodzą z bieżącego katalogu jednym
+  zapytaniem dla wszystkich pozycji (`GetOrderLineImages`, port `OrderCatalog::variants`); błąd katalogu albo
+  usunięty produkt dają pozycję bez obrazu (`image: null`), nigdy błąd szczegółów.
+
 ## Persystencja
 
 - `ordering_order`: `shipped_at`, `delivered_at`, `returned_at`, płatność po anulowaniu `refund_amount bigint NULL`,
@@ -379,7 +411,16 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 - Indeksy: `(placed_at DESC, id DESC)`, `(status, placed_at DESC, id DESC)`, `(total_gross, id)`,
   `(status, total_gross, id)` (oba kierunki sortu czytają ten sam indeks wprzód albo wstecz), `(lower(email))`,
   `(customer_id, placed_at DESC, id DESC) WHERE owner_type = 'customer'`,
-  `(refund_due_at, id) WHERE refund_amount IS NOT NULL AND refund_completed_at IS NULL`.
+  `(refund_due_at, id) WHERE refund_amount IS NOT NULL AND refund_completed_at IS NULL`, dla filtra płatności
+  częściowe `(payment_state, placed_at DESC, id DESC)`, `(payment_state, total_gross, id)` i, dla statusu ze stanem
+  płatności przy sortowaniu po dacie i w liczniku, `(payment_state, status, placed_at DESC, id DESC)`, wszystkie `WHERE
+  payment_state <> 'paid'` (`paid` to większość zamówień i czyta indeksy bez filtra). Bez trzeciego status, którego
+  stan płatności prawie albo wcale nie ma (dostarczone i zwrócone), czytał na 10 mln zamówień wszystkie zamówienia stanu
+  (0,6–0,8 s strona); `(payment_state, status)` bez daty nie wystarczał, bo planer i tak wybiera indeks posortowany.
+  Sortowanie po kwocie takiej kombinacji bez wyników nadal czyta zamówienia stanu (0,9–1,3 s); drugiego indeksu nie ma
+  (decyzja właściciela: jeden indeks). Pomiary w opisie PR epiku ORDERS-ADMIN. Dla
+  filtra metody dostawy `(delivery_method_id, placed_at DESC, id DESC)` (metoda rzadka albo nowa bez niego czyta całą
+  tabelę przy pierwszej stronie i liczniku).
 - `ordering_order_status_change`: `order_id` (FK do `ordering_order`), `position`, `from_status NULL`, `to_status`,
   `occurred_at`, `actor_type`, `staff_id NULL`, `staff_username NULL`, `note varchar(500) NULL`; PK
   `(order_id, position)`. Migracja dopisuje historię istniejących zamówień z ich kolumn (`placed_at`, `paid_at`,
@@ -397,10 +438,11 @@ sklepu się nie zmienia.
 
 | Endpoint | Uprawnienie (`OrderVoter`) | Sukces | Błędy |
 |---|---|---|---|
-| `GET /api/v1/admin/orders?status=&refund=&q=&placedFrom=&placedTo=&sort=&customerId=&after=&perPage=` | `VIEW_ORDERS` | 200 `{items, nextCursor, total}` | 400 parametry, 401, 403, 503 |
+| `GET /api/v1/admin/orders?status=&refund=&payment=&deliveryMethodId=&q=&placedFrom=&placedTo=&sort=&customerId=&after=&perPage=` | `VIEW_ORDERS` | 200 `{items, nextCursor, total}` | 400 parametry, 401, 403, 503 |
+| `GET /api/v1/admin/orders/queues` | `VIEW_ORDERS` (licznik: uprawnienie jego listy) | 200 `OrderQueues` | 401, 403, 503 |
 | `GET /api/v1/admin/orders/{orderId}` | `VIEW_ORDERS` | 200 `BackofficeOrder` | 401, 403, 404, 503 |
 | `POST /api/v1/admin/orders/{orderId}/status-changes`, body `{transition, version, note, trackingNumber, picking, lines}` (wszystkie klucze wymagane; `picking` to plan kompletacji wysyłki, `null` przy innych przejściach: `docs/features/warehouses/spec.md`, R6; `lines` to zwracane sztuki zwrotu, `null` dla całego zamówienia i przy innych przejściach: `docs/features/invoicing/spec.md`, F8) | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla przejścia | 200 `BackofficeOrder` | 400 zły JSON, 401, 403, 404, 409 (przejście, wersja, `picking-plan-changed`), 415, 422, 503 |
-| `POST /api/v1/admin/orders/{orderId}/return-quote`, body `{lines}` | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla `return` | 200 `ReturnQuote {amount, currency}` | 400, 401, 403, 404, 409 (`order-transition-not-allowed`), 415, 422, 503 |
+| `POST /api/v1/admin/orders/{orderId}/return-quote`, body `{lines}` | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla `return` | 200 `ReturnQuote {amount, currency, dueAt, customerNotified}` | 400, 401, 403, 404, 409 (`order-transition-not-allowed`), 415, 422, 503 |
 | `POST /api/v1/admin/orders/{orderId}/refund-completion`, body `{returnId, version, note}` (`returnId` `null` przy płatności po anulowaniu) | `COMPLETE_REFUND` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`refund-not-pending`, wersja), 415, 422, 503 |
 | `POST /api/v1/admin/orders/{orderId}/return-restock`, body `{returnId, version, warehouseId, note, lines: [{variantId, quantity}]}` | `RESTOCK_RETURN` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`return-not-restockable`, wersja), 415, 422, 503 |
 
@@ -433,17 +475,25 @@ sklepu się nie zmienia.
 
 ## Panel (`apps/admin`)
 
-- Menu „Zamówienia” (role z P6, z `/me`), trasa `/orders` (`OrdersView`, standard listy panelu): tabela (numer, data,
-  klient z e-mailem, liczba pozycji, kwota, status jako `Badge`), od 640 px; poniżej 640 px lista kart z tych samych
-  danych (jeden układ naraz). Filtr statusu (`Select`), przełącznik „Zwroty do wykonania” (kolumny kwoty i terminu
-  zwrotu, `Badge` „Po terminie” według `overdue`), pole wyszukiwania (numer, e-mail albo fragment od 3 znaków, po Enter; tekst o 1–2 znakach nie wyszukuje, podpowiedź mówi,
-  że trzeba 3), pola daty „Od” i „Do” (`input type="date"`, grupa „Data zamówienia”; zakres zastosowany od razu po
-  wybraniu dnia; koniec przed początkiem nie jest stosowany i ma komunikat w `role="alert"`; wyłączone przy zwrotach do
-  wykonania z opisem), `Select` „Sortuj”
+- Menu „Zamówienia” (role z P6, z `/me`), trasa `/orders` (`OrdersView`, standard listy panelu, wzorzec Paces
+  „Orders”): nad listą kafle kolejek (`OrderQueues`, widżet statystyki Paces: liczba, ikona w kolorowym kole, tytuł;
+  każdy kafel to link do listy z filtrem kolejki, kafel bez uprawnień roli nie jest pokazywany, każdy ładuje się
+  niezależnie od listy). Tabela (numer, data, klient z e-mailem, liczba pozycji, kwota, stan płatności, status jako
+  `Badge`, metoda dostawy, akcja „Zobacz” w `RowActions`), od 640 px; poniżej 640 px lista kart z tych samych danych
+  (jeden układ naraz). Filtry jako zwarte `Select` z ikoną (pusty pokazuje nazwę filtru, wybrany samą wartość):
+  „Status”, „Płatność” (stany płatności bez „Zwrot do wykonania”, który zastępuje „Zwroty do wykonania”, oraz „Zwroty
+  do wykonania” i „Zwroty po terminie”, które pokazują kolumny kwoty
+  i terminu zwrotu z `Badge` „Po terminie” według `overdue`), „Dostawa” (metody dostawy z API) i „Data” („Wszystkie”,
+  „Dziś”, „Ostatnie 7 dni”, „Ostatnie 30 dni”, „Ten rok” liczone w czasie polskim, „Własny zakres”); pole wyszukiwania
+  (numer, e-mail albo fragment od 3 znaków, po Enter; tekst o 1–2 znakach nie wyszukuje, podpowiedź mówi,
+  że trzeba 3); „Własny zakres” pokazuje pola „Od” i „Do” (`input type="date"`, grupa „Własny zakres dat zamówienia”;
+  zakres zastosowany od razu po wybraniu dnia; koniec przed początkiem nie jest stosowany i ma komunikat
+  w `role="alert"`); filtr daty jest wyłączony przy zwrotach do wykonania z opisem; `Select` „Sortuj”
   („Najnowsze”, „Najstarsze”, „Najwyższa kwota”, „Najniższa kwota”; także nad kartami poniżej 640 px; nagłówki „Data”
   i „Kwota” mają `aria-sort` posortowanej kolumny; opcje niedozwolone są wyłączone z opisem: wszystkie dla zwrotów do
-  wykonania, które mają własną kolejność wg terminu zwrotu, kwota przy zastosowanym wyszukiwaniu albo zakresie dat, a zatwierdzenie
-  wyszukiwania albo wybór dnia przy sortowaniu po kwocie wraca do „Najnowsze”), rozmiar strony
+  wykonania, które mają własną kolejność wg terminu zwrotu, kwota przy zastosowanym wyszukiwaniu, zakresie dat albo metodzie
+  dostawy, a zatwierdzenie wyszukiwania, wybór dnia albo metody dostawy przy sortowaniu po kwocie wraca do „Najnowsze”;
+  API odrzuca te połączenia 400 przy `sort`, bo żaden indeks ich nie obsługuje), rozmiar strony
   10, 25 albo 50 i stronicowanie po kursorach (`useCursorPager`). Błąd listy: komunikat z „Spróbuj ponownie”; 403
   (zabezpieczenie, gdy API odmówi mimo strażnika trasy): „Nie masz dostępu do zamówień.”. Pusta lista bez filtrów
   i wyszukiwania: „Nie ma jeszcze zamówień.”; z filtrem albo wyszukiwaniem: „Brak wyników dla wybranych filtrów.”.
@@ -452,21 +502,31 @@ sklepu się nie zmienia.
   pokazuje „Nie masz dostępu do tej strony.” (`role="alert"`) i czyści znacznik, więc przeładowanie komunikatu nie
   powtarza. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a dostęp sprawdza API (403 widoku). Menu ukrywa
   pozycje tak samo, ale to strażnik i API egzekwują dostęp.
-- Stan listy w adresie (`useListUrlState`): `status` (znany status), `refund` (`pending`: zwroty do wykonania, `overdue`: tylko po terminie; przełącznik „Tylko po terminie” pokazuje się przy włączonych zwrotach do wykonania, wyłączenie go wraca do `pending`, wyłączenie zwrotów zdejmuje oba; sort i zakres dat są wtedy wyłączone jak przy `pending`), `q` (zastosowane wyszukiwanie,
+- Stan listy w adresie (`useListUrlState`): `status` (znany status), `payment` (stan płatności), `deliveryMethodId`, `refund` (`pending`: zwroty do wykonania, `overdue`: tylko po terminie;
+  wybór w „Płatność”: zwrot zdejmuje `payment`, zakres dat i sort, stan płatności zdejmuje `refund`; sort i zakres dat są
+  przy zwrotach wyłączone), `q` (zastosowane wyszukiwanie,
   np. link „Inne zamówienia klienta” `/orders?q=<e-mail>`), `placedFrom` i `placedTo` (dni `YYYY-MM-DD`), `sort` (klucz API; domyślny `-placedAt` nie jest
   zapisywany ani wysyłany, a zmiana wraca na pierwszą stronę) i `perPage`; czytane przy wejściu i przy każdej zmianie
   `route.query` przy otwartej liście (pozycja menu „Zwroty do wykonania” na `/orders`), zapisywane przez `replace`
   bez nowego wpisu historii. Zmiana z adresu wraca na pierwszą stronę. Nieznana, pusta albo powtórzona wartość jest
-  pomijana, a adres poprawiany.
-- `/orders/:orderId` (`OrderDetailView`): H1 z numerem i etykietą statusu, okruszki „Pulpit › Zamówienia › numer”; od
-  1280 px dwie kolumny. Główna: pozycje (z promocją), rabat koszykowy, rabat z kodu i darmowa dostawa osobnymi wierszami, sumy, historia statusów jako oś czasu (czas,
-  zmiana, aktor, notatka) i sekcja „Zwrot pieniędzy” (kwota, termin z „Po terminie”, wykonanie: data, pracownik,
-  notatka). Boczna: karta „Akcje” z przyciskami z `allowedTransitions` („Oznacz jako wysłane”, „Oznacz jako dostarczone”,
-  „Anuluj zamówienie” także dla `new`, „Przyjmij zwrot”), „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i
-  „Przyjmij towar na stan” przy `canRestockReturn` (okna wybierają zwrot, gdy jest ich kilka), „Klient” (z linkiem
-  „Inne zamówienia klienta”), „Adres dostawy” i „Płatność” (daty, termin płatności dla `new`, `paymentId` z kopiowaniem).
-  Okno zmiany na `Dialog` z jednowierszowym polem notatki (wymagane przy anulowaniu i zwrocie); po zmianie toast ze
-  statusem z odpowiedzi API i fokus na karcie „Akcje” (a gdy zniknęła, na „Historii”). Wysyła `version` widoku.
+  pomijana, a adres poprawiany. Wartości, których API nie łączy (przy `refund`: `payment`, `placedFrom`, `placedTo`
+  i `sort`; sort po kwocie przy `q`, zakresie dat albo `deliveryMethodId`), lista usuwa jedną regułą przy wyborze
+  w filtrach, przy wejściu z adresu i przy zmianie adresu z zewnątrz, więc filtry, adres, zapytanie i eksport CSV są
+  zgodne.
+- `/orders/:orderId` (`OrderDetailView`, wzorzec Paces „Order Details”): H1 „Zamówienie numer”, okruszki „Pulpit ›
+  Zamówienia › numer”; od 1024 px siatka czterech kolumn: główna (trzy czwarte, pierwsza w kolejności Tab) i boczna.
+  Główna zaczyna się kartą podsumowania: nagłówek z datą i godziną złożenia, stanem płatności, `Badge` statusu
+  i grupą „Akcje” po prawej (przyciski z `allowedTransitions`: „Oznacz jako wysłane”, „Oznacz jako dostarczone”,
+  „Anuluj zamówienie” także dla `new`, „Przyjmij zwrot”; „Oznacz zwrot jako wykonany” przy `canCompleteRefund`
+  i „Przyjmij towar na stan” przy `canRestockReturn`; okna wybierają zwrot, gdy jest ich kilka), pod nim tabela
+  „Pozycje” z obramowaniem (miniatura i link produktu, SKU, promocja) i wierszami sum w stopce tabeli: promocja
+  koszykowa, kod rabatowy, dostawa, darmowa dostawa, netto, VAT i „Razem brutto” (wartości z API, panel nic nie
+  liczy). Dalej „Kompletacja”, „Historia” jako oś czasu Paces (czas po lewej, kropka na przerywanej linii, zmiana,
+  aktor, notatka), sekcja „Zwrot pieniędzy” (kwota, termin z „Po terminie”, wykonanie: data, pracownik, notatka)
+  i „Płatności”. Boczna: „Klient” (z linkiem „Inne zamówienia klienta”), „Adres dostawy”, „Dane do faktury”,
+  „Płatność” (daty, termin płatności dla `new`, `paymentId` z kopiowaniem) i „Faktury”.
+  Okno zmiany na `Dialog` z listą „Skutki” z `transitionEffects` i jednowierszowym polem notatki (wymagane przy
+  anulowaniu i zwrocie); po zmianie toast ze statusem z odpowiedzi API i fokus na H1. Wysyła `version` widoku.
   Okno anulowania zamówienia `new` pokazuje ostrzeżenie, gdy karta „Płatności” ma płatność `pending` albo
   `succeeded` albo płatności nie są znane (wczytywanie, błąd odczytu) („Klient mógł już zapłacić. Po anulowaniu wpłatę
   trzeba będzie zwrócić.”): anulowanie przez pracownika

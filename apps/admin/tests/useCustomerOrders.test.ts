@@ -16,7 +16,7 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 const ORDERS = "/api/v1/admin/orders";
 
 function order(number: string): OrderListItem {
-  return { orderId: `id-${number}`, number, placedAt: "2026-11-05T12:30:00+00:00", status: "paid", email: "anna.nowak@example.com", fullName: "Anna Nowak", totalGross: 39998, currency: "PLN", itemCount: 3, refund: null };
+  return { orderId: `id-${number}`, number, placedAt: "2026-11-05T12:30:00+00:00", status: "paid", email: "anna.nowak@example.com", fullName: "Anna Nowak", totalGross: 39998, currency: "PLN", itemCount: 3, refund: null, paymentState: "paid", deliveryMethodName: "Kurier standardowy", pickup: false };
 }
 
 function serve(pages: Record<string, OrderList>, status?: number) {

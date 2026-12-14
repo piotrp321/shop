@@ -6,7 +6,7 @@ namespace App\DemoData\Orders;
 
 /**
  * A row of ordering_order_line: the copies of the product and of the effective price at the placement, the share of the
- * discount of the code and the amounts after it, the copy of the promotion running then.
+ * discount of the code and the amounts after it, the copy of the promotion running then, the SKU of the variant at the placement.
  */
 final readonly class OrderLineSpec
 {
@@ -32,6 +32,7 @@ final readonly class OrderLineSpec
         public ?int $promotionPercentOff,
         public ?int $regularUnitGross,
         public ?int $promotionAmountOff = null,
+        public ?string $sku = null,
     ) {
     }
 }

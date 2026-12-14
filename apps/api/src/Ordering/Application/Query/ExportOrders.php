@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Query;
 
 use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\PaymentState;
 
 /**
  * A page of the export of the order list (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): the filters of the list,
@@ -32,6 +33,8 @@ final readonly class ExportOrders
         public \DateTimeImmutable $startedAt,
         public ?array $cursor,
         public int $limit,
+        public ?PaymentState $paymentState = null,
+        public ?string $deliveryMethodId = null,
     ) {
     }
 }

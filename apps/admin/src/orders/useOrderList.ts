@@ -6,8 +6,9 @@ import { type PageRequest, type PageResult, useCursorPager } from "@/composables
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { useDayRangeFields, validDay } from "@/composables/dayRange";
-import { type OrderStatus, STATUS_OPTIONS } from "./format";
+import { type OrderStatus, PAYMENT_OPTIONS, type PaymentState, STATUS_OPTIONS } from "./format";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
+import { presetRange, warsawToday } from "@/reports/salesRange";
 
 export type OrderListItem = components["schemas"]["BackofficeOrderListItem"];
 
@@ -18,6 +19,27 @@ export const MAX_SEARCH_LENGTH = 254;
 export const SEARCH_HINT = "Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.";
 export const SEARCH_TOO_SHORT_HINT = "Wpisz co najmniej 3 znaki, aby wyszukać.";
 export const RANGE_REFUND_MESSAGE = "Zwroty do wykonania nie łączą się z zakresem dat.";
+
+/**
+ * The options of the select „Płatność”: the payment states, then the refunds to do and the overdue ones (`refund`), which
+ * the API does not combine with a payment state, so one select holds both and choosing one drops the other.
+ */
+export type PaymentFilter = PaymentState | "refund:pending" | "refund:overdue";
+export const REFUND_FILTER_OPTIONS: { label: string; value: PaymentFilter }[] = [
+  { label: "Zwroty do wykonania", value: "refund:pending" },
+  { label: "Zwroty po terminie", value: "refund:overdue" },
+];
+
+/** The ranges of the select „Data”: days counted from today on the Polish clock; „custom” shows the fields „Od” and „Do”. */
+export const DAY_PRESETS = [
+  { value: "today", label: "Dziś" },
+  { value: "7d", label: "Ostatnie 7 dni" },
+  { value: "30d", label: "Ostatnie 30 dni" },
+  { value: "year", label: "Ten rok" },
+] as const;
+export type DayPreset = (typeof DAY_PRESETS)[number]["value"] | "custom" | "all";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do zamówień.";
 export const EMPTY_MESSAGE = "Nie ma jeszcze zamówień.";
@@ -41,12 +63,15 @@ const ORDER_SORTS: readonly SortOption<OrderSort>[] = [
 export const REFUND_SORT_MESSAGE = "Zwroty do wykonania są w kolejności terminu zwrotu.";
 export const TOTAL_SORT_MESSAGE = "Kwoty nie da się sortować przy wyszukiwaniu.";
 export const TOTAL_RANGE_SORT_MESSAGE = "Kwoty nie da się sortować przy zakresie dat.";
+export const TOTAL_DELIVERY_SORT_MESSAGE = "Kwoty nie da się sortować przy filtrze dostawy.";
 
 const byTotal = (sort: OrderSort) => sort === "-total" || sort === "total";
 
 interface OrderQuery {
   status?: OrderStatus;
   refund?: "pending" | "overdue";
+  payment?: PaymentState;
+  deliveryMethodId?: string;
   q?: string;
   placedFrom?: string;
   placedTo?: string;
@@ -80,10 +105,10 @@ function failureMessage(status: number): string {
 }
 
 /**
- * The order list with a status filter, the switch for the refunds to do, a search (an order number, a complete email or
+ * The order list with a status filter, one select „Płatność” for the payment state and the refunds to do, a delivery method, a search (an order number, a complete email or
  * a fragment of the number, the email or the name, from 3 characters, applied when the staff member submits it with
  * Enter), a range of days of the placement (`placedFrom`, `placedTo`: applied as soon as a day is chosen; an end before
- * the start is not applied and says why; not with the refunds to do, which the API refuses), an order (`sort`: by placement or by the amount, either way; not a
+ * the start is not applied and says why; set by a preset of the select „Data” or by hand for „Własny zakres”; not with the refunds to do, which the API refuses), an order (`sort`: by placement or by the amount, either way; not a
  * filter) and a page size (10, 25 or 50). The search, the filters, the order and the
  * page size live in the address (`useListUrlState`: `q`, `status`, `refund` (`pending` or `overdue`), `placedFrom`, `placedTo`, `sort`, `perPage`; read on entering and
  * on a change from outside, such as the menu item „Zwroty do wykonania” on the open list, the link „Inne zamówienia
@@ -106,6 +131,11 @@ export function useOrderList() {
       parse: (raw) => (raw === "pending" || raw === "overdue" ? raw : null),
       fallback: null,
     } satisfies ListParam<"pending" | "overdue", null>,
+    payment: {
+      parse: (raw) => PAYMENT_OPTIONS.find((option) => option.value === raw)?.value ?? null,
+      fallback: null,
+    } satisfies ListParam<PaymentState, null>,
+    deliveryMethodId: { parse: (raw) => (UUID.test(raw) ? raw.toLowerCase() : null), fallback: null } satisfies ListParam<string, null>,
     sort: sortParam(ORDER_SORTS, DEFAULT_ORDER_SORT),
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
@@ -113,21 +143,42 @@ export function useOrderList() {
     } satisfies ListParam<number, number>,
   });
 
-  /** True while a search or a range of days is applied: the amount cannot be sorted then, the API refuses it (no index serves both). */
+  /** True while a search, a range of days or a delivery method is applied: the amount cannot be sorted then, the API refuses it (no index serves both). */
   const hasRange = (query: { placedFrom: string | null; placedTo: string | null }) => query.placedFrom !== null || query.placedTo !== null;
-  const refusesTotal = (query: { q: string | null; placedFrom: string | null; placedTo: string | null }) => query.q !== null || hasRange(query);
+  const refusesTotal = (query: { q: string | null; placedFrom: string | null; placedTo: string | null; deliveryMethodId: string | null }) =>
+    query.q !== null || hasRange(query) || query.deliveryMethodId !== null;
 
   /**
-   * The order the list is in: none for the refunds to do (their own, by due date), the newest first for an amount while a
-   * search or a range of days is applied, the sort of the address otherwise.
+   * What of the query the API refuses together, to drop: the refunds to do take no payment state, no days and no sort
+   * (their own, by due date), the amount no search, no days and no delivery method. One rule for a choice in the
+   * toolbar, an address entered or changed from outside, the page and the export: what is not applied is not shown.
    */
-  const sort = computed<OrderSort | null>(() => {
-    const { refund, sort: chosen } = url.query.value;
-    if (refund) {
-      return null;
+  function incompatible(query: typeof url.query.value): Partial<typeof url.query.value> {
+    const drop: Partial<typeof url.query.value> = {};
+    if (query.refund !== null) {
+      if (query.payment !== null) {
+        drop.payment = null;
+      }
+      if (hasRange(query)) {
+        Object.assign(drop, { placedFrom: null, placedTo: null });
+      }
+      if (query.sort !== DEFAULT_ORDER_SORT) {
+        drop.sort = DEFAULT_ORDER_SORT;
+      }
+    } else if (refusesTotal(query) && byTotal(query.sort)) {
+      drop.sort = DEFAULT_ORDER_SORT;
     }
-    return refusesTotal(url.query.value) && byTotal(chosen) ? DEFAULT_ORDER_SORT : chosen;
-  });
+    return drop;
+  }
+
+  // An address entered with values the API refuses together is corrected before the first page is asked for.
+  const dropped = incompatible(url.query.value);
+  if (Object.keys(dropped).length > 0) {
+    url.set(dropped);
+  }
+
+  /** The order the list is in: none for the refunds to do (their own, by due date), the sort of the address otherwise. */
+  const sort = computed<OrderSort | null>(() => (url.query.value.refund ? null : url.query.value.sort));
 
   /** Every order, each with the reason it cannot be chosen now (the refunds to do take none, the amount no search and no days). */
   const sortOptions = computed<SortOption<OrderSort>[]>(() =>
@@ -138,12 +189,14 @@ export function useOrderList() {
       if (!byTotal(option.value) || !refusesTotal(url.query.value)) {
         return option;
       }
-      return { ...option, disabledReason: url.query.value.q !== null ? TOTAL_SORT_MESSAGE : TOTAL_RANGE_SORT_MESSAGE };
+      const reason = url.query.value.q !== null ? TOTAL_SORT_MESSAGE : hasRange(url.query.value) ? TOTAL_RANGE_SORT_MESSAGE : TOTAL_DELIVERY_SORT_MESSAGE;
+      return { ...option, disabledReason: reason };
     }),
   );
 
   /** The search, the filters and the order of the list as the API takes them, the same for a page and for the export. */
-  function filterQuery(query: typeof url.query.value): OrderQuery {
+  function filterQuery(address: typeof url.query.value): OrderQuery {
+    const query = { ...address, ...incompatible(address) };
     const apiQuery: OrderQuery = {};
     if (query.status !== null) {
       apiQuery.status = query.status;
@@ -151,19 +204,23 @@ export function useOrderList() {
     if (query.refund) {
       apiQuery.refund = query.refund;
     }
+    if (query.payment !== null) {
+      apiQuery.payment = query.payment;
+    }
+    if (query.deliveryMethodId !== null) {
+      apiQuery.deliveryMethodId = query.deliveryMethodId;
+    }
     if (query.q !== null) {
       apiQuery.q = query.q;
     }
-    // The refunds to do take no sort and no days, the amount no search and no days, whatever the address says: the API refuses them.
-    if (!query.refund && query.placedFrom !== null) {
+    if (query.placedFrom !== null) {
       apiQuery.placedFrom = query.placedFrom;
     }
-    if (!query.refund && query.placedTo !== null) {
+    if (query.placedTo !== null) {
       apiQuery.placedTo = query.placedTo;
     }
-    const effective = query.refund ? null : refusesTotal(query) && byTotal(query.sort) ? DEFAULT_ORDER_SORT : query.sort;
-    if (effective !== null && effective !== DEFAULT_ORDER_SORT) {
-      apiQuery.sort = effective;
+    if (query.sort !== DEFAULT_ORDER_SORT) {
+      apiQuery.sort = query.sort;
     }
     return apiQuery;
   }
@@ -197,10 +254,18 @@ export function useOrderList() {
   const placedFromField = days.fromField;
   const placedToField = days.toField;
 
-  // The address changed from outside: it is the new truth, also for what is in the fields.
+  // The address changed from outside: it is the new truth, also for what is in the fields, less what the API refuses together.
   watch(url.address, (address) => {
+    const drop = incompatible(url.query.value);
+    if (Object.keys(drop).length > 0) {
+      url.set(drop);
+    }
     search.value = address.q ?? "";
     days.sync();
+    // An address without days (a tile, the menu, Back, days dropped for the refunds to do) closes an empty „Własny zakres”.
+    if (url.query.value.placedFrom === null && url.query.value.placedTo === null) {
+      customRange.value = false;
+    }
   });
 
   /** Says what the field takes; while the text is 1 or 2 characters long it says that the search needs 3. */
@@ -216,24 +281,65 @@ export function useOrderList() {
   const status = computed(() => url.query.value.status);
   const refundPending = computed(() => url.query.value.refund !== null);
   const refundOverdue = computed(() => url.query.value.refund === "overdue");
-  const filtered = computed(() => url.query.value.q !== null || url.query.value.status !== null || url.query.value.refund !== null || hasRange(url.query.value));
+  const filtered = computed(() => url.query.value.q !== null || url.query.value.status !== null || url.query.value.refund !== null || url.query.value.payment !== null || url.query.value.deliveryMethodId !== null || hasRange(url.query.value));
 
   function selectStatus(selected: OrderStatus | null): void {
     url.set({ status: selected });
   }
 
-  /** The switch „Zwroty do wykonania”: on shows the refunds to do, off drops them and the overdue ones with them. */
-  function setRefundPending(enabled: boolean): void {
-    if (enabled !== refundPending.value) {
-      url.set({ refund: enabled ? "pending" : null });
+  /** The value of the select „Płatność”: the refunds to do, the overdue ones, a payment state or none. */
+  const paymentFilter = computed<PaymentFilter | null>(() => {
+    const { refund, payment } = url.query.value;
+    return refund !== null ? `refund:${refund}` : payment;
+  });
+
+  /**
+   * A choice of „Płatność”: a payment state drops the refunds to do; a refund option drops the payment state, the days
+   * and the sort, which the API does not take with it, so the toolbar, the address and the export show none of them.
+   */
+  function selectPayment(selected: PaymentFilter | null): void {
+    if (selected === "refund:pending" || selected === "refund:overdue") {
+      const query = { ...url.query.value, refund: selected === "refund:pending" ? "pending" : "overdue", payment: null } as const;
+      url.set({ ...query, ...incompatible(query) });
+      customRange.value = false;
+      days.sync();
+      return;
     }
+    url.set({ payment: selected, refund: null });
   }
 
-  /** The switch „Tylko po terminie”: the refunds to do that are past their due date; it turns the refunds to do on. */
-  function setRefundOverdue(enabled: boolean): void {
-    if (enabled !== refundOverdue.value && (enabled || refundPending.value)) {
-      url.set({ refund: enabled ? "overdue" : "pending" });
+  // „Własny zakres” chosen while no day is set yet: the fields show before a day is in the address.
+  const customRange = ref(false);
+
+  /** The value of the select „Data”: the preset whose days the address has, an own range, or every day. */
+  const dayPreset = computed<DayPreset>(() => {
+    const { placedFrom, placedTo } = url.query.value;
+    if (placedFrom === null && placedTo === null) {
+      return customRange.value ? "custom" : "all";
     }
+    const today = warsawToday();
+    const preset = DAY_PRESETS.find(({ value }) => {
+      const days = presetRange(value, today);
+      return days.from === placedFrom && days.to === placedTo;
+    });
+    return customRange.value || preset === undefined ? "custom" : preset.value;
+  });
+
+  /** A choice of „Data”: a preset sets its days, „all” drops them, „custom” keeps them and shows the fields. */
+  function selectDayPreset(selected: DayPreset): void {
+    customRange.value = selected === "custom";
+    if (selected === "custom") {
+      return;
+    }
+    const days = selected === "all" ? { from: null, to: null } : presetRange(selected, warsawToday());
+    placedFromField.value = days.from ?? "";
+    placedToField.value = days.to ?? "";
+    applyRange();
+  }
+
+  /** The amount cannot be sorted with a delivery method, so choosing one over it returns to the newest first. */
+  function selectDelivery(selected: string | null): void {
+    url.set(selected !== null && byTotal(url.query.value.sort) ? { deliveryMethodId: selected, sort: DEFAULT_ORDER_SORT } : { deliveryMethodId: selected });
   }
 
   /** Applies the days in the fields, unless the end is before the start; the amount cannot be sorted with days, so it returns to the newest first. */
@@ -285,6 +391,7 @@ export function useOrderList() {
   /** Drops the search, the filters, the order and the page size: the address is `/orders` again. */
   function clearFilters(): void {
     search.value = "";
+    customRange.value = false;
     placedFromField.value = "";
     placedToField.value = "";
     url.clear();
@@ -307,6 +414,8 @@ export function useOrderList() {
     dayBounds,
     rangeDisabled,
     rangeDisabledReason,
+    paymentFilter,
+    dayPreset,
     query: url.query,
     status,
     refundPending,
@@ -325,8 +434,9 @@ export function useOrderList() {
     range: pager.range,
     total: pager.total,
     selectStatus,
-    setRefundPending,
-    setRefundOverdue,
+    selectPayment,
+    selectDelivery,
+    selectDayPreset,
     setPlacedFrom,
     setPlacedTo,
     setSort,

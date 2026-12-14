@@ -7,8 +7,10 @@ namespace App\Tests\Integration\Ordering\Persistence;
 use App\Ordering\Application\Query\GetOrderQueues;
 use App\Ordering\Application\Query\GetOrderQueuesHandler;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeOrderReader;
+use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeReturnRequestReader;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
 use App\Tests\Support\RecordingConnection;
+use App\Tests\Unit\Ordering\ArrayOrderQueueCache;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,6 +45,8 @@ final class OrderQueuesPlanTest extends KernelTestCase
         $this->recording = RecordingConnection::like($this->connection);
         $this->queues = new GetOrderQueuesHandler(
             new DbalBackofficeOrderReader($this->recording, new BoundedCounter($this->recording)),
+            new DbalBackofficeReturnRequestReader($this->recording, new BoundedCounter($this->recording)),
+            new ArrayOrderQueueCache(),
             new FixedOrderingClock(new \DateTimeImmutable(self::NOW)),
         );
     }
@@ -85,7 +89,7 @@ final class OrderQueuesPlanTest extends KernelTestCase
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
                     total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline,
                     paid_at, payment_id, shipped_at, delivered_at, returned_at,
-                    pending_refund_amount, pending_refund_due_at, version
+                    pending_refund_amount, pending_refund_due_at, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-'||(100000 + n), s.status, 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43),
                        substr(md5('e'||n), 1, 12)||'@example.com', 'Jan Kowalski',
@@ -99,6 +103,7 @@ final class OrderQueuesPlanTest extends KernelTestCase
                        CASE WHEN s.status = 'returned' THEN timestamptz '2026-01-01 03:00:00+00' + n * interval '5 minutes' END,
                        CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN 1000 END,
                        CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN timestamptz '2026-01-01 00:00:00+00' + (n / 1000) * interval '1 day' END,
+                       CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN 'refund_pending' WHEN s.status = 'returned' THEN 'refunded' WHEN s.status = 'new' THEN 'awaiting' ELSE 'paid' END,
                        1
                 FROM generate_series(1, :orders) AS n
                 CROSS JOIN LATERAL (SELECT CASE WHEN n % 1000 = 5 THEN 'returned' WHEN n % 50 = 0 THEN 'paid' WHEN n % 50 = 1 THEN 'new' ELSE 'delivered' END AS status) s

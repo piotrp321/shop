@@ -11,6 +11,8 @@ namespace App\Ordering\UI\Http;
 final class BackofficeOrderAttributes
 {
     public const string VIEW_ORDERS = 'VIEW_ORDERS';
+    /** The orders awaiting payment (the queue of the tiles and of the dashboard). */
+    public const string VIEW_PENDING_PAYMENTS = 'VIEW_PENDING_PAYMENTS';
     /** Asked with the StaffTransition as the subject. */
     public const string CHANGE_ORDER_STATUS = 'CHANGE_ORDER_STATUS';
     public const string COMPLETE_REFUND = 'COMPLETE_REFUND';

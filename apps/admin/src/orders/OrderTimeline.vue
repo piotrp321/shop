@@ -37,7 +37,8 @@ function returnLines(returnId: string): Return["lines"] {
 </script>
 
 <template>
-  <ol class="flex flex-col gap-5 border-l border-separator pl-5">
+  <!-- The activity of Paces: the time on the left, a dot on a dashed line, the entry on the right. -->
+  <ol class="flex flex-col">
     <template
       v-for="(entry, index) in timeline"
       :key="entry.type === 'note' ? entry.noteId : entry.type === 'return' || entry.type === 'restock' ? `${entry.type}-${entry.returnId}` : index"
@@ -45,148 +46,180 @@ function returnLines(returnId: string): Return["lines"] {
       <li
         v-if="entry.type === 'note'"
         data-testid="timeline-note"
-        class="relative flex flex-col gap-1"
+        class="group flex gap-x-3"
       >
-        <span
-          aria-hidden="true"
-          class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-muted-foreground"
-        />
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span class="text-sm font-semibold">Notatka wewnętrzna</span>
+        <div class="w-15 shrink-0 pt-0.5 text-right md:w-25">
           <time
             data-testid="history-at"
             :datetime="entry.occurredAt"
             class="text-xs text-muted-foreground"
           >{{ formatDateTime(entry.occurredAt) }}</time>
         </div>
-        <p class="text-sm">
-          <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
-        </p>
-        <p
-          data-testid="timeline-note-text"
-          class="text-sm break-words whitespace-pre-line"
+        <div
+          aria-hidden="true"
+          class="relative -ms-px after:absolute after:start-1/2 after:top-4 after:bottom-0 after:w-px after:border-e after:border-dashed after:border-separator group-last:after:hidden"
         >
-          {{ entry.text }}
-        </p>
+          <div class="relative z-10 flex items-center justify-center pt-1">
+            <span class="size-3.5 rounded-full bg-muted-foreground" />
+          </div>
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1 pb-7.5 group-last:pb-0">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="text-sm font-semibold">Notatka wewnętrzna</span>
+          </div>
+          <p class="text-sm">
+            <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
+          </p>
+          <p
+            data-testid="timeline-note-text"
+            class="text-sm break-words whitespace-pre-line"
+          >
+            {{ entry.text }}
+          </p>
+        </div>
       </li>
       <li
         v-else-if="entry.type === 'return'"
         data-testid="history-return"
-        class="relative flex flex-col gap-1"
+        class="group flex gap-x-3"
       >
-        <span
-          aria-hidden="true"
-          class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-primary"
-        />
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span
-            data-testid="history-return-title"
-            class="text-sm font-semibold"
-          >Zwrot {{ entry.sequence }}</span>
+        <div class="w-15 shrink-0 pt-0.5 text-right md:w-25">
           <time
             data-testid="history-at"
             :datetime="entry.occurredAt"
             class="text-xs text-muted-foreground"
           >{{ formatDateTime(entry.occurredAt) }}</time>
         </div>
-        <p class="text-sm">
-          <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
-        </p>
-        <ul class="text-sm">
-          <li
-            v-for="line in returnLines(entry.returnId)"
-            :key="line.variantId"
-            data-testid="history-return-line"
-            class="break-words"
-          >
-            {{ lineName(line.variantId) }}: {{ line.quantity }} szt.
-          </li>
-        </ul>
-        <p
-          data-testid="history-note"
-          class="text-sm break-words whitespace-pre-line"
+        <div
+          aria-hidden="true"
+          class="relative -ms-px after:absolute after:start-1/2 after:top-4 after:bottom-0 after:w-px after:border-e after:border-dashed after:border-separator group-last:after:hidden"
         >
-          {{ entry.note }}
-        </p>
+          <div class="relative z-10 flex items-center justify-center pt-1">
+            <span class="size-3.5 rounded-full bg-primary" />
+          </div>
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1 pb-7.5 group-last:pb-0">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span
+              data-testid="history-return-title"
+              class="text-sm font-semibold"
+            >Zwrot {{ entry.sequence }}</span>
+          </div>
+          <p class="text-sm">
+            <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
+          </p>
+          <ul class="text-sm">
+            <li
+              v-for="line in returnLines(entry.returnId)"
+              :key="line.variantId"
+              data-testid="history-return-line"
+              class="break-words"
+            >
+              {{ lineName(line.variantId) }}: {{ line.quantity }} szt.
+            </li>
+          </ul>
+          <p
+            data-testid="history-note"
+            class="text-sm break-words whitespace-pre-line"
+          >
+            {{ entry.note }}
+          </p>
+        </div>
       </li>
       <li
         v-else-if="entry.type === 'restock'"
         data-testid="history-restock"
-        class="relative flex flex-col gap-1"
+        class="group flex gap-x-3"
       >
-        <span
-          aria-hidden="true"
-          class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-primary"
-        />
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span
-            data-testid="history-restock-title"
-            class="text-sm font-semibold"
-          >Przyjęto na stan towar zwrotu {{ entry.sequence }}</span>
+        <div class="w-15 shrink-0 pt-0.5 text-right md:w-25">
           <time
             data-testid="history-at"
             :datetime="entry.restockedAt"
             class="text-xs text-muted-foreground"
           >{{ formatDateTime(entry.restockedAt) }}</time>
         </div>
-        <p class="text-sm">
-          <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
-        </p>
-        <ul class="text-sm">
-          <li
-            v-for="line in returnLines(entry.returnId)"
-            :key="line.variantId"
-            data-testid="history-restock-line"
-            class="break-words"
-          >
-            {{ lineName(line.variantId) }}: {{ line.restockedQuantity ?? 0 }} z {{ line.quantity }}
-          </li>
-        </ul>
-        <p
-          v-if="entry.note"
-          data-testid="history-note"
-          class="text-sm break-words whitespace-pre-line"
+        <div
+          aria-hidden="true"
+          class="relative -ms-px after:absolute after:start-1/2 after:top-4 after:bottom-0 after:w-px after:border-e after:border-dashed after:border-separator group-last:after:hidden"
         >
-          {{ entry.note }}
-        </p>
+          <div class="relative z-10 flex items-center justify-center pt-1">
+            <span class="size-3.5 rounded-full bg-primary" />
+          </div>
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1 pb-7.5 group-last:pb-0">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span
+              data-testid="history-restock-title"
+              class="text-sm font-semibold"
+            >Przyjęto na stan towar zwrotu {{ entry.sequence }}</span>
+          </div>
+          <p class="text-sm">
+            <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
+          </p>
+          <ul class="text-sm">
+            <li
+              v-for="line in returnLines(entry.returnId)"
+              :key="line.variantId"
+              data-testid="history-restock-line"
+              class="break-words"
+            >
+              {{ lineName(line.variantId) }}: {{ line.restockedQuantity ?? 0 }} z {{ line.quantity }}
+            </li>
+          </ul>
+          <p
+            v-if="entry.note"
+            data-testid="history-note"
+            class="text-sm break-words whitespace-pre-line"
+          >
+            {{ entry.note }}
+          </p>
+        </div>
       </li>
       <li
         v-else
         data-testid="history-row"
-        class="relative flex flex-col gap-1"
+        class="group flex gap-x-3"
       >
-        <span
-          aria-hidden="true"
-          class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-primary"
-        />
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span
-            data-testid="history-change"
-            class="inline-flex flex-wrap items-center gap-1.5"
-          >
-            <Badge
-              v-if="entry.from"
-              :variant="statusLabel(entry.from).variant"
-            >{{ statusLabel(entry.from).label }}</Badge>
-            <template v-if="entry.from">{{ " → " }}</template>
-            <Badge :variant="statusLabel(entry.to).variant">{{ statusLabel(entry.to).label }}</Badge>
-          </span>
+        <div class="w-15 shrink-0 pt-0.5 text-right md:w-25">
           <time
             data-testid="history-at"
             :datetime="entry.occurredAt"
             class="text-xs text-muted-foreground"
           >{{ formatDateTime(entry.occurredAt) }}</time>
         </div>
-        <p class="text-sm">
-          <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ actorLabel(entry) }}</span>
-        </p>
-        <p
-          v-if="entry.note"
-          data-testid="history-note"
-          class="text-sm break-words whitespace-pre-line"
+        <div
+          aria-hidden="true"
+          class="relative -ms-px after:absolute after:start-1/2 after:top-4 after:bottom-0 after:w-px after:border-e after:border-dashed after:border-separator group-last:after:hidden"
         >
-          {{ entry.note }}
-        </p>
+          <div class="relative z-10 flex items-center justify-center pt-1">
+            <span class="size-3.5 rounded-full bg-primary" />
+          </div>
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1 pb-7.5 group-last:pb-0">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span
+              data-testid="history-change"
+              class="inline-flex flex-wrap items-center gap-1.5"
+            >
+              <Badge
+                v-if="entry.from"
+                :variant="statusLabel(entry.from).variant"
+              >{{ statusLabel(entry.from).label }}</Badge>
+              <template v-if="entry.from">{{ " → " }}</template>
+              <Badge :variant="statusLabel(entry.to).variant">{{ statusLabel(entry.to).label }}</Badge>
+            </span>
+          </div>
+          <p class="text-sm">
+            <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ actorLabel(entry) }}</span>
+          </p>
+          <p
+            v-if="entry.note"
+            data-testid="history-note"
+            class="text-sm break-words whitespace-pre-line"
+          >
+            {{ entry.note }}
+          </p>
+        </div>
       </li>
     </template>
   </ol>
