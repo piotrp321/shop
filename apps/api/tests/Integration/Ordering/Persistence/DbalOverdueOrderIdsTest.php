@@ -125,7 +125,7 @@ final class DbalOverdueOrderIdsTest extends KernelTestCase
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
                     total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline,
-                    paid_at, payment_id, shipped_at, delivered_at, cancelled_at, cancellation_reason, version
+                    paid_at, payment_id, shipped_at, delivered_at, cancelled_at, cancellation_reason, payment_state, version
                 )
                 SELECT gen_random_uuid(), CASE WHEN s.status = 'new' THEN 'n'||n ELSE 'R-'||n END, s.status, 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43),
                        substr(md5('e'||n), 1, 12)||'@example.com', 'Jan Kowalski',
@@ -138,6 +138,7 @@ final class DbalOverdueOrderIdsTest extends KernelTestCase
                        CASE WHEN s.status = 'delivered' THEN timestamptz '2026-01-01 02:00:00+00' + n * interval '5 minutes' END,
                        CASE WHEN s.status = 'cancelled' THEN timestamptz '2026-01-01 00:35:00+00' + n * interval '5 minutes' END,
                        CASE WHEN s.status = 'cancelled' THEN 'payment_timeout' END,
+                       CASE s.status WHEN 'new' THEN 'awaiting' WHEN 'cancelled' THEN 'unpaid' ELSE 'paid' END,
                        1
                 FROM generate_series(1, :orders) AS n
                 CROSS JOIN LATERAL (SELECT CASE WHEN n > :others THEN 'new' WHEN n % 10 = 0 THEN 'cancelled' WHEN n % 50 = 1 THEN 'paid' ELSE 'delivered' END AS status) s

@@ -50,6 +50,13 @@ final class OrderingCases
         }
         yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'sort', 'sort=-total', 'Sortowanie może mieć tylko wartość -placedAt, placedAt, -total albo total.');
         yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'customerId', 'customerId=abc', 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.');
+        $badPayment = 'Filtr płatności może mieć tylko wartość awaiting, unpaid, paid, refund_pending, partially_refunded albo refunded.';
+        yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'payment', 'payment=refunded', $badPayment);
+        yield InputCase::query(self::ORDERS, $staff, $none, 'payment', 'payment=unknown', 'payment=refunded', 'payment=unknown', [['payment', $badPayment]]);
+        $badMethod = 'Identyfikator metody dostawy jest nieprawidłowy.';
+        $method = Uuid::v7()->toRfc4122();
+        yield InputCase::query(self::ORDERS, $staff, $none, 'deliveryMethodId', 'deliveryMethodId[]=x', 'deliveryMethodId='.$method, 'deliveryMethodId[]=x', [['deliveryMethodId', ValidatorRows::TYPE]]);
+        yield InputCase::query(self::ORDERS, $staff, $none, 'deliveryMethodId', 'deliveryMethodId=abc', 'deliveryMethodId='.$method, 'deliveryMethodId=abc', [['deliveryMethodId', $badMethod]]);
 
         $customer = new ListedCustomer(Uuid::v4()->toRfc4122(), 'jan@example.com', 'Jan Kowalski', 1, 1230, $now, 'kowalski jan');
         $customerCursor = BackofficeCustomerCursor::after($customer, BackofficeCustomerSort::LastOrderDescending)->encode();

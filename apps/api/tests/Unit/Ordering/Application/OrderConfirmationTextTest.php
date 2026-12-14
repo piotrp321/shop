@@ -223,6 +223,6 @@ Suma brutto: 20,00 zł
 
     private static function line(string $name, string $label, int $quantity, int $grossBeforeDiscount, int $discount = 0): OrderLineView
     {
-        return new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', $name, $label, $quantity, intdiv($grossBeforeDiscount, $quantity), $grossBeforeDiscount, $discount, $grossBeforeDiscount - $discount, null);
+        return new OrderLineView('0192f0c4-7c1a-7c4e-9a6e-000000000001', $name, $label, $quantity, intdiv($grossBeforeDiscount, $quantity), $grossBeforeDiscount, $discount, $grossBeforeDiscount - $discount, null, '0192f0c4-7c1a-7c4e-9a6e-0000000000aa', null);
     }
 }

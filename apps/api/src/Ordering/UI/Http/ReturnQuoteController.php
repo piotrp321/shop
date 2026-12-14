@@ -82,6 +82,11 @@ final class ReturnQuoteController
         }
         \assert($refund instanceof ReturnQuote);
 
-        return new JsonResponse(['amount' => $refund->amount, 'currency' => $refund->currency]);
+        return new JsonResponse([
+            'amount' => $refund->amount,
+            'currency' => $refund->currency,
+            'dueAt' => $refund->dueAt->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM),
+            'customerNotified' => $refund->customerNotified,
+        ]);
     }
 }

@@ -67,6 +67,8 @@ final readonly class OrderView
                     $line->discount()->amount(),
                     $line->lineGross()->amount(),
                     null === $line->promotion() ? null : new OrderLinePromotionView($line->promotion()->name(), $line->promotion()->percentOff(), $line->promotion()->regularUnitGross()->amount(), $line->promotion()->amountOff()),
+                    $line->productId()->toString(),
+                    $line->sku(),
                 ),
                 $order->lines(),
             ),

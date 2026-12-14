@@ -32,7 +32,12 @@ final class ReturnQuoteEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
         self::assertMatchesSchema('ReturnQuote', $quote);
-        self::assertSame(['amount' => 12_300, 'currency' => 'PLN'], $quote);
+        $before = new \DateTimeImmutable('+14 days -1 minute');
+        self::assertSame([12_300, 'PLN', true], [$quote['amount'], $quote['currency'], $quote['customerNotified']]);
+        self::assertUtc($quote['dueAt']);
+        \assert(\is_string($quote['dueAt']));
+        $dueAt = new \DateTimeImmutable($quote['dueAt']);
+        self::assertTrue($dueAt > $before && $dueAt < new \DateTimeImmutable('+14 days +1 minute'), 'the refund is due 14 days from now');
         self::assertSame(['delivered', 4], $this->connection->fetchNumeric('SELECT status, version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -40,8 +45,10 @@ final class ReturnQuoteEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->shippedOrder(1_999);
 
-        self::assertSame(['amount' => 24_600 + 1_999, 'currency' => 'PLN'], $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['admin'])));
-        self::assertSame(['amount' => 24_600 + 1_999, 'currency' => 'PLN'], $this->quote($orderId, ['lines' => null], self::staff(['admin'])));
+        foreach ([[['variantId' => $variant, 'quantity' => 2]], null] as $lines) {
+            $quote = $this->quote($orderId, ['lines' => $lines], self::staff(['admin']));
+            self::assertSame([24_600 + 1_999, 'PLN'], [$quote['amount'], $quote['currency']]);
+        }
     }
 
     public function testRefusedLinesAreA422AtTheirField(): void

@@ -44,9 +44,32 @@ final class DeliveryVoterTest extends TestCase
         self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles), DeliveryAttributes::EXPORT_DELIVERY_METHODS));
     }
 
+    /**
+     * @return iterable<string, array{list<string>, int}>
+     */
+    public static function listingRoles(): iterable
+    {
+        yield 'admin' => [['admin'], VoterInterface::ACCESS_GRANTED];
+        yield 'support' => [['support'], VoterInterface::ACCESS_GRANTED];
+        yield 'warehouse' => [['warehouse'], VoterInterface::ACCESS_GRANTED];
+        yield 'marketing' => [['marketing'], VoterInterface::ACCESS_DENIED];
+        yield 'support in another case' => [['Support'], VoterInterface::ACCESS_DENIED];
+        yield 'no staff role' => [[], VoterInterface::ACCESS_DENIED];
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('listingRoles')]
+    public function testTheStaffWhoSeeOrdersListDeliveryMethods(array $roles, int $expected): void
+    {
+        self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles), DeliveryAttributes::LIST_DELIVERY_METHODS));
+    }
+
     public function testACustomerIsDenied(): void
     {
         self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote(new CustomerUser('58276b79-2248-4817-8b28-5dbbb4f343ab', 'jan@example.com', 'Jan')));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote(new CustomerUser('58276b79-2248-4817-8b28-5dbbb4f343ab', 'jan@example.com', 'Jan'), DeliveryAttributes::LIST_DELIVERY_METHODS));
     }
 
     public function testAnonymousIsDenied(): void

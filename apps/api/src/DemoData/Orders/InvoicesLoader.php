@@ -17,10 +17,12 @@ use Doctrine\DBAL\Connection;
  * `off` (never sent).
  *
  * The documents are the ones Invoicing issues on the real path (a test compares them with the aggregate): the invoice
- * is issued at the shipment, sold on its day in Warsaw, with the buyer of the contact and address of the order (the
- * generated orders have no other billing details and no delivery), a line per line of the order in its position (the
- * name of the product and its variant, the unit gross after the promotion, the rate, the discount of the code and the
- * gross after it) and the sums by rate in the order the rates first appear, the net of a sum by the rule of
+ * is issued at the shipment, sold on its day in Warsaw, with the buyer of the contact and address of the order (an order
+ * to a pickup point has no shipping address: its billing details, the address of the contact, give it), a line per line
+ * of the order in its position (the name of the product and its variant, the unit gross after the promotion, the rate,
+ * the discount of the code and the gross after it), after them a line "Dostawa: <method>" per share of the delivery
+ * (one piece at the gross of the share, from the highest rate; none for a free delivery) and the sums by rate in the
+ * order the rates first appear, the net of a sum by the rule of
  * PriceBreakdown (half up, in integers). The generated returns are all whole (the refund is the total), so the
  * correction, issued at the return, has every line and sum of its invoice with the opposite sign (D7: the VAT of zero
  * less the VAT before), and the invoice has the version a correction gives it (2).
@@ -39,6 +41,8 @@ final readonly class InvoicesLoader
 {
     /** The lock namespace of a series of documents (the lock of PostgresInvoiceLocks; InvoiceStepTest ties them). */
     public const int SERIES_NAMESPACE = 0x494E;
+    /** The position of the lines of the delivery after those of the order (a position of a line is below 100). */
+    private const int DELIVERY_POSITION = 1_000_000;
     private const string RETURN_REASON = 'Zwrot towaru';
     private const string ZONE = 'Europe/Warsaw';
 
@@ -130,27 +134,36 @@ final readonly class InvoicesLoader
                 ), numbered AS (
                     SELECT d.*, row_number() OVER (PARTITION BY d.series ORDER BY d.shipped_at, d.id) + coalesce(m.last, 0) AS sequence
                     FROM documents d LEFT JOIN (SELECT series, max(sequence) AS last FROM invoicing_invoice GROUP BY series) m ON m.series = d.series
-                ), line_rows AS (
-                    SELECT l.order_id,
-                           jsonb_agg(jsonb_build_object(
+                ), invoiced AS (
+                    SELECT l.order_id, l.position, l.vat_rate_bp AS rate, l.line_gross AS gross,
+                           jsonb_build_object(
                                \'name\', CASE WHEN l.variant_label = \'\' THEN l.product_name ELSE l.product_name || \', \' || l.variant_label END,
                                \'quantity\', l.quantity, \'unitGross\', l.unit_gross, \'rateBp\', l.vat_rate_bp, \'discount\', l.discount_gross, \'gross\', l.line_gross
-                           ) ORDER BY l.position) AS lines
-                    FROM ordering_order_line l JOIN documents d ON d.id = l.order_id GROUP BY l.order_id
+                           ) AS line
+                    FROM ordering_order_line l JOIN documents d ON d.id = l.order_id
+                    UNION ALL
+                    -- A line of the delivery per share, after the lines, from the highest rate (InvoiceLine::delivery).
+                    SELECT v.order_id, '.self::DELIVERY_POSITION.' - v.vat_rate_bp, v.vat_rate_bp, v.gross,
+                           jsonb_build_object(\'name\', \'Dostawa: \' || d.delivery_method_name, \'quantity\', 1, \'unitGross\', v.gross, \'rateBp\', v.vat_rate_bp, \'discount\', 0, \'gross\', v.gross)
+                    FROM ordering_order_delivery_vat v JOIN documents d ON d.id = v.order_id
+                ), line_rows AS (
+                    SELECT i.order_id, jsonb_agg(i.line ORDER BY i.position) AS lines FROM invoiced i GROUP BY i.order_id
                 ), rate_rows AS (
                     SELECT r.order_id,
                            jsonb_agg(jsonb_build_object(\'rateBp\', r.rate, \'gross\', r.gross, \'net\', '.$net.', \'vat\', r.gross - '.$net.') ORDER BY r.first) AS rates,
                            CAST(sum(r.gross) AS bigint) AS gross, CAST(sum('.$net.') AS bigint) AS net
                     FROM (
-                        SELECT l.order_id, l.vat_rate_bp AS rate, CAST(sum(l.line_gross) AS bigint) AS gross, min(l.position) AS first
-                        FROM ordering_order_line l JOIN documents d ON d.id = l.order_id GROUP BY l.order_id, l.vat_rate_bp
+                        SELECT i.order_id, i.rate, CAST(sum(i.gross) AS bigint) AS gross, min(i.position) AS first
+                        FROM invoiced i GROUP BY i.order_id, i.rate
                     ) r GROUP BY r.order_id
                 )
                 SELECT '.self::invoiceId('n', 'n.shipped_at').", 'VAT', NULL, n.series, n.sequence, ".self::number('n.series', 'n.sequence').",
                        n.id, n.number, n.placed_at, n.customer_id, true,
                        n.shipped_at, CAST(n.shipped_at AT TIME ZONE :zone AS date), n.paid_at,
                        jsonb_build_object('name', s.seller_name, 'nip', s.seller_nip, 'street', s.seller_street, 'postalCode', s.seller_postal_code, 'city', s.seller_city, 'country', 'PL'),
-                       jsonb_build_object('type', 'person', 'name', n.full_name, 'nip', NULL, 'street', n.street, 'postalCode', n.postal_code, 'city', n.city, 'country', n.country),
+                       jsonb_build_object('type', 'person', 'name', n.full_name, 'nip', NULL,
+                                          'street', coalesce(n.street, n.billing_details->>'street'), 'postalCode', coalesce(n.postal_code, n.billing_details->>'postalCode'),
+                                          'city', coalesce(n.city, n.billing_details->>'city'), 'country', n.country),
                        lr.lines, rr.rates, NULL, NULL, rr.gross, rr.net, rr.gross - rr.net,
                        NULL, n.email, false, 'off', CASE WHEN n.returned_at IS NULL THEN 1 ELSE 2 END
                 FROM numbered n

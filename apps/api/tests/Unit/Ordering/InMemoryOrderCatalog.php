@@ -20,9 +20,9 @@ final class InMemoryOrderCatalog implements OrderCatalog
     {
     }
 
-    public function variant(string $variantId, string $productId, string $name, string $label): self
+    public function variant(string $variantId, string $productId, string $name, string $label, ?string $sku = null): self
     {
-        $this->variants[$variantId] = new CatalogVariant(ProductId::fromString($productId), $name, $label);
+        $this->variants[$variantId] = new CatalogVariant(ProductId::fromString($productId), $name, $label, $sku);
 
         return $this;
     }

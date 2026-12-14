@@ -115,7 +115,7 @@ final class PlaceOrderHandlerTest extends TestCase
             ->reject('LATO15', self::INVALID, 'Ten kod jest nieprawidłowy albo nieaktywny.');
         $this->redemptions = new InMemoryDiscountCodeRedemptions($this->journal);
         $this->catalog = new InMemoryOrderCatalog($this->journal)
-            ->variant(self::SHOES, self::SHOES_PRODUCT, 'Buty Asfalt', 'czarne, 42')
+            ->variant(self::SHOES, self::SHOES_PRODUCT, 'Buty Asfalt', 'czarne, 42', 'BUTY-ASF-42')
             ->variant(self::CAP, self::CAP_PRODUCT, 'Czapka Szczyt', '')
             ->variant(self::MAP, self::MAP_PRODUCT, 'Mapa Gorce', '');
         $this->stock = new InMemoryStockReservations($this->journal)->stock(self::SHOES, 5)->stock(self::CAP, 5)->stock(self::MAP, 5);
@@ -147,8 +147,8 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertSame('+48600100200', $view->phone);
         self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress?->street, $view->shippingAddress?->postalCode, $view->shippingAddress?->city, $view->shippingAddress?->country]);
         self::assertEquals([
-            new OrderLineView(self::SHOES, 'Buty Asfalt', 'czarne, 42', 2, 36_900, 73_800, 0, 73_800, null),
-            new OrderLineView(self::CAP, 'Czapka Szczyt', '', 1, 2_000, 2_000, 0, 2_000, null),
+            new OrderLineView(self::SHOES, 'Buty Asfalt', 'czarne, 42', 2, 36_900, 73_800, 0, 73_800, null, self::SHOES_PRODUCT, 'BUTY-ASF-42'),
+            new OrderLineView(self::CAP, 'Czapka Szczyt', '', 1, 2_000, 2_000, 0, 2_000, null, self::CAP_PRODUCT, null),
         ], $view->lines);
         self::assertSame([61_852, 13_948, self::TOTAL, 'PLN'], [$view->totals->net, $view->totals->vat, $view->totals->gross, $view->totals->currency]);
         self::assertEquals($this->clock->now, $view->placedAt);

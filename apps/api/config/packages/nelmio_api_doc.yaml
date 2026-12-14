@@ -1678,6 +1678,35 @@ nelmio_api_doc:
                         # Response schemas of the orders of the panel (Ordering\Application\Query\BackofficeOrderList and
                         # View\BackofficeOrderView, formatted by Ordering\UI\Http\BackofficeOrderJson), checked against real
                         # responses by the functional tests of the order endpoints of the panel.
+                        OrderQueues:
+                            type: object
+                            description: The queues of work over the orders; null for a queue the roles of the staff member do not show.
+                            required: [paidToShip, awaitingPayment, pendingRefunds, overdueRefunds, returnRequests, limit]
+                            properties:
+                                paidToShip:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                awaitingPayment:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                pendingRefunds:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                overdueRefunds:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                returnRequests:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                limit:
+                                    type: integer
+                                    description: The limit of every count; a capped count is shown as more than it.
+                                    example: 1000
                         BackofficeOrderList:
                             type: object
                             description: A page of the order list.
@@ -1700,7 +1729,7 @@ nelmio_api_doc:
                         BackofficeOrderListItem:
                             type: object
                             description: An order in the list. Amounts in grosze.
-                            required: [orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund]
+                            required: [orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund, paymentState, deliveryMethodName, pickup]
                             properties:
                                 orderId:
                                     type: string
@@ -1736,6 +1765,20 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BackofficeOrderListRefund'
                                     nullable: true
                                     description: The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do.
+                                paymentState:
+                                    $ref: '#/components/schemas/BackofficeOrderPaymentState'
+                                deliveryMethodName:
+                                    type: string
+                                    nullable: true
+                                    description: The name of the delivery method as copied at the placement; null for an order placed without one.
+                                    example: Kurier standardowy
+                                pickup:
+                                    type: boolean
+                                    description: Whether the order goes to a pickup point.
+                        BackofficeOrderPaymentState:
+                            type: string
+                            enum: [awaiting, unpaid, paid, refund_pending, partially_refunded, refunded]
+                            description: 'Where the money of the order stands, derived from the order: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded` (refunds of returns made, part of the order kept), `refunded` (all of it made back).'
                         BackofficeOrderListRefund:
                             type: object
                             required: [amount, dueAt, overdue]
@@ -1765,7 +1808,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, paymentState, allowedTransitions, transitionEffects, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1897,11 +1940,18 @@ nelmio_api_doc:
                                     description: The returns of the order, oldest first; an order may have many (pieces of it come back at different times).
                                     items:
                                         $ref: '#/components/schemas/BackofficeOrderReturn'
+                                paymentState:
+                                    $ref: '#/components/schemas/BackofficeOrderPaymentState'
                                 allowedTransitions:
                                     type: array
                                     description: The changes of the status the staff member of the token may make now (the status allows them and so do their roles).
                                     items:
                                         $ref: '#/components/schemas/BackofficeOrderTransition'
+                                transitionEffects:
+                                    type: array
+                                    description: What each of `allowedTransitions` does besides the status, in the same order, for the window that confirms it.
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeOrderTransitionEffects'
                                 canCompleteRefund:
                                     type: boolean
                                     description: A refund of the order (of the cancellation or of a return) is to do and the staff member of the token may mark it made.
@@ -2193,10 +2243,77 @@ nelmio_api_doc:
                                 country:
                                     type: string
                                     enum: [PL]
+                        BackofficeOrderTransitionEffects:
+                            type: object
+                            required: [transition, refund, customerNotified, stockReleased, invoiceIssued]
+                            properties:
+                                transition:
+                                    $ref: '#/components/schemas/BackofficeOrderTransition'
+                                refund:
+                                    type: object
+                                    nullable: true
+                                    description: The refund the change opens (the cancellation of a paid order); null when none. The refund of a return depends on its pieces, see `POST /orders/{orderId}/return-quote`.
+                                    required: [amount, currency, dueAt]
+                                    properties:
+                                        amount:
+                                            type: integer
+                                            example: 39998
+                                        currency:
+                                            type: string
+                                            enum: [PLN]
+                                        dueAt:
+                                            type: string
+                                            format: date-time
+                                            description: RFC 3339, UTC; the due date if the change were made now.
+                                customerNotified:
+                                    type: boolean
+                                    description: The customer gets an email about it.
+                                stockReleased:
+                                    type: boolean
+                                    description: The reservations of the order go back on the stock.
+                                invoiceIssued:
+                                    type: boolean
+                                    description: The invoice of the order is issued.
+                        BackofficeOrderLineImage:
+                            type: object
+                            description: The main image of the product as Catalog has it now, with signed URLs.
+                            required: [alt, variants]
+                            properties:
+                                alt:
+                                    type: string
+                                variants:
+                                    type: object
+                                    description: Signed URLs by output format (the file extension), widths ascending.
+                                    additionalProperties:
+                                        type: array
+                                        items:
+                                            type: object
+                                            required: [width, url]
+                                            properties:
+                                                width:
+                                                    type: integer
+                                                    example: 96
+                                                url:
+                                                    type: string
+                                                    format: uri
                         BackofficeOrderLine:
                             type: object
-                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity, returnedQuantity, returnableQuantity]
+                            required: [variantId, productId, sku, image, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity, returnedQuantity, returnableQuantity]
                             properties:
+                                productId:
+                                    type: string
+                                    format: uuid
+                                    description: The product of the variant at the placement (the link to the product works also for a draft).
+                                sku:
+                                    type: string
+                                    nullable: true
+                                    maxLength: 40
+                                    description: The SKU of the variant at the placement; null when it had none.
+                                image:
+                                    nullable: true
+                                    description: The main image of the product as Catalog has it now; null without one, for a product removed or in a draft, or when Catalog cannot be read.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderLineImage'
                                 variantId:
                                     type: string
                                     format: uuid
@@ -2467,7 +2584,7 @@ nelmio_api_doc:
                         ReturnQuote:
                             type: object
                             description: The refund a return of the given pieces would make, counted as the return counts it.
-                            required: [amount, currency]
+                            required: [amount, currency, dueAt, customerNotified]
                             properties:
                                 amount:
                                     type: integer
@@ -2477,6 +2594,13 @@ nelmio_api_doc:
                                 currency:
                                     type: string
                                     example: PLN
+                                dueAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC; the due date of the refund if the return were registered now.
+                                customerNotified:
+                                    type: boolean
+                                    description: The customer gets an email about the return.
                         BackofficeOrderRefund:
                             type: object
                             description: The money the order owes the customer back; made by hand outside the system, then marked made.

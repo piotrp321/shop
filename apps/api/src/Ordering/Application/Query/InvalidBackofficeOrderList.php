@@ -54,6 +54,11 @@ final class InvalidBackofficeOrderList extends \DomainException implements Inval
 
     public static function customerWithOtherFilters(): self
     {
-        return new self('The orders of a customer take the status filter only: no search, sort, range of days or refunds.');
+        return new self('The orders of a customer take the status filter only: no search, sort, range of days, refunds, payment or delivery method.');
+    }
+
+    public static function paymentWithPendingRefunds(): self
+    {
+        return new self('The pending refunds are a payment state of their own, so they take no payment filter.');
     }
 }

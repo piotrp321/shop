@@ -33,6 +33,10 @@ class OrderLineRecord
     #[ORM\Column(length: 255)]
     public string $variantLabel;
 
+    /** The SKU of the variant at the placement, null when it had none. */
+    #[ORM\Column(length: 40, nullable: true)]
+    public ?string $sku = null;
+
     #[ORM\Column(type: Types::INTEGER)]
     public int $quantity;
 

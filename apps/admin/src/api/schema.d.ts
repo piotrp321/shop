@@ -977,7 +977,7 @@ export interface paths {
         };
         /**
          * The delivery methods
-         * @description Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the inactive ones by name (a method is never deleted, only disabled). Administrators only.
+         * @description Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the inactive ones by name (a method is never deleted, only disabled). The staff who see the orders (administrator, support, warehouse): the filter of the order list.
          */
         get: operations["listDeliveryMethods"];
         put?: never;
@@ -1624,6 +1624,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/orders/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order queues
+         * @description The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.
+         */
+        get: operations["getOrderQueues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{orderId}/return-restock": {
         parameters: {
             query?: never;
@@ -2081,6 +2101,19 @@ export interface components {
                 title: string;
             }[];
         };
+        /** @description The queues of work over the orders; null for a queue the roles of the staff member do not show. */
+        OrderQueues: {
+            paidToShip: components["schemas"]["BoundedCountResponse"] | null;
+            awaitingPayment: components["schemas"]["BoundedCountResponse"] | null;
+            pendingRefunds: components["schemas"]["BoundedCountResponse"] | null;
+            overdueRefunds: components["schemas"]["BoundedCountResponse"] | null;
+            returnRequests: components["schemas"]["BoundedCountResponse"] | null;
+            /**
+             * @description The limit of every count; a capped count is shown as more than it.
+             * @example 1000
+             */
+            limit: number;
+        };
         /** @description A page of the order list. */
         BackofficeOrderList: {
             items: components["schemas"]["BackofficeOrderListItem"][];
@@ -2120,7 +2153,20 @@ export interface components {
             itemCount: number;
             /** @description The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do. */
             refund: components["schemas"]["BackofficeOrderListRefund"] | null;
+            paymentState: components["schemas"]["BackofficeOrderPaymentState"];
+            /**
+             * @description The name of the delivery method as copied at the placement; null for an order placed without one.
+             * @example Kurier standardowy
+             */
+            deliveryMethodName: string | null;
+            /** @description Whether the order goes to a pickup point. */
+            pickup: boolean;
         };
+        /**
+         * @description Where the money of the order stands, derived from the order: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded` (refunds of returns made, part of the order kept), `refunded` (all of it made back).
+         * @enum {string}
+         */
+        BackofficeOrderPaymentState: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded";
         BackofficeOrderListRefund: {
             /**
              * @description The sum of the refunds still to make in grosze, in the currency of the order.
@@ -2233,8 +2279,11 @@ export interface components {
             refund: components["schemas"]["BackofficeOrderRefund"] | null;
             /** @description The returns of the order, oldest first; an order may have many (pieces of it come back at different times). */
             returns: components["schemas"]["BackofficeOrderReturn"][];
+            paymentState: components["schemas"]["BackofficeOrderPaymentState"];
             /** @description The changes of the status the staff member of the token may make now (the status allows them and so do their roles). */
             allowedTransitions: components["schemas"]["BackofficeOrderTransition"][];
+            /** @description What each of `allowedTransitions` does besides the status, in the same order, for the window that confirms it. */
+            transitionEffects: components["schemas"]["BackofficeOrderTransitionEffects"][];
             /** @description A refund of the order (of the cancellation or of a return) is to do and the staff member of the token may mark it made. */
             canCompleteRefund: boolean;
             /** @description The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number. */
@@ -2395,7 +2444,50 @@ export interface components {
             /** @enum {string} */
             country: "PL";
         };
+        BackofficeOrderTransitionEffects: {
+            transition: components["schemas"]["BackofficeOrderTransition"];
+            /** @description The refund the change opens (the cancellation of a paid order); null when none. The refund of a return depends on its pieces, see `POST /orders/{orderId}/return-quote`. */
+            refund: {
+                /** @example 39998 */
+                amount: number;
+                /** @enum {string} */
+                currency: "PLN";
+                /**
+                 * Format: date-time
+                 * @description RFC 3339, UTC; the due date if the change were made now.
+                 */
+                dueAt: string;
+            } | null;
+            /** @description The customer gets an email about it. */
+            customerNotified: boolean;
+            /** @description The reservations of the order go back on the stock. */
+            stockReleased: boolean;
+            /** @description The invoice of the order is issued. */
+            invoiceIssued: boolean;
+        };
+        /** @description The main image of the product as Catalog has it now, with signed URLs. */
+        BackofficeOrderLineImage: {
+            alt: string;
+            /** @description Signed URLs by output format (the file extension), widths ascending. */
+            variants: {
+                [key: string]: {
+                    /** @example 96 */
+                    width: number;
+                    /** Format: uri */
+                    url: string;
+                }[];
+            };
+        };
         BackofficeOrderLine: {
+            /**
+             * Format: uuid
+             * @description The product of the variant at the placement (the link to the product works also for a draft).
+             */
+            productId: string;
+            /** @description The SKU of the variant at the placement; null when it had none. */
+            sku: string | null;
+            /** @description The main image of the product as Catalog has it now; null without one, for a product removed or in a draft, or when Catalog cannot be read. */
+            image: components["schemas"]["BackofficeOrderLineImage"] | null;
             /** Format: uuid */
             variantId: string;
             /** @example Buty szosowe Tarvik Asfalt 200 */
@@ -2625,6 +2717,13 @@ export interface components {
             amount: number;
             /** @example PLN */
             currency: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC; the due date of the refund if the return were registered now.
+             */
+            dueAt: string;
+            /** @description The customer gets an email about the return. */
+            customerNotified: boolean;
         };
         /** @description The money the order owes the customer back; made by hand outside the system, then marked made. */
         BackofficeOrderRefund: {
@@ -4281,6 +4380,13 @@ export interface components {
             placedTo: string | null;
             /** @default null */
             customerId: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            payment: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded" | null;
+            /** @default null */
+            deliveryMethodId: string | null;
         };
         BackofficeReturnRequestListQuery: {
             /**
@@ -11284,7 +11390,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member sees no orders (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13470,6 +13576,10 @@ export interface operations {
                 sort?: "-placedAt" | "placedAt" | "-total" | "total";
                 /** @description Only the orders of this customer (the `customerId` of the customer list and of an order), newest first; with `status` only, not with `q`, `sort`, `placedFrom`, `placedTo` or `refund` (a 400 at each). */
                 customerId?: string;
+                /** @description Only the orders whose money stands so: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded`, `refunded`. Not with `refund` or `customerId`. */
+                payment?: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded";
+                /** @description Only the orders delivered by this method (the `id` of a delivery method). Not with `customerId`. */
+                deliveryMethodId?: string;
                 /** @description The `nextCursor` of the previous page of the same sort. */
                 after?: string;
                 /** @description Page size. */
@@ -13933,6 +14043,53 @@ export interface operations {
             };
             /** @description The version is not an integer of at least 1, the note breaks its rules, or a key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOrderQueues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderQueues"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see orders (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

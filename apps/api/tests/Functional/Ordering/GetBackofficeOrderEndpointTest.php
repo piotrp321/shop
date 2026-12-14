@@ -147,6 +147,69 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         self::assertSame($whenShipped, $this->getJson($this->path($orderId), self::staff($roles))['allowedTransitions']);
     }
 
+    public function testTheEffectsOfEveryAllowedTransitionComeFromTheRulesOfTheOrder(): void
+    {
+        [$orderId] = $this->paidOrder();
+
+        $order = $this->getJson($this->path($orderId), self::staff(['admin']));
+
+        self::assertSame('paid', $order['paymentState']);
+        self::assertIsArray($order['transitionEffects']);
+        self::assertSame(['ship', 'cancel'], array_column($order['transitionEffects'], 'transition'));
+        [$ship, $cancel] = $order['transitionEffects'];
+        self::assertIsArray($ship);
+        self::assertIsArray($cancel);
+        self::assertSame(['transition' => 'ship', 'refund' => null, 'customerNotified' => true, 'stockReleased' => false, 'invoiceIssued' => true], $ship);
+        self::assertSame([true, true, false], [$cancel['customerNotified'], $cancel['stockReleased'], $cancel['invoiceIssued']]);
+        self::assertIsArray($cancel['refund']);
+        self::assertSame([24_600, 'PLN'], [$cancel['refund']['amount'], $cancel['refund']['currency']], 'the whole gross of a paid order');
+        self::assertUtc($cancel['refund']['dueAt']);
+        \assert(\is_string($cancel['refund']['dueAt']));
+        $dueAt = new \DateTimeImmutable($cancel['refund']['dueAt']);
+        self::assertTrue($dueAt > new \DateTimeImmutable('+14 days -1 minute') && $dueAt < new \DateTimeImmutable('+14 days +1 minute'));
+
+        $support = $this->getJson($this->path($orderId), self::staff(['support']));
+        self::assertIsArray($support['transitionEffects']);
+        self::assertSame(['cancel'], array_column($support['transitionEffects'], 'transition'), 'only the transitions the staff member may make');
+    }
+
+    public function testAnUnpaidOrderIsCancelledWithoutARefund(): void
+    {
+        [$orderId] = $this->newOrder();
+
+        $order = $this->getJson($this->path($orderId), self::staff(['admin']));
+
+        self::assertSame('awaiting', $order['paymentState']);
+        self::assertSame([['transition' => 'cancel', 'refund' => null, 'customerNotified' => true, 'stockReleased' => true, 'invoiceIssued' => false]], $order['transitionEffects']);
+    }
+
+    public function testALineHasItsProductItsSkuAndTheImageOfTheCurrentCatalogAndNoImageOnceTheProductIsGone(): void
+    {
+        [$orderId, $variant] = $this->paidOrder();
+        $productId = $this->connection->fetchOne('SELECT product_id FROM catalog_product_variant WHERE id = ?', [$variant]);
+        $this->connection->executeStatement('UPDATE ordering_order_line SET sku = ? WHERE order_id = ?', ['KUB-001', $orderId]);
+        $this->connection->executeStatement("UPDATE catalog_product SET images = '[{\"key\": \"originals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg\", \"alt\": \"Kubek z przodu\"}]' WHERE id = ?", [$productId]);
+
+        $order = $this->getJson($this->path($orderId), self::staff(['warehouse']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['lines']);
+        $line = $order['lines'][0];
+        self::assertIsArray($line);
+        self::assertSame([$productId, 'KUB-001'], [$line['productId'], $line['sku']]);
+        self::assertIsArray($line['image']);
+        self::assertSame('Kubek z przodu', $line['image']['alt']);
+        self::assertNotEmpty($line['image']['variants']);
+
+        $this->connection->executeStatement('DELETE FROM catalog_product_variant WHERE id = ?', [$variant]);
+        $order = $this->getJson($this->path($orderId), self::staff(['warehouse']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['lines']);
+        self::assertIsArray($order['lines'][0]);
+        self::assertSame([$productId, 'KUB-001', null], [$order['lines'][0]['productId'], $order['lines'][0]['sku'], $order['lines'][0]['image']]);
+    }
+
     public function testThePendingRefundWithItsDueDateOverdueAndWhoMayCompleteIt(): void
     {
         [$orderId] = $this->paidOrder();

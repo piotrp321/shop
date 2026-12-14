@@ -44,6 +44,10 @@ use Doctrine\ORM\Mapping as ORM;
 // The sort by the amount: (total_gross, id) and (status, total_gross, id), created CONCURRENTLY by the migration, which
 // the mapping cannot express.
 #[ORM\Index(name: 'ordering_order_total_gross_id_idx', columns: ['total_gross', 'id'])]
+// The filter by the payment state with either sort, of the orders not simply paid (Version20261214100100).
+#[ORM\Index(name: 'ordering_order_payment_state_placed_idx', columns: ['payment_state', 'placed_at', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
+#[ORM\Index(name: 'ordering_order_payment_state_total_idx', columns: ['payment_state', 'total_gross', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
+#[ORM\Index(name: 'ordering_order_delivery_method_placed_idx', columns: ['delivery_method_id', 'placed_at', 'id'])]
 #[ORM\Index(name: 'ordering_order_status_total_gross_id_idx', columns: ['status', 'total_gross', 'id'])]
 // The rebuild of the hourly sales: the paid orders by the moment of their payment, created CONCURRENTLY by the migration.
 #[ORM\Index(name: 'ordering_order_paid_at_idx', columns: ['paid_at'], options: ['where' => '(paid_at IS NOT NULL)'])]
@@ -241,6 +245,13 @@ class OrderRecord
 
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $pendingRefundDueAt = null;
+
+    /**
+     * Order::paymentState(), written with every save of the order (never read back into it): the filter of the list
+     * by the payment state reads it on its partial indexes.
+     */
+    #[ORM\Column(length: 20)]
+    public string $paymentState;
 
     /**
      * Other details for the invoice given at the placement (docs/features/invoicing/spec.md, D2), none without them;

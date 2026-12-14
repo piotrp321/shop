@@ -28,7 +28,7 @@ final readonly class DbalVariantSource implements VariantSource
         }
 
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT v.id, v.product_id, p.name, v.option_values, p.images->0 AS main_image, p.status = :published AS published
+            'SELECT v.id, v.product_id, v.sku, p.name, v.option_values, p.images->0 AS main_image, p.status = :published AS published
              FROM catalog_product_variant v
              JOIN catalog_product p ON p.id = v.product_id
              WHERE v.id = ANY(CAST(:ids AS uuid[]))',
@@ -39,7 +39,7 @@ final readonly class DbalVariantSource implements VariantSource
         );
 
         return array_map(static function (array $row): array {
-            \assert(\is_string($row['id']) && \is_string($row['product_id']) && \is_string($row['name']) && \is_bool($row['published']));
+            \assert(\is_string($row['id']) && \is_string($row['product_id']) && \is_string($row['name']) && \is_bool($row['published']) && (null === $row['sku'] || \is_string($row['sku'])));
 
             return [
                 'id' => $row['id'],
@@ -48,6 +48,7 @@ final readonly class DbalVariantSource implements VariantSource
                 'values' => self::values($row['option_values']),
                 'mainImage' => self::mainImage($row['main_image']),
                 'published' => $row['published'],
+                'sku' => $row['sku'],
             ];
         }, $rows);
     }

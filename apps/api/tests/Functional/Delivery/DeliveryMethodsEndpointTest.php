@@ -250,23 +250,27 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{list<string>}>
+     * @return iterable<string, array{list<string>, int}>
      */
     public static function otherStaff(): iterable
     {
-        yield 'every role but admin' => [['support', 'warehouse', 'marketing']];
+        // The staff who see the orders read the list (the filter of the order list); marketing does not.
+        yield 'support and warehouse' => [['support', 'warehouse'], 200];
+        yield 'marketing' => [['marketing'], 403];
     }
 
     /**
      * @param list<string> $roles
      */
     #[DataProvider('otherStaff')]
-    public function testOtherStaffMayNotReadOrChangeMethodsAndAreAskedBeforeTheBody(array $roles): void
+    public function testOtherStaffReadOnlyTheListAndAreAskedBeforeTheBody(array $roles, int $listStatus): void
     {
         $id = $this->stored('Kurier');
         $token = TestTokenFactory::staff($roles);
 
-        foreach ([['GET', self::PATH, null], ['GET', self::PATH.'/'.$id, null], ['POST', self::PATH, '{"garbage"'], ['PUT', self::PATH.'/'.$id, '{"garbage"'], ['PUT', self::PATH.'/'.self::UNKNOWN, '{"garbage"'], ['GET', self::PATH.'/'.self::UNKNOWN, null]] as [$method, $path, $body]) {
+        $this->request('GET', self::PATH, null, $token);
+        self::assertResponseStatusCodeSame($listStatus);
+        foreach ([['GET', self::PATH.'/'.$id, null], ['POST', self::PATH, '{"garbage"'], ['PUT', self::PATH.'/'.$id, '{"garbage"'], ['PUT', self::PATH.'/'.self::UNKNOWN, '{"garbage"'], ['GET', self::PATH.'/'.self::UNKNOWN, null]] as [$method, $path, $body]) {
             $this->request($method, $path, $body, $token);
             $this->assertProblem(403);
         }

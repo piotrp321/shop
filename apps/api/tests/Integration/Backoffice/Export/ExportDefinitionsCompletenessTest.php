@@ -57,6 +57,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/notifications' => 'no filters, a personal inbox, nothing to export',
         '/api/v1/admin/notifications/unread' => 'the count of the unread notifications of the personal inbox: a number, not records',
+        '/api/v1/admin/orders/queues' => 'the counts of the work queues of the orders above the list: numbers, not records',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
         '/api/v1/admin/reviews/summary' => 'the counts of the ratings above the review list: numbers, not records',
         '/api/v1/admin/settings/login' => 'the login settings of the panel (the TOTP switch): not a list of records',

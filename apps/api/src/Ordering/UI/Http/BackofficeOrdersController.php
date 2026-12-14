@@ -9,6 +9,7 @@ use App\Ordering\Application\Query\BackofficeOrderSort;
 use App\Ordering\Application\Query\InvalidBackofficeOrderCursor;
 use App\Ordering\Application\Query\ListBackofficeOrders;
 use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\PaymentState;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -57,6 +58,8 @@ final class BackofficeOrdersController
             new OA\Parameter(name: 'placedTo', in: 'query', required: false, description: 'The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`. Not with `refund=pending` or `sort` by the amount.', schema: new OA\Schema(type: 'string', format: 'date', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')),
             new OA\Parameter(name: 'sort', in: 'query', required: false, description: 'The order: `-placedAt` (newest first, the default), `placedAt`, `-total` (the highest amount first) or `total`; the id breaks the ties. Not with `refund=pending`; the amount not with `q` or the range of days.', schema: new OA\Schema(type: 'string', enum: BackofficeOrderListQuery::SORTS, default: '-placedAt')),
             new OA\Parameter(name: 'customerId', in: 'query', required: false, description: 'Only the orders of this customer (the `customerId` of the customer list and of an order), newest first; with `status` only, not with `q`, `sort`, `placedFrom`, `placedTo` or `refund` (a 400 at each).', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: 255)),
+            new OA\Parameter(name: 'payment', in: 'query', required: false, description: 'Only the orders whose money stands so: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded`, `refunded`. Not with `refund` or `customerId`.', schema: new OA\Schema(type: 'string', enum: BackofficeOrderListQuery::PAYMENTS)),
+            new OA\Parameter(name: 'deliveryMethodId', in: 'query', required: false, description: 'Only the orders delivered by this method (the `id` of a delivery method). Not with `customerId`.', schema: new OA\Schema(type: 'string', format: 'uuid')),
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page of the same sort.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: BackofficeOrderListQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ListBackofficeOrders::MAX_PER_PAGE, default: ListBackofficeOrders::DEFAULT_PER_PAGE)),
         ],
@@ -78,10 +81,13 @@ final class BackofficeOrdersController
         $placedTo = \is_string($query->placedTo) ? $query->placedTo : null;
         $customerId = \is_string($query->customerId) ? $query->customerId : null;
         $sort = \is_string($query->sort) ? BackofficeOrderSort::from($query->sort) : null;
+        $payment = \is_string($query->payment) ? PaymentState::from($query->payment) : null;
+        // The ids are stored lowercase; an uppercase one is the same method.
+        $deliveryMethodId = null === $query->deliveryMethodId ? null : strtolower($query->deliveryMethodId);
 
         try {
             /** @var BackofficeOrderList $list */
-            $list = $this->handle(new ListBackofficeOrders($status, null !== $query->refund, $q, $query->after, $query->perPage, $sort, $placedFrom, $placedTo, 'overdue' === $query->refund, $customerId));
+            $list = $this->handle(new ListBackofficeOrders($status, null !== $query->refund, $q, $query->after, $query->perPage, $sort, $placedFrom, $placedTo, 'overdue' === $query->refund, $customerId, $payment, $deliveryMethodId));
         } catch (InvalidBackofficeOrderCursor) {
             // A cursor nobody issued (for this sort) is a bad parameter, a 400.
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeOrderListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));

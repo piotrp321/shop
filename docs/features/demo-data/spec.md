@@ -261,6 +261,31 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   ta sama kwota); zamówienie anulowane przez pracownika po opłaceniu ma zwrot zgodny z `refund_check`.
   Zwrot jest całkowity, wierszem `ordering_order_return` (numer 1, pracownik zwrotu), a płatność do zwrotu po anulowaniu
   zostaje w zamówieniu; podsumowanie oczekujących płatności (`pending_refund_*`) to kwota i termin nierozliczonej.
+  Stan płatności zamówienia (`payment_state`) to ten, który wyprowadza `Order::paymentState()`: `refund_pending`, gdy
+  jakikolwiek zwrot (anulowania albo zwrotu towaru) nie jest rozliczony; inaczej `awaiting` dla `new` (generator nie
+  tworzy takich), `unpaid` dla niezapłaconego, `paid` bez zwrotu, `refunded` dla anulowanego albo zwróconego
+  z rozliczonym zwrotem. Generator liczy go z tych samych danych co wiersze zamówienia (`OrderGenerator::paymentStateOf`),
+  a test sprawdza zgodność z agregatem. Linia zamówienia ma `sku` wariantu z katalogu generatora (kopia przy
+  złożeniu, jak w `PlaceOrder`).
+- **Dostawa zamówień.** Każde zamówienie ma metodę dostawy skopiowaną jak w `PlaceOrder` (`delivery_method_id`,
+  `delivery_method_name`, `delivery_tracking_url_template`, `delivery_net/vat/gross`, wiersze
+  `ordering_order_delivery_vat`) z jednej z trzech metod `apps/api/fixtures/delivery-methods.yaml` (plik zawiera
+  dokładnie te trzy, w tej kolejności): około 70% „Kurier standardowy”, 20% „Kurier ekspresowy”, 10% „Odbiór
+  w punkcie”. Identyfikator metody to identyfikator, który sklep ma dla tej nazwy w `delivery_method` (panel filtruje
+  po nim zamówienia; `delivery:seed-demo` biegnie przed krokiem zamówień), a bez metod w bazie UUID v5 z ziarna
+  i pozycji w pliku. Koszt to cena metody, a 0 od progu `freeFromGross` liczonego od towarów po promocjach katalogowych,
+  przed kodem (jak wycena Pricing; darmowa dostawa nie ma udziałów), podzielony na stawki VAT towarów po rabatach
+  przez `DeliveryCostSplit`; wchodzi do sum zamówienia, kwoty płatności, zwrotu po anulowaniu i zwrotu towaru (zwroty
+  generatora są całkowite, więc dostawa wraca) oraz do faktury. Zamówienie do punktu odbioru nie ma adresu
+  dostawy (`street`, `postal_code`, `city` puste, `ordering_order_destination_check`), ma kopię punktu w `pickup_point`
+  (`code`, `name`, `street`, `postalCode`, `city`, `openingHours`: wygenerowany punkt w mieście i z kodem pocztowym
+  kontaktu, kod z trzech liter miasta i numeru) oraz dane do faktury (`billing_details`: osoba z imieniem i adresem
+  kontaktu), jak wymaga kasa (D12 w `docs/features/checkout-delivery/spec.md`). Wysłane, dostarczone i zwrócone
+  zamówienie metody z szablonem śledzenia ma numer przesyłki (`PL` i 12 cyfr, zgodny z `TrackingNumber`), pozostałe
+  nie. Losowania dostawy mają osobny strumień `Prng` (`order-delivery`), więc nie przesuwają żadnego innego losowania
+  zamówienia; wartości zależne od sumy zamówienia (sumy, kwota płatności i zwrotu, odcisk żądania) zmieniają się
+  o koszt dostawy. Zmiana nie dotyczy losowania osób ani kont, więc `GENERATOR_VERSION` osób zostaje, a konta
+  w Keycloak nie wymagają ponownego importu.
 - **Zgłoszenia** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny strumień `Prng` (`return-request`),
   więc zamówienia są takie same jak bez nich. Każde zwrócone zamówienie ma przyjęte zgłoszenie wszystkich sztuk,
   zgłoszone 1–5 dni przed zwrotem (nie wcześniej niż godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`;
@@ -292,7 +317,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   3. zakończone promocje i historyczne kody rabatowe (`demo-data:promotions`; potrzebuje tylko kategorii i seedów,
      nie produktów w tabelach: plan promocji wynika z ziarna, więc krok produktów wylicza go sam);
   4. konta w Keycloak: osobna operacja `demo-data:accounts`, której skrypt generatora nie woła (sekcja „Konta w Keycloak”);
-  5. zamówienia z liniami, historią statusów, płatnościami i użyciami kodów;
+  5. zamówienia z liniami (z SKU), dostawą (udziały VAT), stanem płatności, historią statusów, płatnościami i użyciami kodów;
   6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach generatora (sekcja „Stany po zamówieniach”);
   7. sekwencja numerów zamówień (`setval` za cały zakres numerów generatora, czyli za pierwszym numerem plus liczbą
      zamówień profilu; nigdy wstecz);
@@ -426,9 +451,11 @@ Krok 9 (`demo-data:invoices`; `docs/features/invoicing/spec.md`, D14) to SQL po 
 transakcji, tylko dla zamówień generatora (zakres numerów jak w kroku 6, `demo`) wysłanych (także dostarczonych
 i zwróconych), które nie mają jeszcze dokumentu:
 - faktura każdego takiego zamówienia: wystawiona w chwili wysyłki, z datą sprzedaży (dzień wysyłki w Warszawie),
-  sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienia generatora nie mają innych danych do
-  faktury), linią na linię zamówienia i sumami według stawek w kolejności pierwszego wystąpienia; netto sumy liczy
-  reguła `PriceBreakdown` (połówki w górę, na liczbach całkowitych);
+  sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienie do punktu odbioru nie ma adresu
+  dostawy: adres nabywcy to adres z jego `billing_details`), linią na linię zamówienia, po nich linią „Dostawa: <metoda>”
+  na każdy udział dostawy (jedna sztuka za brutto udziału, od najwyższej stawki; darmowa dostawa nie ma linii) i sumami
+  według stawek w kolejności pierwszego wystąpienia, z dostawą w stawce swojego udziału; netto sumy liczy reguła
+  `PriceBreakdown` (połówki w górę, na liczbach całkowitych), więc suma faktury to suma zamówienia z dostawą;
 - korekta każdego zwrotu: zwroty generatora są całkowite, więc korekta, wystawiona w chwili zwrotu, ma każdą linię
   i sumę faktury z przeciwnym znakiem (D7), przyczynę „Zwrot towaru”, a faktura ma wersję, którą daje jej korekta (2);
 - `demo`, KSeF `off`, bez zdarzeń i e-maili.
@@ -463,8 +490,20 @@ kodem 1 i listą naruszeń, gdy:
   albo zamówienie `paid` nie ma aktywnej rezerwacji;
 - suma linii zamówienia minus rabat plus koszt dostawy (`delivery_gross`) różni się od sumy zamówienia, sumy netto,
   VAT i brutto linii z `delivery_net`, `delivery_vat` i `delivery_gross` różnią się od sum zamówienia, opłacone
-  zamówienie nie ma płatności z tą kwotą albo zamówienie z kodem nie ma użycia kodu (wygenerowane zamówienia nie mają
-  metody dostawy, ich dostawa to 0);
+  zamówienie nie ma płatności z tą kwotą albo zamówienie z kodem nie ma użycia kodu;
+- dostawa zamówienia (`delivery_*`) nie jest sumą jego udziałów w `ordering_order_delivery_vat` (darmowa dostawa nie ma
+  udziałów) albo udział ma stawkę, której nie ma żadna linia;
+- zamówienie generatora nie ma metody dostawy, albo jego punkt odbioru, adres dostawy, dane do faktury i numer przesyłki
+  nie pasują do metody i statusu: zamówienie do punktu ma kopię punktu ze wszystkimi sześcioma polami, dane do faktury
+  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres; numer przesyłki
+  ma tylko wysłane zamówienie metody z szablonem i ma kształt `TrackingNumber` (jego brak weryfikator pomija, bo pracownik
+  może go dodać albo usunąć);
+- zwrot zamówienia generatora (anulowania albo zwrotu towaru) nie jest jego sumą brutto z dostawą;
+- `payment_state` zamówienia różni się od tego, co wyprowadzają jego status, płatność i zwroty (niezrealizowany zwrot daje
+  `refund_pending`, potem `awaiting`, `unpaid`, `paid`, `refunded`, `partially_refunded`: reguła `Order::paymentState()`
+  na kolumnach);
+- linia zamówienia generatora nie ma `sku` swojego wariantu z `catalog_product_variant` (pracownik może zmienić SKU
+  wariantu później, więc sprawdzenie dotyczy tylko zakresu generatora);
 - cena jednostkowa linii różni się od ceny skutecznej wariantu w chwili złożenia albo linia w okresie promocji nie ma
   jej kopii;
 - zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
