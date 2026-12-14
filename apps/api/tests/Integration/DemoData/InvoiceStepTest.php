@@ -250,9 +250,11 @@ final class InvoiceStepTest extends KernelTestCase
         self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'KOR' AND buyer_nip IS NOT NULL")));
         // The account of a company has its company in the remembered billing details, as in its orders.
         self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_billing_profile WHERE type = 'company'")));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_billing_profile p WHERE EXISTS (SELECT 1 FROM ordering_order o WHERE o.customer_id = p.customer_id AND o.billing_details IS DISTINCT FROM
-            (SELECT o2.billing_details FROM ordering_order o2 WHERE o2.customer_id = p.customer_id ORDER BY o2.placed_at, o2.id LIMIT 1))
-            OR (p.name, p.nip, p.street, p.postal_code, p.city) IS DISTINCT FROM (SELECT o3.billing_details->>'name', o3.billing_details->>'nip', o3.billing_details->>'street', o3.billing_details->>'postalCode', o3.billing_details->>'city' FROM ordering_order o3 WHERE o3.customer_id = p.customer_id ORDER BY o3.placed_at, o3.id LIMIT 1)")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_billing_profile p
+            LEFT JOIN LATERAL (SELECT o.billing_details AS b FROM ordering_order o WHERE o.customer_id = p.customer_id ORDER BY o.placed_at, o.id LIMIT 1) f ON true
+            WHERE EXISTS (SELECT 1 FROM ordering_order o WHERE o.customer_id = p.customer_id AND o.billing_details IS DISTINCT FROM f.b)
+               OR p.name IS DISTINCT FROM f.b->>'name' OR p.nip IS DISTINCT FROM f.b->>'nip' OR p.street IS DISTINCT FROM f.b->>'street'
+               OR p.postal_code IS DISTINCT FROM f.b->>'postalCode' OR p.city IS DISTINCT FROM f.b->>'city'")));
     }
 
     public function testTheRetentionBatchReadsTheGeneratedDocumentsThroughItsPartialIndex(): void
