@@ -14,8 +14,12 @@ use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\InvoiceLine;
 use App\Invoicing\Domain\InvoiceNumber;
 use App\Invoicing\Domain\InvoiceRepository;
+use App\Invoicing\Domain\KsefNumber;
+use App\Invoicing\Domain\KsefStatus;
 use App\Invoicing\Domain\Seller;
+use App\Invoicing\Infrastructure\Ksef\FakeKsefGateway;
 use App\Invoicing\Infrastructure\Persistence\Doctrine\PostgresInvoiceLocks;
+use App\Shared\Domain\Nip;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -63,11 +67,11 @@ final class InvoiceStepTest extends KernelTestCase
         self::assertSame($shipped, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'VAT'")));
         self::assertSame($returned, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'KOR' AND correction_kind = 'return'")));
         // One invoice per shipped order with its total, one correction per return with the refund taken back.
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM invoicing_invoice i WHERE i.order_id = o.id AND i.kind = 'VAT' AND i.total_gross = o.total_gross AND i.version = CASE WHEN o.returned_at IS NULL THEN 1 ELSE 2 END) <> 1")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM invoicing_invoice i WHERE i.order_id = o.id AND i.kind = 'VAT' AND i.total_gross = o.total_gross AND i.version = CASE i.ksef_status WHEN 'accepted' THEN 3 ELSE 1 END + CASE WHEN o.returned_at IS NULL THEN 0 ELSE 1 END) <> 1")));
         // The generator returns an order once and in full: its return is the one of its returned_at.
         self::assertSame($returned, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_return r JOIN ordering_order o ON o.id = r.order_id AND r.registered_at = o.returned_at')));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order_return r WHERE (SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id AND i.order_id = r.order_id WHERE c.order_id = r.order_id AND c.kind = 'KOR' AND c.total_gross = -r.refund_amount AND c.issued_at = r.registered_at) <> 1")));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE NOT demo OR ksef_status <> 'off' OR personal_data_removed OR total_net + total_vat <> total_gross")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE NOT demo OR ksef_status NOT IN ('off', 'accepted') OR personal_data_removed OR total_net + total_vat <> total_gross")));
         $this->assertNumbersWithoutAGap($connection);
         // No event, no scheduled message, no e-mail.
         self::assertSame($messages, $this->int($connection->fetchOne('SELECT count(*) FROM messenger_messages')));
@@ -109,6 +113,8 @@ final class InvoiceStepTest extends KernelTestCase
              UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND returned_at IS NULL ORDER BY id DESC LIMIT 4)
              UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND pickup_point IS NOT NULL AND returned_at IS NULL ORDER BY id LIMIT 4)
              UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND pickup_point IS NOT NULL AND returned_at IS NOT NULL ORDER BY id LIMIT 2)
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND billing_details->>'type' = 'company' AND pickup_point IS NULL ORDER BY id LIMIT 4)
+             UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND billing_details->>'type' = 'company' AND returned_at IS NOT NULL ORDER BY id LIMIT 4)
              UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND delivery_gross > 0 AND returned_at IS NOT NULL ORDER BY id LIMIT 4)
              UNION (SELECT id FROM ordering_order WHERE shipped_at IS NOT NULL AND delivery_gross = 0 ORDER BY id LIMIT 4)
              UNION (SELECT o.id FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM ordering_order_delivery_vat v WHERE v.order_id = o.id) > 1 ORDER BY o.id LIMIT 4)",
@@ -153,7 +159,7 @@ final class InvoiceStepTest extends KernelTestCase
             // A whole return takes back every line and sum of the invoice (D7): what the aggregate computes for it.
             self::assertCount(2, $generated, $orderId);
             $correction = $generated[1];
-            self::assertSame(2, $invoice->version(), 'The invoice has the version a correction gives it.');
+            self::assertSame(KsefStatus::Accepted === $invoice->ksefStatus() ? 4 : 2, $invoice->version(), 'The invoice has the version a correction gives it (after the three of the sending and the acceptance in KSeF).');
             $computed = $invoice->correctToZero(InvoiceId::fromString('0194c5e0-0000-7000-8000-000000000001'), InvoiceNumber::of(InvoiceNumber::seriesOf(InvoiceKind::Correction, $correction->issuedAt()), 1), $invoice->buyer(), $correction->issuedAt(), false);
             self::assertEquals(
                 [$computed->lines(), $computed->rates(), $computed->totalGross(), $computed->totalNet(), $computed->totalVat(), $computed->buyer(), $computed->seller(), $computed->correctedInvoiceId()],
@@ -163,6 +169,85 @@ final class InvoiceStepTest extends KernelTestCase
             self::assertSame('Zwrot towaru', $correction->correctionReason());
         }
         self::assertGreaterThan(0, $multiRate, 'No order with more than one rate was compared.');
+    }
+
+    public function testTheKsefStateAndTheBuyerOfTheDocumentsFollowTheRulesOfTheShop(): void
+    {
+        $this->generatedSteps();
+        $this->orderSteps();
+        $connection = $this->connection();
+        self::assertSame(FakeKsefGateway::PROCESSING_SECONDS, InvoicesLoader::KSEF_PROCESSING_SECONDS);
+        $from = "CAST('2026-04-01 00:00:00 Europe/Warsaw' AS timestamptz)";
+
+        // D14: off before KSeF was turned on, accepted after it; a correction has the state of its invoice.
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'VAT' AND (issued_at < $from) <> (ksef_status = 'off')")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id WHERE c.kind = 'KOR' AND c.ksef_status <> i.ksef_status")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE ksef_status = 'off' AND (ksef_reference IS NOT NULL OR ksef_number IS NOT NULL OR ksef_accepted_at IS NOT NULL OR ksef_error IS NOT NULL)")));
+        foreach (["kind = 'VAT' AND ksef_status = 'off'", "kind = 'VAT' AND ksef_status = 'accepted'", "kind = 'KOR' AND ksef_status = 'off'", "kind = 'KOR' AND ksef_status = 'accepted'"] as $where) {
+            self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE $where")), $where);
+        }
+
+        // The accepted ones have the reference and the number of the fake KSeF, the acceptance after its processing.
+        $rows = $connection->fetchAllAssociative("SELECT i.kind, i.issued_at, i.version, i.ksef_reference, i.ksef_number, i.ksef_accepted_at, i.seller->>'nip' AS nip,
+                (SELECT count(*) FROM invoicing_invoice c WHERE c.corrected_invoice_id = i.id) AS corrections
+            FROM invoicing_invoice i WHERE i.ksef_status = 'accepted' ORDER BY i.number");
+        self::assertGreaterThan(100, \count($rows));
+        foreach ($rows as $row) {
+            $issuedAt = new \DateTimeImmutable($this->text($row['issued_at']));
+            $acceptedAt = new \DateTimeImmutable($this->text($row['ksef_accepted_at']));
+            $number = $this->text($row['ksef_number']);
+            $nip = $this->text($row['nip']);
+            self::assertTrue(KsefNumber::isValid($number), $number);
+            self::assertSame(1, preg_match('#^(\d{14})-(\d{10})-([0-9A-F]{12})$#D', $this->text($row['ksef_reference']), $parts), $number);
+            self::assertSame($issuedAt->setTimezone(new \DateTimeZone('UTC'))->format('YmdHis'), $parts[1], 'sent when issued');
+            self::assertSame($nip, $parts[2]);
+            self::assertSame(KsefNumber::of($nip, $acceptedAt, $parts[3])->toString(), $number);
+            self::assertSame($issuedAt->getTimestamp() + FakeKsefGateway::PROCESSING_SECONDS, $acceptedAt->getTimestamp());
+            self::assertSame('VAT' === $row['kind'] ? 3 + $this->int($row['corrections']) : 3, $this->int($row['version']));
+        }
+
+        // The version is the one of the real path: issued (queued), sent, accepted.
+        $orderId = $this->text($connection->fetchOne("SELECT i.order_id FROM invoicing_invoice i WHERE i.kind = 'VAT' AND i.ksef_status = 'accepted' AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.corrected_invoice_id = i.id) ORDER BY i.number LIMIT 1"));
+        $stored = $this->documents($orderId)[0];
+        self::assertSame(KsefStatus::Accepted, $stored->ksefStatus());
+        $ksef = $stored->ksef();
+        self::assertNotNull($ksef);
+        self::assertNotNull($ksef->number);
+        self::assertNotNull($ksef->acceptedAt);
+        $connection->executeStatement('DELETE FROM invoicing_invoice WHERE order_id = ?', [$orderId]);
+        $this->service(EntityManagerInterface::class)->clear();
+        $issued = $this->issuedByInvoicing($orderId, 1, true);
+        $issued->sentToKsef($ksef->reference);
+        $issued->acceptedInKsef($ksef->number, $ksef->acceptedAt);
+        self::assertSame($stored->version(), $issued->version());
+    }
+
+    public function testACompanyBuyerIsACompanyWithItsNipOnTheInvoiceAndItsCorrection(): void
+    {
+        $this->generatedSteps();
+        $this->orderSteps();
+        $connection = $this->connection();
+
+        $companies = $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'VAT' AND buyer->>'type' = 'company'"));
+        $invoices = $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'VAT'"));
+        self::assertGreaterThan($invoices * 0.05, $companies);
+        self::assertLessThan($invoices * 0.25, $companies);
+        // The company is the one of the billing details of the order; the others are people without a NIP.
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice i JOIN ordering_order o ON o.id = i.order_id
+            WHERE (o.billing_details->>'type' = 'company') <> (i.buyer->>'type' = 'company')
+               OR (i.buyer->>'type' = 'company' AND (i.buyer_nip IS DISTINCT FROM i.buyer->>'nip' OR i.buyer->>'nip' IS DISTINCT FROM o.billing_details->>'nip' OR i.buyer->>'name' IS DISTINCT FROM o.billing_details->>'name'))
+               OR (i.buyer->>'type' = 'person' AND (i.buyer_nip IS NOT NULL OR i.buyer->>'nip' IS NOT NULL))")));
+        foreach ($connection->fetchFirstColumn("SELECT DISTINCT buyer_nip FROM invoicing_invoice WHERE buyer_nip IS NOT NULL") as $nip) {
+            self::assertNotNull(Nip::digits($this->text($nip)), $this->text($nip));
+        }
+        // The correction has the buyer of its invoice.
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id WHERE c.kind = 'KOR' AND (c.buyer <> i.buyer OR c.buyer_nip IS DISTINCT FROM i.buyer_nip)")));
+        self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'KOR' AND buyer_nip IS NOT NULL")));
+        // The account of a company has its company in the remembered billing details, as in its orders.
+        self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_billing_profile WHERE type = 'company'")));
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_billing_profile p WHERE EXISTS (SELECT 1 FROM ordering_order o WHERE o.customer_id = p.customer_id AND o.billing_details IS DISTINCT FROM
+            (SELECT o2.billing_details FROM ordering_order o2 WHERE o2.customer_id = p.customer_id ORDER BY o2.placed_at, o2.id LIMIT 1))
+            OR (p.name, p.nip, p.street, p.postal_code, p.city) IS DISTINCT FROM (SELECT o3.billing_details->>'name', o3.billing_details->>'nip', o3.billing_details->>'street', o3.billing_details->>'postalCode', o3.billing_details->>'city' FROM ordering_order o3 WHERE o3.customer_id = p.customer_id ORDER BY o3.placed_at, o3.id LIMIT 1)")));
     }
 
     public function testTheRetentionBatchReadsTheGeneratedDocumentsThroughItsPartialIndex(): void
@@ -205,10 +290,22 @@ final class InvoiceStepTest extends KernelTestCase
 
     private function issueBeforeTheStep(string $orderId, int $sequence = 1): Invoice
     {
+        $invoice = $this->issuedByInvoicing($orderId, $sequence, false);
+        $this->service(InvoiceRepository::class)->add($invoice);
+
+        return $invoice;
+    }
+
+    /**
+     * The invoice of the order as the aggregate issues it (not stored), with KSeF on or off.
+     */
+    private function issuedByInvoicing(string $orderId, int $sequence, bool $ksef): Invoice
+    {
         $order = $this->service(InvoicedOrders::class)->get($orderId);
         self::assertNotNull($order);
         self::assertNotNull($order->shippedAt);
-        $invoice = Invoice::issue(
+
+        return Invoice::issue(
             InvoiceId::fromString('0194c5e0-0000-7000-8000-0000000000aa'),
             InvoiceNumber::of(InvoiceNumber::seriesOf(InvoiceKind::Vat, $order->shippedAt), $sequence),
             $order->reference,
@@ -219,12 +316,9 @@ final class InvoiceStepTest extends KernelTestCase
             $this->service(VatBreakdowns::class)->summarize(InvoiceLine::grossByRate($order->lines)),
             $order->shippedAt,
             $order->paidAt,
-            false,
+            $ksef,
             $order->shippedAt,
         );
-        $this->service(InvoiceRepository::class)->add($invoice);
-
-        return $invoice;
     }
 
     /**

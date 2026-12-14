@@ -25,7 +25,7 @@ use Doctrine\DBAL\Connection;
  * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
  * a customer is of a generated account; the delivery of an order is its shares by rate; an order of the generator has a delivery method, a pickup
- * point (and billing details, no shipping address) or a shipping address, and a tracking number only when shipped with a template; its refund is its
+ * point (and billing details, no shipping address) or a shipping address (a courier order has billing details only of a company, with its NIP), and a tracking number only when shipped with a template; its refund is its
  * total; its payment state is the one Order::paymentState() derives; a line of it has the SKU of its variant; the unit price of a line is the
  * effective price of its variant at the placement (the last history entry then, lowered by the best promotion running then
  * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
@@ -108,7 +108,8 @@ final readonly class OrdersVerifier
                  WHERE '.self::inRange('o', (string) $context->profile->orders)." AND (
                        o.delivery_method_id IS NULL OR o.delivery_method_name IS NULL
                     OR (m.id IS NOT NULL AND (m.kind = 'pickup_point') <> (o.pickup_point IS NOT NULL))
-                    OR (o.pickup_point IS NULL AND (o.street IS NULL OR o.postal_code IS NULL OR o.city IS NULL))
+                    OR (o.pickup_point IS NULL AND (o.street IS NULL OR o.postal_code IS NULL OR o.city IS NULL
+                        OR (o.billing_details IS NOT NULL AND (o.billing_details->>'type' IS DISTINCT FROM 'company' OR o.billing_details->>'nip' !~ '^[0-9]{10}\$'))))
                     OR (o.pickup_point IS NOT NULL AND (o.street IS NOT NULL OR o.billing_details IS NULL
                         OR NOT jsonb_exists_all(o.pickup_point, ARRAY['code', 'name', 'street', 'postalCode', 'city', 'openingHours'])
                         OR EXISTS (SELECT 1 FROM jsonb_each(o.pickup_point) p WHERE jsonb_typeof(p.value) <> 'string' OR p.value = '\"\"'::jsonb)))
