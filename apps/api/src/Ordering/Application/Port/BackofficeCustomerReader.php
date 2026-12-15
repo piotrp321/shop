@@ -6,11 +6,10 @@ namespace App\Ordering\Application\Port;
 
 use App\Ordering\Application\Query\BackofficeCustomerCursor;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
-use App\Ordering\Application\View\ShippingAddressView;
 use App\Shared\Domain\BoundedCount;
 
 /**
- * Reads the customer summaries and the addresses of their orders for the panel, without locks. Read-only.
+ * Reads the customer summaries and the refunds of their orders for the panel, without locks. Read-only.
  */
 interface BackofficeCustomerReader
 {
@@ -46,10 +45,10 @@ interface BackofficeCustomerReader
     public function find(string $customerId): ?CustomerSummary;
 
     /**
-     * The distinct shipping addresses of the last $orders orders of the customer, the one used last first, at most
-     * $limit of them.
-     *
-     * @return list<ShippingAddressView>
+     * The refunds of the orders of the customer that were transferred, in grosze: the refunds of the cancellations and
+     * of the returns with their completion (the definitions of the sales report). The refunds still due and the
+     * payments given back besides an order (a second payment, one after the deadline) are not in it: those orders are
+     * paid ones, so it is a part of the paid gross of the summary.
      */
-    public function addresses(string $customerId, int $orders, int $limit): array;
+    public function refundedGross(string $customerId): int;
 }

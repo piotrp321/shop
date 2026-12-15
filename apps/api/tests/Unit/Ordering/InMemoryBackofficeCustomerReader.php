@@ -9,7 +9,6 @@ use App\Ordering\Application\Port\CustomerSummary;
 use App\Ordering\Application\Port\ListedCustomer;
 use App\Ordering\Application\Query\BackofficeCustomerCursor;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
-use App\Ordering\Application\View\ShippingAddressView;
 use App\Shared\Domain\BoundedCount;
 
 /**
@@ -22,18 +21,18 @@ final class InMemoryBackofficeCustomerReader implements BackofficeCustomerReader
     public array $pages = [];
     /** @var list<?string> count calls: fragment */
     public array $counts = [];
-    /** @var list<array{string, int, int}> address calls: customer, orders, limit */
-    public array $addressCalls = [];
+    /** @var list<string> refund calls: customer */
+    public array $refundCalls = [];
 
     /**
      * @param list<ListedCustomer>                     $customers
      * @param array<string, CustomerSummary>           $summaries
-     * @param array<string, list<ShippingAddressView>> $addresses
+     * @param array<string, int>                        $refunded
      */
     public function __construct(
         private readonly array $customers = [],
         private readonly array $summaries = [],
-        private readonly array $addresses = [],
+        private readonly array $refunded = [],
         private readonly ?BoundedCount $total = null,
     ) {
     }
@@ -68,11 +67,11 @@ final class InMemoryBackofficeCustomerReader implements BackofficeCustomerReader
         return $this->summaries[$customerId] ?? null;
     }
 
-    public function addresses(string $customerId, int $orders, int $limit): array
+    public function refundedGross(string $customerId): int
     {
-        $this->addressCalls[] = [$customerId, $orders, $limit];
+        $this->refundCalls[] = $customerId;
 
-        return $this->addresses[$customerId] ?? [];
+        return $this->refunded[$customerId] ?? 0;
     }
 
     /**

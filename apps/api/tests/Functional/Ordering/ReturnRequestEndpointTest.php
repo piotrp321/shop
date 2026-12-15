@@ -88,6 +88,14 @@ final class ReturnRequestEndpointTest extends WebTestCase
         $listed = $this->getJson('/api/v1/admin/return-requests?kind=complaint', self::staff(['support']));
         self::assertIsArray($listed['items']);
         self::assertSame([[$lastDay, false]], array_map(static fn (mixed $item): array => \is_array($item) ? [$item['answerDueOn'], $item['answerOverdue']] : [], $listed['items']));
+        // The requests of the account on its card: a request of a guest order is not one of them.
+        [$guestOrderId, $guestToken, $guestVariant] = $this->deliveredGuestOrder();
+        $this->guestSubmit($guestOrderId, $guestToken, self::withdrawal($guestVariant), 'request-guest');
+        $ofCustomer = $this->getJson('/api/v1/admin/return-requests?customerId='.TestTokenFactory::CUSTOMER_ID, self::staff(['support']));
+        self::assertIsArray($ofCustomer['items']);
+        self::assertSame([$request['id']], array_column($ofCustomer['items'], 'id'));
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?customerId='.self::OTHER_CUSTOMER, self::staff(['support']))['items']);
+        self::assertSame(['customerId'], $this->violationPaths(400, $this->getJson('/api/v1/admin/return-requests?customerId=%00', self::staff(['support']))));
     }
 
     /**

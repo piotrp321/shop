@@ -35,13 +35,13 @@ final readonly class DbalBackofficeReturnRequestReader implements BackofficeRetu
     {
     }
 
-    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null): array
+    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null, ?string $customerId = null): array
     {
         if ($limit < 1) {
             throw new \InvalidArgumentException('The page limit must be at least 1.');
         }
         $ascending = ReturnRequestStatus::Submitted === $status;
-        [$conditions, $parameters] = self::filter($status, $kind, $search);
+        [$conditions, $parameters] = self::filter($status, $kind, $search, $customerId);
         if (null !== $submittedUntil) {
             $conditions[] = 'r.submitted_at <= :submitted_until';
             $parameters['submitted_until'] = $submittedUntil->format('Y-m-d H:i:s.uP');
@@ -63,25 +63,26 @@ final readonly class DbalBackofficeReturnRequestReader implements BackofficeRetu
         return array_map(self::listed(...), $this->connection->fetchAllAssociative($sql, $parameters));
     }
 
-    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null): BoundedCount
+    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null, ?string $customerId = null): BoundedCount
     {
-        [$conditions, $parameters] = self::filter($status, $kind, $search);
+        [$conditions, $parameters] = self::filter($status, $kind, $search, $customerId);
         if (null !== $submittedBefore) {
             $conditions[] = 'r.submitted_at < :submitted_before';
             $parameters['submitted_before'] = $submittedBefore->format('Y-m-d H:i:s.uP');
         }
 
-        return null === $search
+        return null === $search && null === $customerId
             ? $this->counter->count('ordering_return_request r', $conditions, $parameters, limit: $limit)
             : $this->counter->count(self::FROM, $conditions, $parameters, limit: $limit);
     }
 
     /**
-     * The search by number goes through the unique number of the order and the index of the requests of an order.
+     * The search by number goes through the unique number of the order and the index of the requests of an order; the
+     * customer through the partial index of the orders of customers and the same index of the requests.
      *
      * @return array{list<string>, array<string, string|int>}
      */
-    private static function filter(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?ReturnRequestSearch $search): array
+    private static function filter(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?ReturnRequestSearch $search, ?string $customerId = null): array
     {
         $conditions = [];
         $parameters = [];
@@ -100,6 +101,11 @@ final readonly class DbalBackofficeReturnRequestReader implements BackofficeRetu
                 $conditions[] = 'r.sequence = :sequence';
                 $parameters['sequence'] = $search->sequence;
             }
+        }
+
+        if (null !== $customerId) {
+            $conditions[] = "o.owner_type = 'customer' AND o.customer_id = :customer_id";
+            $parameters['customer_id'] = $customerId;
         }
 
         return [$conditions, $parameters];

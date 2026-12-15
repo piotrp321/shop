@@ -34,8 +34,9 @@ final class BackofficeCustomerController
     #[OA\Get(
         operationId: 'getCustomer',
         summary: 'Customer card',
-        description: 'The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the first and the last one) '
-            .'and up to 10 distinct shipping addresses of its last 50 orders, the one used last first. Its orders are the order list with `customerId`. Administrators and support only.',
+        description: 'The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the refunds of '
+            .'those orders that were transferred, the first and the last one) and the address book of the account. Its orders are the order list with `customerId`, its billing details '
+            .'`/customers/{customerId}/billing-details`. Administrators and support only.',
         tags: ['Customers'],
         parameters: [
             new OA\Parameter(name: 'customerId', in: 'path', required: true, description: 'The id of the account of the store (`sub` of its token), as in `customerId` of the list.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: 255)),

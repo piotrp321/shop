@@ -1244,6 +1244,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/customers/{customerId}/billing-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Remembered billing details of a customer
+         * @description The one set of billing details the account keeps (a company with its NIP or a person), written by the last order of the customer with other billing details and by the account. Administrators and support only.
+         */
+        get: operations["getCustomerBillingDetails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/invoices": {
         parameters: {
             query?: never;
@@ -1453,7 +1473,7 @@ export interface paths {
         };
         /**
          * Customer card
-         * @description The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the first and the last one) and up to 10 distinct shipping addresses of its last 50 orders, the one used last first. Its orders are the order list with `customerId`. Administrators and support only.
+         * @description The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the refunds of those orders that were transferred, the first and the last one) and the address book of the account. Its orders are the order list with `customerId`, its billing details `/customers/{customerId}/billing-details`. Administrators and support only.
          */
         get: operations["getCustomer"];
         put?: never;
@@ -4458,6 +4478,8 @@ export interface components {
             perPage: number;
             /** @default null */
             q: string | null;
+            /** @default null */
+            customerId: string | null;
         };
         /** @description A change of the status of an order, based on the version of the order the staff member saw. */
         ChangeOrderStatusRequest: {
@@ -6379,6 +6401,32 @@ export interface components {
         WarehouseListResponse: {
             items: components["schemas"]["WarehouseResponse"][];
         };
+        /** @description The remembered billing details of the customer, which the checkout fills its other billing details with. */
+        BillingDetailsResponse: {
+            /**
+             * @example company
+             * @enum {string}
+             */
+            type: "company" | "person";
+            /** @example Firma Żółw sp. z o.o. */
+            name: string;
+            /**
+             * @description Ten digits for a company, null for a person.
+             * @example 5260250274
+             */
+            nip: string | null;
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            country: string;
+        };
         /** @description The contact of the newest order of the customer. */
         BackofficeCustomerContactResponse: {
             /** @example anna.nowak@example.com */
@@ -6391,7 +6439,7 @@ export interface components {
              */
             phone: string;
         };
-        /** @description The orders of the customer: all, the paid ones and their gross value (refunds not taken off), the first and the last one. Amounts in grosze, moments RFC 3339 in UTC. */
+        /** @description The orders of the customer: all, the paid ones and their gross value (refunds not taken off), the refunds of those orders that were transferred, the first and the last one. Amounts in grosze, moments RFC 3339 in UTC. */
         BackofficeCustomerSummaryResponse: {
             /** @example 3 */
             orderCount: number;
@@ -6399,6 +6447,11 @@ export interface components {
             paidCount: number;
             /** @example 24600 */
             paidGross: number;
+            /**
+             * @description The refunds of the cancellations and of the returns of the orders that were transferred; the refunds still due and the payments given back besides an order are not in it.
+             * @example 4900
+             */
+            refundedGross: number;
             /** @example PLN */
             currency: string;
             /**
@@ -6412,8 +6465,12 @@ export interface components {
              */
             lastOrderAt: string;
         };
-        /** @description A shipping address of the orders of the customer. */
-        BackofficeCustomerAddressResponse: {
+        /** @description An address of the address book of the customer account: its current data, unlike the copies in its orders. */
+        BackofficeCustomerSavedAddressResponse: {
+            /** @example Anna Nowak */
+            fullName: string;
+            /** @example +48600100200 */
+            phone: string;
             /** @example Długa 1 */
             street: string;
             /** @example 00-950 */
@@ -6421,10 +6478,10 @@ export interface components {
             /** @example Warszawa */
             city: string;
             /**
-             * @description ISO 3166-1 alpha-2.
-             * @example PL
+             * @description The address the checkout fills in first; exactly one address of a book is the default.
+             * @example true
              */
-            country: string;
+            isDefault: boolean;
         };
         /** @description The card of a customer. */
         BackofficeCustomerResponse: {
@@ -6435,8 +6492,8 @@ export interface components {
             customerId: string;
             contact: components["schemas"]["BackofficeCustomerContactResponse"];
             summary: components["schemas"]["BackofficeCustomerSummaryResponse"];
-            /** @description Up to 10 distinct shipping addresses of the last 50 orders, the one used last first. */
-            addresses: components["schemas"]["BackofficeCustomerAddressResponse"][];
+            /** @description The address book of the account, the default first, then the oldest first; empty when the account has none. */
+            savedAddresses: components["schemas"]["BackofficeCustomerSavedAddressResponse"][];
         };
         /** @description A customer in the list: an account of the store with at least one order. Amounts in grosze. */
         BackofficeCustomerListItemResponse: {
@@ -6456,6 +6513,11 @@ export interface components {
              */
             fullName: string;
             /**
+             * @description The phone of the newest order, +48 and 9 digits; empty once the newest order is anonymized.
+             * @example +48600100200
+             */
+            phone: string;
+            /**
              * @description All orders of the customer.
              * @example 3
              */
@@ -6467,6 +6529,12 @@ export interface components {
             paidGross: number;
             /** @example PLN */
             currency: string;
+            /**
+             * Format: date-time
+             * @description The moment of the first order, RFC 3339 in UTC.
+             * @example 2026-10-01T10:00:00+00:00
+             */
+            firstOrderAt: string;
             /**
              * Format: date-time
              * @description The moment of the newest order, RFC 3339 in UTC.
@@ -12716,6 +12784,65 @@ export interface operations {
             };
         };
     };
+    getCustomerBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the account of the store (`sub` of its token), as in `customerId` of the customer list. */
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see customers (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account has no remembered billing details, or the id is none an account can have (problem details with a Polish `detail`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listBackofficeInvoices: {
         parameters: {
             query?: {
@@ -13714,6 +13841,8 @@ export interface operations {
                 after?: string;
                 /** @description The number of an order (`R-100001`, its requests) or of a request (`R-100001/1`), any letter case. */
                 q?: string;
+                /** @description Only the requests of the orders of one account of the shop (its `sub`). */
+                customerId?: string;
                 /** @description Page size. */
                 perPage?: number;
             };

@@ -25,6 +25,7 @@ final readonly class ExportReturnRequests
         public ?array $cursor,
         public int $limit,
         public ?ReturnRequestSearch $search = null,
+        public ?string $customerId = null,
     ) {
     }
 }
