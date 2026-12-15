@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
-import { CalendarDays, CreditCard, Eye, PackageOpen, Truck } from "lucide-vue-next";
+import { CreditCard, Eye, PackageOpen, Truck } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import { canExport } from "@/csv/csvExport";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DayRangeFilter from "@/components/list/DayRangeFilter.vue";
 import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -16,8 +17,6 @@ import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
 import { useAuthStore } from "@/stores/auth";
@@ -26,7 +25,7 @@ import OrderQueues from "@/orders/OrderQueues.vue";
 import PaymentStateLabel from "@/orders/PaymentState.vue";
 import { DELIVERY_OPTIONS_LOADING as DELIVERY_LOADING, useDeliveryOptions } from "@/orders/useDeliveryOptions";
 import { useOrderQueues } from "@/orders/useOrderQueues";
-import { DAY_PRESETS, type DayPreset, EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, type PaymentFilter, REFUND_FILTER_OPTIONS, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
+import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, type PaymentFilter, REFUND_FILTER_OPTIONS, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
 import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useOrderList();
@@ -42,7 +41,6 @@ const tableLayout = useMediaQuery("(min-width: 640px)");
 
 const ALL = "all";
 
-const rangeIds = { from: useId(), to: useId(), error: useId(), hint: useId() };
 const statusFilterLabel = computed(() => STATUS_OPTIONS.find((option) => option.value === query.value.status)?.label ?? "Status");
 
 function selectStatus(value: unknown): void {
@@ -55,10 +53,6 @@ function selectStatus(value: unknown): void {
 const PAYMENT_FILTERS: { label: string; value: PaymentFilter }[] = [...PAYMENT_OPTIONS.filter((option) => option.value !== "refund_pending"), ...REFUND_FILTER_OPTIONS];
 const paymentFilterLabel = computed(() => PAYMENT_FILTERS.find((option) => option.value === list.paymentFilter.value)?.label ?? "Płatność");
 const deliveryFilterLabel = computed(() => (query.value.deliveryMethodId === null ? "Dostawa" : (delivery.nameOf(query.value.deliveryMethodId) ?? "Wybrana metoda")));
-const dayFilterLabel = computed(() => {
-  const preset = list.dayPreset.value;
-  return preset === "all" ? "Data" : preset === "custom" ? "Własny zakres" : (DAY_PRESETS.find((option) => option.value === preset)?.label ?? "Data");
-});
 // A method the address names but the list of methods does not have (or has not yet) still has to be an option of the select.
 const deliveryOptions = computed(() => {
   const id = query.value.deliveryMethodId;
@@ -72,11 +66,6 @@ function selectPayment(value: unknown): void {
 
 function selectDelivery(value: unknown): void {
   list.selectDelivery(value === ALL ? null : String(value));
-}
-
-function selectDayPreset(value: unknown): void {
-  const known: DayPreset[] = ["all", "custom", ...DAY_PRESETS.map((option) => option.value)];
-  list.selectDayPreset(known.find((preset) => preset === value) ?? "all");
 }
 
 const refundPending = computed(() => query.value.refund !== null);
@@ -140,6 +129,7 @@ async function clearFilters() {
         :search-hint="list.searchHint.value"
         :search-rule="SEARCH_HINT"
         :filtered="filtered"
+        :filter-count="list.filterCount.value"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
         :sort="sort"
@@ -225,94 +215,18 @@ async function clearFilters() {
               {{ delivery.loading.value ? DELIVERY_LOADING : delivery.error.value }}
             </p>
           </div>
-          <div class="flex min-w-0 flex-col gap-1.5">
-            <ListSelect
-              label="Data"
-              :icon="CalendarDays"
-              empty-value="all"
-              :model-value="list.dayPreset.value"
-              :value-text="dayFilterLabel"
-              testid="day-filter"
-              class="md:w-48"
-              :disabled="list.rangeDisabled.value"
-              :described-by="list.rangeDisabledReason.value === null ? undefined : rangeIds.hint"
-              @update:model-value="selectDayPreset"
-            >
-              <SelectItem value="all">
-                Wszystkie
-              </SelectItem>
-              <SelectItem
-                v-for="option in DAY_PRESETS"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </SelectItem>
-              <SelectItem value="custom">
-                Własny zakres
-              </SelectItem>
-            </ListSelect>
-            <p
-              :id="rangeIds.hint"
-              role="status"
-              data-testid="range-hint"
-              class="max-w-48 text-xs text-muted-foreground empty:hidden"
-            >
-              {{ list.rangeDisabledReason.value }}
-            </p>
-          </div>
-          <fieldset
-            v-if="list.dayPreset.value === 'custom' && !list.rangeDisabled.value"
-            data-testid="custom-range"
-            class="flex min-w-0 flex-col gap-1.5"
-          >
-            <legend class="sr-only">
-              Własny zakres dat zamówienia
-            </legend>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.from">
-                  Od
-                </Label>
-                <Input
-                  :id="rangeIds.from"
-                  type="date"
-                  data-testid="placed-from"
-                  class="w-40"
-                  :model-value="list.placedFromField.value"
-                  :min="list.dayBounds.value.fromMin"
-                  :max="list.dayBounds.value.fromMax"
-                  @update:model-value="list.setPlacedFrom(String($event ?? ''))"
-                />
-              </div>
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.to">
-                  Do
-                </Label>
-                <Input
-                  :id="rangeIds.to"
-                  type="date"
-                  data-testid="placed-to"
-                  class="w-40"
-                  :model-value="list.placedToField.value"
-                  :min="list.dayBounds.value.toMin"
-                  :max="list.dayBounds.value.toMax"
-                  :aria-invalid="list.rangeError.value === null ? undefined : 'true'"
-                  :aria-describedby="list.rangeError.value === null ? undefined : rangeIds.error"
-                  @update:model-value="list.setPlacedTo(String($event ?? ''))"
-                />
-              </div>
-            </div>
-            <p
-              v-if="list.rangeError.value !== null"
-              :id="rangeIds.error"
-              role="alert"
-              data-testid="range-error"
-              class="max-w-72 text-xs text-destructive"
-            >
-              {{ list.rangeError.value }}
-            </p>
-          </fieldset>
+          <DayRangeFilter
+            :preset="list.dayPreset.value"
+            :from="list.placedFromField.value"
+            :to="list.placedToField.value"
+            :bounds="list.dayBounds.value"
+            :error="list.rangeError.value"
+            :disabled-reason="list.rangeDisabledReason.value"
+            legend="Własny zakres dat zamówienia"
+            @update:preset="list.selectDayPreset"
+            @update:from="list.setPlacedFrom"
+            @update:to="list.setPlacedTo"
+          />
         </template>
         <template #actions>
           <CsvExportButton

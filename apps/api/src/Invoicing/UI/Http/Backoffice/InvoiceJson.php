@@ -71,6 +71,7 @@ final class InvoiceJson
             'version' => $invoice->version(),
             'orderId' => $invoice->order()->orderId,
             'orderNumber' => $invoice->order()->orderNumber,
+            'customerId' => $invoice->order()->customerId,
             'issuedAt' => self::moment($invoice->issuedAt()),
             'saleDate' => $invoice->saleDate()->format('Y-m-d'),
             'paidAt' => null === $invoice->paidAt() ? null : self::moment($invoice->paidAt()),

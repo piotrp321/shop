@@ -373,6 +373,9 @@ do adresu trafia dopiero zastosowana fraza.
   niedozwolona przy bieżących filtrach jest wyłączona z opisem powodu przy opcji i w tekście statusu pod polem.
   Lista, której ekran wzorca ma w pasku menu rozwijane (opinie: „Eksportuj ▾”, menu statusu), używa `ListMenuButton`
   (przycisk drugorzędny z ikoną, tekstem i strzałką, menu pod nim); `CsvExportButton` z `menu` jest takim menu.
+  Poniżej 640 px `ListToolbar` pokazuje wyszukiwarkę, przycisk główny i przycisk „Filtry” (liczba ustawionych
+  filtrów, `aria-expanded`), który rozwija pod paskiem filtry, sort i liczbę wierszy; ustawiony filtr nie zwija ich
+  sam. Od 640 px pasek jest jak wyżej. Zwijanie ma wyłącznie `ListToolbar`, więc działa na każdej liście.
 - **Stan w adresie URL**: wyszukiwanie (`q`), filtry (np. `category`, `status`, `refund`), kolejność (`sort`, klucz
   API) i rozmiar strony (`perPage`) są w query stringu (`router.replace`, bez nowego wpisu historii przy każdym znaku); wartość domyślna (`perPage` 25) nie
   trafia do adresu, a do żądania API tylko wtedy, gdy to nie 25 (domyślne API). Pozycja w stronicowaniu (kursor)
@@ -625,6 +628,7 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   - „Czekają na płatność” → `/orders?status=new` (`admin`, `support`);
   - „Zwroty do wykonania” → `/orders?refund=pending` (`admin`, `support`);
   - „Zwroty po terminie” → `/orders?refund=overdue` (`admin`, `support`);
+  - „Odrzucone w KSeF” → `/invoices?ksefStatus=rejected` (`admin`, `support`);
   - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`admin`, `warehouse`);
   - „Niski stan” → `/inventory?level=low_stock` (`admin`, `warehouse`);
   - „Produkty bez zdjęć” → `/products?images=none` (`admin`, `marketing`);

@@ -1,32 +1,42 @@
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
-import { computed, nextTick, ref, useId } from "vue";
+import { Download, Eye, FileText, X } from "lucide-vue-next";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
+import { canViewCustomers } from "@/auth/permissions";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
+import DayRangeFilter from "@/components/list/DayRangeFilter.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
+import { saveFile } from "@/csv/csvExport";
 import { documentKindLabel, KIND_OPTIONS, KSEF_STATUS_OPTIONS, ksefStatusLabel } from "@/invoices/format";
+import { STATUS_TEXT } from "@/orders/format";
+import { readInvoiceFile } from "@/invoices/useInvoiceDetail";
 import { EMPTY_MESSAGE, type InvoiceListItem, MAX_SEARCH_LENGTH, SEARCH_HINT, useInvoiceList } from "@/invoices/useInvoiceList";
 import { nameOrRemoved } from "@/lib/personalData";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
 
 const list = useInvoiceList();
+const auth = useAuthStore();
+// The link to the card of the customer is for the roles that open it (the route checks it again).
+const mayViewCustomers = computed(() => canViewCustomers(auth.staff));
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
 const tableLayout = useMediaQuery("(min-width: 640px)");
 
 const ALL = "all";
-const rangeIds = { from: useId(), to: useId(), error: useId() };
 const kindFilterLabel = computed(() => KIND_OPTIONS.find((option) => option.value === query.value.kind)?.label ?? "Wszystkie");
 const ksefFilterLabel = computed(() => KSEF_STATUS_OPTIONS.find((option) => option.value === query.value.ksefStatus)?.label ?? "Wszystkie");
 
@@ -44,17 +54,52 @@ const buyerOf = (invoice: InvoiceListItem) => nameOrRemoved(invoice.personalData
 const columns = computed<ListColumn<InvoiceListItem>[]>(() => [
   { key: "number", header: "Numer", main: true },
   { key: "issuedAt", header: "Data wystawienia", hideBelow: "lg", text: issuedOf, sort: ariaSortOf(sort.value, "issuedAt") },
-  { key: "order", header: "Zamówienie", hideBelow: "md" },
   { key: "buyer", header: "Nabywca" },
+  { key: "order", header: "Zamówienie", hideBelow: "md" },
   { key: "total", header: "Kwota", align: "right", sort: ariaSortOf(sort.value, "total") },
   { key: "ksef", header: "KSeF" },
+  { key: "actions", header: "Akcje", align: "right" },
 ]);
+
+const actionsOf = (invoice: InvoiceListItem): RowAction[] => [
+  { key: "view", label: "Zobacz", icon: Eye, to: { name: "invoice", params: { invoiceId: invoice.invoiceId } } },
+  { key: "pdf", label: "Pobierz PDF", icon: Download },
+];
+
+// The PDF of a row: one read at a time; a refusal is said above the table (aria-live).
+const downloading = ref(false);
+const fileError = ref<string | null>(null);
+// The refusal belongs to a row of the page shown: another page, filter or search drops it.
+watch(items, () => {
+  fileError.value = null;
+});
+
+async function rowAction(key: string, invoice: InvoiceListItem): Promise<void> {
+  if (key !== "pdf" || downloading.value) {
+    return;
+  }
+  downloading.value = true;
+  fileError.value = null;
+  const result = await readInvoiceFile(invoice.invoiceId, invoice.number, "pdf");
+  downloading.value = false;
+  if ("error" in result) {
+    fileError.value = result.error;
+    return;
+  }
+  saveFile(result.file, result.fileName);
+}
 
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
 
-// „Wyczyść filtry” goes away with the filters, so the focus goes to the search field.
+// „Wyczyść filtry” and the marker of the customer go away with the filters, so the focus goes to the search field.
 async function clearFilters() {
   list.clearFilters();
+  await nextTick();
+  toolbar.value?.focusSearch();
+}
+
+async function clearCustomer() {
+  list.clearCustomer();
   await nextTick();
   toolbar.value?.focusSearch();
 }
@@ -67,6 +112,35 @@ async function clearFilters() {
       :crumbs="[{ label: 'Zamówienia', to: { name: 'orders' } }, { label: 'Faktury' }]"
     />
 
+    <!-- The documents of one customer (from the card of the customer): the marker says so and drops the filter. -->
+    <div
+      v-if="query.customerId !== null"
+      data-testid="customer-marker"
+      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-card px-5 py-3 text-sm"
+    >
+      <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="font-semibold text-heading">Faktury klienta</span>
+        <RouterLink
+          v-if="mayViewCustomers"
+          data-testid="customer-marker-link"
+          class="rounded-sm text-interface underline underline-offset-4"
+          :to="{ name: 'customer', params: { customerId: query.customerId } }"
+        >
+          Karta klienta
+        </RouterLink>
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-testid="customer-marker-clear"
+        @click="clearCustomer"
+      >
+        <X aria-hidden="true" />
+        Pokaż faktury wszystkich klientów
+      </Button>
+    </div>
+
     <Card class="gap-0 py-0">
       <ListToolbar
         ref="toolbar"
@@ -76,6 +150,7 @@ async function clearFilters() {
         :search-max="MAX_SEARCH_LENGTH"
         :search-rule="SEARCH_HINT"
         :filtered="filtered"
+        :filter-count="list.filterCount.value"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
         :sort="sort"
@@ -123,56 +198,29 @@ async function clearFilters() {
               {{ option.label }}
             </SelectItem>
           </ListSelect>
-          <fieldset class="flex min-w-0 flex-col gap-1.5">
-            <legend class="mb-1.5 text-sm leading-none font-medium">
-              Data wystawienia
-            </legend>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.from">
-                  Od
-                </Label>
-                <Input
-                  :id="rangeIds.from"
-                  type="date"
-                  data-testid="issued-from"
-                  class="w-40"
-                  :model-value="list.issuedFromField.value"
-                  :min="list.dayBounds.value.fromMin"
-                  :max="list.dayBounds.value.fromMax"
-                  @update:model-value="list.setIssuedFrom(String($event ?? ''))"
-                />
-              </div>
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.to">
-                  Do
-                </Label>
-                <Input
-                  :id="rangeIds.to"
-                  type="date"
-                  data-testid="issued-to"
-                  class="w-40"
-                  :model-value="list.issuedToField.value"
-                  :min="list.dayBounds.value.toMin"
-                  :max="list.dayBounds.value.toMax"
-                  :aria-invalid="list.rangeError.value === null ? undefined : 'true'"
-                  :aria-describedby="list.rangeError.value === null ? undefined : rangeIds.error"
-                  @update:model-value="list.setIssuedTo(String($event ?? ''))"
-                />
-              </div>
-            </div>
-            <p
-              v-if="list.rangeError.value !== null"
-              :id="rangeIds.error"
-              role="alert"
-              data-testid="range-error"
-              class="max-w-72 text-xs text-destructive"
-            >
-              {{ list.rangeError.value }}
-            </p>
-          </fieldset>
+          <DayRangeFilter
+            :preset="list.dayPreset.value"
+            :from="list.issuedFromField.value"
+            :to="list.issuedToField.value"
+            :bounds="list.dayBounds.value"
+            :error="list.rangeError.value"
+            legend="Własny zakres dat wystawienia"
+            @update:preset="list.selectDayPreset"
+            @update:from="list.setIssuedFrom"
+            @update:to="list.setIssuedTo"
+          />
         </template>
       </ListToolbar>
+
+      <!-- Always in the page, so that the refusal is read when it appears; without one it takes no space. -->
+      <p
+        aria-live="polite"
+        data-testid="file-error"
+        class="px-4 text-sm text-status-danger"
+        :class="fileError === null ? 'sr-only' : 'pt-3'"
+      >
+        {{ fileError ?? "" }}
+      </p>
 
       <DataTable
         label="Faktury"
@@ -189,20 +237,38 @@ async function clearFilters() {
         :retry="list.retry"
       >
         <template #cell-number="{ row }">
-          <RouterLink
-            data-testid="invoice-number"
-            class="block rounded-sm font-bold whitespace-nowrap text-heading hover:underline"
-            :to="{ name: 'invoice', params: { invoiceId: row.invoiceId } }"
-          >
-            {{ row.number }}
-          </RouterLink>
-          <span
-            data-testid="invoice-kind"
-            class="block text-xs text-muted-foreground"
-          >{{ documentKindLabel(row.kind, row.correctionKind) }}</span>
+          <div class="flex items-center gap-2.5">
+            <FileText
+              :class="['size-5 shrink-0', STATUS_TEXT[ksefStatusLabel(row.ksefStatus).variant]]"
+              aria-hidden="true"
+            />
+            <div class="min-w-0">
+              <RouterLink
+                data-testid="invoice-number"
+                class="block rounded-sm font-bold whitespace-nowrap text-heading hover:underline"
+                :to="{ name: 'invoice', params: { invoiceId: row.invoiceId } }"
+              >
+                {{ row.number }}
+              </RouterLink>
+              <span
+                data-testid="invoice-kind"
+                class="block text-xs text-muted-foreground"
+              >{{ documentKindLabel(row.kind, row.correctionKind) }}</span>
+            </div>
+          </div>
+        </template>
+        <template #cell-actions="{ row }">
+          <RowActions
+            :name="row.number"
+            :actions="actionsOf(row)"
+            @select="(key) => rowAction(key, row)"
+          />
         </template>
         <template #cell-issuedAt="{ row }">
-          <span data-testid="issued-at">{{ issuedOf(row) }}</span>
+          <DateTimeCell
+            testid="issued-at"
+            :moment="row.issuedAt"
+          />
         </template>
         <template #cell-order="{ row }">
           <RouterLink

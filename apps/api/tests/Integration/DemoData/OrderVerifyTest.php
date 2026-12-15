@@ -96,6 +96,24 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('A returned order of the generator has no correction of its return (orders): '.$number);
     }
 
+    public function testItListsADocumentWithTheKsefStateOfAnotherDate(): void
+    {
+        $this->allSteps();
+        $document = $this->text($this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE kind = 'VAT' AND ksef_status = 'accepted' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET ksef_status = 'off', ksef_reference = NULL, ksef_number = NULL, ksef_accepted_at = NULL WHERE number = ?", [$document]);
+
+        $this->assertViolation('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents): '.$document);
+    }
+
+    public function testItListsADocumentAfterKsefInAnotherStateThanAccepted(): void
+    {
+        $this->allSteps();
+        $document = $this->text($this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE kind = 'VAT' AND ksef_status = 'accepted' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET ksef_status = 'rejected' WHERE number = ?", [$document]);
+
+        $this->assertViolation('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents): '.$document);
+    }
+
     public function testItListsASeriesWithAGap(): void
     {
         $this->allSteps();
@@ -187,6 +205,8 @@ final class OrderVerifyTest extends KernelTestCase
         yield 'a tracking number of a shape Ordering refuses' => ["UPDATE ordering_order SET tracking_number = 'two words' WHERE number = (SELECT o.number FROM ordering_order o WHERE $shipped ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'a tracking number of a method without a template' => ["UPDATE ordering_order SET tracking_number = 'DEMO-1' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND o.delivery_tracking_url_template IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'a pickup point without billing details' => ['UPDATE ordering_order SET billing_details = NULL WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number'];
+        yield 'a courier order with billing details of a person' => ['UPDATE ordering_order SET billing_details = \'{"type": "person", "name": "Jan Kowalski", "nip": null, "street": "ul. Polna 1", "postalCode": "00-001", "city": "Warszawa"}\' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number'];
+        yield 'a courier order with a company without a valid NIP' => ["UPDATE ordering_order SET billing_details = jsonb_build_object('type', 'company', 'name', 'Firma', 'nip', '12', 'street', 'ul. Polna 1', 'postalCode', '00-001', 'city', 'Warszawa') WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'a pickup point without its city' => ["UPDATE ordering_order SET pickup_point = pickup_point - 'city' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'an order to an address without its street' => ["UPDATE ordering_order SET street = NULL, postal_code = NULL, city = NULL, pickup_point = '{}' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
     }

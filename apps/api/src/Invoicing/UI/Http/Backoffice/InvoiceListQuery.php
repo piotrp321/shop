@@ -9,6 +9,7 @@ use App\Invoicing\Application\Query\InvoiceSearchTerm;
 use App\Invoicing\Application\Query\ListBackofficeInvoices;
 use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\KsefStatus;
+use App\Shared\Domain\Text;
 use App\Shared\Domain\WarsawDay;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -27,13 +28,16 @@ final readonly class InvoiceListQuery
     public const string BAD_KSEF_STATUS = 'Status KSeF może mieć tylko wartość off, queued, waiting, pending, accepted albo rejected.';
     public const array SORTS = ['-issuedAt', 'issuedAt', '-total', 'total'];
     public const string BAD_SORT = 'Sortowanie może mieć tylko wartość -issuedAt, issuedAt, -total albo total.';
-    public const string SORT_EXCLUDES = 'Sortowanie po kwocie łączy się z filtrami typu, statusu KSeF i dat tylko przy wyszukiwaniu.';
+    public const string SORT_EXCLUDES = 'Sortowanie po kwocie łączy się z filtrami typu, statusu KSeF, dat i klienta tylko przy wyszukiwaniu.';
     public const string BAD_TERM = 'Szukaj po pełnym numerze dokumentu (FV/1/12/2026), numerze zamówienia (R-100001) albo NIP (10 cyfr).';
     public const string BAD_DAY = 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.';
     public const string INVERTED_RANGE = 'Data „Do” nie może być wcześniejsza niż data „Od”.';
     /** Longer than any cursor the API hands out (a sort, a moment and a UUID in JSON and base64url). */
     public const int MAX_CURSOR_LENGTH = 2048;
     public const string BAD_CURSOR = 'Kursor stronicowania jest nieprawidłowy.';
+    public const string BAD_CUSTOMER = 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.';
+    /** The length of invoicing_invoice.customer_id, the `sub` of an account of the shop. */
+    public const int MAX_CUSTOMER_ID_LENGTH = 255;
 
     public function __construct(
         // A string checked by validateSearch.
@@ -54,6 +58,10 @@ final readonly class InvoiceListQuery
         public ?string $after = null,
         #[Assert\Range(min: 1, max: ListBackofficeInvoices::MAX_PER_PAGE)]
         public int $perPage = ListBackofficeInvoices::DEFAULT_PER_PAGE,
+        // A string checked by validateCustomer: the `sub` of an account, 1 to 255 characters without a control
+        // character.
+        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_CUSTOMER_ID_LENGTH)]
+        public mixed $customerId = null,
     ) {
     }
 
@@ -73,6 +81,14 @@ final readonly class InvoiceListQuery
         }
         if (null !== $this->ksefStatus && !\in_array($this->ksefStatus, self::KSEF_STATUSES, true)) {
             $context->buildViolation(self::BAD_KSEF_STATUS)->atPath('ksefStatus')->addViolation();
+        }
+    }
+
+    #[Assert\Callback]
+    public function validateCustomer(ExecutionContextInterface $context): void
+    {
+        if (null !== $this->customerId && null === $this->customer()) {
+            $context->buildViolation(self::BAD_CUSTOMER)->atPath('customerId')->addViolation();
         }
     }
 
@@ -108,7 +124,7 @@ final readonly class InvoiceListQuery
 
             return;
         }
-        $filtered = null !== $this->kind || null !== $this->ksefStatus || null !== $this->issuedFrom || null !== $this->issuedTo;
+        $filtered = null !== $this->kind || null !== $this->ksefStatus || null !== $this->issuedFrom || null !== $this->issuedTo || null !== $this->customerId;
         if (!ListBackofficeInvoices::isSupported(null === $this->q ? null : $this->search(), $filtered, BackofficeInvoiceSort::from($this->sort))
             // A bad term has its own violation.
             && (null === $this->q || null !== $this->search())) {
@@ -137,7 +153,15 @@ final readonly class InvoiceListQuery
             \is_string($this->sort) ? BackofficeInvoiceSort::from($this->sort) : BackofficeInvoiceSort::IssuedDescending,
             $this->after,
             $this->perPage,
+            $this->customer(),
         );
+    }
+
+    private function customer(): ?string
+    {
+        $id = $this->customerId;
+
+        return \is_string($id) && '' !== $id && mb_strlen($id) <= self::MAX_CUSTOMER_ID_LENGTH && !Text::hasForbiddenCharacters($id) ? $id : null;
     }
 
     private function search(): ?InvoiceSearchTerm

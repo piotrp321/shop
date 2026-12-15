@@ -168,6 +168,7 @@ final class OrderGenerator
     private array $timelines = [];
     private ?Prng $requests = null;
     private ?Prng $deliveryDraws = null;
+    private CompanyBuyers $companies;
 
     public function __construct(
         private readonly string $namespace,
@@ -189,6 +190,7 @@ final class OrderGenerator
         $this->anchor = $anchor->getTimestamp();
         $this->traffic = new OrderTraffic($anchor, $orders);
         $this->accounts = new AccountGenerator($namespace, $people);
+        $this->companies = new CompanyBuyers($namespace);
         $shippers = $service = [];
         for ($number = 1; $number <= $staff; ++$number) {
             $role = StaffRoles::roleOf($number);
@@ -487,7 +489,8 @@ final class OrderGenerator
         $address = ShippingAddress::inPoland($person->street, $person->postalCode, $person->city);
         $cart = null === $account ? 'guest:'.DemoUuid::v5($this->namespace, 'cart:'.$draft->index) : 'customer:'.$account->id;
 
-        $delivery = $this->delivery($lineSpecs, $subtotal, $person);
+        $company = null === $account ? $this->companies->ofGuest($draft->index, $person) : $this->companies->ofAccount($draft->customer ?? throw new \LogicException('A customer order has its customer.'), $person);
+        $delivery = $this->delivery($lineSpecs, $subtotal, $person, $company);
         $net += $delivery->net;
         $vat += $delivery->vat;
         $gross += $delivery->gross;
@@ -538,9 +541,10 @@ final class OrderGenerator
      * number candidate (tracked() keeps it for a shipped order of a method with a template). Every order draws the same
      * numbers.
      *
-     * @param list<OrderLineSpec> $lines
+     * @param list<OrderLineSpec>                                                                                   $lines
+     * @param array{type: string, name: string, nip: string, street: string, postalCode: string, city: string}|null $company the billing details of a company buyer, whatever the method
      */
-    private function delivery(array $lines, int $subtotal, Person $person): DeliverySpec
+    private function delivery(array $lines, int $subtotal, Person $person, ?array $company): DeliverySpec
     {
         $prng = $this->deliveryDraws ?? throw new \LogicException('A delivery is drawn in a part only.');
         $method = $this->deliveries->draw($prng);
@@ -573,6 +577,7 @@ final class OrderGenerator
             $point = ['code' => $copy->code(), 'name' => $copy->name(), 'street' => $copy->street(), 'postalCode' => $copy->postalCode(), 'city' => $copy->city(), 'openingHours' => $copy->openingHours()];
             $billing = ['type' => 'person', 'name' => $person->fullName(), 'nip' => null, 'street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city];
         }
+        $billing = $company ?? $billing;
 
         return new DeliverySpec($method->id, $method->name, $method->trackingUrlTemplate, $cost, $net, $vat, $shares, $point, $billing, $trackingNumber);
     }

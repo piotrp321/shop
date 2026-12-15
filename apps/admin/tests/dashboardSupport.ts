@@ -68,6 +68,7 @@ export function queues(overrides: Partial<Queues> = {}): Queues {
     lowStockVariants: null,
     productsWithoutImages: null,
     pendingReviews: null,
+    rejectedInKsef: null,
     ...overrides,
   };
 }

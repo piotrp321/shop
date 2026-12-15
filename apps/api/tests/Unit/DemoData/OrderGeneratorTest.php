@@ -15,6 +15,7 @@ use App\DemoData\Pricing\DiscountCodeSpec;
 use App\DemoData\Profile\DemoProfile;
 use App\DemoData\Profile\RunContext;
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\Order;
@@ -38,6 +39,7 @@ use App\Pricing\Domain\Price\VariantPrice;
 use App\Pricing\Domain\Promotion\EffectivePrice;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
+use App\Shared\Domain\Nip;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
@@ -323,7 +325,8 @@ final class OrderGeneratorTest extends TestCase
             $delivery = $order->delivery;
             $toPickupPoint = 'pickup_point' === (self::methodOf($order)['kind'] ?? 'courier');
             self::assertSame($toPickupPoint, null !== $delivery->pickupPoint, $order->number);
-            self::assertSame($toPickupPoint, null !== $delivery->billing, $order->number);
+            $company = 'company' === ($delivery->billing['type'] ?? null);
+            self::assertSame($toPickupPoint || $company, null !== $delivery->billing, $order->number);
             if (null === $delivery->pickupPoint || null === $delivery->billing) {
                 continue;
             }
@@ -331,9 +334,50 @@ final class OrderGeneratorTest extends TestCase
             $point = OrderPickupPoint::of(...$delivery->pickupPoint);
             self::assertSame([$order->postalCode, $order->city], [$point->postalCode(), $point->city()], 'The point is in the city of the contact.');
             GeneratedText::assertInTheFormOfTheRule($point->name(), 'point of '.$order->number);
-            self::assertSame(['person', $order->fullName, null, $order->street, $order->postalCode, $order->city], array_values($delivery->billing));
+            if (!$company) {
+                self::assertSame(['person', $order->fullName, null, $order->street, $order->postalCode, $order->city], array_values($delivery->billing));
+            }
         }
         self::assertGreaterThan(0, $pickup);
+    }
+
+    public function testAboutATenthOfTheAccountsAndOfTheGuestOrdersAreCompaniesAndAnAccountHasOneCompanyInAllItsOrders(): void
+    {
+        $accounts = new AccountGenerator(self::NAMESPACE, new PersonDictionaries(self::directory()));
+        $ids = [];
+        for ($number = 1; $number <= 1_000; ++$number) {
+            $ids[$accounts->customerId($number)] = $number;
+        }
+        /** @var array<string, array<string, mixed>|null> $byAccount */
+        $byAccount = [];
+        $guests = $guestCompanies = $companyOrders = 0;
+        foreach (self::orders() as $order) {
+            $billing = $order->delivery->billing;
+            if (null !== $billing && 'company' === $billing['type']) {
+                // The rules of the checkout, whatever the method: the same normalisation, a NIP of ten digits with the checksum.
+                $details = BillingDetails::of(...$billing);
+                self::assertSame($billing, ['type' => $details->type(), 'name' => $details->name(), 'nip' => $details->nip(), 'street' => $details->street(), 'postalCode' => $details->postalCode(), 'city' => $details->city()], $order->number);
+                self::assertNotNull(Nip::digits((string) $billing['nip']), $order->number);
+                self::assertSame([$order->postalCode, $order->city], [$billing['postalCode'], $billing['city']]);
+                ++$companyOrders;
+            }
+            if ('guest' === $order->ownerType) {
+                ++$guests;
+                $guestCompanies += null !== $billing && 'company' === $billing['type'] ? 1 : 0;
+                continue;
+            }
+            $key = (string) $order->customerId;
+            self::assertArrayHasKey($key, $ids);
+            $company = null !== $billing && 'company' === $billing['type'] ? $billing : null;
+            if (\array_key_exists($key, $byAccount)) {
+                self::assertSame($byAccount[$key], $company, 'An account has one company in all its orders: '.$order->number);
+            }
+            $byAccount[$key] = $company;
+        }
+        self::assertGreaterThan(0, $companyOrders);
+        $companies = \count(array_filter($byAccount));
+        self::assertEqualsWithDelta(0.10, $companies / \count($byAccount), 0.04, 'About a tenth of the accounts that ordered are companies.');
+        self::assertEqualsWithDelta(0.10, $guestCompanies / $guests, 0.03, 'About a tenth of the orders of guests are of a company.');
     }
 
     public function testAShippedOrderOfAMethodWithATemplateHasAValidTrackingNumberTheOthersNone(): void

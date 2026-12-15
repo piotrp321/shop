@@ -6,6 +6,7 @@ namespace App\Backoffice\Application\Query;
 
 use App\Backoffice\Application\Port\CatalogCounts;
 use App\Backoffice\Application\Port\CatalogStatistics;
+use App\Backoffice\Application\Port\KsefRejectionQueue;
 use App\Backoffice\Application\Port\MessagingStatistics;
 use App\Backoffice\Application\Port\OrderQueueCounts;
 use App\Backoffice\Application\Port\OrderQueues;
@@ -34,6 +35,7 @@ final readonly class GetDashboardHandler
         private SalesSummary $sales,
         private PaymentRefundQueue $paymentRefunds,
         private ReviewQueue $reviews,
+        private KsefRejectionQueue $ksefRejections,
     ) {
     }
 
@@ -95,6 +97,7 @@ final readonly class GetDashboardHandler
             $access->manageProducts ? $catalog->productsWithoutImages : null,
             $access->managePaymentRefunds ? $this->paymentRefunds->pending() : null,
             $access->moderateReviews ? $this->reviews->pending() : null,
+            $access->manageInvoices ? $this->ksefRejections->rejected() : null,
         );
     }
 

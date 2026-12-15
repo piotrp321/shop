@@ -304,9 +304,23 @@ Uprawnienia korzystają z istniejących ról:
 - korektę dla każdego zwrotu.
 
 Numerację nadaje osobny krok SQL po zapisie zamówień: `row_number()` w serii, przesunięty o istniejące `max(sequence)`
-i liczony pod blokadami serii, więc nie zderza się z fakturą wystawioną w działającym sklepie. Dokumenty
-z generatora mają status KSeF „nie wysyłano”. E-maile nie są wysyłane, a PDF powstaje na żądanie jak dla zwykłych
-zamówień.
+i liczony pod blokadami serii, więc nie zderza się z fakturą wystawioną w działającym sklepie. E-maile nie są
+wysyłane, a PDF powstaje na żądanie jak dla zwykłych zamówień.
+
+Stan KSeF i nabywca dokumentów generatora wynikają z reguł sklepu, bez reguł osobnych dla demo:
+- Sklep wysyła do KSeF każdy dokument (B2C i B2B), gdy KSeF jest włączony. Faktura dla konsumenta nie musi trafiać
+  do KSeF (raport KSeF, 2.1), ale sklep jej nie wyłącza. Generator przyjmuje historię ustawień: KSeF włączony od
+  1.04.2026 (Europe/Warsaw, początek obowiązku dla sklepu tej skali, raport KSeF, 1.1), bez symulacji odrzuceń.
+- Dokument wystawiony wcześniej ma `off`. Dokument późniejszy ma `accepted`: numer referencyjny i numer KSeF
+  w formacie atrapy, wysłanie w chwili wystawienia, przyjęcie po `PROCESSING_SECONDS`.
+- Korekta faktury `off` ma `off`, a korekta faktury przyjętej ma `accepted` (`Invoice::correction`).
+- `queued` i `pending` trwają sekundy, a `waiting` i `rejected` wymagają symulacji odrzuceń, więc generator ich nie
+  tworzy. Na demo pokazuje je przełącznik w ustawieniach sklepu.
+- Zamówienie z danymi firmy do faktury (`billingDetails` firmy: nazwa, NIP z poprawną sumą kontrolną, adres) ma
+  fakturę na firmę z NIP. Inne zamówienia mają fakturę na osobę prywatną z kontaktu.
+- Firmą jest około 10% kont i około 10% zamówień gości (założenie demo, nie dane rynkowe). Każde zamówienie konta-firmy
+  ma tę samą firmę, a konto ma ją w zapisanym zestawie danych do faktury (`invoicing_billing_profile`).
+- Korekta ma nabywcę faktury.
 
 Reset danych demo czyści tabele faktur:
 - `DbalInvoicingReset` (polecenie `invoicing:seed-demo` w `bin/seed-demo`, po zamówieniach);
@@ -470,7 +484,7 @@ i `support`, inne role 403):
 | Trasa | Działanie |
 |---|---|
 | `GET /invoices` | lista dokumentów (F14), niżej |
-| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`) |
+| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, `customerId` (`sub` konta, `null` dla gościa), dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`) |
 | `GET /invoices/{invoiceId}/pdf`, `/xml`, `/upo` | pliki z `Cache-Control: private, no-store` i `Content-Disposition: attachment` z numerem dokumentu; UPO tylko `accepted`, inny stan 409 |
 | `POST /invoices/{invoiceId}/email` | ponowna wysyłka e-maila z PDF na adres z dokumentu, poza znacznikiem wysyłki zdarzenia; 200 z adresem; bez adresu (dane usunięte, generator) 422; limit `invoice_resend` 3 na godzinę na dokument (klucz ścieżki), ponad limit 429 z `Retry-After` |
 | `POST /invoices/{invoiceId}/ksef-retry` | `RetryKsefSubmission`; tylko `rejected`, inny stan 409; zwraca kartę |
@@ -484,21 +498,37 @@ Lista (`ListBackofficeInvoices`, odczyt DBAL bez portu):
   zamówienia (`R-…`, zamieniany na id zamówienia zapytaniem Ordering) albo NIP (10 cyfr, spacje i myślniki między nimi
   pominięte). Brzegi przycina reguła tekstu (T1, potem T2); inny tekst to 400 z polskim komunikatem przy `q`;
 - filtry `kind` (`invoice`, `correction`), `ksefStatus`, `issuedFrom` i `issuedTo` (dni Europe/Warsaw, oba końce
-  włącznie; odwrócony zakres to 400);
+  włącznie; odwrócony zakres to 400) oraz `customerId` (`sub` konta sklepu, 1–255 znaków bez znaków sterujących,
+  inaczej 400 przy `customerId`); `customerId` łączy się z pozostałymi filtrami jak każdy filtr;
 - `sort`: `-issuedAt` (domyślny), `issuedAt`, `-total`, `total`; id rozstrzyga remisy w kierunku sortu. Sort po kwocie
   łączy się z filtrami tylko przy wyszukiwaniu (wynik wyszukiwania to kilka wierszy), inaczej 400 przy `sort`;
 - kursor keyset niesie klucz sortu (kursor innego sortu to 400 przy `after`), `perPage` 1–100 (domyślnie 25),
   licznik `BoundedCount` tylko na pierwszej stronie.
 
 **Ekrany panelu** (`apps/admin/src/invoices`, menu Zamówienia › Faktury, trasy `/invoices` i `/invoices/:invoiceId`
-tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy):
-- lista według standardu listy: wyszukiwanie po Enter, filtry typu i stanu KSeF działają od razu po wyborze,
-  zakres dni wystawienia z tym samym polem i komunikatem odwróconego zakresu co lista zamówień; sort po kwocie jest
-  niedostępny (z powodem przy „Sortuj”) przy filtrze bez wyszukiwania, a wybranie filtru przy takim sorcie wraca do
-  „Najnowsze”; 400 wyszukiwania pokazuje komunikat API;
-- karta: kopia dokumentu (strony, pozycje, podsumowanie stawek, sumy, dokument korygowany i przyczyna), stan KSeF
-  z numerem, numerem referencyjnym albo błędem, pozostałe dokumenty zamówienia z linkami do ich kart i przyciski tylko z `actions`
-  (PDF i XML zawsze). Odmowę pliku (409 UPO) karta mówi przy przyciskach (`aria-live`);
+tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy). Wzorcem są `apps-invoice-list`
+i `apps-invoice-details` Paces Minimal (wartości według `docs/adr/ui-reference-templates.md`), na tych samych
+klockach co ekrany zamówień:
+- lista według standardu listy: pasek listy zamówień w jednym rzędzie (wyszukiwanie z ikoną; „Filtruj:” Typ, Status
+  KSeF i Data wystawienia jako wybór z presetami dni i „Własny zakres”, ten sam komponent i ten sam komunikat
+  odwróconego zakresu co lista zamówień; sort, liczba wierszy), bez przycisku dodawania. Wyszukiwanie działa po
+  Enter, filtry od razu po wyborze. Sort po kwocie jest niedostępny (z powodem przy „Sortuj”) przy filtrze bez
+  wyszukiwania, a wybranie filtru przy takim sorcie wraca do „Najnowsze”. 400 wyszukiwania pokazuje komunikat API;
+- kolumny listy: Numer (ikona dokumentu, numer jako link, pod nim rodzaj korekty), Data wystawienia
+  (`DateTimeCell`), Nabywca (nazwa, pod nią NIP albo nic), Zamówienie (link), Kwota, KSeF (`Badge`), akcje wiersza
+  (karta dokumentu, pobranie PDF). Bez zaznaczania wierszy i operacji masowych;
+- lista z `customerId` w adresie pokazuje nad tabelą znacznik „Faktury klienta” z linkiem do karty klienta (dla ról
+  z `canViewCustomers`) i przyciskiem usunięcia filtru;
+- karta w siatce 3:1 od 1280 px. Kolumna główna to jeden dokument w układzie PDF: nagłówek z numerem i stanem KSeF,
+  sprzedawca i nabywca (link „Karta klienta” przy `customerId` dla ról z `canViewCustomers`), daty, zamówienie (link),
+  dokument korygowany i przyczyna, tabela pozycji, podsumowanie stawek i sumy pod nią po prawej. Kolumna boczna:
+  karta akcji z przyciskami na całą szerokość (Drukuj, Pobierz PDF, Pobierz XML, Pobierz UPO, Wyślij e-mail ponownie,
+  Ponów KSeF, Popraw dane nabywcy; tylko z `actions`, PDF i XML zawsze), karta KSeF (numer, numer referencyjny,
+  czas przyjęcia albo błąd) i pozostałe dokumenty zamówienia z linkami do ich kart. Odmowę pliku (409 UPO) karta mówi
+  przy przyciskach (`aria-live`);
+- „Drukuj” pokazuje prawdziwy PDF dokumentu: panel otwiera kartę przeglądarki przy kliknięciu, pobiera PDF tym
+  samym żądaniem co „Pobierz PDF” i pokazuje go w tej karcie z adresu `blob:`, gdzie przeglądarka go drukuje. Błąd
+  zamyka kartę i pokazuje komunikat przy przyciskach;
 - ponowna wysyłka e-maila i ponowienie KSeF pytają `ConfirmDialog`, który zostaje otwarty z odmową API; brak
   odpowiedzi, błąd sieci i 5xx to „nieznany wynik”, po którym ponowienie KSeF nie czyta karty. Udane ponowienie
   i 409 czytają kartę ponownie;
@@ -508,7 +538,11 @@ tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy
   a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
 - karta zamówienia ma sekcję „Faktury” (tylko `admin` i `support`) z dokumentami zamówienia, czytanymi ponownie przy
   każdej nowej wersji zamówienia (zwrot wystawia korektę). Fakturę wystawia worker chwilę po wysyłce, więc stan pusty
-  ma przycisk „Odśwież”.
+  ma przycisk „Odśwież”;
+- karta klienta ma sekcję „Faktury” (tylko `admin` i `support`): pięć najnowszych dokumentów klienta (`customerId`)
+  z linkiem „Wszystkie faktury klienta” do listy z tym filtrem;
+- pulpit ma kolejkę „Odrzucone w KSeF” (tylko `admin` i `support`): liczba dokumentów `rejected` (`BoundedCount`
+  po indeksie stanu KSeF) z linkiem do listy z tym filtrem. Pulpit czyta ją portem Invoicing, jak kolejki zamówień.
 
 ### Dane
 
@@ -542,9 +576,16 @@ Indeksy na `invoicing_invoice`:
   zamienia numer na id zapytaniem Ordering);
 - listy panelu `(issued_at, id)` i `(total_gross, id)`, filtr typu `(kind, issued_at, id)` i stanu KSeF
   `(ksef_status, issued_at, id)` (filtr obu czyta indeks stanu albo typu, a dni zawężają zakres indeksu);
-- NIP częściowy `(buyer_nip, issued_at, id) WHERE buyer_nip IS NOT NULL`; wyszukiwanie czyta indeks swojego terminu
+- NIP częściowy `(buyer_nip, issued_at, id) WHERE buyer_nip IS NOT NULL` i klient częściowy
+  `(customer_id, issued_at, id) WHERE customer_id IS NOT NULL` (karta klienta i lista z `customerId`); wyszukiwanie czyta indeks swojego terminu
   (numer dokumentu: unikalny `number`) i sortuje swoje kilka wierszy;
 - retencja częściowy `(order_placed_at, id) WHERE NOT demo AND NOT personal_data_removed`.
+
+Strona listy panelu najpierw bierze z indeksu same identyfikatory i klucze sortu, a dopiero potem czyta ich wiersze po
+kluczu głównym. Przy odczycie całych wierszy planer wybierał indeks dat, bo jest w kolejności tabeli: stan KSeF zależy
+od daty (od włączenia KSeF wszystko jest `accepted`), więc najnowsza strona `off` przechodziła miliony dokumentów
+(2,4 s na 9,8 mln, tym sposobem 0,4 ms). Znane ograniczenie: typ, stan `off` i zakres dni naraz, bez wyników, czyta
+zakres dni indeksem typu albo dat (około 0,5 s na miesiąc przy 9,8 mln dokumentów), bo żaden indeks nie ma obu kolumn.
 
 Kwoty są w groszach, stawka w punktach bazowych.
 
@@ -601,5 +642,7 @@ Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt
 - paragony;
 - GUS, VIES i Biała lista (D12);
 - ERP i eksport CSV (D13);
+- operacje masowe w panelu (zaznaczanie, masowy PDF) i wyszukiwanie po nazwisku albo e-mailu nabywcy (pracownik
+  szuka przez zamówienie albo kartę klienta);
 - ewidencja VAT i JPK;
 - inne ustawienia biznesowe w module Configuration.

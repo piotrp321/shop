@@ -280,7 +280,11 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   dostawy (`street`, `postal_code`, `city` puste, `ordering_order_destination_check`), ma kopię punktu w `pickup_point`
   (`code`, `name`, `street`, `postalCode`, `city`, `openingHours`: wygenerowany punkt w mieście i z kodem pocztowym
   kontaktu, kod z trzech liter miasta i numeru) oraz dane do faktury (`billing_details`: osoba z imieniem i adresem
-  kontaktu), jak wymaga kasa (D12 w `docs/features/checkout-delivery/spec.md`). Wysłane, dostarczone i zwrócone
+  kontaktu, albo firma, patrz niżej), jak wymaga kasa (D12 w `docs/features/checkout-delivery/spec.md`). Około 10% kont
+  to firmy (każde ich zamówienie, także kurierskie, ma tę samą firmę w `billing_details`: nazwa ze słownika w kodzie,
+  NIP z poprawną sumą kontrolną, adres w mieście kontaktu), a około 10% zamówień gości ma własną firmę (założenie demo,
+  nie dane rynkowe; zasady: D14 w `docs/features/invoicing/spec.md`). Firmę losują osobne strumienie `Prng`
+  (`account-company`, `guest-company`, `CompanyBuyers`), więc osoby, konta, zamówienia i dostawy są takie, jak bez nich. Wysłane, dostarczone i zwrócone
   zamówienie metody z szablonem śledzenia ma numer przesyłki (`PL` i 12 cyfr, zgodny z `TrackingNumber`), pozostałe
   nie. Losowania dostawy mają osobny strumień `Prng` (`order-delivery`), więc nie przesuwają żadnego innego losowania
   zamówienia; wartości zależne od sumy zamówienia (sumy, kwota płatności i zwrotu, odcisk żądania) zmieniają się
@@ -368,7 +372,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`,
   `pricing_discount_code_usage`, `ordering_order_return` i `ordering_return_request` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
-  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL), `review_product_review` i `review_product_rating` (krok 10, SQL) i sekwencję
+  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` i `invoicing_billing_profile` (krok 9, SQL), `review_product_review` i `review_product_rating` (krok 10, SQL) i sekwencję
   `ordering_order_number_seq` (krok 7, `setval`). Nie pisze tabel znaczników e-maili (`ordering_*_notification`, `invoicing_invoice_notification`), `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 
@@ -452,13 +456,16 @@ transakcji, tylko dla zamówień generatora (zakres numerów jak w kroku 6, `dem
 i zwróconych), które nie mają jeszcze dokumentu:
 - faktura każdego takiego zamówienia: wystawiona w chwili wysyłki, z datą sprzedaży (dzień wysyłki w Warszawie),
   sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienie do punktu odbioru nie ma adresu
-  dostawy: adres nabywcy to adres z jego `billing_details`), linią na linię zamówienia, po nich linią „Dostawa: <metoda>”
+  dostawy: adres nabywcy to adres z jego `billing_details`; zamówienie z firmą w `billing_details` ma nabywcę firmę
+  z NIP, też w `buyer_nip`), linią na linię zamówienia, po nich linią „Dostawa: <metoda>”
   na każdy udział dostawy (jedna sztuka za brutto udziału, od najwyższej stawki; darmowa dostawa nie ma linii) i sumami
   według stawek w kolejności pierwszego wystąpienia, z dostawą w stawce swojego udziału; netto sumy liczy reguła
   `PriceBreakdown` (połówki w górę, na liczbach całkowitych), więc suma faktury to suma zamówienia z dostawą;
 - korekta każdego zwrotu: zwroty generatora są całkowite, więc korekta, wystawiona w chwili zwrotu, ma każdą linię
   i sumę faktury z przeciwnym znakiem (D7), przyczynę „Zwrot towaru”, a faktura ma wersję, którą daje jej korekta (2);
-- `demo`, KSeF `off`, bez zdarzeń i e-maili.
+- `demo`, bez zdarzeń i e-maili; stan KSeF według reguł sklepu (D14 w `docs/features/invoicing/spec.md`): `off` przed
+  1.04.2026 (Europe/Warsaw), `accepted` po nim, korekta ma stan swojej faktury; krok pisze też zapamiętane dane do faktury
+  (`invoicing_billing_profile`) kont-firm.
 Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (porównuje je z agregatem `InvoiceStepTest`;
 korekta z wynikiem korekty do zera, czyli zwrotu całości).
 
@@ -495,7 +502,7 @@ kodem 1 i listą naruszeń, gdy:
   udziałów) albo udział ma stawkę, której nie ma żadna linia;
 - zamówienie generatora nie ma metody dostawy, albo jego punkt odbioru, adres dostawy, dane do faktury i numer przesyłki
   nie pasują do metody i statusu: zamówienie do punktu ma kopię punktu ze wszystkimi sześcioma polami, dane do faktury
-  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres; numer przesyłki
+  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy z NIP); numer przesyłki
   ma tylko wysłane zamówienie metody z szablonem i ma kształt `TrackingNumber` (jego brak weryfikator pomija, bo pracownik
   może go dodać albo usunąć);
 - zwrot zamówienia generatora (anulowania albo zwrotu towaru) nie jest jego sumą brutto z dostawą;
@@ -509,7 +516,7 @@ kodem 1 i listą naruszeń, gdy:
 - zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
   być dowolnego klienta);
 - zamówienie generatora wysłane do chwili odniesienia nie ma jednej faktury swojej sumy, zwrócone nie ma korekty zwrotu,
-  która oddaje zwrot, albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
+  która oddaje zwrot, dokument ma stan KSeF inny niż wynika z jego daty (D14), albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
   (zamówienia wysłane i zwrócone później dostają dokumenty od Invoicing z kolejki; tych sprawdzeń nie ma `--scoped`).
 W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych profilach deterministyczną próbkę
 (jedno zamówienie na `zamówienia / 100000`, według indeksu); zgodność bieżącej ceny z historią obejmuje wszystkie

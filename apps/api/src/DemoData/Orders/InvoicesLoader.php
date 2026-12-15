@@ -13,8 +13,20 @@ use Doctrine\DBAL\Connection;
  * Step 9 of the generator (docs/features/invoicing/spec.md, D14; docs/features/demo-data/spec.md, "Dokumenty"): the
  * documents of the generated orders as one pass of SQL over the loaded orders, after every part of them. An order of
  * the generator (Sql::GENERATED_ORDER, demo) that was shipped (also delivered or returned) and has no document yet gets
- * its invoice, a returned one also the correction of its return. Nothing else is written: no event, no e-mail, KSeF
- * `off` (never sent).
+ * its invoice, a returned one also the correction of its return. Nothing else is written: no event, no e-mail.
+ *
+ * The KSeF state and the buyer follow the rules of the shop (D14), not rules of the demo: KSeF is on from KSEF_FROM (a
+ * constant history of the settings, 1.04.2026 in Warsaw). A document issued before it is `off`; a later one is `accepted`
+ * as the fake KSeF (FakeKsefGateway of Invoicing) answers a document sent at its issue: the reference of the sending (its moment in
+ * UTC, the NIP of the seller, 12 hexadecimal characters of md5 of the seed and the order), the number of KSeF (KsefNumber:
+ * the day of the acceptance in Warsaw and the CRC-8, which a function of the schema pg_temp computes in the transaction,
+ * from a table PHP computes with the same polynomial) and the acceptance KSEF_PROCESSING_SECONDS later. The version is what the
+ * real path leaves (queued, sent, accepted: 3; a correction of the invoice adds 1). The correction of an `off` invoice is
+ * `off`, of an accepted one `accepted`, sent at the return. There is no queued, pending, waiting or rejected document: the
+ * first two last seconds, the others need rejections the generator does not simulate. A buyer with billing details of a
+ * company is a company with its NIP (also in buyer_nip), another is the person of the contact; a correction has the buyer
+ * of its invoice.
+ *
  *
  * The documents are the ones Invoicing issues on the real path (a test compares them with the aggregate): the invoice
  * is issued at the shipment, sold on its day in Warsaw, with the buyer of the contact and address of the order (an order
@@ -45,6 +57,12 @@ final readonly class InvoicesLoader
     private const int DELIVERY_POSITION = 1_000_000;
     private const string RETURN_REASON = 'Zwrot towaru';
     private const string ZONE = 'Europe/Warsaw';
+    /** The moment the shop turns KSeF on in the history of the generator (spec D14): 1.04.2026 00:00 in Warsaw. */
+    public const string KSEF_FROM = '2026-04-01 00:00:00';
+    /** FakeKsefGateway::PROCESSING_SECONDS (Invoicing is outside the module; InvoiceStepTest ties them). */
+    public const int KSEF_PROCESSING_SECONDS = 2;
+    /** The versions of an invoice and a correction accepted in KSeF: issued (queued), sent (pending), accepted. */
+    private const int ACCEPTED_VERSION = 3;
 
     public function __construct(
         private Connection $connection,
@@ -59,7 +77,11 @@ final readonly class InvoicesLoader
      */
     public function load(RunContext $context): array
     {
-        $parameters = ['orders' => $context->profile->orders, 'seed' => $context->namespace, 'zone' => self::ZONE];
+        $parameters = [
+            'orders' => $context->profile->orders, 'seed' => $context->namespace, 'zone' => self::ZONE,
+            'ksef_from' => (new \DateTimeImmutable(self::KSEF_FROM, new \DateTimeZone(self::ZONE)))->format(\DATE_ATOM),
+            'processing' => self::KSEF_PROCESSING_SECONDS,
+        ];
 
         return $this->connection->transactional(function () use ($parameters): array {
             $this->copy->relaxDurability();
@@ -85,11 +107,80 @@ final readonly class InvoicesLoader
                 $this->connection->executeStatement('SELECT pg_advisory_xact_lock(CAST(? AS int), CAST(? AS int))', [self::SERIES_NAMESPACE, self::lockKey($one)]);
             }
 
+            $this->connection->executeStatement(self::ksefFunction());
+            $this->profiles($parameters['orders']);
             $invoices = (int) $this->connection->executeStatement(self::invoices(), $parameters);
             $corrections = (int) $this->connection->executeStatement(self::corrections(), $parameters + ['reason' => self::RETURN_REASON]);
 
             return ['invoices' => $invoices, 'corrections' => $corrections];
         });
+    }
+
+    /**
+     * The remembered billing details of the accounts that buy as a company (Invoicing, F4): the company of their orders,
+     * as at the first of them. Idempotent: a repeated run writes the same rows.
+     */
+    private function profiles(int $orders): void
+    {
+        $this->connection->executeStatement(
+            "INSERT INTO invoicing_billing_profile (customer_id, type, name, nip, street, postal_code, city, updated_at, checked_at)
+             SELECT DISTINCT ON (o.customer_id) o.customer_id, 'company', o.billing_details->>'name', o.billing_details->>'nip',
+                    o.billing_details->>'street', o.billing_details->>'postalCode', o.billing_details->>'city', o.placed_at, o.placed_at
+             FROM ordering_order o
+             WHERE ".Sql::GENERATED_ORDER." AND o.demo AND o.customer_id IS NOT NULL AND o.billing_details->>'type' = 'company'
+             ORDER BY o.customer_id, o.placed_at, o.id
+             ON CONFLICT (customer_id) DO UPDATE SET type = excluded.type, name = excluded.name, nip = excluded.nip, street = excluded.street,
+                 postal_code = excluded.postal_code, city = excluded.city, updated_at = excluded.updated_at, checked_at = excluded.checked_at",
+            ['orders' => $orders],
+        );
+    }
+
+    /**
+     * pg_temp.ksef_number(nip, accepted, technical): KsefNumber::of in SQL, the CRC-8 (polynomial 0x07, initial 0x00) by
+     * a table of its 256 values. The function lives in the schema pg_temp of the session, until the connection closes.
+     */
+    private static function ksefFunction(): string
+    {
+        $table = [];
+        for ($byte = 0; $byte < 256; ++$byte) {
+            $crc = $byte;
+            for ($bit = 0; $bit < 8; ++$bit) {
+                $crc = 0 !== ($crc & 0x80) ? (($crc << 1) ^ 0x07) & 0xFF : ($crc << 1) & 0xFF;
+            }
+            $table[] = $crc;
+        }
+
+        return 'CREATE OR REPLACE FUNCTION pg_temp.ksef_number(nip text, accepted timestamptz, technical text) RETURNS text LANGUAGE plpgsql IMMUTABLE AS $f$
+            DECLARE
+                crc_table int[] := ARRAY['.implode(',', $table).'];
+                body text := nip || \'-\' || to_char(accepted AT TIME ZONE \''.self::ZONE.'\', \'YYYYMMDD\') || \'-\' || technical;
+                bytes bytea := convert_to(body, \'UTF8\');
+                crc int := 0;
+            BEGIN
+                FOR i IN 0..length(bytes) - 1 LOOP
+                    crc := crc_table[(crc # get_byte(bytes, i)) + 1];
+                END LOOP;
+                RETURN body || \'-\' || upper(lpad(to_hex(crc), 2, \'0\'));
+            END
+            $f$';
+    }
+
+    /** The reference of a sending at a moment (FakeKsefGateway::submit): its moment in UTC, the NIP of the seller, the technical part. */
+    private static function reference(string $moment, string $nip, string $technical): string
+    {
+        return \sprintf("to_char(date_trunc('second', %s) AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS') || '-' || (%s) || '-' || (%s)", $moment, $nip, $technical);
+    }
+
+    /** The moment KSeF accepts a document sent at a moment: the sending (to the second) and PROCESSING_SECONDS. */
+    private static function accepted(string $moment): string
+    {
+        return \sprintf("date_trunc('second', %s) + CAST(:processing AS int) * interval '1 second'", $moment);
+    }
+
+    /** The 12 hexadecimal characters of a document, from md5 of the seed, the kind and the order. */
+    private static function technical(string $kind, string $order): string
+    {
+        return \sprintf("upper(substr(md5(CAST(:seed AS text) || ':ksef:%s:' || %s::text), 1, 12))", $kind, $order);
     }
 
     /**
@@ -128,11 +219,13 @@ final readonly class InvoicesLoader
 
         return 'INSERT INTO invoicing_invoice (id, kind, correction_kind, series, sequence, number, order_id, order_number, order_placed_at, customer_id, demo,
                     issued_at, sale_date, paid_at, seller, buyer, lines, rates, corrected_invoice_id, correction_reason, total_gross, total_net, total_vat,
-                    buyer_nip, buyer_email, personal_data_removed, ksef_status, version)
+                    buyer_nip, buyer_email, personal_data_removed, ksef_status, ksef_reference, ksef_number, ksef_accepted_at, version)
                 WITH documents AS (
                     SELECT o.*, '.self::series('FV', 'o.shipped_at').' AS series FROM ordering_order o WHERE '.self::ORDERS.'
                 ), numbered AS (
-                    SELECT d.*, row_number() OVER (PARTITION BY d.series ORDER BY d.shipped_at, d.id) + coalesce(m.last, 0) AS sequence
+                    SELECT d.*, row_number() OVER (PARTITION BY d.series ORDER BY d.shipped_at, d.id) + coalesce(m.last, 0) AS sequence,
+                           d.shipped_at >= CAST(:ksef_from AS timestamptz) AS ksef, '.self::technical('invoice', 'd.id').' AS technical,
+                           d.billing_details->>\'type\' = \'company\' AS company
                     FROM documents d LEFT JOIN (SELECT series, max(sequence) AS last FROM invoicing_invoice GROUP BY series) m ON m.series = d.series
                 ), invoiced AS (
                     SELECT l.order_id, l.position, l.vat_rate_bp AS rate, l.line_gross AS gross,
@@ -161,15 +254,24 @@ final readonly class InvoicesLoader
                        n.id, n.number, n.placed_at, n.customer_id, true,
                        n.shipped_at, CAST(n.shipped_at AT TIME ZONE :zone AS date), n.paid_at,
                        jsonb_build_object('name', s.seller_name, 'nip', s.seller_nip, 'street', s.seller_street, 'postalCode', s.seller_postal_code, 'city', s.seller_city, 'country', 'PL'),
-                       jsonb_build_object('type', 'person', 'name', n.full_name, 'nip', NULL,
-                                          'street', coalesce(n.street, n.billing_details->>'street'), 'postalCode', coalesce(n.postal_code, n.billing_details->>'postalCode'),
-                                          'city', coalesce(n.city, n.billing_details->>'city'), 'country', n.country),
+                       CASE WHEN n.company
+                            THEN jsonb_build_object('type', 'company', 'name', n.billing_details->>'name', 'nip', n.billing_details->>'nip',
+                                                    'street', n.billing_details->>'street', 'postalCode', n.billing_details->>'postalCode',
+                                                    'city', n.billing_details->>'city', 'country', n.country)
+                            ELSE jsonb_build_object('type', 'person', 'name', n.full_name, 'nip', NULL,
+                                                    'street', coalesce(n.street, n.billing_details->>'street'), 'postalCode', coalesce(n.postal_code, n.billing_details->>'postalCode'),
+                                                    'city', coalesce(n.city, n.billing_details->>'city'), 'country', n.country) END,
                        lr.lines, rr.rates, NULL, NULL, rr.gross, rr.net, rr.gross - rr.net,
-                       NULL, n.email, false, 'off', CASE WHEN n.returned_at IS NULL THEN 1 ELSE 2 END
+                       CASE WHEN n.company THEN n.billing_details->>'nip' END, n.email, false,
+                       CASE WHEN n.ksef THEN 'accepted' ELSE 'off' END,
+                       CASE WHEN n.ksef THEN ".self::reference('n.shipped_at', 's.seller_nip', 'n.technical').' END,
+                       CASE WHEN n.ksef THEN pg_temp.ksef_number(s.seller_nip, '.self::accepted('n.shipped_at').', n.technical) END,
+                       CASE WHEN n.ksef THEN '.self::accepted('n.shipped_at').' END,
+                       CASE WHEN n.ksef THEN '.self::ACCEPTED_VERSION.' ELSE 1 END + CASE WHEN n.returned_at IS NULL THEN 0 ELSE 1 END
                 FROM numbered n
                 JOIN line_rows lr ON lr.order_id = n.id
                 JOIN rate_rows rr ON rr.order_id = n.id
-                CROSS JOIN configuration_shop_settings s";
+                CROSS JOIN configuration_shop_settings s';
     }
 
     /**
@@ -180,7 +282,7 @@ final readonly class InvoicesLoader
     {
         return 'INSERT INTO invoicing_invoice (id, kind, correction_kind, series, sequence, number, order_id, order_number, order_placed_at, customer_id, demo,
                     issued_at, sale_date, paid_at, seller, buyer, lines, rates, corrected_invoice_id, correction_reason, total_gross, total_net, total_vat,
-                    buyer_nip, buyer_email, personal_data_removed, ksef_status, version)
+                    buyer_nip, buyer_email, personal_data_removed, ksef_status, ksef_reference, ksef_number, ksef_accepted_at, version)
                 WITH documents AS (
                     SELECT i.*, o.returned_at, '.self::series('KOR', 'o.returned_at').' AS correction_series
                     FROM ordering_order o JOIN invoicing_invoice i ON i.order_id = o.id AND i.kind = \'VAT\'
@@ -201,7 +303,12 @@ final readonly class InvoicesLoader
                        (SELECT jsonb_agg(jsonb_build_object('rateBp', e->'rateBp', 'gross', -CAST(e->>'gross' AS bigint), 'net', -CAST(e->>'net' AS bigint), 'vat', -CAST(e->>'vat' AS bigint)) ORDER BY p)
                         FROM jsonb_array_elements(n.rates) WITH ORDINALITY AS x(e, p)),
                        n.id, :reason, -n.total_gross, -n.total_net, -n.total_vat,
-                       NULL, n.buyer_email, false, 'off', 1
-                FROM numbered n";
+                       n.buyer_nip, n.buyer_email, false,
+                       CASE WHEN n.ksef_status = 'accepted' THEN 'accepted' ELSE 'off' END,
+                       CASE WHEN n.ksef_status = 'accepted' THEN ".self::reference('n.returned_at', "n.seller->>'nip'", self::technical('correction', 'n.order_id'))." END,
+                       CASE WHEN n.ksef_status = 'accepted' THEN pg_temp.ksef_number(n.seller->>'nip', ".self::accepted('n.returned_at').', '.self::technical('correction', 'n.order_id').") END,
+                       CASE WHEN n.ksef_status = 'accepted' THEN ".self::accepted('n.returned_at')." END,
+                       CASE WHEN n.ksef_status = 'accepted' THEN ".self::ACCEPTED_VERSION.' ELSE 1 END
+                FROM numbered n';
     }
 }

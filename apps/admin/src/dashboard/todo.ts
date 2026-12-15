@@ -1,4 +1,4 @@
-import { AlertTriangle, BanknoteArrowDown, CreditCard, ImageOff, MessageSquare, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
+import { AlertTriangle, BanknoteArrowDown, CreditCard, FileX, ImageOff, MessageSquare, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { StaffMe } from "@/stores/auth";
@@ -81,6 +81,16 @@ export const TODO: TodoItem[] = [
     tone: "violet",
     roles: ["admin", "support"],
     queue: "paymentRefunds",
+  },
+  {
+    id: "ksef-rejected",
+    label: "Odrzucone w KSeF",
+    description: "Faktury, których KSeF nie przyjął.",
+    to: { name: "invoices", query: { ksefStatus: "rejected" } },
+    icon: FileX,
+    tone: "amber",
+    roles: ["admin", "support"],
+    queue: "rejectedInKsef",
   },
   {
     id: "inventory",

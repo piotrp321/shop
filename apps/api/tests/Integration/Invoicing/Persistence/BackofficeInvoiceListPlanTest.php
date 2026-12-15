@@ -31,6 +31,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class BackofficeInvoiceListPlanTest extends KernelTestCase
 {
     private const string COMPANY = '{"type":"company","name":"Firma Żółw sp. z o.o.","nip":"5260250274","street":"Długa 2","postalCode":"00-951","city":"Kraków"}';
+    /** An account with a few of the copies of manyAcceptedInvoices(). */
+    private const string CUSTOMER = 'customer-7';
 
     private Connection $connection;
 
@@ -64,6 +66,8 @@ final class BackofficeInvoiceListPlanTest extends KernelTestCase
             'state in KSeF' => [new ListBackofficeInvoices(ksefStatus: KsefStatus::Queued), ['invoicing_invoice_ksef_status_issued_at_id_idx']],
             'kind and state' => [new ListBackofficeInvoices(kind: InvoiceKind::Vat, ksefStatus: KsefStatus::Queued), ['invoicing_invoice_ksef_status_issued_at_id_idx', 'invoicing_invoice_kind_issued_at_id_idx']],
             'NIP' => [new ListBackofficeInvoices(search: $nip, kind: InvoiceKind::Vat, issuedFrom: $from), ['invoicing_invoice_buyer_nip_issued_at_id_idx']],
+            'customer' => [new ListBackofficeInvoices(customerId: self::CUSTOMER), ['invoicing_invoice_customer_issued_at_id_idx']],
+            'customer, kind and days' => [new ListBackofficeInvoices(kind: InvoiceKind::Vat, issuedFrom: $from, issuedBefore: $before, sort: BackofficeInvoiceSort::IssuedAscending, customerId: self::CUSTOMER), ['invoicing_invoice_customer_issued_at_id_idx']],
         ];
         foreach ($ordered as $case => [$query, $indexes]) {
             foreach ($this->plans($query) as $plan) {
@@ -128,7 +132,7 @@ final class BackofficeInvoiceListPlanTest extends KernelTestCase
      */
     private static function query(ListBackofficeInvoices $query, ?string $after): ListBackofficeInvoices
     {
-        return new ListBackofficeInvoices($query->search, $query->kind, $query->ksefStatus, $query->issuedFrom, $query->issuedBefore, $query->sort, $after, ListBackofficeInvoices::MAX_PER_PAGE);
+        return new ListBackofficeInvoices($query->search, $query->kind, $query->ksefStatus, $query->issuedFrom, $query->issuedBefore, $query->sort, $after, ListBackofficeInvoices::MAX_PER_PAGE, $query->customerId);
     }
 
     /**
@@ -176,6 +180,8 @@ final class BackofficeInvoiceListPlanTest extends KernelTestCase
             'issued_at' => "issued_at - g * interval '1 minute'",
             'buyer_nip' => 'NULL',
             'ksef_status' => "'accepted'",
+            // A few documents of each of many accounts, one of them CUSTOMER.
+            'customer_id' => "'customer-' || (g % 100)",
         ];
         $this->connection->executeStatement(\sprintf(
             'INSERT INTO invoicing_invoice (%s) SELECT %s FROM invoicing_invoice, generate_series(1, 400) AS g WHERE number = ?',

@@ -53,8 +53,8 @@ describe("OrdersView: the search by fragment and the range of days", () => {
     vi.unstubAllGlobals();
   });
 
-  const from = () => wrapper!.get("[data-testid=placed-from]");
-  const to = () => wrapper!.get("[data-testid=placed-to]");
+  const from = () => wrapper!.get("[data-testid=range-from]");
+  const to = () => wrapper!.get("[data-testid=range-to]");
   const value = (input: ReturnType<typeof from>) => (input.element as HTMLInputElement).value;
   // The selects of the toolbar: status, payment, delivery, the days, the sort and the page size.
   const daySelect = () => wrapper!.findAllComponents(Select)[3]!;
@@ -120,6 +120,21 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       await flushPromises();
       expect(queries().at(-1)).toEqual({});
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
+    });
+
+    it("says „Własny zakres” after midnight for the days of „Dziś”, which stay in the address", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      vi.setSystemTime(new Date("2026-12-31T22:58:30Z"));
+      wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "today");
+      await flushPromises();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Dziś");
+
+      vi.advanceTimersByTime(2 * 60_000);
+      await flushPromises();
+
+      expect(queries().at(-1)).toEqual({ placedFrom: "2026-12-31", placedTo: "2026-12-31" });
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Własny zakres");
     });
 
     it("closes an empty „Własny zakres” when the address changes from outside to one without days", async () => {
