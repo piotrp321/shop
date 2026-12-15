@@ -23,7 +23,7 @@ W zakresie:
   (`/discount-codes`, `/discount-codes/new`, `/discount-codes/:id`).
 - Dostawa: lista i formularz metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; sekcja „Dostawa”).
 - Treści: banery, sekcje strony głównej z wyróżnionymi kategoriami i strony informacyjne (`/content/…`; sekcja „Treści”).
-- Zamówienia: lista (`/orders`, także „Zwroty do wykonania” `?refund=pending`) i szczegóły (`/orders/:id`) z osią czasu.
+- Zamówienia: lista (`/orders`, także „Zwroty pieniędzy” `?refund=pending`) i szczegóły (`/orders/:id`) z osią czasu.
 - Panel bez PrimeVue, bez listy `LEGACY_FILES` w konfiguracji ESLint i bez mostu „starych list” w menu (sekcja
   „Usunięcie PrimeVue”).
 - Toasty w całym panelu: położenie względem paska zapisu i nazwa regionu (#507, #508, sekcja „Toasty”).
@@ -215,8 +215,8 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
 
 ## Zamówienia
 
-- **Lista** (`/orders`, H1 „Zamówienia”; na `?refund=pending` H1 „Zwroty do wykonania”; okruszki „Pulpit › Zamówienia”
-  albo „Pulpit › Zamówienia › Zwroty do wykonania”): wyszukiwanie numeru, e-maila albo fragmentu numeru, e-maila lub nazwiska po Enterze (3–254 znaki
+- **Lista** (`/orders`, H1 „Zamówienia”; na `?refund=pending` H1 „Zwroty pieniędzy”; okruszki „Pulpit › Zamówienia”
+  albo „Pulpit › Zamówienia › Zwroty pieniędzy”): wyszukiwanie numeru, e-maila albo fragmentu numeru, e-maila lub nazwiska po Enterze (3–254 znaki
   po przycięciu, z podpowiedzią; ponowny Enter z tą samą frazą odświeża listę), nad listą kafle kolejek (`OrderQueues`),
   zwarte filtry `Select` z ikoną: „Status”, „Płatność” (stany płatności poza stanem zwrotu do wykonania, „Zwroty do
   wykonania”, „Zwroty po terminie”), „Dostawa” (wyłączona z opisem w czasie wczytywania metod i po błędzie) i „Data” (okresy i „Własny zakres” z polami „Od” i „Do”), rozmiar strony 10/25/50 (domyślnie 25), stan
@@ -226,7 +226,7 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
   (`itemCount`), Kwota (do prawej), Płatność (stan płatności), Status (`Badge`), Dostawa (metoda), Akcje („Zobacz”
   w `RowActions`); przy zwrotach dodatkowo Kwota zwrotu i Termin zwrotu (z etykietą „Po terminie”). Poniżej 1024 px Pozycje i Data jako linie komórki Numer;
   poniżej 640 px tabela zamienia się w listę kart (numer jako link, status, klient z e-mailem, kwota, liczba pozycji,
-  data; w widoku „Zwroty do wykonania” także kwota i termin zwrotu, jak kolumny tabeli), bez przewijania w poziomie.
+  data; w widoku „Zwroty pieniędzy” także kwota i termin zwrotu, jak kolumny tabeli), bez przewijania w poziomie.
   Widok renderuje dokładnie jeden układ według `useMediaQuery("(min-width: 640px)")` (`@vueuse/core`, jak `AppLayout`),
   więc `order-row` i jego identyfikatory (`number`, `status`, `total`, …) są na wierszu tabeli albo na karcie, nigdy w
   obu; karty to lista `<ul>` z nazwą „Zamówienia”. Puste stany: „Nie ma jeszcze zamówień.” i wspólne „Brak wyników dla
@@ -407,7 +407,7 @@ identyfikatorów `back`, `success-message`, `confirm-box`, `confirm-action` ani 
   `src/`; `eslint.config.d.ts` nie deklaruje `LEGACY_FILES`.
 - Menu nie ma mostu „starych list”: `src/layout/AppMenuItem.vue` nie ma gałęzi `force`. Lista na `useListUrlState` ma
   filtry i rozmiar strony w adresie (pozycji w stronicowaniu adres nie ma), a `useListUrlState` obserwuje
-  `route.query`, więc wybór w menu „Zwroty do wykonania” na otwartej liście zamówień przełącza ją; klik z Ctrl, Cmd,
+  `route.query`, więc wybór w menu „Zwroty pieniędzy” na otwartej liście zamówień przełącza ją; klik z Ctrl, Cmd,
   Shift, Alt albo środkowym przyciskiem zostaje przeglądarce, a klik w pozycję menu z adresem, na którym lista już
   jest, nie wraca na pierwszą stronę. Composables zamówień, promocji i kodów nie mają obserwatorów `route.query` ani
   `filtersOf` / `statusOf`.

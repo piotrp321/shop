@@ -116,7 +116,7 @@ export const MENU: MenuSection[] = [
           {
             kind: "leaf",
             id: "order-refunds",
-            label: "Zwroty do wykonania",
+            label: "Zwroty pieniędzy",
             to: { name: "orders", query: { refund: "pending" } },
             matches: refundsToDo,
             priority: 1,
@@ -125,7 +125,7 @@ export const MENU: MenuSection[] = [
           {
             kind: "leaf",
             id: "payment-refunds",
-            label: "Zwroty płatności",
+            label: "Wpłaty do zwrotu",
             to: { name: "payment-refunds" },
             matches: named("payment-refunds"),
             visible: canCompleteRefunds,

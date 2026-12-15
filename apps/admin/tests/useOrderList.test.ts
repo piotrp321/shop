@@ -496,7 +496,7 @@ describe("useOrderList", () => {
       expect(list.sort.value).toBeNull();
       expect(list.sortOptions.value).toHaveLength(4);
       for (const option of list.sortOptions.value) {
-        expect(option.disabledReason, option.value).toBe("Zwroty do wykonania są w kolejności terminu zwrotu.");
+        expect(option.disabledReason, option.value).toBe("Zwroty pieniędzy są w kolejności terminu zwrotu.");
       }
 
       list.selectPayment(null);
@@ -601,7 +601,7 @@ describe("useOrderList", () => {
       expect(queries()).toEqual([{ refund: "overdue" }]);
       expect(list.sort.value).toBeNull();
       expect(list.rangeDisabled.value).toBe(true);
-      expect(list.sortOptions.value.every((option) => option.disabledReason === "Zwroty do wykonania są w kolejności terminu zwrotu.")).toBe(true);
+      expect(list.sortOptions.value.every((option) => option.disabledReason === "Zwroty pieniędzy są w kolejności terminu zwrotu.")).toBe(true);
     });
 
     it("switches the open list to the overdue refunds when the address changes, from the first page with one request", async () => {

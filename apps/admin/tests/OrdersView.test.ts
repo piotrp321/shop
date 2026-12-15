@@ -149,14 +149,14 @@ describe("OrdersView", () => {
     expect(crumbs.get("[aria-current=page]").text()).toBe("Zamówienia");
   });
 
-  it("has the H1 „Zwroty do wykonania” and the crumbs „Pulpit › Zamówienia › Zwroty do wykonania” for the refunds, with a link back to the list", async () => {
+  it("has the H1 „Zwroty pieniędzy” and the crumbs „Pulpit › Zamówienia › Zwroty pieniędzy” for the refunds, with a link back to the list", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView("/orders?refund=pending");
 
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-    expect(crumbs.text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty do wykonania$/);
-    expect(crumbs.get("[aria-current=page]").text()).toBe("Zwroty do wykonania");
+    expect(crumbs.text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty pieniędzy$/);
+    expect(crumbs.get("[aria-current=page]").text()).toBe("Zwroty pieniędzy");
     expect(crumbs.get("a[href='/orders']").text()).toBe("Zamówienia");
   });
 
@@ -211,7 +211,7 @@ describe("OrdersView", () => {
     expect(row.get("td").text()).toContain("Data: 05.11.2026, 13:30:00");
   });
 
-  it("shows the amount and the due date of the refunds to do, with „Po terminie” for an overdue one", async () => {
+  it("shows the refunds of money as their own queue: the order with the day it was placed, the customer, the amount and the due date, with „Po terminie” for an overdue one", async () => {
     serve({
       items: [
         order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } }),
@@ -221,8 +221,11 @@ describe("OrdersView", () => {
     });
     wrapper = await mountView("/orders?refund=pending");
 
-    expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Numer", "Data", "Klient", "Pozycje", "Kwota", "Płatność", "Status", "Dostawa", "Kwota zwrotu", "Termin zwrotu", "Akcje"]);
+    expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Zamówienie", "Klient", "Kwota zwrotu", "Termin zwrotu", "Status", "Akcje"]);
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
+    expect(wrapper.get("[data-testid=refunds-description]").text()).toContain("14 dni od zwrotu albo anulowania");
     const rows = wrapper.findAll("[data-testid=order-row]");
+    expect(rows[0]!.get("[data-testid=placed-at]").text()).not.toBe("");
     expect(rows[0]!.get("[data-testid=refund-amount]").text().replace(/\s/g, " ")).toBe("399,98 zł");
     expect(rows[0]!.get("[data-testid=refund-due] span").text()).toBe("01.11.2026");
     expect(rows[0]!.get("[data-testid=refund-due] small").text()).toBe("13:30");
@@ -293,7 +296,7 @@ describe("OrdersView", () => {
       wrapper = await mountView("/orders?refund=pending");
 
       expect(sortTrigger().text()).toBe("Sortuj: Termin zwrotu");
-      expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Zwroty do wykonania są w kolejności terminu zwrotu.");
+      expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Zwroty pieniędzy są w kolejności terminu zwrotu.");
       sortTrigger().element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await flushPromises();
       const options = [...document.body.querySelectorAll<HTMLElement>("[role=option]")].slice(-4);
@@ -503,9 +506,9 @@ describe("OrdersView", () => {
     paymentSelect().vm.$emit("update:modelValue", "refund:pending");
     await flushPromises();
     expect(queries().at(-1)).toEqual({ refund: "pending" });
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
-    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty pieniędzy");
 
     paymentSelect().vm.$emit("update:modelValue", "refund:overdue");
     await flushPromises();
@@ -524,11 +527,11 @@ describe("OrdersView", () => {
     wrapper = await mountView("/orders?refund=overdue");
 
     expect(queries()).toEqual([{ refund: "overdue" }]);
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
     expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty po terminie");
   });
 
-  it("switches the open list to the refunds when the address changes (the menu item „Zwroty do wykonania”), without a reload", async () => {
+  it("switches the open list to the refunds when the address changes (the menu item „Zwroty pieniędzy”), without a reload", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView();
     mocks.get.mockClear();
@@ -537,8 +540,8 @@ describe("OrdersView", () => {
     await flushPromises();
 
     expect(queries()).toEqual([{ refund: "pending" }]);
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
-    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty pieniędzy");
   });
 
   it("shows the list filtered by the address, with the filters filled in", async () => {
@@ -583,7 +586,7 @@ describe("OrdersView", () => {
       serve({ items: [order("R-100001")], nextCursor: null });
       wrapper = await mountView();
 
-      expect(tiles().map((tile) => tile.get("h2").text())).toEqual(["Opłacone do wysłania", "Oczekuje na płatność", "Zwroty do wykonania", "Zwroty po terminie", "Zgłoszenia zwrotów"]);
+      expect(tiles().map((tile) => tile.get("h2").text())).toEqual(["Opłacone do wysłania", "Oczekuje na płatność", "Zwroty pieniędzy", "Zwroty po terminie", "Zgłoszenia do decyzji"]);
       expect(tiles().map((tile) => tile.get("[data-testid=stat-value]").text())).toEqual(["4", "1000+", "4", "4", "4"]);
       expect(wrapper.get("[data-testid=queue-paid]").attributes("href")).toBe("/orders?status=paid");
       expect(wrapper.get("[data-testid=queue-awaiting]").attributes("href")).toBe("/orders?status=new");
@@ -689,12 +692,12 @@ describe("OrdersView", () => {
       expect(queries().at(-1)).toEqual({ refund: "overdue" });
     });
 
-    it("offers a pending refund once, as „Zwroty do wykonania” with the columns of the refund", async () => {
+    it("offers a pending refund once, as „Zwroty pieniędzy” with the columns of the refund", async () => {
       serve({ items: [order("R-100001")], nextCursor: null });
       wrapper = await mountView();
 
       const labels = paymentSelect().findAllComponents({ name: "SelectItem" }).map((item) => item.text());
-      expect(labels).toContain("Zwroty do wykonania");
+      expect(labels).toContain("Zwroty pieniędzy");
       expect(labels).not.toContain("Zwrot do wykonania");
     });
 

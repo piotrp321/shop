@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, ClipboardList, Hourglass, PackageCheck, RefreshCw } from "lucide-vue-next";
+import { AlertTriangle, ClipboardList, Hourglass, MessageSquareWarning, PackageCheck, RefreshCw } from "lucide-vue-next";
 import { computed, type Component } from "vue";
 import { RouterLink, type RouteLocationRaw } from "vue-router";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,18 @@ import type { useOrderQueues } from "./useOrderQueues";
  * The cards over the order list (OrderStatisticWidget of Paces: the number, a filled round icon, the title in capitals;
  * without the change badge, the API has no comparison). Each card is a link that sets the filter of the list. A card
  * whose count the role does not get is not shown and the row has as many columns as it has cards. The state of the counts
- * is their own: loading is a row of skeletons, an error a line with „Spróbuj ponownie”; the table never waits.
+ * is their own: loading is a row of skeletons, an error a line with „Spróbuj ponownie”; the table never waits. `tiles`
+ * picks the cards and their order (the order list has its own default, the request list the queues of the requests).
  */
-const props = defineProps<{ queues: ReturnType<typeof useOrderQueues> }>();
+type TileKey = "paidToShip" | "awaitingPayment" | "pendingRefunds" | "overdueRefunds" | "returnRequests" | "overdueComplaints";
+
+const props = withDefaults(defineProps<{ queues: ReturnType<typeof useOrderQueues>; tiles?: TileKey[]; label?: string }>(), {
+  tiles: () => ["paidToShip", "awaitingPayment", "pendingRefunds", "overdueRefunds", "returnRequests"],
+  label: "Kolejki zamówień",
+});
 
 interface Tile {
-  key: "paidToShip" | "awaitingPayment" | "pendingRefunds" | "overdueRefunds" | "returnRequests";
+  key: TileKey;
   title: string;
   icon: Component;
   // The filled circle of Paces (bg-primary, bg-warning, ...), whole class names so that Tailwind finds them.
@@ -29,13 +35,15 @@ interface Tile {
 const TILES: Tile[] = [
   { key: "paidToShip", title: "Opłacone do wysłania", icon: PackageCheck, circle: "bg-primary", to: { name: "orders", query: { status: "paid" } }, testId: "queue-paid" },
   { key: "awaitingPayment", title: "Oczekuje na płatność", icon: Hourglass, circle: "bg-status-warning", to: { name: "orders", query: { status: "new" } }, testId: "queue-awaiting" },
-  { key: "pendingRefunds", title: "Zwroty do wykonania", icon: RefreshCw, circle: "bg-kpi-teal", to: { name: "orders", query: { refund: "pending" } }, testId: "queue-refunds" },
+  { key: "pendingRefunds", title: "Zwroty pieniędzy", icon: RefreshCw, circle: "bg-kpi-teal", to: { name: "orders", query: { refund: "pending" } }, testId: "queue-refunds" },
   { key: "overdueRefunds", title: "Zwroty po terminie", icon: AlertTriangle, circle: "bg-status-danger", to: { name: "orders", query: { refund: "overdue" } }, testId: "queue-overdue" },
-  { key: "returnRequests", title: "Zgłoszenia zwrotów", icon: ClipboardList, circle: "bg-status-success", to: { name: "return-requests" }, testId: "queue-return-requests" },
+  { key: "returnRequests", title: "Zgłoszenia do decyzji", icon: ClipboardList, circle: "bg-status-success", to: { name: "return-requests" }, testId: "queue-return-requests" },
+  // The complaints past their term are the oldest of the queue, which is in the order of submission: at its top.
+  { key: "overdueComplaints", title: "Reklamacje po terminie", icon: MessageSquareWarning, circle: "bg-status-danger", to: { name: "return-requests", query: { kind: "complaint" } }, testId: "queue-overdue-complaints" },
 ];
 
 const visible = computed(() =>
-  TILES.flatMap((tile) => {
+  props.tiles.flatMap((key) => TILES.filter((tile) => tile.key === key)).flatMap((tile) => {
     const count = props.queues.data.value?.[tile.key] ?? null;
     return count === null ? [] : [{ tile, value: formatCount(count) }];
   }),
@@ -46,16 +54,16 @@ const COLUMNS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:g
 
 <template>
   <section
-    aria-label="Kolejki zamówień"
+    :aria-label="label"
     data-testid="order-queues"
   >
     <div
       v-if="queues.loading.value"
       data-testid="queues-loading"
-      class="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-5"
+      :class="['grid grid-cols-1 gap-2.5 md:grid-cols-2', COLUMNS[tiles.length]]"
     >
       <Skeleton
-        v-for="index in 5"
+        v-for="index in tiles.length"
         :key="index"
         class="h-32 rounded-lg"
       />

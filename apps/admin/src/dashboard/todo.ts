@@ -1,4 +1,4 @@
-import { AlertTriangle, BanknoteArrowDown, CreditCard, FileX, ImageOff, MessageSquare, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
+import { AlertTriangle, BanknoteArrowDown, ClipboardList, CreditCard, FileX, ImageOff, MessageSquare, MessageSquareWarning, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { StaffMe } from "@/stores/auth";
@@ -53,8 +53,28 @@ export const TODO: TodoItem[] = [
     queue: "awaitingPayment",
   },
   {
+    id: "return-requests",
+    label: "Zgłoszenia do decyzji",
+    description: "Zwroty i reklamacje klientów, które czekają na decyzję.",
+    to: { name: "return-requests" },
+    icon: ClipboardList,
+    tone: "blue",
+    roles: ["admin", "support", "warehouse"],
+    queue: "returnRequests",
+  },
+  {
+    id: "overdue-complaints",
+    label: "Reklamacje po terminie",
+    description: "Reklamacje bez odpowiedzi po 14 dniach (art. 7a).",
+    to: { name: "return-requests", query: { kind: "complaint" } },
+    icon: MessageSquareWarning,
+    tone: "amber",
+    roles: ["admin", "support", "warehouse"],
+    queue: "overdueComplaints",
+  },
+  {
     id: "refunds",
-    label: "Zwroty do wykonania",
+    label: "Zwroty pieniędzy",
     description: "Zwroty pieniędzy, które trzeba jeszcze wykonać.",
     to: { name: "orders", query: { refund: "pending" } },
     icon: Undo2,
@@ -74,7 +94,7 @@ export const TODO: TodoItem[] = [
   },
   {
     id: "payment-refunds",
-    label: "Zwroty płatności do wykonania",
+    label: "Wpłaty do zwrotu",
     description: "Płatności, które trzeba oddać klientowi.",
     to: { name: "payment-refunds" },
     icon: BanknoteArrowDown,

@@ -255,7 +255,7 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   | Główne | Pulpit (`/`) | — | wszyscy |
   | Sklep | Katalog | Produkty `/products`, Kategorie `/categories`, Opinie `/reviews` | wszyscy (Opinie według roli) |
   | Sklep | Magazyn | Magazyny `/warehouses`, Stany magazynowe `/inventory`, Przesunięcia `/stock-transfers` | wszyscy |
-  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty do wykonania `/orders?refund=pending` i Zwroty płatności `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty), Faktury `/invoices` (`admin`, `support`) | `admin`, `support`, `warehouse` |
+  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty pieniędzy `/orders?refund=pending` i Wpłaty do zwrotu `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty), Faktury `/invoices` (`admin`, `support`) | `admin`, `support`, `warehouse` |
   | Sklep | Klienci `/customers` | — | `admin`, `support` |
   | Sklep | Dostawa `/delivery` | — | `admin` |
   | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | wszyscy |
@@ -382,7 +382,7 @@ do adresu trafia dopiero zastosowana fraza.
   nie trafia do adresu: trzyma ją pamięć list w karcie przeglądarki („Powrót do listy”), więc przeładowanie wraca na
   pierwszą stronę.
   - `useListUrlState` obserwuje `route.query`: zmiana z zewnątrz przy zamontowanym widoku (pozycja menu
-    „Zwroty do wykonania” na `/orders`, wyszukiwarka topbaru na `/products`, link „Do obsługi”, Wstecz i Dalej
+    „Zwroty pieniędzy” na `/orders`, wyszukiwarka topbaru na `/products`, link „Do obsługi”, Wstecz i Dalej
     przeglądarki) ustawia filtry, porzuca kursory i zaczyna od pierwszej strony; własny zapis listy przez
     `router.replace` nie wysyła drugiego żądania.
   - Walidacja parametrów przed pierwszym żądaniem: nieznana wartość `status`, `refund`, `sort` albo `perPage` jest pomijana
@@ -404,7 +404,7 @@ do adresu trafia dopiero zastosowana fraza.
   - Nawigacja panelu do listy z innego ekranu (okruszki, linki, pozycja menu) bez żadnego parametru listy jest
     powrotem: dostaje zapamiętane parametry przekierowaniem strażnika routera (adres je pokazuje, jak po Wstecz; tylko
     pod tą samą ścieżką, więc karta innego klienta zaczyna od nowa), a potem stronę i przewinięcie. Link z własnymi
-    parametrami listy (zadanie pulpitu, „Zwroty do wykonania”, wyszukiwarka topbaru) nie jest powrotem: otwiera
+    parametrami listy (zadanie pulpitu, „Zwroty pieniędzy”, wyszukiwarka topbaru) nie jest powrotem: otwiera
     dokładnie je, od pierwszej strony i bez przewijania, także gdy są takie same jak przy wyjściu. Pozycja menu
     wskazująca otwartą listę dalej zdejmuje jej filtry.
   - `useCursorPager` z opcją `memory` (dają ją `useListUrlState().pager` i karta klienta) zapisuje każdą pokazaną
@@ -427,7 +427,7 @@ do adresu trafia dopiero zastosowana fraza.
     statusu przez listę raz, w `tests/useOrderList.test.ts`.
 - **Pozycje menu a stan listy**: wybór pozycji menu to zwykła nawigacja routera. Listy zapisują filtry do adresu, więc
   adres zawsze je odzwierciedla, a pozycja, której cel jest równy bieżącej lokalizacji, nic nie zmienia (router
-  odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty do wykonania” na otwartej liście zamówień zmienia adres,
+  odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty pieniędzy” na otwartej liście zamówień zmienia adres,
   więc lista przełącza się bez przeładowania. Klik z Ctrl, Cmd, Shift, Alt albo środkowym przyciskiem zostaje
   przeglądarce (nowa karta) i nie zamyka szuflady. Lista rozpoznaje „swój” widok po nazwie trasy, nie po ścieżce.
 - **Rozmiar strony** (każda z sześciu list): 10, 25 albo 50 (`perPage`
@@ -626,7 +626,7 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   liczby; widoczny według ról, a po wczytaniu pulpitu tylko gdy API dało jego kolejkę (nie `null`):
   - „Opłacone do wysłania” → `/orders?status=paid` (`admin`, `support`, `warehouse`);
   - „Czekają na płatność” → `/orders?status=new` (`admin`, `support`);
-  - „Zwroty do wykonania” → `/orders?refund=pending` (`admin`, `support`);
+  - „Zwroty pieniędzy” → `/orders?refund=pending` (`admin`, `support`);
   - „Zwroty po terminie” → `/orders?refund=overdue` (`admin`, `support`);
   - „Odrzucone w KSeF” → `/invoices?ksefStatus=rejected` (`admin`, `support`);
   - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`admin`, `warehouse`);
@@ -726,7 +726,7 @@ Odstępstwa (funkcja):
 - Wiersze sum pokazują tylko to, co liczy API (netto, VAT, brutto, rabaty, dostawa), bez „Sub Total” i podatku
   w procentach; ostatni wiersz to „Razem brutto”.
 - „Faktury” są w kolumnie bocznej, a „Płatności” i „Kompletacja” w głównej, bo Paces ich nie ma.
-- „Płatność” na liście zawiera też „Zwroty do wykonania” i „Zwroty po terminie” (zamiast przełączników), a filtr
+- „Płatność” na liście zawiera też „Zwroty pieniędzy” i „Zwroty po terminie” (zamiast przełączników), a filtr
   „Data” ma okresy i „Własny zakres” z polami „Od” i „Do”.
 
 ## Responsywność

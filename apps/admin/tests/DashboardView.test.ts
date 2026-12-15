@@ -20,9 +20,11 @@ function todo(wrapper: VueWrapper) {
 
 const PAID = ["Opłacone do wysłania", "/orders?status=paid"];
 const NEW = ["Czekają na płatność", "/orders?status=new"];
-const REFUNDS = ["Zwroty do wykonania", "/orders?refund=pending"];
+const REQUESTS = ["Zgłoszenia do decyzji", "/return-requests"];
+const COMPLAINTS = ["Reklamacje po terminie", "/return-requests?kind=complaint"];
+const REFUNDS = ["Zwroty pieniędzy", "/orders?refund=pending"];
 const OVERDUE = ["Zwroty po terminie", "/orders?refund=overdue"];
-const PAYMENT_REFUNDS = ["Zwroty płatności do wykonania", "/payment-refunds"];
+const PAYMENT_REFUNDS = ["Wpłaty do zwrotu", "/payment-refunds"];
 const KSEF = ["Odrzucone w KSeF", "/invoices?ksefStatus=rejected"];
 const INVENTORY = ["Stany magazynowe", "/inventory?level=out_of_stock"];
 const LOW = ["Niski stan", "/inventory?level=low_stock"];
@@ -30,11 +32,11 @@ const IMAGES = ["Produkty bez zdjęć", "/products?images=none"];
 const PROMOTIONS = ["Aktywne promocje", "/promotions?status=active"];
 const CODES = ["Kody rabatowe", "/discount-codes?status=active"];
 
-/** The queues the API gives a role (the voters of the modules that own them): 1, 2, 3, ... (9 for the later row „Odrzucone w KSeF”), null for the rest. */
+/** The queues the API gives a role (the voters of the modules that own them): 1, 2, 3, ... (9 for the later row „Odrzucone w KSeF”, 10 and 11 for the requests), null for the rest. */
 const QUEUES_OF: Record<Role, ReturnType<typeof queues>> = {
-  admin: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), rejectedInKsef: count(9), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }),
-  support: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), rejectedInKsef: count(9) }),
-  warehouse: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7) }),
+  admin: queues({ paidToShip: count(1), awaitingPayment: count(2), returnRequests: count(10), overdueComplaints: count(11), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), rejectedInKsef: count(9), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }),
+  support: queues({ paidToShip: count(1), awaitingPayment: count(2), returnRequests: count(10), overdueComplaints: count(11), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), rejectedInKsef: count(9) }),
+  warehouse: queues({ paidToShip: count(1), returnRequests: count(10), overdueComplaints: count(11), outOfStockVariants: count(6), lowStockVariants: count(7) }),
   marketing: queues({ productsWithoutImages: count(8) }),
 };
 
@@ -221,9 +223,9 @@ describe("DashboardView", () => {
 
   describe("„Do obsługi” by role", () => {
     it.each([
-      ["admin", [PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]],
-      ["support", [PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF]],
-      ["warehouse", [PAID, INVENTORY, LOW]],
+      ["admin", [PAID, NEW, REQUESTS, COMPLAINTS, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]],
+      ["support", [PAID, NEW, REQUESTS, COMPLAINTS, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF]],
+      ["warehouse", [PAID, REQUESTS, COMPLAINTS, INVENTORY, LOW]],
       ["marketing", [IMAGES, PROMOTIONS, CODES]],
     ] as [Role, string[][]][])("shows %s the rows of their role, in order", async (role, rows) => {
       serve(dashboard({ queues: QUEUES_OF[role], system: null }));
@@ -245,7 +247,7 @@ describe("DashboardView", () => {
       wrapper = await mountDashboard(["admin"]);
 
       const counts = wrapper.findAll("[data-testid=todo-item]").map((item) => item.find("[data-testid=todo-count]").exists() && item.get("[data-testid=todo-count]").text());
-      expect(counts).toEqual(["1", "2", "3", "4", "5", "9", "6", "7", "8", false, false]);
+      expect(counts).toEqual(["1", "2", "10", "11", "3", "4", "5", "9", "6", "7", "8", false, false]);
     });
 
     it("shows „1000+” for a capped queue and keeps a row with 0", async () => {
@@ -269,7 +271,7 @@ describe("DashboardView", () => {
       mocks.get.mockImplementation(async () => new Promise(() => {}));
       wrapper = await mountDashboard(["support"]);
 
-      expect(todo(wrapper)).toEqual([PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF]);
+      expect(todo(wrapper)).toEqual([PAID, NEW, REQUESTS, COMPLAINTS, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF]);
       expect(wrapper.find("[data-testid=todo-count]").exists()).toBe(false);
     });
 
@@ -414,7 +416,7 @@ describe("DashboardView", () => {
         expect(card.get("[data-testid=orders-retry]").text()).toBe("Spróbuj ponownie");
         expect(wrapper.find("[data-testid=dashboard-error]").exists()).toBe(false);
         expect(wrapper.get("[data-testid=product-count]").text()).toBe("412");
-        expect(todo(wrapper)).toHaveLength(11);
+        expect(todo(wrapper)).toHaveLength(13);
       });
 
       it("gives no retry for a 403, which a retry would not change", async () => {

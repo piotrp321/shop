@@ -228,6 +228,7 @@ describe("OrderDetailView", () => {
   let successToast: MockInstance<typeof toast.success>;
 
   const text = (id: string) => wrapper!.get(`[data-testid=${id}]`).text().replace(/\s+/g, " ");
+  const label = (id: string) => wrapper!.get(`[data-testid=${id}]`).attributes("aria-label");
   const dialog = (id: string) => page().get(`[data-testid=change-dialog] [data-testid=${id}]`);
   const heading = (name: string) => [...document.querySelectorAll("h2")].find((element) => element.textContent?.trim() === name);
 
@@ -1687,6 +1688,7 @@ describe("OrderDetailView", () => {
       currency: "PLN",
       ksefStatus: "accepted",
       correctedInvoiceId: null,
+      returnSequence: null,
       ...overrides,
     });
     const invoiceReads = () => mocks.get.mock.calls.filter(([path]) => path === INVOICES).length;
@@ -1945,8 +1947,9 @@ describe("OrderDetailView", () => {
     it("offers the restock of a return only when the API allows it and the return is not restocked, also as the only action", async () => {
       serve(returned());
       wrapper = await mountView();
-      expect(text("restock-return-1")).toBe("Zwrot 1: przyjmij towar na stan");
-      expect(wrapper.find("[data-testid=actions]").exists()).toBe(true);
+      expect(label("restock-return-1")).toBe("Przyjmij towar na stan: zwrot 1");
+      // The action is in the row of the return, so the card of the actions is not there for it alone.
+      expect(wrapper.find("[data-testid=actions]").exists()).toBe(false);
       wrapper.unmount();
 
       serve(returned({ canRestockReturn: false }));
@@ -2329,12 +2332,12 @@ describe("OrderDetailView", () => {
       const items = wrapper.findAll("[data-testid=order-return]");
       expect(items.map((item) => item.get("[data-testid=order-return-title]").text())).toEqual(["Zwrot 1", "Zwrot 2"]);
       expect(items[0]!.findAll("[data-testid=order-return-line]").map((line) => line.text())).toEqual(["Buty szosowe Tarvik Asfalt 200 (czarne, 42): 2 szt.", "Bidon: 1 szt."]);
-      expect(items[0]!.get("[data-testid=order-return-refund-state]").text()).toMatch(/^Wykonany 12\.11\.2026.*, celina$/);
-      expect(items[0]!.get("[data-testid=order-return-restock]").text()).toBe("Czeka na przyjęcie na stan");
+      expect(items[0]!.get("[data-testid=order-return-refund-state]").text()).toMatch(/^Wykonany\s*12\.11\.2026.*, celina$/);
+      expect(items[0]!.get("[data-testid=order-return-restock]").text()).toBe("Czeka na przyjęcie");
       expect(items[1]!.get("[data-testid=order-return-refund-amount]").text().replace(/\s/g, " ")).toBe("25,00 zł");
-      expect(items[1]!.get("[data-testid=order-return-refund-state]").text()).toBe("Do wykonania");
       expect(items[1]!.get("[data-testid=order-return-refund-overdue]").text()).toBe("Po terminie");
-      expect(items[1]!.get("[data-testid=order-return-restock]").text()).toMatch(/^Przyjęty na stan 13\.11\.2026.*, marek$/);
+      expect(items[1]!.get("[data-testid=order-return-refund-due]").text()).toMatch(/^\d\d\.\d\d\.\d{4}/);
+      expect(items[1]!.get("[data-testid=order-return-restock]").text()).toMatch(/^Przyjęty na stan\s*13\.11\.2026.*, marek$/);
       expect(text("order-returns-payment-id")).toBe(PAYMENT_ID);
     });
 
@@ -2349,11 +2352,27 @@ describe("OrderDetailView", () => {
       serve(delivered({ returns: two(), canCompleteRefund: true, canRestockReturn: true }));
       wrapper = await mountView();
 
-      expect(text("complete-return-refund-2")).toBe("Zwrot 2: oznacz zwrot pieniędzy jako wykonany");
+      expect(label("complete-return-refund-2")).toBe("Oznacz zwrot pieniędzy jako wykonany: zwrot 2");
       expect(wrapper.find("[data-testid=complete-return-refund-1]").exists()).toBe(false);
       expect(wrapper.find("[data-testid=complete-refund]").exists()).toBe(false);
-      expect(text("restock-return-1")).toBe("Zwrot 1: przyjmij towar na stan");
+      expect(label("restock-return-1")).toBe("Przyjmij towar na stan: zwrot 1");
       expect(wrapper.find("[data-testid=restock-return-2]").exists()).toBe(false);
+    });
+
+    it("leads from a return to its request and to its correction, read once with the documents of „Faktury”", async () => {
+      const correction = { invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/1/12/2026", issuedAt: "2026-11-12T10:15:00+00:00", totalGross: -19999, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: "i-1", returnSequence: 1 } as const;
+      invoicesAnswer = async () => ({ data: { items: [correction] }, response: { status: 200 } });
+      const [first, second] = two();
+      serve(delivered({ returns: [{ ...first!, requestId: "rq-1" }, second!] }));
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=order-return-request-1]").attributes("href")).toBe("/return-requests/rq-1");
+      expect(label("order-return-correction-1")).toBe("Zobacz korektę KOR/1/12/2026: zwrot 1");
+      expect(wrapper.get("[data-testid=order-return-correction-1]").attributes("href")).toBe("/invoices/i-2");
+      expect(wrapper.find("[data-testid=order-return-request-2]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=order-return-correction-2]").exists()).toBe(false);
+      expect(mocks.get.mock.calls.filter(([path]) => path === INVOICES)).toHaveLength(1);
+      invoicesAnswer = async () => ({ data: { items: [] }, response: { status: 200 } });
     });
 
     it("has no refund or restock actions when the API does not allow them", async () => {

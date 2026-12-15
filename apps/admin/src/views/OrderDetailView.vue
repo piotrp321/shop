@@ -20,6 +20,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { focusAfterAction } from "@/lib/focus";
 import { canCompleteRefunds, canManageInvoices, canViewCustomers } from "@/auth/permissions";
 import OrderInvoices from "@/invoices/OrderInvoices.vue";
+import type { OrderInvoice } from "@/invoices/useOrderInvoices";
 import PaymentStateLabel from "@/orders/PaymentState.vue";
 import { thumbnailSources } from "@/products/thumbnail";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
@@ -136,7 +137,12 @@ watch(
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 // The operations of the header of the order: the transitions the API allows and the work to finish (refunds, the tracking number, restocking).
-const hasActions = computed(() => actions.value.length > 0 || cancellationRefundToDo.value || returnRefundsToDo.value.length > 0 || canChangeTrackingNumber.value || returnsToRestock.value.length > 0);
+// The refunds and restocks of the returns are the actions in the rows of „Zwroty”.
+const hasActions = computed(() => actions.value.length > 0 || cancellationRefundToDo.value || canChangeTrackingNumber.value);
+const refundableReturns = computed(() => returnRefundsToDo.value.map((item) => item.returnId));
+const restockableReturns = computed(() => returnsToRestock.value.map((item) => item.returnId));
+// The documents „Faktury” read, for the corrections of the returns.
+const documents = ref<OrderInvoice[] | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 
 const title = computed(() => {
@@ -210,8 +216,6 @@ type Pending =
 const CANCEL_PAYMENT_WARNING = "Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.";
 const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] max-w-none overflow-y-auto sm:max-w-none";
 const REFUND_LABEL = "Oznacz zwrot jako wykonany";
-const returnRefundLabel = (sequence: number): string => `Zwrot ${sequence}: oznacz zwrot pieniędzy jako wykonany`;
-const restockLabel = (sequence: number): string => `Zwrot ${sequence}: przyjmij towar na stan`;
 
 const dialogOpen = ref(false);
 // What the window is about; it stays after the window closes, so that the title does not go empty while it fades.
@@ -890,17 +894,6 @@ function statusName(status: string | undefined): string {
                 {{ REFUND_LABEL }}
               </Button>
               <Button
-                v-for="toDo in returnRefundsToDo"
-                :key="`refund-${toDo.returnId}`"
-                type="button"
-                variant="secondary"
-                :data-testid="`complete-return-refund-${toDo.sequence}`"
-                class="h-auto min-h-9.25 max-w-full whitespace-normal text-left"
-                @click="open({ kind: 'refund', returnId: toDo.returnId, sequence: toDo.sequence }, $event.currentTarget)"
-              >
-                {{ returnRefundLabel(toDo.sequence) }}
-              </Button>
-              <Button
                 v-if="canChangeTrackingNumber"
                 type="button"
                 variant="secondary"
@@ -908,17 +901,6 @@ function statusName(status: string | undefined): string {
                 @click="openTracking($event.currentTarget)"
               >
                 {{ trackingActionLabel }}
-              </Button>
-              <Button
-                v-for="toRestock in returnsToRestock"
-                :key="`restock-${toRestock.returnId}`"
-                type="button"
-                variant="secondary"
-                :data-testid="`restock-return-${toRestock.sequence}`"
-                class="h-auto min-h-9.25 max-w-full whitespace-normal text-left"
-                @click="open({ kind: 'restock', returnId: toRestock.returnId, sequence: toRestock.sequence }, $event.currentTarget)"
-              >
-                {{ restockLabel(toRestock.sequence) }}
               </Button>
             </div>
           </div>
@@ -1335,6 +1317,11 @@ function statusName(status: string | undefined): string {
             :returns="order.returns"
             :lines="order.lines"
             :payment-id="order.paymentId"
+            :documents="documents"
+            :refundable="refundableReturns"
+            :restockable="restockableReturns"
+            @refund="(item, trigger) => open({ kind: 'refund', returnId: item.returnId, sequence: item.sequence }, trigger)"
+            @restock="(item, trigger) => open({ kind: 'restock', returnId: item.returnId, sequence: item.sequence }, trigger)"
           />
         </FormSection>
 
@@ -1739,6 +1726,7 @@ function statusName(status: string | undefined): string {
           v-if="showInvoices"
           :order-id="order.orderId"
           :version="order.version"
+          @documents="(read) => (documents = read)"
         />
       </div>
     </div>

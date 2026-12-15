@@ -259,7 +259,7 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
       expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
       const reason = wrapper.get("[data-testid=range-hint]");
-      expect(reason.text()).toBe("Zwroty do wykonania nie łączą się z zakresem dat.");
+      expect(reason.text()).toBe("Zwroty pieniędzy nie łączą się z zakresem dat.");
       expect(reason.attributes("role")).toBe("status");
       expect(wrapper.get("[data-testid=day-filter]").attributes("aria-describedby")).toContain(reason.attributes("id"));
 

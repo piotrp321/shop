@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useMediaQuery } from "@vueuse/core";
 import { CircleCheck } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { toast } from "vue-sonner";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
@@ -11,6 +13,7 @@ import ListToolbar from "@/components/list/ListToolbar.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,7 +29,13 @@ import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import { canExport } from "@/csv/csvExport";
 import { useAuthStore } from "@/stores/auth";
 
+/**
+ * „Wpłaty do zwrotu” (docs/features/payment/spec.md): the payments the shop has to give back (paid after the order was
+ * cancelled or after its deadline, or paid twice), as the refunds of the Paces template (apps-ecommerce-refunds): the
+ * order, the customer, the payment, the reason, the amount, since when, the state and, once done, who did it and when.
+ */
 const auth = useAuthStore();
+const tableLayout = useMediaQuery("(min-width: 640px)");
 const list = usePaymentRefundList();
 const { query, state, saving, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
@@ -50,13 +59,18 @@ const UNKNOWN_NUMBER = "Nieznany numer";
 const orderName = (refund: PaymentRefundItem) => (refund.orderNumber === null ? "nieznane zamówienie" : refund.orderNumber);
 const amountOf = (refund: PaymentRefundItem) => formatMoney(refund.amount, refund.currency);
 
+/** The beginning of the id of a payment, enough to find it at the provider with the rest in its title. */
+const shortId = (paymentId: string) => paymentId.slice(0, 8);
+
 const columns = computed<ListColumn<PaymentRefundItem>[]>(() => [
   { key: "order", header: "Zamówienie", main: true },
-  { key: "provider", header: "Dostawca", hideBelow: "lg", text: (refund) => providerLabel(refund.provider) },
+  { key: "customer", header: "Klient", hideBelow: "md" },
+  { key: "payment", header: "Płatność", hideBelow: "xl", text: (refund) => `${shortId(refund.paymentId)} ${providerLabel(refund.provider)}` },
+  { key: "reason", header: "Powód", hideBelow: "lg", text: (refund) => refundReasonLabel(refund.refund.reason) },
   { key: "amount", header: "Kwota", align: "right" },
-  { key: "reason", header: "Powód" },
-  { key: "requiredAt", header: "Do zwrotu od", hideBelow: "md", text: (refund) => formatDateTime(refund.refund.requiredAt) },
-  ...(pending.value ? [{ key: "actions", header: "Akcje", align: "right" } as const] : [{ key: "completion", header: "Wykonany" } as const]),
+  { key: "requiredAt", header: "Od", hideBelow: "lg", text: (refund) => formatDateTime(refund.refund.requiredAt) },
+  { key: "state", header: "Stan" },
+  ...(pending.value ? [{ key: "actions", header: "Akcje", align: "right" } as const] : [{ key: "completion", header: "Wykonał" } as const]),
 ]);
 
 const COMPLETE_LABEL = "Oznacz jako wykonany";
@@ -193,9 +207,15 @@ async function submit(): Promise<void> {
   <div class="flex flex-col gap-6">
     <PageHeader
       ref="header"
-      title="Zwroty płatności"
-      :crumbs="[{ label: 'Zamówienia', to: { name: 'orders' } }, { label: 'Zwroty płatności' }]"
+      title="Wpłaty do zwrotu"
+      :crumbs="[{ label: 'Zamówienia', to: { name: 'orders' } }, { label: 'Wpłaty do zwrotu' }]"
     />
+    <p
+      data-testid="payment-refunds-description"
+      class="-mt-3 text-sm text-muted-foreground"
+    >
+      Wpłaty, które trzeba oddać klientowi poza sklepem: za anulowane zamówienie, po terminie płatności albo podwójne.
+    </p>
 
     <Alert
       v-if="conflict"
@@ -240,7 +260,8 @@ async function submit(): Promise<void> {
       </ListToolbar>
 
       <DataTable
-        label="Lista zwrotów płatności"
+        label="Lista wpłat do zwrotu"
+        :cards="!tableLayout"
         :columns="columns"
         :rows="items"
         :row-key="(refund: PaymentRefundItem) => refund.paymentId"
@@ -261,8 +282,32 @@ async function submit(): Promise<void> {
             {{ row.orderNumber ?? UNKNOWN_NUMBER }}
           </RouterLink>
         </template>
-        <template #cell-provider="{ row }">
-          <span data-testid="refund-provider">{{ providerLabel(row.provider) }}</span>
+        <template #cell-customer="{ row }">
+          <template v-if="row.customer">
+            <span
+              data-testid="refund-customer"
+              class="block min-w-0 whitespace-normal wrap-anywhere"
+            >{{ row.customer.name }}</span>
+            <span
+              :title="row.customer.email"
+              class="block max-w-56 truncate text-xs text-muted-foreground"
+            >{{ row.customer.email }}</span>
+          </template>
+          <span
+            v-else
+            data-testid="refund-customer"
+          >—</span>
+        </template>
+        <template #cell-payment="{ row }">
+          <span
+            data-testid="refund-payment-id"
+            :title="row.paymentId"
+            class="block font-mono text-xs"
+          >{{ shortId(row.paymentId) }}</span>
+          <span
+            data-testid="refund-provider"
+            class="block text-xs text-muted-foreground"
+          >{{ providerLabel(row.provider) }}</span>
         </template>
         <template #cell-amount="{ row }">
           <span
@@ -274,7 +319,18 @@ async function submit(): Promise<void> {
           <span data-testid="refund-reason">{{ refundReasonLabel(row.refund.reason) }}</span>
         </template>
         <template #cell-requiredAt="{ row }">
-          <span data-testid="refund-required-at">{{ formatDateTime(row.refund.requiredAt) }}</span>
+          <DateTimeCell
+            testid="refund-required-at"
+            :moment="row.refund.requiredAt"
+          />
+        </template>
+        <template #cell-state="{ row }">
+          <Badge
+            data-testid="refund-state"
+            :variant="row.refund.completion ? 'success' : 'warning'"
+          >
+            {{ row.refund.completion ? "Wykonany" : "Do wykonania" }}
+          </Badge>
         </template>
         <template #cell-completion="{ row }">
           <div
@@ -282,7 +338,7 @@ async function submit(): Promise<void> {
             data-testid="refund-completion"
             class="flex min-w-0 flex-col"
           >
-            <span data-testid="refund-completed">{{ formatDateTime(row.refund.completion.completedAt) }}<template v-if="row.refund.completion.staffUsername">, {{ row.refund.completion.staffUsername }}</template></span>
+            <span data-testid="refund-completed">{{ row.refund.completion.staffUsername ?? "—" }}<span class="block text-xs text-muted-foreground">{{ formatDateTime(row.refund.completion.completedAt) }}</span></span>
             <span
               v-if="row.refund.completion.note"
               data-testid="refund-completion-note"
@@ -296,6 +352,69 @@ async function submit(): Promise<void> {
             :actions="actionsOf()"
             @select="(_key, trigger) => openCompletion(row, trigger)"
           />
+        </template>
+        <template #card="{ row }">
+          <div class="flex flex-col gap-2">
+            <div class="flex items-start justify-between gap-3">
+              <span>
+                <RouterLink
+                  data-testid="refund-order-link"
+                  class="rounded-sm font-bold break-words text-heading hover:underline"
+                  :to="{ name: 'order-detail', params: { orderId: row.orderId } }"
+                >
+                  {{ row.orderNumber ?? UNKNOWN_NUMBER }}
+                </RouterLink>
+                <span
+                  data-testid="refund-reason"
+                  class="block text-xs text-muted-foreground"
+                >{{ refundReasonLabel(row.refund.reason) }}</span>
+              </span>
+              <Badge
+                data-testid="refund-state"
+                :variant="row.refund.completion ? 'success' : 'warning'"
+              >
+                {{ row.refund.completion ? "Wykonany" : "Do wykonania" }}
+              </Badge>
+            </div>
+            <div
+              v-if="row.customer"
+              class="min-w-0 text-sm"
+            >
+              <span
+                data-testid="refund-customer"
+                class="block whitespace-normal wrap-anywhere"
+              >{{ row.customer.name }}</span>
+              <span class="block text-xs break-all text-muted-foreground">{{ row.customer.email }}</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-separator pt-2 text-sm">
+              <span class="text-xs text-muted-foreground"><span data-testid="refund-provider">{{ providerLabel(row.provider) }}</span>, od <span data-testid="refund-required-at">{{ formatDateTime(row.refund.requiredAt) }}</span></span>
+              <span
+                data-testid="refund-amount"
+                class="font-bold whitespace-nowrap tabular-nums"
+              >{{ amountOf(row) }}</span>
+            </div>
+            <div
+              v-if="pending"
+              class="flex justify-end"
+            >
+              <RowActions
+                :name="`zwrot za ${orderName(row)}`"
+                :actions="actionsOf()"
+                @select="(_key, trigger) => openCompletion(row, trigger)"
+              />
+            </div>
+            <div
+              v-else-if="row.refund.completion"
+              class="flex flex-col text-xs text-muted-foreground"
+            >
+              <span data-testid="refund-completed">Wykonał {{ row.refund.completion.staffUsername ?? "—" }}, {{ formatDateTime(row.refund.completion.completedAt) }}</span>
+              <span
+                v-if="row.refund.completion.note"
+                data-testid="refund-completion-note"
+                class="break-words"
+              >{{ row.refund.completion.note }}</span>
+            </div>
+          </div>
         </template>
         <template #empty>
           <ListEmpty
