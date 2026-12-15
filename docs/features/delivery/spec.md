@@ -91,7 +91,7 @@ Założenia architektoniczne:
 | # | Założenie |
 |---|---|
 | A1 | `Delivery` ma agregat `DeliveryMethod` zapisywany przez rekord ORM (ogólna zasada persystencji), bez zdarzeń domenowych i bez publicznego endpointu: sklep dostaje metody wyłącznie w odpowiedzi koszyka. Od `Delivery` nie zależy żaden moduł domenowo; `Cart_Infrastructure` i `Ordering_Infrastructure` czytają `Delivery_Application` przez `query.bus` (porty w swoich warstwach Application, adaptery w Infrastructure, jak `QueryBusCartPrices`). |
-| A2 | Wycena dostawy jest w jednym miejscu: zapytanie `QuoteDelivery(goodsGross)` w `Delivery_Application`. Koszyk i złożenie zamówienia liczą z niego tę samą wartość, więc koszt w koszyku i w zamówieniu nie może się rozjechać przy tych samych danych. |
+| A2 | Koszt dostawy liczy wyłącznie wycena Pricing (`QuoteBasket`, P6, R13). `Delivery` daje tylko aktywne metody z ceną i progiem (`QuoteDelivery`); koszyk i złożenie zamówienia przekazują je do tej samej wyceny, więc koszt w koszyku i w zamówieniu nie może się rozjechać przy tych samych danych. |
 | A3 | Podział kosztu na stawki VAT robi Pricing (jedyne miejsce liczenia netto i VAT, `Pricing/Domain/Price/PriceBreakdown.php:106-111`): czysta funkcja `DeliveryCostSplit::of` za zapytaniem `Pricing\Application\Query\SplitDeliveryCost`. Ordering woła je przez nową metodę portu `OrderPrices` (`Ordering/Infrastructure/Pricing/QueryBusOrderPrices.php`); Deptrac już dopuszcza `Ordering_Infrastructure → Pricing_Application`. |
 | A4 | Zamówienie trzyma kopię dostawy (value object `OrderDelivery`), a `OrderTotals` obejmuje dostawę. Płatność (`GetOrderForPaymentHandler.php:38`, `Order::markPaid`), zwrot (`Order.php:270,288`) i suma klienta biorą sumę z dostawą bez zmian kodu; wartość towarów zostaje osobno dostępna dla statystyk sprzedaży (P14). |
 | A5 | Ograniczenia CHECK na dużej tabeli (`ordering_order`) dodaje migracja jako `NOT VALID`, a sprawdza osobna migracja `VALIDATE CONSTRAINT`. Nowa zasada w `apps/api/CLAUDE.md`. |
@@ -228,17 +228,15 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   w międzyczasie zmieniona. Odśwież ją i spróbuj ponownie.”. Nic się nie zmienia.
 - Zmiana metody nie zmienia złożonych zamówień (kopie, W5). Wyłączenie działa od następnego odczytu koszyka.
 
-### W2. Wycena dostawy
+### W2. Metody do wyceny
 
-- Zapytanie `QuoteDelivery(goodsGross)` (`query.bus`): aktywne metody po `position`, potem po nazwie. Dla każdej:
-  `methodId`, `name`, `description`, `trackingUrlTemplate`, `costGross` (0, gdy `goodsGross` ≥ `freeFromGross`, inaczej
-  cena), `freeFromGross`, `missingToFreeGross` (`freeFromGross − goodsGross`, gdy próg jest i nie został osiągnięty,
-  inaczej `null`; zawsze `null`, gdy `costGross` = 0, czyli przy cenie 0 albo osiągniętym progu, więc „Darmowa” nigdy
-  nie występuje razem z „Do darmowej dostawy brakuje”).
-- Podsumowanie: `fromGross` = najmniejszy `costGross`; `missingToFreeGross` = najmniejsza dodatnia brakująca kwota
-  wśród metod, `null` gdy `fromGross` = 0 albo żadna metoda nie ma progu.
-- Zero aktywnych metod: pusta lista, `fromGross` i `missingToFreeGross` `null`.
-- Próg (`freeFromGross`) jest porównywany z wartością towarów po promocjach katalogowych, przed rabatem koszykowym i kodem (P6); `goodsGross` w kwocie do zapłaty to wartość towarów po wszystkich rabatach; `goodsGross` < 0 to błąd logiki (`InvalidArgumentException`). W koszyku i zamówieniu koszt metody liczy wycena Pricing (`QuoteBasket`), która uwzględnia też promocję darmowej dostawy; `QuoteDelivery` zostaje dla odczytu metod bez koszyka.
+- Zapytanie `QuoteDelivery` (`query.bus`, bez parametrów): aktywne metody po `position`, potem po nazwie. Dla każdej:
+  `methodId`, `name`, `description`, `trackingUrlTemplate`, `priceGross`, `freeFromGross` (`null` bez progu), `kind`.
+  Zero aktywnych metod: pusta lista.
+- Koszt metody, kwotę brakującą do progu i podsumowanie koszyka („Dostawa od X zł”, „Do darmowej dostawy brakuje
+  Y zł”) liczy wycena Pricing (`QuoteBasket`) z ceny i progu: koszt 0 od progu (włącznie), a dla metod z progiem także
+  przy promocji darmowej dostawy (R11). Próg (`freeFromGross`) jest porównywany z wartością towarów po promocjach
+  katalogowych, przed rabatem koszykowym i kodem (P6).
 
 ## W3. Podział kosztu dostawy na stawki VAT (Pricing)
 
