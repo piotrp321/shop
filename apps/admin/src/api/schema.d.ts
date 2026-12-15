@@ -3964,7 +3964,7 @@ export interface components {
              */
             priceGross: number;
             /**
-             * @description The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.
+             * @description The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.
              * @example 29900
              */
             freeFromGross: number | null;
@@ -4009,7 +4009,7 @@ export interface components {
              */
             priceGross: number;
             /**
-             * @description The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.
+             * @description The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.
              * @example 29900
              */
             freeFromGross: number | null;
@@ -5846,7 +5846,7 @@ export interface components {
              */
             priceGross: number;
             /**
-             * @description Free from this value of the goods after discounts (gross); null without a threshold.
+             * @description Free from this value of the goods (gross, after the catalog promotions, before the cart discount and the discount code); null without a threshold.
              * @example 29900
              */
             freeFromGross: number | null;

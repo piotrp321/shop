@@ -17024,7 +17024,7 @@
                         "minimum": 0
                     },
                     "freeFromGross": {
-                        "description": "The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.",
+                        "description": "The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.",
                         "type": "integer",
                         "example": 29900,
                         "nullable": true,
@@ -17099,7 +17099,7 @@
                         "minimum": 0
                     },
                     "freeFromGross": {
-                        "description": "The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.",
+                        "description": "The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.",
                         "type": "integer",
                         "example": 29900,
                         "nullable": true,
@@ -21017,7 +21017,7 @@
                         "example": 1999
                     },
                     "freeFromGross": {
-                        "description": "Free from this value of the goods after discounts (gross); null without a threshold.",
+                        "description": "Free from this value of the goods (gross, after the catalog promotions, before the cart discount and the discount code); null without a threshold.",
                         "type": "integer",
                         "example": 29900,
                         "nullable": true

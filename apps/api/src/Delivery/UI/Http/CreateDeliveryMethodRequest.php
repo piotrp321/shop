@@ -41,7 +41,7 @@ final readonly class CreateDeliveryMethodRequest
             new Assert\Callback(DeliveryMethodBodyRules::PRICE_VALUE),
         ])]
         public mixed $priceGross,
-        #[OA\Property(type: 'integer', description: 'The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.', maximum: FreeDeliveryThreshold::MAX, minimum: FreeDeliveryThreshold::MIN, nullable: true, example: 29900)]
+        #[OA\Property(type: 'integer', description: 'The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.', maximum: FreeDeliveryThreshold::MAX, minimum: FreeDeliveryThreshold::MIN, nullable: true, example: 29900)]
         #[Assert\Sequentially([
             new Assert\Type('integer', message: DeliveryMethodBodyRules::FREE_FROM_TYPE),
             new Assert\Callback(DeliveryMethodBodyRules::FREE_FROM_VALUE),
