@@ -325,8 +325,8 @@ bez uprawnień nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie panelu p
 ## Panel (`apps/admin`)
 
 - Menu „Produkty” (`/products`), trasy `/products/new` i `/products/:id`. Widoki tras w `src/views/`
-  (`ProductsView`, `ProductFormView`), logika i komponenty w `src/products/`. `/products/new` bez roli `admin` albo
-  `marketing` przekierowuje na listę.
+  (`ProductsView`, `ProductFormView`), logika i komponenty w `src/products/`. `/products/new` bez `catalog.products.manage`
+  przekierowuje na listę.
 - Lista (`useProductList` na `useListUrlState` i `useCursorPager`, standard listy z `docs/features/admin-design/spec.md`):
   wyszukiwanie od 2 znaków z opóźnieniem, filtr kategorii (`CategoryCombobox` na `useCategoryTree`), filtr statusu
   (Select: Wszystkie, Szkice, Opublikowane), filtr „Zdjęcia” (Select: Wszystkie, Bez zdjęć; `images=none` w adresie), `Select` „Sortuj” („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio zmienione”,
@@ -334,8 +334,8 @@ bez uprawnień nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie panelu p
   w adresie (`q`, `category`, `status`, `sort` (domyślny `name` nie jest zapisywany ani wysyłany), `perPage`),
   stronicowanie kursorem ze stosem kursorów i „Pokazano X–Y”. Kolumny: produkt (miniatura albo placeholder,
   nazwa jako link do edycji), kategoria główna, liczba wariantów, status (etykieta: „Szkic”, „Opublikowany”),
-  ostatnia zmiana, akcje („Edytuj”, „Podgląd w sklepie” dla opublikowanego: `/p<publicId>-<slug>` z odpowiedzi API). Przycisk „Dodaj produkt” tylko dla
-  `admin` i `marketing` (role z `/me`).
+  ostatnia zmiana, akcje („Edytuj”, „Podgląd w sklepie” dla opublikowanego: `/p<publicId>-<slug>` z odpowiedzi API). Przycisk „Dodaj produkt” tylko z
+  `catalog.products.manage` (uprawnienia z `/me`).
 - Formularz (`useProductForm`, układ według standardu formularza z `docs/features/admin-design/spec.md`): H1 („Nowy
   produkt”, nazwa produktu, a gdy istniejący produkt się nie wczytał, „Nie udało się wczytać produktu”) z okruszkami
   „Katalog › Produkty › produkt”. Kolumna główna: „Dane produktu” (nazwa, marka (`maxlength` 60), krótki opis z licznikiem znaków, opis

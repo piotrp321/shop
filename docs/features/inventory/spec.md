@@ -392,7 +392,7 @@ z tokenem realmu `shop`: 401):
   API jest nakładką nad stroną z listy, więc odświeżenie, także spóźnione, nie przywraca starego stanu.
 - „Przyjęcie”, „Korekta” i „Historia” to przyciski ikon wiersza wariantu z nazwą dostępną „Przyjęcie: <produkt> / <wariant>”;
   okna (`Dialog`) pokazują nazwę produktu z etykietą wariantu i mieszczą się w 375 px.
-- „Przyjęcie” i „Korekta” tylko dla ról `admin` i `warehouse` (role z `/api/v1/admin/me`; API sprawdza niezależnie).
+- „Przyjęcie” i „Korekta” tylko z `inventory.stock.change` (uprawnienia z `/api/v1/admin/me`; API sprawdza niezależnie).
   Fokus trafia w pierwsze pole po otwarciu okna (także klawiaturą), po błędzie w pole z błędem albo na komunikat okna, a po
   zapisie okno się zamyka, pojawia się toast i fokus wraca na przycisk wiersza.
   - Przyjęcie: magazyn (combobox, P2 w `docs/features/warehouses/spec.md`), ilość całkowita i notatka; przycisk „Przyjmij”; toast „Przyjęto N szt.: <produkt> / <wariant>”. Klucz (UUID)

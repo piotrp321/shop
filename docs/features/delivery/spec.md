@@ -30,8 +30,7 @@ Zakres: `apps/api/src/Delivery` (nowy), `apps/api/src/Pricing/Domain/Basket`, `a
 
 - Nowy moduł `Delivery`: metody dostawy (nazwa, opis czasu dostawy, cena brutto, próg darmowej dostawy, aktywność,
   kolejność, szablon linku śledzenia) i wycena dostawy dla wartości towarów.
-- API panelu `/api/v1/admin/delivery-methods` (lista, dodanie, odczyt, zmiana) i ekran panelu „Metody dostawy” dla roli
-  `admin`.
+- API panelu `/api/v1/admin/delivery-methods` (lista, dodanie, odczyt, zmiana) i ekran panelu „Metody dostawy” (lista z `system.delivery_methods.view`, zmiany z `system.delivery_methods.manage`).
 - Podział kosztu dostawy na stawki VAT towarów zamówienia w Pricing.
 - Koszyk: `delivery` z najniższym kosztem („Dostawa od X zł”), brakującą do progu kwotą i opcjami z sumą do zapłaty.
 - Kasa: wymagany wybór metody (`deliveryMethodId`), kontrola dostępności metody i sumy z dostawą przy złożeniu.
@@ -72,7 +71,7 @@ Decyzje właściciela:
 | P4 | VAT od dostawy: brutto dostawy dzieli się proporcjonalnie do brutto towarów zamówienia po rabatach w poszczególnych stawkach VAT, a każdy udział dostaje stawkę swoich towarów (nie 23% z urzędu ani stawkę z faktury przewoźnika). Podstawa: art. 29a ust. 6 pkt 2 ustawy o VAT (Dz.U. 2025 poz. 775) i interpretacje indywidualne Dyrektora KIS: z 4.02.2022, 0114-KDIP4-2.4012.862.2021.1.MC (stanowisko z kluczem opartym o ceny brutto towarów uznane za prawidłowe), oraz z 18.03.2024, 0114-KDIP4-1.4012.66.2024.2.DP (stawki towarów i podział proporcjonalny). Reguła dotyczy modelu: krajowa sprzedaż towarów opodatkowanych VAT, dostawę organizuje sprzedawca jako element sprzedaży, jedna stała cena brutto metody. Właściciel nie ma księgowej; regułę przyjął na podstawie tych źródeł. |
 | P5 | Jedna stała cena brutto na metodę. Bez cen zależnych od wagi i gabarytu. |
 | P6 | Darmowa dostawa: opcjonalny próg na metodę, porównywany z wartością towarów po promocjach katalogowych, przed rabatem koszykowym i kodem (R12 PROMOTIONS-2: kod nie odbiera już darmowej dostawy). Koszt metody liczy Pricing w wycenie koszyka (`QuoteBasket`, `docs/features/promotions/spec.md`): 0 od progu, a także dla metod z progiem, gdy wygrywa kombinacja z promocją darmowej dostawy (R11); metody bez progu zostają płatne. Wycena dostaje od Cart i Ordering koszt i próg metod; przed wyborem metody wybór kombinacji używa najtańszej metody, po wyborze jej kosztu (R13). Odczyt koszyka z kodem (podgląd w kasie) i podsumowanie kasy pokazują koszt dostawy i „Do darmowej dostawy brakuje Y zł” liczone z tej samej wyceny; strona koszyka nie ma pola kodu. |
-| P7 | Ekran panelu „Metody dostawy” (sekcja System) dla roli `admin`: nazwa, opis (czas dostawy), cena brutto, próg „darmowa od”, aktywność, kolejność wyświetlania, szablon linku śledzenia. |
+| P7 | Ekran panelu „Metody dostawy” (sekcja System; lista z `system.delivery_methods.view`, formularze z `system.delivery_methods.manage`): nazwa, opis (czas dostawy), cena brutto, próg „darmowa od”, aktywność, kolejność wyświetlania, szablon linku śledzenia. |
 | P8 | Koszyk pokazuje „Dostawa od X zł” (najtańsza aktywna metoda) i „Do darmowej dostawy brakuje Y zł”, policzone przez API. Metodę wybiera się dopiero w kasie. |
 | P9 | Numer przesyłki wpisuje pracownik przy „Wyślij”, opcjonalnie. Przewoźnik to nazwa metody (bez osobnego pola przewoźnika). Link śledzenia jest w e-mailu „wysłane” i na stronie zamówienia klienta. |
 | P10 | „Dostarczone” i brak wysyłek częściowych bez zmian. |
@@ -107,8 +106,8 @@ Założenia architektoniczne:
   Orkiestrator sprawdza przed startem, czy pliki i wiersze, na które powołuje się ta specyfikacja, i `paths` planu
   zgadzają się z `main` (ASYNC-RELIABILITY zmienia m.in. `Ordering/Application`, `messenger.yaml` i dodaje test
   kształtu zdarzeń); rozbieżność to poprawka planu przed startem zadań.
-- **Zasoby spoza repo: brak.** Rola `admin` istnieje (`StaffUser.php:20`, `infra/keycloak/realms/backoffice.json:92`),
-  więc bez zmian w Keycloaku i w chartcie.
+- **Zasoby spoza repo: brak.** Uprawnienia metod dostawy to klucze `PermissionCatalog` w bazie sklepu
+  (`docs/features/staff-rbac/spec.md`), więc bez zmian w Keycloaku i w chartcie.
 - **użytkownik, po zakończeniu rolloutu na serwerze:** dodanie aktywnych metod dostawy w panelu „Metody dostawy” (sekcja „Wdrożenie i zgodność wersji”);
   do tego czasu kasa na serwerze nie przyjmuje zamówień.
 
@@ -381,8 +380,8 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, uprawnienie `syst
 
 - Ekran „Metody dostawy” (`apps/admin/src/delivery/`, widoki `DeliveryMethodsView` i `DeliveryMethodFormView` w
   `apps/admin/src/views/`, wzorzec `DiscountCodeFormView` i `apps/admin/src/prices/parseGross.ts`), pozycja menu
-  „Metody dostawy” w sekcji System z `visible(staff)` tylko dla `admin` (`apps/admin/src/layout/menu.ts`), trasy z kontrolą roli jak inne
-  ekrany tylko dla `admin`.
+  „Metody dostawy” w sekcji System z `visible(staff)` tylko z `system.delivery_methods.view` (`apps/admin/src/layout/menu.ts`), trasy z kontrolą uprawnienia jak inne
+  ekrany; formularze tylko z `system.delivery_methods.manage`.
 - Lista bez stronicowania: tabela z kolumnami „Nazwa”, „Rodzaj” („Kurier” albo „Odbiór w punkcie”), „Cena”, „Darmowa od” („—” bez progu), „Kolejność”, „Status”;
   aktywne na górze w kolejności API, pod nimi nieaktywne z etykietą „Nieaktywna” (wyciszony ton). Nad tabelą
   przycisk „Dodaj metodę”. Stany: ładowanie, błąd z „Spróbuj ponownie”, pusta lista „Brak metod
@@ -406,7 +405,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, uprawnienie `syst
 - Szczegóły zamówienia (`OrderDetailView.vue`): wiersz dostawy (nazwa metody i koszt) w podsumowaniu kwot, gdy
   zamówienie ma metodę; numer przesyłki i link śledzenia (nowa karta) tylko, gdy jest `shipment`. Okno „Wyślij” (`useOrderDetail.ts:210-222`) ma opcjonalne pole
   „Numer przesyłki” (tylko dla `ship`) z podpowiedzią „Litery, cyfry i myślniki, do 40 znaków”; naruszenie przy polu.
-- W szczegółach zamówienia `shipped` albo `delivered`, dla ról `admin` i `warehouse`: akcja „Zmień numer przesyłki”
+- W szczegółach zamówienia `shipped` albo `delivered`, z `orders.fulfil`: akcja „Zmień numer przesyłki”
   („Dodaj numer przesyłki”, gdy numeru nie ma) otwiera małe okno z polem „Numer przesyłki” (ta sama podpowiedź; puste
   pole usuwa numer). Pole z etykietą, obsługa klawiaturą, po zamknięciu focus wraca na akcję, wynik i błędy (422 przy
   polu, 409 statusu i wersji, 403) w `aria-live`, ekran 375 px.
@@ -569,7 +568,7 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
    odrzuca dekoder JSON (400 bez zapisu, jak w innych endpointach; value objecty też go odrzucają); 409
    nazwy (także „KURIER” wobec „kurier” i „Ł” wobec „ł”), 409 limitu przy 21. aktywnej (także przez aktywację
    istniejącej), 409 wersji; 404 nieznanego i nie-UUID; 403 bez `system.delivery_methods.manage` (lista: bez `system.delivery_methods.view`), 401 bez tokena; ekran
-   panelu przy 401 i 403 zachowuje się jak inne ekrany tylko dla `admin`.
+   panelu przy 401 i 403 zachowuje się jak inne ekrany z ograniczonym dostępem.
 2. **Wycena.** Testy jednostkowe `QuoteDelivery`: koszt 0 od progu (równość włącznie), brakująca kwota,
    `missingToFreeGross` metody `null` przy `costGross` 0 (cena 0 i osiągnięty próg), `fromGross` i
    `missingToFreeGross` podsumowania, brak progów, zero aktywnych metod, nieaktywne pominięte, kolejność,
@@ -615,7 +614,7 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
     jednostkowy `Order::changeTrackingNumber` (strażnik statusu). Vitest okna numeru (etykieta, focus, `aria-live`).
     E2E: poprawienie numeru w panelu, strona zamówienia klienta pokazuje nowy numer i link.
 11. **Panel.** Vitest ekranu „Metody dostawy” (lista z nieaktywnymi, stany, formularz, naruszenia przy polach, 409)
-    i okna „Wyślij”. E2E: dodanie, zmiana, wyłączenie metody; pozycja menu ukryta dla roli bez dostępu.
+    i okna „Wyślij”. E2E: dodanie, zmiana, wyłączenie metody; pozycja menu ukryta dla pracownika bez `system.delivery_methods.view`.
 12. **Dane demo.** `OrdersVerifier` przechodzi na danych wygenerowanych (dostawa 0) i odrzuca zamówienie, którego
     `total_net`, `total_vat` albo `total_gross` nie równa się sumie linii z `delivery_net`, `delivery_vat` albo
     `delivery_gross`; `make seed` zakłada dwie metody.

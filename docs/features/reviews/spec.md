@@ -128,7 +128,7 @@ Panel (realm `backoffice`, uprawnienie `catalog.reviews.moderate`):
 
 ## Panel
 
-Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, role `admin` i `marketing`) odtwarza ekran opinii Paces w jednej
+Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, uprawnienie `catalog.reviews.moderate`) odtwarza ekran opinii Paces w jednej
 karcie:
 
 - **Podsumowanie ocen** nad listą (`GET /admin/reviews/summary`): ilustracja, średnia z gwiazdką, „Na podstawie N

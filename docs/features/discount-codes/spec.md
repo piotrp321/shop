@@ -378,14 +378,14 @@ Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`
 
 ## Panel (`apps/admin`)
 
-- Menu „Kody rabatowe” (`/discount-codes`). Przyciski zmian widzą tylko `admin` i `marketing`.
+- Menu „Kody rabatowe” (`/discount-codes`). Menu i przyciski zmian widzą tylko pracownicy z `marketing.discount_codes.manage`.
 - Lista w standardzie listy (okruszki „Pulpit › Marketing › Kody rabatowe”): filtr statusu jako `Select` „Status”,
   wyszukiwanie po początku kodu (1–32 znaki po przycięciu z brzegów białych znaków, separatorów i znaków formatujących;
   API przycina węższy zbiór (reguła tekstu, T2), a tekst bez znaku widocznego jest dla obu pustym wyszukiwaniem),
   rozmiar strony 10/25/50 (domyślnie 25) i stronicowanie kursorami; stan (`status`, `q`, `perPage`) jest w adresie.
   Kolumny: kod, rabat, minimum, okres (w `Europe/Warsaw`), użycia (`activeUses` / limit), status jako `Badge`; minimum
-  i okres poniżej 1024 px są liniami komórki kodu. Akcja wiersza „Edytuj: <kod>” i „Dodaj kod” tylko dla `admin`
-  i `marketing`.
+  i okres poniżej 1024 px są liniami komórki kodu. Akcja wiersza „Edytuj: <kod>” i „Dodaj kod” tylko z
+  `marketing.discount_codes.manage`.
 - Formularz w standardzie formularza: karty „Kod i rabat” (kod tylko przy tworzeniu, rodzaj rabatu jako grupa opcji
   Procent/Kwota, wartość, minimum) i „Okres i limit” (początek, koniec opcjonalny, limit opcjonalny) oraz boczna „Status”
   (etykieta, przełącznik „Aktywny” jako zwykłe pole formularza, aktywne użycia). Pola niedostępne według reguł edycji

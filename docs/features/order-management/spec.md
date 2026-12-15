@@ -475,9 +475,9 @@ sklepu się nie zmienia.
 
 ## Panel (`apps/admin`)
 
-- Menu „Zamówienia” (role z P6, z `/me`), trasa `/orders` (`OrdersView`, standard listy panelu, wzorzec Paces
+- Menu „Zamówienia” (uprawnienie `orders.view` z `/me`), trasa `/orders` (`OrdersView`, standard listy panelu, wzorzec Paces
   „Orders”): nad listą kafle kolejek (`OrderQueues`, widżet statystyki Paces: liczba, ikona w kolorowym kole, tytuł;
-  każdy kafel to link do listy z filtrem kolejki, kafel bez uprawnień roli nie jest pokazywany, każdy ładuje się
+  każdy kafel to link do listy z filtrem kolejki, kafel bez uprawnienia pracownika nie jest pokazywany, każdy ładuje się
   niezależnie od listy). Tabela (numer, data, klient z e-mailem, liczba pozycji, kwota, stan płatności, status jako
   `Badge`, metoda dostawy, akcja „Zobacz” w `RowActions`), od 640 px; poniżej 640 px lista kart z tych samych danych
   (jeden układ naraz). Filtry jako zwarte `Select` z ikoną (pusty pokazuje nazwę filtru, wybrany samą wartość):
@@ -497,8 +497,8 @@ sklepu się nie zmienia.
   10, 25 albo 50 i stronicowanie po kursorach (`useCursorPager`). Błąd listy: komunikat z „Spróbuj ponownie”; 403
   (zabezpieczenie, gdy API odmówi mimo strażnika trasy): „Nie masz dostępu do zamówień.”. Pusta lista bez filtrów
   i wyszukiwania: „Nie ma jeszcze zamówień.”; z filtrem albo wyszukiwaniem: „Brak wyników dla wybranych filtrów.”.
-- Strażnik trasy: `/orders` i `/orders/:orderId` otwierają tylko `admin`, `support` i `warehouse` (role z `/me`,
-  które strażnik w razie potrzeby sam pobiera). Pozostałe role trafiają na pulpit (`history.state.denied`), który
+- Strażnik trasy: `/orders` i `/orders/:orderId` otwierają tylko pracownicy z `orders.view` (uprawnienia z `/me`,
+  które strażnik w razie potrzeby sam pobiera). Pozostali trafiają na pulpit (`history.state.denied`), który
   pokazuje „Nie masz dostępu do tej strony.” (`role="alert"`) i czyści znacznik, więc przeładowanie komunikatu nie
   powtarza. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a dostęp sprawdza API (403 widoku). Menu ukrywa
   pozycje tak samo, ale to strażnik i API egzekwują dostęp.
@@ -539,8 +539,7 @@ sklepu się nie zmienia.
   widoku i wszystkie pozycje. Po przyjęciu pozycje pokazują „Przyjęto na stan: X z N”, a historia ma wpis przyjęcia.
   Błędy jak przy zmianie statusu (409 odświeżenie z komunikatem, 422 przy polu).
 - Karta „Płatności” zamówienia (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”) w kolumnie głównej
-  pokazuje płatności zamówienia z oznaczeniem zwrotu Payment (powód, od kiedy albo wykonanie) i, dla ról, które
-  wykonują zwroty płatności, link do ekranu „Wpłaty do zwrotu”. Płatności są czytane po wczytaniu zamówienia i ponownie
+  pokazuje płatności zamówienia z oznaczeniem zwrotu Payment (powód, od kiedy albo wykonanie) i, z `finance.refunds.manage`, link do ekranu „Wpłaty do zwrotu”. Płatności są czytane po wczytaniu zamówienia i ponownie
   przy każdej nowej `version` zamówienia (zmiana z panelu, odświeżenie po 409).
 - Kod w `src/orders/` (`useOrderList`, `useOrderDetail`, `OrderTimeline`, `format.ts` z etykietami statusów i aktorów).
 

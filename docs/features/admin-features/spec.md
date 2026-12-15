@@ -206,7 +206,7 @@ Kolejkę zwrotów płatności z części 2 można dodać tym samym wzorcem.
 - `GET /admin/prices?productId=<uuid>` i `GET /admin/stock?productId=<uuid>`: jeden produkt (także szkic) z wariantami,
   `next: null`; nieznany produkt to pusta lista. `productId` wyklucza `q`, `category`, `level`, `sort` i `after` (400).
 - Formularz istniejącego produktu ma kartę „Ceny i stany” (`FormSection` pod „Warianty”): wiersz na zapisany wariant
-  (etykieta, brutto, netto i VAT, fizycznie, zarezerwowane, dostępne, poziom) z akcjami cen i stanów („Zmień cenę” dla `admin`; „Przyjęcie” i „Korekta” dla `admin` i `warehouse`; „Historia ceny” i „Historia
+  (etykieta, brutto, netto i VAT, fizycznie, zarezerwowane, dostępne, poziom) z akcjami cen i stanów („Zmień cenę” z `pricing.prices.change`; „Przyjęcie” i „Korekta” z `inventory.stock.change`; „Historia ceny” i „Historia
   stanu” dla każdego). Okna i ich zasady (wersje, `Idempotency-Key`, 409, fokus, toasty) są te same na liście stanów
   i w karcie: to wspólne komponenty `PriceDialogs.vue` i `StockDialogs.vue` w `src/prices/` i `src/inventory/`. Zapis
   w oknie nie zmienia `dirty` formularza produktu ani jego pól.
@@ -440,17 +440,17 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 
 ### Panel
 
-- Menu Sklep › Klienci (`/customers`, `/customers/:customerId`, strażnik `canViewCustomers`).
+- Menu Sklep › Klienci (`/customers`, `/customers/:customerId`, strażnik uprawnienia `customers.view`).
 - Lista według standardu listy i tabeli klientów Paces: Klient (awatar z inicjałami, nazwa), E-mail, Telefon,
   Pierwsze zamówienie, Ostatnie zamówienie, Zamówienia, Wpłacono, Akcje („Zobacz”). Karta klienta w układzie szczegółów zamówienia:
   boczna „Klient” (awatar, „Pierwsze zamówienie”, kontakt z ostatniego zamówienia: `mailto:`, telefon), „Dane do faktury”
-  (zapamiętane na koncie, tylko dla ról z `canManageInvoices`), „Zapisane adresy” (z oznaczeniem domyślnego); główna
+  (zapamiętane na koncie, tylko z `finance.invoices.view`), „Zapisane adresy” (z oznaczeniem domyślnego); główna
   „Podsumowanie” (Zamówienia, Opłacone zamówienia, Pierwsze zamówienie, Wpłacono, Zwrócono, Ostatnie zamówienie),
   „Zamówienia” (10 na stronę, z płatnością), „Zwroty i reklamacje” (5 najnowszych i link do listy zgłoszeń
   z `customerId` i `status=all`), „Faktury”. Kolejność w DOM jak w szczegółach zamówienia (boczna przed główną, od 1280 px Tab
   zaczyna od bocznej): karta klienta dochodzi do listy wyjątków od kolejności zgodnej z układem w
   `docs/features/admin-design/spec.md` („Dostępność”). Karta „Klient” w szczegółach zamówienia ma link „Karta
-  klienta” tylko przy `customerId` i dla ról z `canViewCustomers`.
+  klienta” tylko przy `customerId` i z `customers.view`.
 - Sprzedaż (sekcja 1) wymaga `reports.sales.view`, klienci `customers.view` (`#[IsGranted]`, `PermissionVoter`).
 
 ## Decyzje

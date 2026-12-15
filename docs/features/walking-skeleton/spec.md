@@ -173,18 +173,18 @@ są placeholderami podstawianymi przez Keycloak z env.
 | 2FA | brak | przepływ `browser-totp` z Conditional OTP Form: kod od każdego konta bez roli `totp-exempt` (konto bez TOTP konfiguruje je przy logowaniu); polityka TOTP: SHA1, 6 cyfr, 30 s; globalny obowiązek i wyjątek konta zmienia panel (`docs/features/admin-totp/spec.md`) |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
 | Blokada kont (brute force) | wyłączona, limit logowań na adres IP na ingressie | wyłączona, limit logowań na adres IP na ingressie |
-| Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |
+| Role | brak | rola realmu `admin` (superadministrator); role pracowników zna Shop (`docs/features/staff-rbac/spec.md`) |
 
 Konta demo:
 
-| Realm | Login | Rola | Uwagi |
+| Realm | Login | Rola Shop | Uwagi |
 |---|---|---|---|
 | `shop` | `jan.kowalski@example.com` | — | e-mail zweryfikowany |
 | `shop` | `anna.nowak@example.com` | — | e-mail zweryfikowany |
-| `backoffice` | `admin` | `admin` | hasło + wgrany sekret TOTP |
-| `backoffice` | `support` | `support` | hasło + wgrany sekret TOTP |
-| `backoffice` | `warehouse` | `warehouse` | hasło + wgrany sekret TOTP |
-| `backoffice` | `marketing` | `marketing` | hasło + wgrany sekret TOTP |
+| `backoffice` | `admin` | superadministrator (rola realmu `admin`) | hasło + wgrany sekret TOTP |
+| `backoffice` | `support` | Obsługa klienta | hasło + wgrany sekret TOTP |
+| `backoffice` | `warehouse` | Magazyn | hasło + wgrany sekret TOTP |
+| `backoffice` | `marketing` | Marketing | hasło + wgrany sekret TOTP |
 
 Sekrety TOTP są stałe i jawne. README podaje dla każdego konta hasło i sekret w base32 oraz wzór URI `otpauth://` do zeskanowania
 w aplikacji uwierzytelniającej. W realmie sekret jest zapisany jako zwykły tekst (`demo-totp-<konto>`), a base32 to jego kodowanie.
@@ -637,7 +637,7 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
 
 **`GET /api/v1/me`**: `{ "id": "<sub>", "email": "…", "name": "…" }`.
 
-**`GET /api/v1/admin/me`**: `{ "id": "<sub>", "username": "…", "roles": ["admin"] }`.
+**`GET /api/v1/admin/me`**: `{ "id": "<sub>", "username": "…", "name": "…", "email": "…", "avatar": …, "superAdmin": true, "roles": [{ "id": "…", "name": "…" }], "permissions": ["…"] }` (kształt i znaczenie pól: `docs/features/staff-rbac/spec.md`).
 
 **`GET /api/v1/admin/dashboard`**
 
@@ -891,20 +891,20 @@ Vue 3 (Composition API), Vite, TypeScript, Pinia, Vue Router, Tailwind CSS 4, ko
 ### Layout i dashboard
 
 - Layout (szczegóły i testy: `docs/features/admin-design/spec.md`, „Powłoka”): ciemny sidebar 244 px z menu w sekcjach
-  i grupach (pozycje według ról z `/me`, bieżąca pozycja z `aria-current`), poniżej 1024 px szuflada otwierana
+  i grupach (pozycje według uprawnień z `/me`, bieżąca pozycja z `aria-current`), poniżej 1024 px szuflada otwierana
   przyciskiem „Menu”, link „Przejdź do treści”, topbar z wyszukiwarką produktów, linkiem „Sklep” (adres z `VITE_STORE_URL`)
-  i kontem pracownika (login, polskie nazwy ról, menu z „Wyloguj”), stopka i kontener toastów. Trasy `/orders`
-  mają strażnika roli (pulpit z komunikatem „Nie masz dostępu do tej strony.”). Problem z logowaniem i powrót
+  i kontem pracownika (login, nazwy ról Shop, menu z „Wyloguj”), stopka i kontener toastów. Trasy `/orders`
+  mają strażnika uprawnienia `orders.view` (pulpit z komunikatem „Nie masz dostępu do tej strony.”). Problem z logowaniem i powrót
   z logowania to karta ze znakiem Worf i przyciskiem „Zaloguj ponownie”.
 - Pulpit (`/`, H1 „Pulpit”; szczegóły: `docs/features/admin-design/spec.md`, „Pulpit i Stan systemu”): kafle katalogu
   (`KpiTile`: „Produkty” z liczbą produktów jako link do `/products` i stopką „Bez zdjęć”, „Kategorie”, „Bez zdjęć”
-  z prośbą o uzupełnienie zdjęć, gdy jest ich więcej niż 0), karta „Do obsługi” (linki według ról, bez liczb) i dla ról
-  z dostępem do zamówień karta „Ostatnie zamówienia” (pięć najnowszych z `GET /orders?perPage=5`; jej błąd zostaje
+  z prośbą o uzupełnienie zdjęć, gdy jest ich więcej niż 0), karta „Do obsługi” (linki według uprawnień, bez liczb) i dla pracowników
+  z `orders.view` karta „Ostatnie zamówienia” (pięć najnowszych z `GET /orders?perPage=5`; jej błąd zostaje
   w karcie). Pulpit nie pokazuje stanu systemu i niczego nie liczy.
-- Ekran „Stan systemu” (`/system`, tylko `admin`, pozycja „Stan systemu” w sekcji „System” menu): usługi z polską
+- Ekran „Stan systemu” (`/system`, tylko z `system.status.view`, pozycja „Stan systemu” w sekcji „System” menu): usługi z polską
   etykietą i stanem „Działa” / „Nie działa” oraz opóźnieniem, liczba zdarzeń czekających na wysłanie, tabela kolejek
   (nazwa, wiadomości, konsumenci) i porównanie liczby dokumentów w ES z liczbą produktów w Postgresie z oznaczeniem
-  rozbieżności. Pozostałe role strażnik trasy odsyła na pulpit z komunikatem „Nie masz dostępu do tej strony.”.
+  rozbieżności. Pozostałych strażnik trasy odsyła na pulpit z komunikatem „Nie masz dostępu do tej strony.”.
 - Szkielet podczas ładowania, komunikat błędu API (`role="alert"`), przycisk „Odśwież” i automatyczne odświeżanie co
   30 s, wstrzymane w ukrytej karcie, na pulpicie i na „Stanie systemu”. Obok przycisku widać czas ostatniego udanego
   pobrania (czas polski), a komunikat błędu podaje czas pokazanych danych (szczegóły:
@@ -1022,7 +1022,7 @@ przeglądarka testowa używa tych samych adresów co przeglądarka na hoście (z
    Mailpita), otwarcie linku, ustawienie hasła na stronie Keycloaka, klient zalogowany w sklepie; po wylogowaniu
    logowanie tym hasłem działa.
 4. Pracownik: `admin` loguje się hasłem i kodem TOTP wyliczonym ze stałego sekretu i widzi oba działy dashboardu;
-   `support` widzi dział „Katalog” bez działu „Stan systemu”.
+   `support` (Obsługa klienta) widzi dział „Katalog” bez działu „Stan systemu”.
 
 ## CI
 

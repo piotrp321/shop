@@ -511,7 +511,7 @@ Lista (`ListBackofficeInvoices`, odczyt DBAL bez portu):
   licznik `BoundedCount` tylko na pierwszej stronie.
 
 **Ekrany panelu** (`apps/admin/src/invoices`, menu Zamówienia › Faktury, trasy `/invoices` i `/invoices/:invoiceId`
-tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy). Wzorcem są `apps-invoice-list`
+z `finance.invoices.view`, pracownik bez niego wraca na pulpit z komunikatem odmowy; korekta nabywcy i ponowna wysyłka do KSeF wymagają `finance.invoices.manage`). Wzorcem są `apps-invoice-list`
 i `apps-invoice-details` Paces Minimal (wartości według `docs/adr/ui-reference-templates.md`), na tych samych
 klockach co ekrany zamówień:
 - lista według standardu listy: pasek listy zamówień w jednym rzędzie (wyszukiwanie z ikoną; „Filtruj:” Typ, Status
@@ -522,10 +522,9 @@ klockach co ekrany zamówień:
 - kolumny listy: Numer (ikona dokumentu, numer jako link, pod nim rodzaj korekty), Data wystawienia
   (`DateTimeCell`), Nabywca (nazwa, pod nią NIP albo nic), Zamówienie (link), Kwota, KSeF (`Badge`), akcje wiersza
   (karta dokumentu, pobranie PDF). Bez zaznaczania wierszy i operacji masowych;
-- lista z `customerId` w adresie pokazuje nad tabelą znacznik „Faktury klienta” z linkiem do karty klienta (dla ról
-  z `canViewCustomers`) i przyciskiem usunięcia filtru;
+- lista z `customerId` w adresie pokazuje nad tabelą znacznik „Faktury klienta” z linkiem do karty klienta (z `customers.view`) i przyciskiem usunięcia filtru;
 - karta w siatce 3:1 od 1280 px. Kolumna główna to jeden dokument w układzie PDF: nagłówek z numerem i stanem KSeF,
-  sprzedawca i nabywca (link „Karta klienta” przy `customerId` dla ról z `canViewCustomers`), daty, zamówienie (link),
+  sprzedawca i nabywca (link „Karta klienta” przy `customerId` z `customers.view`), daty, zamówienie (link),
   dokument korygowany i przyczyna, tabela pozycji, podsumowanie stawek i sumy pod nią po prawej. Kolumna boczna:
   karta akcji z przyciskami na całą szerokość (Drukuj, Pobierz PDF, Pobierz XML, Pobierz UPO, Wyślij e-mail ponownie,
   Ponów KSeF, Popraw dane nabywcy; tylko z `actions`, PDF i XML zawsze), karta KSeF (numer, numer referencyjny,
@@ -541,10 +540,10 @@ klockach co ekrany zamówień:
   Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
   pierwszym, nieznany wynik zostawia wpisane dane z komunikatem, 409 zamyka okno, mówi powód i czyta kartę ponownie,
   a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
-- karta zamówienia ma sekcję „Faktury” (tylko `admin` i `support`) z dokumentami zamówienia, czytanymi ponownie przy
+- karta zamówienia ma sekcję „Faktury” (tylko z `finance.invoices.view`) z dokumentami zamówienia, czytanymi ponownie przy
   każdej nowej wersji zamówienia (zwrot wystawia korektę). Fakturę wystawia worker chwilę po wysyłce, więc stan pusty
   ma przycisk „Odśwież”;
-- karta klienta ma sekcję „Faktury” (tylko `admin` i `support`): pięć najnowszych dokumentów klienta (`customerId`)
+- karta klienta ma sekcję „Faktury” (tylko z `finance.invoices.view`): pięć najnowszych dokumentów klienta (`customerId`)
   z linkiem „Wszystkie faktury klienta” do listy z tym filtrem;
 - pulpit ma kolejkę „Odrzucone w KSeF” (tylko z `finance.invoices.manage`): liczba dokumentów `rejected` (`BoundedCount`
   po indeksie stanu KSeF) z linkiem do listy z tym filtrem. Pulpit czyta ją portem Invoicing, jak kolejki zamówień.

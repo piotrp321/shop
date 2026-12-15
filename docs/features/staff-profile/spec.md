@@ -8,7 +8,7 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 - Wejście z menu konta w topbarze („Profil”). Strona pokazuje awatar, imię i nazwisko, login, e-mail i role (tylko
   odczyt), zmianę hasła i ponowną konfigurację TOTP przez akcje Keycloaka (`kc_action=UPDATE_PASSWORD`,
   `kc_action=CONFIGURE_TOTP`) oraz wybór motywu (Jasny, Ciemny, Systemowy).
-- Imię i nazwisko (`name`) i e-mail (`email`) pochodzą z claimów tokena `backoffice`, role z `/me`. Topbar pokazuje
+- Imię i nazwisko (`name`) i e-mail (`email`) pochodzą z claimów tokena `backoffice`, role Shop z `/me`. Topbar pokazuje
   imię i nazwisko, a bez niego login.
 
 ## Awatar

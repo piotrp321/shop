@@ -32,8 +32,8 @@ W zakresie:
   zamykane przez epik”).
 
 Standardy, tokeny, powłoka i decyzje D1–D14 ADMIN-DESIGN obowiązują na tych ekranach; ta specyfikacja opisuje tylko
-ekrany i dopowiedzenia standardów potrzebne tym ekranom. Użytkownicy i uprawnienia: role `admin`, `support`,
-`warehouse`, `marketing` z `GET /api/v1/admin/me`; panel tylko ukrywa elementy, uprawnienia egzekwuje API (403 widoku
+ekrany i dopowiedzenia standardów potrzebne tym ekranom. Użytkownicy i uprawnienia: klucze uprawnień
+z `GET /api/v1/admin/me` (`docs/features/staff-rbac/spec.md`); panel tylko ukrywa elementy, uprawnienia egzekwuje API (403 widoku
 jest zabezpieczeniem).
 
 ## Dopowiedzenia standardów
@@ -116,7 +116,7 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
   i stany” słownik przekazany przez formularz produktu); bez słownika albo klasy w nim widać kod.
 - **Stany** (`/inventory`, H1 „Stany magazynowe”): kolumny Wariant, Fizycznie, Zarezerwowane, Dostępne, Poziom (etykieta
   `Badge`: „Dostępny”, „Ostatnie sztuki”, „Niedostępny”; wariant bez rekordu stanu: „—” w liczbach i bez etykiety),
-  Akcje: „Przyjęcie” i „Korekta” (`admin`, `warehouse`), „Historia” (wszyscy). Poniżej 1024 px Zarezerwowane jako linia
+  Akcje: „Przyjęcie” i „Korekta” (`inventory.stock.change`), „Historia” (wszyscy). Poniżej 1024 px Zarezerwowane jako linia
   komórki Wariant.
 - **Okna przyjęcia i korekty** (`receive-dialog`, `correct-dialog`): klucz idempotencji tworzony przy otwarciu okna
   przyjęcia, wersja wiersza w korekcie, powód korekty jako `Select` (Inwentaryzacja, Uszkodzenie, Zaginięcie, Inne),
@@ -139,10 +139,10 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
   Zaplanowane, Aktywne, Wygasłe, Wyłączone), na kodach wyszukiwanie po początku kodu (od 1 do 32 znaków, dłuższa fraza
   nie idzie do API, a podpowiedź mówi „Kod ma najwyżej 32 znaki.”), rozmiar strony 10/25/50 (domyślnie 25, nie trafia
   do adresu), stan w adresie (`status` i `perPage`, na kodach także `q`; API promocji nie ma wyszukiwania), przycisk
-  główny „Dodaj promocję” / „Dodaj kod” tylko dla ról z prawem zmiany (`admin`, `marketing`), także w pustym stanie
+  główny „Dodaj promocję” / „Dodaj kod” tylko z uprawnieniem zmiany (`marketing.promotions.manage` albo `marketing.discount_codes.manage`), także w pustym stanie
   bez filtrów. Kolumny (promocje: Nazwa, Obniżka, Początek, Koniec, Status, Warianty; kody: Kod, Rabat, Minimum,
   Okres, Użycia, Status; obie z kolumną Akcje), status jako `Badge`, nazwa albo kod jako link, akcja wiersza „Edytuj:
-  <nazwa albo kod>” dla ról z prawem zmiany. Puste stany: „Nie ma jeszcze promocji.”, „Nie ma jeszcze kodów
+  <nazwa albo kod>” z uprawnieniem zmiany (`marketing.promotions.manage` albo `marketing.discount_codes.manage`). Puste stany: „Nie ma jeszcze promocji.”, „Nie ma jeszcze kodów
   rabatowych.”. Priorytety kolumn: poniżej 1024 px Początek i Koniec promocji oraz Minimum i Okres kodu jako linie
   komórki nazwy albo kodu.
 - **Wyszukiwanie kodów** przycina z brzegów białe znaki, znaki kategorii Z i wszystkie znaki formatujące
@@ -237,7 +237,7 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
   - kolumna główna: karta podsumowania (`order-summary`): nagłówek z datą i godziną złożenia (`placed-at`), stanem
     płatności (`payment-state`), statusem (`status`) i grupą przycisków „Akcje” (`actions`: przyciski
     z `allowedTransitions`, „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i „Zmień numer przesyłki” („Dodaj
-    numer przesyłki”, gdy numeru nie ma) przy `canChangeTrackingNumber`, czyli dla `admin` i `warehouse` w zamówieniu
+    numer przesyłki”, gdy numeru nie ma) przy `canChangeTrackingNumber`, czyli z `orders.fulfil` w zamówieniu
     `shipped` albo `delivered`; grupy nie ma bez żadnej akcji), a pod nim „Pozycje” (tabela z obramowaniem `line-row` w przewijanym regionie z kolumnami: Produkt (`line-name` z
     wariantem i opisem promocji `line-promotion`), Ilość (`line-quantity`), Cena brutto (jednostkowa), a przy `discount`
     dodatkowo Wartość przed rabatem (`line-gross-before-discount`) i Rabat (`line-discount`); na końcu „Wartość brutto”,
@@ -301,12 +301,12 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
 ## Metody dostawy
 
 Ekran metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; jedna ścieżka `delivery`, więc pozycja menu zostaje
-aktywna na formularzu), dla roli `admin`; opis metod, API i reguł: `docs/features/delivery/spec.md` (W1, W9, P7, P16).
+aktywna na formularzu), lista z `system.delivery_methods.view`, formularze z `system.delivery_methods.manage`; opis metod, API i reguł: `docs/features/delivery/spec.md` (W1, W9, P7, P16).
 Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy kwot, kolejności i formę linku sprawdza API
 (422 trafia do pola).
 
-- **Dostęp**: pozycja menu „Metody dostawy” (System, po „Ustawieniach sklepu”) jest tylko dla roli `admin` (`canManageDelivery`), a trasy
-  mają strażnika jak „Stan systemu” i „Klienci”: inna rola na każdym z trzech adresów trafia na pulpit z komunikatem „Nie
+- **Dostęp**: pozycja menu „Metody dostawy” (System, po „Ustawieniach sklepu”) jest tylko z `system.delivery_methods.view` (listę widzi też Obsługa klienta i Magazyn; formularze tylko z `system.delivery_methods.manage`), a trasy
+  mają strażnika jak „Stan systemu” i „Klienci”: pracownik bez uprawnienia na każdym z trzech adresów trafia na pulpit z komunikatem „Nie
   masz dostępu do tej strony.”. Gdy nie da się odczytać `/me`, trasa jest przepuszczana, a widok pokazuje 403 z API
   („Nie masz dostępu do metod dostawy.”, bez „Spróbuj ponownie”).
 - **Lista** (H1 „Metody dostawy”, okruszki „Pulpit › System › Metody dostawy”; bez stronicowania, wyszukiwania i filtrów): tabela
@@ -341,7 +341,7 @@ Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy 
 Model, API i działanie sklepu: `docs/features/content/spec.md`.
 
 - **Dostęp**: grupa menu „Treści” (Marketing, po „Kodach rabatowych”) z pozycjami „Banery”, „Sekcje strony głównej”
-  i „Strony informacyjne” jest dla ról `admin` i `marketing` (`canManageContent`); trasy `/content/…` pozostałym rolom
+  i „Strony informacyjne” jest z `marketing.content.manage`; trasy `/content/…` pracownikowi bez niego
   dają przekierowanie na pulpit z komunikatem, a 403 API komunikat „Nie masz dostępu do treści sklepu.”.
 - **Trasy**: `/content/banners`, `/new`, `/:id`; `/content/home-sections`, `/new`, `/:id`; `/content/pages`, `/:slug`
   (nowej strony informacyjnej nie ma: zestaw jest stały). Pozycja menu zostaje aktywna na formularzu swojej listy.

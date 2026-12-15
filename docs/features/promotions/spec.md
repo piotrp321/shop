@@ -368,7 +368,7 @@ bez niego 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, `type`, `benefi
 
 ## Panel (`apps/admin`)
 
-- Menu „Promocje” (`/promotions`). Przyciski zmian widzą tylko role `admin` i `marketing` (role z `/me`; API sprawdza
+- Menu „Promocje” (`/promotions`). Menu i przyciski zmian widzą tylko pracownicy z `marketing.promotions.manage` (uprawnienia z `/me`; API sprawdza
   niezależnie).
 - Lista w standardzie listy (okruszki „Pulpit › Marketing › Promocje”): filtr statusu jako `Select` „Status”, filtr rodzaju „Rodzaj” (katalogowe, koszykowe; `type`), wyszukiwanie po fragmencie
   nazwy (`q`, `ILIKE` bez nowego indeksu, 1–100 znaków, reguła tekstu), rozmiar strony 10/25/50 (domyślnie 25)
@@ -376,7 +376,7 @@ bez niego 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, `type`, `benefi
   Kolumny: nazwa, rodzaj (Katalogowa, Koszykowa), obniżka (`format.ts`:
   procent, kwota albo „Darmowa dostawa”), zasięg (warianty: liczba; kategoria: jej nazwa albo „Kategoria (usunięta)”;
   koszykowa: „od <minimum>”), początek i koniec (data i godzina w dwóch wierszach), status jako `Badge`; rodzaj i zasięg znikają poniżej `lg`. Akcja
-  wiersza „Edytuj: <nazwa>” i „Dodaj promocję” tylko dla `admin` i `marketing`.
+  wiersza „Edytuj: <nazwa>” i „Dodaj promocję” tylko z `marketing.promotions.manage`.
 - Formularz w standardzie formularza: karta „Dane promocji” (nazwa, rodzaj: katalogowa albo koszykowa, rodzaj obniżki:
   procent, kwota, a dla koszykowej też darmowa dostawa, wartość obniżki, minimalna wartość produktów w zł tylko dla
   koszykowej, początek z opcją „od teraz”, koniec; czasy w `Europe/Warsaw`), karta „Zasięg” tylko dla katalogowej

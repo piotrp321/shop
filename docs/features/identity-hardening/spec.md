@@ -25,7 +25,7 @@ funkcji, których dotyczy zmiana.
 | SA-27 cookies, HSTS | `store_session`, `store_login`, cookies koszyka i kasy bez prefiksu; HSTS bez `includeSubDomains` |
 | SA-28 `redirectUris` panelu | `${ADMIN_URL}/*` i `post.logout.redirect.uris: "+"`; panel używa `/auth/callback` i `/` |
 | SA-29 / SR-1 CSP, `X-Powered-By` | CSP sklepu bez `default-src`, panelu bez `default-src`, `connect-src`, `form-action`; `X-Powered-By: Next.js` |
-| SA-32 odczyty panelu | kody rabatowe i promocje czyta każda rola personelu |
+| SA-32 odczyty panelu | kody rabatowe czyta pracownik z `marketing.discount_codes.manage`, promocje z `marketing.promotions.manage` |
 | SA-41 `sentry-trace` | API kontynuuje decyzję próbkowania każdego klienta |
 | SA-42 informacyjne | klucz SPX stały; zrzuty `pg_dump` zostają na wolumenie; stan przez koszyk, numery zamówień |
 | SR-5 upload | dane za końcem obrazu przyjmowane |

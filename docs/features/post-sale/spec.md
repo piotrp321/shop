@@ -168,8 +168,7 @@ Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs
   zgłoszenia, termin odpowiedzi (D11, „Po terminie”) albo data decyzji, status, akcje; poniżej 640 px karty;
 - karta zgłoszenia według Paces `apps-ticket-details`: dane zgłoszenia, pozycje z miniaturą i SKU, wycena, termin
   odpowiedzi; karta „Zwrot” przyjętego zgłoszenia (numer zwrotu, kwota, zwrot pieniędzy z terminem, przyjęcie na stan,
-  korekta z linkiem dla ról z dostępem do faktur); karta „Zgłaszający” (klient z linkiem dla ról z dostępem do
-  klientów, e-mail, telefon, doręczenie); „Historia” złożona z istniejących danych zgłoszenia, zwrotu i korekty (bez
+  korekta z linkiem z `finance.invoices.view`); karta „Zgłaszający” (klient z linkiem z `customers.view`, e-mail, telefon, doręczenie); „Historia” złożona z istniejących danych zgłoszenia, zwrotu i korekty (bez
   osobnego zapisu historii). Dane zwrotu, klienta i korekty panel czyta z istniejących odczytów zamówienia i jego
   dokumentów. Akcje „Przyjmij” (okno z ilościami, kwotą z wyceny i wymaganą notatką zwrotu, jak przy zwrocie
   z panelu) i „Odrzuć” (okno z wymaganym powodem), tylko gdy `canDecide`;
