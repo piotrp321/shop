@@ -11,7 +11,7 @@ use OpenApi\Attributes as OA;
 
 #[OA\Schema(
     description: 'The work waiting for the staff member. Every queue is counted up to 1000 (`capped`: more than that) by the module that owns it, and is null when the staff member has no access to the queue: the roles are listed with each field.',
-    required: ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef'],
+    required: ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef', 'returnRequests', 'overdueComplaints'],
 )]
 final readonly class DashboardQueuesResponse
 {
@@ -36,6 +36,10 @@ final readonly class DashboardQueuesResponse
         public ?BoundedCountResponse $pendingReviews,
         #[OA\Property(description: 'Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). Administrators and support.', nullable: true, allOf: [new OA\Schema(ref: new Model(type: BoundedCountResponse::class))])]
         public ?BoundedCountResponse $rejectedInKsef,
+        #[OA\Property(description: 'Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). Administrators, support, warehouse.', nullable: true, allOf: [new OA\Schema(ref: new Model(type: BoundedCountResponse::class))])]
+        public ?BoundedCountResponse $returnRequests,
+        #[OA\Property(description: 'The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. Administrators, support, warehouse.', nullable: true, allOf: [new OA\Schema(ref: new Model(type: BoundedCountResponse::class))])]
+        public ?BoundedCountResponse $overdueComplaints,
     ) {
     }
 
@@ -52,6 +56,8 @@ final readonly class DashboardQueuesResponse
             BoundedCountResponse::ofNullable($queues->paymentRefunds),
             BoundedCountResponse::ofNullable($queues->pendingReviews),
             BoundedCountResponse::ofNullable($queues->rejectedInKsef),
+            BoundedCountResponse::ofNullable($queues->returnRequests),
+            BoundedCountResponse::ofNullable($queues->overdueComplaints),
         );
     }
 }

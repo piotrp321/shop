@@ -1633,7 +1633,7 @@ export interface paths {
         };
         /**
          * Order queues
-         * @description The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.
+         * @description The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`) with the complaints among them past the term of the answer (14 days from the day after the submission, in Europe/Warsaw). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.
          */
         get: operations["getOrderQueues"];
         put?: never;
@@ -2108,6 +2108,8 @@ export interface components {
             pendingRefunds: components["schemas"]["BoundedCountResponse"] | null;
             overdueRefunds: components["schemas"]["BoundedCountResponse"] | null;
             returnRequests: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description The complaints of `returnRequests` past the term of the answer; null with `returnRequests`. */
+            overdueComplaints: components["schemas"]["BoundedCountResponse"] | null;
             /**
              * @description The limit of every count; a capped count is shown as more than it.
              * @example 1000
@@ -2341,6 +2343,37 @@ export interface components {
             /** Format: date-time */
             submittedAt: string;
             status: components["schemas"]["BackofficeReturnRequestStatus"];
+            /** Format: date-time */
+            decidedAt: string | null;
+            customer: components["schemas"]["BackofficeBuyer"];
+            /** @description The first line requested, with the main image of its product as Catalog has it now (null when it has none or Catalog fails). */
+            firstLine: {
+                /** Format: uuid */
+                variantId: string;
+                /** @example Kurtka przeciwdeszczowa */
+                productName: string;
+                image: components["schemas"]["BackofficeOrderLineImage"] | null;
+            };
+            /** @description How many lines of the order the request names. */
+            lines: number;
+            /** @description The refund of the return registered on acceptance, in grosze; null while there is none. */
+            refundAmount: number | null;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * Format: date
+             * @description The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.
+             */
+            answerDueOn: string | null;
+            /** @description A complaint waiting for a decision after its last day to answer. */
+            answerOverdue: boolean;
+        };
+        /** @description The buyer as the order has them. */
+        BackofficeBuyer: {
+            /** @example Anna Kowalska */
+            name: string;
+            /** @example anna@example.com */
+            email: string;
         };
         /** @description A return or complaint request with what the panel shows of it and what the staff member may do. */
         BackofficeReturnRequest: {
@@ -2386,6 +2419,13 @@ export interface components {
             currency: string;
             /** @description The request waits and the staff member of the token (an administrator or support) may accept or reject it. */
             canDecide: boolean;
+            /**
+             * Format: date
+             * @description The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.
+             */
+            answerDueOn: string | null;
+            /** @description A complaint waiting for a decision after its last day to answer. */
+            answerOverdue: boolean;
         };
         BackofficeReturnRequestLine: {
             /** Format: uuid */
@@ -2844,6 +2884,8 @@ export interface components {
              */
             executedAt: string;
             refund: components["schemas"]["PaymentRefund"];
+            /** @description The buyer of the order as the order has them; null only when the order is no longer known. */
+            customer: components["schemas"]["BackofficeBuyer"] | null;
         };
         /** @description The refund a payment needs, by hand outside the shop, and its completion. */
         PaymentRefund: {
@@ -3105,6 +3147,8 @@ export interface components {
              * @description The invoice a correction corrects; null for an invoice.
              */
             correctedInvoiceId: string | null;
+            /** @description The number of the return of the order a correction of a return corrects (the `sequence` of the return); null for any other document. */
+            returnSequence: number | null;
         };
         /** @description The documents of an order, oldest first. */
         BackofficeOrderInvoices: {
@@ -4412,6 +4456,8 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+            /** @default null */
+            q: string | null;
         };
         /** @description A change of the status of an order, based on the version of the order the staff member saw. */
         ChangeOrderStatusRequest: {
@@ -4851,6 +4897,10 @@ export interface components {
             pendingReviews: components["schemas"]["BoundedCountResponse"] | null;
             /** @description Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). Administrators and support. */
             rejectedInKsef: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). Administrators, support, warehouse. */
+            returnRequests: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. Administrators, support, warehouse. */
+            overdueComplaints: components["schemas"]["BoundedCountResponse"] | null;
         };
         /** @description The sales of one period. Amounts in grosze. Every field is null for a period without a completed hour (today between 0:00 and 1:00). */
         DashboardSalesPeriodResponse: {
@@ -13662,6 +13712,8 @@ export interface operations {
                 kind?: "withdrawal" | "complaint";
                 /** @description The `nextCursor` of the previous page of the same filters. */
                 after?: string;
+                /** @description The number of an order (`R-100001`, its requests) or of a request (`R-100001/1`), any letter case. */
+                q?: string;
                 /** @description Page size. */
                 perPage?: number;
             };

@@ -47,6 +47,11 @@ use Doctrine\DBAL\Connection;
  * records follow, and the values after each movement of those variants are the running sums again. A second run finds
  * no variant without a record, so it adds no transfer.
  *
+ * A return of an order of the window restocked by the warehouse adds a receipt of the pieces fit for sale into the first
+ * warehouse of the variant at the restock (source `staff`, reference `return:<returnId>:<variantId>`, the note and the
+ * staff member as CommandBusReturnedStock gives them); the stock of such a variant is its quantity plus what came back,
+ * and the opening balance less it, so the history before the receipts keeps physical >= reserved too.
+ *
  * Ids of movements are UUID v7 of their moment with bits from md5 of the seed, the kind, the reference and the variant.
  *
  * Tables written: inventory_warehouse, inventory_reservation, inventory_reservation_line, inventory_stock_movement,
@@ -134,11 +139,21 @@ final readonly class StockLoader
                  FROM (
                      SELECT e.*, '.Sql::uuidV7('e.occurred_at', 'k.h')." AS id
                      FROM (
-                         SELECT variant_id, placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, quantity AS reserved_delta, reference FROM demo_stock_line
+                         SELECT variant_id, placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, quantity AS reserved_delta, reference,
+                                CAST(NULL AS text) AS actor_id, CAST(NULL AS text) AS actor_name, CAST(NULL AS text) AS note
+                         FROM demo_stock_line
                          UNION ALL
-                         SELECT variant_id, shipped_at, 'commit', -quantity, -quantity, reference FROM demo_stock_line WHERE shipped_at IS NOT NULL
+                         SELECT variant_id, shipped_at, 'commit', -quantity, -quantity, reference, NULL, NULL, NULL FROM demo_stock_line WHERE shipped_at IS NOT NULL
                          UNION ALL
-                         SELECT variant_id, cancelled_at, 'release', 0, -quantity, reference FROM demo_stock_line WHERE cancelled_at IS NOT NULL
+                         SELECT variant_id, cancelled_at, 'release', 0, -quantity, reference, NULL, NULL, NULL FROM demo_stock_line WHERE cancelled_at IS NOT NULL
+                         UNION ALL
+                         -- The restocks of the returns of the orders of the window (CommandBusReturnedStock: a receipt by the staff member per variant fit for sale).
+                         SELECT CAST(x.e->>'variantId' AS uuid), r.restocked_at, 'receipt', CAST(x.e->>'quantity' AS int), 0,
+                                'return:' || r.id::text || ':' || (x.e->>'variantId'), r.restocked_by_staff_id, r.restocked_by_username,
+                                'Zwrot ' || r.sequence || ' zamówienia ' || o.number
+                         FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id
+                         CROSS JOIN LATERAL jsonb_array_elements(r.restock_lines) AS x(e)
+                         WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED." AND CAST(x.e->>'quantity' AS int) > 0
                      ) e
                      CROSS JOIN LATERAL (SELECT md5(CAST(:seed AS text) || ':' || e.type || ':' || e.reference || ':' || e.variant_id::text) AS h) k
                  ) x
@@ -147,14 +162,15 @@ final readonly class StockLoader
             );
             $this->connection->executeStatement(
                 'CREATE TEMP TABLE demo_stock_variant AS
-                 SELECT v.id AS variant_id, v.product_id, coalesce(t.peak, 0) AS peak, coalesce(t.committed, 0) AS committed,
+                 SELECT v.id AS variant_id, v.product_id, coalesce(t.peak, 0) AS peak, coalesce(t.committed, 0) AS committed, coalesce(t.restocked, 0) AS restocked,
                         coalesce(t.reserved, 0) AS reserved, coalesce(t.movements, 0) AS movements, t.last_at,
                         CASE WHEN h.hash % 100 < '.self::EMPTY_PERCENT.' THEN 0
                              ELSE 1 + (h.hash / 100) % 40 + CASE WHEN (h.hash / 4000) % 5 = 0 THEN (h.hash / 20000) % 300 ELSE 0 END END AS drawn
                  FROM catalog_product_variant v
                  CROSS JOIN LATERAL (SELECT CAST(CAST(\'x\' || substr(md5(:seed || \':stock:\' || v.id::text), 1, 7) AS bit(28)) AS int) AS hash) h
                  LEFT JOIN (
-                     SELECT variant_id, max(reserved_running) AS peak, -sum(physical_delta) AS committed, sum(reserved_delta) AS reserved, count(*) AS movements, max(occurred_at) AS last_at
+                     SELECT variant_id, max(reserved_running) AS peak, -sum(physical_delta) FILTER (WHERE type <> \'receipt\') AS committed, sum(physical_delta) FILTER (WHERE type = \'receipt\') AS restocked,
+                            sum(reserved_delta) AS reserved, count(*) AS movements, max(occurred_at) AS last_at
                      FROM demo_stock_event GROUP BY variant_id
                  ) t ON t.variant_id = v.id
                  WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id)',
@@ -162,22 +178,23 @@ final readonly class StockLoader
             );
 
             // The warehouses of each variant with units: 1, 2 or 3 of the 100, a step apart, and the share of each; the
-            // first by priority (the lowest number) holds the rest of the stock and opens with what the window committed.
+            // first by priority (the lowest number) holds the rest of the stock and opens with what the window committed
+            // less what came back into it (a return restocks no more than its order committed).
             $this->connection->executeStatement(
                 'CREATE TEMP TABLE demo_stock_place AS
-                 SELECT p.variant_id, p.n, p.first, p.share, p.share + CASE WHEN p.first THEN p.committed ELSE 0 END AS opening,
+                 SELECT p.variant_id, p.n, p.first, p.share, p.share + CASE WHEN p.first THEN p.committed - p.restocked ELSE 0 END AS opening,
                         '.\sprintf(self::WAREHOUSE_ID, 'p.n').' AS warehouse_id,
                         \'opening:\' || p.variant_id::text || CASE WHEN p.first THEN \'\' ELSE \':MAG-\' || lpad(CAST(p.n AS text), 3, \'0\') END AS reference
                  FROM (
-                     SELECT s.variant_id, s.committed, s.n, s.n = min(s.n) OVER (PARTITION BY s.variant_id) AS first,
+                     SELECT s.variant_id, s.committed, s.restocked, s.n, s.n = min(s.n) OVER (PARTITION BY s.variant_id) AS first,
                             CASE WHEN s.n = min(s.n) OVER (PARTITION BY s.variant_id) THEN s.stock - (s.k - 1) * (s.stock / s.k) ELSE s.stock / s.k END AS share
                      FROM (
-                         SELECT v.variant_id, v.committed, greatest(v.peak, v.drawn) AS stock, w.k, 1 + (w.a + j.j * w.d) % 100 AS n
+                         SELECT v.variant_id, v.committed, v.restocked, greatest(v.peak, v.drawn) + v.restocked AS stock, w.k, 1 + (w.a + j.j * w.d) % 100 AS n
                          FROM demo_stock_variant v
                          CROSS JOIN LATERAL (SELECT CAST(CAST(\'x\' || substr(md5(:seed || \':warehouses:\' || v.variant_id::text), 1, 7) AS bit(28)) AS int) AS hash) h
                          CROSS JOIN LATERAL (SELECT CASE WHEN h.hash % 10 < 6 THEN 1 WHEN h.hash % 10 < 9 THEN 2 ELSE 3 END AS k, (h.hash / 10) % 100 AS a, 1 + (h.hash / 1000) % 33 AS d) w
                          CROSS JOIN LATERAL generate_series(0, w.k - 1) AS j(j)
-                         WHERE (v.movements > 0 OR v.drawn > 0) AND greatest(v.peak, v.drawn) > 0
+                         WHERE (v.movements > 0 OR v.drawn > 0) AND greatest(v.peak, v.drawn) + v.restocked > 0
                      ) s
                  ) p',
                 $parameters,
@@ -200,14 +217,15 @@ final readonly class StockLoader
                 "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, warehouse_id, occurred_at)
                  SELECT e.id, e.variant_id, e.type, e.physical_delta, e.reserved_delta,
                         greatest(v.peak, v.drawn) + v.committed + e.physical_running, e.reserved_running,
-                        NULL, NULL, e.reference, 'system', NULL, NULL, CASE WHEN e.type = 'commit' THEN p.warehouse_id END, e.occurred_at
+                        NULL, e.note, e.reference, CASE WHEN e.type = 'receipt' THEN 'staff' ELSE 'system' END, e.actor_id, e.actor_name,
+                        CASE WHEN e.type IN ('commit', 'receipt') THEN p.warehouse_id END, e.occurred_at
                  FROM demo_stock_event e JOIN demo_stock_variant v ON v.variant_id = e.variant_id
                  LEFT JOIN demo_stock_place p ON p.variant_id = e.variant_id AND p.first",
                 $parameters,
             );
             $items = (int) $this->connection->executeStatement(
                 'INSERT INTO inventory_stock_item (variant_id, product_id, physical, reserved, version, updated_at)
-                 SELECT variant_id, product_id, CASE WHEN movements > 0 OR drawn > 0 THEN greatest(peak, drawn) ELSE 0 END, reserved,
+                 SELECT variant_id, product_id, CASE WHEN movements > 0 OR drawn > 0 THEN greatest(peak, drawn) + restocked ELSE 0 END, reserved,
                         CASE WHEN movements > 0 OR drawn > 0 THEN movements + 1 ELSE 0 END, coalesce(last_at, CAST(:start AS timestamptz))
                  FROM demo_stock_variant',
                 $parameters,

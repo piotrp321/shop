@@ -154,8 +154,8 @@ const ADMIN_LINKS = [
   ["Przesunięcia", "/stock-transfers"],
   ["Lista zamówień", "/orders"],
   ["Zgłoszenia", "/return-requests"],
-  ["Zwroty do wykonania", "/orders?refund=pending"],
-  ["Zwroty płatności", "/payment-refunds"],
+  ["Zwroty pieniędzy", "/orders?refund=pending"],
+  ["Wpłaty do zwrotu", "/payment-refunds"],
   ["Faktury", "/invoices"],
   ["Klienci", "/customers"],
   ["Dostawa", "/delivery"],
@@ -249,7 +249,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the products, the imports (of products) and no orders for marketing", async () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing"]);
 
-    expect(links(menu)).toEqual([...WITHOUT_SYSTEM, ["Importy", "/imports"]].filter(([label]) => label !== "Lista zamówień" && label !== "Zgłoszenia" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
+    expect(links(menu)).toEqual([...WITHOUT_SYSTEM, ["Importy", "/imports"]].filter(([label]) => label !== "Lista zamówień" && label !== "Zgłoszenia" && label !== "Zwroty pieniędzy" && label !== "Wpłaty do zwrotu" && label !== "Faktury" && label !== "Klienci"));
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Magazyn", "Treści"]);
   });
 
@@ -262,13 +262,13 @@ describe("AppMenu: structure and roles", () => {
   it("links the list of the orders and the imports (of stock) but not the refunds to do for warehouse", async () => {
     const { wrapper: menu } = await mountMenu("/", ["warehouse"]);
 
-    expect(links(menu)).toEqual(ADMIN_LINKS.filter(([label]) => label === "Importy" || WITHOUT_MARKETING.some(([kept]) => kept === label)).filter(([label]) => label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
+    expect(links(menu)).toEqual(ADMIN_LINKS.filter(([label]) => label === "Importy" || WITHOUT_MARKETING.some(([kept]) => kept === label)).filter(([label]) => label !== "Zwroty pieniędzy" && label !== "Wpłaty do zwrotu" && label !== "Faktury" && label !== "Klienci"));
   });
 
   it("links the refunds to do for a member with the role among others", async () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing", "support"]);
 
-    expect(links(menu)).toContainEqual(["Zwroty do wykonania", "/orders?refund=pending"]);
+    expect(links(menu)).toContainEqual(["Zwroty pieniędzy", "/orders?refund=pending"]);
   });
 
   it("links the customers for admin and support, also among other roles, and for no other role", async () => {
@@ -348,7 +348,7 @@ describe("AppMenu: structure and roles", () => {
     useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
     await flushPromises();
 
-    expect(links(menu)).toContainEqual(["Zwroty do wykonania", "/orders?refund=pending"]);
+    expect(links(menu)).toContainEqual(["Zwroty pieniędzy", "/orders?refund=pending"]);
   });
 });
 
@@ -378,10 +378,10 @@ describe("AppMenu: the current item", () => {
     ["/return-requests", "Zgłoszenia"],
     ["/return-requests?status=all", "Zgłoszenia"],
     ["/return-requests/0192f0c4", "Zgłoszenia"],
-    ["/orders?refund=pending", "Zwroty do wykonania"],
-    ["/orders?refund=overdue", "Zwroty do wykonania"],
-    ["/payment-refunds", "Zwroty płatności"],
-    ["/payment-refunds?state=completed", "Zwroty płatności"],
+    ["/orders?refund=pending", "Zwroty pieniędzy"],
+    ["/orders?refund=overdue", "Zwroty pieniędzy"],
+    ["/payment-refunds", "Wpłaty do zwrotu"],
+    ["/payment-refunds?state=completed", "Wpłaty do zwrotu"],
     ["/invoices", "Faktury"],
     ["/invoices?kind=correction", "Faktury"],
     ["/invoices/i-1", "Faktury"],
@@ -431,7 +431,7 @@ describe("AppMenu: the current item", () => {
     const { wrapper: menu, router } = await mountMenu("/orders", ["admin"]);
 
     await router.push("/orders?refund=pending");
-    expect(current(menu)).toEqual(["Zwroty do wykonania|page"]);
+    expect(current(menu)).toEqual(["Zwroty pieniędzy|page"]);
 
     await router.push("/orders");
     expect(current(menu)).toEqual(["Lista zamówień|page"]);

@@ -49,7 +49,7 @@ function selectStatus(value: unknown): void {
 }
 
 // One select for the payment state and the refunds to do: the API takes one of them, so choosing one drops the other.
-// „Zwroty do wykonania” is the payment state `refund_pending` with the columns of the refund, so the state is not offered twice.
+// „Zwroty pieniędzy” is the payment state `refund_pending` with the columns of the refund, so the state is not offered twice.
 const PAYMENT_FILTERS: { label: string; value: PaymentFilter }[] = [...PAYMENT_OPTIONS.filter((option) => option.value !== "refund_pending"), ...REFUND_FILTER_OPTIONS];
 const paymentFilterLabel = computed(() => PAYMENT_FILTERS.find((option) => option.value === list.paymentFilter.value)?.label ?? "Płatność");
 const deliveryFilterLabel = computed(() => (query.value.deliveryMethodId === null ? "Dostawa" : (delivery.nameOf(query.value.deliveryMethodId) ?? "Wybrana metoda")));
@@ -69,8 +69,8 @@ function selectDelivery(value: unknown): void {
 }
 
 const refundPending = computed(() => query.value.refund !== null);
-const title = computed(() => (refundPending.value ? "Zwroty do wykonania" : "Zamówienia"));
-const crumbs = computed(() => (refundPending.value ? [{ label: "Zamówienia", to: { name: "orders" } }, { label: "Zwroty do wykonania" }] : [{ label: "Zamówienia" }]));
+const title = computed(() => (refundPending.value ? "Zwroty pieniędzy" : "Zamówienia"));
+const crumbs = computed(() => (refundPending.value ? [{ label: "Zamówienia", to: { name: "orders" } }, { label: "Zwroty pieniędzy" }] : [{ label: "Zamówienia" }]));
 
 const dateOf = (order: OrderListItem) => formatDateTime(order.placedAt);
 const refundAmountOf = (order: OrderListItem) => (order.refund ? formatMoney(order.refund.amount, order.currency) : "—");
@@ -79,7 +79,19 @@ const refundDueOf = (order: OrderListItem) => (order.refund ? formatDateTime(ord
 const paymentOf = (order: OrderListItem) => paymentStateLabel(order.paymentState).label;
 const deliveryOf = (order: OrderListItem) => (order.deliveryMethodName ?? "—") + (order.pickup ? " (punkt odbioru)" : "");
 
-const columns = computed<ListColumn<OrderListItem>[]>(() => [
+// The refunds to do are a queue of their own: what to pay back and by when, so the columns of the order that this work
+// does not need (its date, items, amount, payment and delivery) give their place to the amount and the term of the refund.
+const refundColumns: ListColumn<OrderListItem>[] = [
+  { key: "number", header: "Zamówienie", main: true },
+  { key: "customer", header: "Klient" },
+  { key: "refundAmount", header: "Kwota zwrotu", align: "right" },
+  // In the order of this date (the API's own, no `sort` is sent): the earliest first.
+  { key: "refundDue", header: "Termin zwrotu", sort: "ascending" },
+  { key: "status", header: "Status" },
+  { key: "actions", header: "Akcje", align: "right" },
+];
+
+const columns = computed<ListColumn<OrderListItem>[]>(() => refundPending.value ? refundColumns : [
   { key: "number", header: "Numer", main: true },
   { key: "placedAt", header: "Data", hideBelow: "lg", text: dateOf, sort: ariaSortOf(sort.value, "placedAt") },
   { key: "customer", header: "Klient" },
@@ -88,13 +100,6 @@ const columns = computed<ListColumn<OrderListItem>[]>(() => [
   { key: "payment", header: "Płatność", hideBelow: "lg", text: paymentOf },
   { key: "status", header: "Status" },
   { key: "delivery", header: "Dostawa", hideBelow: "xl", text: deliveryOf },
-  ...(refundPending.value
-    ? [
-        { key: "refundAmount", header: "Kwota zwrotu", align: "right" as const },
-        // The refunds to do come in the order of this date (the API's own, no `sort` is sent): the earliest first.
-        { key: "refundDue", header: "Termin zwrotu", sort: "ascending" as const },
-      ]
-    : []),
   { key: "actions", header: "Akcje", align: "right" },
 ]);
 
@@ -116,6 +121,13 @@ async function clearFilters() {
       :title="title"
       :crumbs="crumbs"
     />
+    <p
+      v-if="refundPending"
+      data-testid="refunds-description"
+      class="-mt-3 px-3 text-sm text-muted-foreground"
+    >
+      Pieniądze za zwrócony towar i za anulowane opłacone zamówienia, od najbliższego terminu (14 dni od zwrotu albo anulowania).
+    </p>
 
     <OrderQueues :queues="queues" />
 
@@ -259,6 +271,11 @@ async function clearFilters() {
           >
             {{ row.number }}
           </RouterLink>
+          <span
+            v-if="refundPending"
+            data-testid="placed-at"
+            class="block text-xs whitespace-nowrap text-muted-foreground"
+          >{{ dateOf(row) }}</span>
         </template>
         <template #cell-actions="{ row }">
           <RowActions

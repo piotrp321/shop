@@ -59,7 +59,7 @@ export const canChangeStock = (staff: StaffMe | null): boolean => allows(staff, 
 /** „Dodaj magazyn” and „Edytuj” of the warehouses (docs/features/warehouses/spec.md, P1); every staff member reads the list. */
 export const canManageWarehouses = (staff: StaffMe | null): boolean => allows(staff, "manageWarehouses");
 export const canViewOrders = (staff: StaffMe | null): boolean => allows(staff, "viewOrders");
-/** The menu item „Zwroty do wykonania” is theirs. */
+/** The menu item „Zwroty pieniędzy” is theirs. */
 export const canCompleteRefunds = (staff: StaffMe | null): boolean => allows(staff, "completeRefunds");
 /** „Eksportuj CSV” of a list (docs/features/csv-transfer/spec.md, U2): products, prices and stock for every role. */
 export const canExportProducts = (staff: StaffMe | null): boolean => allows(staff, "exportProducts");

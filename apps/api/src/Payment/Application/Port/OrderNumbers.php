@@ -14,7 +14,7 @@ interface OrderNumbers
     /**
      * @param list<OrderId> $orderIds at most 100
      *
-     * @return array<string, string> the number of each known order by its id; an unknown order is left out
+     * @return array<string, OrderOfPayment> each known order by its id; an unknown order is left out
      */
-    public function numbersOf(array $orderIds): array;
+    public function ordersOf(array $orderIds): array;
 }

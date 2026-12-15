@@ -17,7 +17,7 @@ export const MAX_SEARCH_LENGTH = 254;
 
 export const SEARCH_HINT = "Numer, e-mail albo fragment (od 3 znaków) numeru, e-maila lub nazwiska. Enter wyszukuje.";
 export const SEARCH_TOO_SHORT_HINT = "Wpisz co najmniej 3 znaki, aby wyszukać.";
-export const RANGE_REFUND_MESSAGE = "Zwroty do wykonania nie łączą się z zakresem dat.";
+export const RANGE_REFUND_MESSAGE = "Zwroty pieniędzy nie łączą się z zakresem dat.";
 
 /**
  * The options of the select „Płatność”: the payment states, then the refunds to do and the overdue ones (`refund`), which
@@ -25,7 +25,7 @@ export const RANGE_REFUND_MESSAGE = "Zwroty do wykonania nie łączą się z zak
  */
 export type PaymentFilter = PaymentState | "refund:pending" | "refund:overdue";
 export const REFUND_FILTER_OPTIONS: { label: string; value: PaymentFilter }[] = [
-  { label: "Zwroty do wykonania", value: "refund:pending" },
+  { label: "Zwroty pieniędzy", value: "refund:pending" },
   { label: "Zwroty po terminie", value: "refund:overdue" },
 ];
 
@@ -51,7 +51,7 @@ const ORDER_SORTS: readonly SortOption<OrderSort>[] = [
   { value: "total", label: "Najniższa kwota" },
 ];
 
-export const REFUND_SORT_MESSAGE = "Zwroty do wykonania są w kolejności terminu zwrotu.";
+export const REFUND_SORT_MESSAGE = "Zwroty pieniędzy są w kolejności terminu zwrotu.";
 export const TOTAL_SORT_MESSAGE = "Kwoty nie da się sortować przy wyszukiwaniu.";
 export const TOTAL_RANGE_SORT_MESSAGE = "Kwoty nie da się sortować przy zakresie dat.";
 export const TOTAL_DELIVERY_SORT_MESSAGE = "Kwoty nie da się sortować przy filtrze dostawy.";
@@ -102,7 +102,7 @@ function failureMessage(status: number): string {
  * the start is not applied and says why; set by a preset of the select „Data” or by hand for „Własny zakres”; not with the refunds to do, which the API refuses), an order (`sort`: by placement or by the amount, either way; not a
  * filter) and a page size (10, 25 or 50). The search, the filters, the order and the
  * page size live in the address (`useListUrlState`: `q`, `status`, `refund` (`pending` or `overdue`), `placedFrom`, `placedTo`, `sort`, `perPage`; read on entering and
- * on a change from outside, such as the menu item „Zwroty do wykonania” on the open list, the link „Inne zamówienia
+ * on a change from outside, such as the menu item „Zwroty pieniędzy” on the open list, the link „Inne zamówienia
  * klienta” or Back, written with `replace` when changed; only the applied search goes there, not what is being typed)
  * and the paging is `useCursorPager` (cursor stack, late answers, retry, what a failure leaves on the screen). What stays
  * here is the request to the API with its messages and the rule of the search. The panel computes nothing: it shows

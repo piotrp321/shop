@@ -7,6 +7,7 @@ namespace App\Ordering\UI\Http\Export;
 use App\Ordering\Application\Port\ListedReturnRequest;
 use App\Ordering\Application\Query\ExportReturnRequests;
 use App\Ordering\Application\Query\ReturnRequestExportPage;
+use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
@@ -76,7 +77,7 @@ final class ReturnRequestExportSource implements ExportSource
 
     public function check(object $filters): void
     {
-        // Both filters are checked by the validation of the class; none names a record.
+        // Every filter is checked by the validation of the class; none names a record (a number not found lists nothing).
     }
 
     public function describe(object $filters): array
@@ -87,6 +88,10 @@ final class ReturnRequestExportSource implements ExportSource
         }
         if (\is_string($filters->kind)) {
             $labels[] = 'Rodzaj: '.(self::KIND_LABELS[$filters->kind] ?? $filters->kind);
+        }
+        if (\is_string($filters->q)) {
+            $search = ReturnRequestSearch::parse($filters->q);
+            $labels[] = 'Numer: '.(null === $search->sequence ? $search->orderNumber : ReturnRequestView::number($search->orderNumber, $search->sequence));
         }
 
         return $labels;
@@ -101,6 +106,8 @@ final class ReturnRequestExportSource implements ExportSource
             $startedAt,
             $cursor,
             $limit,
+            // The validation has accepted only a number.
+            \is_string($filters->q) ? ReturnRequestSearch::parse($filters->q) : null,
         ));
         \assert($page instanceof ReturnRequestExportPage);
 

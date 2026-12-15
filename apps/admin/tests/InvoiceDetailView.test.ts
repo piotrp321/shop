@@ -45,7 +45,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     ksef: { status: "accepted", reference: "REF-1", number: "5260250274-20261202-ABC", acceptedAt: "2026-12-02T10:20:00+00:00", error: null },
     // The API lists every document of the order, the shown one included.
     related: [
-      { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+      { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null, returnSequence: null },
     ],
     actions: { downloadUpo: true, retryKsef: false, resendEmail: true, correctBuyer: true },
     ...overrides,
@@ -170,8 +170,8 @@ describe("InvoiceDetailView", () => {
           correctionReason: "Zmiana nabywcy",
           ksef: { status: "rejected", reference: "REF-2", number: null, acceptedAt: null, error: { code: 450, description: "Błędny NIP" } },
           related: [
-            { invoiceId: "i1", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "rejected", correctedInvoiceId: "i0" },
-            { invoiceId: "i0", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-01T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+            { invoiceId: "i1", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "rejected", correctedInvoiceId: "i0", returnSequence: null },
+            { invoiceId: "i0", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-01T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null, returnSequence: null },
           ],
         }),
       );
@@ -475,9 +475,9 @@ describe("InvoiceDetailView", () => {
       const answer = card({
         version: 4,
         related: [
-          { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
-          { invoiceId: "i2", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: "i1" },
-          { invoiceId: "i3", kind: "invoice", correctionKind: null, number: "FV/2/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: null },
+          { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null, returnSequence: null },
+          { invoiceId: "i2", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: "i1", returnSequence: null },
+          { invoiceId: "i3", kind: "invoice", correctionKind: null, number: "FV/2/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: null, returnSequence: null },
         ],
       });
       mocks.post.mockResolvedValue({ data: answer, response: { status: 201 } });

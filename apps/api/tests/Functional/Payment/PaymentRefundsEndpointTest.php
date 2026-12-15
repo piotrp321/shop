@@ -52,6 +52,9 @@ final class PaymentRefundsEndpointTest extends WebTestCase
             static fn (mixed $item): array => [self::at($item, 'paymentId'), self::at($item, 'orderId'), self::at($item, 'orderNumber'), self::at($item, 'refund', 'reason'), self::at($item, 'refund', 'completion')],
             $list['items'],
         ));
+        $customer = self::at($list['items'][0], 'customer');
+        self::assertIsArray($customer);
+        self::assertSame($this->connection->fetchNumeric('SELECT full_name, email FROM ordering_order WHERE id = ?', [$this->orderId]), [$customer['name'], $customer['email']]);
 
         $completion = $this->complete($paymentId, ['note' => ' Przelew zwrotny 2026-12-06 '], self::staff(['support'], 'ola'));
 

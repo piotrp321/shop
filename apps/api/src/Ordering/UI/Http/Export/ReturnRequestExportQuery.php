@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\UI\Http\BackofficeReturnRequestListQuery;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -21,6 +22,8 @@ final readonly class ReturnRequestExportQuery
         public ?string $status = null,
         #[OA\Property(type: 'string', enum: BackofficeReturnRequestListQuery::KINDS, nullable: true)]
         public ?string $kind = null,
+        #[OA\Property(type: 'string', nullable: true, maxLength: ReturnRequestSearch::MAX_LENGTH)]
+        public mixed $q = null,
     ) {
     }
 
@@ -29,7 +32,7 @@ final readonly class ReturnRequestExportQuery
      */
     public function list(): BackofficeReturnRequestListQuery
     {
-        return new BackofficeReturnRequestListQuery($this->status, $this->kind);
+        return new BackofficeReturnRequestListQuery($this->status, $this->kind, q: $this->q);
     }
 
     /**

@@ -18,6 +18,9 @@ final readonly class PaymentRefundView
         public string $currency,
         public \DateTimeImmutable $executedAt,
         public RefundView $refund,
+        /** The buyer of the order; null only when the order is no longer known. */
+        public ?string $buyerName = null,
+        public ?string $buyerEmail = null,
     ) {
     }
 }

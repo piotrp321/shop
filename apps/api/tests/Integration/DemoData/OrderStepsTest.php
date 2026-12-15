@@ -79,7 +79,9 @@ final class OrderStepsTest extends KernelTestCase
         self::assertSame(self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE demo')), 'every generated order is demo, out of the retention of personal data');
         self::assertGreaterThan(self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_line')));
         self::assertGreaterThan(2 * self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_status_change')));
-        self::assertSame($this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE paid_at IS NOT NULL')), $this->int($connection->fetchOne('SELECT count(*) FROM payment_payment')));
+        // A paid order has its payment; the payments to give back (a second one, one after the deadline) come besides it.
+        self::assertSame($this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE paid_at IS NOT NULL')), $this->int($connection->fetchOne('SELECT count(*) FROM payment_payment WHERE refund_required_reason IS NULL')));
+        self::assertGreaterThan(0, $this->int($connection->fetchOne('SELECT count(*) FROM payment_payment WHERE refund_required_reason IS NOT NULL')));
         self::assertSame($this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE discount_code IS NOT NULL')), $this->int($connection->fetchOne('SELECT count(*) FROM pricing_discount_code_usage')));
         self::assertSame($this->int($connection->fetchOne('SELECT count(*) FROM catalog_product_variant')), $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_item WHERE product_id IS NOT NULL')));
         // No event, no scheduled message, no e-mail of an order.
@@ -350,7 +352,11 @@ final class OrderStepsTest extends KernelTestCase
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type NOT IN ('receipt', 'transfer_out', 'transfer_in') AND (source <> 'system' OR NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = reference))")));
         self::assertSame(0, $this->int($connection->fetchOne(
             "SELECT count(*) FROM inventory_stock_movement m JOIN inventory_warehouse w ON w.id = m.warehouse_id
-             WHERE m.type = 'receipt' AND (m.source <> 'seed' OR m.reference NOT IN ('opening:' || m.variant_id::text, 'opening:' || m.variant_id::text || ':' || w.code) OR m.occurred_at <> ".$window.')',
+             WHERE m.type = 'receipt'
+               AND (m.source <> 'seed' OR m.reference NOT IN ('opening:' || m.variant_id::text, 'opening:' || m.variant_id::text || ':' || w.code) OR m.occurred_at <> ".$window.')
+               -- or the restock of a return by the staff member who restocked it, at the restock
+               AND NOT (m.source = \'staff\' AND EXISTS (SELECT 1 FROM ordering_order_return r WHERE m.reference = \'return:\' || r.id::text || \':\' || m.variant_id::text
+                                                          AND r.restocked_at = m.occurred_at AND r.restocked_by_staff_id = m.actor_id))',
             [self::ANCHOR],
         )));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_reservation r WHERE NOT EXISTS (SELECT 1 FROM ordering_order o WHERE o.id::text = r.reservation_key AND r.status = CASE WHEN o.status = 'paid' THEN 'active' WHEN o.status = 'cancelled' THEN 'released' ELSE 'committed' END)")));
@@ -436,9 +442,10 @@ final class OrderStepsTest extends KernelTestCase
              WHERE m.type = 'commit' AND w.priority <> (SELECT min(f.priority) FROM inventory_stock_movement r JOIN inventory_warehouse f ON f.id = r.warehouse_id WHERE r.variant_id = m.variant_id AND r.type = 'receipt')",
         )));
         self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type = 'commit'")));
-        // The share of the variants with units by the number of the warehouses they open in (transfers spread them further).
+        // The share of the variants with units by the number of the warehouses they open in (transfers and the restocks of
+        // returns spread them further).
         $shares = [];
-        foreach ($connection->fetchAllNumeric("SELECT n, count(*) FROM (SELECT count(*) AS n FROM inventory_stock_movement WHERE type = 'receipt' AND warehouse_id IS NOT NULL AND physical_delta > 0 GROUP BY variant_id) t GROUP BY n") as [$n, $count]) {
+        foreach ($connection->fetchAllNumeric("SELECT n, count(*) FROM (SELECT count(*) AS n FROM inventory_stock_movement WHERE type = 'receipt' AND source = 'seed' AND warehouse_id IS NOT NULL AND physical_delta > 0 GROUP BY variant_id) t GROUP BY n") as [$n, $count]) {
             $shares[$this->int($n)] = $this->int($count);
         }
         ksort($shares);

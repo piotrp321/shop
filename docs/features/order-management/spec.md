@@ -53,7 +53,7 @@ Decyzje użytkownika:
 |---|---|
 | P1 | Zwrot to zwrot towaru, rejestrowany przez pracownika po odebraniu paczki: z `delivered` i z `shipped` (paczka wróciła niedoręczona). Pracownik podaje, ile sztuk każdej pozycji wróciło (0 do ilości z zamówienia, co najmniej jedna sztuka w sumie); bez listy wraca całe zamówienie (`docs/features/invoicing/spec.md`, F8). Zamówienie ma wiele zwrotów (`docs/features/post-sale/spec.md`, „Zwroty zamówienia”): z `shipped` jeden, całego zamówienia; z `delivered` kolejne zwroty sztuk jeszcze niezwróconych, a status `returned` dopiero, gdy wróciły wszystkie. |
 | P2 | Pracownik anuluje zamówienie `new` i `paid` (przed wysyłką), z notatką (P7). Anulowanie `new` robi to samo co wygaśnięcie (zwolnienie rezerwacji i użycia kodu rabatowego, usunięcie roszczenia limitu nieopłaconych zamówień), ale z aktorem `staff`, przyczyną `staff` i e-mailem „anulowane” bez obietnicy zwrotu; zwrotu pieniędzy w Ordering nie zakłada (nic nie zapłacono). Otwartą sesję płatności zamyka `payment:close-abandoned` (CronJob `order-expiry`, `docs/features/async-reliability/spec.md`, W6), a płatność wykonana po anulowaniu jest oznaczona do zwrotu w Payment (`order_cancelled`) i widoczna w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Wysłanego nie da się anulować; wraca jako zwrot (P1). |
-| P3 | Anulowanie przez pracownika i zwrot zakładają zwrot pieniędzy w zamówieniu: kwota (przy anulowaniu pełne brutto zamówienia z kosztem dostawy; przy zwrocie wartość zwróconych sztuk po rabacie, a koszt dostawy tylko przy zwrocie wszystkich sztuk; `docs/features/invoicing/spec.md`, D7), status „do wykonania” → „wykonany”, termin (chwila przejścia + 14 dni), data wykonania, pracownik i opcjonalna notatka. Pracownik oznacza zwrot jako wykonany; samo przekazanie pieniędzy jest ręczne, poza systemem. Lista zamówień ma filtr „Zwroty do wykonania” (od najbliższego terminu, z oznaczeniem „Po terminie”). Właścicielem zwrotów wywołanych przez pracownika (anulowanie opłaconego zamówienia, zwrot towaru) jest Ordering; Payment jest właścicielem zwrotów płatności, których Ordering nie zna (po terminie, po anulowaniu, podwójne), z własnym ekranem w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Trzeciego rejestru nie ma. |
+| P3 | Anulowanie przez pracownika i zwrot zakładają zwrot pieniędzy w zamówieniu: kwota (przy anulowaniu pełne brutto zamówienia z kosztem dostawy; przy zwrocie wartość zwróconych sztuk po rabacie, a koszt dostawy tylko przy zwrocie wszystkich sztuk; `docs/features/invoicing/spec.md`, D7), status „do wykonania” → „wykonany”, termin (chwila przejścia + 14 dni), data wykonania, pracownik i opcjonalna notatka. Pracownik oznacza zwrot jako wykonany; samo przekazanie pieniędzy jest ręczne, poza systemem. Lista zamówień ma filtr „Zwroty pieniędzy” (od najbliższego terminu, z oznaczeniem „Po terminie”). Właścicielem zwrotów wywołanych przez pracownika (anulowanie opłaconego zamówienia, zwrot towaru) jest Ordering; Payment jest właścicielem zwrotów płatności, których Ordering nie zna (po terminie, po anulowaniu, podwójne), z własnym ekranem w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Trzeciego rejestru nie ma. |
 | P4 | Ani rejestracja zwrotu (`returned`), ani wykonanie zwrotu pieniędzy nie zmieniają stanów. Po odbiorze paczki magazyn (`admin`, `warehouse`) zapisuje w szczegółach zwróconego zamówienia, ile sztuk każdej pozycji nadaje się do sprzedaży (0 do zwróconej ilości pozycji); tylko te sztuki trafiają na stan przyjęciem Inventory (`ReceiveStock`). Jedno przyjęcie na zwrot; widać je w historii zamówienia i w historii ruchów stanu wariantu. Przyjęcie na stan nie oznacza zwrotu pieniędzy i odwrotnie. |
 | P5 | E-mail do klienta: wysłane, anulowane przez pracownika, zwrot przyjęty. Dostarczone i wykonanie zwrotu pieniędzy bez e-maila. E-maile nie podają terminu zwrotu pieniędzy (termin pilnuje panel). |
 | P6 | Podgląd zamówień: `admin`, `support`, `warehouse`. Wysłane, dostarczone i przyjęcie zwrotu na stan: `admin`, `warehouse`. Anulowanie, zwrot i wykonanie zwrotu pieniędzy: `admin`, `support`. `marketing` nie ma dostępu do zamówień. |
@@ -388,7 +388,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 - `ordering_order`: `shipped_at`, `delivered_at`, `returned_at`, płatność po anulowaniu `refund_amount bigint NULL`,
   `refund_due_at NULL`, `refund_completed_at NULL`, `refund_completed_by_staff_id NULL`, `refund_completed_by_username
   NULL`, `refund_note varchar(500) NULL`, podsumowanie niewykonanych płatności `pending_refund_amount`,
-  `pending_refund_due_at` (lista „Zwroty do wykonania”); `cancellation_reason` przyjmuje `staff`; bez kolumn znaczników
+  `pending_refund_due_at` (lista „Zwroty pieniędzy”); `cancellation_reason` przyjmuje `staff`; bez kolumn znaczników
   e-maili (A4). Zwroty, ich płatności i przyjęcia na stan są w `ordering_order_return` (jeden wiersz na zwrot,
   `docs/features/post-sale/spec.md`), z CHECK płatności i przyjęcia jak niżej.
 - Ograniczenia CHECK na `ordering_order` (opłacone zamówienie może być wysłane, zwrócone albo anulowane przez
@@ -481,7 +481,7 @@ sklepu się nie zmienia.
   niezależnie od listy). Tabela (numer, data, klient z e-mailem, liczba pozycji, kwota, stan płatności, status jako
   `Badge`, metoda dostawy, akcja „Zobacz” w `RowActions`), od 640 px; poniżej 640 px lista kart z tych samych danych
   (jeden układ naraz). Filtry jako zwarte `Select` z ikoną (pusty pokazuje nazwę filtru, wybrany samą wartość):
-  „Status”, „Płatność” (stany płatności bez „Zwrot do wykonania”, który zastępuje „Zwroty do wykonania”, oraz „Zwroty
+  „Status”, „Płatność” (stany płatności bez „Zwrot do wykonania”, który zastępuje „Zwroty pieniędzy”, oraz „Zwroty
   do wykonania” i „Zwroty po terminie”, które pokazują kolumny kwoty
   i terminu zwrotu z `Badge` „Po terminie” według `overdue`), „Dostawa” (metody dostawy z API) i „Data” („Wszystkie”,
   „Dziś”, „Ostatnie 7 dni”, „Ostatnie 30 dni”, „Ten rok” liczone w czasie polskim, „Własny zakres”); pole wyszukiwania
@@ -507,7 +507,7 @@ sklepu się nie zmienia.
   przy zwrotach wyłączone), `q` (zastosowane wyszukiwanie,
   np. link „Inne zamówienia klienta” `/orders?q=<e-mail>`), `placedFrom` i `placedTo` (dni `YYYY-MM-DD`), `sort` (klucz API; domyślny `-placedAt` nie jest
   zapisywany ani wysyłany, a zmiana wraca na pierwszą stronę) i `perPage`; czytane przy wejściu i przy każdej zmianie
-  `route.query` przy otwartej liście (pozycja menu „Zwroty do wykonania” na `/orders`), zapisywane przez `replace`
+  `route.query` przy otwartej liście (pozycja menu „Zwroty pieniędzy” na `/orders`), zapisywane przez `replace`
   bez nowego wpisu historii. Zmiana z adresu wraca na pierwszą stronę. Nieznana, pusta albo powtórzona wartość jest
   pomijana, a adres poprawiany. Wartości, których API nie łączy (przy `refund`: `payment`, `placedFrom`, `placedTo`
   i `sort`; sort po kwocie przy `q`, zakresie dat albo `deliveryMethodId`), lista usuwa jedną regułą przy wyborze
@@ -540,7 +540,7 @@ sklepu się nie zmienia.
   Błędy jak przy zmianie statusu (409 odświeżenie z komunikatem, 422 przy polu).
 - Karta „Płatności” zamówienia (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”) w kolumnie głównej
   pokazuje płatności zamówienia z oznaczeniem zwrotu Payment (powód, od kiedy albo wykonanie) i, dla ról, które
-  wykonują zwroty płatności, link do ekranu „Zwroty płatności”. Płatności są czytane po wczytaniu zamówienia i ponownie
+  wykonują zwroty płatności, link do ekranu „Wpłaty do zwrotu”. Płatności są czytane po wczytaniu zamówienia i ponownie
   przy każdej nowej `version` zamówienia (zmiana z panelu, odświeżenie po 409).
 - Kod w `src/orders/` (`useOrderList`, `useOrderDetail`, `OrderTimeline`, `format.ts` z etykietami statusów i aktorów).
 
@@ -571,7 +571,7 @@ sklepu się nie zmienia.
 3. `support` przyjmuje zwrot zamówienia `shipped` i `delivered`: `returned`, zwrot pieniędzy do wykonania, e-mail
    „zwrot przyjęty”, stany magazynowe bez zmian.
 4. `support` oznacza zwrot pieniędzy jako wykonany: data i pracownik w szczegółach; zamówienie znika z filtra
-   „Zwroty do wykonania”; ponowienie: 409. Zwrot po terminie ma `overdue`.
+   „Zwroty pieniędzy”; ponowienie: 409. Zwrot po terminie ma `overdue`.
 5. Przejście spoza tabeli (np. `ship` dla `new`, `cancel` dla `new` albo `shipped`, `return` dla `paid`): 409
    `order-transition-not-allowed`, bez zmian.
 6. Nieaktualna wersja: 409, bez zmian. Równoległe żądania z tą samą wersją (także `ship` z `cancel`, test na
@@ -583,7 +583,7 @@ sklepu się nie zmienia.
 9. Klient widzi tylko swoje zamówienia (cudze i gościa: 404), od najnowszych, ze stronicowaniem; szczegóły mają
    pozycje, sumy, adres i daty statusów (P10).
 12. Panel: wyszukiwanie po numerze, pełnym e-mailu i fragmencie numeru, e-maila lub nazwiska bez względu na wielkość liter,
-    zakres dni złożenia, filtr statusu, filtr „Zwroty do wykonania” od najbliższego terminu (także w połączeniu ze
+    zakres dni złożenia, filtr statusu, filtr „Zwroty pieniędzy” od najbliższego terminu (także w połączeniu ze
     statusem), zły kursor, `q` krótsze niż 3 znaki albo za długie i odwrócony zakres dni: 400.
 13. Migracja: istniejące zamówienia mają historię z `placed_at`, `paid_at`, `cancelled_at`, a ich znaczniki e-maili
     są w tabeli powiadomień (żaden e-mail nie wychodzi drugi raz).

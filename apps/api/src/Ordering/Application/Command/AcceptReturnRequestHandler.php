@@ -63,6 +63,6 @@ final readonly class AcceptReturnRequestHandler
             $this->events->publish(...$events);
         }
 
-        return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $this->requests->get($request->id()));
+        return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $this->requests->get($request->id()), $now);
     }
 }

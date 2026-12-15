@@ -123,9 +123,9 @@ test("support cancels Anna's paid order with a note, the panel shows the refund 
     await expect(admin.getByRole("region", { name: "Powiadomienia", exact: true })).toContainText("Status zamówienia zmieniony: Anulowane.");
     await expect(admin.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeFocused();
 
-    // "Zwroty do wykonania" lists the order (found by its number among the refunds of earlier runs) with the amount.
+    // "Zwroty pieniędzy" lists the order (found by its number among the refunds of earlier runs) with the amount.
     await backToOrders(admin);
-    await openMenuItem(admin, "Zwroty do wykonania", "Zamówienia");
+    await openMenuItem(admin, "Zwroty pieniędzy", "Zamówienia");
     const row = await searchOrder(admin, number);
     await expect(row.getByTestId("status")).toHaveText("Anulowane");
     await expect(row.getByTestId("refund-amount")).toHaveText(total);
@@ -145,7 +145,7 @@ test("support cancels Anna's paid order with a note, the panel shows the refund 
 
     // It is gone from the refunds to do (the menu item opens the list with the switch on, from the address).
     await backToOrders(admin);
-    await openMenuItem(admin, "Zwroty do wykonania", "Zamówienia");
+    await openMenuItem(admin, "Zwroty pieniędzy", "Zamówienia");
     await admin.getByRole("searchbox", { name: "Szukaj po numerze zamówienia lub e-mailu" }).fill(number);
     await admin.getByRole("searchbox", { name: "Szukaj po numerze zamówienia lub e-mailu" }).press("Enter");
     await expect(admin.getByTestId("empty")).toContainText("Brak wyników dla wybranych filtrów.");

@@ -46,7 +46,7 @@ const routes = [
       { path: "content/pages", name: "content-pages", component: page("Strony") },
       { path: "reports/sales", name: "reports-sales", component: page("Sprzedaż") },
       { path: "settings", name: "shop-settings", component: page("Ustawienia sklepu") },
-      { path: "payment-refunds", name: "payment-refunds", component: page("Zwroty płatności") },
+      { path: "payment-refunds", name: "payment-refunds", component: page("Wpłaty do zwrotu") },
       { path: "invoices", name: "invoices", component: page("Faktury") },
       { path: "exports", name: "exports", component: page("Eksporty") },
       { path: "staff", name: "staff", component: page("Pracownicy") },

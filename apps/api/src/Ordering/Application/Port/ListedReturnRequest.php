@@ -22,6 +22,17 @@ final readonly class ListedReturnRequest
         public int $pieces,
         /** When the request was decided, null while it waits. */
         public ?\DateTimeImmutable $decidedAt = null,
+        /** The buyer as the order has them (removed data stays as it was replaced). */
+        public string $customerName = '',
+        public string $customerEmail = '',
+        /** The first line requested: its variant and the name of the product as ordered. */
+        public string $firstVariantId = '',
+        public string $firstProductName = '',
+        /** How many lines of the order the request names. */
+        public int $lines = 1,
+        /** The refund of the return registered on acceptance, in grosze; null while there is none. */
+        public ?int $refundAmount = null,
+        public string $currency = 'PLN',
     ) {
     }
 }

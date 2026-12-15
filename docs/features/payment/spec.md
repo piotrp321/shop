@@ -423,7 +423,7 @@ pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
 - `ListOrderPayments(orderId)`: płatności zamówienia (najwyżej 100, indeks `(order_id, created_at)`), od najnowszej:
   `paymentId`, `provider`, `status`, `amount`, `createdAt`, `executedAt`, `refund {reason, requiredAt, completion}
   | null`.
-- Kolejka „Zwroty płatności” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
+- Kolejka „Wpłaty do zwrotu” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
   `MANAGE_PAYMENT_REFUNDS`) przez port Backoffice `PaymentRefundQueue` (`Backoffice_Application`) z adapterem
   `DbalPaymentRefundQueue` w `Payment_Infrastructure` (wzorzec kolejek A1 `docs/features/admin-features/spec.md`, ale
   z adapterem po stronie Payment, żeby żaden context nie zależał od Payment).
@@ -438,11 +438,11 @@ Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Applica
 port kolejki pulpitu), jak UI i votery innych contextów. Żaden context, także Backoffice i Ordering, nie zależy od
 Payment.
 
-Panel: ekran „Zwroty płatności” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
-„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, dostawca, kwota, powód, od kiedy; po wykonaniu kto, kiedy,
-notatka) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
+Panel: ekran „Wpłaty do zwrotu” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
+„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, początkiem identyfikatora płatności i dostawcą, klient,
+powód, kwota, od kiedy, stan; po wykonaniu kto, kiedy, notatka; poniżej 640 px karty) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
 `order_cancelled` „Zapłacono po anulowaniu”, `paid_after_deadline` „Zapłacono po terminie”, `duplicate` „Podwójna
-płatność”. Wiersz „Zwroty płatności do wykonania” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę
+płatność”. Wiersz „Wpłaty do zwrotu” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę
 „Płatności” (dostawca, status, kwota, daty, oznaczenie zwrotu i jego wykonanie) ze stanami ładowania, pustym
 i błędu.
 

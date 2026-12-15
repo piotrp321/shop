@@ -26,6 +26,7 @@ function item(paymentId: string, overrides: Partial<Item> = {}): Item {
     currency: "PLN",
     executedAt: "2026-11-05T12:10:00+00:00",
     refund: { reason: "order_cancelled", requiredAt: "2026-11-05T12:40:00+00:00", completion: null },
+    customer: { name: "Anna Kowalska", email: "anna@example.com" },
     ...overrides,
   };
 }
@@ -94,12 +95,12 @@ describe("PaymentRefundsView", () => {
     await flushPromises();
   }
 
-  it("has the H1 „Zwroty płatności”, the crumbs „Pulpit › Zamówienia › Zwroty płatności” and reads the refunds to do without parameters", async () => {
+  it("has the H1 „Wpłaty do zwrotu”, the crumbs „Pulpit › Zamówienia › Wpłaty do zwrotu” and reads the refunds to do without parameters", async () => {
     serve({ pending: { items: [item("p-1")] } });
     wrapper = await mountView();
 
-    expect(wrapper.get("h1").text()).toBe("Zwroty płatności");
-    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty płatności$/);
+    expect(wrapper.get("h1").text()).toBe("Wpłaty do zwrotu");
+    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Wpłaty do zwrotu$/);
     expect(mocks.get).toHaveBeenCalledWith(LIST, expect.anything());
     expect(queries()).toEqual([{}]);
     expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Stan: Do wykonania");
@@ -142,7 +143,7 @@ describe("PaymentRefundsView", () => {
     expect(queries()).toEqual([{ state: "completed" }]);
     expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Stan: Wykonane");
     const row = wrapper.get("[data-testid=payment-refund-row]");
-    expect(flat(row.get("[data-testid=refund-completed]").text())).toMatch(/^06\.11\.2026.*10:00:00, ola$/);
+    expect(flat(row.get("[data-testid=refund-completed]").text())).toMatch(/^Wykonał ola, 06\.11\.2026.*10:00:00$/);
     expect(row.get("[data-testid=refund-completion-note]").text()).toBe("Przelew zwrotny");
     expect(row.find("[data-testid=complete-payment-refund]").exists()).toBe(false);
   });

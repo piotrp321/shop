@@ -14,9 +14,12 @@ namespace App\DemoData\Orders;
 final readonly class OrderSpec
 {
     /**
-     * @param 'customer'|'guest'     $ownerType
-     * @param list<OrderLineSpec>    $lines     in their positions
-     * @param list<StatusChangeSpec> $history   oldest first
+     * @param 'customer'|'guest'      $ownerType
+     * @param list<OrderLineSpec>     $lines          in their positions
+     * @param list<StatusChangeSpec>  $history        oldest first
+     * @param list<ReturnSpec>        $returns        in their sequence
+     * @param list<ReturnRequestSpec> $requests       in their sequence
+     * @param list<PaymentSpec>       $refundPayments the payments marked for a refund, besides the payment of the order
      */
     public function __construct(
         public int $index,
@@ -51,9 +54,6 @@ final readonly class OrderSpec
         public ?\DateTimeImmutable $refundCompletedAt,
         public ?string $refundCompletedById,
         public ?string $refundCompletedByUsername,
-        public ?string $returnId,
-        public ?string $returnStaffId,
-        public ?string $returnStaffUsername,
         public ?string $discountCode,
         public ?string $discountKind,
         public ?int $discountValue,
@@ -65,7 +65,9 @@ final readonly class OrderSpec
         public ?CodeUsageSpec $codeUsage,
         public string $paymentState,
         public DeliverySpec $delivery,
-        public ?ReturnRequestSpec $request = null,
+        public array $returns = [],
+        public array $requests = [],
+        public array $refundPayments = [],
     ) {
     }
 }

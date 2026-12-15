@@ -181,9 +181,12 @@ final class GetDashboardHandlerTest extends TestCase
         $paymentRefunds = new BoundedCount(8, false);
         $reviews = new BoundedCount(9, false);
         $rejected = new BoundedCount(11, false);
+        $requests = new BoundedCount(12, false);
+        $lateComplaints = new BoundedCount(13, false);
 
-        yield 'support' => [new QueueAccess(true, true, true, false, false, true, false, true), [true, true, true], new QueuesSection($paid, $new, $pending, $overdue, null, null, null, $paymentRefunds, null, $rejected)];
-        yield 'warehouse' => [new QueueAccess(true, false, false, true, false, false, false, false), [true, false, false], new QueuesSection($paid, null, null, null, $out, $low, null, null, null, null)];
+        yield 'support' => [new QueueAccess(true, true, true, false, false, true, false, true, true), [true, true, true], new QueuesSection($paid, $new, $pending, $overdue, null, null, null, $paymentRefunds, null, $rejected, $requests, $lateComplaints)];
+        yield 'warehouse' => [new QueueAccess(true, false, false, true, false, false, false, false, true), [true, false, false], new QueuesSection($paid, null, null, null, $out, $low, null, null, null, null, $requests, $lateComplaints)];
+        yield 'requests only' => [new QueueAccess(false, false, false, false, false, false, false, false, true), [false, false, false], new QueuesSection(null, null, null, null, null, null, null, null, null, null, $requests, $lateComplaints)];
         yield 'marketing' => [new QueueAccess(false, false, false, false, true, false, true, false), [false, false, false], new QueuesSection(null, null, null, null, null, null, $images, null, $reviews, null)];
         yield 'refunds only' => [new QueueAccess(false, false, true, false, false, false, false, false), [false, false, true], new QueuesSection(null, null, $pending, $overdue, null, null, null, null, null, null)];
         yield 'payment refunds only' => [new QueueAccess(false, false, false, false, false, true, false, false), [false, false, false], new QueuesSection(null, null, null, null, null, null, null, $paymentRefunds, null, null)];
@@ -195,7 +198,7 @@ final class GetDashboardHandlerTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('rolesOfTheStaff')]
     public function testOnlyTheQueuesOfTheAccessAreAskedForAndShown(QueueAccess $access, array $askedOfOrders, QueuesSection $expected): void
     {
-        $orders = new RecordingOrderQueues(new OrderQueueCounts(new BoundedCount(1, false), new BoundedCount(2, false), new BoundedCount(3, false), new BoundedCount(4, false)));
+        $orders = new RecordingOrderQueues(new OrderQueueCounts(new BoundedCount(1, false), new BoundedCount(2, false), new BoundedCount(3, false), new BoundedCount(4, false), new BoundedCount(12, false), new BoundedCount(13, false)));
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
         $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
 
@@ -206,7 +209,8 @@ final class GetDashboardHandlerTest extends TestCase
         $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: $refunds, reviews: $reviews, ksefRejections: $rejections)(new GetDashboard(false, $access));
 
         self::assertEquals($expected, $dashboard->queues);
-        self::assertSame([] === array_filter($askedOfOrders) ? [] : [$askedOfOrders], $orders->asked);
+        self::assertSame([] === array_filter($askedOfOrders) && !$access->viewReturnRequests ? [] : [$askedOfOrders], $orders->asked);
+        self::assertSame([] === $orders->asked ? [] : [$access->viewReturnRequests], $orders->askedReturnRequests);
         self::assertSame($access->managePaymentRefunds ? 1 : 0, $refunds->calls);
         self::assertSame($access->moderateReviews ? 1 : 0, $reviews->calls);
         self::assertSame($access->manageInvoices ? 1 : 0, $rejections->calls);

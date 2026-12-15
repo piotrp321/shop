@@ -10,6 +10,7 @@ use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Identity\StaffRoles;
 use App\DemoData\Orders\OrderGenerator;
 use App\DemoData\Orders\OrderSpec;
+use App\DemoData\Orders\ReturnSpec;
 use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\DiscountCodeSpec;
 use App\DemoData\Profile\DemoProfile;
@@ -118,6 +119,7 @@ final class OrderGeneratorTest extends TestCase
         $values = get_object_vars($order);
         unset($values['accessToken'], $values['idempotencyKey']);
         $values['payment'] = null === $order->payment ? null : array_diff_key(get_object_vars($order->payment), ['idempotencyKey' => true]);
+        $values['refundPayments'] = array_map(static fn ($payment): array => array_diff_key(get_object_vars($payment), ['idempotencyKey' => true]), $order->refundPayments);
 
         $decoded = json_decode(json_encode($values, \JSON_THROW_ON_ERROR), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded);
@@ -306,7 +308,7 @@ final class OrderGeneratorTest extends TestCase
             }
             self::assertSame([] === $delivery->shares, 0 === $delivery->gross);
             0 === $delivery->gross ? ++$free : ++$paid;
-            // The refund of a cancellation or a whole return is the total with the delivery; so is the payment.
+            // The refund of a cancellation is the total with the delivery; so is the payment (the returns: see the test of the returns).
             if (null !== $order->refundAmount) {
                 self::assertSame($order->totalGross, $order->refundAmount, $order->number);
             }
@@ -404,11 +406,13 @@ final class OrderGeneratorTest extends TestCase
         $states = [];
         foreach (self::orders() as $order) {
             $returned = null !== $order->returnedAt;
-            $pending = null !== $order->refundAmount && null === $order->refundCompletedAt;
+            $pendingReturns = array_filter($order->returns, static fn (ReturnSpec $return): bool => null === $return->refundCompletedAt);
+            $pending = (null !== $order->refundAmount && null === $order->refundCompletedAt) || [] !== $pendingReturns;
             $expected = match (true) {
                 $pending => PaymentState::RefundPending,
                 null === $order->paidAt => PaymentState::Unpaid,
-                null !== $order->refundAmount => PaymentState::Refunded,
+                null !== $order->refundAmount || $returned => PaymentState::Refunded,
+                [] !== $order->returns => PaymentState::PartiallyRefunded,
                 default => PaymentState::Paid,
             };
             self::assertSame($expected->value, $order->paymentState, $order->number.' '.$order->status);
@@ -419,20 +423,135 @@ final class OrderGeneratorTest extends TestCase
         }
         $states = array_values(array_unique($states));
         sort($states);
-        self::assertSame(['paid', 'refund_pending', 'refunded', 'unpaid'], $states);
+        self::assertSame(['paid', 'partially_refunded', 'refund_pending', 'refunded', 'unpaid'], $states);
     }
 
     public function testThePaymentStateRuleOfEachCase(): void
     {
         $at = new \DateTimeImmutable(self::ANCHOR);
-        self::assertSame(PaymentState::Awaiting, OrderGenerator::paymentStateOf('new', null, null, null, false));
-        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('cancelled', $at, 100, null, false));
-        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('returned', $at, 100, null, true));
-        self::assertSame(PaymentState::Unpaid, OrderGenerator::paymentStateOf('cancelled', null, null, null, false));
-        self::assertSame(PaymentState::Paid, OrderGenerator::paymentStateOf('delivered', $at, null, null, false));
-        self::assertSame(PaymentState::Refunded, OrderGenerator::paymentStateOf('cancelled', $at, 100, $at, false));
-        self::assertSame(PaymentState::Refunded, OrderGenerator::paymentStateOf('returned', $at, 100, $at, true));
-        self::assertSame(PaymentState::PartiallyRefunded, OrderGenerator::paymentStateOf('delivered', $at, 100, $at, true));
+        self::assertSame(PaymentState::Awaiting, OrderGenerator::paymentStateOf('new', null, null, null, 0, 0));
+        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('cancelled', $at, 100, null, 0, 0));
+        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('returned', $at, null, null, 2, 1));
+        self::assertSame(PaymentState::RefundPending, OrderGenerator::paymentStateOf('delivered', $at, null, null, 1, 1));
+        self::assertSame(PaymentState::Unpaid, OrderGenerator::paymentStateOf('cancelled', null, null, null, 0, 0));
+        self::assertSame(PaymentState::Paid, OrderGenerator::paymentStateOf('delivered', $at, null, null, 0, 0));
+        self::assertSame(PaymentState::Refunded, OrderGenerator::paymentStateOf('cancelled', $at, 100, $at, 0, 0));
+        self::assertSame(PaymentState::Refunded, OrderGenerator::paymentStateOf('returned', $at, null, null, 2, 0));
+        self::assertSame(PaymentState::PartiallyRefunded, OrderGenerator::paymentStateOf('delivered', $at, null, null, 1, 0));
+    }
+
+    /**
+     * The returns follow the rules of Order::registerReturn() (the aggregate itself is compared in OrderStepsTest): the
+     * pieces of a line never pass its quantity, the refund of each is the value after it less before it with the
+     * delivery in the return that closes the order, which is `returned` only then; the refund is settled by support at
+     * the latest two days past its term, the restock by the warehouse (none for a complaint). An accepted request points
+     * at its return, an open one waits; the payments marked for a refund are a late payment of an expired order or a
+     * second payment of a paid one. The data have each case.
+     */
+    public function testTheReturnsTheRequestsAndTheMarkedPaymentsFollowTheRulesOfTheAggregates(): void
+    {
+        $accounts = new AccountGenerator(self::NAMESPACE, new PersonDictionaries(self::directory()));
+        $staff = [];
+        for ($number = 1; $number <= 20; ++$number) {
+            $account = $accounts->staff($number);
+            $staff[$account->id] = [$account->username, StaffRoles::roleOf($number)];
+        }
+        $anchor = new \DateTimeImmutable(self::ANCHOR);
+        $seen = ['partial' => 0, 'second' => 0, 'pending' => 0, 'late' => 0, 'restocked' => 0, 'notRestocked' => 0, 'submitted' => 0, 'rejected' => 0, 'accepted' => 0, 'paid_after_deadline' => 0, 'duplicate' => 0];
+        foreach (self::orders() as $order) {
+            $returned = array_fill(0, \count($order->lines), 0);
+            $refunds = 0;
+            $byId = [];
+            foreach ($order->returns as $i => $return) {
+                self::assertSame($i + 1, $return->sequence);
+                self::assertNotNull($order->deliveredAt);
+                self::assertGreaterThan($order->deliveredAt, $return->registeredAt);
+                self::assertLessThan($anchor, $return->registeredAt);
+                self::assertSame('support', 'admin' === $staff[$return->staffId][1] ? 'support' : $staff[$return->staffId][1], $order->number);
+                $closing = true;
+                $refund = 0;
+                foreach ($order->lines as $position => $line) {
+                    $now = array_sum(array_column(array_filter($return->lines, static fn (array $piece): bool => $piece['variantId'] === $line->variantId), 'quantity'));
+                    $value = static fn (int $pieces): int => intdiv(2 * $line->lineGross * $pieces + $line->quantity, 2 * $line->quantity);
+                    $refund += $value($returned[$position] + $now) - $value($returned[$position]);
+                    $returned[$position] += $now;
+                    self::assertLessThanOrEqual($line->quantity, $returned[$position]);
+                    $closing = $closing && $returned[$position] === $line->quantity;
+                }
+                self::assertSame($closing, $return->deliveryReturned, $order->number);
+                self::assertSame($refund + ($closing ? $order->delivery->gross : 0), $return->refundAmount, $order->number);
+                $refunds += $return->refundAmount;
+                self::assertEquals($return->registeredAt->modify(Order::REFUND_TIME), $return->refundDueAt);
+                self::assertSettled($return->registeredAt, $return->refundCompletedAt, $return->refundCompletedById, $return->refundCompletedByUsername, ['admin', 'support'], $staff);
+                if (null === $return->restockedAt) {
+                    self::assertNull($return->restockLines);
+                    ++$seen['notRestocked'];
+                } else {
+                    self::assertGreaterThan($return->registeredAt, $return->restockedAt);
+                    self::assertLessThan($anchor, $return->restockedAt);
+                    self::assertContains($staff[(string) $return->restockedById][1], ['admin', 'warehouse']);
+                    ++$seen['restocked'];
+                }
+                $byId[$return->id] = $return;
+                $seen['partial'] += $closing ? 0 : 1;
+                $seen['second'] += $i > 0 ? 1 : 0;
+                $seen['pending'] += null === $return->refundCompletedAt ? 1 : 0;
+                $seen['late'] += null !== $return->refundCompletedAt && $return->refundCompletedAt > $return->refundDueAt ? 1 : 0;
+            }
+            $whole = [] !== $order->returns && $order->returns[\count($order->returns) - 1]->deliveryReturned;
+            self::assertSame($whole ? 'returned' : null, 'returned' === $order->status ? 'returned' : null, $order->number);
+            self::assertEquals($whole ? $order->returns[\count($order->returns) - 1]->registeredAt : null, $order->returnedAt);
+            self::assertLessThanOrEqual($order->totalGross, $refunds);
+
+            // The requests are numbered in the order they come in.
+            $times = array_map(static fn ($request): int => $request->submittedAt->getTimestamp(), $order->requests);
+            self::assertSame($times, array_values(array_unique($times)), $order->number);
+            $sorted = $times;
+            sort($sorted);
+            self::assertSame($sorted, $times, $order->number);
+            foreach ($order->requests as $request) {
+                self::assertNotNull($order->deliveredAt);
+                self::assertGreaterThan($order->deliveredAt, $request->submittedAt);
+                self::assertLessThan($anchor, $request->submittedAt);
+                self::assertNotSame([], $request->lines);
+                ++$seen[$request->status];
+                if ('accepted' === $request->status) {
+                    $return = $byId[(string) $request->returnId] ?? null;
+                    self::assertNotNull($return, $order->number);
+                    self::assertSame($request->id, $return->requestId);
+                    self::assertSame($return->lines, $request->lines);
+                    self::assertEquals($return->registeredAt, $request->decidedAt);
+                    self::assertSame('complaint' === $request->kind ? [] : $return->lines, $return->restockLines ?? ('complaint' === $request->kind ? [] : $return->lines));
+                } elseif ('rejected' === $request->status) {
+                    self::assertNotNull($request->rejectionReason);
+                    self::assertGreaterThan($request->submittedAt, $request->decidedAt);
+                    self::assertLessThan($anchor, $request->decidedAt);
+                } else {
+                    self::assertNull($request->decidedAt);
+                }
+            }
+            self::assertSame(array_map(static fn (ReturnSpec $return): ?string => $return->requestId, $order->returns), array_values(array_map(static fn ($request): string => $request->id, array_filter($order->requests, static fn ($request): bool => 'accepted' === $request->status))));
+
+            foreach ($order->refundPayments as $payment) {
+                self::assertSame($order->totalGross, $payment->amount);
+                self::assertNotSame($order->paymentId, $payment->id);
+                self::assertLessThan($anchor, $payment->executedAt);
+                self::assertGreaterThan($payment->createdAt, $payment->executedAt);
+                if ('paid_after_deadline' === $payment->refundRequiredReason) {
+                    self::assertSame('payment_timeout', $order->cancellationReason);
+                    self::assertGreaterThan($order->cancelledAt, $payment->executedAt);
+                } else {
+                    self::assertSame('duplicate', $payment->refundRequiredReason);
+                    self::assertNotNull($order->payment);
+                    self::assertNotSame($order->payment->provider, $payment->provider);
+                }
+                self::assertSettled($payment->executedAt, $payment->refundCompletedAt, $payment->refundCompletedById, $payment->refundCompletedByUsername, ['admin', 'support'], $staff, '+30 days');
+                ++$seen[(string) $payment->refundRequiredReason];
+            }
+        }
+        foreach ($seen as $case => $count) {
+            self::assertGreaterThan(0, $count, 'No case: '.$case);
+        }
     }
 
     public function testTheHistoryFollowsTheColumnsWithTheActorsAllowedForEachTransition(): void
@@ -464,7 +583,10 @@ final class OrderGeneratorTest extends TestCase
                     self::assertNull($change->staffId);
                 }
             }
-            self::assertSame(\count($history) + (null === $order->refundCompletedAt ? 0 : 1), $order->version);
+            // A save per step: the history, the settled refund of a cancellation, and of each return its registration
+            // (when it does not close the order, the history has it), its settled refund and its restock.
+            $returnSaves = array_sum(array_map(static fn (ReturnSpec $return): int => ($return->deliveryReturned ? 0 : 1) + (null === $return->refundCompletedAt ? 0 : 1) + (null === $return->restockedAt ? 0 : 1), $order->returns));
+            self::assertSame(\count($history) + (null === $order->refundCompletedAt ? 0 : 1) + $returnSaves, $order->version);
             $this->assertColumnsMatchTheHistory($order, $allowed['returned'], $staff);
         }
     }
@@ -512,18 +634,31 @@ final class OrderGeneratorTest extends TestCase
             self::assertLessThanOrEqual($order->paidAt, $order->payment->createdAt);
         }
 
-        $refunded = 'returned' === $order->status || 'staff' === $order->cancellationReason;
+        // The refund on the order is the one of a cancellation by staff; the refunds of the returns are on the returns.
+        $refunded = 'staff' === $order->cancellationReason;
         self::assertSame($refunded ? $order->totalGross : null, $order->refundAmount);
-        $from = $order->returnedAt ?? $order->cancelledAt;
-        self::assertEquals($refunded ? $from?->modify(Order::REFUND_TIME) : null, $order->refundDueAt);
-        if (null !== $order->refundCompletedAt) {
-            self::assertTrue($refunded);
-            self::assertGreaterThanOrEqual($order->refundDueAt, $order->refundCompletedAt);
-            self::assertLessThan(new \DateTimeImmutable(self::ANCHOR), $order->refundCompletedAt);
-            self::assertContains($staff[(string) $order->refundCompletedById][1], $refundRoles);
-            self::assertSame($staff[(string) $order->refundCompletedById][0], $order->refundCompletedByUsername);
-        } elseif (null !== $order->refundDueAt) {
-            self::assertGreaterThan(new \DateTimeImmutable(self::ANCHOR), $order->refundDueAt->modify('+2 days'), 'A refund older than 14 days is settled.');
+        self::assertEquals($refunded ? $order->cancelledAt?->modify(Order::REFUND_TIME) : null, $order->refundDueAt);
+        self::assertSettled($refunded ? $order->cancelledAt : null, $order->refundCompletedAt, $order->refundCompletedById, $order->refundCompletedByUsername, $refundRoles, $staff);
+    }
+
+    /**
+     * A refund is settled by a staff member who may do it, after its start and before the anchor, at the latest 24 days
+     * after its start (ten days past its term of a return or a cancellation) or 30 days for a payment marked for it.
+     *
+     * @param list<string>                         $roles
+     * @param array<string, array{string, string}> $staff
+     */
+    private static function assertSettled(?\DateTimeImmutable $from, ?\DateTimeImmutable $completedAt, ?string $by, ?string $username, array $roles, array $staff, string $latest = '+24 days'): void
+    {
+        if (null !== $completedAt) {
+            self::assertNotNull($from);
+            self::assertGreaterThan($from, $completedAt);
+            self::assertLessThanOrEqual($from->modify($latest), $completedAt);
+            self::assertLessThan(new \DateTimeImmutable(self::ANCHOR), $completedAt);
+            self::assertContains($staff[(string) $by][1], $roles);
+            self::assertSame($staff[(string) $by][0], $username);
+        } elseif (null !== $from) {
+            self::assertGreaterThan(new \DateTimeImmutable(self::ANCHOR), $from->modify($latest), 'A refund older than its latest settlement is settled.');
         }
     }
 

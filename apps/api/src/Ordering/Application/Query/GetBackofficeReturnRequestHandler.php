@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Query;
 
+use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\View\BackofficeReturnRequestView;
 use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\ReturnRequestId;
@@ -20,6 +21,7 @@ final readonly class GetBackofficeReturnRequestHandler
     public function __construct(
         private ReturnRequestRepository $requests,
         private OrderRepository $orders,
+        private Clock $clock,
     ) {
     }
 
@@ -35,6 +37,6 @@ final readonly class GetBackofficeReturnRequestHandler
         }
         $request = $this->requests->get($id);
 
-        return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $request);
+        return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $request, $this->clock->now());
     }
 }

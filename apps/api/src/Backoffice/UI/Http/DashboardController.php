@@ -35,6 +35,7 @@ final class DashboardController
     private const string MANAGE_PAYMENT_REFUNDS = 'MANAGE_PAYMENT_REFUNDS';
     private const string MODERATE_REVIEWS = 'MODERATE_REVIEWS';
     private const string MANAGE_INVOICES = 'MANAGE_INVOICES';
+    private const string VIEW_RETURN_REQUESTS = 'VIEW_RETURN_REQUESTS';
     /** Attribute of OrderVoter (Ordering): the sales only for administrators. */
     private const string VIEW_SALES = 'VIEW_SALES';
 
@@ -93,6 +94,7 @@ final class DashboardController
             $this->authorization->isGranted(self::MANAGE_PAYMENT_REFUNDS),
             $this->authorization->isGranted(self::MODERATE_REVIEWS),
             $this->authorization->isGranted(self::MANAGE_INVOICES),
+            $this->authorization->isGranted(self::VIEW_RETURN_REQUESTS),
         );
     }
 }

@@ -24,6 +24,7 @@ final readonly class ExportReturnRequests
         public \DateTimeImmutable $startedAt,
         public ?array $cursor,
         public int $limit,
+        public ?ReturnRequestSearch $search = null,
     ) {
     }
 }

@@ -115,10 +115,25 @@ final readonly class OrdersVerifier
                         OR EXISTS (SELECT 1 FROM jsonb_each(o.pickup_point) p WHERE jsonb_typeof(p.value) <> 'string' OR p.value = '\"\"'::jsonb)))
                     OR (o.tracking_number IS NOT NULL AND (o.shipped_at IS NULL OR o.delivery_tracking_url_template IS NULL OR o.tracking_number !~ '^[A-Za-z0-9-]{1,40}$'))
                  ) ORDER BY o.number"),
-            ...$this->listed('A refund of an order of the generator is not its gross total with the delivery',
+            // The requests of an order are numbered in the order they came in (ReturnRequest::submit takes the next number).
+            ...$this->listed('The requests of an order of the generator are not numbered in the order they were submitted',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND EXISTS (
+                     SELECT 1 FROM ordering_return_request r JOIN ordering_return_request p ON p.order_id = r.order_id AND p.sequence < r.sequence
+                     WHERE r.order_id = o.id AND p.submitted_at >= r.submitted_at)
+                 ORDER BY o.number'),
+            // The refund of a cancellation is the total; the refunds of the returns together the value of the returned pieces
+            // by Order::refundOf() (half up), with the delivery once every piece came back (the order is `returned`).
+            ...$this->listed('A refund of an order of the generator is not its gross total (a cancellation) or the value of its returned pieces (the returns)',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 JOIN LATERAL (SELECT sum(r.refund_amount) AS refunds FROM ordering_order_return r WHERE r.order_id = o.id) t ON true
                  WHERE '.self::inRange('o', (string) $context->profile->orders).' AND ((o.refund_amount IS NOT NULL AND o.refund_amount <> o.total_gross)
-                    OR EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id AND r.refund_amount <> o.total_gross))
+                    OR (t.refunds IS NOT NULL AND t.refunds <> CASE WHEN o.status = \'returned\' THEN o.delivery_gross ELSE 0 END + (
+                        SELECT sum((2 * l.line_gross * coalesce(q.returned, 0) + l.quantity) / (2 * l.quantity))
+                        FROM ordering_order_line l
+                        LEFT JOIN (SELECT e->>\'variantId\' AS variant_id, sum(CAST(e->>\'quantity\' AS int)) AS returned
+                                   FROM ordering_order_return r CROSS JOIN LATERAL jsonb_array_elements(r.lines) e WHERE r.order_id = o.id GROUP BY 1) q ON q.variant_id = l.variant_id::text
+                        WHERE l.order_id = o.id)))
                  ORDER BY o.number'),
             // Order::paymentState() on the columns: a refund not transferred (of the cancellation or of a return), then a new order, one never paid, one with nothing refunded, the refunded one.
             ...$this->listed('The payment state of an order is not the one its status, payment and refunds give',

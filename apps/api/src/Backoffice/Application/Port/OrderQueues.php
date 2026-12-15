@@ -12,7 +12,8 @@ interface OrderQueues
     /**
      * Only the queues asked for are counted; the others are null.
      *
-     * @param bool $refunds the pending and the overdue refunds
+     * @param bool $refunds        the pending and the overdue refunds
+     * @param bool $returnRequests the requests waiting for a decision and the complaints among them past the term of the answer
      */
-    public function counts(bool $paidToShip, bool $awaitingPayment, bool $refunds): OrderQueueCounts;
+    public function counts(bool $paidToShip, bool $awaitingPayment, bool $refunds, bool $returnRequests = false): OrderQueueCounts;
 }

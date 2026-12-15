@@ -64,11 +64,18 @@ use Symfony\Component\Uid\Uuid;
  *
  * The status follows the age (P8: no order is new): about 4% expire unpaid (cancelled by the system 35 minutes after the
  * placement, the usage of the code released), the others are paid by the system within 25 minutes (a succeeded
- * payment of the total), about 2% are then cancelled by staff before shipping, the rest shipped and delivered by staff
- * and about 4.5% of the delivered returned; a cancellation by staff and a return have a refund of the total due 14 days
- * later and settled after that by staff. A step that would come after the anchor does not happen. The staff members
- * have the roles that may do the step (order-management P6: ship and deliver admin or warehouse, cancel, return and
- * settle a refund admin or support).
+ * payment of the total), about 2% are then cancelled by staff before shipping, the rest shipped and delivered by staff.
+ * A cancellation by staff has a refund of the total due 14 days later. After the delivery (afterSale, from the stream
+ * `return-request`): about 4.5% of the delivered orders are returned, most whole, 30% a part of the pieces first and half
+ * of those the rest later; a share of the others has a request of one piece, open while it waits for the decision,
+ * rejected or accepted with its return. Every return has the refund Order::returnRefund() computes (the value of the
+ * pieces returned after it less before it, the delivery with the return that closes every piece), due 14 days later and
+ * settled by staff 1 hour to 24 days after the return (so about five of twelve late), and about 95% are restocked
+ * by the warehouse (the pieces of a withdrawal, none of a complaint); the order is `returned` only when every piece came
+ * back. About 25% of the orders cancelled for the deadline get a payment executed after it and 1% of the paid ones a
+ * second payment, both marked for a refund by Payment and refunded 1 hour to 30 days later. A step that would come after the anchor does
+ * not happen. The staff members have the roles that may do the step (order-management P6: ship, deliver and restock
+ * admin or warehouse, cancel, return, decide a request and settle a refund admin or support).
  *
  * The guest access token and the idempotency keys of the order and the payment are random (random_bytes), never from
  * the seed, which is public: an order cannot be read or placed again from a value computed from the seed.
@@ -76,7 +83,7 @@ use Symfony\Component\Uid\Uuid;
  * Every order has a delivery as PlaceOrder copies it (DeliveryMethods: about 70% the standard courier, 20% the express
  * courier, 10% the pickup point of fixtures/delivery-methods.yaml): the cost of the method (0 from its threshold, compared
  * with the goods before the code), split over the VAT rates of the goods by DeliveryCostSplit and added to the totals,
- * so the payment, the refunds (the gross total, the delivery included: every return is whole) and the invoice follow it.
+ * so the payment, the refunds and the invoice follow it.
  * An order to a pickup point has a generated point in the city of the contact and its billing details instead of a
  * shipping address; a shipped order of a method with a tracking template has a tracking number. The draws of the delivery
  * have a stream of their own (`order-delivery`), so the rest of the order is as it was without them. The payment state is
@@ -118,8 +125,17 @@ final class OrderGenerator
     private const int EXPIRY_SECONDS = 2_100;
     /** Order::REFUND_TIME (a test compares them). */
     private const int REFUND_SECONDS = 14 * 86_400;
-    /** Of the delivered orders not returned, the share with a request (open or rejected) in the window of the anchor. */
+    /** Of the delivered orders not returned, the share with a request of one piece in the window of the anchor. */
     private const float REQUEST_SHARE = 0.04;
+    /** Of the returned orders with more than one piece, the share returning a part first, and of those the share returning the rest later. */
+    private const float PARTIAL_SHARE = 0.30;
+    private const float SECOND_SHARE = 0.50;
+    /** Of the requests, the share decided in 5 to 60 days instead of 1 hour to 4 days (so some complaints pass the term of art. 7a, some still open at the anchor). */
+    private const float SLOW_DECISION_SHARE = 0.20;
+    private const float RESTOCK_SHARE = 0.95;
+    /** Of the orders cancelled for the deadline, the share paid after it; of the paid ones, the share paid twice. */
+    private const float LATE_PAYMENT_SHARE = 0.25;
+    private const float DUPLICATE_SHARE = 0.01;
     private const float COMPLAINT_SHARE = 0.30;
     private const float REJECT_SHARE = 0.40;
     /** The windows of self-service (D3) with a margin for the end of the day in Europe/Warsaw. */
@@ -147,7 +163,9 @@ final class OrderGenerator
         'ship' => [7_200, 259_200],
         'deliver' => [86_400, 345_600],
         'return' => [86_400, 1_209_600],
-        'settle' => [0, 172_799],
+        // From the cancellation or the return: within the 14 days of the term for about seven of twelve, so some refunds
+        // near the anchor are past their term.
+        'settle' => [3_600, 24 * 86_400],
     ];
 
     private OrderTraffic $traffic;
@@ -499,6 +517,9 @@ final class OrderGenerator
         $fingerprint = RequestFingerprint::of($cart, $contact, null === $pickupPointId ? $address : null, $gross, $code?->code->toString(), $delivery->methodId, null, $billing, $pickupPointId);
 
         $cycle = $this->cycle($draft, $gross);
+        $after = $this->afterSale($draft, $cycle, $lineSpecs, $delivery->gross, $gross);
+        $cycle = $after['cycle'];
+        $pendingReturns = \count(array_filter($after['returns'], static fn (ReturnSpec $return): bool => null === $return->refundCompletedAt));
 
         return new OrderSpec(
             $draft->index, $draft->id, $number->toString(), $cycle['status'], $owner, $account?->id,
@@ -511,10 +532,8 @@ final class OrderGenerator
             $cycle['paidAt'], null === $cycle['paidAt'] ? null : $draft->paymentId,
             $cycle['cancelledAt'], $cycle['cancellationReason'], $cycle['shippedAt'], $cycle['deliveredAt'], $cycle['returnedAt'],
             $cycle['refundAmount'], $cycle['refundDueAt'], $cycle['refundCompletedAt'], $cycle['refundCompletedBy']?->id, $cycle['refundCompletedBy']?->username,
-            null === $cycle['returnedAt'] ? null : DemoUuid::v5($this->namespace, 'return:'.$draft->index),
-            $cycle['returnedBy']?->id, $cycle['returnedBy']?->username,
             $code?->code->toString(), $code?->value->kind()->value, $code?->value->value(), null === $code ? null : $discount,
-            \count($cycle['history']) + (null === $cycle['refundCompletedAt'] ? 0 : 1),
+            \count($cycle['history']) + (null === $cycle['refundCompletedAt'] ? 0 : 1) + $after['versions'],
             $lineSpecs,
             $cycle['history'],
             null === $cycle['paidAt'] ? null : new PaymentSpec(
@@ -528,9 +547,11 @@ final class OrderGenerator
                 $cycle['paidAt'],
             ),
             null === $code ? null : new CodeUsageSpec($draft->usageId, $code->id, $at, 'payment_timeout' === $cycle['cancellationReason'] ? $cycle['cancelledAt'] : null),
-            self::paymentStateOf($cycle['status'], $cycle['paidAt'], $cycle['refundAmount'], $cycle['refundCompletedAt'], null !== $cycle['returnedAt'])->value,
+            self::paymentStateOf($cycle['status'], $cycle['paidAt'], $cycle['refundAmount'], $cycle['refundCompletedAt'], \count($after['returns']), $pendingReturns)->value,
             self::tracked($delivery, null !== $cycle['shippedAt']),
-            $this->request($draft, $cycle, $lineSpecs),
+            $after['returns'],
+            $after['requests'],
+            $after['payments'],
         );
     }
 
@@ -610,9 +631,9 @@ final class OrderGenerator
      * transferred (of a cancellation or of a return) first, then a new order waiting, then one never paid, then one with
      * nothing refunded, then the refunded one (cancelled or returned as a whole, every refund transferred).
      */
-    public static function paymentStateOf(string $status, ?\DateTimeImmutable $paidAt, ?int $refundAmount, ?\DateTimeImmutable $refundCompletedAt, bool $returned): PaymentState
+    public static function paymentStateOf(string $status, ?\DateTimeImmutable $paidAt, ?int $refundAmount, ?\DateTimeImmutable $refundCompletedAt, int $returns, int $pendingReturns): PaymentState
     {
-        if (null !== $refundAmount && null === $refundCompletedAt) {
+        if ((null !== $refundAmount && null === $refundCompletedAt) || $pendingReturns > 0) {
             return PaymentState::RefundPending;
         }
         $status = OrderStatus::from($status);
@@ -622,7 +643,7 @@ final class OrderGenerator
         if (null === $paidAt) {
             return PaymentState::Unpaid;
         }
-        if (null === $refundAmount && !$returned) {
+        if (null === $refundAmount && 0 === $returns) {
             return PaymentState::Paid;
         }
 
@@ -630,65 +651,194 @@ final class OrderGenerator
     }
 
     /**
-     * The request of the order, if any: the returned order has the accepted one its return came from, submitted 1 to 5
-     * days before the return and after the delivery; a share of the other delivered orders has one in the window of
-     * self-service of the anchor, open or rejected. Every order draws the same numbers, so one with no request moves no
+     * What happens after the delivery (see the class): the returns, the requests and the payments Payment marks for a
+     * refund, with the cycle the returns change (`returned` and its history once every piece came back) and the versions
+     * of the order the steps add besides its history (a return not closing the order, a settled refund, a restock).
+     * Every order draws the same numbers of the stream `return-request`, so one with nothing after the sale moves no
      * other.
      *
-     * @param array{deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, returnedBy: ?GeneratedAccount} $cycle
-     * @param list<OrderLineSpec>                                                                                     $lines
+     * @param array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, history: list<StatusChangeSpec>} $cycle
+     * @param list<OrderLineSpec>                                                                                                                                                                                                                                                                                                                                                                       $lines
+     *
+     * @return array{cycle: array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, history: list<StatusChangeSpec>}, returns: list<ReturnSpec>, requests: list<ReturnRequestSpec>, payments: list<PaymentSpec>, versions: int}
      */
-    private function request(OrderDraft $draft, array $cycle, array $lines): ?ReturnRequestSpec
+    private function afterSale(OrderDraft $draft, array $cycle, array $lines, int $deliveryGross, int $gross): array
     {
         $prng = $this->requests ?? throw new \LogicException('A request is drawn in a part only.');
         $share = $prng->float();
-        $complaintDraw = $prng->float();
-        $reasonDraw = $prng->float();
-        $lead = $prng->int(86_400, 5 * 86_400);
+        $complaintDraws = [$prng->float(), $prng->float()];
+        $reasonDraws = [$prng->float(), $prng->float()];
+        $leads = [$prng->int(3_600, 5 * 86_400), $prng->int(3_600, 5 * 86_400)];
         $offset = $prng->float();
         $lineDraw = $prng->float();
         $decision = $prng->float();
-        $decideDelay = $prng->int(3_600, 3 * 86_400);
+        $decideDelay = $prng->chance(self::SLOW_DECISION_SHARE) ? $prng->int(5 * 86_400, 60 * 86_400) : $prng->int(3_600, 4 * 86_400);
         $rejection = $prng->pick(self::REJECTION_REASONS);
+        $shape = $prng->float();
+        $second = $prng->float();
+        $gap = $prng->int(2 * 86_400, 40 * 86_400);
+        $settles = [$draft->delays['settle'], $prng->int(...self::DELAYS['settle'])];
+        $restockDraws = [$prng->float(), $prng->float()];
+        $restockDelays = [$prng->int(7_200, 4 * 86_400), $prng->int(7_200, 4 * 86_400)];
+        $warehouse = $this->accounts->staff($prng->pick($this->shippers));
+        $late = $prng->float();
+        $lateDelay = $prng->int(600, 3 * 86_400);
+        $duplicate = $prng->float();
+        $duplicateDelay = $prng->int(60, 1_800);
+        $markDelay = $prng->int(3_600, 30 * 86_400);
+
+        $staff = $this->accounts->staff($draft->staff['return']);
+        $settler = $this->accounts->staff($draft->staff['settle']);
+        $returns = [];
+        $requests = [];
+        $versions = 0;
+        $returned = array_fill(0, \count($lines), 0);
+        // A return of the pieces (by position) at the moment, from the request, as Order::registerReturn() records it.
+        $register = function (array $pieces, int $at, string $requestId, int $k, bool $complaint) use (&$returns, &$versions, &$returned, &$cycle, $draft, $lines, $deliveryGross, $staff, $settler, $warehouse, $settles, $restockDraws, $restockDelays): string {
+            /** @var array<int, int> $pieces */
+            /** @var list<int> $returned */
+            $sequence = \count($returns) + 1;
+            $id = DemoUuid::v5($this->namespace, 'return:'.$draft->index.':'.$sequence);
+            $refund = 0;
+            $everything = true;
+            $returnedLines = [];
+            foreach ($lines as $position => $line) {
+                $now = $pieces[$position] ?? 0;
+                $refund += self::refundOf($line, $returned[$position] + $now) - self::refundOf($line, $returned[$position]);
+                $returned[$position] += $now;
+                $everything = $everything && $returned[$position] === $line->quantity;
+                if ($now > 0) {
+                    $returnedLines[] = ['variantId' => $line->variantId, 'quantity' => $now];
+                }
+            }
+            $refund += $everything ? $deliveryGross : 0;
+            $moment = new \DateTimeImmutable('@'.$at);
+            $completed = $at + $settles[$k] < $this->anchor ? new \DateTimeImmutable('@'.($at + $settles[$k])) : null;
+            $restocked = $restockDraws[$k] < self::RESTOCK_SHARE && $at + $restockDelays[$k] < $this->anchor ? new \DateTimeImmutable('@'.($at + $restockDelays[$k])) : null;
+            $returns[] = new ReturnSpec(
+                $id, $sequence, $moment, $staff->id, $staff->username, $returnedLines, $everything, $refund, $moment->modify(\sprintf('+%d seconds', self::REFUND_SECONDS)),
+                $completed, null === $completed ? null : $settler->id, null === $completed ? null : $settler->username,
+                $restocked, null === $restocked ? null : $warehouse->id, null === $restocked ? null : $warehouse->username,
+                null === $restocked ? null : ($complaint ? [] : $returnedLines),
+                $requestId,
+            );
+            $versions += ($everything ? 0 : 1) + (null === $completed ? 0 : 1) + (null === $restocked ? 0 : 1);
+            if ($everything) {
+                $history = $cycle['history'];
+                $history[] = new StatusChangeSpec(\count($history), $cycle['status'], 'returned', $moment, 'staff', $staff->id, $staff->username);
+                $cycle['history'] = $history;
+                $cycle['status'] = 'returned';
+                $cycle['returnedAt'] = $moment;
+            }
+
+            return $id;
+        };
+        $request = function (int $submitted, array $kind, array $pieces, string $status, ?int $decided, ?string $rejectionReason, ?string $returnId) use (&$requests, $draft, $lines, $staff): string {
+            /** @var array{'complaint'|'withdrawal', ?string, ?string} $kind */
+            /** @var array<int, int> $pieces */
+            /** @var 'accepted'|'rejected'|'submitted' $status */
+            $sequence = \count($requests) + 1;
+            $id = DemoUuid::v5($this->namespace, 'return-request:'.$draft->index.':'.$sequence);
+            $requested = [];
+            foreach ($lines as $position => $line) {
+                if (($pieces[$position] ?? 0) > 0) {
+                    $requested[] = ['variantId' => $line->variantId, 'quantity' => $pieces[$position]];
+                }
+            }
+            $requests[] = new ReturnRequestSpec(
+                $id, $kind[0], $kind[1], $kind[2], $requested, new \DateTimeImmutable('@'.$submitted), DemoUuid::v5($this->namespace, 'return-request-key:'.$draft->index.':'.$sequence), $status,
+                null === $decided ? null : new \DateTimeImmutable('@'.$decided), null === $decided ? null : $staff->id, null === $decided ? null : $staff->username, $rejectionReason, $returnId,
+            );
+
+            return $id;
+        };
 
         $delivered = $cycle['deliveredAt']?->getTimestamp();
-        if (null === $delivered) {
-            return null;
+        if (null !== $delivered && $draft->returnDraw < self::RETURN_SHARE) {
+            // The returned order: one whole return, or a part first and maybe the rest later, each from its request
+            // (submitted 1 hour to 5 days before the parcel came back; still open while the parcel is on its way).
+            $all = array_map(static fn (OrderLineSpec $line): int => $line->quantity, $lines);
+            $steps = [$all];
+            if ($shape < self::PARTIAL_SHARE && array_sum($all) > 1) {
+                $first = \count($lines) > 1 ? \array_slice($all, 0, intdiv(\count($lines) + 1, 2)) : [1];
+                $steps = [$first];
+                if ($second < self::SECOND_SHARE) {
+                    $steps[] = array_map(static fn (int $quantity, int $position): int => $quantity - ($first[$position] ?? 0), $all, array_keys($all));
+                }
+            }
+            $at = $delivered + $draft->delays['return'];
+            // The requests are numbered in the order they come in, so the next one is never submitted before the previous.
+            $previous = 0;
+            foreach ($steps as $k => $pieces) {
+                $at += 0 === $k ? 0 : $gap;
+                $submitted = $previous = max($delivered + 3_600, $at - $leads[$k], $previous + 1);
+                if ($submitted >= $this->anchor) {
+                    break;
+                }
+                $kind = $this->kindOf($submitted - $delivered, $complaintDraws[$k], $reasonDraws[$k]);
+                if ($at >= $this->anchor) {
+                    $request($submitted, $kind, $pieces, 'submitted', null, null, null);
+                    break;
+                }
+                $requestId = DemoUuid::v5($this->namespace, 'return-request:'.$draft->index.':'.(\count($requests) + 1));
+                $returnId = $register($pieces, $at, $requestId, $k, 'complaint' === $kind[0]);
+                $request($submitted, $kind, $pieces, 'accepted', $at, null, $returnId);
+            }
+        } elseif (null !== $delivered) {
+            // A request of one piece in the window of self-service of the anchor: open until its decision, rejected, or
+            // accepted with its return.
+            $open = $this->anchor - $delivered;
+            if ($share < self::REQUEST_SHARE && $open > 3_600 && $open <= self::COMPLAINT_SECONDS) {
+                $complaint = $complaintDraws[0] < self::COMPLAINT_SHARE || $open > self::WITHDRAWAL_SECONDS;
+                $submitted = $delivered + 3_600 + (int) floor($offset * (min($open, $complaint ? self::COMPLAINT_SECONDS : self::WITHDRAWAL_SECONDS) - 3_600));
+                $kind = $this->kindOf($complaint ? self::COMPLAINT_SECONDS : 0, $complaintDraws[0], $reasonDraws[0]);
+                $pieces = [min(\count($lines) - 1, (int) floor($lineDraw * \count($lines))) => 1];
+                $decided = $submitted + $decideDelay;
+                if ($decided >= $this->anchor) {
+                    $request($submitted, $kind, $pieces, 'submitted', null, null, null);
+                } elseif ($decision < self::REJECT_SHARE) {
+                    $request($submitted, $kind, $pieces, 'rejected', $decided, $rejection, null);
+                } else {
+                    $requestId = DemoUuid::v5($this->namespace, 'return-request:'.$draft->index.':1');
+                    $returnId = $register($pieces, $decided, $requestId, 0, 'complaint' === $kind[0]);
+                    $request($submitted, $kind, $pieces, 'accepted', $decided, null, $returnId);
+                }
+            }
         }
-        $id = DemoUuid::v5($this->namespace, 'return-request:'.$draft->index);
-        $key = DemoUuid::v5($this->namespace, 'return-request-key:'.$draft->index);
-        if (null !== $cycle['returnedAt']) {
-            $returned = $cycle['returnedAt']->getTimestamp();
-            $submitted = max($delivered + 3_600, $returned - $lead);
-            [$kind, $reason, $description] = $this->kindOf($submitted - $delivered, $complaintDraw, $reasonDraw);
-            $pieces = array_map(static fn (OrderLineSpec $line): array => ['variantId' => $line->variantId, 'quantity' => $line->quantity], $lines);
 
-            return new ReturnRequestSpec(
-                $id, $kind, $reason, $description, $pieces, new \DateTimeImmutable('@'.$submitted), $key, 'accepted',
-                $cycle['returnedAt'], $cycle['returnedBy']?->id, $cycle['returnedBy']?->username, null,
-                DemoUuid::v5($this->namespace, 'return:'.$draft->index),
+        // The payments Payment marks for a refund: one executed after the deadline of an order cancelled for it, and a
+        // second payment of a paid order with the other method; marked at the execution, refunded by staff after it.
+        $payments = [];
+        $marked = function (string $what, string $provider, int $created, int $executed, string $reason) use (&$payments, $draft, $gross, $settler, $markDelay): void {
+            if ($executed >= $this->anchor) {
+                return;
+            }
+            $completed = $executed + $markDelay < $this->anchor ? new \DateTimeImmutable('@'.($executed + $markDelay)) : null;
+            $payments[] = new PaymentSpec(
+                DemoUuid::v5($this->namespace, 'payment:'.$what.':'.$draft->index), $provider, $gross, Uuid::v4()->toRfc4122(),
+                hash('sha256', json_encode([$draft->id, $provider], \JSON_THROW_ON_ERROR)),
+                new \DateTimeImmutable('@'.$created), new \DateTimeImmutable('@'.$executed), $reason,
+                $completed, null === $completed ? null : $settler->id, null === $completed ? null : $settler->username,
             );
+        };
+        $placed = $draft->placedAt->getTimestamp();
+        if ('payment_timeout' === $cycle['cancellationReason'] && null !== $cycle['cancelledAt'] && $late < self::LATE_PAYMENT_SHARE) {
+            $marked('late', $draft->provider, $placed + 300, $cycle['cancelledAt']->getTimestamp() + $lateDelay, 'paid_after_deadline');
         }
-        $open = $this->anchor - $delivered;
-        if ($share >= self::REQUEST_SHARE || $open <= 3_600 || $open > self::COMPLAINT_SECONDS) {
-            return null;
-        }
-        $complaint = $complaintDraw < self::COMPLAINT_SHARE || $open > self::WITHDRAWAL_SECONDS;
-        $submitted = $delivered + 3_600 + (int) floor($offset * (min($open, $complaint ? self::COMPLAINT_SECONDS : self::WITHDRAWAL_SECONDS) - 3_600));
-        [$kind, $reason, $description] = $this->kindOf($complaint ? self::COMPLAINT_SECONDS : 0, $complaintDraw, $reasonDraw);
-        $line = $lines[min(\count($lines) - 1, (int) floor($lineDraw * \count($lines)))];
-        $pieces = [['variantId' => $line->variantId, 'quantity' => 1]];
-        $decided = $submitted + $decideDelay;
-        if ($decision < self::REJECT_SHARE && $decided < $this->anchor) {
-            $staff = $this->accounts->staff($draft->staff['settle']);
-
-            return new ReturnRequestSpec(
-                $id, $kind, $reason, $description, $pieces, new \DateTimeImmutable('@'.$submitted), $key, 'rejected',
-                new \DateTimeImmutable('@'.$decided), $staff->id, $staff->username, $rejection, null,
-            );
+        if (null !== $cycle['paidAt'] && $duplicate < self::DUPLICATE_SHARE) {
+            $paid = $cycle['paidAt']->getTimestamp();
+            $marked('duplicate', self::PROVIDERS[0] === $draft->provider ? self::PROVIDERS[1] : self::PROVIDERS[0], $paid - 30, $paid + $duplicateDelay, 'duplicate');
         }
 
-        return new ReturnRequestSpec($id, $kind, $reason, $description, $pieces, new \DateTimeImmutable('@'.$submitted), $key, 'submitted', null, null, null, null, null);
+        return ['cycle' => $cycle, 'returns' => $returns, 'requests' => $requests, 'payments' => $payments, 'versions' => $versions];
+    }
+
+    /**
+     * The value of the first pieces of a line after its discount, as Order::refundOf() computes it (half up).
+     */
+    private static function refundOf(OrderLineSpec $line, int $pieces): int
+    {
+        return intdiv(2 * $line->lineGross * $pieces + $line->quantity, 2 * $line->quantity);
     }
 
     /**
@@ -779,12 +929,12 @@ final class OrderGenerator
     /**
      * The cycle of the order up to the anchor: the moments of its steps, the status and the history.
      *
-     * @return array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, returnedBy: ?GeneratedAccount, history: list<StatusChangeSpec>}
+     * @return array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, history: list<StatusChangeSpec>}
      */
     private function cycle(OrderDraft $draft, int $gross): array
     {
         $placed = $draft->placedAt->getTimestamp();
-        $cycle = ['status' => 'new', 'paidAt' => null, 'cancelledAt' => null, 'cancellationReason' => null, 'shippedAt' => null, 'deliveredAt' => null, 'returnedAt' => null, 'refundAmount' => null, 'refundDueAt' => null, 'refundCompletedAt' => null, 'refundCompletedBy' => null, 'returnedBy' => null, 'history' => []];
+        $cycle = ['status' => 'new', 'paidAt' => null, 'cancelledAt' => null, 'cancellationReason' => null, 'shippedAt' => null, 'deliveredAt' => null, 'returnedAt' => null, 'refundAmount' => null, 'refundDueAt' => null, 'refundCompletedAt' => null, 'refundCompletedBy' => null, 'history' => []];
         $history = [new StatusChangeSpec(0, null, 'new', $draft->placedAt, 'customer', null, null)];
         $step = function (string $to, int $at, ?int $staff) use (&$history, &$cycle): \DateTimeImmutable {
             $moment = new \DateTimeImmutable('@'.$at);
@@ -798,8 +948,8 @@ final class OrderGenerator
             $due = $from + self::REFUND_SECONDS;
             $cycle['refundAmount'] = $gross;
             $cycle['refundDueAt'] = new \DateTimeImmutable('@'.$due);
-            if ($due + $draft->delays['settle'] < $this->anchor) {
-                $cycle['refundCompletedAt'] = new \DateTimeImmutable('@'.($due + $draft->delays['settle']));
+            if ($from + $draft->delays['settle'] < $this->anchor) {
+                $cycle['refundCompletedAt'] = new \DateTimeImmutable('@'.($from + $draft->delays['settle']));
                 $cycle['refundCompletedBy'] = $this->accounts->staff($draft->staff['settle']);
             }
         };
@@ -820,17 +970,11 @@ final class OrderGenerator
             } else {
                 $shipped = $paid + $draft->delays['ship'];
                 $delivered = $shipped + $draft->delays['deliver'];
-                $returned = $delivered + $draft->delays['return'];
                 if ($shipped < $this->anchor) {
                     $cycle['shippedAt'] = $step('shipped', $shipped, $draft->staff['ship']);
                 }
                 if ($delivered < $this->anchor) {
                     $cycle['deliveredAt'] = $step('delivered', $delivered, $draft->staff['deliver']);
-                }
-                if ($draft->returnDraw < self::RETURN_SHARE && $returned < $this->anchor) {
-                    $cycle['returnedAt'] = $step('returned', $returned, $draft->staff['return']);
-                    $cycle['returnedBy'] = $this->accounts->staff($draft->staff['return']);
-                    $refund($returned);
                 }
             }
         }

@@ -322,7 +322,7 @@ describe("useOrderList: the search by fragment and the range of days", () => {
       expect(queries()).toEqual([{ refund: "pending" }]);
       expect(list.placedFrom.value).toBeNull();
       expect(list.rangeDisabled.value).toBe(true);
-      expect(list.rangeDisabledReason.value).toBe("Zwroty do wykonania nie łączą się z zakresem dat.");
+      expect(list.rangeDisabledReason.value).toBe("Zwroty pieniędzy nie łączą się z zakresem dat.");
 
       list.selectPayment(null);
       await flushPromises();

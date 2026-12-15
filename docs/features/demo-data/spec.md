@@ -250,21 +250,21 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   (szkice nigdy). Popularność wariantów z rozkładu Pareto (20% produktów to około 80% sprzedaży). Cena jednostkowa
   linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji katalogowej ma kopię promocji
   (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie według `LineAmounts`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
-  (zwrot należny po 14 dniach, rozliczony do 2 dni po terminie, jeśli to przed chwilą odniesienia), około 6% `cancelled` (nieopłacone po terminie, z historią
-  `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot rozliczany jak
-  zwrot); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
+  (zwroty: punkt „Zwroty, zgłoszenia i wpłaty do zwrotu”), około 6% `cancelled` (nieopłacone po terminie, z historią
+  `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot należny po
+  14 dniach, rozliczony przez pracownika od godziny do 24 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
   zamówień i płatności są losowe (bezpieczny generator, nie z ziarna), bo ziarno jest publiczne, a złożenie zamówienia
   z tym samym kluczem idempotencji zwraca istniejące zamówienie.
   Około 10% zamówień z kodem rabatowym: kilkanaście historycznych kodów tworzy generator (zakończone, okresy zgodne
   z datami zamówień), kody z seeda nie są używane. Kwoty linii, rabatów i sum spełniają reguły Ordering
   (`LineAmounts`, `CHECK` w tabeli). Opłacone zamówienie ma płatność (`demo-transfer` albo `demo-card`, `succeeded`,
   ta sama kwota); zamówienie anulowane przez pracownika po opłaceniu ma zwrot zgodny z `refund_check`.
-  Zwrot jest całkowity, wierszem `ordering_order_return` (numer 1, pracownik zwrotu), a płatność do zwrotu po anulowaniu
-  zostaje w zamówieniu; podsumowanie oczekujących płatności (`pending_refund_*`) to kwota i termin nierozliczonej.
+  Zwrot po anulowaniu zostaje w zamówieniu, zwroty towaru są wierszami `ordering_order_return`; podsumowanie
+  oczekujących zwrotów (`pending_refund_*`) to suma nierozliczonych i najwcześniejszy ich termin.
   Stan płatności zamówienia (`payment_state`) to ten, który wyprowadza `Order::paymentState()`: `refund_pending`, gdy
   jakikolwiek zwrot (anulowania albo zwrotu towaru) nie jest rozliczony; inaczej `awaiting` dla `new` (generator nie
-  tworzy takich), `unpaid` dla niezapłaconego, `paid` bez zwrotu, `refunded` dla anulowanego albo zwróconego
-  z rozliczonym zwrotem. Generator liczy go z tych samych danych co wiersze zamówienia (`OrderGenerator::paymentStateOf`),
+  tworzy takich), `unpaid` dla niezapłaconego, `paid` bez zwrotu, `refunded` dla anulowanego albo zwróconego w całości,
+  `partially_refunded` dla zamówienia ze zwrotem części sztuk. Generator liczy go z tych samych danych co wiersze zamówienia (`OrderGenerator::paymentStateOf`),
   a test sprawdza zgodność z agregatem. Linia zamówienia ma `sku` wariantu z katalogu generatora (kopia przy
   złożeniu, jak w `PlaceOrder`).
 - **Dostawa zamówień.** Każde zamówienie ma metodę dostawy skopiowaną jak w `PlaceOrder` (`delivery_method_id`,
@@ -275,8 +275,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   po nim zamówienia; `delivery:seed-demo` biegnie przed krokiem zamówień), a bez metod w bazie UUID v5 z ziarna
   i pozycji w pliku. Koszt to cena metody, a 0 od progu `freeFromGross` liczonego od towarów po promocjach katalogowych,
   przed kodem (jak wycena Pricing; darmowa dostawa nie ma udziałów), podzielony na stawki VAT towarów po rabatach
-  przez `DeliveryCostSplit`; wchodzi do sum zamówienia, kwoty płatności, zwrotu po anulowaniu i zwrotu towaru (zwroty
-  generatora są całkowite, więc dostawa wraca) oraz do faktury. Zamówienie do punktu odbioru nie ma adresu
+  przez `DeliveryCostSplit`; wchodzi do sum zamówienia, kwoty płatności, zwrotu po anulowaniu i zwrotu towaru (dostawa wraca
+  ze zwrotem, który zamyka wszystkie sztuki) oraz do faktury. Zamówienie do punktu odbioru nie ma adresu
   dostawy (`street`, `postal_code`, `city` puste, `ordering_order_destination_check`), ma kopię punktu w `pickup_point`
   (`code`, `name`, `street`, `postalCode`, `city`, `openingHours`: wygenerowany punkt w mieście i z kodem pocztowym
   kontaktu, kod z trzech liter miasta i numeru) oraz dane do faktury (`billing_details`: osoba z imieniem i adresem
@@ -290,13 +290,25 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   zamówienia; wartości zależne od sumy zamówienia (sumy, kwota płatności i zwrotu, odcisk żądania) zmieniają się
   o koszt dostawy. Zmiana nie dotyczy losowania osób ani kont, więc `GENERATOR_VERSION` osób zostaje, a konta
   w Keycloak nie wymagają ponownego importu.
-- **Zgłoszenia** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny strumień `Prng` (`return-request`),
-  więc zamówienia są takie same jak bez nich. Każde zwrócone zamówienie ma przyjęte zgłoszenie wszystkich sztuk,
-  zgłoszone 1–5 dni przed zwrotem (nie wcześniej niż godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`;
-  około 4% pozostałych dostarczonych w oknie samoobsługi względem chwili odniesienia ma zgłoszenie jednej sztuki,
-  około 40% z nich odrzucone przez pracownika (jeśli przed chwilą odniesienia), reszta otwarta. Około 30% to reklamacje
-  (z powodem i opisem), poza oknem 14 dni zawsze reklamacja. Zgłoszenie ma `demo = true` (retencja pomija opis),
-  stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora, bo nikt go nie powtórzy.
+- **Zwroty, zgłoszenia i wpłaty do zwrotu** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny
+  strumień `Prng` (`return-request`) ze stałą liczbą losowań na zamówienie, więc zamówienia są takie same jak bez nich.
+  Każdy zwrot ma przyjęte zgłoszenie tych samych sztuk, zgłoszone od godziny do 5 dni przed zwrotem (nie wcześniej niż
+  godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`; zgłoszenie, którego paczka jeszcze nie wróciła przed
+  chwilą odniesienia, jest otwarte. Zamówienie zwrócone wraca w całości jednym zwrotem albo (około 30%) najpierw
+  częścią sztuk, a w połowie z nich resztą 2–40 dni później; ostatni zwrot zamyka zamówienie (`returned`, historia
+  `staff`). Około 4% pozostałych dostarczonych w oknie samoobsługi ma zgłoszenie jednej sztuki: decyzja od godziny do
+  4 dni po zgłoszeniu (około 20% od 5 do 60 dni, więc część reklamacji przekracza termin odpowiedzi, a przy chwili
+  odniesienia część czeka po terminie), około 40%
+  odrzuconych, reszta przyjęta ze zwrotem tej sztuki (zamówienie zostaje `delivered`); decyzja po chwili odniesienia
+  zostawia zgłoszenie otwarte. Około 30% to reklamacje (z powodem i opisem), poza oknem 14 dni zawsze reklamacja.
+  Zgłoszenie ma `demo = true` (retencja pomija opis), stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora,
+  bo nikt go nie powtórzy. Zwrot ma kwotę reguły `Order::refundOf()` (wartość sztuk zwróconych po nim mniej przed nim,
+  z dostawą w zwrocie zamykającym), termin 14 dni, rozliczenie przez pracownika od godziny do 24 dni po zwrocie
+  (późniejsze od chwili odniesienia zostaje do wykonania, więc część czeka po terminie) i w około 95% przyjęcie na stan przez magazyniera od 2 godzin
+  do 4 dni po zwrocie (sztuki zwrotu, reklamacja bez sztuk), jeśli to przed chwilą odniesienia. Płatności do zwrotu
+  (`payment_payment.refund_required_reason`): około 25% zamówień wygasłych bez płatności ma wpłatę po terminie
+  (`paid_after_deadline`), około 1% opłaconych drugą wpłatę drugim dostawcą (`duplicate`), oznaczone do zwrotu przy
+  wpłacie i rozliczone od godziny do 30 dni później, jeśli to przed chwilą odniesienia (późniejsze czekają na zwrot).
 - **Historia działań.** Zmiany statusów z aktorem (`customer` przy złożeniu, `system` przy opłaceniu i wygaśnięciu, `staff`
   przy wysyłce, dostarczeniu, anulowaniu i zwrocie), w kolejności i czasie zgodnym z kolumnami zamówienia.
 
@@ -461,13 +473,15 @@ i zwróconych), które nie mają jeszcze dokumentu:
   na każdy udział dostawy (jedna sztuka za brutto udziału, od najwyższej stawki; darmowa dostawa nie ma linii) i sumami
   według stawek w kolejności pierwszego wystąpienia, z dostawą w stawce swojego udziału; netto sumy liczy reguła
   `PriceBreakdown` (połówki w górę, na liczbach całkowitych), więc suma faktury to suma zamówienia z dostawą;
-- korekta każdego zwrotu: zwroty generatora są całkowite, więc korekta, wystawiona w chwili zwrotu, ma każdą linię
-  i sumę faktury z przeciwnym znakiem (D7), przyczynę „Zwrot towaru”, a faktura ma wersję, którą daje jej korekta (2);
+- korekta każdego zwrotu, wystawiona w chwili zwrotu, jak `Invoice::correctReturn()` (D7): zwrócone sztuki linii
+  z przeciwnym znakiem (brutto linii to wartość sztuk zwróconych po zwrocie mniej przed nim), linie dostawy w zwrocie
+  zamykającym, a w każdej stawce brutto zwrotu i VAT pozostałego po zwrocie brutto mniej VAT pozostałego przed nim;
+  przyczyna „Zwrot towaru”, numeracja w kolejności zwrotów, a faktura ma wersję, którą dają jej korekty (jedna każda);
 - `demo`, bez zdarzeń i e-maili; stan KSeF według reguł sklepu (D14 w `docs/features/invoicing/spec.md`): `off` przed
   1.04.2026 (Europe/Warsaw), `accepted` po nim, korekta ma stan swojej faktury; krok pisze też zapamiętane dane do faktury
   (`invoicing_billing_profile`) kont-firm.
-Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (porównuje je z agregatem `InvoiceStepTest`;
-korekta z wynikiem korekty do zera, czyli zwrotu całości).
+Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (`InvoiceStepTest` porównuje je z dokumentami
+`IssueInvoiceForOrder` i `CorrectInvoiceForReturn`, także dla zwrotów częściowych i kolejnych).
 
 Numeracja: seria to rodzaj i miesiąc wystawienia w Warszawie. Krok najpierw robi `ANALYZE` zamówień, linii
 i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia przechodzą w pętle po całych tabelach), liczy
@@ -505,7 +519,8 @@ kodem 1 i listą naruszeń, gdy:
   i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy z NIP); numer przesyłki
   ma tylko wysłane zamówienie metody z szablonem i ma kształt `TrackingNumber` (jego brak weryfikator pomija, bo pracownik
   może go dodać albo usunąć);
-- zwrot zamówienia generatora (anulowania albo zwrotu towaru) nie jest jego sumą brutto z dostawą;
+- zwrot po anulowaniu zamówienia generatora nie jest jego sumą brutto z dostawą, albo suma zwrotów towaru nie jest
+  wartością zwróconych sztuk według `Order::refundOf()` (z dostawą, gdy zamówienie jest `returned`);
 - `payment_state` zamówienia różni się od tego, co wyprowadzają jego status, płatność i zwroty (niezrealizowany zwrot daje
   `refund_pending`, potem `awaiting`, `unpaid`, `paid`, `refunded`, `partially_refunded`: reguła `Order::paymentState()`
   na kolumnach);

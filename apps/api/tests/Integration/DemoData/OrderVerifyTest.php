@@ -186,13 +186,23 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The delivery of an order is not the sum of its shares by VAT rate (or a share has a rate no line has): '.$number);
     }
 
+    public function testItListsTheRequestsOfAnOrderNotNumberedInTheOrderTheyCameIn(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o JOIN ordering_return_request r ON r.order_id = o.id WHERE r.sequence = 2 ORDER BY o.number LIMIT 1'));
+        $this->connection()->executeStatement("UPDATE ordering_return_request SET submitted_at = (SELECT p.submitted_at - interval '1 hour' FROM ordering_return_request p WHERE p.order_id = ordering_return_request.order_id AND p.sequence = 1)
+            WHERE sequence = 2 AND order_id = (SELECT id FROM ordering_order WHERE number = ?)", [$number]);
+
+        $this->assertViolation('The requests of an order of the generator are not numbered in the order they were submitted: '.$number);
+    }
+
     public function testItListsARefundThatIsNotTheGrossTotalOfTheOrder(): void
     {
         $this->allSteps();
         $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id ORDER BY o.number LIMIT 1'));
         $this->connection()->executeStatement('UPDATE ordering_order_return SET refund_amount = refund_amount - 1 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
 
-        $this->assertViolation('A refund of an order of the generator is not its gross total with the delivery: '.$number);
+        $this->assertViolation('A refund of an order of the generator is not its gross total (a cancellation) or the value of its returned pieces (the returns): '.$number);
     }
 
     /**

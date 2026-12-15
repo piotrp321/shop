@@ -16,6 +16,8 @@ final readonly class OrderQueueCounts
         public ?BoundedCount $awaitingPayment,
         public ?BoundedCount $pendingRefunds,
         public ?BoundedCount $overdueRefunds,
+        public ?BoundedCount $returnRequests = null,
+        public ?BoundedCount $overdueComplaints = null,
     ) {
     }
 }

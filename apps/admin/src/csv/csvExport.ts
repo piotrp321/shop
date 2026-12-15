@@ -46,7 +46,7 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   stock: { label: "Stany magazynowe", allowed: canExportStock },
   orders: { label: "Zamówienia", allowed: canExportOrders },
   customers: { label: "Klienci", allowed: canExportCustomers },
-  payment_refunds: { label: "Zwroty płatności", allowed: canExportPaymentRefunds },
+  payment_refunds: { label: "Wpłaty do zwrotu", allowed: canExportPaymentRefunds },
   return_requests: { label: "Zgłoszenia", allowed: canExportReturnRequests },
   reviews: { label: "Opinie", allowed: canModerateReviews },
   promotions: { label: "Promocje", allowed: canExportPromotions },
