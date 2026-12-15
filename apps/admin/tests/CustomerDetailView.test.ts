@@ -186,7 +186,7 @@ describe("CustomerDetailView", () => {
     wrapper = await mountView();
 
     expect(text("profile-name")).toBe("Anna Nowak");
-    expect(text("profile-since")).toMatch(/^Klient od .*2026/);
+    expect(text("profile-since")).toMatch(/^Pierwsze zamówienie .*2026/);
     expect(wrapper.get("[data-testid=customer-side] [data-testid=customer-avatar]").text()).toBe("AN");
     expect(wrapper.get("[data-testid=contact-email]").attributes("href")).toBe("mailto:anna.nowak@example.com");
     expect(wrapper.get("[data-testid=contact-phone]").attributes("href")).toBe("tel:+48600100200");
@@ -296,6 +296,7 @@ describe("CustomerDetailView", () => {
     expect(rows[1]!.get("[data-testid=status]").text()).toBe("Czeka na płatność");
     expect(rows[0]!.get("[data-testid=total]").text().replace(/\s/g, " ")).toBe("399,98 zł");
     expect(rows[0]!.get("[data-testid=payment]").text()).toBe("Opłacone");
+    expect(rows[0]!.get("[data-testid=line-payment]").text()).toBe("Płatność: Opłacone");
     expect(rows[0]!.get("[data-testid=action-view]").attributes("aria-label")).toBe("Zobacz: R-2");
     expect(rows[0]!.get("[data-testid=action-view]").attributes("href")).toBe("/orders/id-R-2");
     expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Numer", "Data", "Kwota", "Płatność", "Status", "Akcje"]);

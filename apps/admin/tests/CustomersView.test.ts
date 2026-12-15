@@ -98,13 +98,16 @@ describe("CustomersView", () => {
     serve({ items: [customer("c1")], nextCursor: null, total: { value: 1, capped: false } });
     wrapper = await mountView();
 
-    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Klient", "E-mail", "Telefon", "Klient od", "Ostatnie zamówienie", "Zamówienia", "Wpłacono", "Akcje"]);
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Klient", "E-mail", "Telefon", "Pierwsze zamówienie", "Ostatnie zamówienie", "Zamówienia", "Wpłacono", "Akcje"]);
     const row = wrapper.get("[data-testid=customer-row]");
     expect(row.get("[data-testid=full-name]").text()).toBe("Anna Nowak");
     expect(row.get("[data-testid=full-name]").attributes("href")).toBe("/customers/c1");
     expect(row.get("[data-testid=email]").text()).toBe("anna.nowak@example.com");
     expect(row.get("[data-testid=customer-avatar]").text()).toBe("AN");
     expect(row.get("[data-testid=phone]").text()).toBe("+48600100200");
+    // Below the breakpoint of a column its value is a line under the name.
+    expect(row.get("[data-testid=line-email]").text()).toBe("E-mail: anna.nowak@example.com");
+    expect(row.get("[data-testid=line-phone]").text()).toBe("Telefon: +48600100200");
     expect(row.get("[data-testid=first-order-at]").text()).toMatch(/01\.10\.2026|2026/);
     expect(row.get("[data-testid=order-count]").text()).toBe("3");
     expect(row.get("[data-testid=paid-gross]").text().replace(/\s/g, " ")).toBe("246,00 zł");

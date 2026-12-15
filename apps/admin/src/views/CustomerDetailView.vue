@@ -24,7 +24,7 @@ import CustomerInvoices from "@/invoices/CustomerInvoices.vue";
 import { EMPTY_MESSAGE, type CustomerOrderItem, useCustomerOrders } from "@/customers/useCustomerOrders";
 import { useCustomerDetail } from "@/customers/useCustomerDetail";
 import { focusAfterAction } from "@/lib/focus";
-import { statusLabel } from "@/orders/format";
+import { paymentStateLabel, statusLabel } from "@/orders/format";
 import PaymentStateLabel from "@/orders/PaymentState.vue";
 import { formatDate, formatDateTime, formatMoney } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
@@ -75,7 +75,7 @@ const columns: ListColumn<CustomerOrderItem>[] = [
   { key: "number", header: "Numer", main: true },
   { key: "placedAt", header: "Data", hideBelow: "lg", text: dateOf },
   { key: "total", header: "Kwota", align: "right" },
-  { key: "payment", header: "Płatność", hideBelow: "md" },
+  { key: "payment", header: "Płatność", hideBelow: "md", text: (order) => paymentStateLabel(order.paymentState).label },
   { key: "status", header: "Status" },
   { key: "actions", header: "Akcje", align: "right" },
 ];
@@ -172,7 +172,7 @@ const orderActionsOf = (order: CustomerOrderItem): RowAction[] => [{ key: "view"
                 data-testid="profile-since"
                 class="text-sm text-muted-foreground"
               >
-                Klient od {{ formatDate(customer.summary.firstOrderAt) }}
+                Pierwsze zamówienie {{ formatDate(customer.summary.firstOrderAt) }}
               </p>
             </div>
           </div>

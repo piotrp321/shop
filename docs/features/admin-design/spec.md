@@ -730,8 +730,8 @@ Odstępstwa (funkcja):
   „Data” ma okresy i „Własny zakres” z polami „Od” i „Do”.
 
 Klienci odtwarzają tabelę klientów Paces (`apps-ecommerce-customers`: awatar z inicjałami w kolorze, e-mail, telefon,
-daty, liczby, akcja „Zobacz”) i karty szczegółów zamówienia: „Klient” jak „Customer Details” (awatar 44 px, „Klient
-od”, lista kontaktu z ikonami w okręgach), „Zapisane adresy” jak „Shipping Address” (znaczek „Domyślny” jak „Primary
+daty, liczby, akcja „Zobacz”) i karty szczegółów zamówienia: „Klient” jak „Customer Details” (awatar 44 px, data
+pierwszego zamówienia w miejscu „Since”, lista kontaktu z ikonami w okręgach), „Zapisane adresy” jak „Shipping Address” (znaczek „Domyślny” jak „Primary
 Address”), „Dane do faktury” jak „Billing Details”, „Podsumowanie” jak siatka „Basic Information” profilu pracownika.
 Odstępstwa (funkcja): bez kafli KPI, zaznaczania, edycji i usuwania (panel klientów tylko czyta); filtr listy
 faktur i zgłoszeń po kliencie pokazuje znacznik z linkiem do karty i przyciskiem zdjęcia filtru (`CustomerFilterMarker`).

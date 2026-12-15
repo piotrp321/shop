@@ -444,9 +444,9 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 ### Panel
 
 - Menu Sklep › Klienci (`/customers`, `/customers/:customerId`, strażnik `canViewCustomers`).
-- Lista według standardu listy i tabeli klientów Paces: Klient (awatar z inicjałami, nazwa), E-mail, Telefon, Klient
-  od, Ostatnie zamówienie, Zamówienia, Wpłacono, Akcje („Zobacz”). Karta klienta w układzie szczegółów zamówienia:
-  boczna „Klient” (awatar, „Klient od”, kontakt z ostatniego zamówienia: `mailto:`, telefon), „Dane do faktury”
+- Lista według standardu listy i tabeli klientów Paces: Klient (awatar z inicjałami, nazwa), E-mail, Telefon,
+  Pierwsze zamówienie, Ostatnie zamówienie, Zamówienia, Wpłacono, Akcje („Zobacz”). Karta klienta w układzie szczegółów zamówienia:
+  boczna „Klient” (awatar, „Pierwsze zamówienie”, kontakt z ostatniego zamówienia: `mailto:`, telefon), „Dane do faktury”
   (zapamiętane na koncie, tylko dla ról z `canManageInvoices`), „Zapisane adresy” (z oznaczeniem domyślnego); główna
   „Podsumowanie” (Zamówienia, Opłacone zamówienia, Pierwsze zamówienie, Wpłacono, Zwrócono, Ostatnie zamówienie),
   „Zamówienia” (10 na stronę, z płatnością), „Zwroty i reklamacje” (5 najnowszych i link do listy zgłoszeń
@@ -478,7 +478,7 @@ części 2 (ADMIN-TOOLS).
 - **P8** Fragment od 3 znaków w numerze, e-mailu i nazwisku; zakres dat w dniach polskich.
 - **P9** Usunięcie tylko pustej kategorii; do 4 poziomów; ręczna kolejność także w sklepie.
 - **P10** Kategoriami zarządzają `admin` i `marketing`.
-- **P11** Klienci: tylko konta z zamówieniami, `admin` i `support`, adresy z ostatnich zamówień.
+- **P11** Klienci: tylko konta z zamówieniami, `admin` i `support`, zapisane adresy konta (książka adresów), nie adresy zamówień.
 
 ## Kryteria akceptacji
 

@@ -35,9 +35,9 @@ const firstOrderOf = (customer: CustomerListItem) => formatDateTime(customer.fir
 // taken off (the card of the customer shows them).
 const columns = computed<ListColumn<CustomerListItem>[]>(() => [
   { key: "customer", header: "Klient", main: true, sort: ariaSortOf(sort.value, "name") },
-  { key: "email", header: "E-mail", hideBelow: "md" },
-  { key: "phone", header: "Telefon", hideBelow: "lg" },
-  { key: "firstOrderAt", header: "Klient od", hideBelow: "lg", text: firstOrderOf },
+  { key: "email", header: "E-mail", hideBelow: "md", text: (customer) => valueOrDash(customer.email) },
+  { key: "phone", header: "Telefon", hideBelow: "lg", text: (customer) => valueOrDash(customer.phone) },
+  { key: "firstOrderAt", header: "Pierwsze zamówienie", hideBelow: "lg", text: firstOrderOf },
   { key: "lastOrderAt", header: "Ostatnie zamówienie", hideBelow: "md", text: lastOrderOf, sort: ariaSortOf(sort.value, "lastOrderAt") },
   { key: "orders", header: "Zamówienia", align: "right", sort: ariaSortOf(sort.value, "orderCount") },
   { key: "paidGross", header: "Wpłacono", align: "right", sort: ariaSortOf(sort.value, "paidGross") },
