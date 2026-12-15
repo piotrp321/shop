@@ -14,8 +14,9 @@ use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * The delivery of the cart read (`CartView.delivery`, W4): priced by Delivery's QuoteDelivery from the value of the
- * goods after the code, for the guest and the customer cart, with and without a code.
+ * The delivery of the cart read (`CartView.delivery`, W4): the active methods of Delivery priced by Pricing (the free
+ * threshold counts the goods before the cart discount and the code), for the guest and the customer cart, with and
+ * without a code.
  */
 final class CartDeliveryEndpointTest extends WebTestCase
 {
