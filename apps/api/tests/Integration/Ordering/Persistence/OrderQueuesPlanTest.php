@@ -9,6 +9,7 @@ use App\Ordering\Application\Query\GetOrderQueuesHandler;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeOrderReader;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeReturnRequestReader;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use App\Tests\Unit\Ordering\ArrayOrderQueueCache;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
@@ -41,7 +42,7 @@ final class OrderQueuesPlanTest extends KernelTestCase
         $this->connection = $entityManager->getConnection();
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
         $this->fill();
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
         $this->recording = RecordingConnection::like($this->connection);
         $this->queues = new GetOrderQueuesHandler(
             new DbalBackofficeOrderReader($this->recording, new BoundedCounter($this->recording)),

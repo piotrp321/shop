@@ -8,6 +8,7 @@ use App\Ordering\Application\Query\BackofficeCustomerSort;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalCustomerReader;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
 use App\Tests\Support\AnalyzedPlan;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -15,11 +16,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * The plan of the search of the customer list by fragment on 100 000 customers, as the planner chooses it on its own
- * statistics (after ANALYZE), not steered by switches. A fragment with a trigram is read through the trigram indexes of
- * the email and of the name, as before (`a.b`, `ab-cd` and `@wp.pl` too); a fragment from which pg_trgm extracts no
- * trigram at all (`#!#`, `---`) through the indexes of the bigrams of the same two expressions, and the rows the table
- * reads are bounded by the variable of that class: the rows that hold all the bigrams of the fragment in the email or in
- * the name (a dense fragment may be answered by a walk of the sort instead).
+ * statistics (after an ANALYZE of every row, PlannerStatistics), not steered by switches. A fragment with a trigram is
+ * read through the trigram indexes of the email and of the name, as before (`a.b`, `ab-cd` and `@wp.pl` too); a
+ * fragment from which pg_trgm extracts no trigram at all (`#!#`, `---`) through the indexes of the bigrams of the same
+ * two expressions, and the rows the table reads are bounded by the variable of that class: the rows that hold all the
+ * bigrams of the fragment in the email or in the name (a dense fragment may be answered by a walk of the sort instead).
  *
  * The customers are in a temporary table that takes the place of ordering_customer for the connection of the test (a
  * copy of its definition with its indexes), so the table of the test database is not filled with rows that the
@@ -41,7 +42,7 @@ final class CustomerSearchPlanTest extends KernelTestCase
         $this->connection = $entityManager->getConnection();
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_customer (LIKE public.ordering_customer INCLUDING ALL)');
         $this->fill();
-        $this->connection->executeStatement('ANALYZE ordering_customer');
+        PlannerStatistics::analyze($this->connection, 'ordering_customer');
         $this->recording = RecordingConnection::like($this->connection);
         $this->reader = new DbalCustomerReader($this->recording, new BoundedCounter($this->recording));
     }

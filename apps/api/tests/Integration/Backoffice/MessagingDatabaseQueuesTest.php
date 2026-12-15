@@ -8,6 +8,7 @@ use App\Backoffice\Application\Query\TransportBacklog;
 use App\Backoffice\Infrastructure\MessagingStatisticsAdapter;
 use App\Shared\Domain\BoundedCount;
 use App\Tests\Support\MessengerRows;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -212,7 +213,7 @@ final class MessagingDatabaseQueuesTest extends KernelTestCase
              FROM generate_series(1, 100000) AS n",
         );
         $this->connection->executeStatement("INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at) VALUES ('x', '{}', 'failed', '2026-11-20 11:00:00', '2026-11-20 11:00:00')");
-        $this->connection->executeStatement('ANALYZE messenger_messages');
+        PlannerStatistics::analyze($this->connection, 'messenger_messages');
         $recording = RecordingConnection::like($this->connection);
         $adapter = $this->adapter($recording);
 

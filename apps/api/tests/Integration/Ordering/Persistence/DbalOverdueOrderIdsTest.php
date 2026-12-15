@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Application\Port\OverdueOrder;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOverdueOrderIds;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,7 +38,7 @@ final class DbalOverdueOrderIdsTest extends KernelTestCase
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
         $this->nameTheIndexesLikeTheOnesOfTheTable();
         $this->fill();
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
     }
 
     /**

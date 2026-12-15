@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderPersonalData;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -138,7 +139,7 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
                 FROM generate_series(1, 100003) AS n
                 SQL,
         );
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
         $recording = RecordingConnection::like($this->connection);
 
         $anonymized = new DbalOrderPersonalData($recording)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 500);

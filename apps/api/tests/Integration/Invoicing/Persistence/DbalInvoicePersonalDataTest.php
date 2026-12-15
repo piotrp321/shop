@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Invoicing\Persistence;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Invoicing\Infrastructure\Persistence\Doctrine\DbalInvoicePersonalData;
 use App\Tests\Integration\Invoicing\InvoicingFixture;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -90,7 +91,7 @@ final class DbalInvoicePersonalDataTest extends KernelTestCase
                 FROM generate_series(1, 100003) AS n
                 SQL,
         );
-        $this->connection->executeStatement('ANALYZE invoicing_invoice');
+        PlannerStatistics::analyze($this->connection, 'invoicing_invoice');
         $recording = RecordingConnection::like($this->connection);
 
         $anonymized = new DbalInvoicePersonalData($recording)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 500);

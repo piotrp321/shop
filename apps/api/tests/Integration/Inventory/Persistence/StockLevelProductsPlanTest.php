@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Inventory\Persistence;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DbalStockLevelProducts;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -51,7 +52,7 @@ final class StockLevelProductsPlanTest extends KernelTestCase
         );
         // Records without their product are in the partial indexes too, behind every product.
         $this->connection->executeStatement('INSERT INTO inventory_stock_item (variant_id, product_id, physical, reserved, version, updated_at) VALUES (gen_random_uuid(), NULL, 0, 0, 1, now())');
-        $this->connection->executeStatement('ANALYZE inventory_stock_item');
+        PlannerStatistics::analyze($this->connection, 'inventory_stock_item');
         $this->recording = RecordingConnection::like($this->connection);
         $this->levels = new DbalStockLevelProducts($this->recording);
     }

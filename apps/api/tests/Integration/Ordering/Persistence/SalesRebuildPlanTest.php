@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalSalesHours;
+use App\Tests\Support\PlannerStatistics;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
@@ -51,7 +52,7 @@ final class SalesRebuildPlanTest extends KernelTestCase
                 SQL,
             ['orders' => self::ORDERS],
         );
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
     }
 
     public function testTheNextHourAndTheCountOfAnHourReadThePartialIndexByPaidAt(): void

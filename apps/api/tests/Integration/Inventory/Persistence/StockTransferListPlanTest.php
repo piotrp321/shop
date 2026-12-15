@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Inventory\Persistence;
 
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DbalStockTransferReader;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -53,7 +54,7 @@ final class StockTransferListPlanTest extends KernelTestCase
                 SQL,
             ['warehouses' => '{'.implode(',', $this->warehouses).'}', 'transfers' => self::TRANSFERS],
         );
-        $this->connection->executeStatement('ANALYZE inventory_stock_transfer');
+        PlannerStatistics::analyze($this->connection, 'inventory_stock_transfer');
         $this->recording = RecordingConnection::like($this->connection);
         $this->reader = new DbalStockTransferReader($this->recording);
     }
