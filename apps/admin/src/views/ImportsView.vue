@@ -412,12 +412,12 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
             <span
               v-if="isExecuted(row)"
               data-testid="import-result"
-              class="text-xs text-muted-foreground"
+              class="text-xs whitespace-normal text-muted-foreground"
             >{{ resultOf(row) }}</span>
             <span
               v-if="isExecuted(row) && row.approvedByName"
               data-testid="import-approval"
-              class="text-xs wrap-anywhere text-muted-foreground"
+              class="text-xs whitespace-normal wrap-anywhere text-muted-foreground"
             >{{ approvalOf(row) }}</span>
             <span
               v-if="row.error"

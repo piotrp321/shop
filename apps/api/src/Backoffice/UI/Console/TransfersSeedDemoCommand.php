@@ -104,7 +104,7 @@ final readonly class TransfersSeedDemoCommand
         } catch (ExportNotActive) {
             // A small catalog can be written before the cancellation: the export stays completed.
         }
-        foreach (array_slice(self::EXPORTS, 0, 5) as $id) {
+        foreach (\array_slice(self::EXPORTS, 0, 5) as $id) {
             $this->awaitExport($id, (float) $wait);
         }
 
@@ -203,8 +203,8 @@ final readonly class TransfersSeedDemoCommand
     }
 
     /**
-     * @param array<string, string>   $filters
-     * @param array{string, string}   $author
+     * @param array<string, string> $filters
+     * @param array{string, string} $author
      */
     private function export(string $id, string $type, array $filters, array $author): void
     {

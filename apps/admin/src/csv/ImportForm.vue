@@ -307,7 +307,7 @@ async function start(): Promise<void> {
               </Button>
               <p
                 v-if="file"
-                data-testid="import-file-name"
+                data-testid="import-chosen-file"
                 class="text-sm wrap-anywhere text-foreground"
               >
                 {{ file.name }} <span class="whitespace-nowrap text-muted-foreground">({{ sizeOf(file.size) }})</span>

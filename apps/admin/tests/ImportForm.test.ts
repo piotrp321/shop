@@ -201,7 +201,7 @@ describe("ImportForm", () => {
     await zone.trigger("drop", { dataTransfer: { files: [dropped] } });
 
     expect(zone.classes()).not.toContain("bg-interface-soft");
-    expect(page().get("[data-testid=import-file-name]").text()).toBe("zrzut.csv (2 kB)");
+    expect(page().get("[data-testid=import-chosen-file]").text()).toBe("zrzut.csv (2 kB)");
     await send();
     expect(calls("/api/v1/admin/imports")[0]![1].body).toMatchObject({ fileName: "zrzut.csv", size: 2048 });
   });
