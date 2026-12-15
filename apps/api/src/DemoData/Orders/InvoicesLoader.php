@@ -324,8 +324,8 @@ final readonly class InvoicesLoader
                     JOIN documents d ON d.return_id = c.return_id
                     CROSS JOIN LATERAL (SELECT e->>'gross' AS gross FROM jsonb_array_elements(d.rates) e WHERE CAST(e->>'rateBp' AS int) = c.rate) inv
                 ), rate_rows AS (
-                    SELECT c.return_id, jsonb_agg(jsonb_build_object('rateBp', c.rate, 'gross', -c.gross, 'net', -c.gross - (".$vat('c.after').' - '.$vat('(c.after + c.gross)')."), 'vat', ".$vat('c.after').' - '.$vat('(c.after + c.gross)').") ORDER BY c.first) AS rates,
-                           CAST(-sum(c.gross) AS bigint) AS gross, CAST(sum(".$vat('c.after').' - '.$vat('(c.after + c.gross)').") AS bigint) AS vat
+                    SELECT c.return_id, jsonb_agg(jsonb_build_object('rateBp', c.rate, 'gross', -c.gross, 'net', -c.gross - (".$vat('c.after').' - '.$vat('(c.after + c.gross)')."), 'vat', ".$vat('c.after').' - '.$vat('(c.after + c.gross)').') ORDER BY c.first) AS rates,
+                           CAST(-sum(c.gross) AS bigint) AS gross, CAST(sum('.$vat('c.after').' - '.$vat('(c.after + c.gross)').') AS bigint) AS vat
                     FROM by_rate c GROUP BY c.return_id
                 ), line_rows AS (
                     SELECT c.return_id, jsonb_agg(c.line ORDER BY c.position) AS lines FROM corrected c GROUP BY c.return_id
@@ -333,7 +333,7 @@ final readonly class InvoicesLoader
                     SELECT d.*, row_number() OVER (PARTITION BY d.correction_series ORDER BY d.registered_at, d.order_id, d.return_sequence) + coalesce(m.last, 0) AS correction_sequence
                     FROM documents d LEFT JOIN (SELECT series, max(sequence) AS last FROM invoicing_invoice GROUP BY series) m ON m.series = d.correction_series
                 )
-                SELECT ".Sql::uuidV7('n.registered_at', "md5(CAST(:seed AS text) || ':correction:' || n.return_id::text)").", 'KOR', 'return', n.correction_series, n.correction_sequence,
+                SELECT '.Sql::uuidV7('n.registered_at', "md5(CAST(:seed AS text) || ':correction:' || n.return_id::text)").", 'KOR', 'return', n.correction_series, n.correction_sequence,
                        ".self::number('n.correction_series', 'n.correction_sequence').",
                        n.order_id, n.order_number, n.order_placed_at, n.customer_id, true,
                        n.registered_at, n.sale_date, n.paid_at, n.seller, n.buyer,

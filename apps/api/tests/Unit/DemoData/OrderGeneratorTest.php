@@ -467,7 +467,7 @@ final class OrderGeneratorTest extends TestCase
                 self::assertNotNull($order->deliveredAt);
                 self::assertGreaterThan($order->deliveredAt, $return->registeredAt);
                 self::assertLessThan($anchor, $return->registeredAt);
-                self::assertSame('support', $staff[$return->staffId][1] === 'admin' ? 'support' : $staff[$return->staffId][1], $order->number);
+                self::assertSame('support', 'admin' === $staff[$return->staffId][1] ? 'support' : $staff[$return->staffId][1], $order->number);
                 $closing = true;
                 $refund = 0;
                 foreach ($order->lines as $position => $line) {

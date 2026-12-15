@@ -251,9 +251,9 @@ final readonly class OrdersLoader
         foreach ($orders as $o) {
             foreach ($o->requests as $i => $r) {
                 yield [
-                $r->id, $o->id, $i + 1, $r->kind, $r->reason, $r->description, true, json_encode($r->lines, \JSON_THROW_ON_ERROR), $r->submittedAt,
-                $r->idempotencyKey, hash('sha256', 'demo:'.$r->id), $r->status, $r->decidedAt, $r->decidedById, $r->decidedByUsername,
-                $r->rejectionReason, $r->returnId, null === $r->decidedAt ? 1 : 2,
+                    $r->id, $o->id, $i + 1, $r->kind, $r->reason, $r->description, true, json_encode($r->lines, \JSON_THROW_ON_ERROR), $r->submittedAt,
+                    $r->idempotencyKey, hash('sha256', 'demo:'.$r->id), $r->status, $r->decidedAt, $r->decidedById, $r->decidedByUsername,
+                    $r->rejectionReason, $r->returnId, null === $r->decidedAt ? 1 : 2,
                 ];
             }
         }

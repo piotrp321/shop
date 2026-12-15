@@ -14,8 +14,8 @@ namespace App\DemoData\Orders;
 final readonly class OrderSpec
 {
     /**
-     * @param 'customer'|'guest'     $ownerType
-     * @param list<OrderLineSpec>    $lines     in their positions
+     * @param 'customer'|'guest'      $ownerType
+     * @param list<OrderLineSpec>     $lines          in their positions
      * @param list<StatusChangeSpec>  $history        oldest first
      * @param list<ReturnSpec>        $returns        in their sequence
      * @param list<ReturnRequestSpec> $requests       in their sequence

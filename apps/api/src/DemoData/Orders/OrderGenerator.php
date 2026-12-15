@@ -657,7 +657,7 @@ final class OrderGenerator
      * other.
      *
      * @param array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, history: list<StatusChangeSpec>} $cycle
-     * @param list<OrderLineSpec> $lines
+     * @param list<OrderLineSpec>                                                                                                                                                                                                                                                                                                                                                                       $lines
      *
      * @return array{cycle: array{status: string, paidAt: ?\DateTimeImmutable, cancelledAt: ?\DateTimeImmutable, cancellationReason: ?string, shippedAt: ?\DateTimeImmutable, deliveredAt: ?\DateTimeImmutable, returnedAt: ?\DateTimeImmutable, refundAmount: ?int, refundDueAt: ?\DateTimeImmutable, refundCompletedAt: ?\DateTimeImmutable, refundCompletedBy: ?GeneratedAccount, history: list<StatusChangeSpec>}, returns: list<ReturnSpec>, requests: list<ReturnRequestSpec>, payments: list<PaymentSpec>, versions: int}
      */
@@ -759,7 +759,7 @@ final class OrderGenerator
             $all = array_map(static fn (OrderLineSpec $line): int => $line->quantity, $lines);
             $steps = [$all];
             if ($shape < self::PARTIAL_SHARE && array_sum($all) > 1) {
-                $first = \count($lines) > 1 ? array_slice($all, 0, intdiv(\count($lines) + 1, 2)) : [1];
+                $first = \count($lines) > 1 ? \array_slice($all, 0, intdiv(\count($lines) + 1, 2)) : [1];
                 $steps = [$first];
                 if ($second < self::SECOND_SHARE) {
                     $steps[] = array_map(static fn (int $quantity, int $position): int => $quantity - ($first[$position] ?? 0), $all, array_keys($all));
