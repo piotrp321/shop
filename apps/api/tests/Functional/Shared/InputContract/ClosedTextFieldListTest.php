@@ -26,18 +26,18 @@ final class ClosedTextFieldListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedTextFieldList::describedFields($documents);
-        self::assertCount(12, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
-        self::assertCount(146, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
+        self::assertCount(13, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
+        self::assertCount(153, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
         self::assertContains('POST /api/v1/orders, email', $described, 'a format outside the closed list is a text');
         self::assertNotContains('POST /api/v1/admin/discount-codes, startsAt', $described, 'date-time is outside the guard');
         self::assertNotContains('POST /api/v1/admin/orders/{orderId}/status-changes, transition', $described, 'an enum is outside the guard');
         self::assertNotContains('POST /api/v1/admin/products, mainCategoryId', $described, 'uuid is outside the guard');
 
         self::assertSame([], ClosedTextFieldList::violations($documents, TextRows::all(), TextFieldExceptions::all()));
-        // Each described text is covered once by a row or an exception: 127 rows of fields plus 31 excepted ones.
-        self::assertCount(127, array_unique(ClosedTextFieldList::coveredFields(TextRows::all())));
-        self::assertCount(31, ClosedTextFieldList::excepted(TextFieldExceptions::all()));
-        self::assertCount(158, $described);
+        // Each described text is covered once by a row or an exception: 132 rows of fields plus 34 excepted ones.
+        self::assertCount(132, array_unique(ClosedTextFieldList::coveredFields(TextRows::all())));
+        self::assertCount(34, ClosedTextFieldList::excepted(TextFieldExceptions::all()));
+        self::assertCount(166, $described);
     }
 
     public function testTheExceptionsAreTheTextsOutsideTheRuleOfTheSpec(): void
@@ -45,7 +45,7 @@ final class ClosedTextFieldListTest extends KernelTestCase
         $exceptions = TextFieldExceptions::all();
 
         self::assertSame(
-            ['slug', 'taxClass', 'images[].key', 'variants[].sku', 'variants[].ean', 'code', 'code', 'code', 'trackingNumber', 'trackingUrlTemplate', 'imageKey', 'linkPath', 'discountCode', 'query q', 'query q', 'type', 'filters.*', 'type', 'parts[].sha256', 'parts[].etag', '.*'],
+            ['slug', 'taxClass', 'images[].key', 'variants[].sku', 'variants[].ean', 'code', 'code', 'code', 'trackingNumber', 'trackingUrlTemplate', 'imageKey', 'linkPath', 'discountCode', 'query q', 'query q', 'permissions[]', 'type', 'filters.*', 'type', 'parts[].sha256', 'parts[].etag', '.*'],
             array_column($exceptions, 'field'),
         );
         foreach ($exceptions as $exception) {

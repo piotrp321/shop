@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
-use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Tests\Support\InMemory\InMemoryStaffDirectory;
