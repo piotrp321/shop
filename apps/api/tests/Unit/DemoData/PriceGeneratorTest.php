@@ -11,7 +11,7 @@ use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Catalog\ProductSpec;
 use App\DemoData\Catalog\ProductType;
 use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PriceTimeline;
 use App\DemoData\Pricing\PromotionIndex;
@@ -189,10 +189,10 @@ final class PriceGeneratorTest extends TestCase
     {
         $variants = 0;
         $changed = 0;
-        // The actor is a generated staff account with the role admin: its id (with the fingerprint) and its name.
+        // The actor is a generated staff account whose roles grant the change of prices: its id (with the fingerprint) and its name.
         $accounts = new AccountGenerator(self::profiles()->namespace, self::people());
         $admins = [];
-        foreach (StaffRoles::adminNumbers(20) as $number) {
+        foreach ($accounts->plan()->numbersWith(20, [StaffPlan::PRICES_CHANGE]) as $number) {
             $admins[$accounts->staffId($number)] = $accounts->staff($number)->person->fullName();
         }
         $windowStart = self::anchor()->modify('-90 days');

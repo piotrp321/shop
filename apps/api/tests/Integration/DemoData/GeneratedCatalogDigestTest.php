@@ -20,7 +20,7 @@ final class GeneratedCatalogDigestTest extends KernelTestCase
     /** The columns of catalog_product and catalog_product_variant of the catalog step, one line per row. */
     private const string PRODUCTS_AND_VARIANTS = 'a203eafaa37560b6876137d521c9eebf';
     /** The columns of pricing_variant_price and pricing_price_history of the products step, one line per row. */
-    private const string PRICES = 'b5ce016822c22e5289693104539002e5';
+    private const string PRICES = 'dedaaa563021ed2acad3700ec2667e00';
 
     protected function setUp(): void
     {

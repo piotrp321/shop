@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Accounts;
 
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -15,14 +15,16 @@ use Symfony\Component\Yaml\Yaml;
  * names. Each file is read and checked on first use; a missing or malformed file is reported by its name. Names written
  * in capitals, as in the register, are normalised (`NOWAK-KOWALSKA` is `Nowak-Kowalska`).
  *
- * The fingerprint is a hash of the content of the three files (not of their comments), of the rule of the staff roles
- * and of the version of the way a person is drawn: the id of a generated account carries it, so an id always means the
- * same person and role.
+ * The fingerprint is a hash of the content of the three files (not of their comments) and of the version of the way
+ * a person is drawn: the id of a generated customer carries it, so an id always means the same person. The staff ids carry
+ * staffFingerprint(), which adds the plan of the staff, so the plan changes no customer.
  */
 final class PersonDictionaries
 {
     /** Bump it when the way a person or an account is drawn from the dictionaries changes. */
-    private const string GENERATOR_VERSION = 'people-1';
+    private const string GENERATOR_VERSION = 'people-2';
+    /** Bumped when the draws of the staff plan change (the people stay). */
+    private const string STAFF_VERSION = 'staff-1';
 
     /** @var array{male: WeightedNames, female: WeightedNames}|null */
     private ?array $firstNames = null;
@@ -100,7 +102,6 @@ final class PersonDictionaries
         if (null === $this->fingerprint) {
             $content = [
                 'version' => self::GENERATOR_VERSION,
-                'roles' => StaffRoles::rule(),
                 'firstNames' => [$this->firstNames(false)->weighted(), $this->firstNames(true)->weighted()],
                 'surnames' => [$this->surnames(false)->weighted(), $this->surnames(true)->weighted()],
                 'places' => $this->places(),
@@ -109,6 +110,15 @@ final class PersonDictionaries
         }
 
         return $this->fingerprint;
+    }
+
+    /**
+     * The fingerprint of the staff ids: the fingerprint of the people and the plan of the staff (StaffPlan). A change of the plan
+     * gives the staff new ids, and leaves the customers, their orders and their accounts as they were.
+     */
+    public function staffFingerprint(): string
+    {
+        return substr(hash('sha256', $this->fingerprint().'|'.json_encode(['version' => self::STAFF_VERSION, 'plan' => StaffPlan::rule()], \JSON_THROW_ON_ERROR)), 0, 16);
     }
 
     /**

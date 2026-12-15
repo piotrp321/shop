@@ -10,7 +10,7 @@ use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductSpec;
 use App\DemoData\Catalog\ProductType;
 use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
 use App\DemoData\Random\Prng;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\PriceBreakdown;
@@ -70,8 +70,9 @@ final class PriceGenerator
         foreach ($dictionaries->types() as $type) {
             $this->types[$type->key] = $type;
         }
-        $this->admins = StaffRoles::adminNumbers($staff);
         $this->accounts = new AccountGenerator($namespace, $people);
+        // The actors of a price change are the staff whose roles grant the change of prices.
+        $this->admins = $this->accounts->plan()->numbersWith($staff, [StaffPlan::PRICES_CHANGE]);
         $this->rates = new PolishVatRates();
         $this->anchor = $anchor->getTimestamp();
     }

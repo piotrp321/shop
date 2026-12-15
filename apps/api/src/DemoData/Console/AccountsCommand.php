@@ -15,8 +15,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Step 4 of the generator: the staff (realm backoffice, with the role of the number) and the customers (realm shop) in
- * Keycloak, disabled and without credentials, through the admin REST API (spec: "Konta w Keycloak"). Every run
+ * Step 4 of the generator: the staff (realm backoffice, enabled as the plan says, no realm role, no e-mail address) and the customers (realm shop,
+ * disabled) in Keycloak, without credentials, through the admin REST API (spec: "Konta w Keycloak"). Every run
  * reconciles each realm with its target set (AccountReconciler): afterwards the members of the group
  * demo-data-generated are exactly the accounts of the profile and the seed, and no account outside the group has changed.
  * `--anchor` is accepted like in every step; the accounts do not depend on it.
