@@ -17,13 +17,13 @@ final readonly class DashboardResponse
         #[OA\Property(ref: new Model(type: DashboardQueuesResponse::class))]
         public DashboardQueuesResponse $queues,
         #[OA\Property(
-            description: 'Null unless the staff member is an administrator.',
+            description: 'Null unless the staff member has `reports.sales.view`.',
             nullable: true,
             allOf: [new OA\Schema(ref: new Model(type: DashboardSalesResponse::class))],
         )]
         public ?DashboardSalesResponse $sales,
         #[OA\Property(
-            description: 'Null unless the staff member is an administrator.',
+            description: 'Null unless the staff member has `system.status.view`.',
             nullable: true,
             allOf: [new OA\Schema(ref: new Model(type: DashboardSystemResponse::class))],
         )]

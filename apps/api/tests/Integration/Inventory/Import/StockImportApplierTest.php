@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Import;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\SystemClock;
@@ -56,7 +57,7 @@ final class StockImportApplierTest extends KernelTestCase
 
     public function testTheTypeNamesItsColumnsAndTheTemplatePassesTheRules(): void
     {
-        self::assertSame(['stock', 'stany', 'IMPORT_STOCK'], [$this->applier->type(), $this->applier->fileName(), $this->applier->attribute()]);
+        self::assertSame(['stock', 'stany', PermissionCatalog::INVENTORY_STOCK_IMPORT], [$this->applier->type(), $this->applier->fileName(), $this->applier->attribute()]);
         self::assertSame(['sku', 'magazyn', 'stan_fizyczny'], $this->applier->required());
         self::assertSame(['produkt', 'wariant', 'id_wariantu'], $this->applier->descriptive());
         [, $example] = $this->applier->template();

@@ -32,13 +32,13 @@ final readonly class NotificationsController
     #[OA\Get(
         operationId: 'listStaffNotifications',
         summary: 'Notifications of the staff member',
-        description: 'The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their role lets them act on (a review to moderate: administrators and marketing; a return or complaint request: administrators and support; a refund to make: administrators and support), from the last 30 days. Pages of `limit` (10 by default) follow `next`.',
+        description: 'The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their permissions let them act on (a review to moderate: `catalog.reviews.moderate`; a return or complaint request: `returns.decide`; a refund to make: `finance.refunds.manage`), from the last 30 days. Pages of `limit` (10 by default) follow `next`.',
         tags: ['Staff'],
         responses: [
             new OA\Response(response: 200, description: 'A page of notifications.', content: new OA\JsonContent(ref: new Model(type: NotificationListResponse::class))),
             new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The member has no staff role (problem details).'),
+            new ProblemResponse(403, 'The member has no permission and is no superadmin (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
@@ -67,7 +67,7 @@ final readonly class NotificationsController
         responses: [
             new OA\Response(response: 200, description: 'The counter.', content: new OA\JsonContent(ref: new Model(type: UnreadNotificationsResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The member has no staff role (problem details).'),
+            new ProblemResponse(403, 'The member has no permission and is no superadmin (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
@@ -81,12 +81,12 @@ final readonly class NotificationsController
     #[OA\Post(
         operationId: 'markAllStaffNotificationsRead',
         summary: 'Mark all notifications as read',
-        description: 'Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.',
+        description: 'Marks every notification committed before this moment, including those of a type the staff member gains later; one written by a transaction still running stays unread.',
         tags: ['Staff'],
         responses: [
             new OA\Response(response: 204, description: 'Marked.'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The member has no staff role (problem details).'),
+            new ProblemResponse(403, 'The member has no permission and is no superadmin (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]

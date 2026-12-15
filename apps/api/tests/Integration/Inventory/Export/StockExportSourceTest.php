@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -89,7 +90,7 @@ final class StockExportSourceTest extends KernelTestCase
         self::assertSame([$blue => [$krakow => 5]], $directory->unitsOf($variants, WarehouseId::fromString($krakow)), 'the read of a warehouse takes only its rows');
         self::assertEqualsCanonicalizing([$green => [Warehouse::MAIN_ID => 10], $blue => [$krakow => 5]], $directory->unitsOf($variants));
         self::assertSame(['sku', 'produkt', 'wariant', 'magazyn', 'stan_fizyczny', 'id_wariantu'], $this->source->header());
-        self::assertSame(['stock', 'stany', 'EXPORT_STOCK'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
+        self::assertSame(['stock', 'stany', PermissionCatalog::INVENTORY_STOCK_EXPORT], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
     public function testThePagesReadOneSnapshotWithoutTheProductsAddedAfterIt(): void

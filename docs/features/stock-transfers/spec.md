@@ -49,7 +49,7 @@ Przejście z widoku podaje `version` (nieaktualna: 409). Przejście niedozwolone
 **T4. Idempotencja utworzenia.** Nagłówek `Idempotency-Key` (reguła klucza przyjęcia). Ponowienie z tą samą treścią:
 200 i to samo przesunięcie; z inną treścią: 409. Równoległe ponowienia zapisują jedno (unikalny indeks klucza).
 
-**T5. Uprawnienia.** Tworzą i zmieniają `admin` i `warehouse` (`MANAGE_STOCK`). Odczyt: każdy pracownik.
+**T5. Uprawnienia.** Tworzą i zmieniają pracownicy z uprawnieniem `inventory.stock.change`. Odczyt: `inventory.stock.view`.
 
 **T6. Usunięcie wariantu.** Wariant z pozycją przesunięcia `created` albo `in_transit` jest „w użyciu” dla Catalog
 (jak wariant ze stanem), więc nie da się go usunąć, dopóki przesunięcie się nie zakończy (`QueryBusVariantStockFactsTest`).

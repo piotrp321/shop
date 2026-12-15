@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Catalog\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Domain\Product\ProductCode;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\UI\Http\Export\ProductExportQuery;
@@ -67,7 +68,7 @@ final class ProductExportSourceTest extends KernelTestCase
         self::assertSame(['parametr_30_nazwa', 'parametr_30_wartosc', 'os_1', 'wartosc_1', 'os_2', 'wartosc_2', 'sku', 'ean', 'id_produktu', 'id_wariantu'], array_values(\array_slice($header, -10)));
         self::assertSame('produkty', $this->source->fileName());
         self::assertSame('products', $this->source->type());
-        self::assertSame('EXPORT_PRODUCTS', $this->source->attribute());
+        self::assertSame(PermissionCatalog::CATALOG_PRODUCTS_EXPORT, $this->source->attribute());
     }
 
     public function testAProductIsARowPerVariantWithItsFieldsRepeatedAndOneWithoutVariantsIsOneRow(): void

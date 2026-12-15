@@ -41,7 +41,7 @@ Decyzje użytkownika:
 
 | # | Decyzja |
 |---|---|
-| Q1 | Promocje widzi i zmienia tylko rola `admin` albo `marketing`. |
+| Q1 | Promocje widzi i zmienia tylko pracownik z uprawnieniem `marketing.promotions.manage`. |
 | Q5 | Promocja ma obowiązkowy koniec, najwyżej 90 dni po początku. Po rozpoczęciu można zmienić tylko nazwę i koniec (wcześniej albo później, nie przed „teraz”); zaplanowaną można zmieniać całą (poza rodzajem) i usunąć; zakończonej nie można zmienić ani usunąć. |
 | Q13 | Ceny katalogowej wariantu w aktywnej promocji katalogowej nie można zmienić (409 `price-locked-by-promotion`); zmiana wymaga zakończenia promocji. Przeliczenie po zmianie klasy działa bez zmian (brutto zostaje). Przy zaplanowanej promocji cena się zmienia. Wariant bez ceny nie może trafić do promocji wariantów (422). |
 
@@ -86,7 +86,7 @@ Decyzje właściciela z 2026-12-13.
 - Pricing nie zależy od Cart, Ordering ani Delivery: koszt metod dostawy i to, czy metoda ma próg darmowej dostawy,
   przekazują Cart i Ordering w żądaniu wyceny (R13). Pricing czyta Catalog przez porty (`CatalogCategories`,
   `VariantSummaries`), Catalog nie zależy od Pricing.
-- Uprawnienia: `PromotionVoter` w `Pricing_Infrastructure` na rolach `AuthenticatedStaffMember` (jak `PriceVoter`).
+- Uprawnienia: klucz `marketing.promotions.manage` z `PermissionCatalog` w `#[IsGranted]` kontrolerów Pricing (`PermissionVoter`).
 
 ## Model domenowy (Pricing)
 
@@ -324,8 +324,8 @@ Sklep (`apps/api/openapi.json`):
 - `GET /api/v1/product-offers`: wariant `regularGross`, `promotion {endsAt, lowestPriorGross: int} | null`; oferta
   `fromPromotion {lowestPriorGross: int} | null`. Nagłówki cache bez zmian.
 
-Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany: `admin`
-i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, `type`, `benefitKind`, `benefitValue`
+Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany: `marketing.promotions.manage`,
+bez niego 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, `type`, `benefitKind`, `benefitValue`
 (`null` dla darmowej dostawy), `startsAt | null`, `endsAt`, `variantIds` (pusta dla kategorii i koszykowej),
 `categoryId | null`, `minimumOrderGross | null`, `combinesWithCatalog`, `combinesWithCart`, `combinesWithCode`,
 `combinesWithFreeDelivery`.
@@ -438,7 +438,7 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
 | Przesunięcie końca aktywnej promocji | natychmiastowe odświeżenie ofert i stron produktów promocji (`endsAt`, `priceValidUntil`) |
 | Dodanie do promocji wariantu bez ceny albo nieznanego, nieznana kategoria | 422 |
 | Promocja z końcem w przeszłości, korzyść spoza zakresu, okres > 90 dni, 0 albo > 1000 wariantów, zasięg niezgodny z rodzajem, koszykowa bez minimum | 422 |
-| Pracownik `support`/`warehouse` zmienia promocję | 403 |
+| Pracownik bez `marketing.promotions.manage` zmienia promocję | 403 |
 | Zmiana ceny wariantu w aktywnej promocji (wariantów albo kategorii) | 409 `price-locked-by-promotion`; panel: komunikat z `detail` bez odświeżania wiersza |
 | Worker stoi w chwili startu promocji | sklep i indeks pokazują starą cenę do obsłużenia wiadomości; koszyk i zamówienie liczą cenę promocyjną; kasa z nieaktualną sumą: 409 `OrderTotalChanged` |
 | Wariant w promocji bez aktualnej ceny katalogowej (nieaktualna stawka VAT) | brak ceny („Cena niedostępna”), jak dziś |
@@ -458,7 +458,7 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
    kategorii przepisują dokumenty poddrzewa partiami po 500 na torze `indexing`.
 4. Aktywnej promocji nie da się zmienić poza nazwą i końcem w przyszłości.
 5. Cena katalogowa wariantu objętego aktywną promocją katalogową się nie zmienia (409); reconcile podatkowy działa.
-6. Promocje widzą i zmieniają tylko `admin` i `marketing`; Deptrac odrzuca próby obejścia.
+6. Promocje widzą i zmieniają tylko pracownicy z `marketing.promotions.manage`; Deptrac odrzuca próby obejścia.
 7. Koszyk i zamówienie stosują rabat koszykowy, kod i darmową dostawę według kombinacji z najniższą kwotą do zapłaty
    razem z dostawą; zamówienie ma kopie promocji koszykowej i darmowej dostawy.
 8. Po `make seed` sklep ma aktywne promocje różnych rodzajów.
@@ -480,8 +480,8 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
   reset demo, seed z wzorcem bez wariantu.
 - Współbieżność (5 rund): zmiana ceny i równoległe utworzenie promocji „od teraz” na ten wariant: cena zmieniona przed
   startem (`changed_at < startsAt`) albo 409, nigdy zmiana w aktywnej promocji.
-- Funkcjonalne API: każdy endpoint promocji (200/201/204, 400, 401 bez tokena i z tokenem `shop`, 403 `support`
-  i `warehouse`, 404, 409, 422), oferta z promocją, `PUT` ceny wariantu w aktywnej promocji (409), kasa z rabatem
+- Funkcjonalne API: każdy endpoint promocji (200/201/204, 400, 401 bez tokena i z tokenem `shop`, 403 bez uprawnienia,
+  404, 409, 422), oferta z promocją, `PUT` ceny wariantu w aktywnej promocji (409), kasa z rabatem
   koszykowym i darmową dostawą.
 - Architektura: Deptrac; próby obejścia (pliki tymczasowe muszą dać błąd): `Pricing_* → Cart_*`,
   `Pricing_* → Ordering_*`, `Cart_Domain → Pricing_*`.

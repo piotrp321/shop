@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Warehouse\Warehouse;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -18,6 +20,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class WarehousesEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait;
 
     private const string PATH = '/api/v1/admin/warehouses';
@@ -50,7 +53,7 @@ final class WarehousesEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        foreach (['marketing'] as $role) {
+        foreach ([DefaultStaffRoles::MARKETING] as $role) {
             yield $role => [[$role]];
         }
     }
@@ -61,7 +64,7 @@ final class WarehousesEndpointTest extends WebTestCase
     #[DataProvider('staffRoles')]
     public function testEveryStaffRoleCanListThem(array $roles): void
     {
-        $this->send('GET', self::PATH, token: TestTokenFactory::staff($roles));
+        $this->send('GET', self::PATH, token: self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
     }
@@ -172,7 +175,7 @@ final class WarehousesEndpointTest extends WebTestCase
      */
     public static function readOnlyRoles(): iterable
     {
-        yield 'support' => [['support']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -181,7 +184,7 @@ final class WarehousesEndpointTest extends WebTestCase
     #[DataProvider('readOnlyRoles')]
     public function testOnlyTheAdministratorAndTheWarehouseCreateAndChangeThem(array $roles): void
     {
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
         $this->send('POST', self::PATH, ['code' => 'WAW', 'name' => 'Magazyn', 'priority' => 1] + self::NO_CONTACT, $token);
         $this->assertProblem(403);
 
@@ -192,7 +195,7 @@ final class WarehousesEndpointTest extends WebTestCase
 
     public function testTheWarehouseRoleCreatesOne(): void
     {
-        $this->send('POST', self::PATH, ['code' => 'WAW', 'name' => 'Magazyn', 'priority' => 1] + self::NO_CONTACT, TestTokenFactory::staff(['warehouse']));
+        $this->send('POST', self::PATH, ['code' => 'WAW', 'name' => 'Magazyn', 'priority' => 1] + self::NO_CONTACT, self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(201);
     }

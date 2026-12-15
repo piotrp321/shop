@@ -7,16 +7,17 @@ namespace App\Backoffice\UI\Http\Export;
 use App\Backoffice\Application\Export\ExportTypes;
 use App\Backoffice\Application\Import\ImportTypes;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use Symfony\Bundle\SecurityBundle\Security;
 
 /**
  * Who may see a transfer (docs/features/csv-transfer/spec.md, U3): the permission of its type at the moment of the
- * request, and its author or an administrator. A job the staff member may not see is answered as if it did not exist.
+ * request, and its author or a staff member with `system.transfers.view_all` (docs/features/staff-rbac/spec.md), who
+ * still sees only the types they may export or import. A job the staff member may not see is answered as if it did not
+ * exist.
  */
 final readonly class TransferAccess
 {
-    private const string ADMIN = 'admin';
-
     public function __construct(private ExportTypes $types, private ImportTypes $importTypes, private Security $security)
     {
     }
@@ -67,9 +68,12 @@ final readonly class TransferAccess
         return array_values(array_filter($this->importTypes->types(), $this->mayImport(...)));
     }
 
-    public function isAdmin(AuthenticatedStaffMember $staffMember): bool
+    /**
+     * The jobs of the other authors and the audit of the downloads (the types still limit what is seen).
+     */
+    public function seesAllAuthors(): bool
     {
-        return \in_array(self::ADMIN, $staffMember->staffRoles(), true);
+        return $this->security->isGranted(PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL);
     }
 
     public function sees(AuthenticatedStaffMember $staffMember, string $type, string $authorId): bool
@@ -84,6 +88,6 @@ final readonly class TransferAccess
 
     private function owns(AuthenticatedStaffMember $staffMember, string $authorId): bool
     {
-        return $authorId === $staffMember->id() || $this->isAdmin($staffMember);
+        return $authorId === $staffMember->id() || $this->seesAllAuthors();
     }
 }

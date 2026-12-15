@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Delivery\Application\Query\DeliveryMethodView;
 use App\Delivery\Application\Query\ListDeliveryMethods;
 use App\Shared\UI\Http\ProblemResponse;
@@ -32,16 +33,16 @@ final class ListDeliveryMethodsController
         operationId: 'listDeliveryMethods',
         summary: 'The delivery methods',
         description: 'Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the '
-            .'inactive ones by name (a method is never deleted, only disabled). The staff who see the orders (administrator, support, warehouse): the filter of the order list.',
+            .'inactive ones by name (a method is never deleted, only disabled). The filter of the order list. Requires the `system.delivery_methods.view` permission.',
         tags: ['Delivery'],
         responses: [
             new OA\Response(response: 200, description: 'The methods.', content: new OA\JsonContent(ref: new Model(type: DeliveryMethodListResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member sees no orders (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `system.delivery_methods.view` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DeliveryAttributes::LIST_DELIVERY_METHODS)]
+    #[IsGranted(PermissionCatalog::SYSTEM_DELIVERY_METHODS_VIEW)]
     public function __invoke(): JsonResponse
     {
         /** @var list<DeliveryMethodView> $methods */

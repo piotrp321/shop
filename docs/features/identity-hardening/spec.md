@@ -79,10 +79,9 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
   `Cross-Origin-Opener-Policy: same-origin`. Odstępstwo: CSP sklepu bez zmian (nonce i `script-src` różniłyby HTML
   między odpowiedziami, a Varnish współdzieli HTML; `apps/store/CLAUDE.md`, „Nagłówki bezpieczeństwa”), panel bez
   `default-src`, `connect-src` i `img-src`, bo jego konfiguracja nginx jest statyczna i nie zna adresów wdrożenia.
-- **D10 (SA-32):** (było już zrobione przed epikiem: `MANAGE_DISCOUNT_CODES`, `MANAGE_PROMOTIONS` na listach i
-  szczegółach) odczyt kodów rabatowych i promocji tylko dla ról, które nimi zarządzają (`admin`, `marketing`),
-  jak w panelu (`apps/admin/src/auth/permissions.ts`). Zamówienia z danymi klientów dla `warehouse` zostają (wysyłka
-  ich potrzebuje). Konfigurowalne grupy i uprawnienia pracowników: osobny epik STAFF-PERMISSIONS.
+- **D10 (SA-32):** odczyt kodów rabatowych i promocji (listy i szczegóły) tylko dla pracowników, którzy nimi zarządzają
+  (`marketing.discount_codes.manage`, `marketing.promotions.manage`), jak w panelu (`apps/admin/src/auth/permissions.ts`).
+  Zamówienia z danymi klientów widzi pracownik z `orders.view` (wysyłka ich potrzebuje).
 - **D11 (SA-41):** API samo decyduje o próbkowaniu według `traces_sample_rate` i nie kontynuuje decyzji z nagłówków
   `sentry-trace`/`baggage` żadnego klienta, także panelu.
 - **D12 (SA-42):** stan przez koszyk i kolejne numery zamówień przyjęte świadomie; zrzuty bazy usuwane po udanym
@@ -103,6 +102,6 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
 
 - Testy chartu: limit `auth`, pola bezpieczeństwa w plikach Joba, `redirectUris`, HSTS.
 - Test Joba (`test_keycloak_config.py`): `admin-cli` bez ROPC, ustawienia realmu w istniejącym realmie.
-- Testy sklepu: nazwy cookies, unieważnienie przy wylogowaniu; API: trasy odczytu × role, webhook.
+- Testy sklepu: nazwy cookies, unieważnienie przy wylogowaniu; API: trasy odczytu × uprawnienia, webhook.
 - Na stosie: ROPC `admin-cli` → 400, zdarzenia w `event_entity`, druga próba tym samym refresh tokenem → 400,
   `redirect_uri` panelu na inną ścieżkę → 400; pełne e2e logowania klienta i panelu.

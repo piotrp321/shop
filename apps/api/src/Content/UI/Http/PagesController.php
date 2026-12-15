@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Content\Application\Command\InfoPageData;
 use App\Content\Application\Command\ReviseInfoPage;
 use App\Content\Application\Query\GetInfoPage;
@@ -33,7 +34,7 @@ final readonly class PagesController
     #[OA\Get(
         operationId: 'listInfoPages',
         summary: 'The information pages',
-        description: 'The pages that were saved, in the order of the fixed list of the pages. Administrators and marketing.',
+        description: 'The pages that were saved, in the order of the fixed list of the pages. Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         responses: [
             new OA\Response(response: 200, description: 'The pages.', content: new OA\JsonContent(ref: new Model(type: InfoPageListResponse::class))),
@@ -42,7 +43,7 @@ final readonly class PagesController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function list(): JsonResponse
     {
         /** @var list<InfoPageView> $pages */
@@ -56,7 +57,7 @@ final readonly class PagesController
     #[OA\Get(
         operationId: 'getInfoPageForEdit',
         summary: 'An information page',
-        description: 'Administrators and marketing.',
+        description: 'Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         parameters: [
             new OA\Parameter(name: 'slug', in: 'path', required: true, description: 'The address of the page.', schema: new OA\Schema(type: 'string', enum: ['kontakt', 'dostawa-i-platnosci', 'zwroty-i-reklamacje', 'regulamin', 'o-demo', 'polityka-prywatnosci'])),
@@ -69,7 +70,7 @@ final readonly class PagesController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function get(string $slug): JsonResponse
     {
         return $this->respond($slug);
@@ -80,7 +81,7 @@ final readonly class PagesController
     #[OA\Put(
         operationId: 'reviseInfoPage',
         summary: 'Change an information page',
-        description: 'Sends the whole page as it should be, based on the `version` seen. Administrators and marketing.',
+        description: 'Sends the whole page as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         parameters: [
             new OA\Parameter(name: 'slug', in: 'path', required: true, description: 'The address of the page.', schema: new OA\Schema(type: 'string', enum: ['kontakt', 'dostawa-i-platnosci', 'zwroty-i-reklamacje', 'regulamin', 'o-demo', 'polityka-prywatnosci'])),
@@ -98,7 +99,7 @@ final readonly class PagesController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function revise(string $slug, #[RequiredKeysBody] ReviseInfoPageRequest $page): JsonResponse
     {
         \assert(\is_string($page->title) && \is_string($page->lead) && \is_array($page->sections) && \is_int($page->version));

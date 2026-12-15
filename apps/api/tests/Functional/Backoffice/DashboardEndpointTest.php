@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Application\Port\ProductIndexer;
 use App\Catalog\Application\Port\ProductTableStatistics;
 use App\Catalog\Application\Search\IndexOutcome;
@@ -18,6 +19,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InMemory\FixedCountProductIndexer;
 use App\Tests\Support\MessengerRows;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Exception\ConnectionException;
@@ -35,6 +37,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class DashboardEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private const array SERVICES = ['postgres', 'redis', 'elasticsearch', 'rabbitmq', 'keycloak', 'garage', 'imgproxy', 'mailpit'];
 
@@ -43,7 +46,7 @@ final class DashboardEndpointTest extends WebTestCase
         $client = static::createClient();
         $this->seedCatalog();
 
-        $this->get($client, TestTokenFactory::staff(['support']));
+        $this->get($client, self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('application/json', (string) $client->getResponse()->headers->get('Content-Type'));
@@ -225,7 +228,7 @@ final class DashboardEndpointTest extends WebTestCase
             }
         });
 
-        $this->get($client, TestTokenFactory::staff([$role]));
+        $this->get($client, self::staffWithRoles([$role]));
 
         $response = $client->getResponse();
         self::assertSame(503, $response->getStatusCode());
@@ -238,8 +241,8 @@ final class DashboardEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => ['admin'];
-        yield 'support' => ['support'];
+        yield 'Administrator' => [DefaultStaffRoles::ADMINISTRATOR];
+        yield 'Obsługa klienta' => [DefaultStaffRoles::CUSTOMER_SERVICE];
     }
 
     public function testUnreachableSearchIndexGivesNullIndexedProductsAndNoSync(): void

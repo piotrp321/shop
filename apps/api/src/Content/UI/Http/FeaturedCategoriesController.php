@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Content\Application\Command\ReplaceFeaturedCategories;
 use App\Content\Application\Query\FeaturedCategoriesView;
 use App\Content\Application\Query\GetFeaturedCategories;
@@ -30,7 +31,7 @@ final readonly class FeaturedCategoriesController
     #[OA\Get(
         operationId: 'getFeaturedCategories',
         summary: 'The featured categories of the home page',
-        description: 'The ids of the categories in their order, with the version of the list (0 until the first list is saved). Administrators and marketing.',
+        description: 'The ids of the categories in their order, with the version of the list (0 until the first list is saved). Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         responses: [
             new OA\Response(response: 200, description: 'The list.', content: new OA\JsonContent(ref: new Model(type: FeaturedCategoriesResponse::class))),
@@ -39,7 +40,7 @@ final readonly class FeaturedCategoriesController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function get(): JsonResponse
     {
         return $this->respond();
@@ -51,7 +52,7 @@ final readonly class FeaturedCategoriesController
         operationId: 'replaceFeaturedCategories',
         summary: 'Replace the featured categories of the home page',
         description: 'Sends the whole list as it should be (up to 12 existing categories, each once, in the order they are shown), based on the '
-            .'`version` seen (0 when no list was saved yet). Administrators and marketing. The home page of the store is purged.',
+            .'`version` seen (0 when no list was saved yet). Requires the `marketing.content.manage` permission. The home page of the store is purged.',
         tags: ['Content'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: FeaturedCategoriesRequest::class))),
         responses: [
@@ -65,7 +66,7 @@ final readonly class FeaturedCategoriesController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function replace(#[RequiredKeysBody] FeaturedCategoriesRequest $categories): JsonResponse
     {
         \assert(\is_array($categories->categoryIds) && \is_int($categories->version));

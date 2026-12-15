@@ -31,8 +31,7 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
   subskrybuje integracyjne zdarzenie Catalog `ProductChanged` (konsument `RepriceOnTaxClassChange`, niżej).
 - Catalog nie zależy od Pricing w żadnej warstwie. Deptrac nie ma żadnej reguły `Catalog_* → Pricing_*`.
 - Pricing zależy od Backoffice wyłącznie przez kontrakt bezpieczeństwa `AuthenticatedStaffMember` z `Backoffice_Application`:
-  `Pricing_Infrastructure` (`PriceVoter`, `PromotionVoter` i `DiscountCodeVoter`, role pracownika) i `Pricing_UI` (aktor
-  zmiany ceny w `ChangePriceController` i zapisu promocji i kodu w ich kontrolerach).
+  `Pricing_UI` (aktor zmiany ceny w `ChangePriceController` i zapisu promocji i kodu w ich kontrolerach).
   `Pricing_Domain` i `Pricing_Application` nie zależą od Backoffice, a żadna warstwa Pricing nie zależy od
   `Backoffice_Infrastructure`, `Backoffice_Domain` ani `Backoffice_UI`.
 - Domena Pricing ma własne value objecty (`VariantId`, `TaxClass` jako kod tekstowy; `ProductId` w liście cen
@@ -436,31 +435,31 @@ z tokenem realmu `shop`: 401):
 
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
-| `GET /api/v1/admin/prices?q&category&sort&productId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, taxClass, applicableVatRate, variants: [{variantId, label, price: {gross, net, vat, vatRate, currency, version, updatedAt, vatRateOutdated} \| null}]}], next}`; kursor i `perPage` po produktach; `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); `productId=<uuid>`: jeden produkt (także szkic) ze wszystkimi wariantami, `next: null`, `total` `{value: 1, capped: false}` (nieznany produkt: pusta lista, `total` 0), wyklucza `q`, `category`, `sort` i `after` (400 z naruszeniem przy każdym z tych pól, „Filtr produktu nie łączy się z wyszukiwaniem, kategorią, sortowaniem ani kursorem.”); 400 złe parametry (także klucz spoza listy, kursor innego sortu i `productId` bez UUID-a); 404 nieznana kategoria |
-| `PUT /api/v1/admin/variants/{variantId}/price`, body `{gross: int, version: int \| null}` | rola `admin` | 200 cena (ta sama kwota: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji albo `price-locked-by-promotion`; 422 kwota poza zakresem lub zły typ |
-| `GET /api/v1/admin/promotions?status&after&perPage` | pracownik z rolą personelu | `200 {items: [{id, name, type, benefitKind, benefitValue, categoryId, categoryName, minimumOrderGross, combinesWith…, startsAt, endsAt, status, variantCount, version}], next}`; `status` `planned`, `active`, `ended`; `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
+| `GET /api/v1/admin/prices?q&category&sort&productId&after&perPage` | `pricing.prices.view` | `200 {items: [{productId, name, taxClass, applicableVatRate, variants: [{variantId, label, price: {gross, net, vat, vatRate, currency, version, updatedAt, vatRateOutdated} \| null}]}], next}`; kursor i `perPage` po produktach; `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); `productId=<uuid>`: jeden produkt (także szkic) ze wszystkimi wariantami, `next: null`, `total` `{value: 1, capped: false}` (nieznany produkt: pusta lista, `total` 0), wyklucza `q`, `category`, `sort` i `after` (400 z naruszeniem przy każdym z tych pól, „Filtr produktu nie łączy się z wyszukiwaniem, kategorią, sortowaniem ani kursorem.”); 400 złe parametry (także klucz spoza listy, kursor innego sortu i `productId` bez UUID-a); 404 nieznana kategoria |
+| `PUT /api/v1/admin/variants/{variantId}/price`, body `{gross: int, version: int \| null}` | `pricing.prices.change` | 200 cena (ta sama kwota: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji albo `price-locked-by-promotion`; 422 kwota poza zakresem lub zły typ |
+| `GET /api/v1/admin/promotions?status&after&perPage` | `marketing.promotions.manage` | `200 {items: [{id, name, type, benefitKind, benefitValue, categoryId, categoryName, minimumOrderGross, combinesWith…, startsAt, endsAt, status, variantCount, version}], next}`; `status` `planned`, `active`, `ended`; `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
 | `POST /api/v1/admin/promotions`, body: pola promocji (`name`, `type`, `benefitKind`, `benefitValue`, `startsAt \| null`, `endsAt`, `variantIds`, `categoryId`, `minimumOrderGross`, flagi `combinesWith…`; `docs/features/promotions/spec.md`, „API”) | `admin`, `marketing` | 201 promocja (`Location`); 403; 422 |
-| `GET /api/v1/admin/promotions/{id}` | pracownik z rolą personelu | 200 `{id, name, type, benefitKind, benefitValue, categoryId, categoryName, minimumOrderGross, combinesWith…, startsAt, endsAt, status, variantCount, version, updatedAt, updatedByName, variants: [{variantId, productId, productName, label, regularGross, promotionalGross}]}`; 404 |
+| `GET /api/v1/admin/promotions/{id}` | `marketing.promotions.manage` | 200 `{id, name, type, benefitKind, benefitValue, categoryId, categoryName, minimumOrderGross, combinesWith…, startsAt, endsAt, status, variantCount, version, updatedAt, updatedByName, variants: [{variantId, productId, productName, label, regularGross, promotionalGross}]}`; 404 |
 | `PUT /api/v1/admin/promotions/{id}`, body jak `POST` plus `version` | `admin`, `marketing` | 200 promocja; 403; 404; 409 wersja (`about:blank`), `promotion-not-editable`; 422 |
 | `DELETE /api/v1/admin/promotions/{id}?version=` | `admin`, `marketing` | 204; 400 brak albo zła wersja; 403; 404; 409 wersja, `promotion-not-editable` |
-| `GET /api/v1/admin/discount-codes?status&q&after&perPage` | pracownik z rolą personelu | `200 {items: [DiscountCode], next}`; `status` `disabled`, `planned`, `active`, `expired`; `q` początek kodu (przycięty, bez rozróżniania wielkości liter, 1–32 znaki); `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
+| `GET /api/v1/admin/discount-codes?status&q&after&perPage` | `marketing.discount_codes.manage` | `200 {items: [DiscountCode], next}`; `status` `disabled`, `planned`, `active`, `expired`; `q` początek kodu (przycięty, bez rozróżniania wielkości liter, 1–32 znaki); `perPage` 1–100 (domyślnie 25); 400 zły parametr albo kursor |
 | `POST /api/v1/admin/discount-codes`, body `{code, kind, value, minimumOrderGross \| null, startsAt, endsAt \| null, usageLimit \| null, enabled}` | `admin`, `marketing` | 201 kod (`Location`); 403; 409 `discount-code-taken`; 422 |
-| `GET /api/v1/admin/discount-codes/{id}` | pracownik z rolą personelu | 200 `DiscountCode`; 404 |
+| `GET /api/v1/admin/discount-codes/{id}` | `marketing.discount_codes.manage` | 200 `DiscountCode`; 404 |
 | `PUT /api/v1/admin/discount-codes/{id}`, body `{kind, value, minimumOrderGross, startsAt, endsAt, usageLimit, enabled, version}` | `admin`, `marketing` | 200 kod; 403; 404; 409 wersja (`about:blank`), `discount-code-not-editable`; 422 |
-| `GET /api/v1/admin/variants/{variantId}/price-history?after&perPage` | pracownik z rolą personelu | `200 {items: [{changedAt, currency, gross, net, vat, vatRate, taxClass, source, actorName}], next}`; 404 nieznany wariant |
-| `GET /api/v1/admin/categories` | pracownik z rolą personelu | 200 drzewo kategorii (`GetCategoryTree`) |
+| `GET /api/v1/admin/variants/{variantId}/price-history?after&perPage` | `pricing.prices.view` | `200 {items: [{changedAt, currency, gross, net, vat, vatRate, taxClass, source, actorName}], next}`; 404 nieznany wariant |
+| `GET /api/v1/admin/categories` | `catalog.products.view` | 200 drzewo kategorii (`GetCategoryTree`) |
 
-- Uprawnienie do zmiany ceny sprawdza `PriceVoter` w `Pricing_Infrastructure` na podstawie ról
-  `AuthenticatedStaffMember`. `marketing`, `support` i `warehouse` dostają 403. Odczyt i zmiany promocji: `PromotionVoter`
-  (`MANAGE_PROMOTIONS`: `admin`, `marketing`), sprawdzany przed treścią zmiany; pozostali pracownicy dostają 403.
+- Zmiana ceny wymaga `pricing.prices.change`, odczyt cen i historii `pricing.prices.view`; bez uprawnienia 403. Odczyt
+  i zmiany promocji wymagają `marketing.promotions.manage` (`#[IsGranted]`, `PermissionVoter`), sprawdzanego przed treścią
+  zmiany; bez niego 403.
 - 409 cen, promocji i kodów mają schemat `PricingConflictProblem`: `type` `…/price-locked-by-promotion`,
   `…/promotion-not-editable`,
   `…/discount-code-taken` („Taki kod już istnieje.”), `…/discount-code-not-editable` („Tej zmiany nie można wprowadzić
   w kodzie, który już obowiązuje albo był użyty.”) albo `about:blank` (wersja). Panel rozróżnia je po `type`.
 - Kody rabatowe: `DiscountCode` = `{id, code, kind, value, minimumOrderGross | null, startsAt, endsAt | null, usageLimit
   | null, activeUses, enabled, status, version}` (`value` to procent dla `percent`, grosze dla `amount`; czasy w UTC).
-  Zmiany sprawdza `DiscountCodeVoter` (`MANAGE_DISCOUNT_CODES`: `admin`, `marketing`) przed treścią; odczyt ma każdy
-  pracownik. Kolejność sprawdzeń: 401, 403, 400 (parametry listy), 404 (także przed treścią `PUT`), 415/400/422
+  Odczyt i zmiany wymagają `marketing.discount_codes.manage`, sprawdzanego przed treścią. Kolejność sprawdzeń: 401, 403,
+  400 (parametry listy), 404 (także przed treścią `PUT`), 415/400/422
   treści, 409. Treść czyta `DiscountCodeBodyReader` (zamiast `#[MapRequestPayload]`, żeby `PUT` sprawdzał kod przed
   treścią): tylko JSON (inny format 415, nieczytelny JSON 400), typy ścisłe bez rzutowania, wszystkie klucze wymagane
   (brak klucza: „To pole jest wymagane.” przy polu), klucze spoza treści są pomijane, a wartość JSON inna niż obiekt nie
@@ -524,7 +523,7 @@ z tokenem realmu `shop`: 401):
 
 | Sytuacja | Wynik |
 |---|---|
-| Zmiana ceny przez pracownika bez roli `admin` | 403; w panelu brak przycisku |
+| Zmiana ceny przez pracownika bez `pricing.prices.change` | 403; w panelu brak przycisku |
 | Zapis z nieaktualnego widoku | 409, bez nadpisania |
 | Dwa równoległe pierwsze zapisy ceny | jeden sukces, drugi 409 |
 | Nieznany wariant (także identyfikator produktu) | 404 |
@@ -538,7 +537,7 @@ z tokenem realmu `shop`: 401):
 ## Kryteria akceptacji
 
 1. Pracownik wpisuje brutto, API wylicza netto i VAT. Kwoty w groszach bez `float`, HALF_UP, VAT = brutto − netto.
-2. Cenę zmienia tylko `admin`, każdy pracownik z rolą personelu ją widzi. Limity 0,01–999 999,99 zł.
+2. Cenę zmienia tylko pracownik z `pricing.prices.change`, z `pricing.prices.view` ją widzi. Limity 0,01–999 999,99 zł.
 3. Każda faktyczna zmiana kwoty lub stawki tworzy w tej samej transakcji jeden wpis historii z pełnym snapshotem,
    źródłem i aktorem. Identyczny komplet nie tworzy wpisu ani nowej wersji.
 4. Zapis z nieaktualną wersją kończy się 409 bez nadpisania.
@@ -574,7 +573,7 @@ z tokenem realmu `shop`: 401):
   RabbitMQ, konsument) i powtórzone zdarzenie; seed z wariantem bez wzorca. Testy używają wariantów
   o `id` różnym od `id` produktu (wyjątek: test migracji).
 - Funkcjonalne API: każdy endpoint z przypadkami 200, 400 lub 422, 401 (bez tokena i z tokenem `shop`), 403
-  (`marketing`, `support`, `warehouse` przy `PUT`), 404 (także identyfikator produktu zamiast wariantu) i 409.
+  (pracownik bez `pricing.prices.change` przy `PUT`), 404 (także identyfikator produktu zamiast wariantu) i 409.
 - Kody rabatowe: jednostkowe VO i `DiscountCode` (statusy, `rejectionFor` z kolejnością powodów i minimum skutecznym,
   reguły edycji), handlery z adapterami in-memory (blokada przed zegarem i liczbą użyć, wersja), integracyjne
   repozytoriów kodów i użyć (unikalny tekst, unikalne `order_id`, aktywne użycia po indeksie częściowym, CHECK-i,

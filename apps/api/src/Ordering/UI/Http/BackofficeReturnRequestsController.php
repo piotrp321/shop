@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Port\CatalogImage;
 use App\Ordering\Application\Query\BackofficeReturnRequestList;
 use App\Ordering\Application\Query\BackofficeReturnRequestListItem;
@@ -56,7 +57,7 @@ final class BackofficeReturnRequestsController
         operationId: 'listReturnRequests',
         summary: 'Return and complaint requests',
         description: 'A page of the requests: those waiting for a decision (`status=submitted`) oldest first, any other filter newest first, then by id. '
-            .'The total is only on the first page. Administrators, support and the warehouse.',
+            .'The total is only on the first page. Requires the `returns.view` permission.',
         tags: ['Ordering'],
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the requests in this status.', schema: new OA\Schema(type: 'string', enum: BackofficeReturnRequestListQuery::STATUSES)),
@@ -70,11 +71,11 @@ final class BackofficeReturnRequestsController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeReturnRequestList')),
             new ProblemResponse(400, 'A parameter is invalid, or the cursor was not issued for these filters (problem details with Polish `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see the requests (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `returns.view` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_RETURN_REQUESTS)]
+    #[IsGranted(PermissionCatalog::RETURNS_VIEW)]
     public function list(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] BackofficeReturnRequestListQuery $query = new BackofficeReturnRequestListQuery()): JsonResponse
     {
         $status = null === $query->status ? null : ReturnRequestStatus::from($query->status);
@@ -103,7 +104,7 @@ final class BackofficeReturnRequestsController
         summary: 'Return or complaint request',
         description: 'The request with its lines (the line of the order, the pieces ordered and returned so far, the pieces requested), the refund of '
             .'all the pieces requested while it waits for a decision (`quoteAmount`, null when they no longer fit the order) and what the staff member may do '
-            .'(`canDecide`: administrators and support, while the request waits). Administrators, support and the warehouse.',
+            .'(`canDecide`: with `returns.decide`, while the request waits). Requires the `returns.view` permission.',
         tags: ['Ordering'],
         parameters: [
             new OA\Parameter(name: 'requestId', in: 'path', required: true, description: 'Request id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -111,17 +112,17 @@ final class BackofficeReturnRequestsController
         responses: [
             new OA\Response(response: 200, description: 'The request.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeReturnRequest')),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see the requests (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `returns.view` permission (problem details).'),
             new ProblemResponse(404, 'No such request, or the id is not a UUID (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_RETURN_REQUESTS)]
+    #[IsGranted(PermissionCatalog::RETURNS_VIEW)]
     public function detail(string $requestId): JsonResponse
     {
         $request = $this->handle(new GetBackofficeReturnRequest($requestId));
         \assert($request instanceof BackofficeReturnRequestView);
 
-        return new JsonResponse(BackofficeReturnRequestJson::request($request, $this->authorization->isGranted(BackofficeOrderAttributes::DECIDE_RETURN_REQUEST)));
+        return new JsonResponse(BackofficeReturnRequestJson::request($request, $this->authorization->isGranted(PermissionCatalog::RETURNS_DECIDE)));
     }
 }

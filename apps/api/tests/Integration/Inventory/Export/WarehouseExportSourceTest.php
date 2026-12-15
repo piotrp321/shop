@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\UI\Http\Export\WarehouseExportQuery;
 use App\Inventory\UI\Http\Export\WarehouseExportSource;
 use App\Shared\Infrastructure\Export\ExportPage;
@@ -49,7 +50,7 @@ final class WarehouseExportSourceTest extends KernelTestCase
             $this->export(10),
         );
         self::assertSame(['kod', 'nazwa', 'priorytet', 'ulica', 'kod_pocztowy', 'miejscowosc', 'osoba_kontaktowa', 'email', 'telefon', 'id_magazynu'], $this->source->header());
-        self::assertSame(['warehouses', 'magazyny', 'EXPORT_WAREHOUSES'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
+        self::assertSame(['warehouses', 'magazyny', PermissionCatalog::INVENTORY_STOCK_EXPORT], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
     public function testThePagesReadEachWarehouseOnceByIdAlsoWhenOneIsRevisedBetweenThem(): void

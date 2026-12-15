@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Import;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Shared\Infrastructure\Import\ImportApplier;
 use App\Shared\Infrastructure\Import\ImportAuthor;
 use App\Shared\Infrastructure\Import\ImportCheck;
@@ -46,7 +47,7 @@ final class NumbersImportApplier implements ImportApplier
 
     public function attribute(): string
     {
-        return 'IMPORT_PRICES';
+        return PermissionCatalog::PRICING_PRICES_IMPORT;
     }
 
     public function fileName(): string

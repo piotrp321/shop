@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Query\GetPriceHistory;
 use App\Pricing\Application\Query\InvalidPriceHistoryCursor;
 use App\Pricing\Application\Query\PriceHistoryPage;
@@ -18,6 +19,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -40,7 +42,7 @@ final class PriceHistoryController
         operationId: 'getPriceHistory',
         summary: 'Price history of a product variant',
         description: 'Every recorded change of the price of a product variant, newest first, with the price as it was set, '
-            .'what made the change and, for a change by staff, who. Every staff member may read it. A variant that exists '
+            .'what made the change and, for a change by staff, who. Requires the `pricing.prices.view` permission. A variant that exists '
             .'but never had a price has an empty history. Page with the opaque `next` cursor as `after`; the total is not counted.',
         tags: ['Pricing'],
         parameters: [
@@ -56,10 +58,12 @@ final class PriceHistoryController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `pricing.prices.view` permission (problem details).'),
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
+    #[IsGranted(PermissionCatalog::PRICING_PRICES_VIEW)]
     public function __invoke(string $variantId, #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] PriceHistoryQuery $query = new PriceHistoryQuery()): JsonResponse
     {
         try {

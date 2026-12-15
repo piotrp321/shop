@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Invoicing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Invoicing\Application\Command\CorrectInvoiceBuyer;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Invoicing\UI\Http\Backoffice\InvoiceListQuery;
@@ -187,7 +188,7 @@ final class AdminInvoiceListEndpointTest extends WebTestCase
      */
     private function list(string $query): array
     {
-        return $this->getJson('/api/v1/admin/invoices?'.$query, self::staff(['support']));
+        return $this->getJson('/api/v1/admin/invoices?'.$query, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
     }
 
     /**

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Integration\Inventory\StockFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -19,6 +21,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class StockTransfersEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait;
 
     private const string PATH = '/api/v1/admin/stock-transfers';
@@ -350,10 +353,10 @@ final class StockTransfersEndpointTest extends WebTestCase
      */
     public static function rolesAndStatuses(): iterable
     {
-        yield 'admin' => [['admin'], 201];
-        yield 'warehouse' => [['warehouse'], 201];
-        yield 'marketing' => [['marketing'], 403];
-        yield 'support' => [['support'], 403];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], 201];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], 201];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], 403];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], 403];
     }
 
     /**
@@ -364,12 +367,14 @@ final class StockTransfersEndpointTest extends WebTestCase
     {
         $variant = $this->stocked(['main' => 3]);
         $destination = $this->warehouse();
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->create(['sourceWarehouseId' => Warehouse::MAIN_ID, 'destinationWarehouseId' => $destination, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], $token);
         self::assertResponseStatusCodeSame($status);
 
         $transfer = $this->transfer($destination, [$variant => 1]);
+        // The transfer was created by the warehouse, which replaced the access of the same staff member.
+        $token = self::staffWithRoles($roles);
         $this->send('POST', self::PATH.'/'.$transfer['transferId'].'/status-changes', ['transition' => 'dispatch', 'version' => 1], $token);
         self::assertResponseStatusCodeSame(201 === $status ? 200 : 403);
 
@@ -440,7 +445,7 @@ final class StockTransfersEndpointTest extends WebTestCase
      */
     private function create(array $body, ?string $token = null, ?string $key = 'auto'): array
     {
-        $token ??= TestTokenFactory::staff(['warehouse'], ['preferred_username' => 'wanda.magazyn']);
+        $token ??= self::staffWithRoles([DefaultStaffRoles::WAREHOUSE], ['preferred_username' => 'wanda.magazyn']);
         $headers = null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => 'auto' === $key ? 'form:'.Uuid::v7() : $key];
 
         return $this->post(self::PATH, json_encode($body, \JSON_THROW_ON_ERROR), $token, $headers);
@@ -477,7 +482,7 @@ final class StockTransfersEndpointTest extends WebTestCase
      */
     private function send(string $method, string $path, ?array $body = null, ?string $token = null): array
     {
-        $token ??= TestTokenFactory::staff(['warehouse'], ['preferred_username' => 'wanda.magazyn']);
+        $token ??= self::staffWithRoles([DefaultStaffRoles::WAREHOUSE], ['preferred_username' => 'wanda.magazyn']);
         $this->client->request($method, $path, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token], content: null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR));
 
         $decoded = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);

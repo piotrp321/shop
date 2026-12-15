@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
@@ -29,7 +30,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        $order = $this->complete($orderId, ['version' => 3, 'note' => ' Przelew wysłany '], self::staff(['support'], 'bartek'));
+        $order = $this->complete($orderId, ['version' => 3, 'note' => ' Przelew wysłany '], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'bartek'));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -45,7 +46,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        $order = $this->complete($orderId, ['version' => 3, 'note' => null], self::staff(['admin']));
+        $order = $this->complete($orderId, ['version' => 3, 'note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertIsArray($order['refund']);
@@ -57,7 +58,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
      */
     public static function nonRefunders(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -92,7 +93,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
         $orderId = $this->cancelledOrder();
 
         foreach (InputValues::equivalentUuidForms($orderId) as [$notation]) {
-            $order = $this->complete($notation, ['version' => 3, 'note' => null], self::staff(['admin']));
+            $order = $this->complete($notation, ['version' => 3, 'note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
             self::assertResponseStatusCodeSame(200);
             self::assertIsArray($order['refund']);
@@ -103,14 +104,14 @@ final class CompleteRefundEndpointTest extends WebTestCase
     #[DataProvider('unknownOrders')]
     public function testAnUnknownOrderIsA404BeforeAnyConflict(string $orderId): void
     {
-        $this->assertProblem(404, $this->complete($orderId, ['version' => 99, 'note' => null], self::staff(['support'])));
+        $this->assertProblem(404, $this->complete($orderId, ['version' => 99, 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
     }
 
     public function testTheRefundOfAReturnIsCompletedOnItsOwnAndOnlyOnce(): void
     {
         [$orderId, $returnId] = $this->returnedOrder();
 
-        $order = $this->complete($orderId, ['returnId' => strtoupper($returnId), 'version' => 5, 'note' => 'Przelew zwrotu'], self::staff(['support'], 'bartek'));
+        $order = $this->complete($orderId, ['returnId' => strtoupper($returnId), 'version' => 5, 'note' => 'Przelew zwrotu'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'bartek'));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
@@ -121,7 +122,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
         $refund = $return['refund'];
         self::assertIsArray($refund);
         self::assertSame([TestTokenFactory::STAFF_ID, 'bartek', 'Przelew zwrotu'], [$refund['completedByStaffId'], $refund['completedByUsername'], $refund['note']]);
-        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => $returnId, 'version' => 6, 'note' => null], self::staff(['support'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => $returnId, 'version' => 6, 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
         self::assertSame([null], $this->connection->fetchFirstColumn('SELECT pending_refund_amount FROM ordering_order WHERE id = ?', [$orderId]), 'a completed refund leaves the summary of the pending ones');
     }
 
@@ -129,8 +130,8 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         [$orderId] = $this->returnedOrder();
 
-        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => null, 'version' => 5, 'note' => null], self::staff(['support'])));
-        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => '0192f0c4-7c1a-7c4e-9a6e-0000000000cc', 'version' => 5, 'note' => null], self::staff(['support'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => null, 'version' => 5, 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['returnId' => '0192f0c4-7c1a-7c4e-9a6e-0000000000cc', 'version' => 5, 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
         self::assertSame([5], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -138,7 +139,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['version' => 2, 'note' => null], self::staff(['support'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'refund-not-pending', 'To zamówienie nie ma zwrotu do wykonania.', $this->complete($orderId, ['version' => 2, 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
         self::assertSame([2], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -146,7 +147,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->complete($orderId, ['version' => 2, 'note' => null], self::staff(['admin'])));
+        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->complete($orderId, ['version' => 2, 'note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
         self::assertSame([3, null], $this->connection->fetchNumeric('SELECT version, refund_completed_at FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -179,7 +180,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/refund-completion', self::bodyWithout(['returnId' => null, 'version' => 3, 'note' => null], $omitted), self::staff(['support']));
+        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/refund-completion', self::bodyWithout(['returnId' => null, 'version' => 3, 'note' => null], $omitted), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -194,7 +195,7 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        self::assertSame([$path], $this->violationPaths(422, $this->complete($orderId, $body, self::staff(['support']))));
+        self::assertSame([$path], $this->violationPaths(422, $this->complete($orderId, $body, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))));
         self::assertSame([3, null], $this->connection->fetchNumeric('SELECT version, refund_completed_at FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -202,8 +203,8 @@ final class CompleteRefundEndpointTest extends WebTestCase
     {
         $orderId = $this->cancelledOrder();
 
-        $this->assertProblem(400, $this->complete($orderId, '{"version": 3', self::staff(['support'])));
-        $this->assertProblem(415, $this->complete($orderId, 'version=3', self::staff(['support']), 'text/plain'));
+        $this->assertProblem(400, $this->complete($orderId, '{"version": 3', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
+        $this->assertProblem(415, $this->complete($orderId, 'version=3', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]), 'text/plain'));
     }
 
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void

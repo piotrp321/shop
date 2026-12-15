@@ -38,7 +38,7 @@ Decyzje użytkownika (z przygotowania PROMOTIONS #96, opis issue #225):
 
 | # | Decyzja |
 |---|---|
-| D1 | Kod procentowy (1–90%) albo kwotowy; kwotowy ma obowiązkowe minimum zamówienia większe od kwoty kodu. Okres ważności z obowiązkowym początkiem i opcjonalnym końcem. Opcjonalny limit użyć łącznie. Kod można włączać i wyłączać. Kody zmieniają role `admin` i `marketing`. |
+| D1 | Kod procentowy (1–90%) albo kwotowy; kwotowy ma obowiązkowe minimum zamówienia większe od kwoty kodu. Okres ważności z obowiązkowym początkiem i opcjonalnym końcem. Opcjonalny limit użyć łącznie. Kod można włączać i wyłączać. Kody zmienia pracownik z uprawnieniem `marketing.discount_codes.manage`. |
 | D2 | Bez limitu użyć na klienta. Jeden kod na zamówienie, liczony od cen skutecznych. Łączenie z promocjami: R4–R6, R10 w `docs/features/promotions/spec.md` (domyślnie z promocją katalogową i darmową dostawą tak, z rabatem koszykowym nie). |
 | D3 | Kod wpisywany w kasie, nie zapisywany w koszyku. |
 | D4 | Każde anulowanie nieopłaconego zamówienia zwraca użycie kodu, idempotentnie. |
@@ -77,8 +77,8 @@ Decyzje DDD i architektoniczne:
 - Nowych kierunków zależności nie ma: `Cart_Infrastructure → Pricing_Application` i
   `Ordering_Infrastructure → Pricing_Application` już są (`apps/api/deptrac.yaml`). Pricing nie zależy od Cart ani
   Ordering: zwolnienie użycia wywołuje Ordering komendą Pricing (jak `ReleaseReservation` Inventory), nie zdarzeniem.
-- Uprawnienia: `DiscountCodeVoter` w `Pricing_Infrastructure` na rolach `AuthenticatedStaffMember` (jak
-  `PromotionVoter`).
+- Uprawnienia: klucz `marketing.discount_codes.manage` z `PermissionCatalog` w `#[IsGranted]` kontrolerów Pricing
+  (`PermissionVoter`).
 
 ## Model domenowy (Pricing)
 
@@ -335,8 +335,8 @@ Komunikaty (D6):
 | `not_combinable` | `…/discount-code-not-combinable` | „Ten kod nie łączy się z promocjami, które dają niższą cenę, więc go nie zastosowaliśmy.” (tylko podgląd, nie blokuje złożenia) |
 | `no_eligible_items` | `…/discount-code-no-eligible-items` | „Ten kod nie łączy się z promocjami produktów w koszyku, więc go nie zastosowaliśmy.” (tylko podgląd, nie blokuje złożenia) |
 
-Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany: `admin`
-i `marketing`, pozostali 403):
+Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany:
+`marketing.discount_codes.manage`, bez niego 403):
 
 | Endpoint | Odpowiedzi |
 |---|---|
@@ -350,7 +350,7 @@ i `marketing`, pozostali 403):
   (100–1 000 000) dla `amount`.
 - Czasy w RFC 3339 ze strefą (zapis i odpowiedź w UTC); `startsAt` w przeszłości jest dozwolony przy tworzeniu (kod od
   razu aktywny). Typy ścisłe jak `PUT` ceny (`docs/features/pricing/spec.md`).
-- Kolejność sprawdzeń: 401 (brak tokena albo token `shop`), 403 (rola), 400 (parametry listy), 404, 422 (treść), 409.
+- Kolejność sprawdzeń: 401 (brak tokena albo token `shop`), 403 (uprawnienie), 400 (parametry listy), 404, 422 (treść), 409.
 - Komunikaty 422 (naruszenie przy polu): `code` „Kod ma 3–32 znaki: litery, cyfry i myślnik.”; `value` „Rabat
   procentowy to 1–90%.” albo „Kwota rabatu to 1–10 000 zł.”; `minimumOrderGross` „Kod kwotowy wymaga minimum
   większego od kwoty rabatu.” albo „Minimum to 0,01–1 000 000 zł.”; `endsAt` „Koniec musi być po początku.” albo (tylko `PUT`, zmieniony koniec) „Koniec musi być w przyszłości.”;
@@ -424,7 +424,7 @@ i `marketing`, pozostali 403):
 | Zamówienie z kodem nieopłacone w terminie | anulowane, użycie kodu zwolnione (licznik spada) |
 | Powtórzone wygaśnięcie | bez zmian (idempotencja) |
 | Powtórzone złożenie (ten sam klucz) | to samo zamówienie, jedno użycie kodu |
-| Pracownik `support`/`warehouse` zmienia kod | 403 |
+| Pracownik bez `marketing.discount_codes.manage` zmienia kod | 403 |
 | Tekst kodu zajęty | 409 `discount-code-taken` |
 | Limit poniżej liczby aktywnych użyć | 422 |
 
@@ -438,7 +438,7 @@ i `marketing`, pozostali 403):
 5. Limit użyć nie jest przekraczany przy równoległych złożeniach; anulowanie nieopłaconego zamówienia zwalnia użycie
    idempotentnie.
 6. Pozycja zamówienia ma kopię promocji (nazwa, procent albo kwota, cena katalogowa), zamówienie kopię rabatu koszykowego i darmowej dostawy (R14); istniejące zamówienia mają niezmienione kwoty.
-7. Kody widzą i zmieniają tylko `admin` i `marketing`; Deptrac bez nowych kierunków.
+7. Kody widzą i zmieniają tylko pracownicy z `marketing.discount_codes.manage`; Deptrac bez nowych kierunków.
 8. Po `make seed` działają kody demo.
 9. Przechodzą `make -C apps/api check`, `make -C apps/api test`, `check` i `test` sklepu i panelu oraz `make e2e`.
 
@@ -460,7 +460,7 @@ i `marketing`, pozostali 403):
 - Q7 (jednostkowe): kod procentowy przy sumie poniżej `ceil(100 / p)` daje `below_minimum` z tą kwotą, przy równej
   daje rabat 1 grosz; minimum kodu większe od niejawnego wygrywa.
 - Funkcjonalne API: koszyk z `discountCode` (zastosowany, każdy powód odrzucenia, 400), złożenie z kodem (201, każde
-  409, powtórzenie), wygaśnięcie zwalnia użycie, endpointy panelu (200/201, 400, 401, 403 `support` i `warehouse`, 404,
+  409, powtórzenie), wygaśnięcie zwalnia użycie, endpointy panelu (200/201, 400, 401, 403 bez uprawnienia, 404,
   409, 422), widoki zamówienia z rabatem.
 - Architektura: Deptrac bez nowych reguł; próby obejścia (pliki tymczasowe muszą dać błąd): `Pricing_* → Ordering_*`,
   `Pricing_* → Cart_*`.

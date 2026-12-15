@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\BackofficeCustomerList;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
 use App\Ordering\Application\Query\InvalidBackofficeCustomerCursor;
@@ -45,7 +46,7 @@ final class BackofficeCustomersController
         description: 'A page of the customers: the accounts of the store with at least one order (guests are no customers), the newest last order first '
             .'(then by id) or in the order of `sort`. The search `q` is a fragment of 3 to 100 characters of the email or the name (any letter case, `%` and `_` mean themselves), '
             .'only with the sort by the last order. Page with the opaque `nextCursor` as `after`, with the same `q` and `sort` (a cursor of another sort is a 400); '
-            .'the first page (without `after`) also has the `total` of the matching customers, counted up to 10 000. Administrators and support only.',
+            .'the first page (without `after`) also has the `total` of the matching customers, counted up to 10 000. Requires the `customers.view` permission.',
         tags: ['Customers'],
         parameters: [
             new OA\Parameter(name: 'q', in: 'query', required: false, description: 'A fragment of the email or the name, 3 to 100 characters once trimmed, without control characters. Only with `sort=-lastOrderAt`.', schema: new OA\Schema(type: 'string', minLength: 3, maxLength: 100)),
@@ -57,11 +58,11 @@ final class BackofficeCustomersController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: BackofficeCustomerListResponse::class))),
             new ProblemResponse(400, 'Invalid query parameters or paging cursor, also a cursor of another sort or the search with another sort (problem details with `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see customers (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `customers.view` permission (problem details).'),
             new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled or a refused query).', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_CUSTOMERS)]
+    #[IsGranted(PermissionCatalog::CUSTOMERS_VIEW)]
     public function __invoke(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] BackofficeCustomerListQuery $query = new BackofficeCustomerListQuery()): JsonResponse
     {
         // The validation has accepted only these kinds here.

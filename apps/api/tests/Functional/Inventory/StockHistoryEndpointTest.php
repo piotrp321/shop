@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -18,6 +20,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class StockHistoryEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait;
 
     private const string UNKNOWN_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -114,7 +117,7 @@ final class StockHistoryEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -126,7 +129,7 @@ final class StockHistoryEndpointTest extends WebTestCase
         $variantId = $this->variant();
         $this->entry($variantId, '2026-10-01 10:00:00+00:00', 5);
 
-        $body = $this->get($variantId, '', TestTokenFactory::staff($roles));
+        $body = $this->get($variantId, '', self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
         self::assertCount(1, $this->items($body));

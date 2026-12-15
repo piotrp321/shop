@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +23,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class BackofficeCategoriesEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private KernelBrowser $client;
 
@@ -81,10 +84,10 @@ final class BackofficeCategoriesEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR]];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -93,7 +96,7 @@ final class BackofficeCategoriesEndpointTest extends WebTestCase
     #[DataProvider('staffRoles')]
     public function testEveryStaffRoleCanReadTheTree(array $roles): void
     {
-        $this->request(TestTokenFactory::staff($roles));
+        $this->request(self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
     }

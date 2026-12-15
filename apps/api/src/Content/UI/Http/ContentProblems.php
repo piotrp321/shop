@@ -9,7 +9,7 @@ namespace App\Content\UI\Http;
  */
 final class ContentProblems
 {
-    public const string FORBIDDEN = 'The staff member is neither an administrator nor in marketing (problem details).';
+    public const string FORBIDDEN = 'The staff member lacks the `marketing.content.manage` permission (problem details).';
     public const string INVALID_JSON = 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).';
     public const string CHANGED = 'The object changed since the given version (`about:blank`) or was changed at the same moment. Nothing is changed.';
     public const string NO_BANNER = 'No such banner, also an id that is not a UUID (problem details).';

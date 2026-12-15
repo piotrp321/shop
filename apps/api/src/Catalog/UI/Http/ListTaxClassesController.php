@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\ListTaxClasses;
 use App\Catalog\Application\Query\TaxClassView;
 use App\Shared\UI\Http\ProblemResponse;
@@ -21,9 +22,6 @@ final class ListTaxClassesController
 {
     use HandleTrait;
 
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string VIEW_PRODUCTS = 'VIEW_PRODUCTS';
-
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
     {
         $this->messageBus = $queryBus;
@@ -34,7 +32,7 @@ final class ListTaxClassesController
     #[OA\Get(
         operationId: 'listTaxClasses',
         summary: 'Tax classes',
-        description: 'The tax classes a product can have, with Polish names for the product form. Every staff member may read them.',
+        description: 'The tax classes a product can have, with Polish names for the product form. Requires the `catalog.products.view` permission.',
         tags: ['Catalog'],
         responses: [
             new OA\Response(
@@ -43,10 +41,11 @@ final class ListTaxClassesController
                 content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: new Model(type: TaxClassResponse::class))),
             ),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::VIEW_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(): JsonResponse
     {
         /** @var list<TaxClassView> $classes */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Command\AddOrderNote;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Shared\UI\Http\ProblemResponse;
@@ -55,7 +56,7 @@ final class AddOrderNoteController
             new OA\Response(response: 201, description: 'The order with the note in its timeline.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrder')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member does not see orders (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `orders.view` permission (problem details).'),
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The order has 500 notes already (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is added.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -63,7 +64,7 @@ final class AddOrderNoteController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_ORDERS)]
+    #[IsGranted(PermissionCatalog::ORDERS_VIEW)]
     public function __invoke(
         string $orderId,
         #[RequiredKeysBody]

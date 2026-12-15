@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Review\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Review\Application\Command\ModerateReview;
 use App\Review\Application\Query\GetReviewSummary;
 use App\Review\Application\Query\InvalidReviewCursor;
@@ -31,9 +32,9 @@ use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
- * The moderation of the reviews in the panel, right on the list (docs/features/reviews/spec.md, D5): administrators
- * and marketing. The checks of a decision run in the order of the other commands of the panel: the token (401), the
- * role (403, before the body), the body (400, 415, 422), the review (404), its version and status (409). Every response
+ * The moderation of the reviews in the panel, right on the list (docs/features/reviews/spec.md, D5), under
+ * `catalog.reviews.moderate`. The checks of a decision run in the order of the other commands of the panel: the token (401), the
+ * permission (403, before the body), the body (400, 415, 422), the review (404), its version and status (409). Every response
  * is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final class BackofficeReviewsController
@@ -52,7 +53,7 @@ final class BackofficeReviewsController
         operationId: 'listReviews',
         summary: 'Reviews of products',
         description: 'A page of reviews (`perPage`, 25 by default), of one status or of all, the latest written by the customer first, then by id. The total is only on a first page '
-            .'with a next one. Administrators and marketing.',
+            .'with a next one. Requires the `catalog.reviews.moderate` permission.',
         tags: ['Reviews'],
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the reviews in this status; all without it.', schema: new OA\Schema(type: 'string', enum: BackofficeReviewListQuery::STATUSES)),
@@ -64,11 +65,11 @@ final class BackofficeReviewsController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeReviewList')),
             new ProblemResponse(400, 'A parameter is invalid, or the cursor was not issued (problem details with Polish `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.reviews.moderate` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ReviewAttributes::MODERATE_REVIEWS)]
+    #[IsGranted(PermissionCatalog::CATALOG_REVIEWS_MODERATE)]
     public function list(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] BackofficeReviewListQuery $query = new BackofficeReviewListQuery()): JsonResponse
     {
         $status = null === $query->status ? null : ReviewStatus::from($query->status);
@@ -88,16 +89,16 @@ final class BackofficeReviewsController
         operationId: 'getReviewSummary',
         summary: 'Ratings of the shop',
         description: 'The published ratings of all products together: the average with one decimal (null without ratings), the count and the number and share '
-            .'of each rating, 5 to 1. Administrators and marketing.',
+            .'of each rating, 5 to 1. Requires the `catalog.reviews.moderate` permission.',
         tags: ['Reviews'],
         responses: [
             new OA\Response(response: 200, description: 'The summary, also an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/RatingSummary')),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.reviews.moderate` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ReviewAttributes::MODERATE_REVIEWS)]
+    #[IsGranted(PermissionCatalog::CATALOG_REVIEWS_MODERATE)]
     public function summary(): JsonResponse
     {
         $summary = $this->queryBus->dispatch(new GetReviewSummary())->last(HandledStamp::class)?->getResult();
@@ -111,7 +112,7 @@ final class BackofficeReviewsController
     #[OA\Post(
         operationId: 'approveReview',
         summary: 'Publish a review',
-        description: 'Publishes a waiting or rejected review: it is shown in the store and counts in the ratings of its product. Administrators and marketing. '
+        description: 'Publishes a waiting or rejected review: it is shown in the store and counts in the ratings of its product. Requires the `catalog.reviews.moderate` permission. '
             .'Send the `version` of the review you saw.',
         tags: ['Reviews'],
         parameters: [
@@ -122,7 +123,7 @@ final class BackofficeReviewsController
             new OA\Response(response: 204, description: 'The review is published.'),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.reviews.moderate` permission (problem details).'),
             new ProblemResponse(404, 'No such review, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, self::CONFLICT, 'ReviewModerationConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -130,7 +131,7 @@ final class BackofficeReviewsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ReviewAttributes::MODERATE_REVIEWS)]
+    #[IsGranted(PermissionCatalog::CATALOG_REVIEWS_MODERATE)]
     public function approve(string $reviewId, #[CurrentUser] AuthenticatedStaffMember $staffMember, #[RequiredKeysBody] ModerateReviewRequest $decision): Response
     {
         return $this->decide($reviewId, $staffMember, $decision, true);
@@ -142,7 +143,7 @@ final class BackofficeReviewsController
         operationId: 'rejectReview',
         summary: 'Reject a review',
         description: 'Hides a waiting or published review: a published one leaves the store and the ratings of its product. No reason; the text and the rating '
-            .'of the customer are never changed. Administrators and marketing. Send the `version` of the review you saw.',
+            .'of the customer are never changed. Requires the `catalog.reviews.moderate` permission. Send the `version` of the review you saw.',
         tags: ['Reviews'],
         parameters: [
             new OA\Parameter(name: 'reviewId', in: 'path', required: true, description: 'Review id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -152,7 +153,7 @@ final class BackofficeReviewsController
             new OA\Response(response: 204, description: 'The review is rejected.'),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.reviews.moderate` permission (problem details).'),
             new ProblemResponse(404, 'No such review, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, self::CONFLICT, 'ReviewModerationConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -160,7 +161,7 @@ final class BackofficeReviewsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ReviewAttributes::MODERATE_REVIEWS)]
+    #[IsGranted(PermissionCatalog::CATALOG_REVIEWS_MODERATE)]
     public function reject(string $reviewId, #[CurrentUser] AuthenticatedStaffMember $staffMember, #[RequiredKeysBody] ModerateReviewRequest $decision): Response
     {
         return $this->decide($reviewId, $staffMember, $decision, false);

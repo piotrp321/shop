@@ -55,11 +55,12 @@ Plan prac: `plan.md`.
   - Pliki eksportów leżą w buckecie `exports` i wychodzą tylko adresem podpisanym (`app.s3_public_presigner`, host
     `files.<domena>`, S1–S5). Obraz to `dxflrs/garage:v2.4.0`.
 - **Uprawnienia.**
-  - Role `admin`, `support`, `warehouse` i `marketing` pochodzą z realmu `backoffice` i nie mają grup.
-  - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
+  - Uprawnienia są kluczami `PermissionCatalog` (`#[IsGranted]`, `PermissionVoter`); pracownik dostaje je z ról i uprawnień
+    indywidualnych (`docs/features/staff-rbac/spec.md`). Panel ma ręczną kopię reguł w
     `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
-  - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS`, `EXPORT_CUSTOMERS`,
-    `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES` i `EXPORT_WAREHOUSES` (U1, U2).
+  - Eksport ma klucze `catalog.products.export`, `pricing.prices.export`, `inventory.stock.export`, `orders.export`,
+    `customers.export`, `returns.export`, `finance.refunds.export`, `marketing.promotions.export` i
+    `marketing.discount_codes.export` (U1, U2); eksport opinii wymaga `catalog.reviews.moderate`.
 - **Komendy do ponownego użycia.**
   - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
     `ProductChanged` także bez zmiany danych.
@@ -168,9 +169,9 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 
 | # | Wymaganie | Sprawdza |
 |---|---|---|
-| U1 | Nowe atrybuty voterów w modułach gridów: `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS` (istnieje), `EXPORT_CUSTOMERS`, `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES`, `EXPORT_WAREHOUSES`, `IMPORT_PRODUCTS`, `IMPORT_PRICES`, `IMPORT_STOCK`. Panel dostaje te same reguły w `permissions.ts` (jedna kopia, jak dziś). | testy voterów, `AdminRouteAccessTest` |
-| U2 | Przypisanie do ról, czyli „grup pracowników” (realm nie ma grup). Eksport mają role, które widzą grid:<br>- produkty, ceny, stany, magazyny: każda rola;<br>- zamówienia, klienci, zwroty płatności: `admin`, `support` (dane osobowe, jak dziś `EXPORT_ORDERS`);<br>- promocje, kody rabatowe, opinie: `admin`, `marketing` (opinie: `MODERATE_REVIEWS`, kto moderuje).<br><br>Import mają role, które zmieniają te dane:<br>- produkty: `admin`, `marketing` (`MANAGE_PRODUCTS`);<br>- ceny: `admin` (`CHANGE_PRICE`);<br>- stany: `admin`, `warehouse` (`MANAGE_STOCK`). | testy voterów |
-| U3 | Każdy endpoint zadań (lista, szczegóły, plik, raport, anulowanie, zatwierdzenie, usunięcie) sprawdza uprawnienie typu zadania w chwili żądania oraz własność (autor albo `admin`). Pracownik, który stracił rolę, nie pobierze swojego starego eksportu. Lista zadań zwraca tylko typy, do których pracownik ma uprawnienie. Obce i nieznane zadanie to 404 (bez ujawniania istnienia). | `ExportsEndpointTest`, `ImportsEndpointTest` |
+| U1 | Klucze uprawnień typów zadań w `PermissionCatalog`: `catalog.products.export`, `pricing.prices.export`, `inventory.stock.export`, `orders.export`, `customers.export`, `returns.export`, `finance.refunds.export`, `marketing.promotions.export`, `marketing.discount_codes.export` oraz `catalog.products.import`, `pricing.prices.import`, `inventory.stock.import`. Panel dostaje te same reguły w `permissions.ts` (jedna kopia, jak dziś). | `AdminRouteAccessTest` |
+| U2 | Uprawnienia typów zadań. Eksport: produkty `catalog.products.export`, ceny `pricing.prices.export`, stany i magazyny `inventory.stock.export`, zamówienia `orders.export`, klienci `customers.export`, zgłoszenia zwrotów `returns.export`, zwroty płatności `finance.refunds.export`, promocje `marketing.promotions.export`, kody rabatowe `marketing.discount_codes.export`, opinie `catalog.reviews.moderate` (kto moderuje).<br><br>Import wymaga uprawnienia, które zmienia te dane: produkty `catalog.products.import`, ceny `pricing.prices.import`, stany `inventory.stock.import`. | `AdminRouteAccessTest`, testy endpointów zadań |
+| U3 | Każdy endpoint zadań (lista, szczegóły, plik, raport, anulowanie, zatwierdzenie, usunięcie) sprawdza uprawnienie typu zadania w chwili żądania oraz własność (autor albo pracownik z `system.transfers.view_all` w typach, do których ma uprawnienie). Pracownik, który stracił uprawnienie, nie pobierze swojego starego eksportu. Lista zadań zwraca tylko typy, do których pracownik ma uprawnienie. Obce i nieznane zadanie to 404 (bez ujawniania istnienia). | `ExportsEndpointTest`, `ImportsEndpointTest` |
 
 ## Wymagania: dostęp przeglądarki do Garage (D5, D7)
 

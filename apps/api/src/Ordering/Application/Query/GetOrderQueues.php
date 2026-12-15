@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Query;
 
 /**
- * The queues of the orders for the dashboard and the tiles of the order list. The caller decides which ones the staff member may see (by the voter
- * of this module); a queue not asked for is not counted.
+ * The queues of the orders for the dashboard and the tiles of the order list. The caller decides which ones the staff member may see (by the
+ * permissions of the staff member); a queue not asked for is not counted.
  */
 final readonly class GetOrderQueues
 {

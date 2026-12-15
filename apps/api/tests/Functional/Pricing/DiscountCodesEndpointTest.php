@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Pricing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsage;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsageId;
@@ -12,6 +13,7 @@ use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeReposito
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeUsageRepository;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +30,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class DiscountCodesEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private const string TYPE_TAKEN = 'tag:piotrp321.github.io,2026:shop/problems/discount-code-taken';
     private const string TYPE_NOT_EDITABLE = 'tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable';
@@ -56,14 +59,14 @@ final class DiscountCodesEndpointTest extends WebTestCase
      */
     public static function writers(): iterable
     {
-        yield 'marketing' => ['marketing'];
+        yield 'marketing' => [DefaultStaffRoles::MARKETING];
     }
 
     #[DataProvider('writers')]
     public function testAdminAndMarketingCreateACode(string $role): void
     {
         $body = [...$this->body(), 'code' => ' witaj10 '];
-        $code = $this->send('POST', '/api/v1/admin/discount-codes', $body, TestTokenFactory::staff([$role], ['preferred_username' => 'ola.'.$role]));
+        $code = $this->send('POST', '/api/v1/admin/discount-codes', $body, self::staffWithRoles([$role], ['preferred_username' => 'ola.'.$role]));
 
         self::assertResponseStatusCodeSame(201);
         self::assertIsString($code['id']);
@@ -100,7 +103,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
      */
     public static function readersAndOthers(): iterable
     {
-        yield 'support' => [['support']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -110,7 +113,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
     public function testOtherStaffMayNeitherReadNorChangeCodesAndAreAskedBeforeTheBody(array $roles): void
     {
         $id = $this->storedCode();
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->request('GET', '/api/v1/admin/discount-codes', null, $token);
         $this->assertProblem(403);
@@ -133,7 +136,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
      */
     public static function managers(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -144,7 +147,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
     {
         $id = $this->storedCode(['usageLimit' => 10]);
         $this->use($id, 2);
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $list = $this->send('GET', '/api/v1/admin/discount-codes', null, $token);
         self::assertResponseStatusCodeSame(200);
@@ -439,7 +442,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
     public function testAnInvalidBodyIsUnprocessableWithAPolishMessageAndCreatesNothing(array|string $change, string $field, ?string $title): void
     {
         if (\is_string($change)) {
-            $this->request('POST', '/api/v1/admin/discount-codes', $change, TestTokenFactory::staff(['marketing']));
+            $this->request('POST', '/api/v1/admin/discount-codes', $change, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         } else {
             $this->send('POST', '/api/v1/admin/discount-codes', self::changed($this->body(), $change));
         }
@@ -720,7 +723,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
      */
     private function send(string $method, string $path, ?array $body = null, ?string $token = null): array
     {
-        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? TestTokenFactory::staff(['marketing']));
+        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? self::staffWithRoles([DefaultStaffRoles::MARKETING]));
     }
 
     /**

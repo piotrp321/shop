@@ -15,7 +15,7 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 
 - Obowiązkowy: pracownik bez własnego zdjęcia ma awatar domyślny, graficzny (sylwetka w kółku, SVG panelu, bez pliku
   w Garage).
-- Własne zdjęcie: `POST /api/v1/admin/profile/avatar` (multipart, dowolna rola pracownika, JPEG, PNG, WebP, AVIF, HEIC,
+- Własne zdjęcie: `POST /api/v1/admin/profile/avatar` (multipart, każdy pracownik, także bez uprawnień, JPEG, PNG, WebP, AVIF, HEIC,
   do 10 MB i 50 MP). Klucz oryginału wynika z treści i trafia wprost do profilu właściciela tokena: żądanie nie niesie
   ani klucza, ani identyfikatora pracownika, więc nie da się ustawić cudzego awatara. `DELETE` przywraca domyślny.
 - Przechowywanie: mechanizm zdjęć Catalog (te same kontrole i podpisane adresy imgproxy), ale osobna instancja
@@ -38,10 +38,10 @@ Minimal (`docs/adr/ui-reference-templates.md`).
   NOTHING`; moment z dokładnością do mikrosekundy. Kolejne prawidłowe wystąpienie tego samego obiektu (opinia wraca
   do moderacji) ma inny moment, więc jest nowym powiadomieniem; dla opinii moment nadaje adapter zegarem z
   mikrosekundami, bo zegar Review ma pełne sekundy, a wysłanie, moderacja i zmiana mogą zmieścić się w jednej.
-- Odbiorcy: powiadomienie grupowe nie przechowuje ról. Widzi je pracownik, któremu voter właściciela pozwala działać
-  na obiekcie (`review_pending` → `MODERATE_REVIEWS`, `return_request_submitted` → `DECIDE_RETURN_REQUEST`,
-  `refund_required` → `MANAGE_PAYMENT_REFUNDS`); zmiana roli działa od razu. Powiadomienie własne
-  (`recipient_staff_id`) widzi tylko odbiorca, także po zmianie swojej roli. Ten sam filtr obowiązuje listę i licznik.
+- Odbiorcy: powiadomienie grupowe nie przechowuje ról. Widzi je pracownik z uprawnieniem do działania na obiekcie
+  (`review_pending` → `catalog.reviews.moderate`, `return_request_submitted` → `returns.decide`,
+  `refund_required` → `finance.refunds.manage`); zmiana dostępu działa od razu. Powiadomienie własne
+  (`recipient_staff_id`) widzi tylko odbiorca, także po zmianie swojego dostępu. Ten sam filtr obowiązuje listę i licznik.
 - Przeczytanie: jeden znacznik na pracownika w `backoffice_notification_read_mark`, bez wiersza na powiadomienie.
   Znacznik to migawka (`pg_current_snapshot()`) instrukcji „Oznacz wszystkie”, a powiadomienie zapisuje identyfikator
   swojej transakcji. Przeczytane jest powiadomienie, którego transakcja była zatwierdzona przed migawką. Ani moment,
@@ -52,7 +52,7 @@ Minimal (`docs/adr/ui-reference-templates.md`).
   blokadą, przy READ COMMITTED. Drugie oznaczenie widzi więc pierwsze zatwierdzone i ma późniejszą migawkę.
   Porównanie samych migawek nie wystarcza: dwie z tym samym `xmax` mogą mieć różne listy trwających transakcji.
   Blokada dotyczy tylko oznaczeń tego pracownika; zapis powiadomień i oznaczenia innych na nią nie czekają.
-- Znacznik obejmuje wszystko zatwierdzone przed nim, także typy roli zyskanej później.
+- Znacznik obejmuje wszystko zatwierdzone przed nim, także typy zyskane później przez zmianę dostępu.
 - Kliknięcie powiadomienia tylko prowadzi do jego ekranu; API nie ma oznaczania pojedynczego powiadomienia.
 - Licznik czyta przedział indeksu od najstarszej transakcji, której znacznik może nie obejmować (`xmin` migawki),
   z limitem 100 („99+”). Długa transakcja trwająca w czasie „Oznacz wszystkie” wydłuża ten przedział, nie zmienia

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Delivery\Application\Command\ReviseDeliveryMethod;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
@@ -17,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Changes a delivery method. The checks run in this order: the token (401), the role (403), the method (404, before
+ * Changes a delivery method. The checks run in this order: the token (401), the permission (403), the method (404, before
  * the body, #[ExistingDeliveryMethod]), the body (400, 415, 422), then the version, the limit and the name (409).
  */
 final readonly class ReviseDeliveryMethodController
@@ -33,7 +34,7 @@ final readonly class ReviseDeliveryMethodController
     #[OA\Put(
         operationId: 'reviseDeliveryMethod',
         summary: 'Change a delivery method',
-        description: 'Sends the whole method as it should be, based on the `version` seen. Administrators only. Activating a '
+        description: 'Sends the whole method as it should be, based on the `version` seen. Requires the `system.delivery_methods.manage` permission. Activating a '
             .'method when 20 are active is a 409; a change that does not activate the method is never refused for the limit. '
             .'Placed orders keep their copy of the method. An unknown method is a 404 before the body is read.',
         tags: ['Delivery'],
@@ -45,7 +46,7 @@ final readonly class ReviseDeliveryMethodController
             new OA\Response(response: 200, description: 'The method as saved.', content: new OA\JsonContent(ref: new Model(type: DeliveryMethodResponse::class))),
             new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is no administrator (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `system.delivery_methods.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such method, also an id that is not a UUID (problem details).'),
             new ProblemResponse(409, 'The method changed since the given version (`about:blank`), another method has the name (`delivery-method-name-taken`) or the method would be the 21st active one (`delivery-method-limit-reached`); see `DeliveryConflictProblem`. Nothing is changed.', 'DeliveryConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -53,7 +54,7 @@ final readonly class ReviseDeliveryMethodController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DeliveryAttributes::MANAGE_DELIVERY_METHODS)]
+    #[IsGranted(PermissionCatalog::SYSTEM_DELIVERY_METHODS_MANAGE)]
     #[ExistingDeliveryMethod]
     public function __invoke(string $id, #[RequiredKeysBody] ReviseDeliveryMethodRequest $method): JsonResponse
     {
