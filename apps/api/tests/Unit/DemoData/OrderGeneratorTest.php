@@ -545,7 +545,7 @@ final class OrderGeneratorTest extends TestCase
                     self::assertNotNull($order->payment);
                     self::assertNotSame($order->payment->provider, $payment->provider);
                 }
-                self::assertSettled($payment->executedAt, $payment->refundCompletedAt, $payment->refundCompletedById, $payment->refundCompletedByUsername, ['admin', 'support'], $staff);
+                self::assertSettled($payment->executedAt, $payment->refundCompletedAt, $payment->refundCompletedById, $payment->refundCompletedByUsername, ['admin', 'support'], $staff, '+30 days');
                 ++$seen[(string) $payment->refundRequiredReason];
             }
         }
@@ -642,23 +642,23 @@ final class OrderGeneratorTest extends TestCase
     }
 
     /**
-     * A refund is settled by a staff member who may do it, after its start and before the anchor, at the latest 16 days
-     * after its start (two days past its term).
+     * A refund is settled by a staff member who may do it, after its start and before the anchor, at the latest 24 days
+     * after its start (ten days past its term of a return or a cancellation) or 30 days for a payment marked for it.
      *
      * @param list<string>                         $roles
      * @param array<string, array{string, string}> $staff
      */
-    private static function assertSettled(?\DateTimeImmutable $from, ?\DateTimeImmutable $completedAt, ?string $by, ?string $username, array $roles, array $staff): void
+    private static function assertSettled(?\DateTimeImmutable $from, ?\DateTimeImmutable $completedAt, ?string $by, ?string $username, array $roles, array $staff, string $latest = '+24 days'): void
     {
         if (null !== $completedAt) {
             self::assertNotNull($from);
             self::assertGreaterThan($from, $completedAt);
-            self::assertLessThanOrEqual($from->modify('+16 days'), $completedAt);
+            self::assertLessThanOrEqual($from->modify($latest), $completedAt);
             self::assertLessThan(new \DateTimeImmutable(self::ANCHOR), $completedAt);
             self::assertContains($staff[(string) $by][1], $roles);
             self::assertSame($staff[(string) $by][0], $username);
         } elseif (null !== $from) {
-            self::assertGreaterThan(new \DateTimeImmutable(self::ANCHOR), $from->modify('+16 days'), 'A refund older than 16 days is settled.');
+            self::assertGreaterThan(new \DateTimeImmutable(self::ANCHOR), $from->modify($latest), 'A refund older than its latest settlement is settled.');
         }
     }
 

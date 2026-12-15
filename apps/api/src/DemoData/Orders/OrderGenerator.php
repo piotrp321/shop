@@ -70,10 +70,10 @@ use Symfony\Component\Uid\Uuid;
  * of those the rest later; a share of the others has a request of one piece, open while it waits for the decision,
  * rejected or accepted with its return. Every return has the refund Order::returnRefund() computes (the value of the
  * pieces returned after it less before it, the delivery with the return that closes every piece), due 14 days later and
- * settled by staff 1 hour to 16 days after the return (so about an eighth of them late), and about 95% are restocked
+ * settled by staff 1 hour to 24 days after the return (so about five of twelve late), and about 95% are restocked
  * by the warehouse (the pieces of a withdrawal, none of a complaint); the order is `returned` only when every piece came
- * back. About 5% of the orders cancelled for the deadline get a payment executed after it and 0.3% of the paid ones a
- * second payment, both marked for a refund by Payment and mostly refunded. A step that would come after the anchor does
+ * back. About 25% of the orders cancelled for the deadline get a payment executed after it and 1% of the paid ones a
+ * second payment, both marked for a refund by Payment and refunded 1 hour to 30 days later. A step that would come after the anchor does
  * not happen. The staff members have the roles that may do the step (order-management P6: ship, deliver and restock
  * admin or warehouse, cancel, return, decide a request and settle a refund admin or support).
  *
@@ -130,12 +130,12 @@ final class OrderGenerator
     /** Of the returned orders with more than one piece, the share returning a part first, and of those the share returning the rest later. */
     private const float PARTIAL_SHARE = 0.30;
     private const float SECOND_SHARE = 0.50;
-    /** Of the requests, the share decided in 5 to 25 days instead of 1 hour to 4 days (so some complaints pass the term of art. 7a). */
-    private const float SLOW_DECISION_SHARE = 0.10;
+    /** Of the requests, the share decided in 5 to 60 days instead of 1 hour to 4 days (so some complaints pass the term of art. 7a, some still open at the anchor). */
+    private const float SLOW_DECISION_SHARE = 0.20;
     private const float RESTOCK_SHARE = 0.95;
     /** Of the orders cancelled for the deadline, the share paid after it; of the paid ones, the share paid twice. */
-    private const float LATE_PAYMENT_SHARE = 0.05;
-    private const float DUPLICATE_SHARE = 0.003;
+    private const float LATE_PAYMENT_SHARE = 0.25;
+    private const float DUPLICATE_SHARE = 0.01;
     private const float COMPLAINT_SHARE = 0.30;
     private const float REJECT_SHARE = 0.40;
     /** The windows of self-service (D3) with a margin for the end of the day in Europe/Warsaw. */
@@ -163,8 +163,9 @@ final class OrderGenerator
         'ship' => [7_200, 259_200],
         'deliver' => [86_400, 345_600],
         'return' => [86_400, 1_209_600],
-        // From the cancellation or the return: within the 14 days of the term for about seven of eight.
-        'settle' => [3_600, 16 * 86_400],
+        // From the cancellation or the return: within the 14 days of the term for about seven of twelve, so some refunds
+        // near the anchor are past their term.
+        'settle' => [3_600, 24 * 86_400],
     ];
 
     private OrderTraffic $traffic;
@@ -671,7 +672,7 @@ final class OrderGenerator
         $offset = $prng->float();
         $lineDraw = $prng->float();
         $decision = $prng->float();
-        $decideDelay = $prng->chance(self::SLOW_DECISION_SHARE) ? $prng->int(5 * 86_400, 25 * 86_400) : $prng->int(3_600, 4 * 86_400);
+        $decideDelay = $prng->chance(self::SLOW_DECISION_SHARE) ? $prng->int(5 * 86_400, 60 * 86_400) : $prng->int(3_600, 4 * 86_400);
         $rejection = $prng->pick(self::REJECTION_REASONS);
         $shape = $prng->float();
         $second = $prng->float();
@@ -684,7 +685,7 @@ final class OrderGenerator
         $lateDelay = $prng->int(600, 3 * 86_400);
         $duplicate = $prng->float();
         $duplicateDelay = $prng->int(60, 1_800);
-        $markDelay = $prng->int(3_600, 7 * 86_400);
+        $markDelay = $prng->int(3_600, 30 * 86_400);
 
         $staff = $this->accounts->staff($draft->staff['return']);
         $settler = $this->accounts->staff($draft->staff['settle']);

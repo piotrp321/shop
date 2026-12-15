@@ -252,7 +252,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie według `LineAmounts`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
   (zwroty: punkt „Zwroty, zgłoszenia i wpłaty do zwrotu”), około 6% `cancelled` (nieopłacone po terminie, z historią
   `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot należny po
-  14 dniach, rozliczony przez pracownika od godziny do 16 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
+  14 dniach, rozliczony przez pracownika od godziny do 24 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
   zamówień i płatności są losowe (bezpieczny generator, nie z ziarna), bo ziarno jest publiczne, a złożenie zamówienia
   z tym samym kluczem idempotencji zwraca istniejące zamówienie.
   Około 10% zamówień z kodem rabatowym: kilkanaście historycznych kodów tworzy generator (zakończone, okresy zgodne
@@ -297,17 +297,18 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   chwilą odniesienia, jest otwarte. Zamówienie zwrócone wraca w całości jednym zwrotem albo (około 30%) najpierw
   częścią sztuk, a w połowie z nich resztą 2–40 dni później; ostatni zwrot zamyka zamówienie (`returned`, historia
   `staff`). Około 4% pozostałych dostarczonych w oknie samoobsługi ma zgłoszenie jednej sztuki: decyzja od godziny do
-  4 dni po zgłoszeniu (około 10% od 5 do 25 dni, więc część reklamacji przekracza termin odpowiedzi), około 40%
+  4 dni po zgłoszeniu (około 20% od 5 do 60 dni, więc część reklamacji przekracza termin odpowiedzi, a przy chwili
+  odniesienia część czeka po terminie), około 40%
   odrzuconych, reszta przyjęta ze zwrotem tej sztuki (zamówienie zostaje `delivered`); decyzja po chwili odniesienia
   zostawia zgłoszenie otwarte. Około 30% to reklamacje (z powodem i opisem), poza oknem 14 dni zawsze reklamacja.
   Zgłoszenie ma `demo = true` (retencja pomija opis), stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora,
   bo nikt go nie powtórzy. Zwrot ma kwotę reguły `Order::refundOf()` (wartość sztuk zwróconych po nim mniej przed nim,
-  z dostawą w zwrocie zamykającym), termin 14 dni, rozliczenie przez pracownika od godziny do 16 dni po zwrocie
-  (późniejsze od chwili odniesienia zostaje do wykonania) i w około 95% przyjęcie na stan przez magazyniera od 2 godzin
+  z dostawą w zwrocie zamykającym), termin 14 dni, rozliczenie przez pracownika od godziny do 24 dni po zwrocie
+  (późniejsze od chwili odniesienia zostaje do wykonania, więc część czeka po terminie) i w około 95% przyjęcie na stan przez magazyniera od 2 godzin
   do 4 dni po zwrocie (sztuki zwrotu, reklamacja bez sztuk), jeśli to przed chwilą odniesienia. Płatności do zwrotu
-  (`payment_payment.refund_required_reason`): około 5% zamówień wygasłych bez płatności ma wpłatę po terminie
-  (`paid_after_deadline`), około 0,3% opłaconych drugą wpłatę drugim dostawcą (`duplicate`), oznaczone do zwrotu przy
-  wpłacie i rozliczone od godziny do 7 dni później, jeśli to przed chwilą odniesienia.
+  (`payment_payment.refund_required_reason`): około 25% zamówień wygasłych bez płatności ma wpłatę po terminie
+  (`paid_after_deadline`), około 1% opłaconych drugą wpłatę drugim dostawcą (`duplicate`), oznaczone do zwrotu przy
+  wpłacie i rozliczone od godziny do 30 dni później, jeśli to przed chwilą odniesienia (późniejsze czekają na zwrot).
 - **Historia działań.** Zmiany statusów z aktorem (`customer` przy złożeniu, `system` przy opłaceniu i wygaśnięciu, `staff`
   przy wysyłce, dostarczeniu, anulowaniu i zwrocie), w kolejności i czasie zgodnym z kolumnami zamówienia.
 
