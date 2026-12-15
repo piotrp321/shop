@@ -21,7 +21,7 @@ W zakresie:
   „Ceny i stany” formularza produktu (wspólne `PriceDialogs.vue`). Osobnego ekranu cen (`/prices`) nie ma.
 - Promocje (`/promotions`, `/promotions/new`, `/promotions/:id`) z wyborem wariantów, i kody rabatowe
   (`/discount-codes`, `/discount-codes/new`, `/discount-codes/:id`).
-- Dostawa: lista i formularz metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; sekcja „Dostawa”).
+- Metody dostawy: lista i formularz (`/delivery`, `/delivery/new`, `/delivery/:id`; sekcja „Metody dostawy”).
 - Treści: banery, sekcje strony głównej z wyróżnionymi kategoriami i strony informacyjne (`/content/…`; sekcja „Treści”).
 - Zamówienia: lista (`/orders`, także „Zwroty do wykonania” `?refund=pending`) i szczegóły (`/orders/:id`) z osią czasu.
 - Panel bez PrimeVue, bez listy `LEGACY_FILES` w konfiguracji ESLint i bez mostu „starych list” w menu (sekcja
@@ -298,22 +298,22 @@ przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
   `actorLabel`; `customer` „Klient”; `system` „System”, z etykietą „Kto:”) i notatka (`history-note`). Lista `<ol>`, bez
   sortowania i bez dokładania zdarzeń z innych pól; zwrot nie jest wpisem osi (karta „Zwrot pieniędzy”).
 
-## Dostawa
+## Metody dostawy
 
 Ekran metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; jedna ścieżka `delivery`, więc pozycja menu zostaje
 aktywna na formularzu), dla roli `admin`; opis metod, API i reguł: `docs/features/delivery/spec.md` (W1, W9, P7, P16).
 Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy kwot, kolejności i formę linku sprawdza API
 (422 trafia do pola).
 
-- **Dostęp**: pozycja menu „Dostawa” (Sklep, po „Klientach”) jest tylko dla roli `admin` (`canManageDelivery`), a trasy
+- **Dostęp**: pozycja menu „Metody dostawy” (System, po „Ustawieniach sklepu”) jest tylko dla roli `admin` (`canManageDelivery`), a trasy
   mają strażnika jak „Stan systemu” i „Klienci”: inna rola na każdym z trzech adresów trafia na pulpit z komunikatem „Nie
   masz dostępu do tej strony.”. Gdy nie da się odczytać `/me`, trasa jest przepuszczana, a widok pokazuje 403 z API
   („Nie masz dostępu do metod dostawy.”, bez „Spróbuj ponownie”).
-- **Lista** (H1 „Dostawa”, okruszki „Pulpit › Sklep › Dostawa”; bez stronicowania, wyszukiwania i filtrów): tabela
+- **Lista** (H1 „Metody dostawy”, okruszki „Pulpit › System › Metody dostawy”; bez stronicowania, wyszukiwania i filtrów): tabela
   w kolejności API (aktywne po kolejności, pod nimi nieaktywne) z kolumnami Nazwa (link do formularza), Cena, Darmowa od
   („—” bez progu), Kolejność, Status i Akcje („Edytuj: <nazwa>”); status jako `Badge` „Aktywna” albo „Nieaktywna”,
   a wiersz nieaktywnej metody w wyciszonym tonie. Poniżej 1024 px Darmowa od i Kolejność są liniami komórki nazwy. Nad
-  tabelą „Aktywne: N z 20” (N to liczba aktywnych wierszy listy, limit 20 sprawdza API) i „Dodaj metodę”. Stany:
+  tabelą „Dodaj metodę” (bez licznika aktywnych: limit 20 sprawdza API, P16). Stany:
   ładowanie (szkielet), błąd z „Spróbuj ponownie” (`role="alert"`), pusta lista „Brak metod dostawy. Dodaj pierwszą, żeby
   sklep przyjmował zamówienia.” z przyciskiem „Dodaj metodę”.
 - **Formularz** (standard formularza, jedna kolumna; H1 „Nowa metoda dostawy” albo nazwa metody; karty „Metoda
@@ -326,8 +326,9 @@ Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy 
   zmiana wpisana w tym czasie zostałaby nadpisana, a powrót na listę nie ostrzegłby o niej. Po błędzie (422, 409, brak
   połączenia) pola wracają do edycji, zanim fokus trafi w pierwsze pole z błędem albo w komunikat.
 - **Błędy zapisu**: 422 trafia do pól z komunikatami API (pierwsze pole z błędem w kolejności dokumentu dostaje fokus);
-  każdy 409 (`delivery-method-name-taken`, `delivery-method-limit-reached`, `about:blank` przy innej wersji) jest
-  komunikatem nad formularzem (`role="alert"`) z fokusem. Nazwa zajęta i limit zostawiają wpisane wartości; inna wersja
+  409 `delivery-method-name-taken` jest błędem pola „Nazwa” (`aria-invalid`, fokus na polu, jak zajęty kod rabatowy);
+  `delivery-method-limit-reached` i `about:blank` przy innej wersji są komunikatem nad formularzem (`role="alert"`)
+  z fokusem. Komunikaty nad formularzem mają szerokość kolumny kart. Nazwa zajęta i limit zostawiają wpisane wartości; inna wersja
   odczytuje metodę ponownie (formularz pokazuje jej aktualny stan, komunikat zostaje). 403, 404, 503 i brak połączenia
   to komunikaty nad formularzem.
 - **Po zapisie** toast „Metoda dostawy zapisana.” i powrót na listę (fokus na H1 listy daje powłoka). Metoda, której nie

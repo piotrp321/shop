@@ -145,8 +145,8 @@ describe("DeliveryMethodFormView", () => {
         "Śledzenie przesyłki",
       ]);
       const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-      expect(crumbs.text()).toMatch(/^Pulpit.*Sklep.*Dostawa.*Kurier$/);
-      expect(crumbs.get("a[href='/delivery']").text()).toBe("Dostawa");
+      expect(crumbs.text()).toMatch(/^Pulpit.*System.*Metody dostawy.*Kurier$/);
+      expect(crumbs.get("a[href='/delivery']").text()).toBe("Metody dostawy");
       expect(wrapper.get("h1").text()).toBe("Kurier");
     });
 
@@ -338,13 +338,28 @@ describe("DeliveryMethodFormView", () => {
       expect(wrapper.find("[data-testid=name-error]").exists()).toBe(false);
     });
 
-    it.each([
-      ["delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."],
-      ["delivery-method-limit-reached", "Aktywnych metod dostawy może być najwyżej 20. Wyłącz inną metodę."],
-    ])("shows a 409 %s above the form with the focus on the message, and keeps what was typed without reading the method again", async (kind, detail) => {
+    it("shows a 409 on the name at the field „Nazwa” with the focus on it, and keeps what was typed without reading the method again", async () => {
       const wrapper = await open("/delivery/new");
       await fillNew(wrapper);
-      mocks.post.mockResolvedValue(conflict(kind, detail));
+      mocks.post.mockResolvedValue(conflict("delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."));
+
+      await click(wrapper, "save");
+
+      expect(wrapper.get("[data-testid=name-error]").text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
+      const name = wrapper.get("[data-testid=name-input]");
+      expect(name.attributes("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(name.element);
+      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
+      expect(input(wrapper, "name-input").value).toBe("Paczkomat");
+      expect(mocks.get).not.toHaveBeenCalled();
+      expect(mounted!.router.currentRoute.value.name).toBe("delivery-method-new");
+    });
+
+    it("shows a 409 on the limit of active methods above the form with the focus on the message, and keeps what was typed", async () => {
+      const wrapper = await open("/delivery/new");
+      await fillNew(wrapper);
+      const detail = "Aktywnych metod dostawy może być najwyżej 20. Wyłącz inną metodę.";
+      mocks.post.mockResolvedValue(conflict("delivery-method-limit-reached", detail));
 
       await click(wrapper, "save");
 
@@ -367,7 +382,7 @@ describe("DeliveryMethodFormView", () => {
 
       await click(wrapper, "save");
 
-      expect(wrapper.get("[data-testid=form-error]").text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
+      expect(wrapper.get("[data-testid=name-error]").text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
     });
 
     it.each([
@@ -545,21 +560,6 @@ describe("DeliveryMethodFormView", () => {
       expect(wrapper.get("[data-testid=name-error]").text()).toBe("Nazwa jest wymagana.");
       expect(document.activeElement).toBe(wrapper.get("[data-testid=name-input]").element);
       expect(input(wrapper, "name-input").value).toBe("   ");
-    });
-
-    it("shows a 409 on the name above the form with the focus on it, keeps the typed values and does not reload", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("kurier2");
-      mocks.put.mockResolvedValue(conflict("delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."));
-      mocks.get.mockClear();
-
-      await click(wrapper, "save");
-
-      const alert = wrapper.get("[data-testid=form-error]");
-      expect(alert.text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
-      expect(document.activeElement).toBe(alert.element);
-      expect(input(wrapper, "name-input").value).toBe("kurier2");
-      expect(mocks.get).not.toHaveBeenCalled();
     });
 
     it("shows a 409 on the limit above the form when the method is switched on, and keeps the switch", async () => {

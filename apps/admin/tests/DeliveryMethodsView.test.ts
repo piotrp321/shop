@@ -71,14 +71,14 @@ describe("DeliveryMethodsView", () => {
     document.body.innerHTML = "";
   });
 
-  it("has the H1 „Dostawa” and the crumbs „Pulpit › Sklep › Dostawa”, and reads the list from the API without a page", async () => {
+  it("has the H1 „Metody dostawy” and the crumbs „Pulpit › System › Metody dostawy”, and reads the list from the API without a page", async () => {
     serve([method("Kurier")]);
     wrapper = await mountView();
 
-    expect(wrapper.get("h1").text()).toBe("Dostawa");
+    expect(wrapper.get("h1").text()).toBe("Metody dostawy");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-    expect(crumbs.text()).toMatch(/^Pulpit.*Sklep.*Dostawa$/);
-    expect(crumbs.get("[aria-current=page]").text()).toBe("Dostawa");
+    expect(crumbs.text()).toMatch(/^Pulpit.*System.*Metody dostawy$/);
+    expect(crumbs.get("[aria-current=page]").text()).toBe("Metody dostawy");
     expect(mocks.get).toHaveBeenCalledTimes(1);
     expect(mocks.get).toHaveBeenCalledWith(METHODS);
   });
@@ -118,13 +118,6 @@ describe("DeliveryMethodsView", () => {
     expect(rows.filter((row) => row.text().includes("Nieaktywna"))).toHaveLength(1);
   });
 
-  it("says how many methods are active of the 20 allowed, counting only the active ones", async () => {
-    serve([method("A"), method("B"), method("C", { active: false }), method("D", { active: false })]);
-    wrapper = await mountView();
-
-    expect(wrapper.get("[data-testid=active-count]").text()).toBe("Aktywne: 2 z 20");
-  });
-
   it("links „Dodaj metodę” to the form of a new method and „Edytuj” of a row to its form, labelled with the name of the method", async () => {
     serve([method("Kurier")]);
     wrapper = await mountView();
@@ -136,22 +129,20 @@ describe("DeliveryMethodsView", () => {
     expect(edit.attributes("href")).toBe("/delivery/id-Kurier");
   });
 
-  it("shows a skeleton while the list loads, with no counter and no table", async () => {
+  it("shows a skeleton while the list loads, with no table", async () => {
     mocks.get.mockImplementation(() => new Promise(() => {}));
     wrapper = await mountView();
 
     expect(wrapper.find("[data-testid=list-loading]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=delivery-row]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=active-count]").exists()).toBe(false);
   });
 
-  it("says that there are no methods, with the reason to add one and a button, and counts 0 of 20", async () => {
+  it("says that there are no methods, with the reason to add one and a button", async () => {
     serve([]);
     wrapper = await mountView();
 
     expect(wrapper.get("[data-testid=empty]").text()).toContain("Brak metod dostawy. Dodaj pierwszą, żeby sklep przyjmował zamówienia.");
     expect(wrapper.get("[data-testid=empty-add-delivery-method]").attributes("href")).toBe("/delivery/new");
-    expect(wrapper.get("[data-testid=active-count]").text()).toBe("Aktywne: 0 z 20");
   });
 
   it.each([
@@ -165,7 +156,6 @@ describe("DeliveryMethodsView", () => {
     expect(alert.attributes("role")).toBe("alert");
     expect(alert.text()).toContain(message);
     expect(wrapper.find("[data-testid=delivery-row]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=active-count]").exists()).toBe(false);
 
     serve([method("Kurier")]);
     await wrapper.get("[data-testid=retry]").trigger("click");
@@ -184,13 +174,12 @@ describe("DeliveryMethodsView", () => {
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(true);
   });
 
-  it("says that the access is denied on a 403, with no retry and no counter", async () => {
+  it("says that the access is denied on a 403, with no retry", async () => {
     mocks.get.mockResolvedValue({ data: undefined, response: { status: 403 } });
     wrapper = await mountView(["support"]);
 
     expect(wrapper.get("[data-testid=delivery-error]").text()).toBe("Nie masz dostępu do metod dostawy.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=active-count]").exists()).toBe(false);
   });
 
 });

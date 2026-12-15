@@ -1,11 +1,8 @@
-import { computed, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 
 export type DeliveryMethodItem = components["schemas"]["DeliveryMethodResponse"];
-
-/** The most active methods the API allows (docs/features/delivery/spec.md, P16); the API refuses the 21st. */
-export const ACTIVE_LIMIT = 20;
 
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do metod dostawy.";
 export const EMPTY_MESSAGE = "Brak metod dostawy. Dodaj pierwszą, żeby sklep przyjmował zamówienia.";
@@ -16,8 +13,7 @@ function failureMessage(status: number): string {
 
 /**
  * The list of the delivery methods: every method in one answer, without pages, in the order of the API (the active ones
- * by position, the inactive ones below). The panel keeps that order and counts only what it shows for „Aktywne: N z 20”;
- * the limit itself is the API's.
+ * by position, the inactive ones below). The panel keeps that order.
  */
 export function useDeliveryMethodList() {
   const items = ref<DeliveryMethodItem[]>([]);
@@ -27,8 +23,6 @@ export function useDeliveryMethodList() {
   const forbidden = ref(false);
   // Only the newest request may change the state; an older one that finishes late is ignored.
   let latest = 0;
-
-  const activeCount = computed(() => items.value.filter((method) => method.active).length);
 
   async function load(): Promise<void> {
     const request = ++latest;
@@ -60,5 +54,5 @@ export function useDeliveryMethodList() {
 
   onMounted(() => void load());
 
-  return { items, loading, loaded, error, forbidden, activeCount, retry: load };
+  return { items, loading, loaded, error, forbidden, retry: load };
 }

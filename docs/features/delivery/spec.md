@@ -30,7 +30,7 @@ Zakres: `apps/api/src/Delivery` (nowy), `apps/api/src/Pricing/Domain/Basket`, `a
 
 - Nowy moduł `Delivery`: metody dostawy (nazwa, opis czasu dostawy, cena brutto, próg darmowej dostawy, aktywność,
   kolejność, szablon linku śledzenia) i wycena dostawy dla wartości towarów.
-- API panelu `/api/v1/admin/delivery-methods` (lista, dodanie, odczyt, zmiana) i ekran panelu „Dostawa” dla roli
+- API panelu `/api/v1/admin/delivery-methods` (lista, dodanie, odczyt, zmiana) i ekran panelu „Metody dostawy” dla roli
   `admin`.
 - Podział kosztu dostawy na stawki VAT towarów zamówienia w Pricing.
 - Koszyk: `delivery` z najniższym kosztem („Dostawa od X zł”), brakującą do progu kwotą i opcjami z sumą do zapłaty.
@@ -72,7 +72,7 @@ Decyzje właściciela:
 | P4 | VAT od dostawy: brutto dostawy dzieli się proporcjonalnie do brutto towarów zamówienia po rabatach w poszczególnych stawkach VAT, a każdy udział dostaje stawkę swoich towarów (nie 23% z urzędu ani stawkę z faktury przewoźnika). Podstawa: art. 29a ust. 6 pkt 2 ustawy o VAT (Dz.U. 2025 poz. 775) i interpretacje indywidualne Dyrektora KIS: z 4.02.2022, 0114-KDIP4-2.4012.862.2021.1.MC (stanowisko z kluczem opartym o ceny brutto towarów uznane za prawidłowe), oraz z 18.03.2024, 0114-KDIP4-1.4012.66.2024.2.DP (stawki towarów i podział proporcjonalny). Reguła dotyczy modelu: krajowa sprzedaż towarów opodatkowanych VAT, dostawę organizuje sprzedawca jako element sprzedaży, jedna stała cena brutto metody. Właściciel nie ma księgowej; regułę przyjął na podstawie tych źródeł. |
 | P5 | Jedna stała cena brutto na metodę. Bez cen zależnych od wagi i gabarytu. |
 | P6 | Darmowa dostawa: opcjonalny próg na metodę, porównywany z wartością towarów po promocjach katalogowych, przed rabatem koszykowym i kodem (R12 PROMOTIONS-2: kod nie odbiera już darmowej dostawy). Koszt metody liczy Pricing w wycenie koszyka (`QuoteBasket`, `docs/features/promotions/spec.md`): 0 od progu, a także dla metod z progiem, gdy wygrywa kombinacja z promocją darmowej dostawy (R11); metody bez progu zostają płatne. Wycena dostaje od Cart i Ordering koszt i próg metod; przed wyborem metody wybór kombinacji używa najtańszej metody, po wyborze jej kosztu (R13). Odczyt koszyka z kodem (podgląd w kasie) i podsumowanie kasy pokazują koszt dostawy i „Do darmowej dostawy brakuje Y zł” liczone z tej samej wyceny; strona koszyka nie ma pola kodu. |
-| P7 | Ekran panelu „Dostawa” dla roli `admin`: nazwa, opis (czas dostawy), cena brutto, próg „darmowa od”, aktywność, kolejność wyświetlania, szablon linku śledzenia. |
+| P7 | Ekran panelu „Metody dostawy” (sekcja System) dla roli `admin`: nazwa, opis (czas dostawy), cena brutto, próg „darmowa od”, aktywność, kolejność wyświetlania, szablon linku śledzenia. |
 | P8 | Koszyk pokazuje „Dostawa od X zł” (najtańsza aktywna metoda) i „Do darmowej dostawy brakuje Y zł”, policzone przez API. Metodę wybiera się dopiero w kasie. |
 | P9 | Numer przesyłki wpisuje pracownik przy „Wyślij”, opcjonalnie. Przewoźnik to nazwa metody (bez osobnego pola przewoźnika). Link śledzenia jest w e-mailu „wysłane” i na stronie zamówienia klienta. |
 | P10 | „Dostarczone” i brak wysyłek częściowych bez zmian. |
@@ -109,7 +109,7 @@ Założenia architektoniczne:
   kształtu zdarzeń); rozbieżność to poprawka planu przed startem zadań.
 - **Zasoby spoza repo: brak.** Rola `admin` istnieje (`StaffUser.php:20`, `infra/keycloak/realms/backoffice.json:92`),
   więc bez zmian w Keycloaku i w chartcie.
-- **użytkownik, po zakończeniu rolloutu na serwerze:** dodanie aktywnych metod dostawy w panelu „Dostawa” (sekcja „Wdrożenie i zgodność wersji”);
+- **użytkownik, po zakończeniu rolloutu na serwerze:** dodanie aktywnych metod dostawy w panelu „Metody dostawy” (sekcja „Wdrożenie i zgodność wersji”);
   do tego czasu kasa na serwerze nie przyjmuje zamówień.
 
 ## Stan obecny
@@ -380,18 +380,18 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 
 ## W9. Panel
 
-- Ekran „Dostawa” (`apps/admin/src/delivery/`, widoki `DeliveryMethodsView` i `DeliveryMethodFormView` w
+- Ekran „Metody dostawy” (`apps/admin/src/delivery/`, widoki `DeliveryMethodsView` i `DeliveryMethodFormView` w
   `apps/admin/src/views/`, wzorzec `DiscountCodeFormView` i `apps/admin/src/prices/parseGross.ts`), pozycja menu
-  „Dostawa” z `visible(staff)` tylko dla `admin` (`apps/admin/src/layout/menu.ts`), trasy z kontrolą roli jak inne
+  „Metody dostawy” w sekcji System z `visible(staff)` tylko dla `admin` (`apps/admin/src/layout/menu.ts`), trasy z kontrolą roli jak inne
   ekrany tylko dla `admin`.
 - Lista bez stronicowania: tabela z kolumnami „Nazwa”, „Rodzaj” („Kurier” albo „Odbiór w punkcie”), „Cena”, „Darmowa od” („—” bez progu), „Kolejność”, „Status”;
   aktywne na górze w kolejności API, pod nimi nieaktywne z etykietą „Nieaktywna” (wyciszony ton). Nad tabelą
-  „Aktywne: N z 20” i przycisk „Dodaj metodę”. Stany: ładowanie, błąd z „Spróbuj ponownie”, pusta lista „Brak metod
+  przycisk „Dodaj metodę”. Stany: ładowanie, błąd z „Spróbuj ponownie”, pusta lista „Brak metod
   dostawy. Dodaj pierwszą, żeby sklep przyjmował zamówienia.”.
 - Formularz (dodanie i zmiana): „Nazwa”, „Opis (czas dostawy)”, „Rodzaj dostawy” (radio „Kurier pod adres”,
   domyślnie, albo „Odbiór w punkcie”), „Cena brutto (zł)”, „Darmowa od (zł, opcjonalnie)”,
   „Aktywna”, „Kolejność”, „Link śledzenia (opcjonalnie)” z podpowiedzią „Adres https:// z {numer} w miejscu numeru
-  przesyłki”. Naruszenia API przy polach, 409 nad formularzem z focusem na komunikacie, zapis z komunikatem jak inne
+  przesyłki”. Naruszenia API i 409 zajętej nazwy przy polach, pozostałe 409 nad formularzem z focusem na komunikacie, zapis z komunikatem jak inne
   formularze panelu i powrotem do listy. Kwoty w zł z przecinkiem (`parseGross`); puste „Darmowa od” → `null`.
   Bezpieczeństwo zmian w formularzu (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”): szkic zmienia
   tylko pracownik. Pola są wyłączone od wysłania zapisu do jego wyniku i na czas odczytu stanu z serwera („Sprawdź
@@ -491,7 +491,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 - Stary kod (poprzednia wersja `api`, `worker` i workerów komend) nie zna kolumn dostawy: zamówienie z kosztem
   dostawy odczytałby z sumą bez dostawy (e-mail z potwierdzeniem, kwota płatności, zwrot, suma klienta). Takie
   zamówienie nie może powstać w oknie wymiany podów, bo na serwerze po wdrożeniu nie ma żadnej metody dostawy, a bez
-  aktywnej metody nowe API nie składa zamówień (W5). Dlatego administrator dodaje metody w panelu „Dostawa” dopiero
+  aktywnej metody nowe API nie składa zamówień (W5). Dlatego administrator dodaje metody w panelu „Metody dostawy” dopiero
   po zakończeniu rolloutu, gdy jednocześnie: przebieg `deploy.yml` się zakończył; aplikacja Argo `shop` ma
   `operationState.phase` `Succeeded`, a `syncResult.revision` i `sync.revision` są równe nowemu snapshotowi
   `deploy-images` (polecenie w runbooku `infra/k8s/README.md`, sekcja 7, „Sprawdzenie”); aplikacje są `Synced`
@@ -514,7 +514,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 - Kształt wiadomości i zdarzeń się nie zmienia (`OrderShipped` bez zmian), więc test kształtu zdarzeń
   ASYNC-RELIABILITY przechodzi bez nowych zapisów.
 - Po wdrożeniu na serwer bez metod dostawy kasa nie przyjmuje zamówień, dopóki administrator nie doda aktywnej metody
-  w panelu „Dostawa” (krok użytkownika, dopiero po zakończeniu rolloutu opisanym wyżej; `delivery:seed-demo` na serwerze
+  w panelu „Metody dostawy” (krok użytkownika, dopiero po zakończeniu rolloutu opisanym wyżej; `delivery:seed-demo` na serwerze
   wymagałby `--force-reset`).
 
 ## Scenariusze błędów
@@ -553,7 +553,7 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
 - `docs/features/order-management/spec.md`: zwrot pełnej kwoty z dostawą (P3 tamtej specyfikacji), reguła wysyłki
   z numerem przesyłki i jego poprawianie po wysyłce, „Poza zakresem” (`:30`).
 - `docs/features/pricing/spec.md`: podział kosztu dostawy na stawki VAT i `SplitDeliveryCost`.
-- `docs/features/admin-screens/spec.md`: ekran „Dostawa”, dostawa i przesyłka w szczegółach zamówienia, pole numeru
+- `docs/features/admin-screens/spec.md`: ekran „Metody dostawy”, dostawa i przesyłka w szczegółach zamówienia, pole numeru
   w oknie „Wyślij”, akcja „Zmień numer przesyłki”.
 - `docs/features/admin-features/spec.md` (`:164-166`): przychód = towary po rabatach bez dostawy; suma klienta
   z dostawą.
@@ -612,7 +612,7 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
     403; bez tokena 401; nieznane zamówienie 404; żadne zdarzenie, e-mail ani wpis historii nie powstaje. Test
     jednostkowy `Order::changeTrackingNumber` (strażnik statusu). Vitest okna numeru (etykieta, focus, `aria-live`).
     E2E: poprawienie numeru w panelu, strona zamówienia klienta pokazuje nowy numer i link.
-11. **Panel.** Vitest ekranu „Dostawa” (lista z nieaktywnymi, licznik, stany, formularz, naruszenia przy polach, 409)
+11. **Panel.** Vitest ekranu „Metody dostawy” (lista z nieaktywnymi, stany, formularz, naruszenia przy polach, 409)
     i okna „Wyślij”. E2E: dodanie, zmiana, wyłączenie metody; pozycja menu ukryta dla roli bez dostępu.
 12. **Dane demo.** `OrdersVerifier` przechodzi na danych wygenerowanych (dostawa 0) i odrzuca zamówienie, którego
     `total_net`, `total_vat` albo `total_gross` nie równa się sumie linii z `delivery_net`, `delivery_vat` albo

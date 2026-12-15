@@ -21,7 +21,7 @@ etykiety adresów („Dom”, „Praca”), adres w zamówieniu jako referencja.
 | D2 | Klient dodaje, zmienia i usuwa adresy oraz ustawia jeden adres domyślny (`/api/v1/me/addresses`). Pierwszy adres zostaje domyślny; usunięcie domyślnego zostawia klienta bez domyślnego. Limit 20 adresów na klienta (409). Cudzy albo nieistniejący adres to 404. |
 | D3 | Kasa klienta: lista zapisanych adresów wypełnia formularz, domyślny jest wybrany od razu. Do odczytu zapisanych adresów i danych do faktury (także nieudanego) pola formularza są zablokowane, żeby wpisane wartości nie mieszały się z wypełnianymi. Pole „Zapisz adres na koncie” jest **domyślnie odznaczone**; zaznaczone zapisuje adres (klucz `saveAddress`) w transakcji złożenia zamówienia. Adres już zapisany (te same wartości po normalizacji) nie jest dublowany; przy pełnym limicie zamówienie powstaje bez zapisu adresu. |
 | D4 | Zamówienie dalej przechowuje kopię adresu, nigdy referencję do adresu klienta. |
-| D5 | Metoda dostawy ma rodzaj: `courier` (kurier na adres) albo `pickup_point` (punkt odbioru), ustawiany w panelu „Dostawa”. Wycena dostawy bez zmian. |
+| D5 | Metoda dostawy ma rodzaj: `courier` (kurier na adres) albo `pickup_point` (punkt odbioru), ustawiany w panelu „Metody dostawy”. Wycena dostawy bez zmian. |
 | D6 | Punkty odbioru to demonstracyjna baza w module `Delivery` (tabela `delivery_pickup_point`: kod, nazwa, ulica, kod pocztowy, miejscowość, godziny otwarcia), tworzona wyłącznie przez generator danych demo i seed. Bez edycji w panelu, mapy i przewoźnika. |
 | D7 | Wyszukiwanie punktów: publiczne `GET /api/v1/pickup-points?query=`: początek kodu pocztowego albo nazwy miejscowości (bez wielkości liter), od 2 znaków, najwyżej 20 wyników, sortowanie po miejscowości i kodzie punktu. |
 | D8 | Metoda `pickup_point` wymaga w kasie wyboru punktu (`pickupPointId`) i nie przyjmuje adresu dostawy; metoda `courier` wymaga adresu i nie przyjmuje punktu (422). Kontakt (imię i nazwisko, telefon) jest wymagany zawsze. |
@@ -45,5 +45,5 @@ etykiety adresów („Dom”, „Praca”), adres w zamówieniu jako referencja.
   osoba z imieniem, nazwiskiem i adresem z formularza, które śledzą późniejsze zmiany formularza, dopóki klient ich nie
   zmieni; zapamiętane dane klienta je zastępują, także gdy przyjdą po wyborze punktu. Szczegół zamówienia na koncie i strona statusu pokazują „Punkt odbioru” albo „Adres
   dostawy”.
-- Panel: rodzaj metody w formularzu i na liście „Dostawa” (`docs/features/delivery/spec.md`, W9); szczegół
+- Panel: rodzaj metody w formularzu i na liście „Metody dostawy” (`docs/features/delivery/spec.md`, W9); szczegół
   zamówienia pokazuje punkt odbioru zamiast adresu.

@@ -8,12 +8,12 @@ import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ACTIVE_LIMIT, type DeliveryMethodItem, EMPTY_MESSAGE, useDeliveryMethodList } from "@/delivery/useDeliveryMethodList";
+import { type DeliveryMethodItem, EMPTY_MESSAGE, useDeliveryMethodList } from "@/delivery/useDeliveryMethodList";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
 
 const list = useDeliveryMethodList();
-const { items, loading, loaded, error, forbidden, activeCount } = list;
+const { items, loading, loaded, error, forbidden } = list;
 
 const priceOf = (method: DeliveryMethodItem) => formatMoney(method.priceGross, CURRENCY);
 const freeFromOf = (method: DeliveryMethodItem) => (method.freeFromGross === null ? "—" : formatMoney(method.freeFromGross, CURRENCY));
@@ -41,23 +41,15 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
 <template>
   <div class="flex flex-col gap-3">
     <PageHeader
-      title="Dostawa"
-      :crumbs="[{ label: 'Sklep' }, { label: 'Dostawa' }]"
+      title="Metody dostawy"
+      :crumbs="[{ label: 'System' }, { label: 'Metody dostawy' }]"
     />
 
     <Card class="gap-0 py-0">
       <div
         v-if="!forbidden"
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-separator px-4 py-3"
+        class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-b border-separator px-4 py-3"
       >
-        <p
-          v-if="loaded"
-          data-testid="active-count"
-          class="text-sm font-semibold text-heading"
-        >
-          Aktywne: {{ activeCount }} z {{ ACTIVE_LIMIT }}
-        </p>
-        <span v-else />
         <div class="flex flex-wrap items-start gap-2">
           <Button as-child>
             <RouterLink
