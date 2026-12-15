@@ -38,10 +38,9 @@ final class DeliveryVoterTest extends TestCase
      * @param list<string> $roles
      */
     #[DataProvider('staffRoles')]
-    public function testOnlyAnAdministratorManagesAndExportsDeliveryMethods(array $roles, int $expected): void
+    public function testOnlyAnAdministratorManagesDeliveryMethods(array $roles, int $expected): void
     {
         self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles)));
-        self::assertSame($expected, $this->vote(new StaffUser(self::STAFF_ID, 'staff', $roles), DeliveryAttributes::EXPORT_DELIVERY_METHODS));
     }
 
     /**

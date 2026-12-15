@@ -27,7 +27,6 @@ const ALLOWED = {
   exportDiscountCodes: ["admin", "marketing"],
   moderateReviews: ["admin", "marketing"],
   manageContent: ["admin", "marketing"],
-  exportDeliveryMethods: ["admin"],
   exportWarehouses: ["admin", "marketing", "support", "warehouse"],
   exportSalesReport: ["admin"],
   viewAllExports: ["admin"],
@@ -76,7 +75,6 @@ export const canModerateReviews = (staff: StaffMe | null): boolean => allows(sta
 /** „Treści” (docs/features/content/spec.md): banners, sections of the home page and information pages. */
 export const canManageContent = (staff: StaffMe | null): boolean => allows(staff, "manageContent");
 export const canExportDiscountCodes = (staff: StaffMe | null): boolean => allows(staff, "exportDiscountCodes");
-export const canExportDeliveryMethods = (staff: StaffMe | null): boolean => allows(staff, "exportDeliveryMethods");
 export const canExportWarehouses = (staff: StaffMe | null): boolean => allows(staff, "exportWarehouses");
 /** The filter „Autor” of „Eksporty”: the administrator sees the jobs of everyone, the others only their own. */
 export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staff, "viewAllExports");

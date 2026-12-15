@@ -11,13 +11,7 @@ import { Card } from "@/components/ui/card";
 import { ACTIVE_LIMIT, type DeliveryMethodItem, EMPTY_MESSAGE, useDeliveryMethodList } from "@/delivery/useDeliveryMethodList";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
-import CsvExportButton from "@/components/list/CsvExportButton.vue";
-import { canExport, type ExportFilters } from "@/csv/csvExport";
-import { useAuthStore } from "@/stores/auth";
 
-const auth = useAuthStore();
-// The list has no filters: the export is the whole list.
-const noFilters = (): ExportFilters => ({});
 const list = useDeliveryMethodList();
 const { items, loading, loaded, error, forbidden, activeCount } = list;
 
@@ -65,11 +59,6 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
         </p>
         <span v-else />
         <div class="flex flex-wrap items-start gap-2">
-          <CsvExportButton
-            v-if="canExport(auth.staff, 'delivery_methods') && !forbidden"
-            type="delivery_methods"
-            :filters="noFilters"
-          />
           <Button as-child>
             <RouterLink
               data-testid="add-delivery-method"

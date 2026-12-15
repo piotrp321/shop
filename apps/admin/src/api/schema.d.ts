@@ -3275,7 +3275,7 @@ export interface components {
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
-             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `reviews`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).
+             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `reviews`, `promotions`, `discount_codes`, `warehouses` or `sales_report` (the days of the sales report).
              * @example products
              */
             type: string;

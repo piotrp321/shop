@@ -3,7 +3,6 @@ import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 import {
   canExportCustomers,
-  canExportDeliveryMethods,
   canExportDiscountCodes,
   canExportOrders,
   canExportPaymentRefunds,
@@ -33,7 +32,6 @@ export type ExportType =
   | "reviews"
   | "promotions"
   | "discount_codes"
-  | "delivery_methods"
   | "warehouses"
   | "sales_report";
 
@@ -51,7 +49,6 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   reviews: { label: "Opinie", allowed: canModerateReviews },
   promotions: { label: "Promocje", allowed: canExportPromotions },
   discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
-  delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },
   warehouses: { label: "Magazyny", allowed: canExportWarehouses },
   sales_report: { label: "Raport sprzedaży", allowed: canExportSalesReport },
 };

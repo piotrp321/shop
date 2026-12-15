@@ -43,7 +43,6 @@ async function mountView(roles: StaffMe["roles"] = ["admin"]) {
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
-      { path: "/exports", name: "exports", component: empty },
       { path: "/delivery", name: "delivery", component: empty },
       { path: "/delivery/new", name: "delivery-method-new", component: empty },
       { path: "/delivery/:id", name: "delivery-method", component: empty },
@@ -194,30 +193,4 @@ describe("DeliveryMethodsView", () => {
     expect(wrapper.find("[data-testid=active-count]").exists()).toBe(false);
   });
 
-  describe("„Eksportuj CSV”", () => {
-    it.each([["admin"]] as const)("starts for the %s an export of the whole list, without filters", async (role) => {
-      serve([method("Kurier")]);
-      wrapper = await mountView([role]);
-
-      await wrapper.get("[data-testid=csv-export]").trigger("click");
-      await flushPromises();
-
-      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "delivery_methods", filters: {} } });
-      expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
-    });
-
-    it.each([[["support"]], [["marketing"]], [["warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
-      serve([method("Kurier")]);
-      wrapper = await mountView(roles);
-
-      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
-    });
-
-    it("is not there when the API refuses the list to an administrator", async () => {
-      mocks.get.mockResolvedValue({ data: undefined, response: { status: 403 } });
-      wrapper = await mountView(["admin"]);
-
-      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
-    });
-  });
 });

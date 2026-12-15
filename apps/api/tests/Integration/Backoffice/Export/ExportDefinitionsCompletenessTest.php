@@ -31,7 +31,6 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/reviews' => 'reviews',
         '/api/v1/admin/promotions' => 'promotions',
         '/api/v1/admin/discount-codes' => 'discount_codes',
-        '/api/v1/admin/delivery-methods' => 'delivery_methods',
         '/api/v1/admin/warehouses' => 'warehouses',
         '/api/v1/admin/reports/sales' => 'sales_report',
     ];
@@ -50,6 +49,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/content/home-sections' => 'the sections of the home page (at most 8 records of the editable content)',
         '/api/v1/admin/content/pages' => 'the six information pages of the store (a fixed set)',
         '/api/v1/admin/dashboard' => 'the dashboard (the spec: no export)',
+        '/api/v1/admin/delivery-methods' => 'the delivery methods (at most 20 active, all on one screen): no export by the decision of the owner (docs/features/delivery/spec.md)',
         '/api/v1/admin/exports' => 'the jobs of the exports themselves',
         '/api/v1/admin/filterable-parameters' => 'the names of the parameters offered as filters of the store listing: a list of names, not records',
         '/api/v1/admin/invoices' => 'the documents of Invoicing: no export in docs/features/invoicing/spec.md (a decision of the owner if wanted)',
