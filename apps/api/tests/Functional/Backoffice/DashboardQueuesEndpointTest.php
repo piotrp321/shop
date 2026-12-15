@@ -185,7 +185,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         BackofficeOrderFixture::order($this->connection, 'returned', '-20 days', 'R-100008', refundDueAt: self::at('-6 days'), refundCompletedAt: self::at('-5 days'));
         $delivered = BackofficeOrderFixture::order($this->connection, 'delivered', '-10 days', 'R-100009');
         // Two requests waiting for a decision, one a complaint past the term of its answer, and one decided.
-        foreach ([['submitted', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-30 days'], ['rejected', 'complaint', '-16 days']] as $sequence => [$status, $kind, $submittedAt]) {
+        foreach ([['submitted', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-30 days'], ['rejected', 'complaint', '-30 days']] as $sequence => [$status, $kind, $submittedAt]) {
             $id = (string) Uuid::v7();
             $decided = 'submitted' !== $status;
             $this->connection->insert('ordering_return_request', [
