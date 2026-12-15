@@ -23,6 +23,7 @@ final class SeedDemoScriptTest extends TestCase
         'invoicing:seed-demo',
         'review:seed-demo',
         'inventory:seed-demo',
+        'backoffice:seed-demo',
     ];
 
     private string $dir;
