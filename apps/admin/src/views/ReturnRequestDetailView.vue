@@ -45,7 +45,8 @@ const { request, loading, error, forbidden, notFound, busy } = detail;
 const auth = useAuthStore();
 
 // The order of the request: its customer, lines, returns and documents, read again with each version of the request
-// (an acceptance registers a return). A failure only leaves out what it would add.
+// (an acceptance registers a return). Another order is never shown for the request: the one of the previous request
+// goes at once, and a failure says what it leaves out.
 const orderId = () => request.value?.orderId ?? "";
 const order = ref<components["schemas"]["BackofficeOrder"] | null>(null);
 const orderFailed = ref(false);
@@ -54,6 +55,10 @@ watch(
   () => (request.value ? `${request.value.orderId}:${request.value.version}` : null),
   async (key) => {
     const read = ++orderRead;
+    orderFailed.value = false;
+    if (key === null || order.value?.orderId !== orderId()) {
+      order.value = null;
+    }
     if (key === null) {
       return;
     }
@@ -65,6 +70,7 @@ watch(
       }
     } catch {
       if (read === orderRead) {
+        order.value = null;
         orderFailed.value = true;
       }
     }
@@ -585,11 +591,18 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
                 {{ orderReturn.restock ? "Przyjęty na stan" : "Czeka na przyjęcie" }}
               </Badge>
             </dd>
-            <template v-if="correction">
+            <template v-if="correction || (documents.error.value && !documents.forbidden.value)">
               <dt class="text-muted-foreground">
                 Korekta
               </dt>
-              <dd>
+              <dd
+                v-if="!correction"
+                data-testid="return-correction-error"
+                class="text-muted-foreground"
+              >
+                Nie udało się wczytać dokumentów zamówienia.
+              </dd>
+              <dd v-else>
                 <RouterLink
                   data-testid="return-correction"
                   class="rounded-sm font-bold text-heading hover:underline"
@@ -633,11 +646,20 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
 
       <div class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1">
         <FormSection
-          v-if="order"
           title="Zgłaszający"
           data-testid="request-customer"
         >
-          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          <p
+            v-if="order === null"
+            data-testid="request-customer-state"
+            class="text-sm text-muted-foreground"
+          >
+            {{ orderFailed ? "Nie udało się wczytać danych klienta z zamówienia." : "Wczytywanie danych klienta…" }}
+          </p>
+          <dl
+            v-else
+            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+          >
             <dt class="text-muted-foreground">
               Klient
             </dt>

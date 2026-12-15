@@ -340,12 +340,46 @@ describe("ReturnRequestDetailView", () => {
       expect(text("request-answer-due")).toBe("Termin odpowiedzi: 26.11.2026 Po terminie");
     });
 
-    it("leaves out the customer and the return when the order cannot be read, and says so in the card of the return", async () => {
+    it("says in the customer and the return that the order cannot be read", async () => {
       serve(accepted(), 500);
       wrapper = await mountView();
 
-      expect(wrapper.find("[data-testid=request-customer]").exists()).toBe(false);
+      expect(text("request-customer-state")).toBe("Nie udało się wczytać danych klienta z zamówienia.");
+      expect(wrapper.find("[data-testid=request-customer-email]").exists()).toBe(false);
       expect(text("request-return")).toContain("Nie udało się wczytać zwrotu z zamówienia.");
+    });
+
+    it("says that the documents cannot be read in the place of the correction", async () => {
+      serve(accepted(), orderOfRequest());
+      const served = mocks.get.getMockImplementation()!;
+      mocks.get.mockImplementation(async (path: string, options?: unknown) => (path === ORDER_INVOICES ? { data: undefined, response: { status: 500 } } : served(path, options)));
+      wrapper = await mountView("q-1", ["admin"]);
+
+      expect(text("return-correction-error")).toBe("Nie udało się wczytać dokumentów zamówienia.");
+      expect(wrapper.find("[data-testid=return-correction]").exists()).toBe(false);
+    });
+
+    it("never shows the customer of the previous request while the order of the next one is on its way", async () => {
+      const next = card({ id: "q-2", number: "R-100002/1", orderId: "o-2", orderNumber: "R-100002" });
+      mocks.get.mockImplementation(async (path: string, options?: { params: { path: Record<string, string> } }) => {
+        const keys = options?.params.path ?? {};
+        if (path === ORDER) {
+          return keys.orderId === "o-1" ? { data: orderOfRequest(), response: { status: 200 } } : new Promise(() => {});
+        }
+        if (path === ORDER_INVOICES) {
+          return { data: { items: [] }, response: { status: 200 } };
+        }
+        return { data: keys.requestId === "q-2" ? next : card(), response: { status: 200 } };
+      });
+      wrapper = await mountView("q-1", ["admin"]);
+      expect(text("request-customer-email")).toBe("anna.nowak@example.com");
+
+      await wrapper.router.push("/return-requests/q-2");
+      await flushPromises();
+
+      expect(text("request-customer-state")).toBe("Wczytywanie danych klienta…");
+      expect(wrapper.text()).not.toContain("anna.nowak@example.com");
+      expect(wrapper.find("[data-testid=request-line-sku]").exists()).toBe(false);
     });
   });
 
