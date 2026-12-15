@@ -4,7 +4,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { Eye, Mail, Phone } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute } from "vue-router";
-import { canManageInvoices } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import CardHeader from "@/components/CardHeader.vue";
 import FormSection from "@/components/FormSection.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -35,7 +35,7 @@ const { customer, loading, error, forbidden, notFound, notFoundMessage, retry } 
 const orders = useCustomerOrders(customerId);
 const auth = useAuthStore();
 // The documents of the customer are for the roles that see the invoices (the API checks it again).
-const showInvoices = computed(() => canManageInvoices(auth.staff));
+const showInvoices = computed(() => can(auth.staff, "finance.invoices.view"));
 const billing = useCustomerBillingDetails(customerId, showInvoices);
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).

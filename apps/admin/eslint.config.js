@@ -154,7 +154,7 @@ export default defineConfig([
         {
           ignores: [
             "Alert", "Badge", "Breadcrumb", "Button", "Card", "Checkbox", "Combobox", "Dialog", "Input", "Label",
-            "Select", "Sheet", "Skeleton", "Sonner", "Switch", "Table", "Textarea", "Tooltip",
+            "Select", "Sheet", "Skeleton", "Sonner", "Switch", "Table", "Tabs", "Textarea", "Tooltip",
           ],
         },
       ],

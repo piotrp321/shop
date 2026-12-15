@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
-import { canManageProducts } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FormField from "@/components/FormField.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -22,7 +22,7 @@ const { items, loading, loaded, error, busy } = screen;
 
 // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canManage = computed(() => canManageProducts(auth.staff));
+const canManage = computed(() => can(auth.staff, "catalog.products.manage"));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const headingElement = computed<HTMLElement | null>(() => header.value?.heading ?? null);

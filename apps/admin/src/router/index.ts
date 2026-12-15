@@ -3,11 +3,11 @@ import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
 import { installListMemory } from "@/composables/listMemory";
-import { canChangeStock, canCompleteRefunds, canManageContent, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canModerateReviews, canViewCustomers, canViewOrders, canViewSales, canViewSystem } from "@/auth/permissions";
+import { can, type Permission } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import AppLayout from "@/layout/AppLayout.vue";
-import { useAuthStore } from "@/stores/auth";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import AuthCallbackView from "@/views/AuthCallbackView.vue";
 import CategoriesView from "@/views/CategoriesView.vue";
 import CustomerDetailView from "@/views/CustomerDetailView.vue";
@@ -51,6 +51,9 @@ import StaffView from "@/views/StaffView.vue";
 import ReportsSalesView from "@/views/ReportsSalesView.vue";
 import SystemView from "@/views/SystemView.vue";
 import WarehousesView from "@/views/WarehousesView.vue";
+import RoleDetailView from "@/views/RoleDetailView.vue";
+import RoleFormView from "@/views/RoleFormView.vue";
+import RolesView from "@/views/RolesView.vue";
 import FilterableParametersView from "@/views/FilterableParametersView.vue";
 
 type SessionManager = Pick<UserManager, "getUser" | "signinRedirect">;
@@ -60,6 +63,38 @@ type SessionManager = Pick<UserManager, "getUser" | "signinRedirect">;
  * parameters and the position it was left with (`listMemory`, docs/features/admin-design/spec.md, „Powrót do listy”).
  */
 const LIST = { list: true } as const;
+
+type Check = Permission | ((staff: StaffMe | null) => boolean);
+
+async function signedInStaff(): Promise<StaffMe | null> {
+  // The permissions come from /me, which the layout loads only after the route resolves.
+  const auth = useAuthStore();
+  if (auth.staff === null) {
+    await auth.load();
+  }
+  return auth.staff;
+}
+
+function allows(staff: StaffMe | null, check: Check): boolean {
+  return typeof check === "function" ? check(staff) : can(staff, check);
+}
+
+/**
+ * A screen for the staff with the permission (docs/features/staff-rbac/spec.md, „Panel”): the others land on the
+ * dashboard with a message. When /me cannot be read the route is let through: the API checks the access and the view
+ * shows the 403.
+ */
+function screenGuard(check: Check) {
+  return async () => {
+    const staff = await signedInStaff();
+    return staff === null || allows(staff, check) ? true : { name: "dashboard", state: { denied: true } };
+  };
+}
+
+/** The form of a new object (or a change only some staff make): the others go back to the list it belongs to. */
+function formGuard(check: Check, list: string) {
+  return async () => (allows(await signedInStaff(), check) ? true : { name: list });
+}
 
 export function createAppRouter(userManager: SessionManager = getUserManager(), history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -74,51 +109,31 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           { path: "", name: "dashboard", component: DashboardView },
           { path: "profile", name: "profile", component: ProfileView },
           { path: "notifications", name: "notifications", component: NotificationsView },
-          { path: "products", name: "products", component: ProductsView, meta: LIST },
           {
-            path: "products/new",
-            name: "product-new",
-            component: ProductFormView,
-            // Only the staff who may change products create one; the roles come from /me, which the layout loads only after the route resolves.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return canManageProducts(auth.staff) ? true : { name: "products" };
-            },
+            // One path for the list, the preview (read only) and the form of a product, so the menu stays on the list.
+            path: "products",
+            beforeEnter: screenGuard("catalog.products.view"),
+            children: [
+              { path: "", name: "products", component: ProductsView, meta: LIST },
+              // Only the staff who may change products create one.
+              { path: "new", name: "product-new", component: ProductFormView, beforeEnter: formGuard("catalog.products.manage", "products") },
+              { path: ":id", name: "product", component: ProductDetailView },
+              { path: ":id/edit", name: "product-edit", component: ProductFormView },
+            ],
           },
-          // The preview (read only) and the form of a saved product; both are on the path of the list, so the menu stays on it.
-          { path: "products/:id", name: "product", component: ProductDetailView },
-          { path: "products/:id/edit", name: "product-edit", component: ProductFormView },
-          // Every staff member with a role reads the tree; the actions are hidden for the others and the API checks who changes it.
-          { path: "categories", name: "categories", component: CategoriesView, meta: LIST },
+          // The actions of the tree are hidden from the staff who may not change it; the API checks who changes it.
+          { path: "categories", name: "categories", component: CategoriesView, meta: LIST, beforeEnter: screenGuard("catalog.products.view") },
           {
             // One path for the list and the pages, so the menu item of the promotions stays active on a promotion.
             path: "promotions",
-            // Only admin and marketing open the promotions; the others land on the dashboard with a message. When /me cannot be
-            // read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManagePromotions(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("marketing.promotions.manage"),
             children: [
               { path: "", name: "promotions", component: PromotionsView, meta: LIST },
               {
                 path: "new",
                 name: "promotion-new",
                 component: PromotionFormView,
-                // Only the staff who may change promotions create one; the roles come from /me, as for a new product.
-                beforeEnter: async () => {
-                  const auth = useAuthStore();
-                  if (auth.staff === null) {
-                    await auth.load();
-                  }
-                  return canManagePromotions(auth.staff) ? true : { name: "promotions" };
-                },
+                beforeEnter: formGuard("marketing.promotions.manage", "promotions"),
               },
               { path: ":id", name: "promotion", component: PromotionFormView },
             ],
@@ -126,56 +141,33 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           {
             // One path for the list and the pages, so the menu item of the discount codes stays active on a code.
             path: "discount-codes",
-            // Only admin and marketing open the discount codes; the others land on the dashboard with a message. When /me cannot be
-            // read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageDiscountCodes(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("marketing.discount_codes.manage"),
             children: [
               { path: "", name: "discount-codes", component: DiscountCodesView, meta: LIST },
               {
                 path: "new",
                 name: "discount-code-new",
                 component: DiscountCodeFormView,
-                // Only the staff who may change discount codes create one; the roles come from /me, as for a new product.
-                beforeEnter: async () => {
-                  const auth = useAuthStore();
-                  if (auth.staff === null) {
-                    await auth.load();
-                  }
-                  return canManageDiscountCodes(auth.staff) ? true : { name: "discount-codes" };
-                },
+                beforeEnter: formGuard("marketing.discount_codes.manage", "discount-codes"),
               },
               { path: ":id", name: "discount-code", component: DiscountCodeFormView },
             ],
           },
-          // Every staff member with a role reads the list; the actions are hidden for the others and the API checks who changes it.
-          { path: "filterable-parameters", name: "filterable-parameters", component: FilterableParametersView, meta: LIST },
-          { path: "inventory", name: "inventory", component: InventoryView, meta: LIST },
-          // Every staff member with a role reads the warehouses; the actions are hidden for the others and the API checks who changes them.
-          { path: "warehouses", name: "warehouses", component: WarehousesView, meta: LIST },
+          // The views hide the actions from the staff who may not do them; the API checks who changes anything.
+          { path: "filterable-parameters", name: "filterable-parameters", component: FilterableParametersView, meta: LIST, beforeEnter: screenGuard("catalog.products.view") },
+          { path: "inventory", name: "inventory", component: InventoryView, meta: LIST, beforeEnter: screenGuard("inventory.stock.view") },
+          { path: "warehouses", name: "warehouses", component: WarehousesView, meta: LIST, beforeEnter: screenGuard("inventory.stock.view") },
           {
             // One path for the list, the form and the detail, so the menu item of the transfers stays active on a transfer.
-            // Every staff member reads the transfers; creating and changing them is for admin and warehouse (the API checks it).
             path: "stock-transfers",
+            beforeEnter: screenGuard("inventory.stock.view"),
             children: [
               { path: "", name: "stock-transfers", component: StockTransfersView, meta: LIST },
               {
                 path: "new",
                 name: "stock-transfer-new",
                 component: StockTransferFormView,
-                // Only the staff who may change stock create one; the roles come from /me, as for a new product.
-                beforeEnter: async () => {
-                  const auth = useAuthStore();
-                  if (auth.staff === null) {
-                    await auth.load();
-                  }
-                  return canChangeStock(auth.staff) ? true : { name: "stock-transfers" };
-                },
+                beforeEnter: formGuard("inventory.stock.change", "stock-transfers"),
               },
               { path: ":id", name: "stock-transfer", component: StockTransferDetailView },
             ],
@@ -184,70 +176,34 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             path: "system",
             name: "system",
             component: SystemView,
-            // Only the administrators open it; the others land on the dashboard with a message. When /me cannot be read the
-            // route is let through: the API gives no system data to the others and the view says so.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canViewSystem(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("system.status.view"),
           },
           {
             path: "reports/sales",
             name: "reports-sales",
             component: ReportsSalesView,
-            // Only the administrators open it (the API refuses the others); the rest land on the dashboard with a message.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canViewSales(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("reports.sales.view"),
           },
           {
             path: "exports",
             name: "exports",
             component: ExportsView,
             meta: LIST,
-            // The staff who may export some grid; the others land on the dashboard with a message. When /me cannot be read
-            // the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canExportAny(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            // The staff who may export some grid.
+            beforeEnter: screenGuard(canExportAny),
           },
           {
             path: "imports",
             name: "imports",
             component: ImportsView,
             meta: LIST,
-            // The staff who may import some data; the others land on the dashboard with a message (as „Eksporty”).
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canImportAny(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            // The staff who may import some data.
+            beforeEnter: screenGuard(canImportAny),
           },
           {
             // One path for the list and the detail, so the menu item of the orders stays active on a detail.
             path: "orders",
-            // Only the staff with access to the orders open them; the others land on the dashboard with a message. When
-            // /me cannot be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canViewOrders(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("orders.view"),
             children: [
               { path: "", name: "orders", component: OrdersView, meta: LIST },
               { path: ":orderId", name: "order-detail", component: OrderDetailView },
@@ -256,15 +212,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           {
             // One path for the list and the card, so the menu item of the requests stays active on a card.
             path: "return-requests",
-            // The staff who see the orders see their requests; the others land on the dashboard with a message. When /me
-            // cannot be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canViewOrders(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("returns.view"),
             children: [
               { path: "", name: "return-requests", component: ReturnRequestsView, meta: LIST },
               { path: ":requestId", name: "return-request", component: ReturnRequestDetailView },
@@ -275,43 +223,19 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             name: "reviews",
             component: ReviewsView,
             meta: LIST,
-            // Only admin and marketing moderate the reviews; the others land on the dashboard with a message. When /me
-            // cannot be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canModerateReviews(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("catalog.reviews.moderate"),
           },
           {
             path: "payment-refunds",
             name: "payment-refunds",
             component: PaymentRefundsView,
             meta: LIST,
-            // Only admin and support complete the refunds of payments; the others land on the dashboard with a message. When
-            // /me cannot be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canCompleteRefunds(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("finance.refunds.manage"),
           },
           {
             // One path for the list and the card, so the menu item of the invoices stays active on a card.
             path: "invoices",
-            // Only admin and support open the invoices; the others land on the dashboard with a message. When /me cannot
-            // be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageInvoices(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("finance.invoices.view"),
             children: [
               { path: "", name: "invoices", component: InvoicesView, meta: LIST },
               { path: ":invoiceId", name: "invoice", component: InvoiceDetailView },
@@ -320,15 +244,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           {
             // One path for the list and the card, so the menu item of the customers stays active on a card.
             path: "customers",
-            // Only admin and support open the customers; the others land on the dashboard with a message. When /me cannot
-            // be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canViewCustomers(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("customers.view"),
             children: [
               { path: "", name: "customers", component: CustomersView, meta: LIST },
               { path: ":customerId", name: "customer", component: CustomerDetailView, meta: LIST },
@@ -337,32 +253,18 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           {
             // One path for the list and the form, so the menu item of the delivery stays active on a method.
             path: "delivery",
-            // Only the administrators open the delivery methods; the others land on the dashboard with a message. When /me
-            // cannot be read the route is let through: the API checks the access and the view shows the 403.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageDelivery(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            // The list for the staff who see the methods; the form (it has no read-only state) for the ones who change them.
+            beforeEnter: screenGuard("system.delivery_methods.view"),
             children: [
               { path: "", name: "delivery", component: DeliveryMethodsView, meta: LIST },
-              { path: "new", name: "delivery-method-new", component: DeliveryMethodFormView },
-              { path: ":id", name: "delivery-method", component: DeliveryMethodFormView },
+              { path: "new", name: "delivery-method-new", component: DeliveryMethodFormView, beforeEnter: formGuard("system.delivery_methods.manage", "delivery") },
+              { path: ":id", name: "delivery-method", component: DeliveryMethodFormView, beforeEnter: formGuard("system.delivery_methods.manage", "delivery") },
             ],
           },
           {
-            // The contents of the store (banners, sections of the home page, information pages): admin and marketing; the
-            // others land on the dashboard with a message. When /me cannot be read the route is let through: the API checks.
+            // The contents of the store: banners, sections of the home page, information pages.
             path: "content",
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageContent(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("marketing.content.manage"),
             children: [
               { path: "banners", name: "content-banners", component: ContentBannersView, meta: LIST },
               { path: "banners/new", name: "content-banner-new", component: ContentBannerFormView },
@@ -378,40 +280,32 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             path: "settings",
             name: "shop-settings",
             component: ShopSettingsView,
-            // Only the administrators open the settings of the shop; the others land on the dashboard with a message.
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageShopSettings(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("system.shop_settings.manage"),
           },
           {
             path: "staff",
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageStaffSecurity(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("staff.view"),
             children: [
               { path: "", name: "staff", component: StaffView, meta: LIST },
               { path: ":staffId", name: "staff-member", component: StaffMemberView },
             ],
           },
           {
+            // One path for the cards, the details and the form of a role, so the menu item stays active on them.
+            path: "roles",
+            beforeEnter: screenGuard("staff.view"),
+            children: [
+              { path: "", name: "roles", component: RolesView },
+              { path: "new", name: "role-new", component: RoleFormView, beforeEnter: formGuard("staff.roles.manage", "roles") },
+              { path: ":roleId", name: "role", component: RoleDetailView, meta: LIST },
+              { path: ":roleId/edit", name: "role-edit", component: RoleFormView, beforeEnter: formGuard("staff.roles.manage", "roles") },
+            ],
+          },
+          {
             path: "settings/login",
             name: "login-settings",
             component: LoginSettingsView,
-            beforeEnter: async () => {
-              const auth = useAuthStore();
-              if (auth.staff === null) {
-                await auth.load();
-              }
-              return auth.staff === null || canManageStaffSecurity(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
-            },
+            beforeEnter: screenGuard("staff.security.manage"),
           },
           { path: ":pathMatch(.*)*", redirect: "/" },
         ],

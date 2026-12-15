@@ -1,11 +1,12 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { ImportJob } from "@/csv/csvImport";
 import { POLL_INTERVAL_MS } from "@/csv/useExportList";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ImportsView from "@/views/ImportsView.vue";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn() }));
@@ -54,7 +55,7 @@ const page = () => new DOMWrapper(document.body);
 const flat = (value: string) => value.replace(/\s+/g, " ").trim();
 const confirmButton = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => flat(button.textContent ?? "") === name)!;
 
-async function mountView(roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(roles: string[] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -66,7 +67,7 @@ async function mountView(roles: StaffMe["roles"] = ["admin"]) {
   await router.push("/imports");
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(ImportsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return wrapper;

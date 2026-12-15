@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ProfileView from "@/views/ProfileView.vue";
+import { staffWith } from "./staffAccess";
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), DELETE: vi.fn() }));
 const signinRedirect = vi.hoisted(() => vi.fn());
@@ -11,7 +12,7 @@ vi.mock("@/api/client", () => ({ getApiClient: () => api }));
 vi.mock("@/auth/userManager", () => ({ getUserManager: () => ({ signinRedirect }) }));
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const STAFF: StaffMe = { id: "u1", username: "jan.admin", name: "Jan Kowalski", email: "jan@example.com", roles: ["warehouse"], avatar: null };
+const STAFF: StaffMe = { ...staffWith(["warehouse"], { username: "jan.admin" }), name: "Jan Kowalski", email: "jan@example.com", avatar: null };
 const AVATAR = { url: "https://img/a", url2x: "https://img/a2" };
 let wrapper: VueWrapper | undefined;
 

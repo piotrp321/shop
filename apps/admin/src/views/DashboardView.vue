@@ -11,14 +11,14 @@ import { todoFor } from "@/dashboard/todo";
 import { useDashboard } from "@/dashboard/useDashboard";
 import { useRecentOrders } from "@/dashboard/useRecentOrders";
 import { useAccessDenied } from "@/layout/useAccessDenied";
-import { canViewOrders } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { useAuthStore } from "@/stores/auth";
 
 const accessDenied = useAccessDenied();
 
 // The roles come from /me, which the layout loads; the card and the rows only hide what the API would refuse anyway.
 const auth = useAuthStore();
-const ordersAllowed = computed(() => canViewOrders(auth.staff));
+const ordersAllowed = computed(() => can(auth.staff, "orders.view"));
 
 const orders = useRecentOrders(ordersAllowed);
 const { data, error, loading, updatedAt, refresh } = useDashboard(30000, () => void orders.reload());

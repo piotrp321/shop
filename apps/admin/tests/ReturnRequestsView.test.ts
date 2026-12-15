@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -59,7 +60,7 @@ function queries(): Record<string, unknown>[] {
   return mocks.get.mock.calls.filter(([path]) => path === LIST).map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-async function mountView(path = "/return-requests", roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(path = "/return-requests", roles: string[] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -76,7 +77,7 @@ async function mountView(path = "/return-requests", roles: StaffMe["roles"] = ["
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(ReturnRequestsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });

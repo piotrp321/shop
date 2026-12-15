@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { clearLoginProblem } from "@/auth/loginProblem";
 import AppLayout from "@/layout/AppLayout.vue";
 import { useAuthStore } from "@/stores/auth";
+import { staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({ signoutRedirect: vi.fn(), get: vi.fn() }));
 
@@ -48,6 +49,7 @@ async function mountLayout(path = "/", attach = false, pinia = createPinia()) {
           { path: "content/home-sections", name: "content-sections", component: { template: "<div />" } },
           { path: "content/pages", name: "content-pages", component: { template: "<div />" } },
           { path: "staff", name: "staff", component: { template: "<div />" } },
+          { path: "roles", name: "roles", component: { template: "<div />" } },
           { path: "settings/login", name: "login-settings", component: { template: "<div />" } },
         ],
       },
@@ -66,7 +68,7 @@ describe("AppLayout idle logout", () => {
     vi.useFakeTimers();
     clearLoginProblem();
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
-    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
+    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] } });
   });
 
   afterEach(() => {
@@ -104,7 +106,7 @@ describe("AppLayout shell", () => {
   beforeEach(() => {
     clearLoginProblem();
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
-    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
+    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] } });
   });
 
   afterEach(() => {
@@ -278,7 +280,7 @@ describe("AppLayout shell", () => {
   it("does not read /me again when a route guard has loaded the staff member", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
-    useAuthStore().staff = { id: "1", username: "admin", roles: ["admin"] };
+    useAuthStore().staff = staffWith(["admin"], { id: "1", username: "admin" });
 
     await mountShell("/", pinia);
 

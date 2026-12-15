@@ -26,7 +26,7 @@ import { ariaSortOf, DEFAULT_PRODUCT_SORT } from "@/composables/listSort";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { formatDateTime, formatMoneyRange } from "@/prices/format";
-import { canManageProducts } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import BrandFilter from "@/products/BrandFilter.vue";
 import { AVAILABILITY_FILTERS, IMAGES_FILTERS, labelOf, STATUS_FILTERS } from "@/products/filterOptions";
 import PriceRangeFilter from "@/products/PriceRangeFilter.vue";
@@ -58,7 +58,7 @@ watch(degraded, (fromDatabase) => {
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canAdd = computed(() => canManageProducts(auth.staff));
+const canAdd = computed(() => can(auth.staff, "catalog.products.manage"));
 
 const storeUrl = readUrl("VITE_STORE_URL");
 

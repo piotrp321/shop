@@ -3,19 +3,19 @@ import { createApiClient } from "@/api/client";
 import { clearLoginProblem, loginProblem } from "@/auth/loginProblem";
 import { SIGNIN_ATTEMPT_KEY } from "@/auth/signinAttempt";
 
-function setup(options: { token?: string | null; status?: number } = {}) {
+function setup(options: { token?: string | null; status?: number; onForbidden?: () => void } = {}) {
   const userManager = {
     getUser: vi.fn().mockResolvedValue(options.token === null ? null : { access_token: options.token ?? "token-1" }),
     signinRedirect: vi.fn().mockResolvedValue(undefined),
   };
   const fetchMock = vi.fn<(request: Request) => Promise<Response>>(
     async () =>
-      new Response(JSON.stringify({ id: "1", username: "admin", roles: ["admin"] }), {
+      new Response(JSON.stringify({ id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] }), {
         status: options.status ?? 200,
         headers: { "content-type": "application/json" },
       }),
   );
-  const client = createApiClient({ baseUrl: "http://api.test", userManager, fetch: fetchMock });
+  const client = createApiClient({ baseUrl: "http://api.test", userManager, fetch: fetchMock, onForbidden: options.onForbidden });
   return { client, userManager, fetchMock };
 }
 
@@ -68,6 +68,17 @@ describe("API client", () => {
     await client.GET("/api/v1/admin/dashboard");
 
     expect(userManager.signinRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells about a 403 of any request but /me, and about no other status", async () => {
+    const onForbidden = vi.fn();
+
+    await setup({ status: 403, onForbidden }).client.GET("/api/v1/admin/roles");
+    expect(onForbidden).toHaveBeenCalledOnce();
+
+    await setup({ status: 403, onForbidden }).client.GET("/api/v1/admin/me");
+    await setup({ status: 404, onForbidden }).client.GET("/api/v1/admin/roles");
+    expect(onForbidden).toHaveBeenCalledOnce();
   });
 
   it.each([403, 500, 503])("does not redirect on a %i response", async (status) => {

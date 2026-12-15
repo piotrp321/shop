@@ -2,7 +2,7 @@
 import { Pencil, Plus } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { toast } from "vue-sonner";
-import { canManageWarehouses } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -22,7 +22,7 @@ const { items, loading, loaded, error } = screen;
 
 // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canManage = computed(() => canManageWarehouses(auth.staff));
+const canManage = computed(() => can(auth.staff, "inventory.warehouses.manage"));
 // „Eksportuj CSV” of the whole list: it has neither filters nor a search.
 const noFilters = (): ExportFilters => ({});
 

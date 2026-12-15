@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Toaster } from "@/components/ui/sonner";
 import { readUrl } from "@/config";
 import { useIdleLogout } from "@/composables/useIdleLogout";
+import { hasAccess } from "@/auth/permissions";
 import { useAuthStore } from "@/stores/auth";
 import AppMenu from "./AppMenu.vue";
 import AppTopbar from "./AppTopbar.vue";
@@ -31,11 +32,11 @@ const year = new Date().getFullYear();
 let idle: { stop(): void } | undefined;
 
 /**
- * An account of the panel without any staff role (spec: docs/features/admin-features/spec.md, section 0): the API answers it
- * only on /me, so instead of the menu and the page the shell says that the account has no role; the topbar with „Wyloguj”
- * stays. Unknown until /me is read: a member whose /me cannot be read sees the panel as before.
+ * An account of the panel without any permission (docs/features/staff-rbac/spec.md, „Semantyka”): the API answers it only
+ * on /me and its own avatar and notifications, so instead of the menu and the page the shell says that the account has no
+ * access; the topbar with „Wyloguj” stays. Unknown until /me is read: a member whose /me cannot be read sees the panel as before.
  */
-const noStaffRole = computed(() => auth.staff !== null && auth.staff.roles.length === 0);
+const noStaffRole = computed(() => auth.staff !== null && !hasAccess(auth.staff));
 
 const main = ref<HTMLElement | null>(null);
 const noRoleHeading = ref<HTMLElement | null>(null);
@@ -245,7 +246,7 @@ onBeforeUnmount(() => idle?.stop());
             data-testid="no-staff-role"
             class="max-w-2xl border-status-danger text-status-danger *:data-[slot=alert-description]:text-status-danger"
           >
-            <AlertDescription>Twoje konto nie ma roli w panelu. Skontaktuj się z administratorem.</AlertDescription>
+            <AlertDescription>Twoje konto nie ma uprawnień w panelu. Skontaktuj się z administratorem.</AlertDescription>
           </Alert>
         </template>
         <RouterView v-else />

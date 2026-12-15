@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
 import { formatDiscount, formatPeriod, formatUses, STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/discount-codes/format";
-import { canManageDiscountCodes } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type DiscountCodeListItem, type DiscountCodeStatus, useDiscountCodeList } from "@/discount-codes/useDiscountCodeList";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
@@ -27,7 +27,7 @@ const { search, searchHint, query, filtered, items, loading, loaded, error, forb
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canAdd = computed(() => canManageDiscountCodes(auth.staff));
+const canAdd = computed(() => can(auth.staff, "marketing.discount_codes.manage"));
 
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? "all"))?.label);
 

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Pencil, Plus } from "lucide-vue-next";
+import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import { can } from "@/auth/permissions";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
@@ -11,8 +13,12 @@ import { Card } from "@/components/ui/card";
 import { type DeliveryMethodItem, EMPTY_MESSAGE, useDeliveryMethodList } from "@/delivery/useDeliveryMethodList";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
+import { useAuthStore } from "@/stores/auth";
 
 const list = useDeliveryMethodList();
+const auth = useAuthStore();
+// The staff who only see the methods get the list without „Dodaj metodę”, the actions and the links to the form.
+const canManage = computed(() => can(auth.staff, "system.delivery_methods.manage"));
 const { items, loading, loaded, error, forbidden } = list;
 
 const priceOf = (method: DeliveryMethodItem) => formatMoney(method.priceGross, CURRENCY);
@@ -20,15 +26,15 @@ const freeFromOf = (method: DeliveryMethodItem) => (method.freeFromGross === nul
 
 const KIND_LABELS: Record<DeliveryMethodItem["kind"], string> = { courier: "Kurier", pickup_point: "Odbiór w punkcie" };
 
-const columns: ListColumn<DeliveryMethodItem>[] = [
+const columns = computed<ListColumn<DeliveryMethodItem>[]>(() => [
   { key: "name", header: "Nazwa", main: true },
   { key: "kind", header: "Rodzaj", hideBelow: "lg", text: (method) => KIND_LABELS[method.kind] },
   { key: "price", header: "Cena", align: "right" },
   { key: "freeFrom", header: "Darmowa od", hideBelow: "lg", align: "right", text: freeFromOf },
   { key: "position", header: "Kolejność", hideBelow: "lg", align: "right", text: (method) => String(method.position) },
   { key: "status", header: "Status" },
-  { key: "actions", header: "Akcje", align: "right" },
-];
+  ...(canManage.value ? [{ key: "actions", header: "Akcje", align: "right" as const }] : []),
+]);
 
 // An inactive method is shown in a muted tone, below the active ones (the order is the API's).
 const tone = (method: DeliveryMethodItem) => (method.active ? "" : "text-muted-foreground");
@@ -47,7 +53,7 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
 
     <Card class="gap-0 py-0">
       <div
-        v-if="!forbidden"
+        v-if="!forbidden && canManage"
         class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-b border-separator px-4 py-3"
       >
         <div class="flex flex-wrap items-start gap-2">
@@ -78,6 +84,7 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
       >
         <template #cell-name="{ row }">
           <RouterLink
+            v-if="canManage"
             data-testid="method-link"
             class="rounded-sm font-bold break-words hover:underline"
             :class="row.active ? 'text-heading' : 'text-muted-foreground'"
@@ -85,6 +92,12 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
           >
             {{ row.name }}
           </RouterLink>
+          <span
+            v-else
+            data-testid="method-name"
+            class="font-bold break-words"
+            :class="row.active ? 'text-heading' : 'text-muted-foreground'"
+          >{{ row.name }}</span>
         </template>
         <template #cell-kind="{ row }">
           <span
@@ -132,7 +145,10 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
             :filtered="false"
             :empty-text="EMPTY_MESSAGE"
           >
-            <template #action>
+            <template
+              v-if="canManage"
+              #action
+            >
               <Button as-child>
                 <RouterLink
                   data-testid="empty-add-delivery-method"

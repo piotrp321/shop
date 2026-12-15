@@ -2,7 +2,7 @@
 import { Ban, Check, FileWarning, History, Plus, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { toast } from "vue-sonner";
-import { canViewAllImports } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -28,7 +28,7 @@ const list = useImportList();
 const { query, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 const auth = useAuthStore();
-const seesAll = computed(() => canViewAllImports(auth.staff));
+const seesAll = computed(() => can(auth.staff, "system.transfers.view_all"));
 const mayImport = computed(() => canImportAny(auth.staff));
 
 const AUTHOR_OPTIONS: { value: ImportAuthor; label: string }[] = [

@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { focusAfterAction } from "@/lib/focus";
-import { canCompleteRefunds, canManageInvoices, canViewCustomers } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import OrderInvoices from "@/invoices/OrderInvoices.vue";
 import type { OrderInvoice } from "@/invoices/useOrderInvoices";
 import PaymentStateLabel from "@/orders/PaymentState.vue";
@@ -118,11 +118,11 @@ const returnRefundsToDo = computed(() => (canCompleteRefund.value ? (order.value
 const returnsToRestock = computed(() => (canRestockReturn.value ? (order.value?.returns ?? []).filter((candidate) => candidate.restock === null) : []));
 
 // The refunds of payments are completed on their own screen, which only the staff who complete them open.
-const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
+const showPaymentRefundsLink = computed(() => can(auth.staff, "finance.refunds.manage"));
 // The section „Faktury”: only for the staff who may open the invoices.
-const showInvoices = computed(() => canManageInvoices(auth.staff));
+const showInvoices = computed(() => can(auth.staff, "finance.invoices.view"));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
-const showCustomerCard = computed(() => order.value?.customerId != null && canViewCustomers(auth.staff));
+const showCustomerCard = computed(() => order.value?.customerId != null && can(auth.staff, "customers.view"));
 
 // The draft of an internal note is guarded like a form (docs/features/admin-tools/spec.md, N7); it belongs to one order.
 const noteDraft = ref("");

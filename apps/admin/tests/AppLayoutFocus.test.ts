@@ -50,7 +50,8 @@ const routes = [
       { path: "invoices", name: "invoices", component: page("Faktury") },
       { path: "exports", name: "exports", component: page("Eksporty") },
       { path: "staff", name: "staff", component: page("Pracownicy") },
-      { path: "settings/login", name: "login-settings", component: page("Ustawienia logowania") },
+      { path: "roles", name: "roles", component: page("Role i uprawnienia") },
+      { path: "settings/login", name: "login-settings", component: page("Zasady logowania") },
       { path: "imports", name: "imports", component: page("Importy") },
       // A screen whose H1 has no tabindex of its own.
       { path: "orders", name: "orders", component: { template: "<div><h1>Zamówienia</h1></div>" } },
@@ -89,7 +90,7 @@ describe("AppLayout: the focus after a change of page", () => {
     clearLoginProblem();
     promotionsLoaded.value = false;
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
-    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
+    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] } });
   });
 
   afterEach(() => {

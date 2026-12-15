@@ -1,10 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 
 type Item = components["schemas"]["PaymentRefundListItem"];
@@ -48,7 +49,7 @@ function serve(pages: Pages) {
 const queries = () => mocks.get.mock.calls.map((call) => (call[1] as { params: { query: unknown } }).params.query);
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(path = "/payment-refunds", roles: StaffMe["roles"] = ["support"]) {
+async function mountView(path = "/payment-refunds", roles: string[] = ["support"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -63,7 +64,7 @@ async function mountView(path = "/payment-refunds", roles: StaffMe["roles"] = ["
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(PaymentRefundsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });

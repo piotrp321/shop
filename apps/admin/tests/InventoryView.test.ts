@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -6,7 +7,7 @@ import type { components } from "@/api/schema";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import { Select } from "@/components/ui/select";
 import { SEARCH_DEBOUNCE_MS } from "@/inventory/useStockList";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import { DEGRADED_MESSAGE } from "@/components/list/DegradedNotice.vue";
 import InventoryView from "@/views/InventoryView.vue";
 import type { WithOptionalTotal } from "./listPage";
@@ -82,10 +83,10 @@ async function settle() {
 /** Everything is in the body: the windows are teleported there, so a query goes through the whole document. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(roles: StaffMe["roles"] = ["support"], address = "/inventory") {
+async function mountView(roles: string[] = ["support"], address = "/inventory") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -590,7 +591,7 @@ describe("InventoryView", () => {
       expect(page().find("[data-testid=show-history]").exists()).toBe(true);
     });
 
-    it.each([[["support"]], [["marketing"]], [[]]] as StaffMe["roles"][][])("offers only Historia to the roles %j", async (roles) => {
+    it.each([[["support"]], [["marketing"]], [[]]] as string[][][])("offers only Historia to the roles %j", async (roles) => {
       serve({ pages: { "": { items: [item("A")], next: null } } });
       wrapper = await mountView(roles);
 

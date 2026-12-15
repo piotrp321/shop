@@ -1,58 +1,44 @@
 import { describe, expect, it } from "vitest";
-import * as permissions from "@/auth/permissions";
-import type { StaffMe } from "@/stores/auth";
+import { can, hasAccess } from "@/auth/permissions";
+import { staffCan, staffWith } from "./staffAccess";
 
-const staff = (roles: StaffMe["roles"]): StaffMe => ({ id: "u1", username: "anna", roles });
+describe("can", () => {
+  it("answers from the permissions of /me, whatever role they came from", () => {
+    const staff = staffCan("orders.view", "orders.export");
 
-// Who may do what (docs/features/admin-*/spec.md); every role that is not listed may not.
-const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
-  canManageCategories: ["admin", "marketing"],
-  canManageProducts: ["admin", "marketing"],
-  canManagePromotions: ["admin", "marketing"],
-  canManageDiscountCodes: ["admin", "marketing"],
-  canManageDelivery: ["admin"],
-  canManageShopSettings: ["admin"],
-  canChangePrices: ["admin"],
-  canChangeStock: ["admin", "warehouse"],
-  canManageWarehouses: ["admin", "warehouse"],
-  canViewOrders: ["admin", "support", "warehouse"],
-  canCompleteRefunds: ["admin", "support"],
-  canExportProducts: ["admin", "marketing", "support", "warehouse"],
-  canExportPrices: ["admin", "marketing", "support", "warehouse"],
-  canExportStock: ["admin", "marketing", "support", "warehouse"],
-  canExportOrders: ["admin", "support"],
-  canExportCustomers: ["admin", "support"],
-  canExportPaymentRefunds: ["admin", "support"],
-  canExportReturnRequests: ["admin", "support"],
-  canExportPromotions: ["admin", "marketing"],
-  canExportDiscountCodes: ["admin", "marketing"],
-  canModerateReviews: ["admin", "marketing"],
-  canManageContent: ["admin", "marketing"],
-  canExportWarehouses: ["admin", "marketing", "support", "warehouse"],
-  canViewAllExports: ["admin"],
-  canImportPrices: ["admin"],
-  canImportProducts: ["admin", "marketing"],
-  canImportStock: ["admin", "warehouse"],
-  canViewAllImports: ["admin"],
-  canViewCustomers: ["admin", "support"],
-  canManageInvoices: ["admin", "support"],
-  canViewSystem: ["admin"],
-  canManageStaffSecurity: ["admin"],
-  canViewSales: ["admin"],
-  canExportSalesReport: ["admin"],
-};
-const ROLES: StaffMe["roles"] = ["admin", "marketing", "support", "warehouse"];
-
-describe.each(Object.entries(ALLOWED))("%s", (name, allowed) => {
-  const can = permissions[name as keyof typeof permissions];
-
-  it.each(ROLES)("answers for the role %s alone and among other roles", (role) => {
-    expect(can(staff([role]))).toBe(allowed.includes(role));
-    expect(can(staff([...ROLES.filter((other) => !allowed.includes(other)), role]))).toBe(allowed.includes(role));
+    expect(can(staff, "orders.view")).toBe(true);
+    expect(can(staff, "orders.export")).toBe(true);
+    expect(can(staff, "orders.cancel")).toBe(false);
   });
 
-  it("is false without roles and while the staff member is unknown", () => {
-    expect(can(staff([]))).toBe(false);
-    expect(can(null)).toBe(false);
+  it("gives the superadministrator every permission, also without any in /me", () => {
+    const superAdmin = staffWith(["admin"]);
+
+    expect(superAdmin.permissions).toEqual([]);
+    expect(can(superAdmin, "staff.roles.manage")).toBe(true);
+    expect(can(superAdmin, "system.status.view")).toBe(true);
+  });
+
+  it("does not read role names: a role called like a permission grants nothing", () => {
+    const staff = { ...staffCan(), roles: [{ id: "r1", name: "staff.roles.manage" }] };
+
+    expect(can(staff, "staff.roles.manage")).toBe(false);
+  });
+
+  it("is false while the staff member is unknown", () => {
+    expect(can(null, "orders.view")).toBe(false);
+  });
+});
+
+describe("hasAccess", () => {
+  it("is true with any permission and for the superadministrator", () => {
+    expect(hasAccess(staffCan("customers.view"))).toBe(true);
+    expect(hasAccess(staffWith(["admin"]))).toBe(true);
+  });
+
+  it("is false with roles that grant nothing and while the staff member is unknown", () => {
+    const emptyRole = { ...staffCan(), roles: [{ id: "r1", name: "Pusta" }] };
+    expect(hasAccess(emptyRole)).toBe(false);
+    expect(hasAccess(null)).toBe(false);
   });
 });

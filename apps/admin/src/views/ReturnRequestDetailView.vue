@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { canManageInvoices, canViewCustomers } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { useOrderInvoices } from "@/invoices/useOrderInvoices";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -77,7 +77,7 @@ watch(
   },
   { immediate: true },
 );
-const documents = useOrderInvoices(orderId, () => (canManageInvoices(auth.staff) && order.value !== null ? order.value.version : null));
+const documents = useOrderInvoices(orderId, () => (can(auth.staff, "finance.invoices.view") && order.value !== null ? order.value.version : null));
 
 const orderReturn = computed(() => (request.value?.returnId ? (order.value?.returns.find((candidate) => candidate.returnId === request.value!.returnId) ?? null) : null));
 const correction = computed(() => (orderReturn.value ? (documents.invoices.value?.find((document) => document.returnSequence === orderReturn.value!.sequence) ?? null) : null));
@@ -665,7 +665,7 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
             </dt>
             <dd class="min-w-0 break-words">
               <RouterLink
-                v-if="order.customerId && canViewCustomers(auth.staff)"
+                v-if="order.customerId && can(auth.staff, 'customers.view')"
                 data-testid="request-customer-link"
                 class="rounded-sm font-semibold text-heading hover:underline"
                 :to="{ name: 'customer', params: { customerId: order.customerId } }"

@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -7,7 +8,7 @@ import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import { DEGRADED_MESSAGE } from "@/components/list/DegradedNotice.vue";
 import { Select } from "@/components/ui/select";
 import { SEARCH_DEBOUNCE_MS } from "@/products/useProductList";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ProductsView from "@/views/ProductsView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -81,10 +82,10 @@ async function settle() {
   await flushPromises();
 }
 
-async function mountView(roles: StaffMe["roles"] = ["admin"], address = "/products") {
+async function mountView(roles: string[] = ["admin"], address = "/products") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),

@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import CombinationSwitches from "@/components/CombinationSwitches.vue";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { statusLabel, statusVariant } from "@/discount-codes/format";
-import { canManageDiscountCodes } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { useDiscountCodeForm } from "@/discount-codes/useDiscountCodeForm";
 import { useAuthStore } from "@/stores/auth";
 
@@ -59,7 +59,7 @@ const {
 } = useDiscountCodeForm({
   discountCodeId: () => (typeof route.params.id === "string" ? route.params.id : null),
   // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
-  canManage: () => canManageDiscountCodes(auth.staff),
+  canManage: () => can(auth.staff, "marketing.discount_codes.manage"),
   onCreated: (id) => {
     void router.replace({ name: "discount-code", params: { id } });
   },

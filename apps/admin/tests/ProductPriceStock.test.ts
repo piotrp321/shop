@@ -1,10 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ProductFormView from "@/views/ProductFormView.vue";
 
 type ProductEditView = components["schemas"]["ProductEditViewResponse"];
@@ -121,10 +122,10 @@ function serve({ product: shown = product(), prices = [priceItem()], stocks = [s
   });
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
+async function mountForm(path: string, roles: string[] = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -222,7 +223,7 @@ describe("the card „Ceny i stany” of the product form", () => {
       [["warehouse"], ["Przyjęcie: Buty biegowe / czarne", "Korekta: Buty biegowe / czarne", "Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
       [["marketing"], ["Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
       [["support"], ["Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
-    ] as [StaffMe["roles"], string[]][])("offers %s only what the spec allows", async (roles, expected) => {
+    ] as [string[], string[]][])("offers %s only what the spec allows", async (roles, expected) => {
       mounted = await mountForm("/products/p-1/edit", roles);
 
       expect(actionsOf(rowsOf()[0]!)).toEqual(expected);

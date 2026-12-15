@@ -13,7 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { canManageProducts, canModerateReviews } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { type CategoryTreeNode, useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { focusAfterAction } from "@/lib/focus";
@@ -35,9 +35,9 @@ const productId = () => String(route.params.id);
 const { product, loading, error, notFound, busy, priceStock, load, publish, unpublish } = useProductDetail(productId);
 const { nodes: categories } = useCategoryTree();
 
-const canManage = computed(() => canManageProducts(auth.staff));
+const canManage = computed(() => can(auth.staff, "catalog.products.manage"));
 // The reviews screen is for the staff who moderate; the others see the rating and the count without a link.
-const canOpenReviews = computed(() => canModerateReviews(auth.staff));
+const canOpenReviews = computed(() => can(auth.staff, "catalog.reviews.moderate"));
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const publishButton = ref<InstanceType<typeof Button> | null>(null);
 const unpublishButton = ref<InstanceType<typeof Button> | null>(null);
