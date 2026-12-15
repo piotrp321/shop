@@ -7,8 +7,8 @@ namespace App\Backoffice\Application\Access;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 
 /**
- * Who changes access: their id and name for the history, and the effective permissions of their request, which bound
- * what they may give (docs/features/staff-rbac/spec.md, "Reguła przewagi").
+ * Who changes access: their id and name for the history, and their effective permissions, which bound what they may
+ * give (docs/features/staff-rbac/spec.md, "Reguła przewagi"); the changes read them again under the lock of changes.
  */
 final readonly class AccessActor
 {
@@ -26,6 +26,14 @@ final readonly class AccessActor
     public function has(string $permission): bool
     {
         return \in_array($permission, $this->permissions, true);
+    }
+
+    /**
+     * @param list<string> $permissions
+     */
+    public function withPermissions(array $permissions): self
+    {
+        return new self($this->id, $this->name, $this->superAdmin, $permissions);
     }
 
     public static function of(AuthenticatedStaffMember $member): self

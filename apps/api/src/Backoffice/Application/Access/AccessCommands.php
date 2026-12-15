@@ -31,44 +31,44 @@ final readonly class AccessCommands
     public function create(CreateRole $command): void
     {
         $permissions = self::closed($command->permissions);
-        $this->store->lockWrites();
-        AccessRules::assertCanManageRole($command->actor, $permissions);
+        $actor = $this->lockFor($command->actor);
+        AccessRules::assertCanManageRole($actor, $permissions);
         $this->store->nameTaken($command->name, null) && throw new RoleNameTaken();
         $now = $this->clock->now();
         $role = new Role($command->id, $command->name, $command->description, $permissions, 1, $now, $now);
         $this->store->insertRole($role);
-        $this->record($command->actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_CREATED, null, $role->snapshot());
+        $this->record($actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_CREATED, null, $role->snapshot());
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
     public function change(ChangeRole $command): void
     {
         $permissions = self::closed($command->permissions);
-        $this->store->lockWrites();
+        $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->id) ?? throw new RoleNotFound();
         $role->version === $command->expectedVersion || throw new RoleModifiedConcurrently();
-        AccessRules::assertCanManageRole($command->actor, $role->permissions, $permissions);
+        AccessRules::assertCanManageRole($actor, $role->permissions, $permissions);
         $this->store->nameTaken($command->name, $role->id) && throw new RoleNameTaken();
         $changed = new Role($role->id, $command->name, $command->description, $permissions, $role->version + 1, $role->createdAt, $this->clock->now());
         if ($changed->snapshot() === $role->snapshot()) {
             return;
         }
         $this->store->updateRole($changed);
-        $this->record($command->actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_CHANGED, $role->snapshot(), $changed->snapshot());
+        $this->record($actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_CHANGED, $role->snapshot(), $changed->snapshot());
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
     public function delete(DeleteRole $command): void
     {
-        $this->store->lockWrites();
+        $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->id) ?? throw new RoleNotFound();
         $role->version === $command->expectedVersion || throw new RoleModifiedConcurrently();
-        AccessRules::assertCanManageRole($command->actor, $role->permissions);
+        AccessRules::assertCanManageRole($actor, $role->permissions);
         $members = $this->store->memberIds($role->id);
         $this->store->deleteRole($role->id, $this->clock->now());
-        $this->record($command->actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)], null);
+        $this->record($actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)], null);
         foreach ($members as $staffId) {
-            $this->record($command->actor, AccessChange::STAFF, $staffId, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)], null);
+            $this->record($actor, AccessChange::STAFF, $staffId, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)], null);
         }
     }
 
@@ -76,13 +76,13 @@ final readonly class AccessCommands
     public function addMember(AddRoleMember $command): void
     {
         $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
-        $this->store->lockWrites();
+        $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->roleId) ?? throw new RoleNotFound();
         $access = $this->store->access($command->staffId);
         if (\in_array($role->id, $access->roleIds, true)) {
             return;
         }
-        $this->changeMembership($command->actor, $superAdmin, $access, [...$access->roleIds, $role->id], $role, AccessChange::MEMBER_ADDED);
+        $this->changeMembership($actor, $superAdmin, $access, [...$access->roleIds, $role->id], $role, AccessChange::MEMBER_ADDED);
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
@@ -94,14 +94,14 @@ final readonly class AccessCommands
             // An account removed from Keycloak keeps no access; its assignment may still go.
             $superAdmin = false;
         }
-        $this->store->lockWrites();
+        $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->roleId) ?? throw new RoleNotFound();
         $access = $this->store->access($command->staffId);
         if (!\in_array($role->id, $access->roleIds, true)) {
             return;
         }
         $roleIds = array_values(array_diff($access->roleIds, [$role->id]));
-        $this->changeMembership($command->actor, $superAdmin, $access, $roleIds, $role, AccessChange::MEMBER_REMOVED);
+        $this->changeMembership($actor, $superAdmin, $access, $roleIds, $role, AccessChange::MEMBER_REMOVED);
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
@@ -109,7 +109,7 @@ final readonly class AccessCommands
     {
         $permissions = self::closed($command->permissions);
         $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
-        $this->store->lockWrites();
+        $actor = $this->lockFor($command->actor);
         $access = $this->store->access($command->staffId);
         $access->version === $command->expectedVersion || throw new StaffAccessModifiedConcurrently();
         $roleIds = array_values(array_unique($command->roleIds));
@@ -118,15 +118,30 @@ final readonly class AccessCommands
         \count($roles) === \count($roleIds) || throw new UnknownRoles();
         $after = self::union($roles, $permissions);
         $before = $this->permissions->of($command->staffId)->permissions;
-        AccessRules::assertCanManageStaff($command->actor, $command->staffId, $superAdmin, $before, $after);
+        AccessRules::assertCanManageStaff($actor, $command->staffId, $superAdmin, $before, $after);
         if ($roleIds === $access->roleIds && $permissions === $access->permissions) {
             return;
         }
         $this->store->saveAccess(new StaffAccess($command->staffId, $roleIds, $permissions, $access->version + 1), $this->clock->now());
-        $this->record($command->actor, AccessChange::STAFF, $command->staffId, AccessChange::ACCESS_CHANGED,
+        $this->record($actor, AccessChange::STAFF, $command->staffId, AccessChange::ACCESS_CHANGED,
             $this->accessSnapshot($access->roleIds, $access->permissions),
             ['roles' => array_values(array_map(self::ref(...), $roles)), 'permissions' => $permissions],
         );
+    }
+
+    /**
+     * Takes the lock of changes of access and reads the permissions of the actor again under it: a change of their own
+     * roles committed meanwhile bounds what they may give (docs/features/staff-rbac/spec.md, "Współbieżność").
+     *
+     * @throws AccessChangeForbidden when the actor no longer may manage roles
+     */
+    private function lockFor(AccessActor $actor): AccessActor
+    {
+        $this->store->lockWrites();
+        $actor = $actor->superAdmin ? $actor : $actor->withPermissions($this->permissions->of($actor->id)->permissions);
+        $actor->superAdmin || $actor->has(PermissionCatalog::STAFF_ROLES_MANAGE) || throw new AccessChangeForbidden();
+
+        return $actor;
     }
 
     /**

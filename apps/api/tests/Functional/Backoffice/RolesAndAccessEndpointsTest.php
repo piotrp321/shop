@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Access\AccessChangeForbidden;
+use App\Backoffice\Application\Access\ChangeStaffAccess;
 use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Tests\Support\InMemory\InMemoryStaffDirectory;
@@ -12,6 +15,7 @@ use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The roles and the access of the staff (docs/features/staff-rbac/spec.md): the sum of roles and direct permissions,
@@ -222,6 +226,27 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
         $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/history');
         self::assertSame(self::MANAGER, $this->rows('items')[0]['actorId']);
         self::assertSame(['roles' => [['id' => $narrow, 'name' => 'Wąska']], 'permissions' => [P::ORDERS_VIEW, P::ORDERS_CANCEL]], $this->rows('items')[0]['after']);
+    }
+
+    /**
+     * The rule counts what the actor holds under the lock, not what their request read before it: a manager whose
+     * permissions were narrowed meanwhile cannot give what they no longer hold (docs/features/staff-rbac/spec.md,
+     * "Współbieżność").
+     */
+    public function testTheDominanceCountsThePermissionsOfTheActorUnderTheLock(): void
+    {
+        self::staffWithPermissions(self::MANAGER_PERMISSIONS, ['sub' => self::MANAGER, 'preferred_username' => 'kierownik']);
+        $readBeforeTheNarrowing = new AccessActor(self::MANAGER, 'kierownik', false, [...self::MANAGER_PERMISSIONS, P::CUSTOMERS_VIEW]);
+        $bus = self::getContainer()->get('command.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+
+        try {
+            $bus->dispatch(new ChangeStaffAccess(self::ANNA, $readBeforeTheNarrowing, 0, [], [P::CUSTOMERS_VIEW]));
+            self::fail('The stale permissions of the request must not count.');
+        } catch (AccessChangeForbidden) {
+        }
+        $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/access');
+        self::assertSame([], $this->json()['permissions']);
     }
 
     /**
