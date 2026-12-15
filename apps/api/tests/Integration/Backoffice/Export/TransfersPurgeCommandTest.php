@@ -14,6 +14,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
@@ -22,10 +23,12 @@ use Symfony\Component\Uid\Uuid;
 /**
  * `backoffice:transfers:purge` (docs/features/csv-transfer/spec.md, R2, I1, I4): a job a year after its creation goes
  * with its file and its audit; a younger one stays. An import left without its file for a day or unapproved for a week
- * is cancelled, its upload aborted.
+ * is cancelled, its upload aborted. A file left by a failed or cancelled export is swept; the history stays.
  */
 final class TransfersPurgeCommandTest extends KernelTestCase
 {
+    use ClockSensitiveTrait;
+
     /** @var list<string> */
     private array $created = [];
     /** @var list<string> */
@@ -61,6 +64,31 @@ final class TransfersPurgeCommandTest extends KernelTestCase
         self::assertSame([], $connection->fetchFirstColumn('SELECT id FROM backoffice_transfer_audit WHERE transfer_id = ?', [$expired]));
         self::assertSame([], iterator_to_array($this->s3()->listObjectsV2(['Bucket' => 'exports-test', 'Prefix' => $expired])->getContents()));
         self::assertCount(1, iterator_to_array($this->s3()->listObjectsV2(['Bucket' => 'exports-test', 'Prefix' => $kept])->getContents()));
+    }
+
+    public function testTheFileOfAFailedOrCancelledExportIsSweptAndTheFileOfACompletedOrActiveOneStays(): void
+    {
+        $completed = $this->completed();
+        $failed = $this->completed();
+        $cancelled = $this->completed();
+        $running = $this->completed();
+        $connection = $this->connection();
+        // The batch completed the object in Garage, but its removal after the refusal never happened (R5) …
+        $connection->executeStatement("UPDATE backoffice_export SET status = 'failed', size = 0 WHERE id = ?", [$failed]);
+        $connection->executeStatement("UPDATE backoffice_export SET status = 'cancelled' WHERE id = ?", [$cancelled]);
+        // … while an active job may hold its completed object before its status is written.
+        $connection->executeStatement("UPDATE backoffice_export SET status = 'running' WHERE id = ?", [$running]);
+        // The sweep takes only objects older than an hour.
+        self::mockTime(new \DateTimeImmutable('+2 hours'));
+
+        $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('backoffice:transfers:purge'));
+        $tester->execute([]);
+
+        $tester->assertCommandIsSuccessful();
+        foreach ([$completed => 1, $failed => 0, $cancelled => 0, $running => 1] as $id => $objects) {
+            self::assertCount($objects, iterator_to_array($this->s3()->listObjectsV2(['Bucket' => 'exports-test', 'Prefix' => $id])->getContents()), $id);
+        }
+        self::assertCount(4, $connection->fetchFirstColumn('SELECT id FROM backoffice_export WHERE id IN (?, ?, ?, ?)', [$completed, $failed, $cancelled, $running]), 'The jobs stay in the history.');
     }
 
     public function testAnImportWithoutItsFileForADayOrUnapprovedForAWeekIsCancelledAndAnExpiredOneIsRemoved(): void

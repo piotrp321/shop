@@ -202,8 +202,10 @@ final readonly class DbalExportJobs implements ExportJobs
             return false;
         }
 
+        // An object is the file of a completed job, or of an active one between its completion in Garage and in the table;
+        // the object of a failed or cancelled job is a leftover whose removal by its batch did not happen (R2, R5).
         $held = null === $uploadId
-            ? $this->connection->fetchOne('SELECT 1 FROM backoffice_export WHERE id = ?', [$jobId])
+            ? $this->connection->fetchOne("SELECT 1 FROM backoffice_export WHERE id = ? AND status IN ('pending', 'running', 'completed')", [$jobId])
             : $this->connection->fetchOne("SELECT 1 FROM backoffice_export WHERE id = ? AND upload_id = ? AND status IN ('pending', 'running')", [$jobId, $uploadId]);
 
         return false !== $held;
