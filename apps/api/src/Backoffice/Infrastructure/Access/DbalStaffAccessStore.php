@@ -8,6 +8,7 @@ use App\Backoffice\Application\Access\AccessChange;
 use App\Backoffice\Application\Access\Role;
 use App\Backoffice\Application\Access\StaffAccess;
 use App\Backoffice\Application\Access\StaffAccessStore;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
@@ -139,7 +140,7 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         return new StaffAccess(
             $staffId,
             self::strings($row['roles']),
-            self::strings($row['permissions']),
+            PermissionCatalog::ordered(self::strings($row['permissions'])),
             is_numeric($row['version']) ? (int) $row['version'] : 0,
         );
     }
@@ -232,7 +233,8 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
             $row['id'],
             $row['name'],
             $row['description'],
-            self::strings($row['permissions']),
+            // A key gone from the catalog is skipped on reading (docs/features/staff-rbac/spec.md, "Semantyka").
+            PermissionCatalog::ordered(self::strings($row['permissions'])),
             (int) $row['version'],
             new \DateTimeImmutable($row['created_at']),
             new \DateTimeImmutable($row['updated_at']),
