@@ -126,7 +126,7 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `catalog.products.import` | Produkty: import CSV | `catalog.products.manage` | A K |
 | `catalog.categories.manage` | Kategorie: tworzenie, edycja, przenoszenie, usuwanie | `catalog.products.view` | A K |
 | `catalog.reviews.moderate` | Opinie: moderacja | | A K |
-| `pricing.prices.view` | Ceny i historia cen: podgląd | | A O M K |
+| `pricing.prices.view` | Ceny i historia cen: podgląd (na ekranach produktów) | `catalog.products.view` | A O M K |
 | `pricing.prices.change` | Ceny: zmiana | `pricing.prices.view` | A |
 | `pricing.prices.export` | Ceny: eksport CSV | `pricing.prices.view` | A O M K |
 | `pricing.prices.import` | Ceny: import CSV | `pricing.prices.change` | A |
@@ -136,13 +136,13 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `inventory.stock.import` | Stany: import CSV | `inventory.stock.change` | A M |
 | `inventory.warehouses.manage` | Magazyny: dodawanie, edycja | `inventory.stock.view` | A M |
 | `orders.view` | Zamówienia: lista, karta, płatności, notatki wewnętrzne | | A O M |
-| `orders.fulfil` | Zamówienia: wysyłka, doręczenie, numer przesyłki | `orders.view` | A M |
+| `orders.fulfil` | Zamówienia: wysyłka według planu kompletacji, doręczenie, numer przesyłki | `orders.view`, `inventory.stock.view` | A M |
 | `orders.cancel` | Zamówienia: anulowanie | `orders.view` | A O |
 | `orders.return` | Zamówienia: przyjęcie zwrotu i jego wycena | `orders.view` | A O |
-| `orders.restock` | Zamówienia: przyjęcie towaru ze zwrotu na stan | `orders.view` | A M |
+| `orders.restock` | Zamówienia: przyjęcie towaru ze zwrotu na stan wybranego magazynu | `orders.view`, `inventory.stock.view` | A M |
 | `orders.pending_payments.view` | Zamówienia oczekujące na płatność | `orders.view` | A O |
 | `orders.export` | Zamówienia: eksport CSV | `orders.view` | A O |
-| `returns.view` | Zgłoszenia zwrotów i reklamacji: podgląd | | A O M |
+| `returns.view` | Zgłoszenia zwrotów i reklamacji z danymi ich zamówień: podgląd | `orders.view` | A O M |
 | `returns.decide` | Zgłoszenia: akceptacja i odrzucenie (akceptacja rejestruje zwrot zamówienia) | `returns.view`, `orders.return` | A O |
 | `returns.export` | Zgłoszenia: eksport CSV | `returns.view` | A O |
 | `customers.view` | Klienci: lista, karta, zapamiętane dane do faktury | | A O |
@@ -151,11 +151,11 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `finance.invoices.manage` | Faktury: korekta nabywcy, ponowienie wysyłki do KSeF | `finance.invoices.view` | A O |
 | `finance.refunds.manage` | Zwroty pieniędzy: realizacja zwrotu zamówienia i zwrotu płatności | `orders.view` | A O |
 | `finance.refunds.export` | Zwroty płatności: eksport CSV | `finance.refunds.manage` | A O |
-| `marketing.promotions.manage` | Promocje | | A K |
+| `marketing.promotions.manage` | Promocje, z wyborem kategorii i wariantów z cenami | `catalog.products.view`, `pricing.prices.view` | A K |
 | `marketing.promotions.export` | Promocje: eksport CSV | `marketing.promotions.manage` | A K |
 | `marketing.discount_codes.manage` | Kody rabatowe | | A K |
 | `marketing.discount_codes.export` | Kody rabatowe: eksport CSV | `marketing.discount_codes.manage` | A K |
-| `marketing.content.manage` | Treści sklepu | | A K |
+| `marketing.content.manage` | Treści sklepu, z wyborem kategorii | `catalog.products.view` | A K |
 | `reports.sales.view` | Raport sprzedaży i sprzedaż na pulpicie | | A |
 | `system.status.view` | Stan systemu na pulpicie | | A |
 | `system.shop_settings.manage` | Ustawienia sklepu | | A |
@@ -168,6 +168,12 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 
 Klucz nazywa operację biznesową, a nie trasę. Nowa funkcja panelu używa istniejącego klucza albo dopisuje nowy do
 katalogu i do tej tabeli w tym samym PR.
+
+„Wymaga” to odczyt, bez którego operacji nie da się wykonać w panelu: wysyłka i przyjęcie na stan czytają plan
+kompletacji i magazyny (`inventory.stock.view`, bez prawa zmiany stanów), karta zgłoszenia czyta jego zamówienie,
+promocje i treści wybierają kategorie z drzewa katalogu, a warianty promocji z listy cen. Wymaganie nie daje zarządzania
+cudzym modułem: promocje nie wymagają zmiany katalogu ani cen. Role domyślne są zbiorami domkniętymi
+(`DefaultStaffRolesTest`), bo seed zapisuje je bez reguły zapisu zbiorów.
 
 ## Kontrakt API (`/api/v1/admin`)
 
@@ -222,3 +228,13 @@ katalogu i do tej tabeli w tym samym PR.
   częściowy, wymagania zaznaczane automatycznie, uprawnienia bez przewagi wyłączone), historia.
 - Karta pracownika: role, uprawnienia indywidualne, uprawnienia efektywne z pochodzeniem, historia.
 - Topbar: imię, pierwsza rola i „+N” (D11); superadministrator ma etykietę „Superadministrator”.
+- Ekran czyta tylko grupy danych, do których pracownik ma uprawnienie, i nie pokazuje braku uprawnienia jako braku
+  danych. Ceny i stany wariantów na karcie i w formularzu produktu to dwie niezależne grupy (`pricing.prices.view`,
+  `inventory.stock.view`): bez jednej znika jej kolumna, akcje i ostrzeżenie „Bez ceny”, a karta nazywa się „Ceny”
+  albo „Stany”. Kto zmienia tylko ceny albo stany, otwiera formularz produktu przyciskiem „Zmień ceny”, „Zmień stany”
+  albo „Zmień ceny i stany”; dane produktu są wtedy tylko do odczytu.
+- Dane kontekstowe innego modułu zostają (nazwa produktu w linii zamówienia, numer zgłoszenia, numer zamówienia
+  faktury, zapamiętane dane do faktury na karcie klienta), a link do ekranu tego modułu jest tylko z uprawnieniem do
+  niego. Sekcja z listą innego modułu (zamówienia i zgłoszenia klienta, faktury) jest tylko z jego uprawnieniem i bez
+  niego nie jest pobierana; plan kompletacji tylko z `inventory.stock.view`, filtr „Dostawa” listy zamówień tylko
+  z `system.delivery_methods.view`.

@@ -3649,6 +3649,7 @@ export interface components {
              * @description Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).
              * @example [
              *       "orders.view",
+             *       "inventory.stock.view",
              *       "orders.fulfil"
              *     ]
              */
@@ -3670,6 +3671,7 @@ export interface components {
              * @description Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).
              * @example [
              *       "orders.view",
+             *       "inventory.stock.view",
              *       "orders.fulfil"
              *     ]
              */
@@ -5712,6 +5714,7 @@ export interface components {
              * @description The effective permissions (keys of the catalog, GET /admin/permissions), in the order of the catalog. Empty: the staff member may only read who they are.
              * @example [
              *       "orders.view",
+             *       "inventory.stock.view",
              *       "orders.fulfil"
              *     ]
              */

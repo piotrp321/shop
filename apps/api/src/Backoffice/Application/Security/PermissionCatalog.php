@@ -84,7 +84,7 @@ final class PermissionCatalog
             self::CATALOG_REVIEWS_MODERATE => ['Moderacja opinii', 'Akceptacja i odrzucanie opinii klientów.', []],
         ]],
         'pricing' => ['label' => 'Ceny', 'permissions' => [
-            self::PRICING_PRICES_VIEW => ['Podgląd cen', 'Ceny wariantów i historia cen.', []],
+            self::PRICING_PRICES_VIEW => ['Podgląd cen', 'Ceny wariantów i historia cen, na ekranach produktów.', [self::CATALOG_PRODUCTS_VIEW]],
             self::PRICING_PRICES_CHANGE => ['Zmiana cen', 'Zmiana ceny wariantu.', [self::PRICING_PRICES_VIEW]],
             self::PRICING_PRICES_EXPORT => ['Eksport cen', 'Eksport cen do CSV.', [self::PRICING_PRICES_VIEW]],
             self::PRICING_PRICES_IMPORT => ['Import cen', 'Import cen z CSV.', [self::PRICING_PRICES_CHANGE]],
@@ -98,15 +98,15 @@ final class PermissionCatalog
         ]],
         'orders' => ['label' => 'Zamówienia', 'permissions' => [
             self::ORDERS_VIEW => ['Podgląd zamówień', 'Lista i karta zamówienia, płatności i notatki wewnętrzne.', []],
-            self::ORDERS_FULFIL => ['Realizacja zamówień', 'Wysyłka, doręczenie i numer przesyłki.', [self::ORDERS_VIEW]],
+            self::ORDERS_FULFIL => ['Realizacja zamówień', 'Wysyłka według planu kompletacji, doręczenie i numer przesyłki.', [self::ORDERS_VIEW, self::INVENTORY_STOCK_VIEW]],
             self::ORDERS_CANCEL => ['Anulowanie zamówień', 'Anulowanie zamówienia.', [self::ORDERS_VIEW]],
             self::ORDERS_RETURN => ['Zwroty zamówień', 'Przyjęcie zwrotu zamówienia i jego wycena.', [self::ORDERS_VIEW]],
-            self::ORDERS_RESTOCK => ['Przyjęcie zwrotu na stan', 'Przyjęcie towaru ze zwrotu z powrotem na stan.', [self::ORDERS_VIEW]],
+            self::ORDERS_RESTOCK => ['Przyjęcie zwrotu na stan', 'Przyjęcie towaru ze zwrotu z powrotem na stan wybranego magazynu.', [self::ORDERS_VIEW, self::INVENTORY_STOCK_VIEW]],
             self::ORDERS_PENDING_PAYMENTS_VIEW => ['Oczekujące płatności', 'Zamówienia oczekujące na płatność.', [self::ORDERS_VIEW]],
             self::ORDERS_EXPORT => ['Eksport zamówień', 'Eksport listy zamówień do CSV.', [self::ORDERS_VIEW]],
         ]],
         'returns' => ['label' => 'Zwroty i reklamacje', 'permissions' => [
-            self::RETURNS_VIEW => ['Podgląd zgłoszeń', 'Zgłoszenia zwrotów i reklamacji.', []],
+            self::RETURNS_VIEW => ['Podgląd zgłoszeń', 'Zgłoszenia zwrotów i reklamacji z danymi ich zamówień.', [self::ORDERS_VIEW]],
             self::RETURNS_DECIDE => ['Decyzje w zgłoszeniach', 'Akceptacja i odrzucenie zgłoszenia; akceptacja rejestruje zwrot zamówienia.', [self::RETURNS_VIEW, self::ORDERS_RETURN]],
             self::RETURNS_EXPORT => ['Eksport zgłoszeń', 'Eksport zgłoszeń do CSV.', [self::RETURNS_VIEW]],
         ]],
@@ -121,11 +121,11 @@ final class PermissionCatalog
             self::FINANCE_REFUNDS_EXPORT => ['Eksport zwrotów płatności', 'Eksport zwrotów płatności do CSV.', [self::FINANCE_REFUNDS_MANAGE]],
         ]],
         'marketing' => ['label' => 'Marketing', 'permissions' => [
-            self::MARKETING_PROMOTIONS_MANAGE => ['Promocje', 'Tworzenie, edycja i usuwanie promocji.', []],
+            self::MARKETING_PROMOTIONS_MANAGE => ['Promocje', 'Tworzenie, edycja i usuwanie promocji; wybór kategorii i wariantów z cenami.', [self::CATALOG_PRODUCTS_VIEW, self::PRICING_PRICES_VIEW]],
             self::MARKETING_PROMOTIONS_EXPORT => ['Eksport promocji', 'Eksport promocji do CSV.', [self::MARKETING_PROMOTIONS_MANAGE]],
             self::MARKETING_DISCOUNT_CODES_MANAGE => ['Kody rabatowe', 'Tworzenie i edycja kodów rabatowych.', []],
             self::MARKETING_DISCOUNT_CODES_EXPORT => ['Eksport kodów rabatowych', 'Eksport kodów rabatowych do CSV.', [self::MARKETING_DISCOUNT_CODES_MANAGE]],
-            self::MARKETING_CONTENT_MANAGE => ['Treści sklepu', 'Banery, sekcje strony głównej, polecane kategorie i strony informacyjne.', []],
+            self::MARKETING_CONTENT_MANAGE => ['Treści sklepu', 'Banery, sekcje strony głównej, polecane kategorie i strony informacyjne.', [self::CATALOG_PRODUCTS_VIEW]],
         ]],
         'reports' => ['label' => 'Raporty', 'permissions' => [
             self::REPORTS_SALES_VIEW => ['Raport sprzedaży', 'Raport sprzedaży i sprzedaż na pulpicie.', []],

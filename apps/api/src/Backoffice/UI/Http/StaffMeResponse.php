@@ -35,7 +35,7 @@ final readonly class StaffMeResponse
             description: 'The effective permissions (keys of the catalog, GET /admin/permissions), in the order of the catalog. Empty: the staff member may only read who they are.',
             type: 'array',
             items: new OA\Items(type: 'string'),
-            example: ['orders.view', 'orders.fulfil'],
+            example: ['orders.view', 'inventory.stock.view', 'orders.fulfil'],
         )]
         public array $permissions,
     ) {

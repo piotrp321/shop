@@ -81,7 +81,7 @@ final class DefaultStaffRoles
                     ...self::READ_COMMON,
                     P::REPORTS_SALES_VIEW, P::SYSTEM_STATUS_VIEW,
                     P::ORDERS_VIEW, P::ORDERS_PENDING_PAYMENTS_VIEW, P::RETURNS_VIEW, P::CUSTOMERS_VIEW,
-                    P::FINANCE_INVOICES_VIEW, P::STAFF_VIEW,
+                    P::FINANCE_INVOICES_VIEW, P::STAFF_VIEW, P::SYSTEM_DELIVERY_METHODS_VIEW,
                 ]),
             ],
             self::FINANCE => [
@@ -92,7 +92,7 @@ final class DefaultStaffRoles
                     P::ORDERS_VIEW, P::ORDERS_PENDING_PAYMENTS_VIEW, P::ORDERS_EXPORT,
                     P::CUSTOMERS_VIEW,
                     P::FINANCE_INVOICES_VIEW, P::FINANCE_INVOICES_MANAGE, P::FINANCE_REFUNDS_MANAGE, P::FINANCE_REFUNDS_EXPORT,
-                    P::REPORTS_SALES_VIEW,
+                    P::REPORTS_SALES_VIEW, P::SYSTEM_DELIVERY_METHODS_VIEW,
                 ]),
             ],
             self::CATALOG_EDITOR => [

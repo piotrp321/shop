@@ -17712,6 +17712,7 @@
                         },
                         "example": [
                             "orders.view",
+                            "inventory.stock.view",
                             "orders.fulfil"
                         ]
                     }
@@ -17748,6 +17749,7 @@
                         },
                         "example": [
                             "orders.view",
+                            "inventory.stock.view",
                             "orders.fulfil"
                         ]
                     },
@@ -22042,6 +22044,7 @@
                         },
                         "example": [
                             "orders.view",
+                            "inventory.stock.view",
                             "orders.fulfil"
                         ]
                     }

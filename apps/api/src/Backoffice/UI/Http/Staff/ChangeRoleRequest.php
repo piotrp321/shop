@@ -30,7 +30,7 @@ final readonly class ChangeRoleRequest
             new Assert\Length(max: AccessBodyRules::DESCRIPTION_MAX, maxMessage: RoleRequest::DESCRIPTION_LENGTH, charsetMessage: RoleRequest::DESCRIPTION_CHARACTERS, normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $description,
-        #[OA\Property(type: 'array', items: new OA\Items(type: 'string'), description: 'Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).', example: ['orders.view', 'orders.fulfil'])]
+        #[OA\Property(type: 'array', items: new OA\Items(type: 'string'), description: 'Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).', example: ['orders.view', 'inventory.stock.view', 'orders.fulfil'])]
         #[Assert\Sequentially([
             new Assert\NotNull(message: AccessBodyRules::PERMISSIONS),
             new Assert\Callback(AccessBodyRules::PERMISSION_SET),
