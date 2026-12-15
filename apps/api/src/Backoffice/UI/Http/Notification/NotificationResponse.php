@@ -13,7 +13,7 @@ final readonly class NotificationResponse
     public function __construct(
         #[OA\Property(format: 'uuid')]
         public string $id,
-        #[OA\Property(enum: ['review_pending', 'return_request_submitted', 'refund_required', 'export_finished', 'import_awaiting_approval', 'import_finished'])]
+        #[OA\Property(enum: ['review_pending', 'return_request_submitted', 'refund_required', 'export_finished', 'export_failed', 'export_cancelled', 'import_awaiting_approval', 'import_finished', 'import_finished_with_errors', 'import_failed', 'import_cancelled'])]
         public string $type,
         #[OA\Property(description: 'The review, return request, payment, export or import the notification is about.', format: 'uuid')]
         public string $subjectId,

@@ -16,7 +16,10 @@ use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportSnapshotLost;
 use App\Tests\Support\Export\NumbersExportSource;
 use AsyncAws\S3\S3Client;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
@@ -36,6 +39,9 @@ final class ExportBatchHandlerTest extends KernelTestCase
     /** @var list<string> */
     private array $created = [];
 
+    /** @var list<string> completed jobs without a file that take the room of the other tests */
+    private array $fillers = [];
+
     protected function setUp(): void
     {
         NumbersExportSource::reset();
@@ -44,6 +50,9 @@ final class ExportBatchHandlerTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->fillers as $id) {
+            $this->connection()->executeStatement('DELETE FROM backoffice_export WHERE id = ?', [$id]);
+        }
         foreach ($this->created as $id) {
             $this->s3()->deleteObject(['Bucket' => 'exports-test', 'Key' => $id])->resolve();
         }
@@ -161,7 +170,7 @@ final class ExportBatchHandlerTest extends KernelTestCase
         $this->handler()(new ExportBatch($id, 0));
 
         self::assertSame(1, $this->row($id)['next_batch']);
-        self::assertSame(LeaseState::Lost, $this->jobs()->advance($id, $stale->token, ['next' => 1], [], 0, 0, 1));
+        self::assertSame(LeaseState::Lost, $this->connection()->transactional(fn (): LeaseState => $this->jobs()->advance($id, $stale->token, ['next' => 1], [], 0, 0, 1)));
         self::assertSame(LeaseState::Lost, $this->jobs()->renew($id, $stale->token, 240));
         self::assertSame(1, $this->row($id)['next_batch']);
     }
@@ -239,6 +248,69 @@ final class ExportBatchHandlerTest extends KernelTestCase
         self::assertSame(ExportStatus::Pending->value, $this->row($id)['status']);
     }
 
+    public function testAFileBeyondTheRoomOfAllFilesFailsItsJobAndLeavesNoFile(): void
+    {
+        // 7 rows are parts of 66, 60 and 60 bytes: the first fits into the room, the second does not.
+        $this->leaveRoom(100);
+        $id = $this->create(['count' => '7']);
+
+        $this->drain();
+
+        $job = $this->row($id);
+        self::assertSame(ExportStatus::Failed->value, $job['status']);
+        self::assertSame(ExportBatchHandler::STORAGE_FULL, $job['error']);
+        self::assertSame(66, $job['size'], 'The refused part is not counted.');
+        self::assertNull($job['upload_id']);
+        self::assertSame([], $this->uploadsOf($id), 'The upload is aborted.');
+        self::assertCount(1, NumbersExportSource::$closed);
+        self::assertSame(0, $this->jobs()->storageUsed() - $this->usedByOthers(), 'A failed job takes no room.');
+    }
+
+    public function testTwoExportsAtOnceCountEachOtherAndAFailedOneFreesItsRoom(): void
+    {
+        // Each file has 96 bytes (parts of 66 and 30): one fits into the room of 150, two do not.
+        $this->leaveRoom(150);
+        $first = $this->create(['count' => '3']);
+        $second = $this->create(['count' => '3']);
+
+        // The first parts of both (66 + 66), then the last ones: the first job would take 96 + 66.
+        $this->handleQueued();
+        $this->handleQueued();
+
+        $failed = $this->row($first);
+        self::assertSame(ExportStatus::Failed->value, $failed['status']);
+        self::assertSame(ExportBatchHandler::STORAGE_FULL, $failed['error']);
+        self::assertSame([], $this->uploadsOf($first));
+        $this->assertNoObject($first);
+        $completed = $this->row($second);
+        self::assertSame(ExportStatus::Completed->value, $completed['status'], 'The room of the failed job is free again.');
+        self::assertSame(96, \strlen($this->file($second)));
+    }
+
+    public function testTheWriteOfASizeWaitsForTheOtherWritesOfASize(): void
+    {
+        $id = $this->create(['count' => '7']);
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $this->connection()->getParams();
+        $other = DriverManager::getConnection($params);
+        $other->beginTransaction();
+        // What a batch of another export holds while it records its size.
+        $other->executeQuery("SELECT pg_advisory_xact_lock(hashtextextended('backoffice_export:room', 0))");
+        $this->connection()->executeStatement("SET lock_timeout = '200ms'");
+        try {
+            $this->handleNext();
+            self::fail('The batch records its size only after the other write.');
+        } catch (DriverException $exception) {
+            self::assertSame('55P03', $exception->getSQLState(), 'The lock timeout, not another error.');
+        } finally {
+            $this->connection()->executeStatement('RESET lock_timeout');
+            $other->rollBack();
+            $other->close();
+        }
+
+        self::assertSame(0, $this->row($id)['size'], 'Nothing is recorded while the other write holds the lock.');
+    }
+
     /**
      * @param array<string, string> $filters
      */
@@ -249,6 +321,56 @@ final class ExportBatchHandlerTest extends KernelTestCase
         $this->created[] = $id;
 
         return $id;
+    }
+
+    /**
+     * A completed job without a file that leaves exactly $bytes of the room of all files (R5) to the test.
+     */
+    private function leaveRoom(int $bytes): void
+    {
+        $limit = self::getContainer()->getParameter('app.exports.storage_limit');
+        \assert(\is_int($limit));
+        $id = Uuid::v7()->toRfc4122();
+        $now = new \DateTimeImmutable();
+        $this->jobs()->create($id, NumbersExportSource::TYPE, 'kc-export-filler', 'Ewa Eksport', [], [], 'filler.csv', $now, $now->modify('+1 year'));
+        $this->connection()->executeStatement("UPDATE backoffice_export SET status = 'completed', size = ? WHERE id = ?", [$limit - $this->jobs()->storageUsed() - $bytes, $id]);
+        $this->fillers[] = $id;
+    }
+
+    /**
+     * The room taken by the jobs that are not this test's.
+     */
+    private function usedByOthers(): int
+    {
+        $used = $this->connection()->fetchOne(
+            "SELECT coalesce(sum(size), 0) FROM backoffice_export WHERE status IN ('pending', 'running', 'completed') AND id NOT IN (?)",
+            [$this->created],
+            [ArrayParameterType::STRING],
+        );
+        \assert(\is_int($used) || \is_string($used));
+
+        return (int) $used;
+    }
+
+    /**
+     * Handles the batches queued now, in their order; the next batches they send wait for the next call.
+     */
+    private function handleQueued(): void
+    {
+        $transport = $this->jobsTransport();
+        $queued = $transport->getSent();
+        $transport->reset();
+        foreach ($queued as $envelope) {
+            $message = $envelope->getMessage();
+            \assert($message instanceof ExportBatch);
+            ($this->handler())($message);
+        }
+    }
+
+    private function assertNoObject(string $id): void
+    {
+        $objects = $this->s3()->listObjectsV2(['Bucket' => 'exports-test', 'Prefix' => $id])->getContents();
+        self::assertSame([], iterator_to_array($objects, false), 'The completed object is deleted.');
     }
 
     /**

@@ -24,7 +24,7 @@ final readonly class ListExportsHandler
 
         $after = null === $query->after ? null : ExportListCursor::decode($query->after);
         // One more than the page tells whether there is a next one.
-        $jobs = $this->jobs->page($query->staffId, $query->types, $after, $query->perPage + 1);
+        $jobs = $this->jobs->page($query->staffId, $query->types, $query->status, $after, $query->perPage + 1);
         $next = null;
         if (\count($jobs) > $query->perPage) {
             $jobs = \array_slice($jobs, 0, $query->perPage);

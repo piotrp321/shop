@@ -85,6 +85,8 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
   (`MAG-001`…`MAG-100`), każdy wariant ze stanem w 1, 2 albo 3 z nich, z osobnym bilansem otwarcia w każdym
   (`docs/features/warehouses/spec.md`, X2). Po ruchach zamówień ten sam krok dodaje 1000 przesunięć między magazynami
   z ich ruchami (`docs/features/stock-transfers/spec.md`, „Dane demo”).
+- **Eksporty i importy CSV.** Na końcu przebiegu kilka zadań obu zakładek panelu, niezależnie od profilu
+  (`docs/features/csv-transfer/spec.md`, „Dane demo”).
 - **P5. Konta wyłączone.** Wygenerowani klienci i pracownicy są w Keycloaku wyłączeni (`enabled: false`) i bez
   poświadczeń: nie da się na nie zalogować ani zamówić dla nich resetu hasła (realm `shop` ma
   `resetPasswordAllowed`, a poczta Keycloaka w `prod` idzie przez Brevo). Istnieją jako tożsamości, na które wskazują

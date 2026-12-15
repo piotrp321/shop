@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Ban, Check, FileWarning, History, Plus, Trash2 } from "lucide-vue-next";
+import { Ban, Check, CircleDot, FileWarning, History, Layers, Plus, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { toast } from "vue-sonner";
 import { can } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
@@ -17,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SelectItem } from "@/components/ui/select";
-import { canImportAny, type ImportJob, importTypeLabel } from "@/csv/csvImport";
+import { canImportAny, IMPORT_STATUSES as STATUSES, type ImportJob, importTypeLabel, importTypesFor } from "@/csv/csvImport";
 import ImportForm from "@/csv/ImportForm.vue";
 import { type ImportActionResult, type ImportAuditEntry, type ImportAuthor, isCancellable, isWorking, useImportList } from "@/csv/useImportList";
 import { focusAfterAction } from "@/lib/focus";
@@ -25,7 +26,7 @@ import { formatDateTime } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
 
 const list = useImportList();
-const { query, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+const { query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 const auth = useAuthStore();
 const seesAll = computed(() => can(auth.staff, "system.transfers.view_all"));
@@ -44,22 +45,30 @@ function selectAuthor(value: unknown): void {
   }
 }
 
-type BadgeVariant = "info" | "warning" | "success" | "danger" | "neutral";
-const STATUSES: Record<ImportJob["status"], { label: string; variant: BadgeVariant }> = {
-  pending: { label: "Oczekuje na plik", variant: "neutral" },
-  validating: { label: "Walidacja", variant: "info" },
-  awaiting_approval: { label: "Do zatwierdzenia", variant: "warning" },
-  running: { label: "W toku", variant: "info" },
-  completed: { label: "Zakończony", variant: "success" },
-  completed_with_errors: { label: "Zakończony z błędami", variant: "warning" },
-  failed: { label: "Nieudany", variant: "danger" },
-  cancelled: { label: "Anulowany", variant: "neutral" },
-};
+// The filters „Typ” and „Status”: „Wszystkie” is no parameter in the address and none in the request.
+const ALL = "__all__";
+const typeOptions = computed(() => importTypesFor(auth.staff));
+const STATUS_OPTIONS = (Object.keys(STATUSES) as ImportJob["status"][]).map((value) => ({ value, label: STATUSES[value].label }));
+// A type from the address outside the options of the role still names itself, so the empty list is explained.
+const typeFilterLabel = computed(() => (query.value.type === null ? "Wszystkie" : importTypeLabel(query.value.type)));
+const statusFilterLabel = computed(() => (query.value.status === null ? "Wszystkie" : STATUSES[query.value.status].label));
+
+function selectType(value: unknown): void {
+  list.setType(typeOptions.value.find((option) => option.value === value)?.value ?? null);
+}
+
+function selectStatus(value: unknown): void {
+  list.setStatus(STATUS_OPTIONS.find((option) => option.value === value)?.value ?? null);
+}
 
 const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
 // Before the validation counted anything the counts are not known yet.
 const counted = (job: ImportJob) => job.status !== "pending" && job.status !== "validating";
 const countOf = (job: ImportJob, value: number) => (counted(job) ? number.format(value) : "—");
+// What the run did, apart from the validation: the rows saved and the rows that failed on saving.
+const isExecuted = (job: ImportJob) => job.status === "completed" || job.status === "completed_with_errors";
+const resultOf = (job: ImportJob) => `Zapisano ${number.format(job.appliedRows)}${job.failedRows > 0 ? ` · błędne ${number.format(job.failedRows)}` : ""}`;
+const approvalOf = (job: ImportJob) => `zatwierdził ${job.approvedByName}${job.finishedAt ? ` · zakończono ${formatDateTime(job.finishedAt)}` : ""}`;
 const validOf = (job: ImportJob) => job.rows - job.invalidRows;
 const nameOf = (job: ImportJob) => `import ${importTypeLabel(job.type)} z ${formatDateTime(job.createdAt)}`;
 
@@ -273,15 +282,56 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
 
     <Card class="gap-0 py-0">
       <ListToolbar
-        :filtered="false"
+        :filtered="filtered"
         :per-page="query.perPage"
         @update:per-page="list.setPerPage"
+        @clear="list.clearFilters"
       >
-        <template
-          v-if="seesAll"
-          #filters
-        >
+        <template #filters>
           <ListSelect
+            label="Typ"
+            :icon="Layers"
+            :empty-value="ALL"
+            :model-value="query.type ?? ALL"
+            :value-text="typeFilterLabel"
+            testid="import-type-filter"
+            class="md:w-52"
+            @update:model-value="selectType"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in typeOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            label="Status"
+            :icon="CircleDot"
+            :empty-value="ALL"
+            :model-value="query.status ?? ALL"
+            :value-text="statusFilterLabel"
+            testid="import-status-filter"
+            class="md:w-52"
+            @update:model-value="selectStatus"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in STATUS_OPTIONS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            v-if="seesAll"
             label="Autor"
             :model-value="query.author"
             :value-text="authorLabel ?? ''"
@@ -332,14 +382,20 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
               data-testid="import-row-type"
               class="font-bold text-heading"
             >{{ importTypeLabel(row.type) }}</span>
-            <span class="text-xs wrap-anywhere text-muted-foreground">{{ row.fileName }}</span>
+            <span
+              data-testid="import-file-name"
+              class="text-xs wrap-anywhere text-muted-foreground"
+            >{{ row.fileName }}</span>
           </div>
         </template>
         <template #cell-author="{ row }">
           <span data-testid="import-author">{{ row.staffName }}</span>
         </template>
         <template #cell-createdAt="{ row }">
-          <span class="whitespace-nowrap">{{ formatDateTime(row.createdAt) }}</span>
+          <DateTimeCell
+            :moment="row.createdAt"
+            testid="import-created"
+          />
         </template>
         <template #cell-status="{ row }">
           <div class="flex min-w-0 flex-col items-start gap-1">
@@ -354,6 +410,16 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
               data-testid="import-progress"
               class="text-xs tabular-nums text-muted-foreground"
             >{{ row.progress }}%</span>
+            <span
+              v-if="isExecuted(row)"
+              data-testid="import-result"
+              class="text-xs whitespace-normal text-muted-foreground"
+            >{{ resultOf(row) }}</span>
+            <span
+              v-if="isExecuted(row) && row.approvedByName"
+              data-testid="import-approval"
+              class="text-xs whitespace-normal wrap-anywhere text-muted-foreground"
+            >{{ approvalOf(row) }}</span>
             <span
               v-if="row.error"
               data-testid="import-error"
@@ -388,9 +454,10 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
         </template>
         <template #empty>
           <ListEmpty
-            :filtered="false"
+            :filtered="filtered"
             :later-page="hasPrevious"
             empty-text="Nie ma jeszcze importów. Dodasz je przyciskiem „Nowy import”."
+            @clear="list.clearFilters"
           />
         </template>
       </DataTable>

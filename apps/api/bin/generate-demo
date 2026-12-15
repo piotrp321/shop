@@ -325,3 +325,7 @@ check_background || exit "$?"
 await_background rebuild || exit "$?"
 "$console" catalog:sitemap:generate
 "$console" storefront:cache:purge-all
+
+# The demo exports and imports of the panel (docs/features/csv-transfer/spec.md, "Dane demo"): the same few jobs in every
+# profile, done by worker-jobs, which has to be running; the export of prices reads the index, so it runs after the rebuild.
+"$console" backoffice:transfers:seed-demo

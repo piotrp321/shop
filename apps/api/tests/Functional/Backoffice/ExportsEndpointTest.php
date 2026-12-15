@@ -204,8 +204,8 @@ final class ExportsEndpointTest extends WebTestCase
         $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff([DefaultStaffRoles::ADMINISTRATOR], self::OTHER_STAFF));
         self::assertResponseStatusCodeSame(409);
 
-        $recipients = $this->connection()->fetchFirstColumn("SELECT recipient_staff_id FROM backoffice_notification WHERE type = 'export_finished' AND subject_id = ?", [$id]);
-        self::assertSame([TestTokenFactory::STAFF_ID], $recipients);
+        $told = $this->connection()->fetchAllAssociative("SELECT recipient_staff_id, label FROM backoffice_notification WHERE type = 'export_cancelled' AND subject_id = ?", [$id]);
+        self::assertSame([['recipient_staff_id' => TestTokenFactory::STAFF_ID, 'label' => $this->connection()->fetchOne('SELECT file_name FROM backoffice_export WHERE id = ?', [$id])]], $told, 'the owner is told the outcome and the file');
     }
 
     public function testACompletedExportIsDeletedWithItsFile(): void
@@ -280,6 +280,21 @@ final class ExportsEndpointTest extends WebTestCase
         $problem = $this->send('GET', self::PATH.'?author=everyone');
         self::assertResponseStatusCodeSame(400);
         self::assertSame([['propertyPath' => 'author', 'title' => 'Autor może mieć tylko wartość mine albo all.']], $this->violations($problem));
+    }
+
+    public function testTheListFiltersByTypeAndStatus(): void
+    {
+        $pending = $this->startId(['count' => '1']);
+        $cancelled = $this->startId(['count' => '2']);
+        $this->send('POST', self::PATH.'/'.$cancelled.'/cancel');
+
+        self::assertSame([$cancelled], $this->ids(self::PATH.'?status=cancelled'));
+        self::assertSame([$pending], $this->ids(self::PATH.'?status=pending&type='.NumbersExportSource::TYPE));
+        self::assertSame([], $this->ids(self::PATH.'?type=orders'), 'only the jobs of the type');
+
+        $problem = $this->send('GET', self::PATH.'?status=validating');
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame([['propertyPath' => 'status', 'title' => 'Nieznany status.']], $this->violations($problem), 'a status of an import only');
     }
 
     public function testWithoutAStaffTokenItIs401(): void
