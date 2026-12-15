@@ -360,7 +360,9 @@ final class OrderGeneratorTest extends TestCase
                 $details = BillingDetails::of(...$billing);
                 self::assertSame($billing, ['type' => $details->type(), 'name' => $details->name(), 'nip' => $details->nip(), 'street' => $details->street(), 'postalCode' => $details->postalCode(), 'city' => $details->city()], $order->number);
                 self::assertNotNull(Nip::digits((string) $billing['nip']), $order->number);
-                self::assertSame([$order->postalCode, $order->city], [$billing['postalCode'], $billing['city']]);
+                // In the city of the person: a customer may ship elsewhere, to another of its addresses.
+                $person = null === $order->customerId ? $accounts->person('guest', OrderNumber::FIRST + $order->index) : $accounts->customer($ids[$order->customerId])->person;
+                self::assertSame([$person->postalCode, $person->city], [$billing['postalCode'], $billing['city']]);
                 ++$companyOrders;
             }
             if ('guest' === $order->ownerType) {
@@ -670,6 +672,7 @@ final class OrderGeneratorTest extends TestCase
             $ids[$accounts->customerId($number)] = $number;
         }
         $perCustomer = [];
+        $shippedTo = [];
         foreach (self::orders() as $order) {
             self::assertMatchesRegularExpression('/@example\.(com|net|org)$/D', $order->email);
             if ('guest' === $order->ownerType) {
@@ -682,9 +685,15 @@ final class OrderGeneratorTest extends TestCase
             self::assertNull($order->accessToken);
             self::assertArrayHasKey((string) $order->customerId, $ids);
             $account = $accounts->customer($ids[(string) $order->customerId]);
-            self::assertSame([$account->email, $account->person->fullName(), $account->person->phone, $account->person->street, $account->person->postalCode, $account->person->city], [$order->email, $order->fullName, $order->phone, $order->street, $order->postalCode, $order->city]);
+            self::assertSame([$account->email, $account->person->fullName(), $account->person->phone], [$order->email, $order->fullName, $order->phone]);
+            // A customer ships to one of its addresses (pickup point orders have none).
+            if (null !== $order->street) {
+                self::assertContains(['street' => $order->street, 'postalCode' => $order->postalCode, 'city' => $order->city], $accounts->customerAddresses($ids[(string) $order->customerId]));
+                $shippedTo[(string) $order->customerId][$order->street.'|'.$order->postalCode.'|'.$order->city] = true;
+            }
             $perCustomer[(string) $order->customerId] = ($perCustomer[(string) $order->customerId] ?? 0) + 1;
         }
+        self::assertNotSame([], array_filter($shippedTo, static fn (array $addresses): bool => \count($addresses) > 1), 'Some customers ship to more than one address.');
 
         // A long tail: most customers with one to three orders, a few with more than fifty, some with none.
         $counts = array_values($perCustomer);

@@ -22,7 +22,7 @@ use Symfony\Component\Yaml\Yaml;
 final class PersonDictionaries
 {
     /** Bump it when the way a person or an account is drawn from the dictionaries changes. */
-    private const string GENERATOR_VERSION = 'people-1';
+    private const string GENERATOR_VERSION = 'people-2';
 
     /** @var array{male: WeightedNames, female: WeightedNames}|null */
     private ?array $firstNames = null;

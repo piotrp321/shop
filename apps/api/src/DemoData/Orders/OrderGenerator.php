@@ -504,11 +504,16 @@ final class OrderGenerator
         [$owner, $account, $person] = $this->owner($draft);
         $email = null === $account ? $person->email('g'.(OrderNumber::FIRST + $draft->index)) : (string) $account->email;
         $contact = Contact::of(EmailAddress::fromString($email), $person->fullName(), $person->phone);
-        $address = ShippingAddress::inPoland($person->street, $person->postalCode, $person->city);
+        // A customer ships to one of its addresses (one order after another, AccountGenerator::customerAddresses), a guest to its own.
+        $addresses = null === $draft->customer ? [['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city]] : $this->accounts->customerAddresses($draft->customer);
+        $shipTo = $addresses[$draft->index % \count($addresses)];
+        $address = ShippingAddress::inPoland($shipTo['street'], $shipTo['postalCode'], $shipTo['city']);
+        // The pickup point and the billing details of a person are where the order goes; the company stays the one of the person.
+        $recipient = new Person($person->firstName, $person->lastName, $person->female, $person->login, $person->emailDomain, $person->phone, $shipTo['street'], $shipTo['postalCode'], $shipTo['city']);
         $cart = null === $account ? 'guest:'.DemoUuid::v5($this->namespace, 'cart:'.$draft->index) : 'customer:'.$account->id;
 
         $company = null === $account ? $this->companies->ofGuest($draft->index, $person) : $this->companies->ofAccount($draft->customer ?? throw new \LogicException('A customer order has its customer.'), $person);
-        $delivery = $this->delivery($lineSpecs, $subtotal, $person, $company);
+        $delivery = $this->delivery($lineSpecs, $subtotal, $recipient, $company);
         $net += $delivery->net;
         $vat += $delivery->vat;
         $gross += $delivery->gross;

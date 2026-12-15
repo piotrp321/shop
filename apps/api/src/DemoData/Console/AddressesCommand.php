@@ -13,10 +13,10 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * The step of the generator after the orders: the saved address of every customer with orders, from the last one
+ * The step of the generator after the orders: the saved addresses of every customer with orders, the last one the default
  * (AddressesLoader) and the favourite products of a part of them (WishlistLoader, docs/features/wishlist/spec.md). Takes the options of every step; the profile is only checked. Exit codes: 0 done, 1 refused.
  */
-#[AsCommand(name: 'demo-data:addresses', description: 'Saves the address of the last generated order of each customer in the address book and the favourites of a part of them.')]
+#[AsCommand(name: 'demo-data:addresses', description: 'Saves the addresses of the generated orders of each customer in the address book (the last one the default) and the favourites of a part of them.')]
 final readonly class AddressesCommand
 {
     public function __construct(
