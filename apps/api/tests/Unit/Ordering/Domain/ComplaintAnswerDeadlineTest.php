@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The term of the answer to a complaint (art. 7a): 14 days counted from the day after the receipt, to the end of the
- * last day in Europe/Warsaw.
+ * last day in Europe/Warsaw, moved past a Saturday and a statutory day off (art. 115 of the civil code).
  */
 final class ComplaintAnswerDeadlineTest extends TestCase
 {
@@ -26,6 +26,14 @@ final class ComplaintAnswerDeadlineTest extends TestCase
         yield 'late in the evening, the next day in Warsaw' => ['2026-11-05 23:30:00+00:00', '2026-11-20'];
         yield 'across the change to the winter time' => ['2026-10-20 12:00:00+00:00', '2026-11-03'];
         yield 'across the end of the year' => ['2026-12-25 12:00:00+00:00', '2027-01-08'];
+        yield 'ending on a Saturday, moved to Monday' => ['2026-11-07 08:00:00+00:00', '2026-11-23'];
+        yield 'ending on a Sunday, moved to Monday' => ['2026-11-08 08:00:00+00:00', '2026-11-23'];
+        yield 'ending on Independence Day' => ['2026-10-28 08:00:00+00:00', '2026-11-12'];
+        yield 'ending on 1 May, then Saturday and 3 May on Sunday' => ['2026-04-17 08:00:00+00:00', '2026-05-04'];
+        yield 'ending on Easter Monday' => ['2027-03-15 08:00:00+00:00', '2027-03-30'];
+        yield 'ending on Corpus Christi' => ['2026-05-21 08:00:00+00:00', '2026-06-05'];
+        yield 'ending on Christmas Eve, a day off from 2025, then Christmas and a weekend' => ['2025-12-10 08:00:00+00:00', '2025-12-29'];
+        yield 'ending on Christmas Eve before 2025, a working day' => ['2024-12-10 08:00:00+00:00', '2024-12-24'];
     }
 
     #[DataProvider('lastDays')]
@@ -73,5 +81,21 @@ final class ComplaintAnswerDeadlineTest extends TestCase
         self::assertSame('2026-11-06 00:00:00 Europe/Warsaw', $bound->format('Y-m-d H:i:s e'));
         self::assertTrue(ComplaintAnswerDeadline::isOverdue(ReturnRequestKind::Complaint, ReturnRequestStatus::Submitted, $bound->modify('-1 second'), $now));
         self::assertFalse(ComplaintAnswerDeadline::isOverdue(ReturnRequestKind::Complaint, ReturnRequestStatus::Submitted, $bound, $now));
+    }
+
+    /**
+     * Days off move the last day, so the bound agrees with isOverdue() on every day (the last day grows with the day of
+     * the receipt, so the two submissions around the bound decide it).
+     */
+    public function testTheBoundAgreesWithIsOverdueOnEveryDayOfSomeYears(): void
+    {
+        $now = new \DateTimeImmutable('2024-12-01 10:00:00+00:00');
+        for ($i = 0; $i < 3 * 366; ++$i, $now = $now->modify('+1 day')) {
+            foreach ([$now, $now->setTime(22, 59, 59)] as $moment) {
+                $bound = ComplaintAnswerDeadline::overdueSubmittedBefore($moment);
+                self::assertTrue(ComplaintAnswerDeadline::isOverdue(ReturnRequestKind::Complaint, ReturnRequestStatus::Submitted, $bound->modify('-1 second'), $moment), $moment->format(\DATE_ATOM));
+                self::assertFalse(ComplaintAnswerDeadline::isOverdue(ReturnRequestKind::Complaint, ReturnRequestStatus::Submitted, $bound, $moment), $moment->format(\DATE_ATOM));
+            }
+        }
     }
 }

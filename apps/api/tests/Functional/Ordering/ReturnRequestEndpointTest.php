@@ -9,6 +9,8 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
+use App\Ordering\Domain\ComplaintAnswerDeadline;
+use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
@@ -80,7 +82,8 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame([['variantId' => $variant, 'quantity' => 2]], $request['lines']);
         self::assertIsString($request['id']);
         $detail = $this->getJson('/api/v1/admin/return-requests/'.$request['id'], self::staff(['support']));
-        $lastDay = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Warsaw'))->modify('+14 days')->format('Y-m-d');
+        // The rule and its days off are ComplaintAnswerDeadlineTest; here the detail and the list give its result.
+        $lastDay = ComplaintAnswerDeadline::lastDayOf(ReturnRequestKind::Complaint, new \DateTimeImmutable())?->format('Y-m-d');
         self::assertSame([$lastDay, false], [$detail['answerDueOn'], $detail['answerOverdue']], 'art. 7a: 14 days from the day of the submission');
         $listed = $this->getJson('/api/v1/admin/return-requests?kind=complaint', self::staff(['support']));
         self::assertIsArray($listed['items']);

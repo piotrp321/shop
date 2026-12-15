@@ -76,7 +76,7 @@ final class OrderQueuesEndpointTest extends WebTestCase
         $delivered = BackofficeOrderFixture::order($this->connection, 'cancelled_by_staff', '-3 days', 'R-100005', refundDueAt: self::at('+5 days'));
         // Waiting: a withdrawal, a complaint past the term of its answer (14 days after the day of the submission) and
         // one within it; a rejected withdrawal is in no queue.
-        foreach ([['submitted', 'withdrawal', '-1 hour'], ['rejected', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-16 days'], ['submitted', 'complaint', '-13 days']] as $sequence => [$status, $kind, $submittedAt]) {
+        foreach ([['submitted', 'withdrawal', '-1 hour'], ['rejected', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-30 days'], ['submitted', 'complaint', '-13 days']] as $sequence => [$status, $kind, $submittedAt]) {
             $id = Uuid::v7()->toRfc4122();
             $rejected = 'rejected' === $status;
             $complaint = 'complaint' === $kind;
