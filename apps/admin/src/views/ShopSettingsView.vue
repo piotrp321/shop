@@ -125,7 +125,7 @@ const crumbs = [{ label: "System" }, { label: "Ustawienia sklepu" }];
       <!-- While a save runs and while a read replaces the form nothing can be typed: the answer rebuilds the form from the API. -->
       <fieldset
         :disabled="locked"
-        class="flex max-w-3xl min-w-0 flex-col gap-3"
+        class="grid min-w-0 items-start gap-3 lg:grid-cols-2"
       >
         <FormSection title="Dane sprzedawcy">
           <FormField

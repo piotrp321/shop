@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDiscount,
-  formatPeriod,
   formatUses,
   groszeToInput,
   STATUS_FILTER_OPTIONS,
@@ -31,11 +30,6 @@ describe("discount code format", () => {
   it("shows a percent code as a percent and an amount code as złoty", () => {
     expect(formatDiscount("percent", 10)).toBe("10%");
     expect(plain(formatDiscount("amount", 5000))).toBe("50,00 zł");
-  });
-
-  it("shows the period in Polish time, with an open end", () => {
-    expect(formatPeriod("2026-11-10T23:00:00+00:00", null)).toBe("11.11.2026, 00:00:00 – bez końca");
-    expect(formatPeriod("2026-07-01T08:00:00Z", "2026-07-31T21:59:59Z")).toBe("01.07.2026, 10:00:00 – 31.07.2026, 23:59:59");
   });
 
   it("shows the active uses against the limit, or without a limit", () => {

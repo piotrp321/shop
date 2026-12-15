@@ -25,7 +25,7 @@ final readonly class DemoPromotionList
      * (true, only a cart promotion). It is a promotion of variants (`patterns`) or a cart promotion
      * (`minimumOrderGross`, grosze, no patterns).
      *
-     * @param list<array{name: string, days: int, percentOff?: int, amountOff?: int, freeDelivery?: bool, patterns?: list<string>, minimumOrderGross?: int}> $promotions in order
+     * @param list<array{name: string, days: int, percentOff?: int, amountOff?: int, freeDelivery?: bool, patterns?: list<string>, minimumOrderGross?: int, category?: string, startsInDays?: int}> $promotions in order
      *
      * @throws \InvalidArgumentException on an empty list, a name (by the rule of texts of the Promotion), benefit or length the Promotion would refuse, or a
      *                                   scope that is not exactly one of the two
@@ -52,7 +52,16 @@ final readonly class DemoPromotionList
 
             $patterns = $promotion['patterns'] ?? [];
             $minimum = $promotion['minimumOrderGross'] ?? null;
-            if (null !== $minimum) {
+            $category = $promotion['category'] ?? null;
+            $startsInDays = $promotion['startsInDays'] ?? 0;
+            if ($startsInDays < 0 || $startsInDays > 365) {
+                throw new \InvalidArgumentException(\sprintf('The startsInDays of the demo promotion "%s" must be 0 to 365.', $name));
+            }
+            if (null !== $category) {
+                if ([] !== $patterns || null !== $minimum || BenefitKind::FreeDelivery->value === $kind) {
+                    throw new \InvalidArgumentException(\sprintf('The category demo promotion "%s" has a catalog benefit and no variant key patterns or minimum of the order.', $name));
+                }
+            } elseif (null !== $minimum) {
                 if ([] !== $patterns) {
                     throw new \InvalidArgumentException(\sprintf('The cart demo promotion "%s" has a minimum of the order and no variant key patterns.', $name));
                 }
@@ -65,7 +74,7 @@ final readonly class DemoPromotionList
                 throw new \InvalidArgumentException(\sprintf('The demo promotion "%s" must name at least one variant key pattern.', $name));
             }
 
-            $list[] = new DemoPromotion($name, $kind, $value, $days, array_map(static fn (string $pattern): VariantKeyPattern => new VariantKeyPattern($pattern), $patterns), $minimum);
+            $list[] = new DemoPromotion($name, $kind, $value, $days, array_map(static fn (string $pattern): VariantKeyPattern => new VariantKeyPattern($pattern), $patterns), $minimum, $category, $startsInDays);
         }
         $this->promotions = $list;
     }

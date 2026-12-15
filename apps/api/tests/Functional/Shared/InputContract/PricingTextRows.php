@@ -13,6 +13,7 @@ final class PricingTextRows
     private const string PLAN = 'POST /api/v1/admin/promotions';
     private const string REVISE = 'PUT /api/v1/admin/promotions/{id}';
     private const string NAME = 'Nazwa promocji musi mieć od 1 do 100 znaków, bez znaków sterujących.';
+    private const string PHRASE = 'Fraza musi mieć od 1 do 100 znaków.';
     private const string PREFIX = 'Początek kodu musi mieć od 1 do 32 znaków.';
 
     /**
@@ -51,6 +52,8 @@ final class PricingTextRows
 
         yield TextRow::phrase('GET /api/v1/admin/prices', $staff, 'indexedProduct', 'namiot', ValidatorRows::tooShort(2), 'Szukana fraza zawiera niedozwolone znaki.',
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'productId', count: 'total');
+        yield TextRow::phrase('GET /api/v1/admin/promotions', $staff, 'promotion', 'Jesień', self::PHRASE, self::PHRASE,
+            phrase: '{name}', record: '{id}', items: 'items', id: 'id', count: 'total');
         yield TextRow::phrase('GET /api/v1/admin/discount-codes', $staff, 'discountCode', 'RABAT', self::PREFIX, self::PREFIX,
             phrase: '{code}', record: '{id}', items: 'items', id: 'id', count: 'total');
     }

@@ -64,6 +64,12 @@ export function formatTime(moment: string): string {
   return Number.isNaN(date.getTime()) ? "" : timeFormatter.format(date);
 }
 
+/** A moment as one line without the seconds („11.11.2026, 00:00”), for a text that holds a period. */
+export function formatMinute(moment: string): string {
+  const time = formatTime(moment);
+  return time === "" ? moment : `${formatDate(moment)}, ${time}`;
+}
+
 const sourceLabels: Record<string, string> = {
   staff: "Pracownik",
   seed: "Dane demo",

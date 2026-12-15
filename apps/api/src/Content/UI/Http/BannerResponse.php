@@ -8,7 +8,7 @@ use App\Content\Application\Query\BannerView;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A banner of the home page, as the panel sees it.', required: ['id', 'position', 'imageKey', 'imageAlt', 'image', 'eyebrow', 'title', 'text', 'linkPath', 'linkLabel', 'active', 'visibleFrom', 'visibleUntil', 'version'])]
+#[OA\Schema(description: 'A banner of the home page, as the panel sees it.', required: ['id', 'position', 'imageKey', 'imageAlt', 'image', 'eyebrow', 'title', 'text', 'linkPath', 'linkLabel', 'active', 'display', 'visibleFrom', 'visibleUntil', 'version'])]
 final readonly class BannerResponse
 {
     public function __construct(
@@ -34,6 +34,8 @@ final readonly class BannerResponse
         public ?string $linkLabel,
         #[OA\Property(example: true)]
         public bool $active,
+        #[OA\Property(description: 'What the store does with the banner at the moment of the read: shown (`visible`), active but its window has not begun (`scheduled`) or is over (`ended`), or switched off (`inactive`).', enum: ['visible', 'scheduled', 'ended', 'inactive'], example: 'visible')]
+        public string $display,
         #[OA\Property(type: 'string', format: 'date-time', nullable: true, example: '2026-12-01T00:00:00Z')]
         public ?string $visibleFrom,
         #[OA\Property(type: 'string', format: 'date-time', nullable: true, example: '2026-12-31T00:00:00Z')]
@@ -57,6 +59,7 @@ final readonly class BannerResponse
             $banner->linkPath,
             $banner->linkLabel,
             $banner->active,
+            $banner->display->value,
             Moment::format($banner->visibleFrom),
             Moment::format($banner->visibleUntil),
             $banner->version,

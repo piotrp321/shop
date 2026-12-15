@@ -59,6 +59,15 @@ describe("ContentPageFormView", () => {
     expect(wrapper.text()).toContain("zamieniane w linki");
   });
 
+  it("links to the page in the store, in a new tab", async () => {
+    const wrapper = await open();
+
+    const link = wrapper.get("[data-testid=store-link]");
+    expect(link.attributes("href")).toMatch(/\/kontakt$/);
+    expect(link.attributes("target")).toBe("_blank");
+    expect(link.attributes("aria-label")).toContain("otwiera się w nowej karcie");
+  });
+
   it("adds, moves and removes sections and saves the list in its order with the version", async () => {
     const wrapper = await open();
 

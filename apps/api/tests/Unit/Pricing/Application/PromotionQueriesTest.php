@@ -91,6 +91,14 @@ final class PromotionQueriesTest extends TestCase
         self::assertNull($second->next);
     }
 
+    public function testTheListPassesTheTypeAndThePartOfTheNameToTheReader(): void
+    {
+        new ListPromotionsHandler($this->reader, $this->clock, $this->categories)(new ListPromotions(null, null, 25, 'cart', 'zima'));
+
+        self::assertSame('cart', $this->reader->filters[0]->type);
+        self::assertSame('zima', $this->reader->filters[0]->name);
+    }
+
     public function testTheListFiltersByTheStatusAtNow(): void
     {
         new ListPromotionsHandler($this->reader, $this->clock, $this->categories)(new ListPromotions(PromotionStatus::Active, null, 25));

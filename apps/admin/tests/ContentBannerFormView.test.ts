@@ -25,6 +25,7 @@ function banner(overrides: Partial<Banner> = {}): Banner {
     linkPath: "/turystyka",
     linkLabel: "Zobacz",
     active: true,
+    display: "visible",
     visibleFrom: "2026-12-01T00:00:00Z",
     visibleUntil: null,
     version: 4,

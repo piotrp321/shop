@@ -55,11 +55,19 @@ final class Banner
 
     public function isVisibleAt(\DateTimeImmutable $moment): bool
     {
+        return BannerDisplay::Visible === $this->displayAt($moment);
+    }
+
+    public function displayAt(\DateTimeImmutable $moment): BannerDisplay
+    {
         $content = $this->content;
 
-        return $content->active
-            && (null === $content->visibleFrom || $content->visibleFrom <= $moment)
-            && (null === $content->visibleUntil || $moment < $content->visibleUntil);
+        return match (true) {
+            !$content->active => BannerDisplay::Inactive,
+            null !== $content->visibleFrom && $moment < $content->visibleFrom => BannerDisplay::Scheduled,
+            null !== $content->visibleUntil && $moment >= $content->visibleUntil => BannerDisplay::Ended,
+            default => BannerDisplay::Visible,
+        };
     }
 
     public function id(): string

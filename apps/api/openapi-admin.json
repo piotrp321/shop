@@ -12,7 +12,7 @@
                     "Staff"
                 ],
                 "summary": "Dashboard",
-                "description": "Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The system status (services, outbox, queues, search index) only for administrators; for other roles `system` is null. A service that is down, a broker whose management API does not answer (`queues` is null) or a search index that cannot be counted (`indexedProducts` is null, `inSync` is false) does not fail the request.",
+                "description": "Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The state of the stack is `GET /admin/system`.",
                 "operationId": "getDashboard",
                 "responses": {
                     "200": {
@@ -2449,6 +2449,63 @@
                     },
                     "503": {
                         "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/system": {
+            "get": {
+                "tags": [
+                    "Staff"
+                ],
+                "summary": "System status",
+                "description": "Services of the stack (each probe waits at most 1 s, concurrently), the queues of the broker and of the database, and the revision of the build. Read-only; for administrators. A service that is down or a broker whose management API does not answer (`queues` is null) does not fail the request.",
+                "operationId": "getSystemStatus",
+                "responses": {
+                    "200": {
+                        "description": "The state of the system.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SystemStatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is not an administrator.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -12053,6 +12110,30 @@
                         }
                     },
                     {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Only the promotions of this type.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "catalog",
+                                "cart"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Only the promotions with this part in the name, in any position and without regard to case (1 to 100 characters).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    },
+                    {
                         "name": "after",
                         "in": "query",
                         "description": "The `next` cursor of the previous page.",
@@ -18721,6 +18802,22 @@
                             "ended"
                         ]
                     },
+                    "type": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "catalog",
+                            "cart"
+                        ]
+                    },
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100,
+                        "minLength": 1
+                    },
                     "after": {
                         "type": "string",
                         "nullable": true,
@@ -19240,246 +19337,12 @@
                 },
                 "type": "object"
             },
-            "DashboardServiceResponse": {
-                "description": "The state of one service of the stack.",
-                "required": [
-                    "name",
-                    "status",
-                    "latencyMs"
-                ],
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "example": "postgres"
-                    },
-                    "status": {
-                        "type": "string",
-                        "example": "up",
-                        "enum": [
-                            "up",
-                            "down"
-                        ]
-                    },
-                    "latencyMs": {
-                        "description": "How long the service took to answer, in milliseconds. Null when it is down.",
-                        "type": "integer",
-                        "example": 3,
-                        "nullable": true
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardOutboxResponse": {
-                "description": "The outbox of domain events.",
-                "required": [
-                    "pending",
-                    "capped"
-                ],
-                "properties": {
-                    "pending": {
-                        "description": "Events waiting to be relayed to the broker, counted up to 1000.",
-                        "type": "integer",
-                        "example": 0
-                    },
-                    "capped": {
-                        "description": "More than 1000 events: `pending` is 1000.",
-                        "type": "boolean",
-                        "example": false
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardQueueResponse": {
-                "description": "A queue of the message broker.",
-                "required": [
-                    "name",
-                    "messages",
-                    "consumers"
-                ],
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "example": "events"
-                    },
-                    "messages": {
-                        "description": "Messages in the queue.",
-                        "type": "integer",
-                        "example": 0
-                    },
-                    "consumers": {
-                        "description": "Number of AMQP subscribers (basic.consume) of the queue, as reported by RabbitMQ. The Messenger worker polls with basic.get instead of subscribing, so this is 0 even while the worker runs: it says nothing about the worker.",
-                        "type": "integer",
-                        "example": 0
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardSearchIndexResponse": {
-                "description": "The search index compared with the catalogue.",
-                "required": [
-                    "indexedProducts",
-                    "catalogProducts",
-                    "inSync"
-                ],
-                "properties": {
-                    "indexedProducts": {
-                        "description": "Documents in the index. Null when the index cannot be counted.",
-                        "type": "integer",
-                        "example": 412,
-                        "nullable": true
-                    },
-                    "catalogProducts": {
-                        "description": "The estimated number of products in the database. Null while the database has no statistics of the products yet.",
-                        "type": "integer",
-                        "example": 412,
-                        "nullable": true
-                    },
-                    "inSync": {
-                        "description": "Whether the index is within 1% of the estimated number of products. False when the index cannot be counted, null without an estimate to compare with.",
-                        "type": "boolean",
-                        "example": true,
-                        "nullable": true
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardFailedMessagesResponse": {
-                "description": "Messages that failed all their attempts and wait in the `failed` transport for a decision of the operator.",
-                "required": [
-                    "count",
-                    "capped",
-                    "oldestAt"
-                ],
-                "properties": {
-                    "count": {
-                        "description": "Messages in `failed`, counted up to 1000.",
-                        "type": "integer",
-                        "example": 0
-                    },
-                    "capped": {
-                        "description": "More than 1000 messages: `count` is 1000.",
-                        "type": "boolean",
-                        "example": false
-                    },
-                    "oldestAt": {
-                        "description": "When the oldest of them was written to `failed`, RFC 3339 in UTC. Null without any.",
-                        "type": "string",
-                        "format": "date-time",
-                        "example": "2026-11-20T10:15:00+00:00",
-                        "nullable": true
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardTransportResponse": {
-                "description": "A queue of the database that a worker takes messages from.",
-                "required": [
-                    "name",
-                    "ready",
-                    "capped",
-                    "oldestReadyAgeSeconds",
-                    "stalled"
-                ],
-                "properties": {
-                    "name": {
-                        "description": "The name of the transport: outbox, scheduled, payment_simulator, promotions, jobs or indexing_finalize.",
-                        "type": "string",
-                        "example": "outbox"
-                    },
-                    "ready": {
-                        "description": "Messages that a worker could take now (not handed to a worker, due), counted up to 1000.",
-                        "type": "integer",
-                        "example": 0
-                    },
-                    "capped": {
-                        "description": "More than 1000 ready messages: `ready` is 1000.",
-                        "type": "boolean",
-                        "example": false
-                    },
-                    "oldestReadyAgeSeconds": {
-                        "description": "How long the oldest ready message has been ready, in seconds (a delayed message from the moment it became due). Null without a ready message.",
-                        "type": "integer",
-                        "example": 3,
-                        "nullable": true
-                    },
-                    "stalled": {
-                        "description": "Whether the oldest ready message waits longer than the limit of the API (600 s): nothing takes the messages of the queue.",
-                        "type": "boolean",
-                        "example": false
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardMessagesResponse": {
-                "description": "The messages of the queues in the database (the outbox and the commands), judged by the API.",
-                "required": [
-                    "healthy",
-                    "failed",
-                    "transports"
-                ],
-                "properties": {
-                    "healthy": {
-                        "description": "Nothing is in `failed` and no queue stands.",
-                        "type": "boolean",
-                        "example": true
-                    },
-                    "failed": {
-                        "$ref": "#/components/schemas/DashboardFailedMessagesResponse"
-                    },
-                    "transports": {
-                        "description": "Always in this order: outbox, scheduled, payment_simulator, promotions, jobs, indexing_finalize.",
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DashboardTransportResponse"
-                        }
-                    }
-                },
-                "type": "object"
-            },
-            "DashboardSystemResponse": {
-                "description": "The state of the system, for administrators.",
-                "required": [
-                    "services",
-                    "outbox",
-                    "queues",
-                    "searchIndex",
-                    "messages"
-                ],
-                "properties": {
-                    "services": {
-                        "description": "Always in this order: postgres, redis, elasticsearch, rabbitmq, keycloak, garage, imgproxy, mailpit. A service that does not answer within 1 s is down.",
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DashboardServiceResponse"
-                        }
-                    },
-                    "outbox": {
-                        "$ref": "#/components/schemas/DashboardOutboxResponse"
-                    },
-                    "queues": {
-                        "description": "Queues of the broker. Null when its management API does not answer.",
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/DashboardQueueResponse"
-                        },
-                        "nullable": true
-                    },
-                    "searchIndex": {
-                        "$ref": "#/components/schemas/DashboardSearchIndexResponse"
-                    },
-                    "messages": {
-                        "$ref": "#/components/schemas/DashboardMessagesResponse"
-                    }
-                },
-                "type": "object"
-            },
             "DashboardResponse": {
                 "description": "What the admin dashboard shows.",
                 "required": [
                     "catalog",
                     "queues",
-                    "sales",
-                    "system"
+                    "sales"
                 ],
                 "properties": {
                     "catalog": {
@@ -19494,15 +19357,6 @@
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/DashboardSalesResponse"
-                            }
-                        ]
-                    },
-                    "system": {
-                        "description": "Null unless the staff member is an administrator.",
-                        "nullable": true,
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/DashboardSystemResponse"
                             }
                         ]
                     }
@@ -20237,6 +20091,183 @@
                                 ]
                             }
                         ]
+                    }
+                },
+                "type": "object"
+            },
+            "DashboardServiceResponse": {
+                "description": "The state of one service of the stack.",
+                "required": [
+                    "name",
+                    "status",
+                    "latencyMs"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "postgres"
+                    },
+                    "status": {
+                        "type": "string",
+                        "example": "up",
+                        "enum": [
+                            "up",
+                            "down"
+                        ]
+                    },
+                    "latencyMs": {
+                        "description": "How long the service took to answer, in milliseconds. Null when it is down.",
+                        "type": "integer",
+                        "example": 3,
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "DashboardQueueResponse": {
+                "description": "A queue of the message broker.",
+                "required": [
+                    "name",
+                    "messages"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "events"
+                    },
+                    "messages": {
+                        "description": "Messages in the queue.",
+                        "type": "integer",
+                        "example": 0
+                    }
+                },
+                "type": "object"
+            },
+            "DashboardFailedMessagesResponse": {
+                "description": "Messages that failed all their attempts and wait in the `failed` transport for a decision of the operator.",
+                "required": [
+                    "count",
+                    "capped",
+                    "oldestAt"
+                ],
+                "properties": {
+                    "count": {
+                        "description": "Messages in `failed`, counted up to 1000.",
+                        "type": "integer",
+                        "example": 0
+                    },
+                    "capped": {
+                        "description": "More than 1000 messages: `count` is 1000.",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "oldestAt": {
+                        "description": "When the oldest of them was written to `failed`, RFC 3339 in UTC. Null without any.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-11-20T10:15:00+00:00",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "DashboardTransportResponse": {
+                "description": "A queue of the database that a worker takes messages from.",
+                "required": [
+                    "name",
+                    "ready",
+                    "capped",
+                    "oldestReadyAgeSeconds",
+                    "stalled"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "The name of the transport: outbox, scheduled, payment_simulator, promotions, jobs or indexing_finalize.",
+                        "type": "string",
+                        "example": "outbox"
+                    },
+                    "ready": {
+                        "description": "Messages that a worker could take now (not handed to a worker, due), counted up to 1000.",
+                        "type": "integer",
+                        "example": 0
+                    },
+                    "capped": {
+                        "description": "More than 1000 ready messages: `ready` is 1000.",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "oldestReadyAgeSeconds": {
+                        "description": "How long the oldest ready message has been ready, in seconds (a delayed message from the moment it became due). Null without a ready message.",
+                        "type": "integer",
+                        "example": 3,
+                        "nullable": true
+                    },
+                    "stalled": {
+                        "description": "Whether the oldest ready message waits longer than the limit of the API (600 s): nothing takes the messages of the queue.",
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "DashboardMessagesResponse": {
+                "description": "The messages of the queues in the database (the outbox and the commands), judged by the API.",
+                "required": [
+                    "healthy",
+                    "failed",
+                    "transports"
+                ],
+                "properties": {
+                    "healthy": {
+                        "description": "Nothing is in `failed` and no queue stands.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "failed": {
+                        "$ref": "#/components/schemas/DashboardFailedMessagesResponse"
+                    },
+                    "transports": {
+                        "description": "Always in this order: outbox, scheduled, payment_simulator, promotions, jobs, indexing_finalize.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DashboardTransportResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "SystemStatusResponse": {
+                "description": "The state of the system, for administrators.",
+                "required": [
+                    "release",
+                    "services",
+                    "queues",
+                    "messages"
+                ],
+                "properties": {
+                    "release": {
+                        "description": "The revision the application was built from (the release of Sentry); null when the build did not set it.",
+                        "type": "string",
+                        "example": "0123456789abcdef0123456789abcdef01234567",
+                        "nullable": true
+                    },
+                    "services": {
+                        "description": "Always in this order: postgres, redis, elasticsearch, rabbitmq, keycloak, garage, imgproxy, mailpit. A service that does not answer within 1 s is down.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DashboardServiceResponse"
+                        }
+                    },
+                    "queues": {
+                        "description": "Queues of the broker. Null when its management API does not answer.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DashboardQueueResponse"
+                        },
+                        "nullable": true
+                    },
+                    "messages": {
+                        "$ref": "#/components/schemas/DashboardMessagesResponse"
                     }
                 },
                 "type": "object"
@@ -21048,6 +21079,7 @@
                     "linkPath",
                     "linkLabel",
                     "active",
+                    "display",
                     "visibleFrom",
                     "visibleUntil",
                     "version"
@@ -21101,6 +21133,17 @@
                     "active": {
                         "type": "boolean",
                         "example": true
+                    },
+                    "display": {
+                        "description": "What the store does with the banner at the moment of the read: shown (`visible`), active but its window has not begun (`scheduled`) or is over (`ended`), or switched off (`inactive`).",
+                        "type": "string",
+                        "example": "visible",
+                        "enum": [
+                            "visible",
+                            "scheduled",
+                            "ended",
+                            "inactive"
+                        ]
                     },
                     "visibleFrom": {
                         "type": "string",

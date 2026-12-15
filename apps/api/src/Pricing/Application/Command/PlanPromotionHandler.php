@@ -62,6 +62,6 @@ final readonly class PlanPromotionHandler
         PromotionWrites::assertCategoryExists($this->categories, $categoryId);
 
         $this->promotions->save($promotion);
-        $this->boundaries->promotionSaved($promotion, null, $now, PromotionPriceChangeSource::Seed !== $command->source);
+        $this->boundaries->promotionSaved($promotion, null, $now, PromotionPriceChangeSource::Seed !== $command->source || $promotion->period()->startsAt() > Promotion::startOfNow($now));
     }
 }

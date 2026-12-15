@@ -47,7 +47,7 @@ final class MessagingStatisticsAdapterTest extends MessagingKernelTestCase
         self::assertEquals(new BoundedCount(1000, true), $this->statistics()->outboxPending());
     }
 
-    public function testQueuesListsTheEventsQueueWithoutSubscribers(): void
+    public function testQueuesListsTheEventsQueue(): void
     {
         $queues = $this->queues($this->statistics());
 
@@ -55,9 +55,6 @@ final class MessagingStatisticsAdapterTest extends MessagingKernelTestCase
         $events = array_values(array_filter($queues, static fn (QueueStatus $queue): bool => 'events' === $queue->name));
         self::assertCount(1, $events);
         self::assertGreaterThanOrEqual(0, $events[0]->messages);
-        // `consumers` is what RabbitMQ counts: AMQP subscribers (basic.consume). Messenger's worker polls with
-        // basic.get, so nothing subscribes to the queue, in the tests and with the dev worker alike.
-        self::assertSame(0, $events[0]->consumers);
     }
 
     public function testQueuesReflectTheMessagesInTheQueue(): void

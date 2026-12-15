@@ -408,7 +408,9 @@ i `marketing`, pozostali 403):
 
 - `fixtures/discount-codes.yaml`, ładowane przez `pricing:seed-demo` po cenach i promocjach: `WITAJ10` (10%, bez
   minimum, bez limitu i końca, początek w chwili seeda), `MINUS50` (50 zł od 300 zł, początek w chwili seeda, bez
-  końca), `LATO15` (15%, okres od 60 do 30 dni przed seedem, wygasły). Czasy w pliku są względne (przesunięcie od chwili
+  końca), `JESIEN15` (15%, okres od 60 do 30 dni przed seedem, wygasły), `KLUB20` (20% od 200 zł, limit 100 użyć, 60 dni),
+  `WKROTCE15` (15 zł od 100 zł, zaplanowany: start za 7 dni) i `STOP10` (wyłączony: `enabled: false`). Opcjonalne klucze
+  `usageLimit` i `enabled`. Czasy w pliku są względne (przesunięcie od chwili
   seeda). Plik sprawdzany przed resetem (błąd kończy seed bez zmian w danych).
 - E2E nie realizuje ani nie zmienia kodów demo: tworzy własny kod przez API panelu (helper w `e2e/support`) albo przez
   formularz panelu, z unikalnym tekstem na uruchomienie.

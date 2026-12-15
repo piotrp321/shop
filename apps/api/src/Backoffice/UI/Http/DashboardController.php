@@ -24,8 +24,6 @@ final class DashboardController
 {
     use HandleTrait;
 
-    /** Attribute of DashboardVoter (Infrastructure): the controller only knows its name. */
-    private const string VIEW_SYSTEM_STATUS = 'VIEW_SYSTEM_STATUS';
     /** Attributes of the voters of the modules that own the queues (Ordering, Inventory, Catalog, Payment, Review): the controller only knows their names. */
     private const string VIEW_ORDERS = 'VIEW_ORDERS';
     private const string VIEW_PENDING_PAYMENTS = 'VIEW_PENDING_PAYMENTS';
@@ -51,10 +49,7 @@ final class DashboardController
     #[OA\Get(
         operationId: 'getDashboard',
         summary: 'Dashboard',
-        description: 'Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The system status (services, outbox, queues, search index) '
-            .'only for administrators; for other roles `system` is null. A service that is down, a broker whose management API '
-            .'does not answer (`queues` is null) or a search index that cannot be counted (`indexedProducts` is null, '
-            .'`inSync` is false) does not fail the request.',
+        description: 'Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The state of the stack is `GET /admin/system`.',
         tags: ['Staff'],
         responses: [
             new OA\Response(
@@ -71,7 +66,6 @@ final class DashboardController
         try {
             /** @var Dashboard $dashboard */
             $dashboard = $this->handle(new GetDashboard(
-                $this->authorization->isGranted(self::VIEW_SYSTEM_STATUS),
                 $this->queueAccess(),
                 $this->authorization->isGranted(self::VIEW_SALES),
             ));

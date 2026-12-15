@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Pricing\Promotion;
 
 use App\Pricing\Application\Port\ListedPromotion;
+use App\Pricing\Application\Port\PromotionFilter;
 use App\Pricing\Application\Query\PromotionCursor;
 use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Domain\Promotion\PromotionStatus;
@@ -54,7 +55,7 @@ final class DbalPromotionReaderTest extends TestCase
 
     public function testAllPromotionsNewestStartFirstThenById(): void
     {
-        $page = $this->reader->page(null, new \DateTimeImmutable(self::NOW), null, 10);
+        $page = $this->reader->page(new PromotionFilter(), new \DateTimeImmutable(self::NOW), null, 10);
 
         self::assertSame([self::PLANNED, self::STARTS_NOW, self::ACTIVE, self::ACTIVE_SAME_START, self::ENDS_NOW], array_column($page, 'id'));
         self::assertEquals(
@@ -79,28 +80,45 @@ final class DbalPromotionReaderTest extends TestCase
     #[DataProvider('statuses')]
     public function testTheStatusIsTheOneAtNow(PromotionStatus $status, array $ids): void
     {
-        self::assertSame($ids, array_column($this->reader->page($status, new \DateTimeImmutable(self::NOW), null, 10), 'id'));
+        self::assertSame($ids, array_column($this->reader->page(new PromotionFilter($status), new \DateTimeImmutable(self::NOW), null, 10), 'id'));
     }
 
     public function testTheCursorContinuesAfterItsPromotionAlsoWithinTheSameStart(): void
     {
         $now = new \DateTimeImmutable(self::NOW);
-        $first = $this->reader->page(null, $now, null, 3);
-        $second = $this->reader->page(null, $now, PromotionCursor::after($first[2]), 3);
+        $first = $this->reader->page(new PromotionFilter(), $now, null, 3);
+        $second = $this->reader->page(new PromotionFilter(), $now, PromotionCursor::after($first[2]), 3);
 
         self::assertSame([self::PLANNED, self::STARTS_NOW, self::ACTIVE], array_column($first, 'id'));
         self::assertSame([self::ACTIVE_SAME_START, self::ENDS_NOW], array_column($second, 'id'));
-        self::assertSame([self::ENDS_NOW], array_column($this->reader->page(PromotionStatus::Ended, $now, PromotionCursor::after($first[2]), 3), 'id'));
+        self::assertSame([self::ENDS_NOW], array_column($this->reader->page(new PromotionFilter(PromotionStatus::Ended), $now, PromotionCursor::after($first[2]), 3), 'id'));
     }
 
     public function testCountsThePromotionsOfTheStatusAtNowLikeThePagesHoldThem(): void
     {
         $now = new \DateTimeImmutable(self::NOW);
 
-        self::assertEquals(new BoundedCount(5, false), $this->reader->count(null, $now));
-        self::assertEquals(new BoundedCount(1, false), $this->reader->count(PromotionStatus::Planned, $now));
-        self::assertEquals(new BoundedCount(3, false), $this->reader->count(PromotionStatus::Active, $now));
-        self::assertEquals(new BoundedCount(1, false), $this->reader->count(PromotionStatus::Ended, $now));
+        self::assertEquals(new BoundedCount(5, false), $this->reader->count(new PromotionFilter(), $now));
+        self::assertEquals(new BoundedCount(1, false), $this->reader->count(new PromotionFilter(PromotionStatus::Planned), $now));
+        self::assertEquals(new BoundedCount(3, false), $this->reader->count(new PromotionFilter(PromotionStatus::Active), $now));
+        self::assertEquals(new BoundedCount(1, false), $this->reader->count(new PromotionFilter(PromotionStatus::Ended), $now));
+    }
+
+    public function testFiltersByTypeAndByAPartOfTheNameWithoutRegardToCaseAndTheCountAgrees(): void
+    {
+        $now = new \DateTimeImmutable(self::NOW);
+        $this->connection->executeStatement("UPDATE pricing_promotion SET name = 'Zimowa WYPRZEDAŻ 100%' WHERE id = ?", [self::ACTIVE]);
+        $this->connection->executeStatement("UPDATE pricing_promotion SET name = 'Zimowa wyprzedaż 1000' WHERE id = ?", [self::ENDS_NOW]);
+        $this->connection->executeStatement("UPDATE pricing_promotion SET type = 'cart', benefit_kind = 'amount', benefit_value = 1000, minimum_order_gross = 20000 WHERE id = ?", [self::PLANNED]);
+
+        $byName = new PromotionFilter(null, null, 'wyprzedaż');
+        self::assertSame([self::ACTIVE, self::ENDS_NOW], array_column($this->reader->page($byName, $now, null, 10), 'id'));
+        self::assertEquals(new BoundedCount(2, false), $this->reader->count($byName, $now));
+        self::assertSame([self::ACTIVE], array_column($this->reader->page(new PromotionFilter(null, null, '100%'), $now, null, 10), 'id'), '% matches itself, not any text');
+        self::assertSame([], $this->reader->page(new PromotionFilter(null, null, '1_0'), $now, null, 10), '_ matches itself, not any character');
+        self::assertSame([self::PLANNED], array_column($this->reader->page(new PromotionFilter(null, 'cart'), $now, null, 10), 'id'));
+        self::assertEquals(new BoundedCount(4, false), $this->reader->count(new PromotionFilter(null, 'catalog'), $now));
+        self::assertSame([self::ACTIVE], array_column($this->reader->page(new PromotionFilter(PromotionStatus::Active, 'catalog', 'wyprzedaż'), $now, null, 10), 'id'), 'the filters are all applied');
     }
 
     public function testTheCountStopsAtTenThousandAndSaysSo(): void
@@ -108,13 +126,13 @@ final class DbalPromotionReaderTest extends TestCase
         $now = new \DateTimeImmutable(self::NOW);
         $this->insertMany(9_995, '2030-01-01 00:00:00+00', '2030-02-01 00:00:00+00');
 
-        self::assertEquals(new BoundedCount(10_000, false), $this->reader->count(null, $now), 'exactly the limit is still exact');
+        self::assertEquals(new BoundedCount(10_000, false), $this->reader->count(new PromotionFilter(), $now), 'exactly the limit is still exact');
 
         $this->insertMany(1, '2030-01-01 00:00:00+00', '2030-02-01 00:00:00+00');
 
-        self::assertEquals(new BoundedCount(10_000, true), $this->reader->count(null, $now));
-        self::assertEquals(new BoundedCount(9_997, false), $this->reader->count(PromotionStatus::Planned, $now), '9 996 new ones and the planned one of the setup: under the limit is exact');
-        self::assertEquals(new BoundedCount(1, false), $this->reader->count(PromotionStatus::Ended, $now), 'a filter with few matches is exact');
+        self::assertEquals(new BoundedCount(10_000, true), $this->reader->count(new PromotionFilter(), $now));
+        self::assertEquals(new BoundedCount(9_997, false), $this->reader->count(new PromotionFilter(PromotionStatus::Planned), $now), '9 996 new ones and the planned one of the setup: under the limit is exact');
+        self::assertEquals(new BoundedCount(1, false), $this->reader->count(new PromotionFilter(PromotionStatus::Ended), $now), 'a filter with few matches is exact');
     }
 
     private function insertMany(int $count, string $startsAt, string $endsAt): void

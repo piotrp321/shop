@@ -19,7 +19,7 @@ use Symfony\Component\Yaml\Yaml;
 final readonly class YamlDemoDiscountCodeSource implements DemoDiscountCodeSource
 {
     private const string SHAPE = 'The demo discount codes file must be a list of codes, each a mapping of code, percentOff or amountOff, minimumOrder, startsInDays and endsInDays.';
-    private const array KEYS = ['code', 'percentOff', 'amountOff', 'minimumOrder', 'startsInDays', 'endsInDays'];
+    private const array KEYS = ['code', 'percentOff', 'amountOff', 'minimumOrder', 'startsInDays', 'endsInDays', 'usageLimit', 'enabled'];
 
     public function __construct(
         #[Autowire('%kernel.project_dir%/fixtures/discount-codes.yaml')]
@@ -70,6 +70,8 @@ final readonly class YamlDemoDiscountCodeSource implements DemoDiscountCodeSourc
                 'minimumOrderGross' => \array_key_exists('minimumOrder', $entry) ? self::integer($entry, 'minimumOrder', $text) : null,
                 'startsInDays' => \array_key_exists('startsInDays', $entry) ? self::integer($entry, 'startsInDays', $text) : throw new \InvalidArgumentException(\sprintf('The demo discount code "%s" needs startsInDays.', $text)),
                 'endsInDays' => \array_key_exists('endsInDays', $entry) ? self::integer($entry, 'endsInDays', $text) : null,
+                'usageLimit' => \array_key_exists('usageLimit', $entry) ? self::integer($entry, 'usageLimit', $text) : null,
+                'enabled' => \array_key_exists('enabled', $entry) ? (\is_bool($entry['enabled']) ? $entry['enabled'] : throw new \InvalidArgumentException(\sprintf('The enabled of the demo discount code "%s" must be true or false.', $text))) : true,
             ];
         }
 
