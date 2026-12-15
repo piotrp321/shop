@@ -37,7 +37,7 @@ async function mountOrders(customerId = ref("c-1")) {
   const wrapper = mount(
     defineComponent({
       setup() {
-        orders = useCustomerOrders(() => customerId.value);
+        orders = useCustomerOrders(() => customerId.value, ref(true));
         return () => null;
       },
     }),

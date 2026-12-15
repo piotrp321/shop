@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { can } from "@/auth/permissions";
+import { offerChangeLabel } from "@/products/offerAccess";
 import ProductImages from "@/products/ProductImages.vue";
 import ProductParameters from "@/products/ProductParameters.vue";
 import ProductPriceStock from "@/products/ProductPriceStock.vue";
@@ -41,6 +42,7 @@ const router = useRouter();
 // The route of an existing record carries its id: a failed or pending load must not look like a new record.
 const isExisting = computed(() => typeof route.params.id === "string");
 const auth = useAuthStore();
+const changesOffer = computed(() => offerChangeLabel(auth.staff) !== null);
 
 const {
   form: data,
@@ -218,7 +220,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
         v-if="readOnly"
         data-testid="read-only-note"
       >
-        <AlertDescription>Nie masz uprawnień do zmiany produktów. Formularz jest tylko do odczytu.</AlertDescription>
+        <AlertDescription>{{ changesOffer ? "Nie masz uprawnień do zmiany produktów. Dane produktu są tylko do odczytu, ceny i stany zmienisz w karcie poniżej." : "Nie masz uprawnień do zmiany produktów. Formularz jest tylko do odczytu." }}</AlertDescription>
       </Alert>
       <Alert
         v-if="error"

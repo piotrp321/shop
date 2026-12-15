@@ -1,11 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
-import { staffWith } from "./staffAccess";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { useAuthStore } from "@/stores/auth";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ProductFormView from "@/views/ProductFormView.vue";
 
 type ProductEditView = components["schemas"]["ProductEditViewResponse"];
@@ -122,10 +122,10 @@ function serve({ product: shown = product(), prices = [priceItem()], stocks = [s
   });
 }
 
-async function mountForm(path: string, roles: string[] = ["admin"]) {
+async function mountForm(path: string, roles: string[] | StaffMe = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = staffWith(roles);
+  useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -142,7 +142,7 @@ async function mountForm(path: string, roles: string[] = ["admin"]) {
   return { wrapper, router };
 }
 
-const card = () => [...document.body.querySelectorAll("section")].find((section) => section.querySelector("h2")?.textContent?.trim() === "Ceny i stany") ?? null;
+const card = (title = "Ceny i stany") => [...document.body.querySelectorAll("section")].find((section) => section.querySelector("h2")?.textContent?.trim() === title) ?? null;
 const rowsOf = () => [...(card()?.querySelectorAll<HTMLElement>("[data-testid=price-stock-row]") ?? [])];
 const text = (row: HTMLElement, testid: string) => row.querySelector(`[data-testid=${testid}]`)?.textContent?.replace(/\s+/g, " ").trim();
 const actionsOf = (row: HTMLElement) => [...row.querySelectorAll<HTMLButtonElement>("[data-testid=change-price], [data-testid=receive-stock], [data-testid=correct-stock], [data-testid=show-price-history], [data-testid=show-stock-history]")].map((button) => button.getAttribute("aria-label"));
@@ -227,6 +227,44 @@ describe("the card „Ceny i stany” of the product form", () => {
       mounted = await mountForm("/products/p-1/edit", roles);
 
       expect(actionsOf(rowsOf()[0]!)).toEqual(expected);
+    });
+  });
+
+  // A minimal set of a custom role (docs/features/staff-rbac/spec.md, „Panel”): one group without the other.
+  describe("one group of data without the other", () => {
+    const asked = () => mocks.get.mock.calls.map(([path]) => path);
+
+    it("lets a staff member who only changes prices open the form read-only and change a price, without asking for the stocks", async () => {
+      mounted = await mountForm("/products/p-1/edit", staffCan("catalog.products.view", "pricing.prices.view", "pricing.prices.change"));
+
+      expect(asked()).toContain(PRICES);
+      expect(asked()).not.toContain(STOCK);
+      expect(byTestid("read-only-note")?.textContent).toContain("ceny i stany zmienisz w karcie poniżej");
+      const [black, white] = [...(card("Ceny")?.querySelectorAll<HTMLElement>("[data-testid=price-stock-row]") ?? [])];
+      expect(actionsOf(black!)).toEqual(["Zmień cenę: Buty biegowe / czarne", "Historia ceny: Buty biegowe / czarne"]);
+      expect(text(white!, "no-price")).toBe("Bez ceny");
+      expect(black!.querySelector("[data-testid=available]")).toBeNull();
+
+      byTestid("change-price")!.click();
+      await flushPromises();
+      mocks.put.mockResolvedValue({ data: price(15000, 2), response: { status: 200 } });
+      await typeInto("[data-testid=gross-input]", "150,00");
+      byTestid("save-price")!.click();
+      await flushPromises();
+
+      expect(mocks.put).toHaveBeenCalledWith(PRICE_OF, { params: { path: { variantId: "v-1" } }, body: { gross: 15000, version: 1 } });
+    });
+
+    it("shows the stocks without prices to a staff member who sees only the stocks, and no missing price", async () => {
+      mounted = await mountForm("/products/p-1/edit", staffCan("catalog.products.view", "inventory.stock.view"));
+
+      expect(asked()).toContain(STOCK);
+      expect(asked()).not.toContain(PRICES);
+      const [black, white] = [...(card("Stany")?.querySelectorAll<HTMLElement>("[data-testid=price-stock-row]") ?? [])];
+      expect(text(black!, "available")).toBe("6");
+      expect(white!.querySelector("[data-testid=no-price]")).toBeNull();
+      expect(byTestid("no-price-warning")).toBeNull();
+      expect(actionsOf(black!)).toEqual(["Historia stanu: Buty biegowe / czarne"]);
     });
   });
 

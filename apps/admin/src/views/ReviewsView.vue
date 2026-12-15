@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { can } from "@/auth/permissions";
 import { canExport } from "@/csv/csvExport";
 import { focusAfterAction } from "@/lib/focus";
 import { thumbnailSources } from "@/products/thumbnail";
@@ -31,6 +32,8 @@ import { useAuthStore } from "@/stores/auth";
  * version of the row; the moderator never changes the text or the rating of the customer.
  */
 const auth = useAuthStore();
+// The product is shown by its name; the link needs the permission of the product screens.
+const seesProducts = computed(() => can(auth.staff, "catalog.products.view"));
 const list = useReviewList();
 const ratings = useReviewSummary();
 onMounted(() => void ratings.refresh());
@@ -238,13 +241,18 @@ async function decide(review: ReviewItem, key: string, trigger: HTMLElement): Pr
         </template>
         <template #cell-product="{ row }">
           <RouterLink
-            v-if="row.productName !== null"
+            v-if="row.productName !== null && seesProducts"
             data-testid="review-product"
             class="block min-w-32 rounded-sm font-medium break-words text-foreground transition-colors hover:text-interface"
             :to="{ name: 'product', params: { id: row.productId } }"
           >
             {{ row.productName }}
           </RouterLink>
+          <span
+            v-else-if="row.productName !== null"
+            data-testid="review-product"
+            class="block min-w-32 font-medium break-words text-foreground"
+          >{{ row.productName }}</span>
           <span
             v-else
             data-testid="review-product"

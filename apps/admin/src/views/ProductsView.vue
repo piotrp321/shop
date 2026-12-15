@@ -27,6 +27,7 @@ import { useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { formatDateTime, formatMoneyRange } from "@/prices/format";
 import { can } from "@/auth/permissions";
+import { offerChangeLabel } from "@/products/offerAccess";
 import BrandFilter from "@/products/BrandFilter.vue";
 import { AVAILABILITY_FILTERS, IMAGES_FILTERS, labelOf, STATUS_FILTERS } from "@/products/filterOptions";
 import PriceRangeFilter from "@/products/PriceRangeFilter.vue";
@@ -97,11 +98,13 @@ const columns = computed<ListColumn<ProductListItem>[]>(() => [
   { key: "actions", header: "Akcje", align: "right" },
 ]);
 
-// „Edytuj” only for a role that can change products; „Zobacz” is the read-only preview.
+// „Edytuj” only for a role that can change products, or its prices or stocks (the form is read-only then, with the card
+// „Ceny i stany” working); „Zobacz” is the read-only preview.
+const offerLabel = computed(() => offerChangeLabel(auth.staff));
 function actionsOf(product: ProductListItem): RowAction[] {
   const actions: RowAction[] = [{ key: "view", label: "Zobacz", icon: Eye, to: { name: "product", params: { id: product.id } } }];
-  if (canAdd.value) {
-    actions.push({ key: "edit", label: "Edytuj", icon: Pencil, to: { name: "product-edit", params: { id: product.id } } });
+  if (canAdd.value || offerLabel.value !== null) {
+    actions.push({ key: "edit", label: canAdd.value ? "Edytuj" : (offerLabel.value ?? "Edytuj"), icon: Pencil, to: { name: "product-edit", params: { id: product.id } } });
   }
   if (product.status === "published") {
     actions.push({ key: "preview", label: "Podgląd w sklepie", icon: ExternalLink, href: productStoreUrl(storeUrl, product), external: true });

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
+import { can } from "@/auth/permissions";
 import CardHeader from "@/components/CardHeader.vue";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney } from "@/prices/format";
 import type { components } from "@/api/schema";
+import { useAuthStore } from "@/stores/auth";
 import ReportToggle from "./ReportToggle.vue";
 import { formatCount } from "./format";
 
@@ -26,6 +28,9 @@ const props = defineProps<{
 }>();
 
 const order = ref<Order>("gross");
+// A product is a link only for the staff who see the product screens; the report itself is reports.sales.view.
+const auth = useAuthStore();
+const seesProducts = computed(() => can(auth.staff, "catalog.products.view"));
 const items = computed(() => (order.value === "gross" ? props.byGross : props.byQuantity));
 const nameLabel = computed(() => (props.kind === "product" ? "Produkt" : "Kategoria"));
 const missing = computed(() => (props.kind === "product" ? "Produkt usunięty z katalogu" : "Kategoria usunięta"));
@@ -83,7 +88,7 @@ const ORDERS: { value: Order; label: string }[] = [
           </TableCell>
           <TableCell class="min-w-32 font-medium break-words whitespace-normal text-heading">
             <RouterLink
-              v-if="kind === 'product' && item.name !== null"
+              v-if="kind === 'product' && item.name !== null && seesProducts"
               :to="{ name: 'product', params: { id: item.id } }"
               class="rounded-sm hover:text-interface hover:underline"
             >

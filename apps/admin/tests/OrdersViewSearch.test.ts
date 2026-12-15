@@ -1,9 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { Select } from "@/components/ui/select";
+import { useAuthStore } from "@/stores/auth";
 import OrdersView from "@/views/OrdersView.vue";
+import { staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -25,7 +27,11 @@ async function mountView(path = "/orders") {
     ],
   });
   await router.push(path);
-  const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  // The filter „Dostawa” needs its permission: with it, the selects keep the order the tests count on.
+  useAuthStore().staff = staffWith(["admin"]);
+  const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }

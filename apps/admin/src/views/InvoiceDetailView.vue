@@ -30,6 +30,7 @@ const invoiceId = () => String(route.params.invoiceId);
 const detail = useInvoiceDetail(invoiceId);
 const auth = useAuthStore();
 // The link to the card of the customer is for the roles that open it (the route checks it again).
+const seesOrders = computed(() => can(auth.staff, "orders.view"));
 const showCustomerLink = computed(() => invoice.value?.customerId != null && can(auth.staff, "customers.view"));
 const { invoice, loading, error, forbidden, notFound, busy } = detail;
 
@@ -51,7 +52,7 @@ const title = computed(() => {
   return error.value ? "Nie udało się wczytać dokumentu" : "Dokument";
 });
 const crumbs = computed(() => [
-  { label: "Zamówienia", to: { name: "orders" } },
+  seesOrders.value ? { label: "Zamówienia", to: { name: "orders" } } : { label: "Zamówienia" },
   { label: "Faktury", to: { name: "invoices" } },
   { label: invoice.value?.number ?? "Dokument" },
 ]);
@@ -561,12 +562,17 @@ function correctionClosed(): void {
                 </dt>
                 <dd>
                   <RouterLink
+                    v-if="seesOrders"
                     data-testid="order-link"
                     class="rounded-sm text-interface underline underline-offset-4"
                     :to="{ name: 'order-detail', params: { orderId: invoice.orderId } }"
                   >
                     {{ invoice.orderNumber }}
                   </RouterLink>
+                  <span
+                    v-else
+                    data-testid="order-number"
+                  >{{ invoice.orderNumber }}</span>
                 </dd>
                 <dt class="text-muted-foreground">
                   Data wystawienia

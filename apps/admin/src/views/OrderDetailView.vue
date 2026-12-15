@@ -40,6 +40,7 @@ import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
 const auth = useAuthStore();
+const seesStock = computed(() => can(auth.staff, "inventory.stock.view"));
 const {
   order,
   loading,
@@ -81,7 +82,8 @@ const {
   reload: reloadPlan,
 } = usePickingPlan(
   () => String(route.params.orderId),
-  () => order.value?.status === "paid",
+  // The plan is the inventory's (inventory.stock.view, which orders.fulfil requires): without it there is no card.
+  () => order.value?.status === "paid" && seesStock.value,
   () => order.value?.version ?? null,
 );
 // While the plan is read again (after a conflict, a new version or „Spróbuj ponownie”) the old one is not sent.
@@ -118,6 +120,7 @@ const returnRefundsToDo = computed(() => (canCompleteRefund.value ? (order.value
 const returnsToRestock = computed(() => (canRestockReturn.value ? (order.value?.returns ?? []).filter((candidate) => candidate.restock === null) : []));
 
 // The refunds of payments are completed on their own screen, which only the staff who complete them open.
+const seesProducts = computed(() => can(auth.staff, "catalog.products.view"));
 const showPaymentRefundsLink = computed(() => can(auth.staff, "finance.refunds.manage"));
 // The section „Faktury”: only for the staff who may open the invoices.
 const showInvoices = computed(() => can(auth.staff, "finance.invoices.view"));
@@ -982,10 +985,16 @@ function statusName(status: string | undefined): string {
                         </span>
                         <div class="min-w-0">
                           <RouterLink
+                            v-if="seesProducts"
                             data-testid="line-name"
                             class="rounded-sm font-semibold break-words hover:text-primary hover:underline"
                             :to="{ name: 'product', params: { id: line.productId } }"
                           >{{ line.productName }}</RouterLink>
+                          <span
+                            v-else
+                            data-testid="line-name"
+                            class="font-semibold break-words"
+                          >{{ line.productName }}</span>
                           <span
                             v-if="line.variantLabel"
                             class="text-muted-foreground"
@@ -1150,7 +1159,7 @@ function statusName(status: string | undefined): string {
         </section>
 
         <FormSection
-          v-if="order.status === 'paid'"
+          v-if="order.status === 'paid' && seesStock"
           ref="planCard"
           title="Kompletacja"
           data-testid="picking-plan"

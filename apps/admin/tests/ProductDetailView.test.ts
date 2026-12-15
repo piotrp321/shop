@@ -1,12 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { staffWith } from "./staffAccess";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { ownWrites } from "@/products/ownWrites";
-import { useAuthStore } from "@/stores/auth";
+import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ProductDetailView from "@/views/ProductDetailView.vue";
 
 type Product = components["schemas"]["ProductEditViewResponse"];
@@ -74,10 +74,10 @@ function serve() {
   });
 }
 
-async function mountView(roles: string[] = ["admin"]) {
+async function mountView(roles: string[] | StaffMe = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = staffWith(roles);
+  useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -129,6 +129,29 @@ describe("ProductDetailView", () => {
     expect(wrapper.get("[data-testid=parameters]").text()).toContain("Waga: 300 g");
     expect(wrapper.findAll("[data-testid=variant-row]")).toHaveLength(2);
     expect(wrapper.get("[data-testid=gallery-main]").attributes("src")).toBe("https://img.test/l.webp");
+  });
+
+  it("shows a staff member who changes only prices the prices of the variants and the way to change them, without the stocks", async () => {
+    wrapper = await mountView(staffCan("catalog.products.view", "pricing.prices.view", "pricing.prices.change"));
+
+    const asked = mocks.get.mock.calls.map(([path]) => path);
+    expect(asked).toContain("/api/v1/admin/prices");
+    expect(asked).not.toContain("/api/v1/admin/stock");
+    const headers = wrapper.findAll("th").map((header) => header.text());
+    expect(headers).toContain("Cena");
+    expect(headers).not.toContain("Dostępne");
+    expect(wrapper.get("[data-testid=edit]").text()).toBe("Zmień ceny");
+  });
+
+  it("shows a staff member who sees only the stocks the availability of the variants, no price column and no way into the form", async () => {
+    wrapper = await mountView(staffCan("catalog.products.view", "inventory.stock.view"));
+
+    const asked = mocks.get.mock.calls.map(([path]) => path);
+    expect(asked).not.toContain("/api/v1/admin/prices");
+    const headers = wrapper.findAll("th").map((header) => header.text());
+    expect(headers).not.toContain("Cena");
+    expect(headers).toContain("Dostępne");
+    expect(wrapper.find("[data-testid=edit]").exists()).toBe(false);
   });
 
   it("shows a product without a buyable variant as unavailable and without a price, as the list does", async () => {
@@ -188,10 +211,14 @@ describe("ProductDetailView", () => {
     expect(wrapper.get("[data-testid=store-preview]").attributes("href")).toBe("http://store.test/p123456-buty-biegowe");
   });
 
-  it.each([["support"], ["warehouse"]] as const)("shows no action that changes the product to %s", async (role) => {
+  // The warehouse changes stocks: it opens the form read-only for its card „Ceny i stany”, under another name.
+  it.each([
+    ["support", null],
+    ["warehouse", "Zmień stany"],
+  ] as const)("shows no action that changes the product to %s", async (role, edit) => {
     wrapper = await mountView([role]);
 
-    expect(wrapper.find("[data-testid=edit]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=edit]").exists() ? wrapper.get("[data-testid=edit]").text() : null).toBe(edit);
     expect(wrapper.find("[data-testid=publish]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=unpublish]").exists()).toBe(false);
   });

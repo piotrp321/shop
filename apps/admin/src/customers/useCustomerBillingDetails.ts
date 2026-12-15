@@ -8,11 +8,10 @@ const FORBIDDEN_MESSAGE = "Nie masz dostępu do danych do faktury.";
 
 /**
  * The remembered billing details of a customer (`GET /admin/customers/{id}/billing-details`): the ones its next order
- * would take. A 404 is no error: the account has none (`details` stays null, `loaded` true). Nothing is asked while
- * `enabled` is false (a role without access to the invoices). Another customer starts again; a late answer for an older
- * read is ignored.
+ * would take. A 404 is no error: the account has none (`details` stays null, `loaded` true). They are part of the card
+ * of the customer (customers.view). Another customer starts again; a late answer for an older read is ignored.
  */
-export function useCustomerBillingDetails(customerId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
+export function useCustomerBillingDetails(customerId: MaybeRefOrGetter<string>) {
   const details = ref<CustomerBillingDetails | null>(null);
   const loaded = ref(false);
   const loading = ref(false);
@@ -51,15 +50,13 @@ export function useCustomerBillingDetails(customerId: MaybeRefOrGetter<string>, 
   }
 
   watch(
-    () => (toValue(enabled) ? toValue(customerId) : null),
-    (id) => {
+    () => toValue(customerId),
+    () => {
       latest++;
       details.value = null;
       loaded.value = false;
       loading.value = false;
-      if (id !== null) {
-        void load();
-      }
+      void load();
     },
     { immediate: true },
   );
