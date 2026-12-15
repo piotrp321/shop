@@ -160,8 +160,8 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | # | Wymaganie | Sprawdza |
 |---|---|---|
 | P1 | „Eksportuj CSV” na gridzie (z uprawnieniem eksportu tego typu) zakłada zadanie z bieżącymi filtrami i wyszukiwaniem z adresu listy. Komunikat „Eksport dodany do kolejki” w `aria-live` zawiera link do zakładki „Eksporty”. Przycisk ma `aria-disabled` na czas żądania. | `CsvExportButton.test.ts`, widoki gridów |
-| P2 | Zakładka „Eksporty” to grid wzorcem list panelu (kursor, stany loading, empty i error, 375 px). Kolumny: typ, autor, data, filtry, status, postęp (wiersze), liczba rekordów, akcje: pobierz, anuluj, ponów, usuń, a u administratora także „Historia pobrań” (okno z audytem S5). Zadania w toku odświeżają się co kilka sekund, aż wszystkie widoczne będą zakończone. Pracownik widzi własne zadania, a administrator wszystkie (filtr „Autor”). Filtry „Typ” (typy, które pracownik może widzieć) i „Status” to parametry `type` i `status` tego samego zapytania listy, bez nowego indeksu: historia zadań jest mała (retencja S4). Te same filtry ma P3. | `ExportsView.test.ts`, `e2e/tests/csv-transfer.spec.ts` |
-| P3 | Zakładka „Importy”: grid jak P2 (typ, autor, data, status, postęp, wszystkie, poprawne i błędne wiersze, akcje: zatwierdź, anuluj, raport błędów, usuń, a u administratora także „Historia operacji”: okno z audytem S5) oraz „Nowy import”: wybór typu, pobranie szablonu, wybór pliku, błędy nagłówka przy polu pliku (fokus na błędzie). Widok zadania pokazuje podsumowanie walidacji przed zatwierdzeniem (`ConfirmDialog`). | `ImportsView.test.ts`, `ImportForm.test.ts`, E2E |
+| P2 | Zakładka „Eksporty” to grid wzorcem list panelu (kursor, stany loading, empty i error, 375 px). Kolumny: typ, autor, data, filtry, status, postęp (wiersze), liczba rekordów, akcje: pobierz, anuluj, ponów, usuń, a u administratora także „Historia pobrań” (okno z audytem S5). Zadania w toku odświeżają się co kilka sekund, aż wszystkie widoczne będą zakończone. Pracownik widzi własne zadania, a administrator wszystkie (filtr „Autor”). Filtry „Typ” (typy, które pracownik może widzieć) i „Status” to parametry `type` i `status` tego samego zapytania listy, bez nowego indeksu: historia zadań jest mała (retencja S4). Te same filtry ma P3. Pod typem jest nazwa pliku, a data idzie w kolumnie `DateTimeCell`. | `ExportsView.test.ts`, `e2e/tests/csv-transfer.spec.ts` |
+| P3 | Zakładka „Importy”: grid jak P2 (typ, autor, data, status, postęp, wszystkie, poprawne i błędne wiersze, akcje: zatwierdź, anuluj, raport błędów, usuń, a u administratora także „Historia operacji”: okno z audytem S5) oraz „Nowy import”: wybór typu, pobranie szablonu, wybór pliku, błędy nagłówka przy polu pliku (fokus na błędzie). Plik wybiera się w strefie upuszczania wzorca (Paces „File Uploads”): przeciągnięcie albo „Wybierz plik” prowadzą do tego samego pola. Pod statusem zakończonego importu jest wynik wykonania („Zapisano N · błędne M”), osobny od wyniku walidacji, oraz „zatwierdził X · zakończono GG:MM”. Widok zadania pokazuje podsumowanie walidacji przed zatwierdzeniem (`ConfirmDialog`). | `ImportsView.test.ts`, `ImportForm.test.ts`, E2E |
 | P4 | Menu „Eksporty” i „Importy” widzą pracownicy z co najmniej jednym uprawnieniem eksportu albo importu. Akcje są ukryte bez uprawnienia, a API i tak sprawdza je samo (U1). | `permissions.test.ts`, `AdminRouteAccessTest` |
 
 ## Wymagania: uprawnienia
@@ -210,6 +210,20 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 | W2 | Równoległość: zadanie to jeden łańcuch, więc zajmuje najwyżej jeden proces `worker-jobs` naraz. Wiadomości kolejnych partii różnych zadań przeplatają się w kolejce, więc duże zadanie nie blokuje małego. Pracownik ma najwyżej 3 zadania eksportu i 2 importu w statusie oczekujący, walidacja albo w trakcie (kolejne: 429 z polskim komunikatem). Zapytanie strony partii ma `statement_timeout` profilu workera (60 s, `app.database_timeouts.worker`), a lease jest przedłużany po każdej stronie (E7), więc długa partia nie daje drugiej kopii przed `redeliver_timeout` 300 s. | `ExportsEndpointTest`, pomiar |
 | W3 | **Budżet wpływu na sklep.** Zdarzenia importu idą zwykłą drogą (outbox, `events`; `ProductChanged` bez wsadu: indeks, PURGE Varnisha, rewalidacja sklepu). Partia importu przed każdą jednostką sprawdza głębokość kolejek `outbox` i `events` (odczyt jak `MessagingStatistics`) i przy przekroczeniu progu odsyła się z opóźnieniem (I11). Progi i wynikający z nich budżet opóźnienia świeżości sklepu (czas od zmiany w panelu do sklepu w czasie importu) są w „Pomiar”. | `ImportBatchHandlerTest`, pierwszy duży import na serwerze |
 | W4 | Pamięć: proces workera mieści się w `--memory-limit=192M` przy partii z E7 (bufor części eksportu w `php://temp`, odczyt zakresu pliku). | test partii z F6 |
+
+## Dane demo
+
+`bin/generate-demo` kończy się komendą `backoffice:transfers:seed-demo`, więc w obu zakładkach są reprezentatywne zadania,
+w tej samej liczbie w każdym profilu. Komenda zakłada je zwykłymi komendami panelu, a wykonuje je działający
+`worker-jobs`. Autorzy to konta demo realmu `backoffice`: `admin`, `warehouse` i `marketing`.
+
+- Eksporty gotowe: ceny i stany z filtrem `q` równym kodowi pierwszego wariantu cennika, magazyny, raport sprzedaży
+  z ostatnich 7 dni i promocje. Eksport wszystkich produktów jest anulowany od razu.
+- Importy: pliki eksportów cen i stanów wracają z jedną zmianą, cena wyższa o 1 zł i jedna sztuka więcej. Wyniki to
+  zakończony; zakończony z błędami (dopisany wiersz z nieznanym kodem); nieudany (zły nagłówek); anulowany po
+  walidacji; czekający na zatwierdzenie.
+- Zadania mają stałe identyfikatory. Kolejne uruchomienie anuluje i usuwa poprzednie zwykłymi komendami (z plikami).
+  Komenda czeka na workera najwyżej 300 s (`--wait`) i kończy się błędem, gdy go nie ma.
 
 ## Model danych (moduł Backoffice)
 
