@@ -11,7 +11,7 @@ final readonly class GetDashboard
      * @param bool        $includeSales   whether the sales are wanted, decided by reports.sales.view
      * @param bool        $includeCatalog whether the catalogue numbers are wanted, decided by catalog.products.view
      */
-    public function __construct(public QueueAccess $queues, public bool $includeSales = false, public bool $includeCatalog = true)
+    public function __construct(public QueueAccess $queues, public bool $includeSales = false, public bool $includeCatalog = false)
     {
     }
 }

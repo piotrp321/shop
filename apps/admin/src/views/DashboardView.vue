@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import ListEmpty from "@/components/list/ListEmpty.vue";
 import { Skeleton } from "@/components/ui/skeleton";
 import CatalogTiles from "@/dashboard/CatalogTiles.vue";
 import FreshnessBar from "@/dashboard/FreshnessBar.vue";
@@ -23,6 +25,10 @@ const ordersAllowed = computed(() => can(auth.staff, "orders.view"));
 const orders = useRecentOrders(ordersAllowed);
 const { data, error, loading, updatedAt, refresh } = useDashboard(30000, () => void orders.reload());
 const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
+// Every staff member has the dashboard; one whose permissions cover none of its parts sees that, not an empty page.
+const nothingToShow = computed(
+  () => data.value !== null && !data.value.catalog && !data.value.sales && rows.value.length === 0 && !ordersAllowed.value,
+);
 </script>
 
 <template>
@@ -80,5 +86,16 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
         :retry="orders.reload"
       />
     </div>
+
+    <Card
+      v-if="nothingToShow"
+      data-testid="dashboard-empty"
+      class="gap-0 py-0"
+    >
+      <ListEmpty
+        :filtered="false"
+        empty-text="Na pulpicie nie ma części dostępnych dla Twoich uprawnień."
+      />
+    </Card>
   </div>
 </template>

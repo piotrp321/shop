@@ -194,6 +194,20 @@ describe("DashboardView", () => {
       expect(wrapper.find("[data-testid=dashboard-loading]").exists()).toBe(false);
     });
 
+    it("says so when the permissions of the staff member cover no part of the dashboard", async () => {
+      serve(dashboard({ catalog: null, sales: null, queues: queues({}) }));
+      wrapper = await mountDashboard([]);
+
+      expect(wrapper.find("[data-testid=dashboard-empty]").text()).toContain("Na pulpicie nie ma części dostępnych dla Twoich uprawnień.");
+    });
+
+    it("has no empty state when the staff member sees a part of the dashboard", async () => {
+      serve(dashboard({ catalog: null, queues: QUEUES_OF.support }));
+      wrapper = await mountDashboard(["support"]);
+
+      expect(wrapper.find("[data-testid=dashboard-empty]").exists()).toBe(false);
+    });
+
     it("does not show the system status, which has its own screen, even to an administrator, and does not ask for it", async () => {
       serve(dashboard());
       wrapper = await mountDashboard(["admin"]);
