@@ -13,6 +13,7 @@ use App\Ordering\Application\Query\InvalidBackofficeOrderCursor;
 use App\Ordering\Application\Query\ListBackofficeReturnRequests;
 use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Application\View\BackofficeReturnRequestView;
+use App\Ordering\Domain\OrderOwner;
 use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\UI\Http\ProblemResponse;
@@ -62,6 +63,7 @@ final class BackofficeReturnRequestsController
             new OA\Parameter(name: 'kind', in: 'query', required: false, description: 'Only the requests of this kind.', schema: new OA\Schema(type: 'string', enum: BackofficeReturnRequestListQuery::KINDS)),
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page of the same filters.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: BackofficeOrderListQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'q', in: 'query', required: false, description: 'The number of an order (`R-100001`, its requests) or of a request (`R-100001/1`), any letter case.', schema: new OA\Schema(type: 'string', maxLength: ReturnRequestSearch::MAX_LENGTH)),
+            new OA\Parameter(name: 'customerId', in: 'query', required: false, description: 'Only the requests of the orders of one account of the shop (its `sub`).', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ListBackofficeReturnRequests::MAX_PER_PAGE, default: ListBackofficeReturnRequests::DEFAULT_PER_PAGE)),
         ],
         responses: [
@@ -78,7 +80,7 @@ final class BackofficeReturnRequestsController
         $status = null === $query->status ? null : ReturnRequestStatus::from($query->status);
         $kind = null === $query->kind ? null : ReturnRequestKind::from($query->kind);
         try {
-            $list = $this->handle(new ListBackofficeReturnRequests($status, $kind, $query->after, $query->perPage, $query->search()));
+            $list = $this->handle(new ListBackofficeReturnRequests($status, $kind, $query->after, $query->perPage, $query->search(), $query->customer()));
         } catch (InvalidBackofficeOrderCursor) {
             // A cursor nobody issued (for these filters) is a bad parameter, a 400.
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeOrderListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));

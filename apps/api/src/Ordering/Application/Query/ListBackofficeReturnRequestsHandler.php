@@ -33,12 +33,12 @@ final readonly class ListBackofficeReturnRequestsHandler
     {
         $ascending = ReturnRequestStatus::Submitted === $query->status;
         $after = null === $query->after ? null : BackofficeReturnRequestCursor::decode($query->after, $ascending);
-        $requests = $this->requests->page($query->status, $query->kind, $after, $query->perPage + 1, null, $query->search);
+        $requests = $this->requests->page($query->status, $query->kind, $after, $query->perPage + 1, null, $query->search, $query->customerId);
         $next = null;
         if (\count($requests) > $query->perPage) {
             $requests = \array_slice($requests, 0, $query->perPage);
             $next = BackofficeReturnRequestCursor::after($requests[$query->perPage - 1], $ascending)->encode();
-            $total = null === $after ? $this->requests->count($query->status, $query->kind, search: $query->search) : null;
+            $total = null === $after ? $this->requests->count($query->status, $query->kind, search: $query->search, customerId: $query->customerId) : null;
         } else {
             $total = null === $after ? new BoundedCount(\count($requests), false) : null;
         }

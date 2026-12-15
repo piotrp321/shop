@@ -26,12 +26,12 @@ final class CountingReturnRequestReader implements BackofficeReturnRequestReader
         $this->total = new BoundedCount(0, false);
     }
 
-    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null): array
+    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null, ?string $customerId = null): array
     {
         throw new \LogicException('Not used by the queues.');
     }
 
-    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null): BoundedCount
+    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null, ?string $customerId = null): BoundedCount
     {
         $this->counts[] = [$status, $kind, $limit, $submittedBefore];
 

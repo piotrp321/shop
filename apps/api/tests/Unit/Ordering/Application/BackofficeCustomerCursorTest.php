@@ -54,7 +54,7 @@ final class BackofficeCustomerCursorTest extends TestCase
     #[DataProvider('storedNamesOutsideTheRule')]
     public function testTheCursorAfterANameStoredOutsideTheRuleIsACursor(string $sortName): void
     {
-        $customer = new ListedCustomer('kc-1', 'anna@example.com', $sortName, 1, 0, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'), $sortName);
+        $customer = new ListedCustomer('kc-1', 'anna@example.com', $sortName, '+48600100200', 1, 0, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'), new \DateTimeImmutable('2026-11-05 12:30:00+00:00'), $sortName);
 
         $cursor = BackofficeCustomerCursor::decode(BackofficeCustomerCursor::after($customer, BackofficeCustomerSort::Name)->encode(), BackofficeCustomerSort::Name);
 
@@ -103,6 +103,6 @@ final class BackofficeCustomerCursorTest extends TestCase
 
     private static function customer(): ListedCustomer
     {
-        return new ListedCustomer('kc-ąę/1', 'lucja@example.com', 'Łucja Gęślą', 7, 123_400, new \DateTimeImmutable('2026-11-05 13:30:00.123456+01:00'), 'łucja gęślą');
+        return new ListedCustomer('kc-ąę/1', 'lucja@example.com', 'Łucja Gęślą', '+48600100200', 7, 123_400, new \DateTimeImmutable('2026-10-05 13:30:00+01:00'), new \DateTimeImmutable('2026-11-05 13:30:00.123456+01:00'), 'łucja gęślą');
     }
 }

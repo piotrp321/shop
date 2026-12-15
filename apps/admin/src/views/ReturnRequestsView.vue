@@ -4,6 +4,7 @@ import { Eye, ImageIcon } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import CustomerFilterMarker from "@/components/list/CustomerFilterMarker.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -84,6 +85,13 @@ async function clearFilters() {
   await nextTick();
   toolbar.value?.focusSearch();
 }
+
+// The marker of the customer goes away with its filter, so the focus goes to the search field.
+async function clearCustomer() {
+  list.clearCustomer();
+  await nextTick();
+  toolbar.value?.focusSearch();
+}
 </script>
 
 <template>
@@ -97,6 +105,14 @@ async function clearFilters() {
       :queues="queues"
       :tiles="['returnRequests', 'overdueComplaints', 'pendingRefunds']"
       label="Kolejki zgłoszeń"
+    />
+
+    <CustomerFilterMarker
+      v-if="query.customerId !== null"
+      :customer-id="query.customerId"
+      title="Zgłoszenia klienta"
+      clear-label="Pokaż zgłoszenia wszystkich klientów"
+      @clear="clearCustomer"
     />
 
     <Card class="gap-0 py-0">

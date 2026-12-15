@@ -93,6 +93,9 @@ final class ReturnRequestExportSource implements ExportSource
             $search = ReturnRequestSearch::parse($filters->q);
             $labels[] = 'Numer: '.(null === $search->sequence ? $search->orderNumber : ReturnRequestView::number($search->orderNumber, $search->sequence));
         }
+        if (\is_string($filters->customerId)) {
+            $labels[] = 'Klient: '.$filters->customerId;
+        }
 
         return $labels;
     }
@@ -108,6 +111,7 @@ final class ReturnRequestExportSource implements ExportSource
             $limit,
             // The validation has accepted only a number.
             \is_string($filters->q) ? ReturnRequestSearch::parse($filters->q) : null,
+            \is_string($filters->customerId) ? $filters->customerId : null,
         ));
         \assert($page instanceof ReturnRequestExportPage);
 

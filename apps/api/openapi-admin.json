@@ -7619,6 +7619,86 @@
                 ]
             }
         },
+        "/api/v1/admin/customers/{customerId}/billing-details": {
+            "get": {
+                "tags": [
+                    "Customers"
+                ],
+                "summary": "Remembered billing details of a customer",
+                "description": "The one set of billing details the account keeps (a company with its NIP or a person), written by the last order of the customer with other billing details and by the account. Administrators and support only.",
+                "operationId": "getCustomerBillingDetails",
+                "parameters": [
+                    {
+                        "name": "customerId",
+                        "in": "path",
+                        "description": "The id of the account of the store (`sub` of its token), as in `customerId` of the customer list.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255,
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BillingDetailsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see customers (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The account has no remembered billing details, or the id is none an account can have (problem details with a Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/invoices": {
             "get": {
                 "tags": [
@@ -8690,7 +8770,7 @@
                     "Customers"
                 ],
                 "summary": "Customer card",
-                "description": "The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the first and the last one) and up to 10 distinct shipping addresses of its last 50 orders, the one used last first. Its orders are the order list with `customerId`. Administrators and support only.",
+                "description": "The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the refunds of those orders that were transferred, the first and the last one) and the address book of the account. Its orders are the order list with `customerId`, its billing details `/customers/{customerId}/billing-details`. Administrators and support only.",
                 "operationId": "getCustomer",
                 "parameters": [
                     {
@@ -9237,6 +9317,17 @@
                         "schema": {
                             "type": "string",
                             "maxLength": 30
+                        }
+                    },
+                    {
+                        "name": "customerId",
+                        "in": "query",
+                        "description": "Only the requests of the orders of one account of the shop (its `sub`).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255,
+                            "minLength": 1
                         }
                     },
                     {
@@ -18050,6 +18141,13 @@
                         "nullable": true,
                         "default": null,
                         "maxLength": 30
+                    },
+                    "customerId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 255,
+                        "minLength": 1
                     }
                 },
                 "type": "object"
@@ -22238,6 +22336,56 @@
                 },
                 "type": "object"
             },
+            "BillingDetailsResponse": {
+                "description": "The remembered billing details of the customer, which the checkout fills its other billing details with.",
+                "required": [
+                    "type",
+                    "name",
+                    "nip",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "example": "company",
+                        "enum": [
+                            "company",
+                            "person"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o."
+                    },
+                    "nip": {
+                        "description": "Ten digits for a company, null for a person.",
+                        "type": "string",
+                        "example": "5260250274",
+                        "nullable": true
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "country": {
+                        "description": "Always PL.",
+                        "type": "string",
+                        "example": "PL"
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeCustomerContactResponse": {
                 "description": "The contact of the newest order of the customer.",
                 "required": [
@@ -22263,11 +22411,12 @@
                 "type": "object"
             },
             "BackofficeCustomerSummaryResponse": {
-                "description": "The orders of the customer: all, the paid ones and their gross value (refunds not taken off), the first and the last one. Amounts in grosze, moments RFC 3339 in UTC.",
+                "description": "The orders of the customer: all, the paid ones and their gross value (refunds not taken off), the refunds of those orders that were transferred, the first and the last one. Amounts in grosze, moments RFC 3339 in UTC.",
                 "required": [
                     "orderCount",
                     "paidCount",
                     "paidGross",
+                    "refundedGross",
                     "currency",
                     "firstOrderAt",
                     "lastOrderAt"
@@ -22288,6 +22437,12 @@
                         "example": 24600,
                         "minimum": 0
                     },
+                    "refundedGross": {
+                        "description": "The refunds of the cancellations and of the returns of the orders that were transferred; the refunds still due and the payments given back besides an order are not in it.",
+                        "type": "integer",
+                        "example": 4900,
+                        "minimum": 0
+                    },
                     "currency": {
                         "type": "string",
                         "example": "PLN"
@@ -22305,15 +22460,25 @@
                 },
                 "type": "object"
             },
-            "BackofficeCustomerAddressResponse": {
-                "description": "A shipping address of the orders of the customer.",
+            "BackofficeCustomerSavedAddressResponse": {
+                "description": "An address of the address book of the customer account: its current data, unlike the copies in its orders.",
                 "required": [
+                    "fullName",
+                    "phone",
                     "street",
                     "postalCode",
                     "city",
-                    "country"
+                    "isDefault"
                 ],
                 "properties": {
+                    "fullName": {
+                        "type": "string",
+                        "example": "Anna Nowak"
+                    },
+                    "phone": {
+                        "type": "string",
+                        "example": "+48600100200"
+                    },
                     "street": {
                         "type": "string",
                         "example": "D\u0142uga 1"
@@ -22326,10 +22491,10 @@
                         "type": "string",
                         "example": "Warszawa"
                     },
-                    "country": {
-                        "description": "ISO 3166-1 alpha-2.",
-                        "type": "string",
-                        "example": "PL"
+                    "isDefault": {
+                        "description": "The address the checkout fills in first; exactly one address of a book is the default.",
+                        "type": "boolean",
+                        "example": true
                     }
                 },
                 "type": "object"
@@ -22340,7 +22505,7 @@
                     "customerId",
                     "contact",
                     "summary",
-                    "addresses"
+                    "savedAddresses"
                 ],
                 "properties": {
                     "customerId": {
@@ -22354,13 +22519,12 @@
                     "summary": {
                         "$ref": "#/components/schemas/BackofficeCustomerSummaryResponse"
                     },
-                    "addresses": {
-                        "description": "Up to 10 distinct shipping addresses of the last 50 orders, the one used last first.",
+                    "savedAddresses": {
+                        "description": "The address book of the account, the default first, then the oldest first; empty when the account has none.",
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/BackofficeCustomerAddressResponse"
-                        },
-                        "maxItems": 10
+                            "$ref": "#/components/schemas/BackofficeCustomerSavedAddressResponse"
+                        }
                     }
                 },
                 "type": "object"
@@ -22371,9 +22535,11 @@
                     "customerId",
                     "email",
                     "fullName",
+                    "phone",
                     "orderCount",
                     "paidGross",
                     "currency",
+                    "firstOrderAt",
                     "lastOrderAt"
                 ],
                 "properties": {
@@ -22392,6 +22558,11 @@
                         "type": "string",
                         "example": "Anna Nowak"
                     },
+                    "phone": {
+                        "description": "The phone of the newest order, +48 and 9 digits; empty once the newest order is anonymized.",
+                        "type": "string",
+                        "example": "+48600100200"
+                    },
                     "orderCount": {
                         "description": "All orders of the customer.",
                         "type": "integer",
@@ -22407,6 +22578,12 @@
                     "currency": {
                         "type": "string",
                         "example": "PLN"
+                    },
+                    "firstOrderAt": {
+                        "description": "The moment of the first order, RFC 3339 in UTC.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-10-01T10:00:00+00:00"
                     },
                     "lastOrderAt": {
                         "description": "The moment of the newest order, RFC 3339 in UTC.",
@@ -23701,16 +23878,16 @@
             "description": "Inventory"
         },
         {
+            "name": "Customers",
+            "description": "Customers"
+        },
+        {
             "name": "Invoicing",
             "description": "Invoicing"
         },
         {
             "name": "Ordering",
             "description": "Ordering"
-        },
-        {
-            "name": "Customers",
-            "description": "Customers"
         },
         {
             "name": "Reports",

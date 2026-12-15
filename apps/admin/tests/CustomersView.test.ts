@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 function customer(id: string, overrides: Partial<CustomerListItem> = {}): CustomerListItem {
-  return { customerId: id, email: "anna.nowak@example.com", fullName: "Anna Nowak", orderCount: 3, paidGross: 24600, currency: "PLN", lastOrderAt: "2026-11-05T12:30:00+00:00", ...overrides };
+  return { customerId: id, email: "anna.nowak@example.com", fullName: "Anna Nowak", phone: "+48600100200", orderCount: 3, paidGross: 24600, currency: "PLN", firstOrderAt: "2026-10-01T10:00:00+00:00", lastOrderAt: "2026-11-05T12:30:00+00:00", ...overrides };
 }
 
 function serve(pages: Record<string, CustomerList> | CustomerList | number) {
@@ -94,19 +94,35 @@ describe("CustomersView", () => {
     expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Klienci$/);
   });
 
-  it("shows the customer with the e-mail, the orders, the paid value and the last order, the name leading to the card", async () => {
+  it("shows the customer with the e-mail, the phone, the first and the last order, the orders and the paid value, the name leading to the card", async () => {
     serve({ items: [customer("c1")], nextCursor: null, total: { value: 1, capped: false } });
     wrapper = await mountView();
 
-    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Klient", "Zamówienia", "Wartość", "Ostatnie zamówienie"]);
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["Klient", "E-mail", "Telefon", "Pierwsze zamówienie", "Ostatnie zamówienie", "Zamówienia", "Wpłacono", "Akcje"]);
     const row = wrapper.get("[data-testid=customer-row]");
     expect(row.get("[data-testid=full-name]").text()).toBe("Anna Nowak");
     expect(row.get("[data-testid=full-name]").attributes("href")).toBe("/customers/c1");
     expect(row.get("[data-testid=email]").text()).toBe("anna.nowak@example.com");
+    expect(row.get("[data-testid=customer-avatar]").text()).toBe("AN");
+    expect(row.get("[data-testid=phone]").text()).toBe("+48600100200");
+    // Below the breakpoint of a column its value is a line under the name.
+    expect(row.get("[data-testid=line-email]").text()).toBe("E-mail: anna.nowak@example.com");
+    expect(row.get("[data-testid=line-phone]").text()).toBe("Telefon: +48600100200");
+    expect(row.get("[data-testid=first-order-at]").text()).toMatch(/01\.10\.2026|2026/);
     expect(row.get("[data-testid=order-count]").text()).toBe("3");
     expect(row.get("[data-testid=paid-gross]").text().replace(/\s/g, " ")).toBe("246,00 zł");
     expect(row.get("[data-testid=last-order-at]").text()).toMatch(/05\.11\.2026|2026/);
     expect(wrapper.get("[data-testid=range]").text()).toContain("z 1");
+  });
+
+  it("has the action „Zobacz: <name>” leading to the card of the customer, and for a removed name „Zobacz: Dane usunięte”", async () => {
+    serve({ items: [customer("c1"), customer("c2", { email: "", fullName: "", phone: "" })], nextCursor: null });
+    wrapper = await mountView();
+
+    const views = wrapper.findAll("[data-testid=action-view]");
+    expect(views.map((view) => view.attributes("aria-label"))).toEqual(["Zobacz: Anna Nowak", "Zobacz: Dane usunięte"]);
+    expect(views.map((view) => view.attributes("href"))).toEqual(["/customers/c1", "/customers/c2"]);
+    expect(wrapper.findAll("[data-testid=phone]")[1]!.text()).toBe("—");
   });
 
   it("shows the rows as cards on a phone, each name leading to the card", async () => {
@@ -118,6 +134,9 @@ describe("CustomersView", () => {
     const rows = wrapper.findAll("[data-testid=customer-row]");
     expect(rows).toHaveLength(2);
     expect(rows[1]!.get("[data-testid=full-name]").attributes("href")).toBe("/customers/c2");
+    expect(rows[0]!.get("[data-testid=customer-avatar]").text()).toBe("AN");
+    expect(rows[0]!.get("[data-testid=paid-gross]").text().replace(/\s/g, " ")).toBe("246,00 zł");
+    expect(rows[0]!.get("[data-testid=order-count]").text()).toBe("3");
   });
 
   it("names a customer whose data the retention removed „Dane usunięte” with „—” for the e-mail, in the table and in the cards", async () => {
@@ -152,7 +171,7 @@ describe("CustomersView", () => {
 
     sortSelect().vm.$emit("update:modelValue", "-paidGross");
     await flushPromises();
-    expect(head("Wartość").attributes("aria-sort")).toBe("descending");
+    expect(head("Wpłacono").attributes("aria-sort")).toBe("descending");
   });
 
   it("disables the sorts other than the last order while a search is applied and says why", async () => {

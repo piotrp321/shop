@@ -33,7 +33,7 @@ const CUSTOMER_SORTS: readonly SortOption<CustomerSort>[] = [
   { value: "-lastOrderAt", label: "Ostatnie zamówienie" },
   { value: "name", label: "Nazwa A–Z" },
   { value: "-orderCount", label: "Najwięcej zamówień" },
-  { value: "-paidGross", label: "Najwyższa wartość" },
+  { value: "-paidGross", label: "Najwyższe wpłaty" },
 ];
 
 interface CustomerQuery {

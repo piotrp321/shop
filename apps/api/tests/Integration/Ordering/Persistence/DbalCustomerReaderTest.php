@@ -8,7 +8,6 @@ use App\Ordering\Application\Port\CustomerSummary;
 use App\Ordering\Application\Port\ListedCustomer;
 use App\Ordering\Application\Query\BackofficeCustomerCursor;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
-use App\Ordering\Application\View\ShippingAddressView;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalCustomerReader;
 use App\Shared\Domain\BoundedCount;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
@@ -109,7 +108,7 @@ final class DbalCustomerReaderTest extends KernelTestCase
         $this->summary('kc-a', 'anna@example.com', 'Anna Nowak', 3, 24_600, '2026-11-02 10:00:00+00');
 
         self::assertEquals(
-            [new ListedCustomer('kc-a', 'anna@example.com', 'Anna Nowak', 3, 24_600, new \DateTimeImmutable('2026-11-02 10:00:00+00:00'), 'anna nowak')],
+            [new ListedCustomer('kc-a', 'anna@example.com', 'Anna Nowak', '+48600100200', 3, 24_600, new \DateTimeImmutable('2026-01-01 00:00:00+00:00'), new \DateTimeImmutable('2026-11-02 10:00:00+00:00'), 'anna nowak')],
             $this->reader->page(null, BackofficeCustomerSort::Name, null, 10),
         );
     }
@@ -169,36 +168,40 @@ final class DbalCustomerReaderTest extends KernelTestCase
         self::assertNull($this->reader->find('kc-b'));
     }
 
-    public function testTheAddressesAreTheDistinctOnesOfTheLastOrdersUsedLastFirst(): void
+    public function testTheRefundedGrossIsTheTransferredRefundsOfTheCancellationsAndReturnsOfTheCustomer(): void
     {
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-01 10:00:00+00:00', street: 'Długa 1');
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-02 10:00:00+00:00', street: 'Krótka 2');
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-03 10:00:00+00:00', street: 'Długa 1');
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-04 10:00:00+00:00', street: 'Polna 3');
-        // Older than the last three orders: out of them.
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-10-01 10:00:00+00:00', street: 'Stara 9');
-        // Of another customer and of a guest with the same email.
-        OrderingFixture::order($this->connection, customerId: 'kc-b', placedAt: '2026-11-05 10:00:00+00:00', street: 'Obca 7');
-        OrderingFixture::order($this->connection, placedAt: '2026-11-05 10:00:00+00:00', street: 'Gościnna 5');
+        $this->cancelledWithRefund(OrderingFixture::order($this->connection, paid: true, customerId: 'kc-a'), completed: true);
+        // Still due: not transferred.
+        $this->cancelledWithRefund(OrderingFixture::order($this->connection, paid: true, customerId: 'kc-a'), completed: false);
+        $returned = OrderingFixture::order($this->connection, paid: true, customerId: 'kc-a');
+        $this->returnRefund($returned, 1, 500, completed: true);
+        $this->returnRefund($returned, 2, 300, completed: false);
+        // Of another customer.
+        $this->cancelledWithRefund(OrderingFixture::order($this->connection, paid: true, customerId: 'kc-b'), completed: true);
 
-        self::assertEquals([self::address('Polna 3'), self::address('Długa 1'), self::address('Krótka 2')], $this->reader->addresses('kc-a', 4, 10));
-        self::assertEquals([self::address('Polna 3'), self::address('Długa 1')], $this->reader->addresses('kc-a', 4, 2));
-        self::assertEquals([self::address('Polna 3'), self::address('Długa 1')], $this->reader->addresses('kc-a', 2, 10));
-        self::assertSame([], $this->reader->addresses('kc-c', 50, 10));
+        self::assertSame(1_230 + 500, $this->reader->refundedGross('kc-a'));
+        self::assertSame(1_230, $this->reader->refundedGross('kc-b'));
+        self::assertSame(0, $this->reader->refundedGross('kc-c'));
     }
 
-    public function testTheAddressOfAnAnonymizedOrderIsNotOneOfTheAddresses(): void
+    private function cancelledWithRefund(string $orderId, bool $completed): void
     {
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-01 10:00:00+00:00', street: 'Długa 1');
-        $anonymized = OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-02 10:00:00+00:00', street: 'Krótka 2');
-        $this->connection->executeStatement("UPDATE ordering_order SET email = '', full_name = '', phone = '', street = '', postal_code = '', city = '' WHERE id = ?", [$anonymized]);
-
-        self::assertEquals([self::address('Długa 1')], $this->reader->addresses('kc-a', 2, 10));
+        $this->connection->executeStatement(
+            "UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', refund_amount = total_gross, refund_due_at = now() + interval '14 days' WHERE id = ?",
+            [$orderId],
+        );
+        if ($completed) {
+            $this->connection->executeStatement("UPDATE ordering_order SET refund_completed_at = now(), refund_completed_by_staff_id = 'kc-staff', refund_completed_by_username = 'anna' WHERE id = ?", [$orderId]);
+        }
     }
 
-    private static function address(string $street): ShippingAddressView
+    private function returnRefund(string $orderId, int $sequence, int $amount, bool $completed): void
     {
-        return new ShippingAddressView($street, '00-950', 'Warszawa', 'PL');
+        $this->connection->executeStatement(
+            "INSERT INTO ordering_order_return (id, order_id, sequence, registered_at, staff_id, staff_username, note, lines, refund_amount, refund_due_at, refund_completed_at, refund_completed_by_staff_id, refund_completed_by_username)
+             VALUES (gen_random_uuid(), ?, ?, now(), 'kc-staff', 'anna', 'x', '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]', ?, now(), ?, ?, ?)",
+            [$orderId, $sequence, $amount, $completed ? new \DateTimeImmutable()->format('Y-m-d H:i:sP') : null, $completed ? 'kc-staff' : null, $completed ? 'anna' : null],
+        );
     }
 
     /**

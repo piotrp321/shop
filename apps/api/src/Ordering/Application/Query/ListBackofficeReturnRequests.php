@@ -8,7 +8,7 @@ use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
 
 /**
- * A page of the return and complaint requests of the panel, of a status and a kind or of all.
+ * A page of the return and complaint requests of the panel, of a status, a kind, a number or an account, or of all.
  */
 final readonly class ListBackofficeReturnRequests
 {
@@ -21,6 +21,7 @@ final readonly class ListBackofficeReturnRequests
         public ?string $after,
         public int $perPage,
         public ?ReturnRequestSearch $search = null,
+        public ?string $customerId = null,
     ) {
     }
 }

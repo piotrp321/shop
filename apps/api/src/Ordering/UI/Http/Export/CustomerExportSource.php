@@ -49,7 +49,7 @@ final class CustomerExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['email', 'klient', 'zamowienia', 'wartosc_oplaconych', 'waluta', 'ostatnie_zamowienie', 'id_klienta'];
+        return ['email', 'klient', 'zamowienia', 'wplacono', 'waluta', 'ostatnie_zamowienie', 'id_klienta'];
     }
 
     public function filtersClass(): string

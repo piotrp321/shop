@@ -238,7 +238,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   kodami pocztowymi i nazwy ulic ze słownika; telefon w formacie polskim; e-mail klienta
   `<imię>.<nazwisko>.<n>@example.(com|net|org)` bez polskich znaków (`n` to numer konta), gościa
   `<imię>.<nazwisko>.g<n>@example.(com|net|org)` (`n` to numer zamówienia). Klient w Keycloak (realm `shop`, e-mail
-  jest nazwą użytkownika) i jego zamówienia mają te same dane. Źródła i licencje słowników w `apps/api/fixtures/demo-data/CREDITS.md`.
+  jest nazwą użytkownika) i jego zamówienia mają te same dane. Około 35% klientów ma 2–3 adresy (pierwszy to adres osoby), a zamówienie idzie na jeden z nich, więc około 15% książek adresów ma więcej niż jeden adres; punkt odbioru i dane do faktury osoby są w adresie zamówienia, firma w mieście osoby. Książka adresów klienta (`demo-data:addresses`) ma każdy adres jego zamówień raz, adres ostatniego jako domyślny. Adresy losują osobne strumienie `Prng`, więc osoby i konta są takie jak bez nich (`GENERATOR_VERSION` osób zostaje, konta w Keycloak nie wymagają ponownego importu). Źródła i licencje słowników w `apps/api/fixtures/demo-data/CREDITS.md`.
 - **Pracownicy.** 500 kont w realmie `backoffice` (nazwa użytkownika `<imię>.<nazwisko>.<n>`): 10 `admin`,
   200 `support`, 200 `warehouse`, 90 `marketing` (rola jest funkcją numeru konta); aktorzy historii z rolą, która pozwala na daną czynność
   (`docs/features/order-management/spec.md`, P6: wysyłka i dostarczenie `admin` albo `warehouse`, anulowanie, zwrot

@@ -137,7 +137,7 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
 
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
-| `GET /api/v1/admin/return-requests?status=&kind=&q=&after=&perPage=` | `VIEW_RETURN_REQUESTS` | 200 `{items, nextCursor, total}`; 400, 401, 403, 503 |
+| `GET /api/v1/admin/return-requests?status=&kind=&q=&customerId=&after=&perPage=` | `VIEW_RETURN_REQUESTS` | 200 `{items, nextCursor, total}`; 400, 401, 403, 503 |
 | `GET /api/v1/admin/return-requests/{id}` | `VIEW_RETURN_REQUESTS` | 200 `BackofficeReturnRequest`; 401, 403, 404, 503 |
 | `POST /api/v1/admin/return-requests/{id}/acceptance` body `{version, note, lines}` | `DECIDE_RETURN_REQUEST` | 200 `BackofficeReturnRequest`; 400, 401, 403, 404, 409 (`return-request-decided`, `order-transition-not-allowed`, wersja), 415, 422, 503 |
 | `POST /api/v1/admin/return-requests/{id}/rejection` body `{version, reason}` | `DECIDE_RETURN_REQUEST` | jw. bez `order-transition-not-allowed` |
