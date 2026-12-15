@@ -62,6 +62,11 @@ final readonly class YamlDemoContentSource implements DemoContentSource
         foreach (self::entries($definition, 'banners', self::BANNER_KEYS) as $entry) {
             $file = self::text($entry, 'image', 'banner');
             $photoPaths[$file] = $this->photo($file);
+            $starts = self::optionalInt($entry, 'startsInDays', 'banner');
+            $days = self::optionalInt($entry, 'days', 'banner');
+            if ((null === $starts) !== (null === $days) || (null !== $days && $days < 1)) {
+                throw new \InvalidArgumentException('A demo banner has startsInDays together with days (at least 1), or neither.');
+            }
             $banners[] = new DemoBanner(
                 $file,
                 self::text($entry, 'alt', 'banner'),
@@ -71,8 +76,8 @@ final readonly class YamlDemoContentSource implements DemoContentSource
                 self::optionalText($entry, 'linkPath', 'banner'),
                 self::optionalText($entry, 'linkLabel', 'banner'),
                 self::flag($entry, 'banner'),
-                self::optionalInt($entry, 'startsInDays', 'banner'),
-                self::optionalInt($entry, 'days', 'banner'),
+                $starts,
+                $days,
             );
         }
 
