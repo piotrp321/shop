@@ -115,6 +115,13 @@ final readonly class OrdersVerifier
                         OR EXISTS (SELECT 1 FROM jsonb_each(o.pickup_point) p WHERE jsonb_typeof(p.value) <> 'string' OR p.value = '\"\"'::jsonb)))
                     OR (o.tracking_number IS NOT NULL AND (o.shipped_at IS NULL OR o.delivery_tracking_url_template IS NULL OR o.tracking_number !~ '^[A-Za-z0-9-]{1,40}$'))
                  ) ORDER BY o.number"),
+            // The requests of an order are numbered in the order they came in (ReturnRequest::submit takes the next number).
+            ...$this->listed('The requests of an order of the generator are not numbered in the order they were submitted',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND EXISTS (
+                     SELECT 1 FROM ordering_return_request r JOIN ordering_return_request p ON p.order_id = r.order_id AND p.sequence < r.sequence
+                     WHERE r.order_id = o.id AND p.submitted_at >= r.submitted_at)
+                 ORDER BY o.number'),
             // The refund of a cancellation is the total; the refunds of the returns together the value of the returned pieces
             // by Order::refundOf() (half up), with the delivery once every piece came back (the order is `returned`).
             ...$this->listed('A refund of an order of the generator is not its gross total (a cancellation) or the value of its returned pieces (the returns)',

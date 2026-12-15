@@ -766,9 +766,11 @@ final class OrderGenerator
                 }
             }
             $at = $delivered + $draft->delays['return'];
+            // The requests are numbered in the order they come in, so the next one is never submitted before the previous.
+            $previous = 0;
             foreach ($steps as $k => $pieces) {
                 $at += 0 === $k ? 0 : $gap;
-                $submitted = max($delivered + 3_600, $at - $leads[$k]);
+                $submitted = $previous = max($delivered + 3_600, $at - $leads[$k], $previous + 1);
                 if ($submitted >= $this->anchor) {
                     break;
                 }

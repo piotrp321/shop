@@ -503,6 +503,12 @@ final class OrderGeneratorTest extends TestCase
             self::assertEquals($whole ? $order->returns[\count($order->returns) - 1]->registeredAt : null, $order->returnedAt);
             self::assertLessThanOrEqual($order->totalGross, $refunds);
 
+            // The requests are numbered in the order they come in.
+            $times = array_map(static fn ($request): int => $request->submittedAt->getTimestamp(), $order->requests);
+            self::assertSame($times, array_values(array_unique($times)), $order->number);
+            $sorted = $times;
+            sort($sorted);
+            self::assertSame($sorted, $times, $order->number);
             foreach ($order->requests as $request) {
                 self::assertNotNull($order->deliveredAt);
                 self::assertGreaterThan($order->deliveredAt, $request->submittedAt);
