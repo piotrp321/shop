@@ -166,8 +166,8 @@ export function setup() {
   const session = new PanelSession();
   session.authorizationSync();
   const me = getJson('/api/v1/admin/me', session);
-  if (!me.roles.includes('admin')) {
-    throw new Error(`the token is of '${me.username}' with the roles ${me.roles.join(', ') || '(none)'}: price changes need an administrator`);
+  if (!me.permissions.includes('pricing.prices.change')) {
+    throw new Error(`the token is of '${me.username}' without the permission pricing.prices.change: price changes need it`);
   }
   if (settings.rate > 0 && settings.size - Math.round(settings.size * settings.unstockedShare) <= settings.priceProbes) {
     throw new Error('the open model needs purchasable variants beyond the price probes: raise WRITE_SAMPLE or lower WRITE_PRICE_PROBES');
