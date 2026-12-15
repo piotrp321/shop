@@ -80,7 +80,9 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   godzinowa i dzienna produktów; ranking raportu sprzedaży czyta też `catalog_product` i `catalog_category`, bo
   kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`), Delivery
   (`DbalPickupPoints`: wyszukiwanie punktów odbioru i ich zasiew),
-  `payment_webhook_event`, profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
+  `payment_webhook_event`, role i dostęp pracowników (Backoffice: `DbalStaffAccessStore`, `DbalStaffPermissionsSource`,
+  `DbalStaffAccessReset`; odczyt uprawnień to jedno zapytanie na żądanie bez hydratacji, zapisy szereguje blokada
+  doradcza, bo zmiana roli zmienia uprawnienia wszystkich jej członków; `docs/features/staff-rbac/spec.md`), profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
   z `ON CONFLICT DO NOTHING`, znacznik przeczytania z migawką `pg_current_snapshot()`; `docs/features/staff-profile/spec.md`), znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
@@ -149,9 +151,11 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   i metody dostawy (`#[ExistingDeliveryMethod]`).
 - Autoryzacja: JWT z Keycloak, sprawdzany wystawca. `/api/v1/admin/...` tylko realm `backoffice` (`Staff`), reszta
   tylko realm `shop` (`Customer`); bez wspólnej klasy `User`. Token konta demo: `e2e/support/kc_login.py`.
-- Uprawnienia w voterach. Role pracownika z `StaffUser::STAFF_ROLES`; `access_control` wymaga `ROLE_STAFF` na każdej
-  trasie `/api/v1/admin` poza `GET`/`HEAD /api/v1/admin/me` (`AdminRouteAccessTest`). Ograniczenie ról trasy tylko
-  w voterze modułu; kontroler pyta `isGranted`. Klient: tylko własne dane (właściciel = `sub` z tokena, nigdy
+- Uprawnienia pracownika to klucze `PermissionCatalog` (`docs/features/staff-rbac/spec.md`), czytane raz na żądanie;
+  superadministrator to rola realmu `admin` i ma wszystkie. Trasa panelu ma `#[IsGranted(PermissionCatalog::…)]`
+  (`PermissionVoter`, tylko bez podmiotu) i wpis na zamkniętej liście `AdminRouteAccessTest`; `access_control` wymaga
+  `ROLE_STAFF` (choć jedno uprawnienie) poza `GET`/`HEAD /api/v1/admin/me`. Voter modułu tylko dla sprawdzenia
+  zależnego od obiektu albo stanu (`OrderVoter`: przejście zamówienia). Klient: tylko własne dane (właściciel = `sub` z tokena, nigdy
   parametr); cudzy i nieznany zasób to ten sam 404; tokeny porównuje `hash_equals`. Zmiany z panelu zapisują `sub`.
 - Błędy RFC 9457. Wyjątek z typem do rozróżniania maszynowego implementuje `TypedProblem` (stała `TYPE`, format
   `tag:piotrp321.github.io,2026:shop/problems/<przyczyna>`); nowy typ dopisz do `enum` schematu konfliktu swojego

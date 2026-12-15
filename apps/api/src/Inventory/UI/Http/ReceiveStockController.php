@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Inventory\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Application\Command\ReceiveStockResult;
 use App\Inventory\Domain\Stock\InvalidReceiptKey;
@@ -34,9 +35,6 @@ final class ReceiveStockController
 {
     use HandleTrait;
 
-    /** Attribute of StockVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_STOCK = 'MANAGE_STOCK';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown variant. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -52,7 +50,7 @@ final class ReceiveStockController
     #[OA\Post(
         operationId: 'receiveStock',
         summary: 'Receive stock of a product variant',
-        description: 'Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` '
+        description: 'Adds delivered units to the physical stock. Requires the `inventory.stock.change` permission. The `Idempotency-Key` '
             .'identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with '
             .'the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. '
             .'The history entry names the staff member of the token.',
@@ -74,7 +72,7 @@ final class ReceiveStockController
             ),
             new ProblemResponse(400, 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.change` permission (problem details).'),
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The key was used for a receipt with other content or of another variant (problem details).'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -82,7 +80,7 @@ final class ReceiveStockController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::MANAGE_STOCK)]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_CHANGE)]
     public function __invoke(
         string $variantId,
         Request $request,

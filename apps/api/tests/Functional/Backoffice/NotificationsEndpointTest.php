@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Notification\NotificationType;
 use App\Backoffice\Application\Notification\StaffNotification;
 use App\Backoffice\Application\Notification\StaffNotifications;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,6 +22,7 @@ use Symfony\Component\Uid\Uuid;
  */
 final class NotificationsEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string OTHER_STAFF = 'b7d1f0b4-6a43-4c8b-9a1e-2f1d0c5e7a11';
 
     private KernelBrowser $client;
@@ -49,10 +52,10 @@ final class NotificationsEndpointTest extends WebTestCase
      */
     public static function audiences(): iterable
     {
-        yield 'admin' => [['admin'], ['review_pending', 'return_request_submitted', 'refund_required', 'own']];
-        yield 'support' => [['support'], ['return_request_submitted', 'refund_required', 'own']];
-        yield 'marketing' => [['marketing'], ['review_pending', 'own']];
-        yield 'warehouse' => [['warehouse'], ['own']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], ['review_pending', 'return_request_submitted', 'refund_required', 'own']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], ['return_request_submitted', 'refund_required', 'own']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], ['review_pending', 'own']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], ['own']];
     }
 
     /**
@@ -78,22 +81,22 @@ final class NotificationsEndpointTest extends WebTestCase
 
     public function testMarkAllIsTheMembersOwnMark(): void
     {
-        $this->post('/api/v1/admin/notifications/read-all', ['support']);
+        $this->post('/api/v1/admin/notifications/read-all', [DefaultStaffRoles::CUSTOMER_SERVICE]);
         self::assertResponseStatusCodeSame(204);
 
-        self::assertSame(0, $this->get('/api/v1/admin/notifications/unread', ['support'])['unread']);
+        self::assertSame(0, $this->get('/api/v1/admin/notifications/unread', [DefaultStaffRoles::CUSTOMER_SERVICE])['unread']);
         // One mark per member: what was committed before it is read under any later role too.
-        self::assertSame(0, $this->get('/api/v1/admin/notifications/unread', ['marketing'])['unread']);
-        self::assertSame(4, $this->get('/api/v1/admin/notifications/unread', ['admin'], self::OTHER_STAFF)['unread']);
+        self::assertSame(0, $this->get('/api/v1/admin/notifications/unread', [DefaultStaffRoles::MARKETING])['unread']);
+        self::assertSame(4, $this->get('/api/v1/admin/notifications/unread', [DefaultStaffRoles::ADMINISTRATOR], self::OTHER_STAFF)['unread']);
     }
 
     public function testPagesFollowTheCursor(): void
     {
-        $first = $this->get('/api/v1/admin/notifications?limit=2', ['admin']);
+        $first = $this->get('/api/v1/admin/notifications?limit=2', [DefaultStaffRoles::ADMINISTRATOR]);
         self::assertCount(2, $first['items']);
         self::assertSame($first['items'][1]['id'], $first['next']);
 
-        $second = $this->get('/api/v1/admin/notifications?limit=2&before='.(string) $first['next'], ['admin']);
+        $second = $this->get('/api/v1/admin/notifications?limit=2&before='.(string) $first['next'], [DefaultStaffRoles::ADMINISTRATOR]);
         self::assertCount(2, $second['items']);
         self::assertSame([], array_intersect(array_column($first['items'], 'id'), array_column($second['items'], 'id')));
     }
@@ -105,7 +108,7 @@ final class NotificationsEndpointTest extends WebTestCase
      */
     private function get(string $uri, array $roles, string $sub = TestTokenFactory::STAFF_ID): array
     {
-        $this->client->request('GET', $uri, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff($roles, ['sub' => $sub])]);
+        $this->client->request('GET', $uri, server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles($roles, ['sub' => $sub])]);
         self::assertResponseStatusCodeSame(200);
 
         /** @var array{items: list<array{id: string, subjectId: string}>, unread: int, next: string|null} */
@@ -117,6 +120,6 @@ final class NotificationsEndpointTest extends WebTestCase
      */
     private function post(string $uri, array $roles): void
     {
-        $this->client->request('POST', $uri, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff($roles)]);
+        $this->client->request('POST', $uri, server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles($roles)]);
     }
 }

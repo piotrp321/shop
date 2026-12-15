@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Tests\Support\MessengerRows;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -16,6 +19,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class SystemStatusEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
+
     private const array SERVICES = ['postgres', 'redis', 'elasticsearch', 'rabbitmq', 'keycloak', 'garage', 'imgproxy', 'mailpit'];
 
     public function testAdminGetsAllServicesInTheFixedOrderAndNoBusinessData(): void
@@ -43,12 +48,15 @@ final class SystemStatusEndpointTest extends WebTestCase
         }
     }
 
-    public function testOtherRolesAreRefused(): void
+    public function testTheStatusNeedsItsPermission(): void
     {
         $client = static::createClient();
 
-        foreach (['support', 'warehouse', 'marketing'] as $role) {
-            $this->get($client, TestTokenFactory::staff([$role]));
+        $this->get($client, self::staffWithPermissions([PermissionCatalog::SYSTEM_STATUS_VIEW]));
+        self::assertResponseStatusCodeSame(200);
+
+        foreach ([DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE, DefaultStaffRoles::MARKETING] as $role) {
+            $this->get($client, self::staffWithRoles([$role]));
 
             self::assertResponseStatusCodeSame(403, $role);
         }

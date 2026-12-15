@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -111,7 +112,7 @@ function screen(wide: boolean) {
   }));
 }
 
-async function mountView(customerId = "c-1", roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(customerId = "c-1", roles: string[] | StaffMe = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -129,7 +130,7 @@ async function mountView(customerId = "c-1", roles: StaffMe["roles"] = ["admin"]
   await router.push(`/customers/${customerId}`);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   const wrapper = mount(CustomerDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -276,12 +277,18 @@ describe("CustomerDetailView", () => {
       expect(text("billing-name")).toBe("Firma Żółw sp. z o.o.");
     });
 
-    it("has no section and asks for nothing for a role without access to the invoices", async () => {
+    it("are part of the card: customers.view alone shows them and asks no list of another module", async () => {
       serve();
-      wrapper = await mountView("c-1", ["warehouse"]);
+      wrapper = await mountView("c-1", staffCan("customers.view"));
 
-      expect(wrapper.find("[data-testid=billing]").exists()).toBe(false);
-      expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/customers/{customerId}/billing-details", expect.anything());
+      expect(text("billing-name")).toBe("Firma Żółw sp. z o.o.");
+      expect(wrapper.find("[data-testid=customer-requests]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=customer-invoices]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=customer-orders]").exists()).toBe(false);
+      const asked = mocks.get.mock.calls.map(([path]) => path);
+      expect(asked).not.toContain("/api/v1/admin/orders");
+      expect(asked).not.toContain("/api/v1/admin/return-requests");
+      expect(asked).not.toContain("/api/v1/admin/invoices");
     });
   });
 

@@ -6,7 +6,7 @@ namespace App\Backoffice\Application\Notification;
 
 /**
  * The closed list of panel notifications (docs/features/staff-profile/spec.md). A type for a group of staff is shown
- * to whoever the voter of its subject lets in (NotificationAudience); an own type only to its recipient.
+ * to whoever has the permission to act on its subject (NotificationAudience); an own type only to its recipient.
  */
 enum NotificationType: string
 {

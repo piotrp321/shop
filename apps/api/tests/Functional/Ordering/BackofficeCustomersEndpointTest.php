@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,8 +29,8 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
      */
     public static function viewers(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'support' => [['support']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR]];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -111,8 +112,8 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
      */
     public static function nonViewers(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
-        yield 'marketing' => [['marketing']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -152,7 +153,7 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     public function testAnAccountWithoutBillingDetailsOrAnIdNoAccountCanHaveIsA404(): void
     {
         foreach (['kc-none', 'kc%00a', str_repeat('a', 256)] as $id) {
-            $problem = $this->getJson(self::PATH.'/'.$id.'/billing-details', self::staff(['support']));
+            $problem = $this->getJson(self::PATH.'/'.$id.'/billing-details', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
             $this->assertProblem(404, $problem);
             self::assertSame('Brak zapamiętanych danych do faktury.', $problem['detail'], $id);
         }
@@ -188,7 +189,7 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
         OrderingFixture::order($this->connection, email: 'gosc@example.com');
 
         foreach (['/kc-unknown', '/gosc@example.com', '/'.str_repeat('a', 256), '/kc-a%00'] as $path) {
-            $problem = $this->getJson(self::PATH.$path, self::staff(['support']));
+            $problem = $this->getJson(self::PATH.$path, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
             $this->assertProblem(404, $problem);
             self::assertSame('Klient nie istnieje.', $problem['detail'] ?? null, $path);
         }
@@ -198,10 +199,10 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     {
         $this->customers();
 
-        self::assertSame(['kc-c', 'kc-a'], self::ids($this->list('q=NOWAK', self::staff(['admin']))));
-        self::assertSame(['kc-b'], self::ids($this->list('q='.rawurlencode(' bartek@ '), self::staff(['admin']))));
-        self::assertSame(['kc-a'], self::ids($this->list('q=nna+N&sort=-lastOrderAt', self::staff(['admin']))));
-        $none = $this->list('q=zzz', self::staff(['admin']));
+        self::assertSame(['kc-c', 'kc-a'], self::ids($this->list('q=NOWAK', self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertSame(['kc-b'], self::ids($this->list('q='.rawurlencode(' bartek@ '), self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertSame(['kc-a'], self::ids($this->list('q=nna+N&sort=-lastOrderAt', self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        $none = $this->list('q=zzz', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertSame([], $none['items']);
         self::assertSame(['value' => 0, 'capped' => false], $none['total']);
     }
@@ -223,10 +224,10 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     {
         $this->customers();
 
-        $first = $this->list('perPage=2&sort='.$sort, self::staff(['admin']));
+        $first = $this->list('perPage=2&sort='.$sort, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertSame(['value' => 3, 'capped' => false], $first['total']);
         self::assertIsString($first['nextCursor']);
-        $second = $this->list('perPage=2&sort='.$sort.'&after='.$first['nextCursor'], self::staff(['admin']));
+        $second = $this->list('perPage=2&sort='.$sort.'&after='.$first['nextCursor'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertNull($second['total']);
         self::assertNull($second['nextCursor']);
@@ -242,10 +243,10 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
         $this->customers();
         $this->connection->executeStatement("UPDATE ordering_customer SET full_name = ? WHERE customer_id = 'kc-a'", ["Anna\tNowak"]);
 
-        $first = $this->list('perPage=1&sort=name', self::staff(['admin']));
+        $first = $this->list('perPage=1&sort=name', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertSame(['kc-a'], self::ids($first));
         self::assertIsString($first['nextCursor']);
-        $second = $this->list('perPage=2&sort=name&after='.$first['nextCursor'], self::staff(['admin']));
+        $second = $this->list('perPage=2&sort=name&after='.$first['nextCursor'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(200, $this->response()->getStatusCode(), (string) $this->response()->getContent());
         self::assertSame(['kc-b', 'kc-c'], self::ids($second));
@@ -254,10 +255,10 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     public function testACursorOfAnotherSortIsA400AtAfter(): void
     {
         $this->customers();
-        $first = $this->list('perPage=1&sort=name', self::staff(['admin']));
+        $first = $this->list('perPage=1&sort=name', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertIsString($first['nextCursor']);
 
-        $problem = $this->list('perPage=1&sort=-orderCount&after='.$first['nextCursor'], self::staff(['admin']));
+        $problem = $this->list('perPage=1&sort=-orderCount&after='.$first['nextCursor'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['after'], $this->violationPaths(400, $problem));
         self::assertSame('Kursor strony jest nieprawidłowy.', self::firstViolationTitle($problem));
@@ -284,7 +285,7 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     #[DataProvider('badParameters')]
     public function testBadParametersAreA400InPolishAtTheirField(string $query, string $path, string $title): void
     {
-        $problem = $this->list($query, self::staff(['admin']));
+        $problem = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame([$path], $this->violationPaths(400, $problem));
         self::assertSame($title, self::firstViolationTitle($problem));

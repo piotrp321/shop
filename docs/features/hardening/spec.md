@@ -157,7 +157,7 @@ Przegląd sprawdza kod i działający stos według listy i zapisuje raport `docs
    originu na serwerze jest poza zasięgiem funkcji: raport zapisuje ją jako niezweryfikowaną i bloker D19.
 2. Walidacja wejścia na granicy API: każdy endpoint zapisu ma DTO z walidacją albo jawny powód (webhooki).
 3. CORS: tylko `ADMIN_URL`, próba z innego originu.
-4. Uprawnienia panelu: każdy endpoint `/api/v1/admin` ma voter; token klienta i token bez roli dostają 401/403.
+4. Uprawnienia panelu: każdy endpoint `/api/v1/admin` wymaga klucza z `PermissionCatalog` (`#[IsGranted]`, `PermissionVoter`); token klienta i token bez uprawnień dostają 401/403.
 5. Upload zdjęć: typ po zawartości, limity, bucket prywatny, oryginał nieserwowany.
 6. Nagłówki bezpieczeństwa i ciasteczka sklepu (`HttpOnly`, `Secure`, `SameSite`), ochrona zapisów BFF przed CSRF.
 7. Sekrety: brak w repo, obrazach i logach; `PURGE` Varnisha i API symulatora wymagają sekretu.

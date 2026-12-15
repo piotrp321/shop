@@ -271,7 +271,6 @@ deptrac:
       - Shared_Infrastructure
       - Vendor
       - Customer_Application
-      - Backoffice_Application
     Catalog_UI:
       - Native
       - Catalog_Application
@@ -360,9 +359,6 @@ deptrac:
       # integration event ProductChanged of Catalog_Application. The only dependency between the two modules,
       # one way: Catalog depends on Pricing in no layer.
       - Catalog_Application
-      # PriceVoter decides on the staff roles of AuthenticatedStaffMember: Pricing uses only the security contract
-      # of Backoffice (its Application layer), never StaffUser of Backoffice_Infrastructure.
-      - Backoffice_Application
     Pricing_UI:
       - Native
       - Pricing_Application
@@ -394,9 +390,6 @@ deptrac:
       # Pricing. Catalog depends on Inventory in no layer, and Inventory_Domain and Inventory_Application never see
       # Catalog: the port speaks Inventory's own ProductId.
       - Catalog_Application
-      # StockVoter decides on the staff roles of AuthenticatedStaffMember: Inventory uses only the security contract
-      # of Backoffice (its Application layer), never StaffUser of Backoffice_Infrastructure.
-      - Backoffice_Application
     Inventory_UI:
       - Native
       - Inventory_Application
@@ -479,8 +472,9 @@ deptrac:
       - Pricing_Application
       - Inventory_Application
       - Delivery_Application
-      # OrderVoter decides on the staff roles of AuthenticatedStaffMember: Ordering uses only the security contract
-      # of Backoffice (its Application layer), never StaffUser of Backoffice_Infrastructure.
+      # OrderVoter decides on the permissions of AuthenticatedStaffMember (the transitions of an order), and
+      # BackofficeStaffAlerts writes the panel notifications: Ordering uses only the Application layer of Backoffice,
+      # never StaffUser of Backoffice_Infrastructure.
       - Backoffice_Application
     Ordering_UI:
       - Native
@@ -522,8 +516,8 @@ deptrac:
       - Ordering_Application
       # The demo adapters open and cancel the sessions of the simulator in the process (no HTTP call back into the API).
       - PaymentSimulator
-      # PaymentVoter decides on the staff roles of AuthenticatedStaffMember, and DbalPaymentRefundQueue implements the
-      # port PaymentRefundQueue of the dashboard, so Backoffice does not depend on Payment. Only the Application layer
+      # DbalPaymentRefundQueue implements the port PaymentRefundQueue of the dashboard, so Backoffice does not depend on
+      # Payment, and BackofficeStaffAlerts writes the panel notifications. Only the Application layer
       # of Backoffice, never StaffUser of Backoffice_Infrastructure.
       - Backoffice_Application
     Payment_UI:
@@ -543,8 +537,8 @@ deptrac:
       - Backoffice_Application
     # Delivery (docs/features/delivery/spec.md, A1) depends on no other context: its layers see only Shared and the
     # vendors, and only Cart_Infrastructure and Ordering_Infrastructure depend on it, on its Application layer (the
-    # query QuoteDelivery on query.bus). The one exception is DeliveryVoter, which decides on the staff roles of
-    # AuthenticatedStaffMember, the security contract of Backoffice, like the voters of the other contexts.
+    # query QuoteDelivery on query.bus). The one exception is its UI, which checks the permissions of the catalog of
+    # Backoffice (PermissionCatalog), the security contract of Backoffice, like the controllers of the other contexts.
     Delivery_Domain:
       - Native
       - Shared_Domain
@@ -560,7 +554,6 @@ deptrac:
       - Shared_Domain
       - Shared_Infrastructure
       - Vendor
-      - Backoffice_Application
     Delivery_UI:
       - Native
       - Delivery_Application
@@ -570,6 +563,9 @@ deptrac:
       # The panel's controllers read their body with RequiredKeysBody (Shared_UI), see CLAUDE.md.
       - Shared_UI
       - Vendor
+      # The controllers check the permissions of the catalog of Backoffice (PermissionCatalog, #[IsGranted]), the
+      # security contract of Backoffice, never StaffUser of Backoffice_Infrastructure.
+      - Backoffice_Application
     # Invoicing (docs/features/invoicing/spec.md, "Architektura") issues the documents of the orders. Its Domain and
     # Application know no other context; only its Infrastructure reads the order (GetOrderForInvoice), the settings
     # (GetShopSettings) and the split of VAT (BreakDownGross) on query.bus and subscribes to the integration events of
@@ -597,8 +593,8 @@ deptrac:
       - Ordering_Domain
       - Configuration_Application
       - Pricing_Application
-      # InvoiceVoter decides on the staff roles of AuthenticatedStaffMember, the security contract of Backoffice. Only
-      # its Application layer, never StaffUser of Backoffice_Infrastructure.
+      # DbalKsefRejectionQueue implements the port of the dashboard queue of the documents rejected in KSeF, so
+      # Backoffice does not depend on Invoicing. Only its Application layer, never StaffUser of Backoffice_Infrastructure.
       - Backoffice_Application
     Invoicing_UI:
       - Native
@@ -614,9 +610,12 @@ deptrac:
       # The controller of the customer's documents takes the customer from AuthenticatedCustomer, the security contract
       # of Customer, as Ordering_UI.
       - Customer_Application
+      # The controllers check the permissions of the catalog of Backoffice (PermissionCatalog, #[IsGranted]), the
+      # security contract of Backoffice, never StaffUser of Backoffice_Infrastructure.
+      - Backoffice_Application
     # Configuration (docs/features/invoicing/spec.md, "Configuration") depends on no other context, like Delivery. Invoicing
-    # reads the settings through its Application layer (GetShopSettings on query.bus); ConfigurationVoter decides on the
-    # staff roles of AuthenticatedStaffMember, the security contract of Backoffice.
+    # reads the settings through its Application layer (GetShopSettings on query.bus); its UI checks the permissions of
+    # the catalog of Backoffice (PermissionCatalog), the security contract of Backoffice.
     Configuration_Domain:
       - Native
       - Shared_Domain
@@ -632,7 +631,6 @@ deptrac:
       - Shared_Domain
       - Shared_Infrastructure
       - Vendor
-      - Backoffice_Application
     Configuration_UI:
       - Native
       - Configuration_Application
@@ -641,8 +639,9 @@ deptrac:
       - Shared_Infrastructure
       - Shared_UI
       - Vendor
-      # The settings controller names the staff member of the revision (for the log) from AuthenticatedStaffMember, the
-      # security contract of Backoffice.
+      # The controllers check the permissions of the catalog of Backoffice (PermissionCatalog, #[IsGranted]) and the
+      # settings controller names the staff member of the revision (for the log) from AuthenticatedStaffMember: the
+      # security contract of Backoffice, never StaffUser of Backoffice_Infrastructure.
       - Backoffice_Application
     # The simulator of the payment providers depends on no context. Only the demo adapters of Payment call it (in the
     # process, Payment_Infrastructure); it sends its webhooks to the shop over HTTP, like a real provider.
@@ -663,8 +662,9 @@ deptrac:
       - Ordering_Domain
     # Review (docs/features/reviews/spec.md) depends on no context in Domain and Application: the purchases (Ordering) and
     # the names of the products (Catalog) come through its ports, with adapters on query.bus in Infrastructure, which
-    # also implements ProductRatingSource of Catalog (the ratings in the search index). ReviewVoter decides on the staff
-    # roles of AuthenticatedStaffMember, the security contract of Backoffice; the store's controllers take the customer
+    # also implements ProductRatingSource of Catalog (the ratings in the search index). The panel's controllers check
+    # the permissions of the catalog of Backoffice, its security contract, and its Infrastructure writes the panel
+    # notifications and the dashboard queue through Backoffice's ports; the store's controllers take the customer
     # from the security contract of Customer, as Ordering_UI.
     Review_Domain:
       - Native
@@ -697,7 +697,7 @@ deptrac:
     # Content (docs/features/content/spec.md) depends on no context in Domain and Application: the photos of the banners
     # (the storage of the originals and the signed addresses of imgproxy) and the category tree come through its ports,
     # with adapters in Infrastructure that use only the Application layer of Catalog and of Pricing (ports and queries on query.bus).
-    # ContentVoter decides on the staff roles of AuthenticatedStaffMember, the security contract of Backoffice.
+    # Its UI checks the permissions of the catalog of Backoffice (PermissionCatalog), the security contract of Backoffice.
     Content_Domain:
       - Native
       - Shared_Domain
@@ -713,7 +713,6 @@ deptrac:
       - Shared_Domain
       - Shared_Infrastructure
       - Vendor
-      - Backoffice_Application
       - Catalog_Application
       - Pricing_Application
     Content_UI:
@@ -723,6 +722,9 @@ deptrac:
       - Shared_Domain
       - Shared_UI
       - Vendor
+      # The controllers check the permissions of the catalog of Backoffice (PermissionCatalog, #[IsGranted]), the
+      # security contract of Backoffice, never StaffUser of Backoffice_Infrastructure.
+      - Backoffice_Application
     Shared_Domain:
       - Native
     Shared_Application:

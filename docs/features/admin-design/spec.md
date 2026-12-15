@@ -25,7 +25,7 @@ i wariantami), ekran problemu z logowaniem (`App.vue`) i powrotu z logowania (`A
 formularza i okien. Ekrany cen, stanów, promocji, kodów rabatowych i zamówień stoją na tych standardach
 (`docs/features/admin-screens/spec.md`).
 
-Użytkownicy i uprawnienia bez zmian: role `admin`, `support`, `warehouse`, `marketing` z `GET /api/v1/admin/me`; panel
+Użytkownicy i uprawnienia: klucze uprawnień z `GET /api/v1/admin/me` (`docs/features/staff-rbac/spec.md`); panel
 tylko ukrywa elementy, uprawnienia egzekwuje API. Wszystkie liczby (ceny, sumy, liczniki, statusy, poziomy) liczy API.
 
 ## Wzorzec wyglądu
@@ -253,13 +253,13 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   | Sekcja | Pozycja | Podpozycje | Role |
   |---|---|---|---|
   | Główne | Pulpit (`/`) | — | wszyscy |
-  | Sklep | Katalog | Produkty `/products`, Kategorie `/categories`, Opinie `/reviews` | wszyscy (Opinie według roli) |
-  | Sklep | Magazyn | Magazyny `/warehouses`, Stany magazynowe `/inventory`, Przesunięcia `/stock-transfers` | wszyscy |
-  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty pieniędzy `/orders?refund=pending` i Wpłaty do zwrotu `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty), Faktury `/invoices` (`admin`, `support`) | `admin`, `support`, `warehouse` |
-  | Sklep | Klienci `/customers` | — | `admin`, `support` |
-  | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | wszyscy |
-  | System | Stan systemu `/system` | — | `admin` |
-  | System | Metody dostawy `/delivery` (po „Ustawieniach sklepu”) | — | `admin` |
+  | Sklep | Katalog | Produkty `/products`, Kategorie `/categories`, Opinie `/reviews` | wszyscy (Produkty i Kategorie: `catalog.products.view`, Opinie: `catalog.reviews.moderate`) |
+  | Sklep | Magazyn | Magazyny `/warehouses`, Stany magazynowe `/inventory`, Przesunięcia `/stock-transfers` | `inventory.stock.view` |
+  | Sklep | Zamówienia | Lista zamówień `/orders` (`orders.view`), Zwroty pieniędzy `/orders?refund=pending` i Wpłaty do zwrotu `/payment-refunds` (`finance.refunds.manage`), Faktury `/invoices` (`finance.invoices.view`) | każda z tych pozycji ma własne uprawnienie, grupa jest widoczna, gdy widać którąś z nich |
+  | Sklep | Klienci `/customers` | — | `customers.view` |
+  | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | `marketing.promotions.manage`, `marketing.discount_codes.manage` |
+  | System | Stan systemu `/system` | — | `system.status.view` |
+  | System | Metody dostawy `/delivery` (po „Ustawieniach sklepu”) | — | `system.delivery_methods.view` |
 
   Grupa (Katalog, Magazyn, Zamówienia, Raporty, Treści) to przycisk z `aria-expanded` i strzałką; grupa z bieżącą trasą jest rozwinięta
   przy wejściu i przy każdej zmianie trasy (zamyka ją tylko jej przycisk). Bieżąca pozycja ma `aria-current="page"` i tylko ona jest wyróżniona: „Pulpit” jest aktywny wyłącznie
@@ -276,8 +276,7 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   2 znaki albo dłuższa niż 100 nie nawiguje: pod polem pojawia się „Wpisz od 2 do 100 znaków.” (połączona z polem
   przez `aria-describedby`, ogłaszana `role="status"`), a fokus zostaje w polu, więc nie ma pozornego wyszukiwania (znaki sterujące i separatory wierszy w frazie liczą się jak
   spacje); link „Sklep” do adresu sklepu w nowej karcie (`rel="noopener"`, nazwa dostępna „Sklep (otwiera
-  się w nowej karcie)”); konto: awatar, imię i nazwisko (bez niego `username`), polskie etykiety ról po przecinku (`admin` →
-  Administrator, `support` → Obsługa klienta, `warehouse` → Magazyn, `marketing` → Marketing) i menu konta (Reka
+  się w nowej karcie)”); konto: awatar, imię i nazwisko (bez niego `username`), pierwsza rola Shop pracownika i „+N” (superadministrator: „Superadministrator”; `docs/features/staff-rbac/spec.md`, D11) i menu konta (Reka
   `DropdownMenu`) z „Profil” i „Wyloguj”; przycisk „Motyw” (menu z wyborem jednej z trzech pozycji, `menuitemradio`) i „Pełny
   ekran” (Fullscreen API przez `useFullscreen`). Przycisk konta ma nazwę dostępną z własnej treści („Konto: login
   role”), a poniżej 1024 px login i role są tylko wizualnie ukryte. Menu konta jest niemodalne (modalne ukrywa resztę strony
@@ -306,8 +305,7 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   wybór pozycji zamyka szufladę, a powiększenie okna do 1024 px albo więcej też. Wyjątek: pozycja, która zmieniła
   stronę, daje fokus na H1 nowej strony zamiast powrotu na „Menu” (pozycja, która zostaje na tej samej ścieżce, np.
   z innym filtrem listy, oddaje fokus „Menu”).
-- **Strażniki tras**: `/orders` i `/orders/:id` tylko dla `admin`, `support`, `warehouse`; `/system` tylko dla
-  `admin`. Bez roli (po wczytaniu `/me`, jak `beforeEnter` dla `/products/new`) router przekierowuje na pulpit
+- **Strażniki tras**: `/orders` i `/orders/:id` tylko z `orders.view`; `/system` tylko z `system.status.view`. Bez uprawnienia (po wczytaniu `/me`, jak `beforeEnter` dla `/products/new`) router przekierowuje na pulpit
   z `history.state.denied = true`, a pulpit pokazuje komunikat „Nie masz dostępu do tej strony.” (`role="alert"`);
   przeładowanie pulpitu go nie powtarza. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a layout pokazuje
   dzisiejszy błąd wczytania pracownika (`staff-error`); dostęp i tak sprawdza API (403 widoku).
@@ -597,7 +595,7 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
 
 ## Pulpit i Stan systemu
 
-Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog`, `queues` i `sales`; bez stanu systemu) i, dla ról z dostępem do zamówień,
+Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog`, `queues` i `sales`; bez stanu systemu) i, dla pracowników z `orders.view`,
 z `GET /api/v1/admin/orders?perPage=5`. Świeżość danych opisuje
 `docs/features/dashboard-data-freshness/spec.md`: „Odśwież”, odświeżanie co 30 s wstrzymane w ukrytej karcie,
 „Dane z 01.11.2026, 14:03:12” (pełna data i godzina w czasie polskim przez `formatDateTime`, `FreshnessBar`) i komunikat
@@ -613,10 +611,10 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
     i opis „Liczba produktów będzie dostępna po aktualizacji statystyk bazy.”; stopka „Bez zdjęć” z kolejki
     `queues.productsWithoutImages` (tylko gdy rola ją widzi);
   - „Kategorie”: `categoryCount`, link do `/categories` (ekran kategorii dodaje ADMIN-FEATURES);
-  - „Bez zdjęć”: kolejka `queues.productsWithoutImages` (`admin`, `marketing`; dla pozostałych ról kafla nie ma), link do
+  - „Bez zdjęć”: kolejka `queues.productsWithoutImages` (`catalog.products.manage`; bez uprawnienia kafla nie ma), link do
     `/products?images=none`; stopka „Uzupełnij zdjęcia w formularzu produktu” tylko przy liczbie większej od zera.
   Liczba kolejki to `BoundedCount` (do 1000): „1000+” przy `capped`.
-  Kafle sprzedaży (tylko `admin`, przy `sales` różnym od `null`): „Sprzedaż dziś”, „Sprzedaż 7 dni”, „Sprzedaż 30 dni”
+  Kafle sprzedaży (tylko z `reports.sales.view`, przy `sales` różnym od `null`): „Sprzedaż dziś”, „Sprzedaż 7 dni”, „Sprzedaż 30 dni”
   z przychodem, stopką „Zamówienia: N” i „śr. <kwota>” oraz trendem „+12,5% vs wczoraj” / „vs poprzednie 7 dni” /
   „vs poprzednie 30 dni” (zielony przy wzroście, czerwony przy spadku, „brak danych do porównania” bez okresu
   porównawczego); „Dziś” z opisem „Od północy do pełnej godziny, wg godzin zegara.”, a między 0:00 a 1:00 „—” z opisem
@@ -624,19 +622,19 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
 - **„Do obsługi”** (karta z listą linków z liczbami kolejek): każdy wiersz to ikona w pastelowym kółku, etykieta, opis,
   liczba kolejki (`todo-count`, „1000+” przy `capped`, „0” zostaje) i strzałka; wiersz bez kolejki (promocje, kody) nie ma
   liczby; widoczny według ról, a po wczytaniu pulpitu tylko gdy API dało jego kolejkę (nie `null`):
-  - „Opłacone do wysłania” → `/orders?status=paid` (`admin`, `support`, `warehouse`);
-  - „Czekają na płatność” → `/orders?status=new` (`admin`, `support`);
-  - „Zwroty pieniędzy” → `/orders?refund=pending` (`admin`, `support`);
-  - „Zwroty po terminie” → `/orders?refund=overdue` (`admin`, `support`);
-  - „Odrzucone w KSeF” → `/invoices?ksefStatus=rejected` (`admin`, `support`);
-  - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`admin`, `warehouse`);
-  - „Niski stan” → `/inventory?level=low_stock` (`admin`, `warehouse`);
-  - „Produkty bez zdjęć” → `/products?images=none` (`admin`, `marketing`);
-  - „Aktywne promocje” → `/promotions?status=active` (`admin`, `marketing`);
-  - „Kody rabatowe” → `/discount-codes?status=active` (`admin`, `marketing`).
-  Każda rola widzi co najmniej jeden wiersz, a rola z kilku widzi każdy raz. Do czasu wczytania `/me` karty nie ma;
+  - „Opłacone do wysłania” → `/orders?status=paid` (`orders.view`);
+  - „Czekają na płatność” → `/orders?status=new` (`orders.pending_payments.view`);
+  - „Zwroty pieniędzy” → `/orders?refund=pending` (`finance.refunds.manage`);
+  - „Zwroty po terminie” → `/orders?refund=overdue` (`finance.refunds.manage`);
+  - „Odrzucone w KSeF” → `/invoices?ksefStatus=rejected` (`finance.invoices.manage`);
+  - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`inventory.stock.change`);
+  - „Niski stan” → `/inventory?level=low_stock` (`inventory.stock.change`);
+  - „Produkty bez zdjęć” → `/products?images=none` (`catalog.products.manage`);
+  - „Aktywne promocje” → `/promotions?status=active` (`marketing.promotions.manage`);
+  - „Kody rabatowe” → `/discount-codes?status=active` (`marketing.discount_codes.manage`).
+  Pracownik widzi wiersz każdego swojego uprawnienia, każdy raz. Do czasu wczytania `/me` karty nie ma;
   do czasu wczytania pulpitu (i po błędzie jego pobrania) wiersze ról pokazują się bez liczb.
-- **„Ostatnie zamówienia”** (role `admin`, `support`, `warehouse`): tabela pięciu najnowszych i link „Wszystkie zamówienia →”.
+- **„Ostatnie zamówienia”** (z `orders.view`): tabela pięciu najnowszych i link „Wszystkie zamówienia →”.
   Kolumny: numer (link), klient, pozycje (`itemCount`), kwota, status. Data zamówienia jest drugą linią komórki
   „Klient”. „Pozycje” są kolumną tylko w karcie szerokiej na co najmniej 40 rem (container query na szerokości karty,
   nie okna: karta ma 2/3 albo całą szerokość pulpitu), węższa pokazuje liczbę pozycji jako trzecią linię komórki
@@ -646,7 +644,7 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   nieudane odświeżenie zostawia pokazane zamówienia i podaje czas ich pobrania).
 - Komunikat „Nie masz dostępu do tej strony.” po przekierowaniu ze strażnika (sekcja „Powłoka”).
 
-**Stan systemu** (`/system`, H1 „Stan systemu”, tylko `admin`, pozycja menu w sekcji System, tylko do odczytu): dane
+**Stan systemu** (`/system`, H1 „Stan systemu”, uprawnienie `system.status.view`, pozycja menu w sekcji System, tylko do odczytu): dane
 z własnego `GET /api/v1/admin/system` (bez danych sprzedażowych; pulpit nie uruchamia sond). Okruszki „Pulpit › Stan
 systemu”: wersja aplikacji (7 znaków rewizji z `release`, tylko gdy build ją ustawił), usługi z polską nazwą (np. „Baza
 danych (PostgreSQL)”, `labels.ts`; nieznana nazwa zostaje jak z API), etykietą „Działa” / „Nie działa” (status-success /
@@ -655,18 +653,18 @@ pokazuje outbox) i tabela kolejek brokera (nazwa techniczna jak z API i liczba w
 worker odbiera przez `basic.get`, więc RabbitMQ zawsze podaje 0) w przewijanym regionie `role="region"`. Brak
 odpowiedzi API zarządzania brokera to „Brak danych o kolejkach”, nie stan prawidłowy. Dane są pobierane przy wejściu
 i po „Odśwież”, bez odpytywania co 30 s i bez nakładających się żądań; `FreshnessBar` pokazuje „Dane z 01.11.2026,
-14:03:12” (czas polski przez `formatDateTime`), a nieudane odświeżenie zostawia dane i podaje ich czas. Rola inna niż
-`admin` dostaje z API 403, a ekran jest dla niej zablokowany strażnikiem. Ekran niczego nie zmienia: bez ponawiania
+14:03:12” (czas polski przez `formatDateTime`), a nieudane odświeżenie zostawia dane i podaje ich czas. Pracownik bez
+`system.status.view` dostaje z API 403, a ekran jest dla niego zablokowany strażnikiem. Ekran niczego nie zmienia: bez ponawiania
 wiadomości, restartów, czyszczenia cache i przebudowy indeksu (diagnostyka techniczna: Grafana, Prometheus, Loki).
 
 ## Produkty
 
 - **Lista** (`/products`, H1 „Produkty”): wyszukiwanie, filtr kategorii (Combobox z drzewa, niżej), filtr statusu
-  (Select „Status”: Wszystkie, Szkice, Opublikowane), przycisk główny „Dodaj produkt” (`admin`, `marketing`). Kolumny:
+  (Select „Status”: Wszystkie, Szkice, Opublikowane), przycisk główny „Dodaj produkt” (`catalog.products.manage`). Kolumny:
   Produkt (miniatura 42 px albo szary placeholder tej samej wielkości z ikoną zdjęcia, nazwa jako link do formularza dla
-  każdej roli, pod nią slug adresu wyliczony z nazwy), Kategoria (nazwa głównej), Warianty (`variantCount`), Status (etykieta), Ostatnia zmiana
-  (data, pod nią godzina z sekundami), Akcje („Edytuj” tylko dla `admin` i `marketing`, bo pozostałe role mają formularz
-  tylko do odczytu, i „Podgląd w sklepie” dla opublikowanego, dla każdej roli: `<VITE_STORE_URL>/p<publicId>-<slug>` w nowej
+  każdego pracownika, pod nią slug adresu wyliczony z nazwy), Kategoria (nazwa głównej), Warianty (`variantCount`), Status (etykieta), Ostatnia zmiana
+  (data, pod nią godzina z sekundami), Akcje („Edytuj” tylko z `catalog.products.manage`, bo pozostali mają formularz
+  tylko do odczytu, i „Podgląd w sklepie” dla opublikowanego, dla każdego pracownika: `<VITE_STORE_URL>/p<publicId>-<slug>` w nowej
   karcie). Poniżej 1024 px ukryta Kategoria, poniżej 900 px także Ostatnia zmiana. Po „Wyczyść filtry” fokus trafia
   na pole wyszukiwania.
 - **Combobox kategorii** (`CategoryCombobox`: lista i formularz produktu, ceny i stany): pole z listą wyboru (Reka `Combobox`, rola `combobox` z nazwą z etykiety), opcje to kategorie z drzewa
@@ -772,24 +770,24 @@ Migracja nie usunęła żadnej funkcji ani informacji panelu. Funkcje, które ma
 | filtry statusu (produkty, promocje, kody) | Select z wartościami: Wszystkie i statusy |
 | opuszczenie formularza z niezapisanymi zmianami, usunięcie wariantu | okna strażnika zmian i `ConfirmDialog` (produkt, promocje, kody) |
 | wynik zapisu, publikacji i wycofania | toast i fokus według „Standardu formularza” (produkt, promocje, kody, ceny, stany, zamówienia) |
-| wejście przez rolę bez dostępu na `/orders` | strażnik trasy i komunikat na pulpicie (403 widoku zostaje jako zabezpieczenie) |
-| role i wylogowanie w topbarze | polskie nazwy ról i „Wyloguj” w menu konta |
+| wejście pracownika bez `orders.view` na `/orders` | strażnik trasy i komunikat na pulpicie (403 widoku zostaje jako zabezpieczenie) |
+| role i wylogowanie w topbarze | nazwy ról Shop i „Wyloguj” w menu konta |
 | teksty pustych list | teksty ze „Standardu listy” (wszystkie listy) |
 | kolumny tabel przy każdej szerokości | kolumny niższego priorytetu jako linie komórki głównej na wąskim ekranie (wszystkie listy) |
 
 Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma test, który ją wykonuje):
 
-- **Powłoka**: menu według ról (ukrywanie do wczytania `/me`), nazwa i role pracownika, wylogowanie, wylogowanie po
+- **Powłoka**: menu według uprawnień (ukrywanie do wczytania `/me`), nazwa i role pracownika, wylogowanie, wylogowanie po
   15 min bezczynności, błąd wczytania pracownika, problem z logowaniem z „Zaloguj ponownie”.
-- **Pulpit i Stan systemu**: liczniki katalogu (szacunkowa liczba produktów, kategorie, bez zdjęć z ostrzeżeniem), kafle sprzedaży z porównaniem (tylko `admin`), kolejki „Do obsługi” z liczbami, usługi ze stanem
+- **Pulpit i Stan systemu**: liczniki katalogu (szacunkowa liczba produktów, kategorie, bez zdjęć z ostrzeżeniem), kafle sprzedaży z porównaniem (tylko z `reports.sales.view`), kolejki „Do obsługi” z liczbami, usługi ze stanem
   i opóźnieniem, zdarzenia outboxu, kolejki (nazwa, wiadomości, konsumenci), porównanie indeksu, „Odśwież”,
   odświeżanie co 30 s z pauzą w ukrytej karcie, „Dane z …”, błąd z czasem danych.
 - **Produkty**: wyszukiwanie od 2 znaków, filtr kategorii (z podkategoriami) i statusu, stronicowanie, miniatury, link
-  do edycji, „Dodaj produkt” według roli; formularz: nazwa, krótki opis, kategoria główna i dodatkowe, klasa podatkowa, zdjęcia (wysyłanie wielu po kolei
+  do edycji, „Dodaj produkt” według uprawnienia `catalog.products.manage`; formularz: nazwa, krótki opis, kategoria główna i dodatkowe, klasa podatkowa, zdjęcia (wysyłanie wielu po kolei
   ze statusem i ponowieniem, limit 10, alt, usunięcie, błędy 422 zdjęć), warianty (osie 0–2, zmiana nazwy,
   przestawianie, usuwanie, wiersze 1–100, blokada osi po publikacji z wyjaśnieniem, błędy sekcji), zapis, publikacja,
   wycofanie, obsługa 409 i 422, tryb tylko do odczytu, ignorowanie odpowiedzi po opuszczeniu.
-- **Ceny**: zmiana ceny (`admin`) z obsługą wersji, 409 i blokady promocją oraz historia ceny z „Pokaż więcej”
+- **Ceny**: zmiana ceny (`pricing.prices.change`) z obsługą wersji, 409 i blokady promocją oraz historia ceny z „Pokaż więcej”
   i źródłem zmiany w karcie „Ceny i stany” formularza produktu; eksport cen „Eksportuj ceny” na liście produktów.
 - **Stany**: wyszukiwanie, filtr kategorii, stronicowanie, fizyczny, zarezerwowany i dostępny stan, poziom, wariant bez
   rekordu („—”), przyjęcie z kluczem idempotencji, korekta z powodem i notatką, obsługa 409 i 422, historia z „Pokaż
@@ -918,15 +916,15 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
     że zapis jest ogłoszony w regionie `aria-live`.
 16. Pulpit: „Odśwież”, „Dane z …” i odświeżanie co 30 s wstrzymane w ukrytej karcie działają (testy
     `dashboard-data-freshness` przechodzą dla pulpitu i dla `/system`); kafel „Produkty” jest linkiem do `/products`;
-    „Do obsługi” pokazuje wiersze według ról z sekcji pulpitu (test komponentu dla każdej roli); „Ostatnie zamówienia”
-    pokazuje do 5 zamówień z `itemCount` dla ról z dostępem i nie wysyła `GET /orders` dla `marketing`.
-17. `/system` dla `admin` pokazuje usługi z „Działa”/„Nie działa” i „Zdarzenia czekające na wysłanie”; kryteria
-    świeżości z `dashboard-data-freshness` przechodzą na tym ekranie; `marketing` wchodzący na `/system` albo
+    „Do obsługi” pokazuje wiersze według uprawnień z sekcji pulpitu (test komponentu dla każdego uprawnienia); „Ostatnie zamówienia”
+    pokazuje do 5 zamówień z `itemCount` pracownikom z `orders.view` i nie wysyła `GET /orders` pracownikowi bez niego.
+17. `/system` dla pracownika z `system.status.view` pokazuje usługi z „Działa”/„Nie działa” i „Zdarzenia czekające na wysłanie”; kryteria
+    świeżości z `dashboard-data-freshness` przechodzą na tym ekranie; pracownik bez `system.status.view` albo `orders.view` wchodzący na `/system` albo
     `/orders` ląduje na pulpicie z komunikatem „Nie masz dostępu do tej strony.”, który nie wraca po przeładowaniu.
 18. Topbar: Enter w polu „Szukaj produktu” z „buty” przechodzi do `/products?q=buty` (także gdy lista produktów jest
     już otwarta: lista pokazuje wyniki dla „buty” od pierwszej strony); Enter z „b”, z samymi spacjami albo ze 101
     znakami nie zmienia trasy, a fraza „b” i 101 znaków pokazują „Wpisz od 2 do 100 znaków.”; link „Sklep” ma adres
-    z `VITE_STORE_URL` i otwiera nową kartę; role są po polsku. `docker/40-admin-config.sh` bez `VITE_STORE_URL`
+    z `VITE_STORE_URL` i otwiera nową kartę; topbar pokazuje nazwy ról Shop. `docker/40-admin-config.sh` bez `VITE_STORE_URL`
     kończy start błędem z nazwą zmiennej, także dla pustej wartości i białego znaku, a z czterema zmiennymi zapisuje
     `config.js` z czterema kluczami (test `infra/k8s/tests/test_admin_config.py` uruchamia skrypt w `sh`
     z katalogiem wyjścia w katalogu tymczasowym; biegnie w `make -C infra/k8s check`); `test_workloads.py` i test
@@ -998,8 +996,8 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D6. Nowa zmienna `VITE_STORE_URL` (compose i chart) dla linku „Sklep” i akcji „Podgląd w sklepie”.
 - D7. Telefon: lista i szczegóły zamówienia zaprojektowane pod telefon, okna mieszczą się na ekranie,
   a każdy ekran spełnia reflow przy 320 px (WCAG 1.4.10) z dostępem do wszystkich informacji i funkcji.
-- D8. Zawartość pulpitu: kafle katalogu, kafle sprzedaży (tylko `admin`), „Do obsługi” jako linki według ról, „Ostatnie zamówienia”; „Stan systemu” na
-  `/system` tylko dla `admin`.
+- D8. Zawartość pulpitu: kafle katalogu, kafle sprzedaży (tylko z `reports.sales.view`), „Do obsługi” jako linki według uprawnień, „Ostatnie zamówienia”; „Stan systemu” na
+  `/system` tylko z `system.status.view`.
 - D9. Rozmiary strony 10/25/50, domyślnie 25 (Stany: 10 produktów); filtry w adresie, pozycja stronicowania nie.
 - D10. Strażniki tras `/orders` i `/system`.
 - D11. Zgłoszenia z opisu epiku są zamykane w całości (także #250, #260, #304, #337 i #393, w opisie „częściowo”);

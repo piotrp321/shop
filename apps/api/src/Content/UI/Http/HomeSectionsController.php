@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Content\Application\Command\CreateHomeSection;
 use App\Content\Application\Command\DeleteHomeSection;
 use App\Content\Application\Command\HomeSectionData;
@@ -41,7 +42,7 @@ final readonly class HomeSectionsController
     #[OA\Get(
         operationId: 'listHomeSections',
         summary: 'The sections of the home page',
-        description: 'Every section (at most 8) by position. Administrators and marketing.',
+        description: 'Every section (at most 8) by position. Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         responses: [
             new OA\Response(response: 200, description: 'The sections.', content: new OA\JsonContent(ref: new Model(type: HomeSectionListResponse::class))),
@@ -50,7 +51,7 @@ final readonly class HomeSectionsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function list(): JsonResponse
     {
         /** @var list<HomeSectionView> $sections */
@@ -64,7 +65,7 @@ final readonly class HomeSectionsController
     #[OA\Get(
         operationId: 'getHomeSection',
         summary: 'A section of the home page',
-        description: 'Administrators and marketing.',
+        description: 'Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Section id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -77,7 +78,7 @@ final readonly class HomeSectionsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function get(string $id): JsonResponse
     {
         return $this->respond($id);
@@ -88,7 +89,7 @@ final readonly class HomeSectionsController
     #[OA\Post(
         operationId: 'createHomeSection',
         summary: 'Create a section of the home page',
-        description: 'Administrators and marketing. At most 8 sections exist; delete one to free a place. '
+        description: 'Requires the `marketing.content.manage` permission. At most 8 sections exist; delete one to free a place. '
             .'A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.',
         tags: ['Content'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: HomeSectionRequest::class))),
@@ -103,7 +104,7 @@ final readonly class HomeSectionsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function create(#[RequiredKeysBody] HomeSectionRequest $section): JsonResponse
     {
         $id = Uuid::v7()->toRfc4122();
@@ -120,7 +121,7 @@ final readonly class HomeSectionsController
     #[OA\Put(
         operationId: 'reviseHomeSection',
         summary: 'Change a section of the home page',
-        description: 'Sends the whole section as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.',
+        description: 'Sends the whole section as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission. The home page of the store is purged.',
         tags: ['Content'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Section id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -138,7 +139,7 @@ final readonly class HomeSectionsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function revise(string $id, #[RequiredKeysBody] ReviseHomeSectionRequest $section): JsonResponse
     {
         \assert(\is_int($section->version));
@@ -152,7 +153,7 @@ final readonly class HomeSectionsController
     #[OA\Delete(
         operationId: 'deleteHomeSection',
         summary: 'Delete a home section',
-        description: 'Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. '
+        description: 'Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Requires the `marketing.content.manage` permission. '
             .'The home page of the store is purged. The photo stays in the storage.',
         tags: ['Content'],
         parameters: [
@@ -169,7 +170,7 @@ final readonly class HomeSectionsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function delete(string $id, Request $request): Response
     {
         // `all()`, not `get()`: a bracketed key (`version[]=1`) must be a violation, not an exception.

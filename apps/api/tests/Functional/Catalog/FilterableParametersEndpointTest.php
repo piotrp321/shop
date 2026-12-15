@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Application\Command\AddFilterableParameter;
 use App\Catalog\Application\Command\FilterableParameterExists;
 use App\Catalog\Application\Command\FilterableParametersFull;
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -20,6 +21,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class FilterableParametersEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string PATH = '/api/v1/admin/filterable-parameters';
 
     private KernelBrowser $client;
@@ -50,8 +52,8 @@ final class FilterableParametersEndpointTest extends WebTestCase
      */
     public static function rolesThatMayNotChangeProducts(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
         yield 'no staff role' => [[]];
     }
 
@@ -61,7 +63,7 @@ final class FilterableParametersEndpointTest extends WebTestCase
     #[DataProvider('rolesThatMayNotChangeProducts')]
     public function testOtherStaffMayNotChangeTheListAndAreAskedBeforeTheBody(array $roles): void
     {
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->request('POST', self::PATH, '{"garbage"', $token);
         self::assertResponseStatusCodeSame(403);
@@ -74,11 +76,11 @@ final class FilterableParametersEndpointTest extends WebTestCase
     {
         $this->connection->executeStatement("INSERT INTO catalog_filterable_parameter (name_key, name) VALUES ('kraj', 'Kraj')");
 
-        $this->request('GET', self::PATH, null, TestTokenFactory::staff(['support']));
+        $this->request('GET', self::PATH, null, self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['items' => [['name' => 'Kraj']]], $this->decode());
 
-        $this->request('GET', self::PATH, null, TestTokenFactory::staff([]));
+        $this->request('GET', self::PATH, null, self::staffWithPermissions([]));
         self::assertResponseStatusCodeSame(403);
     }
 
@@ -87,8 +89,8 @@ final class FilterableParametersEndpointTest extends WebTestCase
      */
     public static function managers(): iterable
     {
-        yield 'admin' => ['admin'];
-        yield 'marketing' => ['marketing'];
+        yield 'admin' => [DefaultStaffRoles::ADMINISTRATOR];
+        yield 'marketing' => [DefaultStaffRoles::MARKETING];
     }
 
     #[DataProvider('managers')]
@@ -106,7 +108,7 @@ final class FilterableParametersEndpointTest extends WebTestCase
             ['parameter_key' => 'materiał', 'category_id' => null, 'finished_at' => null],
         ], $runs);
 
-        $this->request('GET', self::PATH, null, TestTokenFactory::staff([$role]));
+        $this->request('GET', self::PATH, null, self::staffWithRoles([$role]));
         self::assertSame(['items' => [['name' => 'Kraj'], ['name' => 'Materiał']]], $this->decode());
     }
 
@@ -230,7 +232,7 @@ final class FilterableParametersEndpointTest extends WebTestCase
     /**
      * @return array<mixed>
      */
-    private function add(string $name, string $role = 'admin'): array
+    private function add(string $name, string $role = DefaultStaffRoles::ADMINISTRATOR): array
     {
         return $this->send('POST', self::PATH, json_encode(['name' => $name], \JSON_THROW_ON_ERROR), $role);
     }
@@ -238,9 +240,9 @@ final class FilterableParametersEndpointTest extends WebTestCase
     /**
      * @return array<mixed>
      */
-    private function send(string $method, string $path, ?string $body, string $role = 'admin'): array
+    private function send(string $method, string $path, ?string $body, string $role = DefaultStaffRoles::ADMINISTRATOR): array
     {
-        return $this->request($method, $path, $body, TestTokenFactory::staff([$role]));
+        return $this->request($method, $path, $body, self::staffWithRoles([$role]));
     }
 
     /**

@@ -126,9 +126,6 @@
   "roles": {
     "realm": [
       { "name": "admin", "description": "Administrator: everything, including the system status" },
-      { "name": "support", "description": "Customer support" },
-      { "name": "warehouse", "description": "Warehouse" },
-      { "name": "marketing", "description": "Marketing" },
       { "name": "totp-exempt", "description": "Logs in without TOTP; given to an account directly, never through a group or a composite role" }
     ]
   },
@@ -230,7 +227,7 @@
       "firstName": "Sylwia",
       "lastName": "Wsparcie",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [
         { "type": "password", "value": "Pracownik-Demo-1", "temporary": false },
         {
@@ -248,7 +245,7 @@
       "firstName": "Marek",
       "lastName": "Magazyn",
       "enabled": true,
-      "realmRoles": ["warehouse"],
+      "realmRoles": [],
       "credentials": [
         { "type": "password", "value": "Pracownik-Demo-1", "temporary": false },
         {
@@ -266,7 +263,7 @@
       "firstName": "Monika",
       "lastName": "Marketing",
       "enabled": true,
-      "realmRoles": ["marketing"],
+      "realmRoles": [],
       "credentials": [
         { "type": "password", "value": "Pracownik-Demo-1", "temporary": false },
         {
@@ -295,7 +292,7 @@
       "firstName": "Test",
       "lastName": "Wsparcie",
       "enabled": true,
-      "realmRoles": ["support", "totp-exempt"],
+      "realmRoles": ["totp-exempt"],
       "groups": ["/panel-test-accounts"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
@@ -306,7 +303,7 @@
       "firstName": "Test",
       "lastName": "Magazyn",
       "enabled": true,
-      "realmRoles": ["warehouse", "totp-exempt"],
+      "realmRoles": ["totp-exempt"],
       "groups": ["/panel-test-accounts"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
@@ -317,7 +314,7 @@
       "firstName": "Test",
       "lastName": "Marketing",
       "enabled": true,
-      "realmRoles": ["marketing", "totp-exempt"],
+      "realmRoles": ["totp-exempt"],
       "groups": ["/panel-test-accounts"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
@@ -328,7 +325,7 @@
       "firstName": "Tomasz",
       "lastName": "Konfiguracja",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
     {
@@ -338,7 +335,7 @@
       "firstName": "Teresa",
       "lastName": "Zarządzana",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
     {
@@ -348,7 +345,7 @@
       "firstName": "Renata",
       "lastName": "Przypomnienie",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
     {

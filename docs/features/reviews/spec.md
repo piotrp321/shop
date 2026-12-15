@@ -21,7 +21,7 @@ w koncie klienta, usunięcie opinii przez klienta, edycja treści przez moderato
 | D2 | Ocena 1–5 i opcjonalny tekst do 2000 znaków (`App\Shared\Domain\Text`, wieloliniowy). Podpis autora to imię i inicjał nazwiska z tokena klienta, zapisany przy wystawieniu i edycji. |
 | D3 | Opinię wystawia zalogowany klient, który ma zamówienie z dostarczonym produktem (dowolny wariant), czyli z `delivered_at`. Zwrot produktu nie odbiera prawa do opinii. |
 | D4 | Klient edytuje swoją opinię; każda edycja wraca do moderacji (`pending`), a opublikowana opinia znika ze strony i agregatu do ponownej akceptacji. Klient widzi status swojej opinii. |
-| D5 | Moderacja przed publikacją: `admin` i `marketing` akceptują i odrzucają (bez powodu) bezpośrednio na liście w panelu, bez ekranu szczegółów. Moderator nie zmienia treści ani oceny. |
+| D5 | Moderacja przed publikacją: pracownik z `catalog.reviews.moderate` akceptuje i odrzuca (bez powodu) bezpośrednio na liście w panelu, bez ekranu szczegółów. Moderator nie zmienia treści ani oceny. |
 | D6 | Agregat ocen produktu w tabeli `review_product_rating`: liczba ocen każdej wartości 1–5, zmieniany w transakcji publikacji i zdjęcia opinii. Liczbę i średnią (jedno miejsce po przecinku) liczy API. |
 | D7 | Średnia i liczba ocen trafiają do dokumentu produktu w Elasticsearchu (kafelek listingu bez dodatkowych żądań); zmiana agregatu reindeksuje produkt i unieważnia jego strony istniejącą ścieżką. |
 | D8 | Limit zapisów opinii: 10 na godzinę na klienta, istniejący mechanizm limitów. |
@@ -87,7 +87,7 @@ Sklep (realm `shop`):
   dla panelu zapytanie Catalog `GetProductLabels` (jeden odczyt na stronę listy, `VariantSource::ofProducts`; miniatura
   to pierwsze zdjęcie produktu w rozmiarze `thumbnail`, adresy podpisuje Catalog).
 
-Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketing`):
+Panel (realm `backoffice`, uprawnienie `catalog.reviews.moderate`):
 
 - `GET /api/v1/admin/reviews?status=&productId=&after=&perPage=` (bez `status` wszystkie statusy; `productId` zawęża do
   opinii jednego produktu, indeks `(product_id, submitted_at, id)`), zawsze od najnowszego zapisu
@@ -99,8 +99,8 @@ Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketin
   skali: około 0,1 s na 2 mln produktów z ocenami, około 0,5 s, gdyby oceny miało wszystkie 10 mln produktów (pomiar
   porównawczy na obciążonym hoście); panel pyta o podsumowanie osobnym żądaniem, które nie blokuje listy.
 - `POST /api/v1/admin/reviews/{id}/approval` i `/rejection` z `{expectedVersion}` (204); zapisują `sub` pracownika.
-- Pulpit: `queues.pendingReviews`, liczba opinii `pending` do 1000 w kolejkach „Do obsługi” (tylko `admin`
-  i `marketing`).
+- Pulpit: `queues.pendingReviews`, liczba opinii `pending` do 1000 w kolejkach „Do obsługi” (tylko z uprawnieniem
+  `catalog.reviews.moderate`).
 
 ## Sklep
 
@@ -128,7 +128,7 @@ Panel (realm `backoffice`, atrybut votera `MODERATE_REVIEWS`: `admin`, `marketin
 
 ## Panel
 
-Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, role `admin` i `marketing`) odtwarza ekran opinii Paces w jednej
+Ekran „Opinie” (menu „Katalog”, trasa `/reviews`, uprawnienie `catalog.reviews.moderate`) odtwarza ekran opinii Paces w jednej
 karcie:
 
 - **Podsumowanie ocen** nad listą (`GET /admin/reviews/summary`): ilustracja, średnia z gwiazdką, „Na podstawie N

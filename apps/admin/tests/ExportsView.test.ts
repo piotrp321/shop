@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -7,7 +8,7 @@ import type { components } from "@/api/schema";
 import ListSelect from "@/components/list/ListSelect.vue";
 import { POLL_INTERVAL_MS } from "@/csv/useExportList";
 import { formatDate, formatDateTime, formatTime } from "@/prices/format";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ExportsView from "@/views/ExportsView.vue";
 
 type Job = components["schemas"]["ExportResponse"];
@@ -53,7 +54,7 @@ function serve(...answers: (Job[] | number)[]) {
 const queries = () => mocks.get.mock.calls.map((call) => (call[1] as { params: { query: unknown } }).params.query);
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(roles: StaffMe["roles"] = ["marketing"], path = "/exports") {
+async function mountView(roles: string[] = ["marketing"], path = "/exports") {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -65,7 +66,7 @@ async function mountView(roles: StaffMe["roles"] = ["marketing"], path = "/expor
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(ExportsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });

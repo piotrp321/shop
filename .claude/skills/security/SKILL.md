@@ -24,13 +24,16 @@ Reguły: `apps/api/CLAUDE.md`, „API”; logowanie: `apps/store/CLAUDE.md` i `a
 - `access_control`: pierwsza pasująca reguła wygrywa, domyślnie `ROLE_CUSTOMER`. Publiczna trasa to jawny wpis
   `PUBLIC_ACCESS` z zakotwiczonym wyrażeniem (`$` pasuje też przed końcowym newline, dla dokładnej ścieżki ściślejsze
   jest `\z`) i `methods: [GET, HEAD]` (bez `methods:` otwiera też zapisy). Wpis stawiasz przed regułą ogólną, która by go przykryła.
-- `ROLE_STAFF` znaczy „każda rola” (SA-32): odczyt chroniony samym `ROLE_STAFF` albo voterem przepuszczającym każdego
-  `AuthenticatedStaffMember` ujawnia dane każdej roli (kody rabatowe; zamówienia z danymi klientów czyta `warehouse`).
-  Dane nie dla wszystkich ról: `#[IsGranted]` z atrybutem votera modułu (`<Moduł>/Infrastructure/Security/*Voter.php`)
-  i test macierzy ról (części voterów takiego testu brakuje). `AdminRouteAccessTest` bierze trasy z routera.
-- Nowa rola personelu: `StaffUser::STAFF_ROLES`, `infra/keycloak/realms/backoffice.json`, voter i chart w tym samym PR.
-  Job `keycloak-config` istniejącego klienta ani roli w klastrze nie zmieni (`infra/k8s/CLAUDE.md`, „Chart a
-  compose”): wymaga kroku w Jobie i decyzji właściciela.
+- Uprawnienia panelu (`docs/features/staff-rbac/spec.md`): klucze `PermissionCatalog` z ról i uprawnień indywidualnych
+  w Shop, czytane jednym zapytaniem na żądanie; superadministrator to rola realmu `admin`. `ROLE_STAFF` znaczy
+  „choć jedno uprawnienie” (SA-32): trasa chroniona samym `ROLE_STAFF` ujawnia dane każdemu pracownikowi. Każda trasa
+  ma `#[IsGranted(PermissionCatalog::…)]`; podgląd nie daje operacji (eksportu, anulowania, zwrotu). Voter modułu tylko
+  dla warunku obiektu albo stanu: `PermissionVoter` głosuje wyłącznie bez podmiotu, więc przy strategii `affirmative`
+  nie przepuszcza ograniczeń obiektu. `AdminRouteAccessTest` bierze trasy z routera.
+- Zmiany ról i dostępu oraz operacje na kontach pracowników podlegają regule przewagi (`AccessRules`, `StaffDominance`):
+  nikt nie nadaje uprawnień, których nie ma, nie zmienia konta szerszego od siebie, własnego ani superadministratora.
+  Nowa operacja na cudzym koncie (STAFF-ADMIN: e-mail, aktywacja, zaproszenie) woła `StaffDominance::assert`.
+  Role biznesowe nie są rolami realmu; nowej roli realmu nie dodajesz bez decyzji właściciela.
 - TOTP panelu (`docs/features/admin-totp/spec.md`): z kodu zwalnia tylko rola `totp-exempt` nadana kontu bezpośrednio,
   nigdy przez grupę, rolę złożoną ani domyślną. Nowy formularz OTP dostaje konfigurację `totp-unless-exempt`. Zakazany
   warunek z `negate` na roli (po usunięciu roli otwiera logowanie bez kodu wszystkim). Uprawnienie do kont personelu i
@@ -99,9 +102,10 @@ pytaj o każdą drogę:
 
 - Uprawnienia sprawdzasz statusem API, nie ukryciem przycisku. `e2e/support/kc_login.py`: `staff --account
   test-admin|test-support|test-warehouse|test-marketing` (token realmu `backoffice`, `--json` z refresh), `customer
-  --store … --cookie-jar <plik> --account jan|anna` (przez sklep, token klienta nie opuszcza Redisa). Każde konto ma
-  jedną rolę. Token bez roli, klienta i cudzy `sub`: `TestTokenFactory` (`apps/api/tests/Support/Security`).
-- Macierz: bez tokenu (401), token drugiego realmu (401), rola bez uprawnienia (403 przed walidacją), rola z
+  --store … --cookie-jar <plik> --account jan|anna` (przez sklep, token klienta nie opuszcza Redisa). Konta testowe
+  mają role seeda (`backoffice:seed-demo`). W testach dostęp dają `GrantsStaffAccess` (role i uprawnienia w bazie)
+  i `TestTokenFactory` (token bez uprawnień, klienta, cudzy `sub`; `apps/api/tests/Support/Security`).
+- Macierz: bez tokenu (401), token drugiego realmu (401), pracownik bez uprawnienia (403 przed walidacją), z
   uprawnieniem, `HEAD` jak `GET`, gość z cudzym tokenem zamówienia i klient A na zasobie B (404). Klient A wobec B:
   test funkcjonalny z dwoma `sub` albo dwa pliki ciasteczek przez BFF.
 

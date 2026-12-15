@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { toast } from "vue-sonner";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ContentBannersView from "@/views/ContentBannersView.vue";
 import ContentPagesView from "@/views/ContentPagesView.vue";
 import ContentSectionsView from "@/views/ContentSectionsView.vue";
@@ -50,10 +51,10 @@ function serve(answers: Record<string, unknown>) {
   });
 }
 
-async function mountList(view: object, roles: StaffMe["roles"] = ["marketing"]) {
+async function mountList(view: object, roles: string[] = ["marketing"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),

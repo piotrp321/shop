@@ -55,7 +55,7 @@ i eksportuje dzienne metryki do CSV.
 
 ## API
 
-`GET /api/v1/admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD` (tylko `admin`, atrybut `VIEW_SALES`):
+`GET /api/v1/admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD` (uprawnienie `reports.sales.view`):
 
 - Walidacja: obie daty wymagane, `from <= to`, zakres najwyżej 3660 dni (ok. 10 lat, ochrona przed żądaniem bez
   końca; 400 z polskim komunikatem). Poprzedni okres: tyle samo dni bezpośrednio przed `from`.
@@ -72,7 +72,7 @@ i eksportuje dzienne metryki do CSV.
 
 ## Eksport CSV
 
-Typ `sales_report`, uprawnienie `VIEW_SALES`, plik `raport-sprzedazy`, filtry `from`, `to` (reguły endpointu). Wiersz
+Typ `sales_report`, uprawnienie `reports.sales.view`, plik `raport-sprzedazy`, filtry `from`, `to` (reguły endpointu). Wiersz
 na dzień zakresu (także bez sprzedaży), kolumny:
 `dzien;zamowienia;sztuki;sprzedaz_netto;sprzedaz_brutto;srednia_wartosc_zamowienia_brutto;zwroty_netto;zwroty_brutto;po_zwrotach_netto;po_zwrotach_brutto`.
 Średnia jest pusta w dniu bez zamówień. Kursor to ostatni dzień; bez granicy czasu E4 (agregaty nie mają chwili utworzenia; dzień czytany później może
@@ -80,7 +80,7 @@ zawierać nowsze płatności).
 
 ## Panel
 
-Menu „Raporty → Sprzedaż” (`/reports/sales`, tylko `admin`). Zakres w adresie (`?range=<preset>` albo
+Menu „Raporty → Sprzedaż” (`/reports/sales`, tylko z `reports.sales.view`). Zakres w adresie (`?range=<preset>` albo
 `?from=&to=` dla własnego zakresu; bez parametrów ostatnie 30 dni). Dni liczy kalendarz Europe/Warsaw; zakresy
 kończące się dziś obejmują dzisiejszy, niepełny dzień (7 dni = dziś i 6 poprzednich).
 Karty metryk ze zmianą, wykres liniowy SVG (okres bieżący linią ciągłą, poprzedni przerywaną, przełącznik metryki,

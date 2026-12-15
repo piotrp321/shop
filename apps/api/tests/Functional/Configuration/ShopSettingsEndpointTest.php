@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Configuration;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use App\Tests\Unit\Ordering\SpyLogger;
 use Doctrine\DBAL\Connection;
@@ -18,6 +20,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class ShopSettingsEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string PATH = '/api/v1/admin/shop-settings';
 
     private KernelBrowser $client;
@@ -123,9 +126,9 @@ final class ShopSettingsEndpointTest extends WebTestCase
      */
     public static function otherRoles(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
-        yield 'marketing' => [['marketing']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -134,10 +137,10 @@ final class ShopSettingsEndpointTest extends WebTestCase
     #[DataProvider('otherRoles')]
     public function testOnlyAnAdministratorReadsAndChangesTheSettings(array $roles): void
     {
-        $this->request('GET', null, TestTokenFactory::staff($roles));
+        $this->request('GET', null, self::staffWithRoles($roles));
         $this->assertProblem(403);
 
-        $this->request('PUT', json_encode($this->body(), \JSON_THROW_ON_ERROR), TestTokenFactory::staff($roles));
+        $this->request('PUT', json_encode($this->body(), \JSON_THROW_ON_ERROR), self::staffWithRoles($roles));
         $this->assertProblem(403);
         self::assertSame(1, $this->connection->fetchOne('SELECT version FROM configuration_shop_settings'));
     }

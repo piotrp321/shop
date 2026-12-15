@@ -8,8 +8,11 @@ import { setSentryUser } from "@/observability";
 
 export type StaffMe = components["schemas"]["StaffMeResponse"];
 
+/** The reloads of /me after a 403 are at least this far apart: one for a burst of refused requests, never a loop. */
+export const FORBIDDEN_RELOAD_INTERVAL_MS = 30_000;
+
 export const useAuthStore = defineStore("auth", () => {
-  /** The signed-in staff member as the API reports them; the roles come from the API, never from the token. */
+  /** The signed-in staff member as the API reports them; the roles and permissions come from the API, never from the token. */
   const staff = ref<StaffMe | null>(null);
   const error = ref<string | null>(null);
   const logoutFailed = ref(false);
@@ -31,6 +34,32 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
+  let reloading = false;
+  let lastReload = Number.NEGATIVE_INFINITY;
+
+  /**
+   * After a 403 the permissions may have changed (docs/features/staff-rbac/spec.md, D9: a change works from the next
+   * request): /me is read once more and the menu, the routes and the actions follow it. A reload that fails keeps what was
+   * shown; the screen that got the 403 says so itself.
+   */
+  async function refreshAfterForbidden(): Promise<void> {
+    if (staff.value === null || reloading || Date.now() - lastReload < FORBIDDEN_RELOAD_INTERVAL_MS) {
+      return;
+    }
+    reloading = true;
+    lastReload = Date.now();
+    try {
+      const { data } = await getApiClient().GET("/api/v1/admin/me");
+      if (data) {
+        staff.value = data;
+      }
+    } catch {
+      // Nothing to say: the screen that was refused shows its own message.
+    } finally {
+      reloading = false;
+    }
+  }
+
   async function logout(): Promise<void> {
     signingOut.value = true;
     // The identity leaves the events as soon as the sign-out starts, also when it then fails: the session is being ended.
@@ -46,5 +75,5 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
-  return { staff, error, logoutFailed, signingOut, load, logout };
+  return { staff, error, logoutFailed, signingOut, load, refreshAfterForbidden, logout };
 });

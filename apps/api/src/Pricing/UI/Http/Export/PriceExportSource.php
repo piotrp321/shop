@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Port\CatalogSnapshots;
 use App\Pricing\Application\Port\CategoryNotFound;
 use App\Pricing\Application\Query\ExportPrices;
@@ -28,9 +29,6 @@ final class PriceExportSource implements ExportSource
 {
     use HandleTrait;
 
-    /** Attribute of PriceVoter (Infrastructure): the source only knows its name. */
-    private const string EXPORT_PRICES = 'EXPORT_PRICES';
-
     public function __construct(
         #[Autowire(service: 'query.bus')] MessageBusInterface $queryBus,
         private readonly CatalogSnapshots $snapshots,
@@ -45,7 +43,7 @@ final class PriceExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return self::EXPORT_PRICES;
+        return PermissionCatalog::PRICING_PRICES_EXPORT;
     }
 
     public function fileName(): string

@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -83,7 +84,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["admin"]) {
+async function mountView(orderId = "o-1", roles: string[] | StaffMe | null = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -102,7 +103,7 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
   const pinia = createPinia();
   setActivePinia(pinia);
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   }
   const wrapper = mount(OrderDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
@@ -281,7 +282,7 @@ describe("OrderDetailView", () => {
       expect(wrapper.find("[data-testid=customer-card]").exists()).toBe(false);
     });
 
-    it.each([["warehouse"], ["marketing"]] as [StaffMe["roles"][number]][])("is not there for %s, who may not see customers", async (role) => {
+    it.each([["warehouse"], ["marketing"]] as [string][])("is not there for %s, who may not see customers", async (role) => {
       serve(order({ customerId: "c-1" }));
       wrapper = await mountView("o-1", [role]);
 
@@ -1212,6 +1213,37 @@ describe("OrderDetailView", () => {
 
   // docs/features/admin-screens/spec.md, „Okna zamówienia w trakcie zapisu”: while a change is sent, the window it was
   // sent from stays open and takes no input.
+  // Minimal sets of custom roles (docs/features/staff-rbac/spec.md, „Panel”): the card asks only what the permissions
+  // allow and keeps the data of the order, without links to screens the staff member may not open.
+  describe("with a minimal set of permissions", () => {
+    const asked = () => mocks.get.mock.calls.map(([path]) => path);
+
+    it("shows orders.view alone the order with its requests and lines, without the plan and links to other modules", async () => {
+      serve(order({
+        allowedTransitions: [],
+        returnRequests: [{ id: "q-1", number: "R-100001/1", kind: "withdrawal", reason: null, status: "submitted", submittedAt: "2026-11-12T10:00:00+00:00", lines: [{ variantId: "v-1", quantity: 1 }] }],
+      }));
+      wrapper = await mountView("o-1", staffCan("orders.view"));
+
+      expect(asked()).not.toContain(PICKING_PLAN);
+      expect(asked()).not.toContain(WAREHOUSES);
+      expect(asked()).not.toContain(INVOICES);
+      expect(wrapper.find("[data-testid=picking-plan]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=line-name]").attributes("href")).toBeUndefined();
+      expect(wrapper.get("[data-testid=line-name]").text()).toBe("Buty szosowe Tarvik Asfalt 200");
+      expect(wrapper.find("[data-testid=order-return-request-link]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=order-return-request-number]").text()).toBe("R-100001/1");
+    });
+
+    it("lets orders.fulfil with what it requires read the plan and offer the shipment", async () => {
+      serve(order());
+      wrapper = await mountView("o-1", staffCan("orders.view", "orders.fulfil", "inventory.stock.view"));
+
+      expect(asked()).toContain(PICKING_PLAN);
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeUndefined();
+    });
+  });
+
   describe("the picking plan", () => {
     it("shows, for a paid order, the warehouses each line is taken from", async () => {
       serve(order());
@@ -1697,7 +1729,7 @@ describe("OrderDetailView", () => {
       invoicesAnswer = async () => ({ data: { items: [] }, response: { status: 200 } });
     });
 
-    it.each([["admin"], ["support"]] as StaffMe["roles"][])("lists the documents of the order for %s, each leading to its card", async (role) => {
+    it.each([["admin"], ["support"]] as string[][])("lists the documents of the order for %s, each leading to its card", async (role) => {
       invoicesAnswer = async () => ({ data: { items: [invoiceDocument(), invoiceDocument({ invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/1/12/2026", totalGross: -2500, ksefStatus: "queued" })] }, response: { status: 200 } });
       serve(order());
       wrapper = await mountView("o-1", [role]);
@@ -1710,7 +1742,7 @@ describe("OrderDetailView", () => {
       expect(rows[1]!.text()).toContain("KSeF: W kolejce");
     });
 
-    it.each([["warehouse"], ["marketing"]] as StaffMe["roles"][])("is not there for %s, and the documents are not read", async (role) => {
+    it.each([["warehouse"], ["marketing"]] as string[][])("is not there for %s, and the documents are not read", async (role) => {
       serve(order());
       wrapper = await mountView("o-1", [role]);
 

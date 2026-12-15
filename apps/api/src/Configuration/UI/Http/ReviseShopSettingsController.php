@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Configuration\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Configuration\Application\Command\ReviseShopSettings;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
@@ -21,7 +22,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Changes the business settings of the shop. The checks run in this order: the token (401), the role (403), the body
+ * Changes the business settings of the shop. The checks run in this order: the token (401), the permission (403), the body
  * (400, 415, 422), then the version (409).
  */
 final readonly class ReviseShopSettingsController
@@ -40,7 +41,7 @@ final readonly class ReviseShopSettingsController
     #[OA\Put(
         operationId: 'reviseShopSettings',
         summary: 'Change the business settings of the shop',
-        description: 'Sends every setting as it should be, based on the `version` seen. Administrators only. The next '
+        description: 'Sends every setting as it should be, based on the `version` seen. Requires the `system.shop_settings.manage` permission. The next '
             .'invoice copies the seller as saved, without a deployment; documents already issued keep their copy.',
         tags: ['Configuration'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ReviseShopSettingsRequest::class))),
@@ -48,14 +49,14 @@ final readonly class ReviseShopSettingsController
             new OA\Response(response: 200, description: 'The settings as saved.', content: new OA\JsonContent(ref: new Model(type: ShopSettingsResponse::class))),
             new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is no administrator (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `system.shop_settings.manage` permission (problem details).'),
             new ProblemResponse(409, 'The settings changed since the given version (problem details). Nothing is changed.'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ConfigurationAttributes::MANAGE_SHOP_SETTINGS)]
+    #[IsGranted(PermissionCatalog::SYSTEM_SHOP_SETTINGS_MANAGE)]
     public function __invoke(#[RequiredKeysBody] ReviseShopSettingsRequest $settings, #[CurrentUser] AuthenticatedStaffMember $actor): JsonResponse
     {
         // Validated by the payload mapping.

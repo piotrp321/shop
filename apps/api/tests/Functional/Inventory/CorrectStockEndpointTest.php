@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Stock\CorrectionBelowReserved;
 use App\Inventory\Domain\Stock\StockModifiedConcurrently;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -21,6 +23,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class CorrectStockEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use RequiredKeyViolationsTrait;
     use StockEndpointTestTrait;
 
@@ -162,8 +165,8 @@ final class CorrectStockEndpointTest extends WebTestCase
      */
     public static function rolesAndStatuses(): iterable
     {
-        yield 'warehouse' => [['warehouse'], 200];
-        yield 'support' => [['support'], 403];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], 200];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], 403];
     }
 
     /**
@@ -174,7 +177,7 @@ final class CorrectStockEndpointTest extends WebTestCase
     {
         $variantId = $this->stockedVariant(10, 0, 1);
 
-        $this->correct($variantId, ['physical' => 8, 'version' => 1, 'reason' => 'loss', 'note' => null], TestTokenFactory::staff($roles));
+        $this->correct($variantId, ['physical' => 8, 'version' => 1, 'reason' => 'loss', 'note' => null], self::staffWithRoles($roles));
 
         if (403 === $status) {
             $this->assertProblem(403);
@@ -186,7 +189,7 @@ final class CorrectStockEndpointTest extends WebTestCase
 
     public function testAuthorizationIsCheckedBeforeTheBodyAndTheVariant(): void
     {
-        $this->post($this->path(self::UNKNOWN_VARIANT), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": "garbage"}', TestTokenFactory::staff(['marketing']));
+        $this->post($this->path(self::UNKNOWN_VARIANT), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "physical": "garbage"}', self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         $this->assertProblem(403);
     }
@@ -237,7 +240,7 @@ final class CorrectStockEndpointTest extends WebTestCase
         $this->correct(
             $variantId,
             ['physical' => 8, 'version' => 1, 'reason' => 'loss', 'note' => null, 'actorId' => 'forged-id', 'actorName' => 'Forged Name', 'source' => 'seed'],
-            TestTokenFactory::staff(['warehouse'], ['preferred_username' => 'wanda.magazyn']),
+            self::staffWithRoles([DefaultStaffRoles::WAREHOUSE], ['preferred_username' => 'wanda.magazyn']),
         );
 
         self::assertResponseStatusCodeSame(200);

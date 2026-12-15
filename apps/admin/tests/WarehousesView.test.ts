@@ -1,10 +1,11 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import WarehousesView from "@/views/WarehousesView.vue";
 
 type Warehouse = components["schemas"]["WarehouseResponse"];
@@ -39,10 +40,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mountView(roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(roles: string[] = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/warehouses", name: "warehouses", component: empty }, { path: "/", name: "dashboard", component: empty }, { path: "/exports", name: "exports", component: empty }] });
   await router.push("/warehouses");

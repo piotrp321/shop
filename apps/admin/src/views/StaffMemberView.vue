@@ -9,7 +9,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { roleLabel } from "@/layout/account";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import UnsavedChangesDialog from "@/components/UnsavedChangesDialog.vue";
+import { can } from "@/auth/permissions";
+import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
+import { roleSummary } from "@/layout/account";
+import AccessHistory from "@/roles/AccessHistory.vue";
+import { useCatalog } from "@/roles/useCatalog";
+import StaffAccessPanel from "@/staff/StaffAccessPanel.vue";
+import { useStaffAccessForm } from "@/staff/useStaffAccessForm";
 import { focusAfterAction } from "@/lib/focus";
 import { NO_VALUE } from "@/lib/personalData";
 import { accountBadges, fullNameOf, totpBadges } from "@/staff/labels";
@@ -20,6 +28,16 @@ const route = useRoute();
 const staffId = () => String(route.params.staffId);
 const { account, loading, error, forbidden, notFound, busy, retry, run } = useStaffMember(staffId);
 const auth = useAuthStore();
+const { catalog, error: catalogError } = useCatalog();
+const access = useStaffAccessForm({ staffId, onLateSaved: (text) => toast.success(text) });
+const tab = ref("account");
+// A saved change of access is a new history entry: the history tab reads it again when opened.
+const historyVersion = ref(0);
+const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => access.dirty.value);
+
+// The TOTP operations need `staff.security.manage` and the dominance over the account, which the API reports on the
+// account (`canManageSecurity`).
+const totpManage = computed(() => can(auth.staff, "staff.security.manage") && account.value?.canManageSecurity === true);
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
@@ -34,7 +52,7 @@ const title = computed(() => {
   }
   return error.value ? "Nie udało się wczytać pracownika" : "Pracownik";
 });
-const crumbs = computed(() => [{ label: "Pracownicy", to: { name: "staff" } }, { label: account.value?.username ?? "Pracownik" }]);
+const crumbs = computed(() => [{ label: "Pracownicy i uprawnienia" }, { label: "Pracownicy", to: { name: "staff" } }, { label: account.value?.username ?? "Pracownik" }]);
 const showSkeleton = computed(() => account.value === null && loading.value && error.value === null && !notFound.value);
 const own = computed(() => account.value !== null && auth.staff?.id === account.value.id);
 
@@ -175,132 +193,183 @@ async function confirm(): Promise<void> {
       class="h-80 w-full"
     />
 
-    <div
+    <Tabs
       v-if="account"
-      class="grid gap-3 xl:grid-cols-2 xl:items-start"
+      v-model="tab"
+      class="flex flex-col gap-3"
     >
-      <FormSection title="Konto">
-        <dl
-          data-testid="account"
-          class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
-        >
-          <dt class="text-muted-foreground">
-            Login
-          </dt>
-          <dd
-            data-testid="account-username"
-            class="min-w-0 break-all"
+      <div class="rounded-lg bg-card">
+        <TabsList aria-label="Karta pracownika">
+          <TabsTrigger
+            value="account"
+            data-testid="tab-account"
           >
-            {{ account.username }}
-          </dd>
-          <dt class="text-muted-foreground">
-            Imię i nazwisko
-          </dt>
-          <dd
-            data-testid="account-name"
-            class="min-w-0 break-words"
+            Konto
+          </TabsTrigger>
+          <TabsTrigger
+            value="access"
+            data-testid="tab-access"
           >
-            {{ fullNameOf(account) ?? NO_VALUE }}
-          </dd>
-          <dt class="text-muted-foreground">
-            E-mail
-          </dt>
-          <dd
-            data-testid="account-email"
-            class="min-w-0 break-all"
+            Role i uprawnienia
+          </TabsTrigger>
+          <TabsTrigger
+            value="history"
+            data-testid="tab-history"
           >
-            {{ account.email ?? NO_VALUE }}
-          </dd>
-          <dt class="text-muted-foreground">
-            Aktywne
-          </dt>
-          <dd
-            data-testid="account-enabled"
-            class="min-w-0"
-          >
-            {{ account.enabled ? "Tak" : "Nie" }}
-          </dd>
-          <dt class="text-muted-foreground">
-            Role
-          </dt>
-          <dd
-            data-testid="account-roles"
-            class="min-w-0"
-          >
-            {{ account.roles.length > 0 ? account.roles.map(roleLabel).join(", ") : NO_VALUE }}
-          </dd>
-        </dl>
-        <div
-          v-if="accountBadges(account).length > 0"
-          class="flex flex-wrap gap-1"
-        >
-          <Badge
-            v-for="badge in accountBadges(account)"
-            :key="badge.key"
-            :data-testid="`badge-${badge.key}`"
-            :variant="badge.variant"
-          >
-            {{ badge.label }}
-          </Badge>
-        </div>
-      </FormSection>
+            Historia zmian
+          </TabsTrigger>
+        </TabsList>
+      </div>
+      <TabsContent value="account">
+        <div class="grid gap-3 xl:grid-cols-2 xl:items-start">
+          <FormSection title="Konto">
+            <dl
+              data-testid="account"
+              class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+            >
+              <dt class="text-muted-foreground">
+                Login
+              </dt>
+              <dd
+                data-testid="account-username"
+                class="min-w-0 break-all"
+              >
+                {{ account.username }}
+              </dd>
+              <dt class="text-muted-foreground">
+                Imię i nazwisko
+              </dt>
+              <dd
+                data-testid="account-name"
+                class="min-w-0 break-words"
+              >
+                {{ fullNameOf(account) ?? NO_VALUE }}
+              </dd>
+              <dt class="text-muted-foreground">
+                E-mail
+              </dt>
+              <dd
+                data-testid="account-email"
+                class="min-w-0 break-all"
+              >
+                {{ account.email ?? NO_VALUE }}
+              </dd>
+              <dt class="text-muted-foreground">
+                Aktywne
+              </dt>
+              <dd
+                data-testid="account-enabled"
+                class="min-w-0"
+              >
+                {{ account.enabled ? "Tak" : "Nie" }}
+              </dd>
+              <dt class="text-muted-foreground">
+                Role
+              </dt>
+              <dd
+                data-testid="account-roles"
+                class="min-w-0"
+              >
+                {{ roleSummary(account).all.join(", ") || NO_VALUE }}
+              </dd>
+            </dl>
+            <div
+              v-if="accountBadges(account).length > 0"
+              class="flex flex-wrap gap-1"
+            >
+              <Badge
+                v-for="badge in accountBadges(account)"
+                :key="badge.key"
+                :data-testid="`badge-${badge.key}`"
+                :variant="badge.variant"
+              >
+                {{ badge.label }}
+              </Badge>
+            </div>
+          </FormSection>
 
-      <FormSection
-        ref="totpSection"
-        title="Logowanie dwuetapowe"
+          <FormSection
+            ref="totpSection"
+            title="Logowanie dwuetapowe"
+          >
+            <template
+              v-if="totpManage"
+              #actions
+            >
+              <Button
+                v-if="account.totpExempt"
+                type="button"
+                variant="outline"
+                data-testid="revoke-exemption"
+                @click="ask('revoke')"
+              >
+                Przywróć obowiązek TOTP
+              </Button>
+              <Button
+                v-else
+                type="button"
+                variant="outline"
+                data-testid="grant-exemption"
+                @click="ask('grant')"
+              >
+                Zwolnij z TOTP
+              </Button>
+              <Button
+                v-if="account.totpConfigured"
+                type="button"
+                variant="outline"
+                data-testid="reset-totp"
+                @click="ask('reset')"
+              >
+                Resetuj TOTP
+              </Button>
+            </template>
+
+            <div
+              data-testid="totp-state"
+              class="flex flex-wrap gap-1"
+            >
+              <Badge
+                v-for="badge in totpBadges(account)"
+                :key="badge.key"
+                :data-testid="`badge-${badge.key}`"
+                :variant="badge.variant"
+              >
+                {{ badge.label }}
+              </Badge>
+            </div>
+            <p class="text-sm text-muted-foreground">
+              {{
+                account.totpExempt
+                  ? "Pracownik loguje się samym hasłem, także gdy TOTP jest wymagane."
+                  : "Pracownik podlega obowiązkowi TOTP z ustawień logowania."
+              }}
+            </p>
+          </FormSection>
+        </div>
+      </TabsContent>
+      <TabsContent
+        value="access"
+        :force-mount="true"
+        :class="tab === 'access' ? undefined : 'hidden'"
       >
-        <template #actions>
-          <Button
-            v-if="account.totpExempt"
-            type="button"
-            variant="outline"
-            data-testid="revoke-exemption"
-            @click="ask('revoke')"
-          >
-            Przywróć obowiązek TOTP
-          </Button>
-          <Button
-            v-else
-            type="button"
-            variant="outline"
-            data-testid="grant-exemption"
-            @click="ask('grant')"
-          >
-            Zwolnij z TOTP
-          </Button>
-          <Button
-            v-if="account.totpConfigured"
-            type="button"
-            variant="outline"
-            data-testid="reset-totp"
-            @click="ask('reset')"
-          >
-            Resetuj TOTP
-          </Button>
-        </template>
-
-        <div
-          data-testid="totp-state"
-          class="flex flex-wrap gap-1"
-        >
-          <Badge
-            v-for="badge in totpBadges(account)"
-            :key="badge.key"
-            :data-testid="`badge-${badge.key}`"
-            :variant="badge.variant"
-          >
-            {{ badge.label }}
-          </Badge>
+        <StaffAccessPanel
+          :access="access"
+          :catalog="catalog"
+          :catalog-error="catalogError"
+          @saved="historyVersion++"
+        />
+      </TabsContent>
+      <TabsContent value="history">
+        <div class="rounded-lg bg-card">
+          <AccessHistory
+            :key="historyVersion"
+            :subject="{ type: 'staff', id: account.id }"
+            :catalog="catalog"
+          />
         </div>
-        <p class="text-sm text-muted-foreground">
-          {{
-            account.totpExempt
-              ? "Pracownik loguje się samym hasłem, także gdy TOTP jest wymagane."
-              : "Pracownik podlega obowiązkowi TOTP z ustawień logowania."
-          }}
-        </p>
-      </FormSection>
-    </div>
+      </TabsContent>
+    </Tabs>
 
     <ConfirmDialog
       v-model:open="dialogOpen"
@@ -313,6 +382,11 @@ async function confirm(): Promise<void> {
       :error="dialogError"
       :fallback-focus="totpSection?.heading ?? null"
       @confirm="confirm"
+    />
+    <UnsavedChangesDialog
+      v-model:open="leaveOpen"
+      :fallback-focus="header?.heading ?? null"
+      @leave="leave"
     />
   </div>
 </template>

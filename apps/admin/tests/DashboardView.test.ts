@@ -1,7 +1,7 @@
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StaffMe } from "@/stores/auth";
 import DashboardView from "@/views/DashboardView.vue";
+import { staffWith, type TestRole } from "./staffAccess";
 import { callsTo, count, dashboard, describeFreshness, mocks, mountScreen, ORDERS, order, queues, serve } from "./dashboardSupport";
 
 vi.mock("@/api/client", async () => {
@@ -9,9 +9,9 @@ vi.mock("@/api/client", async () => {
   return { getApiClient: () => ({ GET: shared.get }) };
 });
 
-type Role = StaffMe["roles"][number];
+type Role = TestRole;
 
-const mountDashboard = (roles: StaffMe["roles"] | null = ["admin"]) => mountScreen(DashboardView, roles);
+const mountDashboard = (roles: TestRole[] | null = ["admin"]) => mountScreen(DashboardView, roles);
 
 /** The links of the card „Do obsługi” as [label, href]. */
 function todo(wrapper: VueWrapper) {
@@ -186,6 +186,28 @@ describe("DashboardView", () => {
       expect(wrapper.find("[data-testid=kpi-footer]").exists()).toBe(false);
     });
 
+    it("has no catalogue tiles when the API gives no catalogue to a staff member without its view", async () => {
+      serve(dashboard({ catalog: null, queues: QUEUES_OF.support }));
+      wrapper = await mountDashboard(["support"]);
+
+      expect(wrapper.find("section[aria-label=Katalog]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=dashboard-loading]").exists()).toBe(false);
+    });
+
+    it("says so when the permissions of the staff member cover no part of the dashboard", async () => {
+      serve(dashboard({ catalog: null, sales: null, queues: queues({}) }));
+      wrapper = await mountDashboard([]);
+
+      expect(wrapper.find("[data-testid=dashboard-empty]").text()).toContain("Na pulpicie nie ma części dostępnych dla Twoich uprawnień.");
+    });
+
+    it("has no empty state when the staff member sees a part of the dashboard", async () => {
+      serve(dashboard({ catalog: null, queues: QUEUES_OF.support }));
+      wrapper = await mountDashboard(["support"]);
+
+      expect(wrapper.find("[data-testid=dashboard-empty]").exists()).toBe(false);
+    });
+
     it("does not show the system status, which has its own screen, even to an administrator, and does not ask for it", async () => {
       serve(dashboard());
       wrapper = await mountDashboard(["admin"]);
@@ -310,7 +332,7 @@ describe("DashboardView", () => {
       expect(callsTo(ORDERS)).toHaveLength(0);
 
       const { useAuthStore } = await import("@/stores/auth");
-      useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+      useAuthStore().staff = staffWith(["support"]);
       await flushPromises();
 
       expect(callsTo(ORDERS)).toHaveLength(1);

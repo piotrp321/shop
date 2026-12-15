@@ -10,6 +10,7 @@ use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
 use App\Backoffice\Application\Staff\StaffAccountPage;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffPerson;
 
 /**
  * The staff accounts and the login policy of the realm backoffice in memory: the ports of the staff module in the
@@ -90,6 +91,28 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
         return self::$accounts[$id] ?? throw new StaffAccountNotFound();
     }
 
+    public function directory(): array
+    {
+        $this->call('directory');
+        $people = array_map(
+            static fn (StaffAccount $a): StaffPerson => new StaffPerson($a->id, $a->username, $a->firstName, $a->lastName, $a->email, $a->enabled),
+            array_values(self::$accounts),
+        );
+        usort($people, static fn (StaffPerson $a, StaffPerson $b): int => $a->username <=> $b->username);
+
+        return $people;
+    }
+
+    public function superAdminIds(): array
+    {
+        $this->call('superAdminIds');
+
+        return array_values(array_map(
+            static fn (StaffAccount $a): string => $a->id,
+            array_filter(self::$accounts, static fn (StaffAccount $a): bool => $a->superAdmin),
+        ));
+    }
+
     public function grantTotpExemption(string $id): void
     {
         $this->call('grantTotpExemption', $id);
@@ -156,7 +179,7 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
             $account->lastName,
             $account->email,
             $account->enabled,
-            $account->staffRoles,
+            $account->superAdmin,
             $totpConfigured ?? $account->totpConfigured,
             $totpExempt ?? $account->totpExempt,
             $account->testAccount,

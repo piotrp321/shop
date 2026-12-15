@@ -13,7 +13,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { canManageProducts, canModerateReviews } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
+import { offerChangeLabel } from "@/products/offerAccess";
 import { type CategoryTreeNode, useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { focusAfterAction } from "@/lib/focus";
@@ -35,9 +36,12 @@ const productId = () => String(route.params.id);
 const { product, loading, error, notFound, busy, priceStock, load, publish, unpublish } = useProductDetail(productId);
 const { nodes: categories } = useCategoryTree();
 
-const canManage = computed(() => canManageProducts(auth.staff));
+const canManage = computed(() => can(auth.staff, "catalog.products.manage"));
+// Prices and stocks are changed on the card „Ceny i stany” of the form, which a staff member without
+// catalog.products.manage sees read-only with that card working (docs/features/staff-rbac/spec.md, „Panel”).
+const editLabel = computed(() => (canManage.value ? "Edytuj" : offerChangeLabel(auth.staff)));
 // The reviews screen is for the staff who moderate; the others see the rating and the count without a link.
-const canOpenReviews = computed(() => canModerateReviews(auth.staff));
+const canOpenReviews = computed(() => can(auth.staff, "catalog.reviews.moderate"));
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const publishButton = ref<InstanceType<typeof Button> | null>(null);
 const unpublishButton = ref<InstanceType<typeof Button> | null>(null);
@@ -132,13 +136,17 @@ const variantRows = computed<VariantRow[]>(() =>
     };
   }),
 );
-const columns: ListColumn<VariantRow>[] = [
+const ALL_COLUMNS: ListColumn<VariantRow>[] = [
   { key: "options", header: "Opcje", main: true },
   { key: "sku", header: "SKU", hideBelow: "md", text: (row) => row.sku },
   { key: "ean", header: "EAN", hideBelow: "lg", text: (row) => row.ean },
   { key: "price", header: "Cena", align: "right", hideBelow: "md", text: (row) => row.price },
   { key: "available", header: "Dostępne", align: "right", hideBelow: "md", text: (row) => row.available },
 ];
+// A group the staff member may not see has no column, not a dash for every variant.
+const columns = computed(() =>
+  ALL_COLUMNS.filter((column) => (column.key !== "price" || priceStock.showsPrices.value) && (column.key !== "available" || priceStock.showsStock.value)),
+);
 
 
 function elementOf(target: { $el: unknown } | null): HTMLElement | null {
@@ -242,7 +250,7 @@ async function onUnpublish(): Promise<void> {
           />
           <div class="flex flex-wrap justify-center gap-2">
             <Button
-              v-if="canManage"
+              v-if="editLabel !== null"
               as-child
               variant="secondary"
             >
@@ -251,7 +259,7 @@ async function onUnpublish(): Promise<void> {
                 :to="{ name: 'product-edit', params: { id: product.id } }"
               >
                 <Pencil aria-hidden="true" />
-                Edytuj
+                {{ editLabel }}
               </RouterLink>
             </Button>
             <Button

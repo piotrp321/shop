@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Dashboard
-         * @description Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The state of the stack is `GET /admin/system`.
+         * @description For every staff member, each part only with its permission: the catalogue numbers with `catalog.products.view` (`catalog` is null without it) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.
          */
         get: operations["getDashboard"];
         put?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * CSV export jobs
-         * @description A page of the export jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.
+         * @description A page of the export jobs, the newest first: the staff member's own, and with `system.transfers.view_all` every staff member's, only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.
          */
         get: operations["listExports"];
         put?: never;
@@ -57,14 +57,14 @@ export interface paths {
         };
         /**
          * A CSV export job
-         * @description The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.
+         * @description The job, and with `system.transfers.view_all` the downloads of its file (the audit). Its author or a staff member with `system.transfers.view_all`, with the export permission of its grid.
          */
         get: operations["getExport"];
         put?: never;
         post?: never;
         /**
          * Delete a CSV export job
-         * @description Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or an administrator.
+         * @description Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.
          */
         delete: operations["deleteExport"];
         options?: never;
@@ -83,7 +83,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a CSV export job
-         * @description Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or an administrator.
+         * @description Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.view_all`.
          */
         post: operations["cancelExport"];
         delete?: never;
@@ -103,7 +103,7 @@ export interface paths {
         put?: never;
         /**
          * A signed address of the file of a CSV export
-         * @description Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or an administrator, with the export permission of its grid. Only for a completed job.
+         * @description Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or a staff member with `system.transfers.view_all`, with the export permission of its grid. Only for a completed job.
          */
         post: operations["downloadExport"];
         delete?: never;
@@ -121,7 +121,7 @@ export interface paths {
         };
         /**
          * CSV import jobs
-         * @description A page of the import jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the types the staff member may import now. Page with the opaque `nextCursor` as `after`.
+         * @description A page of the import jobs, the newest first: the staff member's own, and with `system.transfers.view_all` every staff member's, only of the types the staff member may import now. Page with the opaque `nextCursor` as `after`.
          */
         get: operations["listImports"];
         put?: never;
@@ -147,7 +147,7 @@ export interface paths {
         put?: never;
         /**
          * Addresses of parts of the file of a CSV import
-         * @description Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or an administrator.
+         * @description Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.view_all`.
          */
         post: operations["issueImportPartUrls"];
         delete?: never;
@@ -167,7 +167,7 @@ export interface paths {
         put?: never;
         /**
          * Complete the upload of the file of a CSV import
-         * @description Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or an administrator.
+         * @description Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or a staff member with `system.transfers.view_all`.
          */
         post: operations["completeImport"];
         delete?: never;
@@ -185,14 +185,14 @@ export interface paths {
         };
         /**
          * A CSV import job
-         * @description The job with the summary of its validation, and for an administrator the operations on its files (the audit). Its author or an administrator, with the import permission of its type.
+         * @description The job with the summary of its validation, and with `system.transfers.view_all` the operations on its files (the audit). Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.
          */
         get: operations["getImport"];
         put?: never;
         post?: never;
         /**
          * Delete a CSV import job
-         * @description Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or an administrator.
+         * @description Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.
          */
         delete: operations["deleteImport"];
         options?: never;
@@ -211,7 +211,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a validated CSV import
-         * @description Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or an administrator, with the import permission of its type.
+         * @description Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.
          */
         post: operations["approveImport"];
         delete?: never;
@@ -231,7 +231,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a CSV import job
-         * @description Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or an administrator.
+         * @description Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.view_all`.
          */
         post: operations["cancelImport"];
         delete?: never;
@@ -251,7 +251,7 @@ export interface paths {
         put?: never;
         /**
          * A signed address of the report of errors of a CSV import
-         * @description Records the download in the audit of the job and returns a GET address of the report valid for 60 seconds. Its author or an administrator, with the import permission of its type.
+         * @description Records the download in the audit of the job and returns a GET address of the report valid for 60 seconds. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.
          */
         post: operations["downloadImportErrors"];
         delete?: never;
@@ -289,7 +289,7 @@ export interface paths {
         };
         /**
          * Notifications of the staff member
-         * @description The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their role lets them act on (a review to moderate: administrators and marketing; a return or complaint request: administrators and support; a refund to make: administrators and support), from the last 30 days. Pages of `limit` (10 by default) follow `next`.
+         * @description The notifications the staff member sees, newest first: their own (the end of their exports and imports) and those of the types their permissions let them act on (a review to moderate: `catalog.reviews.moderate`; a return or complaint request: `returns.decide`; a refund to make: `finance.refunds.manage`), from the last 30 days. Pages of `limit` (10 by default) follow `next`.
          */
         get: operations["listStaffNotifications"];
         put?: never;
@@ -331,7 +331,7 @@ export interface paths {
         put?: never;
         /**
          * Mark all notifications as read
-         * @description Marks every notification committed before this moment, including those of a type the role gains later; one written by a transaction still running stays unread.
+         * @description Marks every notification committed before this moment, including those of a type the staff member gains later; one written by a transaction still running stays unread.
          */
         post: operations["markAllStaffNotificationsRead"];
         delete?: never;
@@ -351,12 +351,12 @@ export interface paths {
         put?: never;
         /**
          * Set the own avatar
-         * @description Stores one image as the avatar of the staff member of the token, replacing the earlier one; any staff role. One file in the `file` field of a `multipart/form-data` body: JPEG, PNG, WebP, AVIF or HEIC decided by the content, up to 10 MB and 50 megapixels. It is shown cropped to a square. The `detail` of a 422 is a Polish text for the staff member.
+         * @description Stores one image as the avatar of the staff member of the token, replacing the earlier one; any staff member with a permission. One file in the `file` field of a `multipart/form-data` body: JPEG, PNG, WebP, AVIF or HEIC decided by the content, up to 10 MB and 50 megapixels. It is shown cropped to a square. The `detail` of a 422 is a Polish text for the staff member.
          */
         post: operations["uploadStaffAvatar"];
         /**
          * Bring back the default avatar
-         * @description Removes the own avatar of the staff member of the token from the profile; the panel shows the default avatar again. Repeating it changes nothing. Any staff role.
+         * @description Removes the own avatar of the staff member of the token from the profile; the panel shows the default avatar again. Repeating it changes nothing. Any staff member with a permission.
          */
         delete: operations["removeStaffAvatar"];
         options?: never;
@@ -373,14 +373,194 @@ export interface paths {
         };
         /**
          * Login of the staff
-         * @description Whether TOTP is required of the staff. Administrators only.
+         * @description Whether TOTP is required of the staff. Permission `staff.security.manage`.
          */
         get: operations["getLoginSettings"];
         /**
          * Change the login of the staff
-         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Administrators only.
+         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Permission `staff.security.manage`.
          */
         put: operations["updateLoginSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The catalog of permissions
+         * @description The tree of the permissions the roles and the staff members may have. Permission `staff.view`.
+         */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roles
+         * @description Every role with the number of its members, by name without regard to case. Permission `staff.view`.
+         */
+        get: operations["listRoles"];
+        put?: never;
+        /**
+         * Create a role
+         * @description Permission `staff.roles.manage`; every permission of the role must be one of the staff member's own.
+         */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A role
+         * @description Permission `staff.view`.
+         */
+        get: operations["getRole"];
+        /**
+         * Change a role
+         * @description Sends the whole role as it should be, based on the `version` seen. Permission `staff.roles.manage`; every permission of the role, before and after the change, must be one of the staff member's own. The members get the change at their next request.
+         */
+        put: operations["changeRole"];
+        post?: never;
+        /**
+         * Delete a role
+         * @description Deletes the role and takes it off every member, based on the `version` seen; the members lose its permissions at their next request. Permission `staff.roles.manage` and every permission of the role among the staff member's own.
+         */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Members of a role
+         * @description The staff accounts with the role, by username. Permission `staff.view`.
+         */
+        get: operations["listRoleMembers"];
+        put?: never;
+        /**
+         * Give a role to a staff member
+         * @description Idempotent. Permission `staff.roles.manage` and the dominance over the role and over the member: the member is no superadministrator nor the staff member of the request, and has, also with the role, no permission the staff member lacks.
+         */
+        post: operations["addRoleMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}/members/{staffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a role off a staff member
+         * @description Idempotent. Permission `staff.roles.manage` and the dominance over the role and over the member.
+         */
+        delete: operations["removeRoleMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History of a role
+         * @description The changes of the role, newest first, 20 a page; also of a deleted role. Permission `staff.view`.
+         */
+        get: operations["getRoleHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access of a staff member
+         * @description The roles, the direct permissions and the effective permissions with their sources. Permission `staff.view`.
+         */
+        get: operations["getStaffAccess"];
+        /**
+         * Change the access of a staff member
+         * @description Sends the roles and the direct permissions as they should be, based on the `version` seen; the member gets the change at the next request. Permission `staff.roles.manage` and the dominance over the member: no superadministrator, not the staff member of the request, and no permission the staff member lacks before or after.
+         */
+        put: operations["changeStaffAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History of the access of a staff member
+         * @description The changes of the roles and the direct permissions of the member, newest first, 20 a page. Permission `staff.view`.
+         */
+        get: operations["getStaffAccessHistory"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -397,7 +577,7 @@ export interface paths {
         };
         /**
          * Staff accounts
-         * @description The accounts of the realm `backoffice`, by username, with their staff roles and the state of their TOTP. Administrators only.
+         * @description The accounts of the realm `backoffice`, by username, with their roles and the state of their TOTP. Permission `staff.view`.
          */
         get: operations["listStaffAccounts"];
         put?: never;
@@ -417,7 +597,7 @@ export interface paths {
         };
         /**
          * A staff account
-         * @description Administrators only.
+         * @description Permission `staff.view`.
          */
         get: operations["getStaffAccount"];
         put?: never;
@@ -438,13 +618,13 @@ export interface paths {
         get?: never;
         /**
          * Exempt a staff account from TOTP
-         * @description The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Administrators only, also for their own account.
+         * @description The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Permission `staff.security.manage` and the dominance over the account.
          */
         put: operations["grantTotpExemption"];
         post?: never;
         /**
          * End the exemption of a staff account from TOTP
-         * @description The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Administrators only, also for their own account.
+         * @description The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Permission `staff.security.manage` and the dominance over the account.
          */
         delete: operations["revokeTotpExemption"];
         options?: never;
@@ -463,7 +643,7 @@ export interface paths {
         put?: never;
         /**
          * Reset the TOTP of a staff account
-         * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Administrators only, also for their own account.
+         * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Permission `staff.security.manage` and the dominance over the account.
          */
         post: operations["resetTotp"];
         delete?: never;
@@ -501,7 +681,7 @@ export interface paths {
         };
         /**
          * System status
-         * @description Services of the stack (each probe waits at most 1 s, concurrently), the queues of the broker and of the database, and the revision of the build. Read-only; for administrators. A service that is down or a broker whose management API does not answer (`queues` is null) does not fail the request.
+         * @description Services of the stack (each probe waits at most 1 s, concurrently), the queues of the broker and of the database, and the revision of the build. Read-only; with `system.status.view`. A service that is down or a broker whose management API does not answer (`queues` is null) does not fail the request.
          */
         get: operations["getSystemStatus"];
         put?: never;
@@ -527,7 +707,7 @@ export interface paths {
         put?: never;
         /**
          * Create a category
-         * @description Creates a category at the end of the children of its parent (of the roots for `parentId` null). Administrators and marketing only. The tree has at most 4 levels. An address that redirected to another category becomes the address of the new one.
+         * @description Creates a category at the end of the children of its parent (of the roots for `parentId` null). Requires the `catalog.categories.manage` permission. The tree has at most 4 levels. An address that redirected to another category becomes the address of the new one.
          */
         post: operations["createCategory"];
         delete?: never;
@@ -546,13 +726,13 @@ export interface paths {
         get?: never;
         /**
          * Change the name and the slug of a category
-         * @description Based on the `version` seen. Administrators and marketing only. A new slug changes the address of the category and of its descendants in the store; their old addresses redirect to the current ones (`GET /api/v1/categories/redirect`).
+         * @description Based on the `version` seen. Requires the `catalog.categories.manage` permission. A new slug changes the address of the category and of its descendants in the store; their old addresses redirect to the current ones (`GET /api/v1/categories/redirect`).
          */
         put: operations["reviseCategory"];
         post?: never;
         /**
          * Delete an empty category
-         * @description Deletes a category without subcategories and without products (main or additional, drafts too), based on the `version` seen. Administrators and marketing only. Its old addresses stop redirecting.
+         * @description Deletes a category without subcategories and without products (main or additional, drafts too), based on the `version` seen. Requires the `catalog.categories.manage` permission. Its old addresses stop redirecting.
          */
         delete: operations["deleteCategory"];
         options?: never;
@@ -571,7 +751,7 @@ export interface paths {
         put?: never;
         /**
          * Move a category or change its place among its siblings
-         * @description Moves the category with its subcategories under a parent (null: among the roots) at a position among the children of that parent, based on the `version` seen; the current parent changes only the order. Administrators and marketing only. The children of the parent are numbered in their current order first, so the others keep their relative order. A new parent changes the addresses of the subtree; the old ones redirect to the current ones.
+         * @description Moves the category with its subcategories under a parent (null: among the roots) at a position among the children of that parent, based on the `version` seen; the current parent changes only the order. Requires the `catalog.categories.manage` permission. The children of the parent are numbered in their current order first, so the others keep their relative order. A new parent changes the addresses of the subtree; the old ones redirect to the current ones.
          */
         post: operations["moveCategory"];
         delete?: never;
@@ -589,13 +769,13 @@ export interface paths {
         };
         /**
          * Product list
-         * @description A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.
+         * @description A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Requires the `catalog.products.view` permission. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.
          */
         get: operations["listBackofficeProducts"];
         put?: never;
         /**
          * Create a product
-         * @description Creates a product as a draft (it is not in the store until it is published). Administrators and marketing only. The API gives the product and its new variants their ids, and PostgreSQL its public number. A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.
+         * @description Creates a product as a draft (it is not in the store until it is published). Requires the `catalog.products.manage` permission. The API gives the product and its new variants their ids, and PostgreSQL its public number. A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.
          */
         post: operations["createProduct"];
         delete?: never;
@@ -613,12 +793,12 @@ export interface paths {
         };
         /**
          * Product edit view
-         * @description A product, also a draft, as the edit form needs it, with its `version`. Every staff member may read it.
+         * @description A product, also a draft, as the edit form needs it, with its `version`. Requires the `catalog.products.view` permission.
          */
         get: operations["getProduct"];
         /**
          * Edit a product
-         * @description Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. The product records the staff member of the token and the time of the change.
+         * @description Replaces the whole data of the product (a form save). Requires the `catalog.products.manage` permission. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. The product records the staff member of the token and the time of the change.
          */
         put: operations["editProduct"];
         post?: never;
@@ -643,7 +823,7 @@ export interface paths {
         put?: never;
         /**
          * Add a filterable parameter
-         * @description Puts the name on the list and starts the reindexing of the products with a parameter of that name in the background: the store offers the filter once it ends (minutes on the full catalog). Administrators and marketing only.
+         * @description Puts the name on the list and starts the reindexing of the products with a parameter of that name in the background: the store offers the filter once it ends (minutes on the full catalog). Requires the `catalog.products.manage` permission.
          */
         post: operations["addFilterableParameter"];
         delete?: never;
@@ -664,7 +844,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a filterable parameter
-         * @description Takes the name off the list and starts the reindexing of the products with it in the background: the store stops offering the filter once it ends. Administrators and marketing only.
+         * @description Takes the name off the list and starts the reindexing of the products with it in the background: the store stops offering the filter once it ends. Requires the `catalog.products.manage` permission.
          */
         delete: operations["removeFilterableParameter"];
         options?: never;
@@ -681,7 +861,7 @@ export interface paths {
         };
         /**
          * Tax classes
-         * @description The tax classes a product can have, with Polish names for the product form. Every staff member may read them.
+         * @description The tax classes a product can have, with Polish names for the product form. Requires the `catalog.products.view` permission.
          */
         get: operations["listTaxClasses"];
         put?: never;
@@ -701,7 +881,7 @@ export interface paths {
         };
         /**
          * Limits of a product image upload
-         * @description The largest file `POST /api/v1/admin/product-images` accepts. The panel refuses a larger file before sending it. Administrators and marketing only.
+         * @description The largest file `POST /api/v1/admin/product-images` accepts. The panel refuses a larger file before sending it. Requires the `catalog.products.manage` permission.
          */
         get: operations["getProductImageLimits"];
         put?: never;
@@ -721,7 +901,7 @@ export interface paths {
         };
         /**
          * Whether the product list shows a change of the product
-         * @description Whether the search index, which the product list reads (Products, Prices, Stock), holds the product at the given `version` or a later one: the `version` that the command that changed the product (create, edit, publish, withdraw) answered with. The list shows the change once this is true, so the panel asks until it is, then refreshes the list. Read by a search only, so what a write has not made visible to a search yet does not count. Every staff member may read it.
+         * @description Whether the search index, which the product list reads (Products, Prices, Stock), holds the product at the given `version` or a later one: the `version` that the command that changed the product (create, edit, publish, withdraw) answered with. The list shows the change once this is true, so the panel asks until it is, then refreshes the list. Read by a search only, so what a write has not made visible to a search yet does not count. Requires the `catalog.products.view` permission.
          */
         get: operations["getProductSearchStatus"];
         put?: never;
@@ -743,7 +923,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a product
-         * @description Makes a draft visible in the store; a draft needs at least one image. From the first publication on the variants keep their identity. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).
+         * @description Makes a draft visible in the store; a draft needs at least one image. From the first publication on the variants keep their identity. Requires the `catalog.products.manage` permission. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).
          */
         post: operations["publishProduct"];
         delete?: never;
@@ -763,7 +943,7 @@ export interface paths {
         put?: never;
         /**
          * Withdraw a product from the store
-         * @description Turns a published product back into a draft: the store stops showing it. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already a draft. Withdrawing a draft changes nothing (200, same version).
+         * @description Turns a published product back into a draft: the store stops showing it. Requires the `catalog.products.manage` permission. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already a draft. Withdrawing a draft changes nothing (200, same version).
          */
         post: operations["unpublishProduct"];
         delete?: never;
@@ -783,7 +963,7 @@ export interface paths {
         put?: never;
         /**
          * Upload the original of a product image
-         * @description Stores one image file in the image storage and answers with its key and a preview. Administrators and marketing only. One file per request, in the `file` field of a `multipart/form-data` body; send several files one after another. JPEG, PNG, WebP, AVIF and HEIC are accepted, decided by the content and not by the name, up to 64 MB and 50 megapixels. The key follows the content, so the same file always gives the same key and is stored once. Name the key in `images[].key` of a product write; an original that no product names stays in the storage. The `detail` of a 422 is a Polish text for the staff member.
+         * @description Stores one image file in the image storage and answers with its key and a preview. Requires the `catalog.products.manage` permission. One file per request, in the `file` field of a `multipart/form-data` body; send several files one after another. JPEG, PNG, WebP, AVIF and HEIC are accepted, decided by the content and not by the name, up to 64 MB and 50 megapixels. The key follows the content, so the same file always gives the same key and is stored once. Name the key in `images[].key` of a product write; an original that no product names stays in the storage. The `detail` of a 422 is a Polish text for the staff member.
          */
         post: operations["uploadProductImage"];
         delete?: never;
@@ -801,12 +981,12 @@ export interface paths {
         };
         /**
          * The business settings of the shop
-         * @description Administrators only.
+         * @description Requires the `system.shop_settings.manage` permission.
          */
         get: operations["getShopSettings"];
         /**
          * Change the business settings of the shop
-         * @description Sends every setting as it should be, based on the `version` seen. Administrators only. The next invoice copies the seller as saved, without a deployment; documents already issued keep their copy.
+         * @description Sends every setting as it should be, based on the `version` seen. Requires the `system.shop_settings.manage` permission. The next invoice copies the seller as saved, without a deployment; documents already issued keep their copy.
          */
         put: operations["reviseShopSettings"];
         post?: never;
@@ -825,13 +1005,13 @@ export interface paths {
         };
         /**
          * The banners of the home page
-         * @description Every banner (at most 10) by position, with the preview of its photo. Administrators and marketing.
+         * @description Every banner (at most 10) by position, with the preview of its photo. Requires the `marketing.content.manage` permission.
          */
         get: operations["listBanners"];
         put?: never;
         /**
          * Create a banner
-         * @description Administrators and marketing. At most 10 banners exist; delete one to free a place. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.
+         * @description Requires the `marketing.content.manage` permission. At most 10 banners exist; delete one to free a place. The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.
          */
         post: operations["createBanner"];
         delete?: never;
@@ -849,18 +1029,18 @@ export interface paths {
         };
         /**
          * A banner
-         * @description Administrators and marketing.
+         * @description Requires the `marketing.content.manage` permission.
          */
         get: operations["getBanner"];
         /**
          * Change a banner
-         * @description Sends the whole banner as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.
+         * @description Sends the whole banner as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission. The home page of the store is purged.
          */
         put: operations["reviseBanner"];
         post?: never;
         /**
          * Delete a banner
-         * @description Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.
+         * @description Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Requires the `marketing.content.manage` permission. The home page of the store is purged. The photo stays in the storage.
          */
         delete: operations["deleteBanner"];
         options?: never;
@@ -877,12 +1057,12 @@ export interface paths {
         };
         /**
          * The featured categories of the home page
-         * @description The ids of the categories in their order, with the version of the list (0 until the first list is saved). Administrators and marketing.
+         * @description The ids of the categories in their order, with the version of the list (0 until the first list is saved). Requires the `marketing.content.manage` permission.
          */
         get: operations["getFeaturedCategories"];
         /**
          * Replace the featured categories of the home page
-         * @description Sends the whole list as it should be (up to 12 existing categories, each once, in the order they are shown), based on the `version` seen (0 when no list was saved yet). Administrators and marketing. The home page of the store is purged.
+         * @description Sends the whole list as it should be (up to 12 existing categories, each once, in the order they are shown), based on the `version` seen (0 when no list was saved yet). Requires the `marketing.content.manage` permission. The home page of the store is purged.
          */
         put: operations["replaceFeaturedCategories"];
         post?: never;
@@ -901,13 +1081,13 @@ export interface paths {
         };
         /**
          * The sections of the home page
-         * @description Every section (at most 8) by position. Administrators and marketing.
+         * @description Every section (at most 8) by position. Requires the `marketing.content.manage` permission.
          */
         get: operations["listHomeSections"];
         put?: never;
         /**
          * Create a section of the home page
-         * @description Administrators and marketing. At most 8 sections exist; delete one to free a place. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.
+         * @description Requires the `marketing.content.manage` permission. At most 8 sections exist; delete one to free a place. A `category` section needs an existing category, the other kinds have none. The home page of the store is purged.
          */
         post: operations["createHomeSection"];
         delete?: never;
@@ -925,18 +1105,18 @@ export interface paths {
         };
         /**
          * A section of the home page
-         * @description Administrators and marketing.
+         * @description Requires the `marketing.content.manage` permission.
          */
         get: operations["getHomeSection"];
         /**
          * Change a section of the home page
-         * @description Sends the whole section as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.
+         * @description Sends the whole section as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission. The home page of the store is purged.
          */
         put: operations["reviseHomeSection"];
         post?: never;
         /**
          * Delete a home section
-         * @description Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. The home page of the store is purged. The photo stays in the storage.
+         * @description Deletes a home section for good, based on the `version` seen, so a place under the limit is free again. Requires the `marketing.content.manage` permission. The home page of the store is purged. The photo stays in the storage.
          */
         delete: operations["deleteHomeSection"];
         options?: never;
@@ -953,7 +1133,7 @@ export interface paths {
         };
         /**
          * The information pages
-         * @description The pages that were saved, in the order of the fixed list of the pages. Administrators and marketing.
+         * @description The pages that were saved, in the order of the fixed list of the pages. Requires the `marketing.content.manage` permission.
          */
         get: operations["listInfoPages"];
         put?: never;
@@ -973,12 +1153,12 @@ export interface paths {
         };
         /**
          * An information page
-         * @description Administrators and marketing.
+         * @description Requires the `marketing.content.manage` permission.
          */
         get: operations["getInfoPageForEdit"];
         /**
          * Change an information page
-         * @description Sends the whole page as it should be, based on the `version` seen. Administrators and marketing.
+         * @description Sends the whole page as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission.
          */
         put: operations["reviseInfoPage"];
         post?: never;
@@ -997,13 +1177,13 @@ export interface paths {
         };
         /**
          * The delivery methods
-         * @description Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the inactive ones by name (a method is never deleted, only disabled). The staff who see the orders (administrator, support, warehouse): the filter of the order list.
+         * @description Every delivery method, without pages: the active ones (at most 20) by position, then by name; then the inactive ones by name (a method is never deleted, only disabled). The filter of the order list. Requires the `system.delivery_methods.view` permission.
          */
         get: operations["listDeliveryMethods"];
         put?: never;
         /**
          * Create a delivery method
-         * @description Administrators only. The name is unique among all methods (also the inactive ones) without regard to case; at most 20 methods are active. A method is never deleted; it is disabled with `active` false.
+         * @description Requires the `system.delivery_methods.manage` permission. The name is unique among all methods (also the inactive ones) without regard to case; at most 20 methods are active. A method is never deleted; it is disabled with `active` false.
          */
         post: operations["createDeliveryMethod"];
         delete?: never;
@@ -1021,12 +1201,12 @@ export interface paths {
         };
         /**
          * A delivery method
-         * @description Administrators only.
+         * @description Requires the `system.delivery_methods.manage` permission.
          */
         get: operations["getDeliveryMethod"];
         /**
          * Change a delivery method
-         * @description Sends the whole method as it should be, based on the `version` seen. Administrators only. Activating a method when 20 are active is a 409; a change that does not activate the method is never refused for the limit. Placed orders keep their copy of the method. An unknown method is a 404 before the body is read.
+         * @description Sends the whole method as it should be, based on the `version` seen. Requires the `system.delivery_methods.manage` permission. Activating a method when 20 are active is a 409; a change that does not activate the method is never refused for the limit. Placed orders keep their copy of the method. An unknown method is a 404 before the body is read.
          */
         put: operations["reviseDeliveryMethod"];
         post?: never;
@@ -1045,7 +1225,7 @@ export interface paths {
         };
         /**
          * Stock list
-         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock of each variant (null when it has no stock record). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. Without `level` the products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true. With `level` the page is of the products at that stock level and the first page has the `total` of them.
+         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock of each variant (null when it has no stock record). Requires the `inventory.stock.view` permission. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. Without `level` the products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true. With `level` the page is of the products at that stock level and the first page has the `total` of them.
          */
         get: operations["listStock"];
         put?: never;
@@ -1067,7 +1247,7 @@ export interface paths {
         put?: never;
         /**
          * Correct the stock of a product variant
-         * @description Sets the physical stock to the counted units, with a reason (a note is required for `other`). Administrators and the warehouse only. Send the `version` of the stock you saw (null for a variant without a stock record): a stock changed since then is a 409 and nothing is overwritten, so repeating a correction that succeeded is a 409 too. Counting what the stock has changes nothing: the version stays and no history entry is recorded. The history entry names the staff member of the token.
+         * @description Sets the physical stock to the counted units, with a reason (a note is required for `other`). Requires the `inventory.stock.change` permission. Send the `version` of the stock you saw (null for a variant without a stock record): a stock changed since then is a 409 and nothing is overwritten, so repeating a correction that succeeded is a 409 too. Counting what the stock has changes nothing: the version stays and no history entry is recorded. The history entry names the staff member of the token.
          */
         post: operations["correctStock"];
         delete?: never;
@@ -1085,7 +1265,7 @@ export interface paths {
         };
         /**
          * Picking plan of an active reservation
-         * @description Which warehouses the shipment of an active reservation takes each line from, by the rule of the shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are now. The shipment sends this plan as `picking` and takes exactly it under lock; when the stocks changed so that it no longer fits, the shipment answers 409 `picking-plan-changed` and the plan is read again. The reservation key of an order is its id. Every staff member may read it.
+         * @description Which warehouses the shipment of an active reservation takes each line from, by the rule of the shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are now. The shipment sends this plan as `picking` and takes exactly it under lock; when the stocks changed so that it no longer fits, the shipment answers 409 `picking-plan-changed` and the plan is read again. The reservation key of an order is its id. Requires the `inventory.stock.view` permission.
          */
         get: operations["getPickingPlan"];
         put?: never;
@@ -1107,7 +1287,7 @@ export interface paths {
         put?: never;
         /**
          * Receive stock of a product variant
-         * @description Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.
+         * @description Adds delivered units to the physical stock. Requires the `inventory.stock.change` permission. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.
          */
         post: operations["receiveStock"];
         delete?: never;
@@ -1125,7 +1305,7 @@ export interface paths {
         };
         /**
          * Stock history of a product variant
-         * @description Every recorded change of the stock of a product variant (receipts, corrections, reservations, releases and commits), newest first, with the deltas, the stock right after the change, what made it and, for a change by staff, who. Every staff member may read it. A variant that exists but has no stock record has an empty history. Page with the opaque `next` cursor as `after`; the total is not counted.
+         * @description Every recorded change of the stock of a product variant (receipts, corrections, reservations, releases and commits), newest first, with the deltas, the stock right after the change, what made it and, for a change by staff, who. Requires the `inventory.stock.view` permission. A variant that exists but has no stock record has an empty history. Page with the opaque `next` cursor as `after`; the total is not counted.
          */
         get: operations["getStockHistory"];
         put?: never;
@@ -1145,13 +1325,13 @@ export interface paths {
         };
         /**
          * List the stock transfers
-         * @description Newest first, optionally of one status and of one warehouse (the source or the destination). Any staff role.
+         * @description Newest first, optionally of one status and of one warehouse (the source or the destination). Requires the `inventory.stock.view` permission.
          */
         get: operations["listStockTransfers"];
         put?: never;
         /**
          * Create a stock transfer
-         * @description Administrators and the warehouse only. Nothing leaves a shelf until the dispatch. The `Idempotency-Key` makes the request idempotent: the same key with the same body answers 200 with the transfer created first.
+         * @description Requires the `inventory.stock.change` permission. Nothing leaves a shelf until the dispatch. The `Idempotency-Key` makes the request idempotent: the same key with the same body answers 200 with the transfer created first.
          */
         post: operations["createStockTransfer"];
         delete?: never;
@@ -1169,7 +1349,7 @@ export interface paths {
         };
         /**
          * Get a stock transfer
-         * @description The transfer with its lines and steps. Any staff role.
+         * @description The transfer with its lines and steps. Requires the `inventory.stock.view` permission.
          */
         get: operations["getStockTransfer"];
         put?: never;
@@ -1191,7 +1371,7 @@ export interface paths {
         put?: never;
         /**
          * Dispatch, receive or cancel a stock transfer
-         * @description Administrators and the warehouse only. The dispatch takes the units out of the source warehouse (each line at most the units of the source and at most the available units), the receipt puts them into the destination, the cancellation of a transfer in transit puts them back into the source; each with a stock movement.
+         * @description Requires the `inventory.stock.change` permission. The dispatch takes the units out of the source warehouse (each line at most the units of the source and at most the available units), the receipt puts them into the destination, the cancellation of a transfer in transit puts them back into the source; each with a stock movement.
          */
         post: operations["changeStockTransferStatus"];
         delete?: never;
@@ -1209,7 +1389,7 @@ export interface paths {
         };
         /**
          * Stock of a product variant in each warehouse
-         * @description The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Every staff member may read it. A variant that exists but has no stock has an empty list.
+         * @description The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Requires the `inventory.stock.view` permission. A variant that exists but has no stock has an empty list.
          */
         get: operations["getVariantWarehouseStock"];
         put?: never;
@@ -1229,13 +1409,13 @@ export interface paths {
         };
         /**
          * List the warehouses
-         * @description Every warehouse (at most 500), by priority, then by code. Any staff role.
+         * @description Every warehouse (at most 500), by priority, then by code. Requires the `inventory.stock.view` permission.
          */
         get: operations["listWarehouses"];
         put?: never;
         /**
          * Create a warehouse
-         * @description Administrators and the warehouse only. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.
+         * @description Requires the `inventory.warehouses.manage` permission. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.
          */
         post: operations["createWarehouse"];
         delete?: never;
@@ -1254,7 +1434,7 @@ export interface paths {
         get?: never;
         /**
          * Change a warehouse
-         * @description Changes the name, the priority and the address and contact data (every key is required, none clears a part), based on the `version` seen. Administrators and the warehouse only. The code never changes.
+         * @description Changes the name, the priority and the address and contact data (every key is required, none clears a part), based on the `version` seen. Requires the `inventory.warehouses.manage` permission. The code never changes.
          */
         put: operations["changeWarehouse"];
         post?: never;
@@ -1273,7 +1453,7 @@ export interface paths {
         };
         /**
          * Remembered billing details of a customer
-         * @description The one set of billing details the account keeps (a company with its NIP or a person), written by the last order of the customer with other billing details and by the account. Administrators and support only.
+         * @description The one set of billing details the account keeps (a company with its NIP or a person), written by the last order of the customer with other billing details and by the account. Requires the `customers.view` permission.
          */
         get: operations["getCustomerBillingDetails"];
         put?: never;
@@ -1293,7 +1473,7 @@ export interface paths {
         };
         /**
          * Invoices and corrections
-         * @description The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus`, the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) and `customerId` filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Administrators and support only.
+         * @description The documents of all orders, newest first by default. `q` finds the exact number of a document, the number of an order or a NIP; `kind`, `ksefStatus`, the days `issuedFrom`–`issuedTo` (Europe/Warsaw, both included) and `customerId` filter. The sort by the total goes with those filters only in a search (otherwise a 400 at `sort`). Keyset pages: `after` is the `nextCursor` of the previous page of the same sort. Requires the `finance.invoices.view` permission.
          */
         get: operations["listBackofficeInvoices"];
         put?: never;
@@ -1313,7 +1493,7 @@ export interface paths {
         };
         /**
          * The card of a document
-         * @description The copy of a document as issued (seller, buyer, lines, sums by rate), what it corrects, its state in KSeF, the documents of its order and the actions its state allows. Administrators and support only.
+         * @description The copy of a document as issued (seller, buyer, lines, sums by rate), what it corrects, its state in KSeF, the documents of its order and the actions its state allows. Requires the `finance.invoices.view` permission.
          */
         get: operations["getBackofficeInvoice"];
         put?: never;
@@ -1333,7 +1513,7 @@ export interface paths {
         };
         /**
          * The PDF of a document
-         * @description The PDF of a document as an attachment named after its number (FV-1-12-2026.pdf). Administrators and support only.
+         * @description The PDF of a document as an attachment named after its number (FV-1-12-2026.pdf). Requires the `finance.invoices.view` permission.
          */
         get: operations["getBackofficeInvoicePdf"];
         put?: never;
@@ -1353,7 +1533,7 @@ export interface paths {
         };
         /**
          * The XML FA(3) of a document
-         * @description The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-1-12-2026.xml). Administrators and support only.
+         * @description The XML of a document in the structure FA(3) of KSeF, made from its copy and checked with the schema, as an attachment named after its number (FV-1-12-2026.xml). Requires the `finance.invoices.view` permission.
          */
         get: operations["getBackofficeInvoiceXml"];
         put?: never;
@@ -1373,7 +1553,7 @@ export interface paths {
         };
         /**
          * The UPO of a document accepted in KSeF
-         * @description The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-1-12-2026.xml). A document in another state of KSeF is a 409. Administrators and support only.
+         * @description The confirmation of receipt (UPO) of a document accepted in KSeF, simulated and marked as demo, as an attachment (UPO-FV-1-12-2026.xml). A document in another state of KSeF is a 409. Requires the `finance.invoices.view` permission.
          */
         get: operations["getBackofficeInvoiceUpo"];
         put?: never;
@@ -1395,7 +1575,7 @@ export interface paths {
         put?: never;
         /**
          * Send a document to its buyer again
-         * @description Sends the email of the document with its PDF to the address of its buyer again, at once. Limited per document, whoever sends it. A document whose personal data the retention removed has no address: a 422. Administrators and support only.
+         * @description Sends the email of the document with its PDF to the address of its buyer again, at once. Limited per document, whoever sends it. A document whose personal data the retention removed has no address: a 422. Requires the `finance.invoices.manage` permission.
          */
         post: operations["resendBackofficeInvoice"];
         delete?: never;
@@ -1415,7 +1595,7 @@ export interface paths {
         put?: never;
         /**
          * Send a rejected document to KSeF again
-         * @description Queues a document that KSeF rejected for KSeF again (state `queued`); a document in another state is a 409. Administrators and support only.
+         * @description Queues a document that KSeF rejected for KSeF again (state `queued`); a document in another state is a 409. Requires the `finance.invoices.manage` permission.
          */
         post: operations["retryBackofficeInvoiceKsef"];
         delete?: never;
@@ -1435,7 +1615,7 @@ export interface paths {
         put?: never;
         /**
          * Correct the buyer of the current invoice of an order
-         * @description Corrects the buyer of the invoice by the rules of the documents of an order (docs/features/invoicing/spec.md): the same NIP (or a person) gives a correction of the data, another NIP a correction to zero and a new invoice. Only the current invoice of its order, at the `version` the staff member saw. Administrators and support only.
+         * @description Corrects the buyer of the invoice by the rules of the documents of an order (docs/features/invoicing/spec.md): the same NIP (or a person) gives a correction of the data, another NIP a correction to zero and a new invoice. Only the current invoice of its order, at the `version` the staff member saw. Requires the `finance.invoices.manage` permission.
          */
         post: operations["correctBackofficeInvoiceBuyer"];
         delete?: never;
@@ -1453,7 +1633,7 @@ export interface paths {
         };
         /**
          * Invoices of an order
-         * @description The invoices and corrections of an order, oldest first; an order without documents and an unknown one give an empty list. Administrators and support only.
+         * @description The invoices and corrections of an order, oldest first; an order without documents and an unknown one give an empty list. Requires the `finance.invoices.view` permission.
          */
         get: operations["listBackofficeOrderInvoices"];
         put?: never;
@@ -1493,7 +1673,7 @@ export interface paths {
         };
         /**
          * Customer card
-         * @description The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the refunds of those orders that were transferred, the first and the last one) and the address book of the account. Its orders are the order list with `customerId`, its billing details `/customers/{customerId}/billing-details`. Administrators and support only.
+         * @description The contact of the newest order of the customer, the summary of its orders (all, the paid ones and their gross value without the refunds taken off, the refunds of those orders that were transferred, the first and the last one) and the address book of the account. Its orders are the order list with `customerId`, its billing details `/customers/{customerId}/billing-details`. Requires the `customers.view` permission.
          */
         get: operations["getCustomer"];
         put?: never;
@@ -1513,7 +1693,7 @@ export interface paths {
         };
         /**
          * Customer list
-         * @description A page of the customers: the accounts of the store with at least one order (guests are no customers), the newest last order first (then by id) or in the order of `sort`. The search `q` is a fragment of 3 to 100 characters of the email or the name (any letter case, `%` and `_` mean themselves), only with the sort by the last order. Page with the opaque `nextCursor` as `after`, with the same `q` and `sort` (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching customers, counted up to 10 000. Administrators and support only.
+         * @description A page of the customers: the accounts of the store with at least one order (guests are no customers), the newest last order first (then by id) or in the order of `sort`. The search `q` is a fragment of 3 to 100 characters of the email or the name (any letter case, `%` and `_` mean themselves), only with the sort by the last order. Page with the opaque `nextCursor` as `after`, with the same `q` and `sort` (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching customers, counted up to 10 000. Requires the `customers.view` permission.
          */
         get: operations["listCustomers"];
         put?: never;
@@ -1533,7 +1713,7 @@ export interface paths {
         };
         /**
          * Order detail
-         * @description The order with its contact, address, lines, totals, the moments of its statuses, the payment that paid it, its history oldest first, its refund and its `version`, which the next change of the status or the completion of the refund sends. `allowedTransitions` and `canCompleteRefund` say what the staff member of the token may do with it now. Administrators, support and the warehouse only.
+         * @description The order with its contact, address, lines, totals, the moments of its statuses, the payment that paid it, its history oldest first, its refund and its `version`, which the next change of the status or the completion of the refund sends. `allowedTransitions` and `canCompleteRefund` say what the staff member of the token may do with it now. Requires the `orders.view` permission.
          */
         get: operations["getOrder"];
         put?: never;
@@ -1553,7 +1733,7 @@ export interface paths {
         };
         /**
          * Order list
-         * @description A page of orders, newest first (then by id) or in the order of `sort` (by the moment of placement or by the amount, then by id); with `refund=pending` only the orders with a refund to do, the nearest due date first (then by id), with `refund=overdue` only those past their due date (a subset of the pending ones in the same order, so the cursor of one leads the other); both take no `sort` and no range of days. The status filter, the search and the range of days combine with it (the search with `refund=pending` too); sorting by the amount takes no search, no range of days and no delivery method. The search `q` is an exact order number (`R-100001`, any letter case), or a complete email address (a domain with a dot), exactly and in any letter case, otherwise a fragment of 3 to 100 characters of the number, the email or the name (any letter case, `%` and `_` mean themselves; `jan@gm` is a fragment); anything else is a 400 at `q`. `placedFrom` and `placedTo` are days of Europe/Warsaw (`YYYY-MM-DD`, both included), `placedFrom` after `placedTo` is a 400. Page with the opaque `nextCursor` as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching orders, counted up to 10 000. With `customerId` only the orders of that customer, newest first, with the status filter only (its history on the card of the customer). Administrators, support and the warehouse only.
+         * @description A page of orders, newest first (then by id) or in the order of `sort` (by the moment of placement or by the amount, then by id); with `refund=pending` only the orders with a refund to do, the nearest due date first (then by id), with `refund=overdue` only those past their due date (a subset of the pending ones in the same order, so the cursor of one leads the other); both take no `sort` and no range of days. The status filter, the search and the range of days combine with it (the search with `refund=pending` too); sorting by the amount takes no search, no range of days and no delivery method. The search `q` is an exact order number (`R-100001`, any letter case), or a complete email address (a domain with a dot), exactly and in any letter case, otherwise a fragment of 3 to 100 characters of the number, the email or the name (any letter case, `%` and `_` mean themselves; `jan@gm` is a fragment); anything else is a 400 at `q`. `placedFrom` and `placedTo` are days of Europe/Warsaw (`YYYY-MM-DD`, both included), `placedFrom` after `placedTo` is a 400. Page with the opaque `nextCursor` as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching orders, counted up to 10 000. With `customerId` only the orders of that customer, newest first, with the status filter only (its history on the card of the customer). Requires the `orders.view` permission.
          */
         get: operations["listOrders"];
         put?: never;
@@ -1573,7 +1753,7 @@ export interface paths {
         };
         /**
          * Return and complaint requests
-         * @description A page of the requests: those waiting for a decision (`status=submitted`) oldest first, any other filter newest first, then by id. The total is only on the first page. Administrators, support and the warehouse.
+         * @description A page of the requests: those waiting for a decision (`status=submitted`) oldest first, any other filter newest first, then by id. The total is only on the first page. Requires the `returns.view` permission.
          */
         get: operations["listReturnRequests"];
         put?: never;
@@ -1593,7 +1773,7 @@ export interface paths {
         };
         /**
          * Return or complaint request
-         * @description The request with its lines (the line of the order, the pieces ordered and returned so far, the pieces requested), the refund of all the pieces requested while it waits for a decision (`quoteAmount`, null when they no longer fit the order) and what the staff member may do (`canDecide`: administrators and support, while the request waits). Administrators, support and the warehouse.
+         * @description The request with its lines (the line of the order, the pieces ordered and returned so far, the pieces requested), the refund of all the pieces requested while it waits for a decision (`quoteAmount`, null when they no longer fit the order) and what the staff member may do (`canDecide`: with `returns.decide`, while the request waits). Requires the `returns.view` permission.
          */
         get: operations["getReturnRequest"];
         put?: never;
@@ -1615,7 +1795,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an order
-         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back (`return-quote` gives it beforehand). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
+         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back (`return-quote` gives it beforehand). Requires `orders.view` and the permission of the transition: `orders.fulfil` to ship and deliver, `orders.cancel` to cancel, `orders.return` to register a return. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
          */
         post: operations["changeOrderStatus"];
         delete?: never;
@@ -1634,7 +1814,7 @@ export interface paths {
         get?: never;
         /**
          * Add, replace or remove the tracking number of an order
-         * @description Sets the tracking number of a shipped or delivered order (1 to 40 ASCII letters, digits and hyphens), replacing the one it has; null or a text of nothing but white space removes it. Administrators and the warehouse only. Only an order that is shipped or delivered takes the change. The number is not an event of the order: no history entry is added and no email is sent (the customer sees the current number and its link in the order; the email of the shipment keeps the number it was sent with). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed. The change raises the version.
+         * @description Sets the tracking number of a shipped or delivered order (1 to 40 ASCII letters, digits and hyphens), replacing the one it has; null or a text of nothing but white space removes it. Requires the `orders.fulfil` permission. Only an order that is shipped or delivered takes the change. The number is not an event of the order: no history entry is added and no email is sent (the customer sees the current number and its link in the order; the email of the shipment keeps the number it was sent with). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed. The change raises the version.
          */
         put: operations["changeOrderTrackingNumber"];
         post?: never;
@@ -1655,7 +1835,7 @@ export interface paths {
         put?: never;
         /**
          * Mark the refund of an order made
-         * @description Marks a refund to do of an order (of a return, `returnId`, or of the cancellation by staff, `returnId` null) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
+         * @description Marks a refund to do of an order (of a return, `returnId`, or of the cancellation by staff, `returnId` null) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Requires the `finance.refunds.manage` permission. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
          */
         post: operations["completeOrderRefund"];
         delete?: never;
@@ -1673,7 +1853,7 @@ export interface paths {
         };
         /**
          * Order queues
-         * @description The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`) with the complaints among them past the term of the answer (14 days from the day after the submission, in Europe/Warsaw). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.
+         * @description The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`) with the complaints among them past the term of the answer (14 days from the day after the submission, in Europe/Warsaw). A queue the roles of the staff member do not show is null. Requires the `orders.view` permission.
          */
         get: operations["getOrderQueues"];
         put?: never;
@@ -1695,7 +1875,7 @@ export interface paths {
         put?: never;
         /**
          * Put the goods of a return of an order back on the stock
-         * @description Records how many pieces of each line of a return of an order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot <sequence> zamówienia <number>" in the stock history of each variant). Once per return; the status, the history of statuses and the refunds stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
+         * @description Records how many pieces of each line of a return of an order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot <sequence> zamówienia <number>" in the stock history of each variant). Once per return; the status, the history of statuses and the refunds stay. Requires the `orders.restock` permission. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
          */
         post: operations["restockOrderReturn"];
         delete?: never;
@@ -1715,7 +1895,7 @@ export interface paths {
         put?: never;
         /**
          * Quote the refund of a return
-         * @description The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back. Nothing is changed; the return counts it again. For the staff members who register returns (administrators and support).
+         * @description The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back. Nothing is changed; the return counts it again. Requires the `orders.view` and the `orders.return` permission.
          */
         post: operations["quoteOrderReturn"];
         delete?: never;
@@ -1735,7 +1915,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a return or complaint request
-         * @description Registers a return of the order with the pieces accepted (all the pieces requested, or fewer) and the note, as the registration of a return from the panel does: its refund to do, the correction of the invoice and the restock later. The request is accepted with the return. Administrators and support. Send the `version` of the request you saw.
+         * @description Registers a return of the order with the pieces accepted (all the pieces requested, or fewer) and the note, as the registration of a return from the panel does: its refund to do, the correction of the invoice and the restock later. The request is accepted with the return. Requires the `returns.decide` permission. Send the `version` of the request you saw.
          */
         post: operations["acceptReturnRequest"];
         delete?: never;
@@ -1755,7 +1935,7 @@ export interface paths {
         put?: never;
         /**
          * Reject a return or complaint request
-         * @description Rejects the request with the reason, which the customer gets by email. The order does not change. Administrators and support. Send the `version` of the request you saw.
+         * @description Rejects the request with the reason, which the customer gets by email. The order does not change. Requires the `returns.decide` permission. Send the `version` of the request you saw.
          */
         post: operations["rejectReturnRequest"];
         delete?: never;
@@ -1773,7 +1953,7 @@ export interface paths {
         };
         /**
          * Sales report
-         * @description The sales of the days from `from` to `to` (Europe/Warsaw, both included) compared with as many days right before them: the metrics with their change, the series of the chart by the step of the length of the range and the 10 best products and categories. The sales are the goods of the orders paid in the period (after the discounts, without the delivery), the refunds the goods part of the refunds completed in it; everything stored up to the request counts. Administrators only.
+         * @description The sales of the days from `from` to `to` (Europe/Warsaw, both included) compared with as many days right before them: the metrics with their change, the series of the chart by the step of the length of the range and the 10 best products and categories. The sales are the goods of the orders paid in the period (after the discounts, without the delivery), the refunds the goods part of the refunds completed in it; everything stored up to the request counts. Requires the `reports.sales.view` permission.
          */
         get: operations["getSalesReport"];
         put?: never;
@@ -1793,7 +1973,7 @@ export interface paths {
         };
         /**
          * Payments of an order
-         * @description The payment attempts of an order, newest first (at most 100), each with the refund it needs and its completion. An unknown order has none. Administrators, support and the warehouse.
+         * @description The payment attempts of an order, newest first (at most 100), each with the refund it needs and its completion. An unknown order has none. Requires the `orders.view` permission.
          */
         get: operations["listOrderPayments"];
         put?: never;
@@ -1813,7 +1993,7 @@ export interface paths {
         };
         /**
          * Refunds of payments
-         * @description The payments the shop must refund by hand, outside the shop: paid after the order was cancelled, after its payment deadline, or a second time. `pending` (the default) lists the refunds to do, oldest first; `completed` the ones done, newest first, with who marked them and the note. Keyset pages: `after` is the `nextCursor` of the previous page of the same state. Administrators and support only.
+         * @description The payments the shop must refund by hand, outside the shop: paid after the order was cancelled, after its payment deadline, or a second time. `pending` (the default) lists the refunds to do, oldest first; `completed` the ones done, newest first, with who marked them and the note. Keyset pages: `after` is the `nextCursor` of the previous page of the same state. Requires the `finance.refunds.manage` permission.
          */
         get: operations["listPaymentRefunds"];
         put?: never;
@@ -1835,7 +2015,7 @@ export interface paths {
         put?: never;
         /**
          * Mark the refund of a payment as done
-         * @description Records that the money of the payment was returned outside the shop: when, by whom (from the token) and an optional note. Once per payment: a payment that needs no refund, or whose refund is done already, is a 409. Administrators and support only.
+         * @description Records that the money of the payment was returned outside the shop: when, by whom (from the token) and an optional note. Once per payment: a payment that needs no refund, or whose refund is done already, is a 409. Requires the `finance.refunds.manage` permission.
          */
         post: operations["completePaymentRefund"];
         delete?: never;
@@ -1853,7 +2033,7 @@ export interface paths {
         };
         /**
          * Price list
-         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the price of each variant (null when it has none). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. The products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true.
+         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the price of each variant (null when it has none). Requires the `pricing.prices.view` permission. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. The products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true.
          */
         get: operations["listPrices"];
         put?: never;
@@ -1874,7 +2054,7 @@ export interface paths {
         get?: never;
         /**
          * Change the price of a product variant
-         * @description Sets the gross price of one variant; the API computes the net and the VAT at the current rate of the price's tax class (the class of the variant's product for a first price). Administrators only. Send the `version` of the price you saw (null for a variant without a price): a price changed since then is a 409 and nothing is overwritten. The same gross at the same rate changes nothing: the version stays and no history entry is recorded. The history entry names the staff member of the token. The price of a variant in an active promotion does not change.
+         * @description Sets the gross price of one variant; the API computes the net and the VAT at the current rate of the price's tax class (the class of the variant's product for a first price). Requires the `pricing.prices.change` permission. Send the `version` of the price you saw (null for a variant without a price): a price changed since then is a 409 and nothing is overwritten. The same gross at the same rate changes nothing: the version stays and no history entry is recorded. The history entry names the staff member of the token. The price of a variant in an active promotion does not change.
          */
         put: operations["changePrice"];
         post?: never;
@@ -1893,13 +2073,13 @@ export interface paths {
         };
         /**
          * Discount code list
-         * @description A page of the discount codes, newest first (then by id), with the status at the time of the server and the number of active usages. Only an administrator and marketing may read it. Page with the opaque `next` cursor as `after`, with the same filters; the first page (without `after`) also has the `total` of the matching codes, counted up to 10 000.
+         * @description A page of the discount codes, newest first (then by id), with the status at the time of the server and the number of active usages. Requires the `marketing.discount_codes.manage` permission. Page with the opaque `next` cursor as `after`, with the same filters; the first page (without `after`) also has the `total` of the matching codes, counted up to 10 000.
          */
         get: operations["listDiscountCodes"];
         put?: never;
         /**
          * Create a discount code
-         * @description Creates a percent or an amount code with its period, minimum order and usage limit. Administrators and marketing only. The text is unique among all codes for ever, without regard to case. The code names the staff member of the token.
+         * @description Creates a percent or an amount code with its period, minimum order and usage limit. Requires the `marketing.discount_codes.manage` permission. The text is unique among all codes for ever, without regard to case. The code names the staff member of the token.
          */
         post: operations["createDiscountCode"];
         delete?: never;
@@ -1917,12 +2097,12 @@ export interface paths {
         };
         /**
          * A discount code
-         * @description A discount code with its status at the time of the server and the number of its active usages. Only an administrator and marketing may read it.
+         * @description A discount code with its status at the time of the server and the number of its active usages. Requires the `marketing.discount_codes.manage` permission.
          */
         get: operations["getDiscountCode"];
         /**
          * Change a discount code
-         * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum, start or combination, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
+         * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Requires the `marketing.discount_codes.manage` permission. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum, start or combination, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
          */
         put: operations["reviseDiscountCode"];
         post?: never;
@@ -1941,7 +2121,7 @@ export interface paths {
         };
         /**
          * Price history of a product variant
-         * @description Every recorded change of the price of a product variant, newest first, with the price as it was set, what made the change and, for a change by staff, who. Every staff member may read it. A variant that exists but never had a price has an empty history. Page with the opaque `next` cursor as `after`; the total is not counted.
+         * @description Every recorded change of the price of a product variant, newest first, with the price as it was set, what made the change and, for a change by staff, who. Requires the `pricing.prices.view` permission. A variant that exists but never had a price has an empty history. Page with the opaque `next` cursor as `after`; the total is not counted.
          */
         get: operations["getPriceHistory"];
         put?: never;
@@ -1961,18 +2141,18 @@ export interface paths {
         };
         /**
          * A promotion
-         * @description A promotion with its variants (product, name and label from the catalog) and their catalog and promotional prices. Only an administrator and marketing may read it.
+         * @description A promotion with its variants (product, name and label from the catalog) and their catalog and promotional prices. Requires the `marketing.promotions.manage` permission.
          */
         get: operations["getPromotion"];
         /**
          * Change a promotion
-         * @description Sends the whole promotion as it should be, based on the `version` seen. Administrators and marketing only. A planned promotion changes everything. An active one changes only its name and its end: any other value different from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once (the next whole second; "end now" sends the time of the browser). An ended promotion changes no more, and the type never changes. A variant the promotion gains must exist in the catalog and have a current price, a new category must exist.
+         * @description Sends the whole promotion as it should be, based on the `version` seen. Requires the `marketing.promotions.manage` permission. A planned promotion changes everything. An active one changes only its name and its end: any other value different from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once (the next whole second; "end now" sends the time of the browser). An ended promotion changes no more, and the type never changes. A variant the promotion gains must exist in the catalog and have a current price, a new category must exist.
          */
         put: operations["revisePromotion"];
         post?: never;
         /**
          * Delete a planned promotion
-         * @description Deletes a promotion that has not started, based on the `version` seen. Administrators and marketing only. An active or ended promotion is kept for ever (409 `promotion-not-editable`); end an active one with a change of its end.
+         * @description Deletes a promotion that has not started, based on the `version` seen. Requires the `marketing.promotions.manage` permission. An active or ended promotion is kept for ever (409 `promotion-not-editable`); end an active one with a change of its end.
          */
         delete: operations["deletePromotion"];
         options?: never;
@@ -1989,13 +2169,13 @@ export interface paths {
         };
         /**
          * Promotion list
-         * @description A page of promotions, newest start first (then by id), with the status at the time of the server. Only an administrator and marketing may read it. Page with the opaque `next` cursor as `after`, with the same filter; the first page (without `after`) also has the `total` of the matching promotions, counted up to 10 000.
+         * @description A page of promotions, newest start first (then by id), with the status at the time of the server. Requires the `marketing.promotions.manage` permission. Page with the opaque `next` cursor as `after`, with the same filter; the first page (without `after`) also has the `total` of the matching promotions, counted up to 10 000.
          */
         get: operations["listPromotions"];
         put?: never;
         /**
          * Plan a promotion
-         * @description Plans a promotion for a period. Administrators and marketing only. A catalog promotion lowers by a percent or an amount the prices of a list of variants or of a category with its subcategories; promotions may overlap and of those of a variant the lowest price wins. A cart promotion gives an automatic discount or the free delivery to an order from its minimum value. Every variant must exist in the catalog and have a current price, the category must exist. The promotion names the staff member of the token.
+         * @description Plans a promotion for a period. Requires the `marketing.promotions.manage` permission. A catalog promotion lowers by a percent or an amount the prices of a list of variants or of a category with its subcategories; promotions may overlap and of those of a variant the lowest price wins. A cart promotion gives an automatic discount or the free delivery to an order from its minimum value. Every variant must exist in the catalog and have a current price, the category must exist. The promotion names the staff member of the token.
          */
         post: operations["planPromotion"];
         delete?: never;
@@ -2013,7 +2193,7 @@ export interface paths {
         };
         /**
          * Reviews of products
-         * @description A page of reviews (`perPage`, 25 by default), of one status or of all, the latest written by the customer first, then by id. The total is only on a first page with a next one. Administrators and marketing.
+         * @description A page of reviews (`perPage`, 25 by default), of one status or of all, the latest written by the customer first, then by id. The total is only on a first page with a next one. Requires the `catalog.reviews.moderate` permission.
          */
         get: operations["listReviews"];
         put?: never;
@@ -2033,7 +2213,7 @@ export interface paths {
         };
         /**
          * Ratings of the shop
-         * @description The published ratings of all products together: the average with one decimal (null without ratings), the count and the number and share of each rating, 5 to 1. Administrators and marketing.
+         * @description The published ratings of all products together: the average with one decimal (null without ratings), the count and the number and share of each rating, 5 to 1. Requires the `catalog.reviews.moderate` permission.
          */
         get: operations["getReviewSummary"];
         put?: never;
@@ -2055,7 +2235,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a review
-         * @description Publishes a waiting or rejected review: it is shown in the store and counts in the ratings of its product. Administrators and marketing. Send the `version` of the review you saw.
+         * @description Publishes a waiting or rejected review: it is shown in the store and counts in the ratings of its product. Requires the `catalog.reviews.moderate` permission. Send the `version` of the review you saw.
          */
         post: operations["approveReview"];
         delete?: never;
@@ -2075,7 +2255,7 @@ export interface paths {
         put?: never;
         /**
          * Reject a review
-         * @description Hides a waiting or published review: a published one leaves the store and the ratings of its product. No reason; the text and the rating of the customer are never changed. Administrators and marketing. Send the `version` of the review you saw.
+         * @description Hides a waiting or published review: a published one leaves the store and the ratings of its product. No reason; the text and the rating of the customer are never changed. Requires the `catalog.reviews.moderate` permission. Send the `version` of the review you saw.
          */
         post: operations["rejectReview"];
         delete?: never;
@@ -3033,6 +3213,17 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        /** @description A 409 of the roles of the staff. `type` names the cause (the `detail` is Polish text for people and may change): another role has the name without regard to case, or (`about:blank`) the role changed since the `expectedVersion` sent. Nothing is changed. */
+        RoleConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/role-name-taken" | "about:blank";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the staff member. */
+            detail: string;
+        };
         FilterableParameterList: {
             items: {
                 /** @example Materiał */
@@ -3442,6 +3633,55 @@ export interface components {
              */
             totpRequired: boolean;
         };
+        /** @description A role: a name, a description and a closed set of permissions. */
+        RoleRequest: {
+            /**
+             * @description Unique without regard to case: 1 to 80 characters once trimmed, without control characters.
+             * @example Obsługa klienta
+             */
+            name: string;
+            /**
+             * @description Up to 500 characters once trimmed, line breaks allowed; empty for none.
+             * @example Zamówienia, zwroty i klienci.
+             */
+            description: string;
+            /**
+             * @description Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).
+             * @example [
+             *       "orders.view",
+             *       "inventory.stock.view",
+             *       "orders.fulfil"
+             *     ]
+             */
+            permissions: string[];
+        };
+        /** @description A role as it should be, based on the `expectedVersion` seen. */
+        ChangeRoleRequest: {
+            /**
+             * @description Unique without regard to case: 1 to 80 characters once trimmed, without control characters.
+             * @example Obsługa klienta
+             */
+            name: string;
+            /**
+             * @description Up to 500 characters once trimmed, line breaks allowed; empty for none.
+             * @example Zamówienia, zwroty i klienci.
+             */
+            description: string;
+            /**
+             * @description Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).
+             * @example [
+             *       "orders.view",
+             *       "inventory.stock.view",
+             *       "orders.fulfil"
+             *     ]
+             */
+            permissions: string[];
+            /**
+             * @description The `version` of the role the change is based on; another one is a 409.
+             * @example 3
+             */
+            expectedVersion: number;
+        };
         StaffListQuery: {
             /** @default null */
             q: string | null;
@@ -3449,6 +3689,35 @@ export interface components {
             page: number | null;
             /** @default null */
             perPage: number | null;
+        };
+        /** @description The staff member who gets the role. */
+        RoleMemberRequest: {
+            /**
+             * Format: uuid
+             * @description The id of the staff account (`GET /staff`); an unknown one is a 404.
+             */
+            staffId: string;
+        };
+        AccessHistoryQuery: {
+            /** @default null */
+            before: unknown;
+        };
+        /** @description The roles and the direct permissions of a staff member as they should be, based on the `expectedVersion` seen. */
+        StaffAccessRequest: {
+            /** @description Ids of roles (`GET /roles`); one that does not exist is a 422. */
+            roleIds: string[];
+            /**
+             * @description Direct permissions, keys of `GET /permissions`; closed like the permissions of a role (422 otherwise).
+             * @example [
+             *       "customers.export"
+             *     ]
+             */
+            permissions: string[];
+            /**
+             * @description The `version` of `GET /staff/{id}/access` the change is based on; another one is a 409.
+             * @example 0
+             */
+            expectedVersion: number;
         };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
@@ -4930,29 +5199,29 @@ export interface components {
         };
         /** @description The work waiting for the staff member. Every queue is counted up to 1000 (`capped`: more than that) by the module that owns it, and is null when the staff member has no access to the queue: the roles are listed with each field. */
         DashboardQueuesResponse: {
-            /** @description Paid orders waiting for shipping (`/orders?status=paid`). Administrators, support, warehouse. */
+            /** @description Paid orders waiting for shipping (`/orders?status=paid`). With `orders.view`. */
             paidToShip: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Orders not paid yet (`/orders?status=new`). Administrators and support. */
+            /** @description Orders not paid yet (`/orders?status=new`). With `orders.pending_payments.view`. */
             awaitingPayment: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Refunds to do (`/orders?refund=pending`). Administrators and support. */
+            /** @description Refunds to do (`/orders?refund=pending`). With `finance.refunds.manage`. */
             pendingRefunds: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Refunds past their due date (`/orders?refund=overdue`). Administrators and support. */
+            /** @description Refunds past their due date (`/orders?refund=overdue`). With `finance.refunds.manage`. */
             overdueRefunds: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Variants with nothing available (`/inventory?level=out_of_stock`). Administrators and warehouse. */
+            /** @description Variants with nothing available (`/inventory?level=out_of_stock`). With `inventory.stock.change`. */
             outOfStockVariants: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Variants with 1 to 5 available (`/inventory?level=low_stock`). Administrators and warehouse. */
+            /** @description Variants with 1 to 5 available (`/inventory?level=low_stock`). With `inventory.stock.change`. */
             lowStockVariants: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Products with no image (`/products?images=none`). Administrators and marketing. */
+            /** @description Products with no image (`/products?images=none`). With `catalog.products.manage`. */
             productsWithoutImages: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). Administrators and support. */
+            /** @description Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). With `finance.refunds.manage`. */
             paymentRefunds: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Reviews waiting for moderation (`/reviews?status=pending`). Administrators and marketing. */
+            /** @description Reviews waiting for moderation (`/reviews?status=pending`). With `catalog.reviews.moderate`. */
             pendingReviews: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). Administrators and support. */
+            /** @description Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). With `finance.invoices.manage`. */
             rejectedInKsef: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). Administrators, support, warehouse. */
+            /** @description Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). With `returns.view`. */
             returnRequests: components["schemas"]["BoundedCountResponse"] | null;
-            /** @description The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. Administrators, support, warehouse. */
+            /** @description The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. With `returns.view`. */
             overdueComplaints: components["schemas"]["BoundedCountResponse"] | null;
         };
         /** @description The sales of one period. Amounts in grosze. Every field is null for a period without a completed hour (today between 0:00 and 1:00). */
@@ -4997,9 +5266,10 @@ export interface components {
         };
         /** @description What the admin dashboard shows. */
         DashboardResponse: {
-            catalog: components["schemas"]["DashboardCatalogResponse"];
+            /** @description Null unless the staff member has `catalog.products.view`. */
+            catalog: components["schemas"]["DashboardCatalogResponse"] | null;
             queues: components["schemas"]["DashboardQueuesResponse"];
-            /** @description Null unless the staff member is an administrator. */
+            /** @description Null unless the staff member has `reports.sales.view`. */
             sales: components["schemas"]["DashboardSalesResponse"] | null;
         };
         /** @description A CSV export job. */
@@ -5064,7 +5334,7 @@ export interface components {
         /** @description A CSV export job with the downloads of its file. */
         ExportDetailsResponse: {
             export: components["schemas"]["ExportResponse"];
-            /** @description Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else. */
+            /** @description Who downloaded the file and when, the oldest first; only with `system.transfers.view_all`, `null` otherwise. */
             downloads: components["schemas"]["TransferDownloadResponse"][] | null;
         };
         /** @description A signed address of the file of an export. */
@@ -5159,7 +5429,7 @@ export interface components {
         /** @description A CSV import job with the operations on its files. */
         ImportDetailsResponse: {
             import: components["schemas"]["ImportResponse"];
-            /** @description The operations on the files, the oldest first; only for an administrator, `null` for everyone else. */
+            /** @description The operations on the files, the oldest first; only with `system.transfers.view_all`, `null` otherwise. */
             audit: components["schemas"]["ImportAuditResponse"][] | null;
         };
         /** @description A signed address of the report of errors of an import. */
@@ -5224,6 +5494,156 @@ export interface components {
             /** @description Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay. */
             totpRequired: boolean;
         };
+        /** @description A permission of the catalog. */
+        PermissionResponse: {
+            /** @example orders.cancel */
+            key: string;
+            /** @example Anulowanie zamówień */
+            label: string;
+            description: string;
+            /** @description Keys the permission requires directly; a stored set holds them too. */
+            requires: string[];
+        };
+        /** @description A group of the tree of permissions. */
+        PermissionGroupResponse: {
+            /** @example orders */
+            key: string;
+            /** @example Zamówienia */
+            label: string;
+            permissions: components["schemas"]["PermissionResponse"][];
+        };
+        /** @description The catalog of permissions as a tree, in its order (docs/features/staff-rbac/spec.md, "Katalog"). */
+        PermissionCatalogResponse: {
+            groups: components["schemas"]["PermissionGroupResponse"][];
+        };
+        /** @description A role of the staff (docs/features/staff-rbac/spec.md). */
+        RoleResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Obsługa klienta */
+            name: string;
+            /**
+             * @description Empty for none.
+             * @example Zamówienia, zwroty i klienci.
+             */
+            description: string;
+            /** @description Keys of `GET /permissions`, in the order of the catalog. */
+            permissions: string[];
+            /** @description The staff members with the role. */
+            memberCount: number;
+            /** @description Sent back as `expectedVersion` with a change. */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description The staff member of the request may change and delete the role and its members (permission `staff.roles.manage` and the dominance over the role). */
+            canManage: boolean;
+        };
+        /** @description Every role, by name without regard to case. */
+        RoleListResponse: {
+            items: components["schemas"]["RoleResponse"][];
+        };
+        /** @description A member of a role: a staff account of Keycloak. */
+        RoleMemberResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example j.nowak */
+            username: string;
+            /** @example Jan */
+            firstName?: string | null;
+            /** @example Nowak */
+            lastName?: string | null;
+            /** @example jan.nowak@example.com */
+            email?: string | null;
+            /** @description The account may log in. */
+            enabled: boolean;
+            /** @description The staff member of the request may take the role off this member. */
+            canManage: boolean;
+        };
+        /** @description A page of the members of a role, by username. */
+        RoleMemberListResponse: {
+            items: components["schemas"]["RoleMemberResponse"][];
+            /** @description The members matching the search on every page. */
+            total: number;
+            page: number;
+            perPage: number;
+        };
+        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role: in `after` when given, in `before` when taken. */
+        AccessChangeResponse: {
+            /**
+             * Format: uuid
+             * @description Also the cursor `before` of the next page.
+             */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description The id of the staff member who made the change. */
+            actorId: string;
+            /** @description Their name at the time of the change. */
+            actorName: string;
+            /** @enum {string} */
+            action: "role_created" | "role_changed" | "role_deleted" | "member_added" | "member_removed" | "access_changed";
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            after?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description A page of the history of access, newest first. */
+        AccessHistoryResponse: {
+            items: components["schemas"]["AccessChangeResponse"][];
+            /**
+             * Format: uuid
+             * @description The cursor `before` of the next page; null on the last one.
+             */
+            nextCursor?: string | null;
+        };
+        /** @description A role of a staff member. */
+        StaffRoleRefResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Obsługa klienta */
+            name: string;
+        };
+        /** @description Where an effective permission comes from. */
+        PermissionSourceResponse: {
+            /** @enum {string} */
+            type: "role" | "direct" | "superadmin";
+            /**
+             * Format: uuid
+             * @description For `role`.
+             * @default null
+             */
+            roleId: string | null;
+            /**
+             * @description For `role`.
+             * @default null
+             */
+            roleName: string | null;
+        };
+        /** @description An effective permission with its sources. */
+        EffectivePermissionResponse: {
+            /** @example orders.view */
+            key: string;
+            sources: components["schemas"]["PermissionSourceResponse"][];
+        };
+        /** @description The access of a staff member: roles, direct permissions and the effective permissions with their sources. */
+        StaffAccessResponse: {
+            /** @description A superadministrator: every permission from the realm role, nothing to change in the panel. */
+            superAdmin: boolean;
+            /** @description By name. */
+            roles: components["schemas"]["StaffRoleRefResponse"][];
+            /** @description Direct permissions, in the order of the catalog. */
+            permissions: string[];
+            /** @description Effective permissions, in the order of the catalog. */
+            effective: components["schemas"]["EffectivePermissionResponse"][];
+            /** @description Sent back as `expectedVersion` with a change; 0 before the first change. */
+            version: number;
+            /** @description The staff member of the request may change this access (permission `staff.roles.manage` and the dominance over the member). */
+            canManage: boolean;
+        };
         /** @description A staff account of the panel with the state of its two-step login (TOTP). */
         StaffAccountResponse: {
             /**
@@ -5242,19 +5662,20 @@ export interface components {
             email?: string | null;
             /** @description The account may log in. */
             enabled: boolean;
-            /**
-             * @description Staff roles, without any other realm role; empty for an account without access to the panel.
-             * @example [
-             *       "support"
-             *     ]
-             */
-            roles: ("admin" | "support" | "warehouse" | "marketing")[];
+            /** @description A superadministrator: every permission, managed outside the panel (docs/features/staff-rbac/spec.md, D4). */
+            superAdmin: boolean;
+            /** @description The roles of the account, by name; empty for a superadministrator. */
+            roles: components["schemas"]["StaffRoleRefResponse"][];
             /** @description The account has a TOTP credential (an authenticator application). */
             totpConfigured: boolean;
             /** @description The account is exempt from TOTP: it logs in with its password only, also when TOTP is required. */
             totpExempt: boolean;
             /** @description A test account of the panel (the tests, the load tests and the measurements log in with it). */
             testAccount: boolean;
+            /** @description The staff member of the request may reset the TOTP of the account and change its exemption. */
+            canManageSecurity: boolean;
+            /** @description The staff member of the request may change the roles and the direct permissions of the account. */
+            canManageAccess: boolean;
         };
         /** @description A page of the staff accounts, by username. */
         StaffListResponse: {
@@ -5274,13 +5695,6 @@ export interface components {
             /** @example admin */
             username: string;
             /**
-             * @description Staff roles, without any other realm role.
-             * @example [
-             *       "admin"
-             *     ]
-             */
-            roles: ("admin" | "support" | "warehouse" | "marketing")[];
-            /**
              * @description Full name of the account in Keycloak, null when it has none.
              * @example Adam Administrator
              */
@@ -5292,6 +5706,19 @@ export interface components {
             email?: string | null;
             /** @description The own avatar; null: the panel shows the default avatar. */
             avatar?: components["schemas"]["AvatarResponse"] | (never | null);
+            /** @description The superadministrator (the realm role `admin`): every permission, managed outside the panel. */
+            superAdmin: boolean;
+            /** @description The roles of the staff member, by name; empty for the superadministrator. */
+            roles: components["schemas"]["StaffRoleRefResponse"][];
+            /**
+             * @description The effective permissions (keys of the catalog, GET /admin/permissions), in the order of the catalog. Empty: the staff member may only read who they are.
+             * @example [
+             *       "orders.view",
+             *       "inventory.stock.view",
+             *       "orders.fulfil"
+             *     ]
+             */
+            permissions: string[];
         };
         /** @description The state of one service of the stack. */
         DashboardServiceResponse: {
@@ -5376,7 +5803,7 @@ export interface components {
             /** @description Always in this order: outbox, scheduled, payment_simulator, promotions, jobs, indexing_finalize. */
             transports: components["schemas"]["DashboardTransportResponse"][];
         };
-        /** @description The state of the system, for administrators. */
+        /** @description The state of the system, with `system.status.view`. */
         SystemStatusResponse: {
             /**
              * @description The revision the application was built from (the release of Sentry); null when the build did not set it.
@@ -7167,6 +7594,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission at all (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
@@ -7185,7 +7621,7 @@ export interface operations {
                 after?: string;
                 /** @description Page size. */
                 perPage?: number;
-                /** @description An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
+                /** @description With `system.transfers.view_all`, `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
                 author?: "mine" | "all";
                 /** @description Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list. */
                 type?: string;
@@ -7569,7 +8005,7 @@ export interface operations {
                 after?: string;
                 /** @description Page size. */
                 perPage?: number;
-                /** @description An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
+                /** @description With `system.transfers.view_all`, `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
                 author?: "mine" | "all";
                 /** @description Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list. */
                 type?: string;
@@ -8263,7 +8699,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The member has no staff role (problem details). */
+            /** @description The member has no permission and is no superadmin (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8310,7 +8746,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The member has no staff role (problem details). */
+            /** @description The member has no permission and is no superadmin (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8355,7 +8791,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The member has no staff role (problem details). */
+            /** @description The member has no permission and is no superadmin (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8412,7 +8848,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The member has no staff role (problem details). */
+            /** @description The member has no permission and is no superadmin (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8466,7 +8902,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The member has no staff role (problem details). */
+            /** @description The member has no permission and is no superadmin (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8513,7 +8949,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the permission `staff.security.manage` (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8573,7 +9009,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the permission `staff.security.manage` (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8601,6 +9037,931 @@ export interface operations {
                 };
             };
             /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionCatalogResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The role created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Another role has the name without regard to case (`role-name-taken`); see `RoleConflictProblem`. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["RoleConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The role changed since the given version, or another role has the name without regard to case (`role-name-taken`); see `RoleConflictProblem`. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["RoleConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query: {
+                /** @description The `version` of the role the deletion is based on. */
+                expectedVersion: number;
+            };
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version is missing or not an integer from 0 (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The role changed since the given version. Nothing is changed (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRoleMembers: {
+        parameters: {
+            query?: {
+                /** @description A part of the username, of a name or of the e-mail address, without regard to case. */
+                q?: string;
+                /** @description Page number. */
+                page?: number;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the members. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleMemberListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addRoleMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role or staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff id is missing or no UUID (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeRoleMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+                /** @description Staff account id. */
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRoleHistory: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Role id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the history. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessHistoryResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStaffAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Staff account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccessResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeStaffAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Staff account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The access after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccessResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles or lacks the dominance over the member (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The access changed since the given version. Nothing is changed (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing, or a role does not exist (problem details, `violations` for a field). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStaffAccessHistory: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Staff account id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the history. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessHistoryResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8654,7 +10015,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not view the staff (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8704,7 +10065,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not view the staff (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8763,7 +10124,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8822,7 +10183,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8881,7 +10242,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8975,7 +10336,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is not an administrator. */
+            /** @description The staff member lacks the `system.status.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9034,6 +10395,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
@@ -9085,7 +10455,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change the category tree (problem details). */
+            /** @description The staff member lacks the `catalog.categories.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9175,7 +10545,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change the category tree (problem details). */
+            /** @description The staff member lacks the `catalog.categories.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9271,7 +10641,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change the category tree (problem details). */
+            /** @description The staff member lacks the `catalog.categories.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9352,7 +10722,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change the category tree (problem details). */
+            /** @description The staff member lacks the `catalog.categories.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9469,6 +10839,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The `category` filter names a category that does not exist (problem details). */
             404: {
                 headers: {
@@ -9531,7 +10910,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9608,6 +10987,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such product, or the id is not a UUID (problem details). */
             404: {
                 headers: {
@@ -9671,7 +11059,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9754,7 +11142,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see products (problem details). */
+            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9814,7 +11202,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change products (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9891,7 +11279,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change products (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9947,6 +11335,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
@@ -9985,7 +11382,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10043,6 +11440,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10115,7 +11521,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10214,7 +11620,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10307,7 +11713,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.products.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10363,7 +11769,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the `system.shop_settings.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10423,7 +11829,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the `system.shop_settings.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10497,7 +11903,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10557,7 +11963,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10634,7 +12040,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10706,7 +12112,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10802,7 +12208,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10867,7 +12273,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10927,7 +12333,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11001,7 +12407,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11061,7 +12467,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11138,7 +12544,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11210,7 +12616,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11306,7 +12712,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11371,7 +12777,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11421,7 +12827,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11493,7 +12899,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `marketing.content.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11576,7 +12982,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member sees no orders (problem details). */
+            /** @description The staff member lacks the `system.delivery_methods.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11636,7 +13042,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the `system.delivery_methods.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11713,7 +13119,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the `system.delivery_methods.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11785,7 +13191,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the `system.delivery_methods.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11894,6 +13300,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The `category` filter names a category or `warehouseId` a warehouse that does not exist (problem details). */
             404: {
                 headers: {
@@ -11959,7 +13374,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `inventory.stock.change` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12045,6 +13460,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such reservation, the reservation is released or committed, or the key is malformed (problem details). */
             404: {
                 headers: {
@@ -12120,7 +13544,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `inventory.stock.change` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12220,6 +13644,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
                 headers: {
@@ -12283,7 +13716,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The token has no staff role (problem details). */
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12355,7 +13788,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `inventory.stock.change` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12431,7 +13864,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The token has no staff role (problem details). */
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12502,7 +13935,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `inventory.stock.change` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12588,6 +14021,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
                 headers: {
@@ -12635,7 +14077,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The token has no staff role (problem details). */
+            /** @description The staff member lacks the `inventory.stock.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12695,7 +14137,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `inventory.warehouses.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12785,7 +14227,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `inventory.warehouses.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12871,7 +14313,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see customers (problem details). */
+            /** @description The staff member lacks the `customers.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12955,7 +14397,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13005,7 +14447,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13066,7 +14508,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13127,7 +14569,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13188,7 +14630,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13256,7 +14698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13335,7 +14777,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13416,7 +14858,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13502,7 +14944,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.invoices.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13565,7 +15007,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member does not see orders (problem details). */
+            /** @description The staff member lacks the `orders.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13651,7 +15093,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see customers (problem details). */
+            /** @description The staff member lacks the `customers.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13725,7 +15167,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see customers (problem details). */
+            /** @description The staff member lacks the `customers.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13777,7 +15219,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see orders (problem details). */
+            /** @description The staff member lacks the `orders.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13865,7 +15307,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see orders (problem details). */
+            /** @description The staff member lacks the `orders.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13936,7 +15378,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see the requests (problem details). */
+            /** @description The staff member lacks the `returns.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13986,7 +15428,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see the requests (problem details). */
+            /** @description The staff member lacks the `returns.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14058,7 +15500,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see orders, or may not make this change (problem details). */
+            /** @description The staff member lacks the `orders.view` permission, or the permission of the transition: `orders.fulfil` to ship or deliver, `orders.cancel` to cancel, `orders.return` to register a return (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14157,7 +15599,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `orders.fulfil` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14256,7 +15698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.refunds.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14339,7 +15781,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see orders (problem details). */
+            /** @description The staff member lacks the `orders.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14402,7 +15844,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            /** @description The staff member lacks the `orders.restock` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14501,7 +15943,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see orders, or may not register returns (problem details). */
+            /** @description The staff member lacks the `orders.view` or the `orders.return` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14600,7 +16042,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `returns.decide` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14699,7 +16141,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `returns.decide` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14796,7 +16238,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see the sales (problem details). */
+            /** @description The staff member lacks the `reports.sales.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14848,7 +16290,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not see orders (problem details). */
+            /** @description The staff member lacks the `orders.view` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14920,7 +16362,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.refunds.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14983,7 +16425,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in support (problem details). */
+            /** @description The staff member lacks the `finance.refunds.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15088,6 +16530,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `pricing.prices.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The `category` filter names a category that does not exist (problem details). */
             404: {
                 headers: {
@@ -15153,7 +16604,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is not an administrator (problem details). */
+            /** @description The staff member lacks the `pricing.prices.change` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15254,7 +16705,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not read discount codes (problem details). */
+            /** @description The staff member lacks the `marketing.discount_codes.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15314,7 +16765,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change discount codes (problem details). */
+            /** @description The staff member lacks the `marketing.discount_codes.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15391,7 +16842,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not read discount codes (problem details). */
+            /** @description The staff member lacks the `marketing.discount_codes.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15463,7 +16914,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change discount codes (problem details). */
+            /** @description The staff member lacks the `marketing.discount_codes.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15563,6 +17014,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member lacks the `pricing.prices.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
                 headers: {
@@ -15613,7 +17073,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not read promotions (problem details). */
+            /** @description The staff member lacks the `marketing.promotions.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15685,7 +17145,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change promotions (problem details). */
+            /** @description The staff member lacks the `marketing.promotions.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15781,7 +17241,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change promotions (problem details). */
+            /** @description The staff member lacks the `marketing.promotions.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15866,7 +17326,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not read promotions (problem details). */
+            /** @description The staff member lacks the `marketing.promotions.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15926,7 +17386,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member may not change promotions (problem details). */
+            /** @description The staff member lacks the `marketing.promotions.manage` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16009,7 +17469,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.reviews.moderate` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16056,7 +17516,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.reviews.moderate` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16117,7 +17577,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.reviews.moderate` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16214,7 +17674,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            /** @description The staff member lacks the `catalog.reviews.moderate` permission (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;

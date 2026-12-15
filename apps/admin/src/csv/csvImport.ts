@@ -1,7 +1,7 @@
 import { getApiClient, putSignedPart } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
-import { canImportPrices, canImportProducts, canImportStock } from "@/auth/permissions";
+import { can, type Permission } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
 import type { TransferBadgeVariant } from "./csvExport";
@@ -11,10 +11,10 @@ export type ImportJob = components["schemas"]["ImportResponse"];
 /** The data a CSV file changes (docs/features/csv-transfer/spec.md, I1). */
 export type ImportType = "products" | "prices" | "stock";
 
-const TYPES: Record<ImportType, { label: string; allowed: (staff: StaffMe | null) => boolean }> = {
-  products: { label: "Produkty", allowed: canImportProducts },
-  prices: { label: "Ceny", allowed: canImportPrices },
-  stock: { label: "Stany magazynowe", allowed: canImportStock },
+const TYPES: Record<ImportType, { label: string; permission: Permission }> = {
+  products: { label: "Produkty", permission: "catalog.products.import" },
+  prices: { label: "Ceny", permission: "pricing.prices.import" },
+  stock: { label: "Stany magazynowe", permission: "inventory.stock.import" },
 };
 
 /** The Polish name of the data an import changes; a type the panel does not know is shown as the API sent it. */
@@ -24,7 +24,7 @@ export function importTypeLabel(type: string): string {
 
 /** The types the staff member may import (U2), in the order of the form; only hides choices, the API checks it. */
 export function importTypesFor(staff: StaffMe | null): { value: ImportType; label: string }[] {
-  return (Object.keys(TYPES) as ImportType[]).filter((type) => TYPES[type].allowed(staff)).map((type) => ({ value: type, label: TYPES[type].label }));
+  return (Object.keys(TYPES) as ImportType[]).filter((type) => can(staff, TYPES[type].permission)).map((type) => ({ value: type, label: TYPES[type].label }));
 }
 
 /** Whether the value is a type the panel knows: the address of the list of the imports is closed to these. */

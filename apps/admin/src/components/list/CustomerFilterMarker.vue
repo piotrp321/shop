@@ -2,7 +2,7 @@
 import { X } from "lucide-vue-next";
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
-import { canViewCustomers } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth";
 
@@ -14,7 +14,7 @@ defineProps<{ customerId: string; title: string; clearLabel: string }>();
 defineEmits<{ clear: [] }>();
 
 const auth = useAuthStore();
-const mayViewCustomers = computed(() => canViewCustomers(auth.staff));
+const mayViewCustomers = computed(() => can(auth.staff, "customers.view"));
 </script>
 
 <template>

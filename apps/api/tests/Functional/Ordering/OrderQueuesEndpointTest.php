@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -38,9 +39,9 @@ final class OrderQueuesEndpointTest extends WebTestCase
         $count = static fn (int $value): array => ['value' => $value, 'capped' => false];
         $all = ['paidToShip' => $count(2), 'awaitingPayment' => $count(1), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'returnRequests' => $count(3), 'overdueComplaints' => $count(1)];
 
-        yield 'admin' => [['admin'], $all];
-        yield 'support' => [['support'], $all];
-        yield 'warehouse' => [['warehouse'], ['paidToShip' => $count(2), 'awaitingPayment' => null, 'pendingRefunds' => null, 'overdueRefunds' => null, 'returnRequests' => $count(3), 'overdueComplaints' => $count(1)]];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], $all];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], $all];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], ['paidToShip' => $count(2), 'awaitingPayment' => null, 'pendingRefunds' => null, 'overdueRefunds' => null, 'returnRequests' => $count(3), 'overdueComplaints' => $count(1)]];
     }
 
     /**
@@ -62,7 +63,7 @@ final class OrderQueuesEndpointTest extends WebTestCase
 
     public function testMarketingIsForbiddenAndATokenIsRequired(): void
     {
-        $this->assertProblem(403, $this->getJson(self::PATH, self::staff(['marketing'])));
+        $this->assertProblem(403, $this->getJson(self::PATH, self::staff([DefaultStaffRoles::MARKETING])));
         $this->assertUnauthorized($this->getJson(self::PATH, null));
         $this->assertUnauthorized($this->getJson(self::PATH, TestTokenFactory::customer()));
     }

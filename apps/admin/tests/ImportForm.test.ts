@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { PART_ATTEMPTS, sha256Base64 } from "@/csv/csvImport";
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }), putSignedPart: mocks.put }));
 
-const ADMIN: StaffMe = { id: "u1", username: "anna", roles: ["admin"] };
+const ADMIN: StaffMe = staffWith(["admin"]);
 const JOB = { id: "i-1", type: "prices", status: "pending" };
 const page = () => new DOMWrapper(document.body);
 
@@ -98,7 +99,7 @@ describe("ImportForm", () => {
 
   it("offers a warehouse worker only the stock and starts an import of that type", async () => {
     api();
-    wrapper = await mountForm({ id: "u2", username: "jan", roles: ["warehouse"] });
+    wrapper = await mountForm(staffWith(["warehouse"], { id: "u2", username: "jan" }));
     await choose("sku;magazyn;stan_fizyczny\nA;GLOWNY;1", "stany.csv");
     await send();
 

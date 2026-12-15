@@ -5,6 +5,7 @@ import { CreditCard, Eye, PackageOpen, Truck } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { can } from "@/auth/permissions";
 import { canExport } from "@/csv/csvExport";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import DayRangeFilter from "@/components/list/DayRangeFilter.vue";
@@ -30,8 +31,11 @@ import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useOrderList();
 const queues = useOrderQueues();
-const delivery = useDeliveryOptions();
 const auth = useAuthStore();
+// The filter „Dostawa” needs the names of the methods, read with their permission (every default role that sees the
+// orders has it); without it the list has no such filter.
+const filtersDelivery = computed(() => can(auth.staff, "system.delivery_methods.view"));
+const delivery = useDeliveryOptions(() => filtersDelivery.value);
 // The export is for the roles that may have it (the API checks it again); the warehouse sees the list without it.
 const mayExport = computed(() => canExport(auth.staff, "orders"));
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
@@ -194,7 +198,10 @@ async function clearFilters() {
               {{ option.label }}
             </SelectItem>
           </ListSelect>
-          <div class="flex min-w-0 flex-col gap-1.5">
+          <div
+            v-if="filtersDelivery"
+            class="flex min-w-0 flex-col gap-1.5"
+          >
             <ListSelect
               label="Dostawa"
               :icon="PackageOpen"

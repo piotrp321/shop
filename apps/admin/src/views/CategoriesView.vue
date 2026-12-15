@@ -2,7 +2,7 @@
 import { ChevronsDownUp, ChevronsUpDown, Plus, Search } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { toast } from "vue-sonner";
-import { canManageCategories } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import type { CategoryActionKey } from "@/categories/actions";
 import CategoryFormDialog from "@/categories/CategoryFormDialog.vue";
 import CategoryMoveDialog from "@/categories/CategoryMoveDialog.vue";
@@ -30,7 +30,7 @@ const storeUrl = readUrl("VITE_STORE_URL");
 
 // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canManage = computed(() => canManageCategories(auth.staff));
+const canManage = computed(() => can(auth.staff, "catalog.categories.manage"));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const headingElement = computed<HTMLElement | null>(() => header.value?.heading ?? null);

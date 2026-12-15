@@ -1,4 +1,4 @@
-import { computed, type MaybeRefOrGetter, toValue } from "vue";
+import { computed, type MaybeRefOrGetter, type Ref, toValue } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
@@ -19,9 +19,10 @@ function failureMessage(status: number): string {
 /**
  * The orders of one customer, newest first (`GET /admin/orders?customerId=`: no search, no sort, no days), 10 a page, paged
  * by `useCursorPager` with the total of the first page. The page is kept like the page of a list (`useListUrlState`), so
- * that a return from an order shows the same page. Another customer starts again from the first page.
+ * that a return from an order shows the same page. Another customer starts again from the first page. Nothing is asked
+ * while `enabled` is false.
  */
-export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
+export function useCustomerOrders(customerId: MaybeRefOrGetter<string>, enabled: Ref<boolean>) {
   const url = useListUrlState({});
   const query = computed(() => ({ customerId: toValue(customerId), perPage: PER_PAGE }));
 
@@ -41,7 +42,8 @@ export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
     }
   }
 
-  const pager = useCursorPager(fetchPage, query, url.pager);
+  // Without orders.view the card has no such list and asks nothing: the pager never gets ready.
+  const pager = useCursorPager(fetchPage, query, { ...url.pager, ready: computed(() => enabled.value && url.pager.ready.value) });
 
   return {
     items: pager.items,

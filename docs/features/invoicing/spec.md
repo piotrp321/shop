@@ -288,10 +288,11 @@ dostają dokumenty e-mailem.
 - Sklep pobiera PDF przez BFF (`/api/account/invoices/{id}/pdf`), który przekazuje plik z nazwą `<numer>.pdf` tylko
   w postaci liter, cyfr i myślników.
 
-Uprawnienia korzystają z istniejących ról:
-- faktury widzą i obsługują `admin` i `support`, czyli obsługa klienta (`CUSTOMER_SERVICE` zamówień);
-- `warehouse` i `marketing` nie mają dostępu;
-- „Ustawienia sklepu” ma tylko `admin`, jak metody dostawy.
+Uprawnienia z `PermissionCatalog`:
+- faktury widzi pracownik z `finance.invoices.view`, a korektę nabywcy, ponowny e-mail i ponowienie wysyłki do KSeF wykonuje
+  pracownik z `finance.invoices.manage`;
+- bez tych uprawnień nie ma dostępu;
+- „Ustawienia sklepu” wymagają `system.shop_settings.manage`.
 
 **D12. NIP: tylko lokalna walidacja.** Format i suma kontrolna: 10 cyfr po usunięciu spacji i myślników, wagi
 6,5,7,2,3,4,5,6,7. Bez GUS, VIES i Białej listy.
@@ -481,13 +482,14 @@ Pliki:
   i skrót SHA-256 XML dokumentu;
 - XML korekty odwołuje się do numeru KSeF faktury korygowanej (`DaneFaKorygowanej`, `NrKSeF`).
 
-**Panel** (`/api/v1/admin`, tylko `openapi-admin.json`; voter `InvoiceVoter`, atrybut `MANAGE_INVOICES`: `admin`
-i `support`, inne role 403):
+**Panel** (`/api/v1/admin`, tylko `openapi-admin.json`; odczyt (lista, karta, PDF, XML, UPO,
+`GET /orders/{orderId}/invoices`) wymaga `finance.invoices.view`, a e-mail, `ksef-retry` i `buyer-correction`
+`finance.invoices.manage`; bez uprawnienia 403):
 
 | Trasa | Działanie |
 |---|---|
 | `GET /invoices` | lista dokumentów (F14), niżej |
-| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, `customerId` (`sub` konta, `null` dla gościa), dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`) |
+| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, `customerId` (`sub` konta, `null` dla gościa), dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`: pobranie UPO według stanu, ponowienie KSeF, wysyłka e-maila i korekta nabywcy według stanu i tylko z `finance.invoices.manage`) |
 | `GET /invoices/{invoiceId}/pdf`, `/xml`, `/upo` | pliki z `Cache-Control: private, no-store` i `Content-Disposition: attachment` z numerem dokumentu; UPO tylko `accepted`, inny stan 409 |
 | `POST /invoices/{invoiceId}/email` | ponowna wysyłka e-maila z PDF na adres z dokumentu, poza znacznikiem wysyłki zdarzenia; 200 z adresem; bez adresu (dane usunięte, generator) 422; limit `invoice_resend` 3 na godzinę na dokument (klucz ścieżki), ponad limit 429 z `Retry-After` |
 | `POST /invoices/{invoiceId}/ksef-retry` | `RetryKsefSubmission`; tylko `rejected`, inny stan 409; zwraca kartę |
@@ -509,7 +511,7 @@ Lista (`ListBackofficeInvoices`, odczyt DBAL bez portu):
   licznik `BoundedCount` tylko na pierwszej stronie.
 
 **Ekrany panelu** (`apps/admin/src/invoices`, menu Zamówienia › Faktury, trasy `/invoices` i `/invoices/:invoiceId`
-tylko dla `admin` i `support`, inne role wracają na pulpit z komunikatem odmowy). Wzorcem są `apps-invoice-list`
+z `finance.invoices.view`, pracownik bez niego wraca na pulpit z komunikatem odmowy; korekta nabywcy i ponowna wysyłka do KSeF wymagają `finance.invoices.manage`). Wzorcem są `apps-invoice-list`
 i `apps-invoice-details` Paces Minimal (wartości według `docs/adr/ui-reference-templates.md`), na tych samych
 klockach co ekrany zamówień:
 - lista według standardu listy: pasek listy zamówień w jednym rzędzie (wyszukiwanie z ikoną; „Filtruj:” Typ, Status
@@ -520,10 +522,9 @@ klockach co ekrany zamówień:
 - kolumny listy: Numer (ikona dokumentu, numer jako link, pod nim rodzaj korekty), Data wystawienia
   (`DateTimeCell`), Nabywca (nazwa, pod nią NIP albo nic), Zamówienie (link), Kwota, KSeF (`Badge`), akcje wiersza
   (karta dokumentu, pobranie PDF). Bez zaznaczania wierszy i operacji masowych;
-- lista z `customerId` w adresie pokazuje nad tabelą znacznik „Faktury klienta” z linkiem do karty klienta (dla ról
-  z `canViewCustomers`) i przyciskiem usunięcia filtru;
+- lista z `customerId` w adresie pokazuje nad tabelą znacznik „Faktury klienta” z linkiem do karty klienta (z `customers.view`) i przyciskiem usunięcia filtru;
 - karta w siatce 3:1 od 1280 px. Kolumna główna to jeden dokument w układzie PDF: nagłówek z numerem i stanem KSeF,
-  sprzedawca i nabywca (link „Karta klienta” przy `customerId` dla ról z `canViewCustomers`), daty, zamówienie (link),
+  sprzedawca i nabywca (link „Karta klienta” przy `customerId` z `customers.view`), daty, zamówienie (link),
   dokument korygowany i przyczyna, tabela pozycji, podsumowanie stawek i sumy pod nią po prawej. Kolumna boczna:
   karta akcji z przyciskami na całą szerokość (Drukuj, Pobierz PDF, Pobierz XML, Pobierz UPO, Wyślij e-mail ponownie,
   Ponów KSeF, Popraw dane nabywcy; tylko z `actions`, PDF i XML zawsze), karta KSeF (numer, numer referencyjny,
@@ -539,12 +540,12 @@ klockach co ekrany zamówień:
   Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
   pierwszym, nieznany wynik zostawia wpisane dane z komunikatem, 409 zamyka okno, mówi powód i czyta kartę ponownie,
   a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
-- karta zamówienia ma sekcję „Faktury” (tylko `admin` i `support`) z dokumentami zamówienia, czytanymi ponownie przy
+- karta zamówienia ma sekcję „Faktury” (tylko z `finance.invoices.view`) z dokumentami zamówienia, czytanymi ponownie przy
   każdej nowej wersji zamówienia (zwrot wystawia korektę). Fakturę wystawia worker chwilę po wysyłce, więc stan pusty
   ma przycisk „Odśwież”;
-- karta klienta ma sekcję „Faktury” (tylko `admin` i `support`): pięć najnowszych dokumentów klienta (`customerId`)
+- karta klienta ma sekcję „Faktury” (tylko z `finance.invoices.view`): pięć najnowszych dokumentów klienta (`customerId`)
   z linkiem „Wszystkie faktury klienta” do listy z tym filtrem;
-- pulpit ma kolejkę „Odrzucone w KSeF” (tylko `admin` i `support`): liczba dokumentów `rejected` (`BoundedCount`
+- pulpit ma kolejkę „Odrzucone w KSeF” (tylko z `finance.invoices.manage`): liczba dokumentów `rejected` (`BoundedCount`
   po indeksie stanu KSeF) z linkiem do listy z tym filtrem. Pulpit czyta ją portem Invoicing, jak kolejki zamówień.
 
 ### Dane
@@ -601,7 +602,7 @@ Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt
 
 | # | Wymaganie | Sprawdza |
 |---|---|---|
-| C1 | „Ustawienia sklepu” w panelu: formularz sprzedawcy oraz fakturowania i KSeF. Zły NIP, puste pola, kod spoza `NN-NNN`, znaki sterujące i same białe znaki Unicode dają 422 z polem i polskim komunikatem. Nieaktualna wersja daje 409. Pola są zablokowane na czas zapisu. Fokus i `aria-live` są według wzorca panelu. Tylko `admin` (inne role: 403). Zmiana działa bez wdrożenia: następny dokument ma nowe dane. | testy domeny, `ShopSettingsEndpointTest`, testy widoku panelu |
+| C1 | „Ustawienia sklepu” w panelu: formularz sprzedawcy oraz fakturowania i KSeF. Zły NIP, puste pola, kod spoza `NN-NNN`, znaki sterujące i same białe znaki Unicode dają 422 z polem i polskim komunikatem. Nieaktualna wersja daje 409. Pola są zablokowane na czas zapisu. Fokus i `aria-live` są według wzorca panelu. Wymaga `system.shop_settings.manage` (bez niego 403). Zmiana działa bez wdrożenia: następny dokument ma nowe dane. | testy domeny, `ShopSettingsEndpointTest`, testy widoku panelu |
 | F1 | Złożenie zamówienia (gość i klient) przyjmuje opcjonalne `billingDetails` z polami `type`, `name`, `nip`, `street`, `postalCode`, `city`. NIP jest normalizowany do 10 cyfr. 422 z polem i polskim komunikatem dają: zła długość NIP, zła suma kontrolna, NIP przy `person`, brak NIP przy `company` i każde pole złe według reguł adresu dostawy. | testy `BillingDetails` i `Nip`, `GuestOrderEndpointTest`, `CustomerOrderEndpointTest` |
 | F2 | `billingDetails` wchodzi do odcisku żądania tylko wtedy, gdy jest podane; zamówienia bez niego mają ten sam odcisk co przed zmianą. | `RequestFingerprintTest` |
 | F3 | Kasa: pole „Inne dane do faktury”, przełącznik „Firma / Osoba prywatna” i pola zależne od typu. Klient z kontem ma pola wypełnione zapamiętanymi danymi. Błędy z API są przy polach, a fokus trafia na pierwsze błędne pole. Działa z klawiatury i na 375 px. BFF przekazuje pole (`GUEST_ORDER_FIELDS`, `CUSTOMER_ORDER_FIELDS`). | `CheckoutPage.test.tsx`, testy BFF, E2E kasy |
@@ -617,7 +618,7 @@ Przy profilu `server` (10 mln zamówień, około 9,4 mln faktur i 0,4 mln korekt
 | F13 | Konto klienta: `GET /api/v1/me/orders/{orderId}/invoices` i `GET /api/v1/me/invoices/{invoiceId}/pdf`. Cudzy dokument daje 404, nieodróżnialne od nieistniejącego. PDF ma `Cache-Control: private, no-store`, `Content-Disposition: attachment` z numerem i limit RateLimiter. Szczegóły zamówienia w sklepie mają listę dokumentów z pobraniem. | `CustomerInvoiceEndpointTest`, testy sklepu, skill `security` |
 | F14 | Panel, lista faktur: wyszukiwanie (dokładny numer dokumentu, numer zamówienia, NIP), filtry (typ, status KSeF, zakres dat w Europe/Warsaw), sortowanie (data, kwota), paginacja kursorami, stany loading, empty i error, 375 px. Plan zapytania każdego filtra i sortu na danych w skali czyta wiersze rzędu strony. | `AdminInvoiceListEndpointTest`, test planu (skill `persistence`), testy widoków |
 | F15 | Panel, karta dokumentu: kopia, dokumenty powiązane, status KSeF z numerem albo błędem. Akcje: PDF, XML, UPO (tylko `accepted`), ponowna wysyłka e-maila (limit, brak adresu daje 422), ponowienie KSeF (tylko `rejected`, inny stan daje 409), korekta danych nabywcy. Karta zamówienia ma sekcję „Faktury”. | `AdminInvoiceEndpointTest`, testy widoków |
-| F16 | Uprawnienia: faktury tylko `admin` i `support`, `warehouse` i `marketing` dostają 403. Ścieżki panelu są tylko w `openapi-admin.json`, sklepu tylko w `openapi.json`. | `InvoiceVoterTest`, testy kontraktu OpenAPI |
+| F16 | Uprawnienia: faktury tylko z `finance.invoices.view` (akcje: `finance.invoices.manage`), pracownik bez nich dostaje 403. Ścieżki panelu są tylko w `openapi-admin.json`, sklepu tylko w `openapi.json`. | `AdminRouteAccessTest`, testy kontraktu OpenAPI |
 | F17 | XML FA(3) każdego rodzaju dokumentu przechodzi walidację oficjalnym XSD z repo, bez sieci. Rodzaje: faktura firmy, faktura osoby z `BrakID`, korekta zwrotu całkowitego, korekta częściowa, korekta danych, korekta do zera. Kwoty `P_13_x`, `P_14_x` i `P_15` równają się podsumowaniu. Stopka ma oznaczenie demo. | `Fa3XmlTest` |
 | F18 | Atrapa KSeF: przejścia stanów z tabeli KSeF. Numer KSeF ma 35 znaków i poprawne CRC-8. Symulacja odrzuceń z ustawień daje `rejected` z kodem. Ponowienie z panelu daje nowe przetwarzanie. Korekta czeka na przyjęcie faktury korygowanej. Wiadomość niezgodna ze stanem nic nie robi. Wyłączony KSeF daje `off`. | `InvoiceKsefTest`, `KsefNumberTest`, `KsefSubmissionTest`, `FakeKsefGatewayTest`, `KsefConcurrencyTest`, `SubmitToKsefOnIssueFlowTest` (kernel `test_messaging`) |
 | F19 | Retencja (D10): `invoicing:anonymize-expired` w CronJobie `order-expiry` usuwa dane nabywcy (kopia `buyer`, `buyer_nip`, `buyer_email`) z dokumentów zamówień `demo = false` złożonych ponad 30 dni temu. Działa partiami, po indeksie częściowym. Dokumenty demo zostają. Ponowne uruchomienie nic nie zmienia. Kody wyjścia są jak w `ordering:anonymize-expired`. Anonimizacja zamówień obejmuje `BillingDetails`. | `DbalInvoicePersonalDataTest`, testy polecenia, `DbalOrderPersonalDataTest`, `infra/k8s/tests/test_jobs.py` |

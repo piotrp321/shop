@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Inventory\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Command\ChangeStockTransferStatus;
 use App\Inventory\Application\Command\CreateStockTransfer;
 use App\Inventory\Application\Command\CreateStockTransferResult;
@@ -39,13 +40,11 @@ use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
- * Stock transfers between warehouses (docs/features/stock-transfers/spec.md, A1–A4). Any staff role reads them (the
- * firewall of the panel); only an administrator or the warehouse creates and moves them.
+ * Stock transfers between warehouses (docs/features/stock-transfers/spec.md, A1–A4). Reading them takes
+ * `inventory.stock.view`, creating and moving them `inventory.stock.change`.
  */
 final readonly class StockTransfersController
 {
-    /** Attribute of StockVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_STOCK = 'MANAGE_STOCK';
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
     private const string IDEMPOTENCY_KEY = 'Idempotency-Key';
 
@@ -60,7 +59,7 @@ final readonly class StockTransfersController
     #[OA\Get(
         operationId: 'listStockTransfers',
         summary: 'List the stock transfers',
-        description: 'Newest first, optionally of one status and of one warehouse (the source or the destination). Any staff role.',
+        description: 'Newest first, optionally of one status and of one warehouse (the source or the destination). Requires the `inventory.stock.view` permission.',
         tags: ['Inventory'],
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: StockTransferListQuery::STATUSES)),
@@ -72,10 +71,11 @@ final readonly class StockTransfersController
             new OA\Response(response: 200, description: 'A page of transfers.', content: new OA\JsonContent(ref: new Model(type: StockTransferListResponse::class))),
             new ProblemResponse(400, 'A query parameter is invalid (problem details with `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The token has no staff role (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.view` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_VIEW)]
     public function list(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] StockTransferListQuery $query = new StockTransferListQuery()): JsonResponse
     {
         $page = $this->queryBus->dispatch(new ListStockTransfers($query->status, null === $query->warehouseId ? null : strtolower($query->warehouseId), null === $query->after ? null : (int) $query->after, $query->perPage))->last(HandledStamp::class)?->getResult();
@@ -89,17 +89,18 @@ final readonly class StockTransfersController
     #[OA\Get(
         operationId: 'getStockTransfer',
         summary: 'Get a stock transfer',
-        description: 'The transfer with its lines and steps. Any staff role.',
+        description: 'The transfer with its lines and steps. Requires the `inventory.stock.view` permission.',
         tags: ['Inventory'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The transfer.', content: new OA\JsonContent(ref: new Model(type: StockTransferResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The token has no staff role (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.view` permission (problem details).'),
             new ProblemResponse(404, 'No such transfer (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_VIEW)]
     public function get(string $id): JsonResponse
     {
         return $this->respond($id, Response::HTTP_OK);
@@ -110,7 +111,7 @@ final readonly class StockTransfersController
     #[OA\Post(
         operationId: 'createStockTransfer',
         summary: 'Create a stock transfer',
-        description: 'Administrators and the warehouse only. Nothing leaves a shelf until the dispatch. The `Idempotency-Key` '
+        description: 'Requires the `inventory.stock.change` permission. Nothing leaves a shelf until the dispatch. The `Idempotency-Key` '
             .'makes the request idempotent: the same key with the same body answers 200 with the transfer created first.',
         tags: ['Inventory'],
         parameters: [
@@ -122,14 +123,14 @@ final readonly class StockTransfersController
             new OA\Response(response: 200, description: 'The transfer created first with the key.', content: new OA\JsonContent(ref: new Model(type: StockTransferResponse::class))),
             new ProblemResponse(400, 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.change` permission (problem details).'),
             new ProblemResponse(409, 'The key belongs to another transfer (problem details). Nothing is changed.'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a warehouse or variant does not exist, a key is missing or of a wrong type (problem details with `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::MANAGE_STOCK)]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_CHANGE)]
     public function create(Request $request, #[CurrentUser] AuthenticatedStaffMember $staffMember, #[RequiredKeysBody] CreateStockTransferRequest $transfer): JsonResponse
     {
         // Validated by the payload mapping.
@@ -154,7 +155,7 @@ final readonly class StockTransfersController
     #[OA\Post(
         operationId: 'changeStockTransferStatus',
         summary: 'Dispatch, receive or cancel a stock transfer',
-        description: 'Administrators and the warehouse only. The dispatch takes the units out of the source warehouse (each '
+        description: 'Requires the `inventory.stock.change` permission. The dispatch takes the units out of the source warehouse (each '
             .'line at most the units of the source and at most the available units), the receipt puts them into the destination, '
             .'the cancellation of a transfer in transit puts them back into the source; each with a stock movement.',
         tags: ['Inventory'],
@@ -164,7 +165,7 @@ final readonly class StockTransfersController
             new OA\Response(response: 200, description: 'The transfer as saved.', content: new OA\JsonContent(ref: new Model(type: StockTransferResponse::class))),
             new ProblemResponse(400, 'The body is not valid JSON (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.change` permission (problem details).'),
             new ProblemResponse(404, 'No such transfer (problem details).'),
             new ProblemResponse(409, 'The transfer changed since the version, the transition is not allowed from its status, or the source warehouse cannot give every line (problem details of type `transfer-shortage` with `shortages`: `variantId`, `sku`, `requested`, `available`). Nothing is changed.'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -172,7 +173,7 @@ final readonly class StockTransfersController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::MANAGE_STOCK)]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_CHANGE)]
     public function changeStatus(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember, #[RequiredKeysBody] ChangeStockTransferStatusRequest $change): JsonResponse
     {
         \assert(\is_string($change->transition) && \is_int($change->version));

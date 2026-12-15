@@ -12,7 +12,8 @@ import { readUrl } from "@/config";
 import { useAuthStore } from "@/stores/auth";
 import NotificationBell from "@/notifications/NotificationBell.vue";
 import StaffAvatar from "@/profile/StaffAvatar.vue";
-import { roleLabel } from "./account";
+import { hasAccess } from "@/auth/permissions";
+import { roleSummary } from "./account";
 
 /** `menu`: whether there is a menu to open below 1024 px (an account without a staff role has none). */
 const { menu = true } = defineProps<{ menu?: boolean }>();
@@ -49,7 +50,9 @@ const fullscreen = useFullscreen();
 /** A round icon button of the topbar: 32 px, the grey of Paces, the primary colour on hover. */
 const ICON_BUTTON = "flex size-8 items-center justify-center rounded-full text-topbar-item transition-colors hover:text-interface";
 
-const roles = computed(() => auth.staff?.roles.map(roleLabel).join(", ") ?? "");
+/** The first role and „+N”, every name on hover and in the open menu (D11); no switching of roles (D6). */
+const roles = computed(() => (auth.staff === null ? null : roleSummary(auth.staff)));
+const access = computed(() => hasAccess(auth.staff));
 
 /** Control characters and line or paragraph separators count as spaces, like the white space that `trim` removes. */
 function normalized(text: string): string {
@@ -122,7 +125,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
 
     <div class="ml-auto flex items-center gap-1.5 sm:gap-2.5">
       <NotificationBell
-        v-if="auth.staff && auth.staff.roles.length > 0"
+        v-if="access"
         :button-class="ICON_BUTTON"
       />
       <TooltipProvider>
@@ -225,9 +228,14 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
                   class="block text-xs font-medium"
                 >{{ auth.staff.name ?? auth.staff.username }}</span>
                 <span
+                  v-if="roles?.first"
                   data-testid="roles"
-                  class="mb-0.5 block text-xs leading-none"
-                >{{ roles }}</span>
+                  class="mb-0.5 block max-w-44 truncate text-xs leading-none"
+                  :title="roles.all.join(', ')"
+                >
+                  <span class="sr-only">{{ roles.all.length > 1 ? "Role: " : "Rola: " }}{{ roles.all.join(", ") }}</span>
+                  <span aria-hidden="true">{{ roles.first }}<template v-if="roles.more > 0"> +{{ roles.more }}</template></span>
+                </span>
               </template>
               <span
                 v-else
@@ -245,8 +253,28 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
           class="min-w-48"
         >
           <DropdownMenuLabel>Witaj ponownie!</DropdownMenuLabel>
+          <template v-if="roles && roles.all.length > 0">
+            <DropdownMenuSeparator />
+            <!-- Plain text, not items: the roles are only shown, there is nothing to switch (D6). -->
+            <div
+              data-testid="account-roles"
+              class="max-w-64 px-2 py-1.5 text-sm"
+            >
+              <p class="text-xs text-muted-foreground">
+                {{ roles.all.length > 1 ? "Twoje role" : "Twoja rola" }}
+              </p>
+              <p
+                v-for="name in roles.all"
+                :key="name"
+                class="truncate"
+              >
+                {{ name }}
+              </p>
+            </div>
+            <DropdownMenuSeparator />
+          </template>
           <DropdownMenuItem
-            v-if="auth.staff && auth.staff.roles.length > 0"
+            v-if="access"
             as-child
             class="font-medium"
           >

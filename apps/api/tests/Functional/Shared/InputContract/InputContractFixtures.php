@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Access\AddRoleMember;
+use App\Backoffice\Application\Access\CreateRole;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
@@ -122,6 +125,8 @@ final readonly class InputContractFixtures
             'searchedCustomer' => $this->searchedCustomer(),
             'staffDirectory' => $this->staffDirectory(),
             'searchedStaff' => $this->searchedStaff(),
+            'role' => $this->role(),
+            'roleWithMember' => $this->roleWithMember(),
             // A payment of an unknown order paid twice: its refund is to do.
             'paymentToRefund' => ['paymentId' => StoredPaymentFixture::payment($this->entityManager->getConnection(), Uuid::v7()->toRfc4122(), refund: ['duplicate', '2026-11-05 12:20:00+00:00'])],
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
@@ -586,9 +591,43 @@ final readonly class InputContractFixtures
         $directory = $this->container()->get(InMemoryStaffDirectory::class);
         \assert($directory instanceof InMemoryStaffDirectory);
         $id = Uuid::v4()->toRfc4122();
-        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, ['support'], false, false, false));
+        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, false, false, false, false));
 
         return ['staffId' => $id, 'staffName' => 'Wierzbięta'];
+    }
+
+    /**
+     * A new role without members, in the version the first change is based on.
+     *
+     * @return array{id: string, version: string}
+     */
+    private function role(): array
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->dispatch(new CreateRole($id, $this->superAdmin(), 'Obsługa '.substr($id, -12), 'Zamówienia i zwroty.', ['orders.view']));
+        $version = $this->entityManager->getConnection()->fetchOne('SELECT version FROM backoffice_role WHERE id = :id', ['id' => $id]);
+        \assert(is_numeric($version));
+
+        return ['id' => $id, 'version' => (string) $version];
+    }
+
+    /**
+     * A new role with one member, a staff account of the in-memory Keycloak under a name no other account has.
+     *
+     * @return array{id: string, staffId: string, staffName: string}
+     */
+    private function roleWithMember(): array
+    {
+        $staff = $this->searchedStaff();
+        $role = $this->role();
+        $this->dispatch(new AddRoleMember($role['id'], $staff['staffId'], $this->superAdmin()));
+
+        return ['id' => $role['id'], ...$staff];
+    }
+
+    private function superAdmin(): AccessActor
+    {
+        return new AccessActor(TestTokenFactory::STAFF_ID, 'Administrator', true, []);
     }
 
     /**

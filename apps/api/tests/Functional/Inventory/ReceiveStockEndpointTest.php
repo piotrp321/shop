@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Stock\ReceiptKey;
 use App\Inventory\Domain\Stock\StockItemRepository;
 use App\Inventory\Domain\Stock\StockMovement;
@@ -12,6 +13,7 @@ use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepositor
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -24,6 +26,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ReceiveStockEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use RequiredKeyViolationsTrait;
     use StockEndpointTestTrait;
 
@@ -224,8 +227,8 @@ final class ReceiveStockEndpointTest extends WebTestCase
      */
     public static function rolesAndStatuses(): iterable
     {
-        yield 'warehouse' => [['warehouse'], 201];
-        yield 'support' => [['support'], 403];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], 201];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], 403];
     }
 
     /**
@@ -236,7 +239,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
 
-        $this->receive($variantId, ['quantity' => 5, 'note' => null], TestTokenFactory::staff($roles));
+        $this->receive($variantId, ['quantity' => 5, 'note' => null], self::staffWithRoles($roles));
 
         if (403 === $status) {
             $this->assertProblem(403);
@@ -248,7 +251,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
 
     public function testAuthorizationIsCheckedBeforeTheBodyTheKeyAndTheVariant(): void
     {
-        $this->post($this->path(self::UNKNOWN_VARIANT), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": "garbage"', TestTokenFactory::staff(['support']));
+        $this->post($this->path(self::UNKNOWN_VARIANT), '{"warehouseId": "'.Warehouse::MAIN_ID.'", "quantity": "garbage"', self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         $this->assertProblem(403);
     }
@@ -309,7 +312,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
         $this->receive(
             $variantId,
             ['quantity' => 5, 'note' => null, 'actorId' => 'forged-id', 'actorName' => 'Forged Name', 'source' => 'seed'],
-            TestTokenFactory::staff(['warehouse'], ['preferred_username' => 'wanda.magazyn']),
+            self::staffWithRoles([DefaultStaffRoles::WAREHOUSE], ['preferred_username' => 'wanda.magazyn']),
         );
 
         self::assertResponseStatusCodeSame(201);

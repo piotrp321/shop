@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -190,7 +191,7 @@ final class OrderSearchEndpointTest extends WebTestCase
      */
     private function list(string $query): array
     {
-        return $this->getJson(self::PATH.('' === $query ? '' : '?'.$query), self::staff(['support']));
+        return $this->getJson(self::PATH.('' === $query ? '' : '?'.$query), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
     }
 
     /**

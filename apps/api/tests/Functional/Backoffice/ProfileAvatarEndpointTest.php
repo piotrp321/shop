@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +19,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 final class ProfileAvatarEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string PATH = '/api/v1/admin/profile/avatar';
     private const string OTHER_STAFF_ID = '0b1f6f0e-7a46-4d0c-8f3e-5d0d3c1f9a77';
 
@@ -43,7 +46,7 @@ final class ProfileAvatarEndpointTest extends WebTestCase
 
     public function testAnUploadOfAWarehouseMemberSetsTheAvatarAndMeShowsIt(): void
     {
-        $token = TestTokenFactory::staff(['warehouse']);
+        $token = self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]);
 
         $body = $this->upload($this->fixture('sample.jpg'), 'ja.jpg', $token);
 
@@ -57,18 +60,18 @@ final class ProfileAvatarEndpointTest extends WebTestCase
 
     public function testTheAvatarOfOneMemberDoesNotChangeAnother(): void
     {
-        $this->upload($this->fixture('sample.png'), 'ja.png', TestTokenFactory::staff(['support']));
+        $this->upload($this->fixture('sample.png'), 'ja.png', self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertResponseStatusCodeSame(200);
 
-        $other = TestTokenFactory::staff(['support'], ['sub' => self::OTHER_STAFF_ID, 'preferred_username' => 'inna']);
+        $other = self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE], ['sub' => self::OTHER_STAFF_ID, 'preferred_username' => 'inna']);
 
         self::assertNull($this->me($other)['avatar']);
-        self::assertNotNull($this->me(TestTokenFactory::staff(['support']))['avatar']);
+        self::assertNotNull($this->me(self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]))['avatar']);
     }
 
     public function testDeleteBringsTheDefaultAvatarBack(): void
     {
-        $token = TestTokenFactory::staff(['marketing']);
+        $token = self::staffWithRoles([DefaultStaffRoles::MARKETING]);
         $this->upload($this->fixture('sample.webp'), 'ja.webp', $token);
         self::assertNotNull($this->me($token)['avatar']);
 
@@ -94,7 +97,7 @@ final class ProfileAvatarEndpointTest extends WebTestCase
 
     public function testAnUnsupportedTypeIsA422(): void
     {
-        $body = $this->upload($this->fixture('sample.svg'), 'logo.jpg', TestTokenFactory::staff(['warehouse']));
+        $body = $this->upload($this->fixture('sample.svg'), 'logo.jpg', self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame('Nieobsługiwany typ pliku. Wyślij zdjęcie JPEG, PNG, WebP, AVIF albo HEIC.', $body['detail']);
@@ -104,7 +107,7 @@ final class ProfileAvatarEndpointTest extends WebTestCase
     {
         $contents = $this->fixture('sample.jpg').str_repeat("\0", 10 * 1024 * 1024);
 
-        $body = $this->upload($contents, 'duze.jpg', TestTokenFactory::staff(['warehouse']));
+        $body = $this->upload($contents, 'duze.jpg', self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame('Plik jest za duży (najwyżej 10 MB).', $body['detail']);
@@ -123,7 +126,7 @@ final class ProfileAvatarEndpointTest extends WebTestCase
     public function testARequestWithoutTheFileIsA422(bool $otherField): void
     {
         $files = $otherField ? ['photo' => $this->uploaded($this->fixture('sample.jpg'), 'a.jpg')] : [];
-        $this->client->request('POST', self::PATH, files: $files, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['warehouse'])]);
+        $this->client->request('POST', self::PATH, files: $files, server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::WAREHOUSE])]);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame('Wybierz plik ze zdjęciem.', $this->decoded()['detail']);

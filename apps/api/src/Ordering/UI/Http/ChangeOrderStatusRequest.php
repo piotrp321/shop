@@ -224,7 +224,7 @@ final readonly class ChangeOrderStatusRequest
 
     /**
      * A cancellation and a return are explained in the note; the domain refuses them without one too, this puts the
-     * message at the field before the role and the order are checked. A note without a visible character (the rule of
+     * message at the field before the permission and the order are checked. A note without a visible character (the rule of
      * texts) is no note; one with a forbidden character already has its violation.
      */
     #[Assert\Callback]

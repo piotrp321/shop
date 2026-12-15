@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Application\Command\CreateCategory;
 use App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -18,6 +20,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class CategoryRedirectEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private KernelBrowser $client;
 
     protected function setUp(): void
@@ -206,7 +209,7 @@ final class CategoryRedirectEndpointTest extends WebTestCase
     {
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['marketing']),
+            'HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::MARKETING]),
         ], content: null === $body ? '' : json_encode($body, \JSON_THROW_ON_ERROR));
 
         return $this->decode();

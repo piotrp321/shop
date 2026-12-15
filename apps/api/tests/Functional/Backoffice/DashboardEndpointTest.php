@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Catalog\Application\Port\ProductTableStatistics;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -11,6 +13,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresProductTableStatisti
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Exception\ConnectionException;
@@ -28,13 +31,14 @@ use Zenstruck\Foundry\Test\Factories;
 final class DashboardEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     public function testSupportGetsTheCatalogSectionAndNoSales(): void
     {
         $client = static::createClient();
         $this->seedCatalog();
 
-        $this->get($client, TestTokenFactory::staff(['support']));
+        $this->get($client, self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('application/json', (string) $client->getResponse()->headers->get('Content-Type'));
@@ -42,6 +46,25 @@ final class DashboardEndpointTest extends WebTestCase
         self::assertSame(['productCount' => ['value' => 3, 'estimated' => true], 'categoryCount' => 2], $body['catalog']);
         self::assertSame(['catalog', 'queues', 'sales'], array_keys($body));
         self::assertNull($body['sales']);
+    }
+
+    /**
+     * Every staff member has a dashboard; the catalogue numbers need their permission like every other part.
+     */
+    public function testWithoutTheViewOfProductsTheCatalogSectionIsNull(): void
+    {
+        $client = static::createClient();
+        $this->seedCatalog();
+
+        $this->get($client, self::staffWithPermissions([P::ORDERS_VIEW]));
+
+        self::assertResponseStatusCodeSame(200);
+        $body = $this->json($client->getResponse());
+        self::assertNull($body['catalog']);
+        $queues = $body['queues'];
+        self::assertIsArray($queues);
+        self::assertNull($queues['productsWithoutImages']);
+        self::assertNotNull($queues['paidToShip']);
     }
 
     public function testTheDashboardOfAnAdministratorCarriesNoSystemStatus(): void
@@ -91,7 +114,7 @@ final class DashboardEndpointTest extends WebTestCase
             }
         });
 
-        $this->get($client, TestTokenFactory::staff([$role]));
+        $this->get($client, self::staffWithRoles([$role]));
 
         $response = $client->getResponse();
         self::assertSame(503, $response->getStatusCode());
@@ -104,8 +127,8 @@ final class DashboardEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'admin' => ['admin'];
-        yield 'support' => ['support'];
+        yield 'Administrator' => [DefaultStaffRoles::ADMINISTRATOR];
+        yield 'Obsługa klienta' => [DefaultStaffRoles::CUSTOMER_SERVICE];
     }
 
     public function testWithoutAnEstimateOfTheProductsTheCountIsNull(): void

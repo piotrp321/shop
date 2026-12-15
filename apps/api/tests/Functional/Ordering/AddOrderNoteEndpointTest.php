@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Uid\Uuid;
@@ -25,7 +26,7 @@ final class AddOrderNoteEndpointTest extends WebTestCase
      */
     public static function staffWhoSeeOrders(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -56,7 +57,7 @@ final class AddOrderNoteEndpointTest extends WebTestCase
         self::assertGreaterThanOrEqual($before, new \DateTimeImmutable($note['occurredAt']));
         self::assertSame(2, $this->scalarInt('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
 
-        $detail = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['support']));
+        $detail = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertSame($order['timeline'], $detail['timeline']);
         self::assertCount(2, \is_array($detail['history']) ? $detail['history'] : [], 'the history keeps only the changes of the status');
     }
@@ -65,8 +66,8 @@ final class AddOrderNoteEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $this->postJson($this->path($orderId), ['text' => 'Pierwsza'], self::staff(['admin']));
-        $order = $this->postJson($this->path($orderId), ['text' => 'Druga'], self::staff(['admin']));
+        $this->postJson($this->path($orderId), ['text' => 'Pierwsza'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
+        $order = $this->postJson($this->path($orderId), ['text' => 'Druga'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertIsArray($order['timeline']);
         $notes = array_values(array_filter($order['timeline'], static fn (mixed $entry): bool => \is_array($entry) && 'note' === $entry['type']));
@@ -82,7 +83,7 @@ final class AddOrderNoteEndpointTest extends WebTestCase
             [$orderId],
         );
 
-        $problem = $this->postJson($this->path($orderId), ['text' => 'Jedna za dużo'], self::staff(['admin']));
+        $problem = $this->postJson($this->path($orderId), ['text' => 'Jedna za dużo'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         $this->assertConflict(self::LIMIT, 'Zamówienie ma już 500 notatek, więcej nie można dodać.', $problem);
         self::assertSame(500, $this->scalarInt('SELECT count(*) FROM ordering_order_note WHERE order_id = ?', [$orderId]));
@@ -90,8 +91,8 @@ final class AddOrderNoteEndpointTest extends WebTestCase
 
     public function testAnUnknownOrderAndAnIdThatIsNoUuidAreA404(): void
     {
-        $this->assertProblem(404, $this->postJson($this->path(self::UNKNOWN_ORDER), ['text' => 'Notatka'], self::staff(['admin'])));
-        $this->assertProblem(404, $this->postJson('/api/v1/admin/orders/'.Uuid::v4()->toRfc4122().'x/notes', ['text' => 'Notatka'], self::staff(['admin'])));
+        $this->assertProblem(404, $this->postJson($this->path(self::UNKNOWN_ORDER), ['text' => 'Notatka'], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        $this->assertProblem(404, $this->postJson('/api/v1/admin/orders/'.Uuid::v4()->toRfc4122().'x/notes', ['text' => 'Notatka'], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     /**
@@ -112,7 +113,7 @@ final class AddOrderNoteEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $problem = $this->postJson($this->path($orderId), $body, self::staff(['admin']));
+        $problem = $this->postJson($this->path($orderId), $body, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['text'], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
@@ -124,9 +125,9 @@ final class AddOrderNoteEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $this->assertProblem(403, $this->postJson($this->path($orderId), ['text' => 'Notatka'], self::staff(['marketing'])));
-        $this->assertProblem(403, $this->postJson($this->path(self::UNKNOWN_ORDER), ['text' => 'Notatka'], self::staff(['marketing'])));
-        $this->assertProblem(403, $this->postJson($this->path($orderId), '{not json', self::staff(['marketing'])));
+        $this->assertProblem(403, $this->postJson($this->path($orderId), ['text' => 'Notatka'], self::staff([DefaultStaffRoles::MARKETING])));
+        $this->assertProblem(403, $this->postJson($this->path(self::UNKNOWN_ORDER), ['text' => 'Notatka'], self::staff([DefaultStaffRoles::MARKETING])));
+        $this->assertProblem(403, $this->postJson($this->path($orderId), '{not json', self::staff([DefaultStaffRoles::MARKETING])));
     }
 
     public function testWithoutATokenItIsA401AndABodyThatIsNoJsonA400(): void
@@ -134,8 +135,8 @@ final class AddOrderNoteEndpointTest extends WebTestCase
         [$orderId] = $this->paidOrder();
 
         $this->assertUnauthorized($this->postJson($this->path($orderId), ['text' => 'Notatka'], null));
-        $this->assertProblem(400, $this->postJson($this->path($orderId), '{"text": "a"', self::staff(['admin'])));
-        $this->assertProblem(415, $this->postJson($this->path($orderId), 'text=a', self::staff(['admin']), 'text/plain'));
+        $this->assertProblem(400, $this->postJson($this->path($orderId), '{"text": "a"', self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        $this->assertProblem(415, $this->postJson($this->path($orderId), 'text=a', self::staff([DefaultStaffRoles::ADMINISTRATOR]), 'text/plain'));
     }
 
     private function path(string $orderId): string

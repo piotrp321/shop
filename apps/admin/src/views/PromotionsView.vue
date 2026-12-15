@@ -16,7 +16,7 @@ import { SelectItem } from "@/components/ui/select";
 import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import { formatMinute } from "@/prices/format";
 import { formatBenefit, formatScope, STATUS_FILTER_OPTIONS, statusLabel, statusVariant, TYPE_FILTER_OPTIONS, typeLabel } from "@/promotions/format";
-import { canManagePromotions } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type PromotionListItem, type PromotionStatus, type PromotionType, usePromotionList } from "@/promotions/usePromotionList";
 import { useAuthStore } from "@/stores/auth";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -27,7 +27,7 @@ const { search, searchHint, query, filtered, items, loading, loaded, error, forb
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canAdd = computed(() => canManagePromotions(auth.staff));
+const canAdd = computed(() => can(auth.staff, "marketing.promotions.manage"));
 
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? "all"))?.label);
 

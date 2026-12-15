@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\UI\Http\DiscountCode;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Command\CreateDiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\UI\Http\Promotion\Rfc3339;
@@ -36,8 +37,8 @@ final readonly class CreateDiscountCodeController
     #[OA\Post(
         operationId: 'createDiscountCode',
         summary: 'Create a discount code',
-        description: 'Creates a percent or an amount code with its period, minimum order and usage limit. Administrators and '
-            .'marketing only. The text is unique among all codes for ever, without regard to case. The code names the staff '
+        description: 'Creates a percent or an amount code with its period, minimum order and usage limit. Requires the '
+            .'`marketing.discount_codes.manage` permission. The text is unique among all codes for ever, without regard to case. The code names the staff '
             .'member of the token.',
         tags: ['Pricing'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateDiscountCodeRequest::class))),
@@ -45,14 +46,14 @@ final readonly class CreateDiscountCodeController
             new OA\Response(response: 201, description: 'The created code (`Location` names it).', content: new OA\JsonContent(ref: new Model(type: DiscountCodeResponse::class))),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not change discount codes (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `marketing.discount_codes.manage` permission (problem details).'),
             new ProblemResponse(409, 'Another code has the same text (`discount-code-taken`, see `PricingConflictProblem`). Nothing is changed.', 'PricingConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DiscountCodeAttributes::MANAGE_DISCOUNT_CODES)]
+    #[IsGranted(PermissionCatalog::MARKETING_DISCOUNT_CODES_MANAGE)]
     public function __invoke(
         #[CurrentUser] AuthenticatedStaffMember $staffMember,
         Request $request,

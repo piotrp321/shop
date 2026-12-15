@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Payment\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Payment\Application\Query\ExportPaymentRefunds;
 use App\Payment\Application\Query\PaymentRefundExportPage;
 use App\Payment\Application\Query\PaymentRefundState;
 use App\Payment\Application\Query\PaymentRefundView;
 use App\Payment\Domain\ProviderCode;
-use App\Payment\UI\Http\Backoffice\PaymentAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -49,7 +49,7 @@ final class PaymentRefundExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return PaymentAttributes::EXPORT_PAYMENT_REFUNDS;
+        return PermissionCatalog::FINANCE_REFUNDS_EXPORT;
     }
 
     public function fileName(): string

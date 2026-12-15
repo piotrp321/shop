@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Port\InvalidStockListCursor;
 use App\Inventory\Application\Query\ListBackofficeStock;
 use App\Inventory\Application\Query\StockList;
@@ -18,6 +19,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -37,7 +39,7 @@ final class BackofficeStockController
         operationId: 'listStock',
         summary: 'Stock list',
         description: 'A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock '
-            .'of each variant (null when it has no stock record). Every staff member may read it. The page size counts products, '
+            .'of each variant (null when it has no stock record). Requires the `inventory.stock.view` permission. The page size counts products, '
             .'each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. '
             .'The category filter includes the subcategories and the products that have the category as an additional one; '
             .'an unknown category gives 404. The search term is a literal part of the name, case-insensitive. '
@@ -62,6 +64,7 @@ final class BackofficeStockController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.view` permission (problem details).'),
             new ProblemResponse(404, 'The `category` filter names a category or `warehouseId` a warehouse that does not exist (problem details).'),
             new OA\Response(
                 response: 503,
@@ -70,6 +73,7 @@ final class BackofficeStockController
             ),
         ],
     )]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_VIEW)]
     public function __invoke(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] BackofficeStockQuery $query = new BackofficeStockQuery()): JsonResponse
     {
         // The validation has accepted only a text here.

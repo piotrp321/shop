@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Port\CatalogSnapshots;
 use App\Inventory\Application\Port\CategoryNotFound;
 use App\Inventory\Application\Query\ExportStock;
@@ -30,9 +31,6 @@ final class StockExportSource implements ExportSource
 {
     use HandleTrait;
 
-    /** Attribute of StockVoter (Infrastructure): the source only knows its name. */
-    private const string EXPORT_STOCK = 'EXPORT_STOCK';
-
     private const array LEVEL_LABELS = ['out_of_stock' => 'Bez stanu', 'low_stock' => 'Niski stan'];
 
     public function __construct(
@@ -49,7 +47,7 @@ final class StockExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return self::EXPORT_STOCK;
+        return PermissionCatalog::INVENTORY_STOCK_EXPORT;
     }
 
     public function fileName(): string

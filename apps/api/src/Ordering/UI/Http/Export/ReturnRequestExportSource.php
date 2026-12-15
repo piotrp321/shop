@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Port\ListedReturnRequest;
 use App\Ordering\Application\Query\ExportReturnRequests;
 use App\Ordering\Application\Query\ReturnRequestExportPage;
@@ -11,7 +12,6 @@ use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
-use App\Ordering\UI\Http\BackofficeOrderAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -57,7 +57,7 @@ final class ReturnRequestExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return BackofficeOrderAttributes::EXPORT_RETURN_REQUESTS;
+        return PermissionCatalog::RETURNS_EXPORT;
     }
 
     public function fileName(): string

@@ -4,7 +4,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { Eye, Mail, Phone } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute } from "vue-router";
-import { canManageInvoices } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import CardHeader from "@/components/CardHeader.vue";
 import FormSection from "@/components/FormSection.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -32,11 +32,14 @@ import { useAuthStore } from "@/stores/auth";
 const route = useRoute();
 const customerId = () => String(route.params.customerId);
 const { customer, loading, error, forbidden, notFound, notFoundMessage, retry } = useCustomerDetail(customerId);
-const orders = useCustomerOrders(customerId);
 const auth = useAuthStore();
-// The documents of the customer are for the roles that see the invoices (the API checks it again).
-const showInvoices = computed(() => canManageInvoices(auth.staff));
-const billing = useCustomerBillingDetails(customerId, showInvoices);
+// The card is the customers' (customers.view, with the remembered billing details); its orders, requests and documents
+// are the modules' own lists, shown and asked for only with their permissions (docs/features/staff-rbac/spec.md, „Panel”).
+const seesOrders = computed(() => can(auth.staff, "orders.view"));
+const seesRequests = computed(() => can(auth.staff, "returns.view"));
+const showInvoices = computed(() => can(auth.staff, "finance.invoices.view"));
+const orders = useCustomerOrders(customerId, seesOrders);
+const billing = useCustomerBillingDetails(customerId);
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
 const tableLayout = useMediaQuery("(min-width: 640px)");
@@ -217,7 +220,6 @@ const orderActionsOf = (order: CustomerOrderItem): RowAction[] => [{ key: "view"
 
         <!-- The billing details the next order of the account would take (Invoicing), not the copies in its orders. -->
         <FormSection
-          v-if="showInvoices"
           title="Dane do faktury"
           description="Zapamiętane na koncie"
         >
@@ -401,6 +403,8 @@ const orderActionsOf = (order: CustomerOrderItem): RowAction[] => [{ key: "view"
         </FormSection>
 
         <section
+          v-if="seesOrders"
+          data-testid="customer-orders"
           :aria-labelledby="ordersHeading"
           class="flex flex-col rounded-lg bg-card text-card-foreground"
         >
@@ -525,7 +529,10 @@ const orderActionsOf = (order: CustomerOrderItem): RowAction[] => [{ key: "view"
           </div>
         </section>
 
-        <CustomerReturnRequests :customer-id="customerId()" />
+        <CustomerReturnRequests
+          v-if="seesRequests"
+          :customer-id="customerId()"
+        />
 
         <CustomerInvoices
           v-if="showInvoices"

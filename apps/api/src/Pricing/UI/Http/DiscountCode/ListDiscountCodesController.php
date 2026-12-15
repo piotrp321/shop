@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\DiscountCode;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Query\DiscountCodeList;
 use App\Pricing\Application\Query\InvalidDiscountCodeCursor;
 use App\Pricing\Application\Query\ListDiscountCodes;
@@ -40,7 +41,7 @@ final class ListDiscountCodesController
         operationId: 'listDiscountCodes',
         summary: 'Discount code list',
         description: 'A page of the discount codes, newest first (then by id), with the status at the time of the server and the '
-            .'number of active usages. Only an administrator and marketing may read it. Page with the opaque `next` cursor as `after`, with the same '
+            .'number of active usages. Requires the `marketing.discount_codes.manage` permission. Page with the opaque `next` cursor as `after`, with the same '
             .'filters; the first page (without `after`) also has the `total` of the matching codes, counted up to 10 000.',
         tags: ['Pricing'],
         parameters: [
@@ -53,11 +54,11 @@ final class ListDiscountCodesController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: DiscountCodeListResponse::class))),
             new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not read discount codes (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `marketing.discount_codes.manage` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DiscountCodeAttributes::MANAGE_DISCOUNT_CODES)]
+    #[IsGranted(PermissionCatalog::MARKETING_DISCOUNT_CODES_MANAGE)]
     public function __invoke(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] DiscountCodeListQuery $query = new DiscountCodeListQuery()): JsonResponse
     {
         $status = $query->statusFilter();

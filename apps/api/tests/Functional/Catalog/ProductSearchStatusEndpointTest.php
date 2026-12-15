@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Application\Port\ProductIndexStatus;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Tests\Support\InputConformance\InputValues;
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
@@ -23,6 +24,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ProductSearchStatusEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use ProductAdminEndpointTestTrait;
 
     private const string UNKNOWN_ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -170,10 +172,10 @@ final class ProductSearchStatusEndpointTest extends WebTestCase
     {
         yield 'without a token' => [null, 401];
         yield 'a member without a staff role' => [[], 403];
-        yield 'support' => [['support'], 200];
-        yield 'warehouse' => [['warehouse'], 200];
-        yield 'marketing' => [['marketing'], 200];
-        yield 'admin' => [['admin'], 200];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], 200];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], 200];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], 200];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], 200];
     }
 
     /**
@@ -184,7 +186,7 @@ final class ProductSearchStatusEndpointTest extends WebTestCase
     {
         $product = $this->createProduct();
 
-        $this->api('GET', '/api/v1/admin/products/'.self::string($product['id']).'/search-status?version=1', token: null === $roles ? null : TestTokenFactory::staff($roles));
+        $this->api('GET', '/api/v1/admin/products/'.self::string($product['id']).'/search-status?version=1', token: null === $roles ? null : self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame($expected);
     }

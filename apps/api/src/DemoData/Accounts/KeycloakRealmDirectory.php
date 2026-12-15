@@ -68,16 +68,6 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
         return $members;
     }
 
-    public function roleMembers(string $role, int $first, int $max): array
-    {
-        $ids = [];
-        foreach ($this->json('GET', '/roles/'.rawurlencode($role).'/users', ['query' => ['first' => $first, 'max' => $max, 'briefRepresentation' => 'true']]) as $user) {
-            $ids[] = self::account($user)->id;
-        }
-
-        return $ids;
-    }
-
     public function groupsOf(string $userId): ?array
     {
         $path = '/users/'.rawurlencode($userId).'/groups';
@@ -197,15 +187,12 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
             'username' => $account->username,
             'firstName' => $account->firstName,
             'lastName' => $account->lastName,
-            'enabled' => false,
+            'enabled' => $account->enabled,
             'emailVerified' => false,
             'groups' => ['/'.$groupName],
         ];
         if (null !== $account->email) {
             $user['email'] = $account->email;
-        }
-        if (null !== $account->role) {
-            $user['realmRoles'] = [$account->role];
         }
 
         return $user;

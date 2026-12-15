@@ -38,7 +38,7 @@ const SUB = "3f2c9a1e-7b4d-4c8e-9a6f-1d2e3c4b5a69";
 const SEARCH = "q=jan.kowalski%40example.pl";
 const CALLBACK = "code=v-oidc-code&state=v-oidc-state";
 const PLANTED = /jan\.kowalski|example\.pl|v-oidc-code|v-oidc-state/;
-const ME = { id: SUB, username: "jan.kowalski", roles: ["admin"] };
+const ME = { id: SUB, username: "jan.kowalski", superAdmin: true, roles: [], permissions: [] };
 const MINUTE = 60_000;
 
 /** What the tests read of an event or a transaction. */
@@ -350,7 +350,7 @@ describe("the user of the events (P5)", () => {
         {
           path: "/",
           component: AppLayout,
-          children: ["dashboard", "products", "product-new", "categories", "filterable-parameters", "prices", "promotions", "discount-codes", "inventory", "warehouses", "stock-transfers", "reviews", "system", "exports", "imports", "orders", "return-requests", "payment-refunds", "invoices", "customers", "delivery", "content-banners", "content-sections", "content-pages", "staff", "login-settings", "shop-settings", "reports-sales"].map((name) => ({
+          children: ["dashboard", "products", "product-new", "categories", "filterable-parameters", "prices", "promotions", "discount-codes", "inventory", "warehouses", "stock-transfers", "reviews", "system", "exports", "imports", "orders", "return-requests", "payment-refunds", "invoices", "customers", "delivery", "content-banners", "content-sections", "content-pages", "staff", "roles", "login-settings", "shop-settings", "reports-sales"].map((name) => ({
             path: name === "dashboard" ? "" : name === "product-new" ? "products/new" : name,
             name,
             component: Blank,

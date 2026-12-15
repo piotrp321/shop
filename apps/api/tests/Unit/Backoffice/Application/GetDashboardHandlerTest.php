@@ -26,7 +26,7 @@ final class GetDashboardHandlerTest extends TestCase
 {
     public function testTheCatalogSectionIsTheEstimateAndTheNumberOfCategories(): void
     {
-        $dashboard = $this->handler(new CatalogCounts(10, 3, null))(new GetDashboard(QueueAccess::none()));
+        $dashboard = $this->handler(new CatalogCounts(10, 3, null))(new GetDashboard(QueueAccess::none(), includeCatalog: true));
 
         self::assertEquals(new CatalogSection(10, 3), $dashboard->catalog);
     }
@@ -41,7 +41,7 @@ final class GetDashboardHandlerTest extends TestCase
 
         $reviews = new RecordingReviewQueue(new BoundedCount(9, false));
 
-        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: $refunds, reviews: $reviews)(new GetDashboard(QueueAccess::none()));
+        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: $refunds, reviews: $reviews)(new GetDashboard(QueueAccess::none(), includeCatalog: true));
 
         self::assertEquals(new QueuesSection(null, null, null, null, null, null, null, null, null, null), $dashboard->queues);
         self::assertSame([], $orders->asked);
@@ -58,7 +58,7 @@ final class GetDashboardHandlerTest extends TestCase
         $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false)));
 
         $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: new RecordingPaymentRefundQueue(new BoundedCount(1000, true)), reviews: new RecordingReviewQueue(new BoundedCount(9, false)), ksefRejections: new RecordingKsefRejectionQueue(new BoundedCount(11, false)))(
-            new GetDashboard(new QueueAccess(viewOrders: true, viewPendingPayments: true, completeRefunds: true, manageStock: true, manageProducts: true, managePaymentRefunds: true, moderateReviews: true, manageInvoices: true)),
+            new GetDashboard(new QueueAccess(viewOrders: true, viewPendingPayments: true, completeRefunds: true, manageStock: true, manageProducts: true, managePaymentRefunds: true, moderateReviews: true, manageInvoices: true), includeCatalog: true),
         );
 
         self::assertEquals(new QueuesSection(
@@ -117,7 +117,7 @@ final class GetDashboardHandlerTest extends TestCase
         $reviews = new RecordingReviewQueue(new BoundedCount(9, false));
         $rejections = new RecordingKsefRejectionQueue(new BoundedCount(11, false));
 
-        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: $refunds, reviews: $reviews, ksefRejections: $rejections)(new GetDashboard($access));
+        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: $refunds, reviews: $reviews, ksefRejections: $rejections)(new GetDashboard($access, includeCatalog: true));
 
         self::assertEquals($expected, $dashboard->queues);
         self::assertSame([] === array_filter($askedOfOrders) && !$access->viewReturnRequests ? [] : [$askedOfOrders], $orders->asked);

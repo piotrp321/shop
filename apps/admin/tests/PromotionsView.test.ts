@@ -1,11 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SEARCH_DEBOUNCE_MS } from "@/promotions/usePromotionList";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import PromotionsView from "@/views/PromotionsView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -49,10 +50,10 @@ function queries(): Record<string, unknown>[] {
   return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-async function mountView(roles: StaffMe["roles"] = ["admin"], path = "/promotions") {
+async function mountView(roles: string[] = ["admin"], path = "/promotions") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -324,7 +325,7 @@ describe("PromotionsView", () => {
   });
 
   describe("roles", () => {
-    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as StaffMe["roles"][][])(
+    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as string[][][])(
       "offers adding a promotion and editing a row to the roles %j",
       async (roles) => {
         serve({ "": { items: [item("A")], next: null } });
@@ -338,7 +339,7 @@ describe("PromotionsView", () => {
       },
     );
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as StaffMe["roles"][][])(
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as string[][][])(
       "does not offer adding or editing to the roles %j, who still see the list and open a promotion by its link",
       async (roles) => {
         serve({ "": { items: [item("A")], next: null } });
@@ -364,7 +365,7 @@ describe("PromotionsView", () => {
       expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as string[][][])("is not there for %j", async (roles) => {
       serve({ "": { items: [item("A")], next: null } });
       wrapper = await mountView(roles);
 

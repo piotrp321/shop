@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Staff;
 
-use App\Backoffice\Application\Staff\StaffAccountPage;
+use App\Backoffice\Application\Staff\StaffAccountViewPage;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
@@ -26,7 +26,7 @@ final readonly class StaffListResponse
     ) {
     }
 
-    public static function of(StaffAccountPage $page, int $number, int $perPage): self
+    public static function of(StaffAccountViewPage $page, int $number, int $perPage): self
     {
         return new self(array_map(StaffAccountResponse::of(...), $page->items), $page->total, $number, $perPage);
     }

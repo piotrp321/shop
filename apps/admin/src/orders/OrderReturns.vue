@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { CircleCheck, ClipboardList, FileText, PackageCheck } from "lucide-vue-next";
+import { computed } from "vue";
 import type { components } from "@/api/schema";
+import { can } from "@/auth/permissions";
 import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import { Badge } from "@/components/ui/badge";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
 
 type Return = components["schemas"]["BackofficeOrderReturn"];
 type Line = components["schemas"]["BackofficeOrderLine"];
@@ -29,6 +32,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{ refund: [item: Return, trigger: HTMLElement]; restock: [item: Return, trigger: HTMLElement] }>();
 
+// The link to the request needs the permission of its screen; the return itself is the order's.
+const auth = useAuthStore();
+const seesRequests = computed(() => can(auth.staff, "returns.view"));
+
 const HEAD = "px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";
 
 function lineName(variantId: string): string {
@@ -49,7 +56,7 @@ function actionsOf(item: Return): RowAction[] {
   if (props.restockable.includes(item.returnId)) {
     actions.push({ key: "restock", label: "Przyjmij towar na stan", icon: PackageCheck, testid: `restock-return-${item.sequence}` });
   }
-  if (item.requestId !== null) {
+  if (item.requestId !== null && seesRequests.value) {
     actions.push({ key: "request", label: "Zobacz zgłoszenie", icon: ClipboardList, to: { name: "return-request", params: { requestId: item.requestId } }, testid: `order-return-request-${item.sequence}` });
   }
   const correction = correctionOf(item);

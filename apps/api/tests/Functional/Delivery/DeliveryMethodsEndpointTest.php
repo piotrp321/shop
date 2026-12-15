@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Delivery;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -19,6 +21,7 @@ use Symfony\Component\Uid\Uuid;
  */
 final class DeliveryMethodsEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string PATH = '/api/v1/admin/delivery-methods';
     private const string TYPE_NAME_TAKEN = 'tag:piotrp321.github.io,2026:shop/problems/delivery-method-name-taken';
     private const string TYPE_LIMIT_REACHED = 'tag:piotrp321.github.io,2026:shop/problems/delivery-method-limit-reached';
@@ -255,8 +258,8 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
     public static function otherStaff(): iterable
     {
         // The staff who see the orders read the list (the filter of the order list); marketing does not.
-        yield 'support and warehouse' => [['support', 'warehouse'], 200];
-        yield 'marketing' => [['marketing'], 403];
+        yield 'support and warehouse' => [[DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE], 200];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], 403];
     }
 
     /**
@@ -266,7 +269,7 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
     public function testOtherStaffReadOnlyTheListAndAreAskedBeforeTheBody(array $roles, int $listStatus): void
     {
         $id = $this->stored('Kurier');
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->request('GET', self::PATH, null, $token);
         self::assertResponseStatusCodeSame($listStatus);

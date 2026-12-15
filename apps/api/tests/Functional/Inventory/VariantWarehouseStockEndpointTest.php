@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -20,6 +22,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class VariantWarehouseStockEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait;
 
     public function testListsTheWarehousesOfTheVariantInTheirOrder(): void
@@ -56,7 +59,7 @@ final class VariantWarehouseStockEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        foreach (['marketing'] as $role) {
+        foreach ([DefaultStaffRoles::MARKETING] as $role) {
             yield $role => [[$role]];
         }
     }
@@ -67,7 +70,7 @@ final class VariantWarehouseStockEndpointTest extends WebTestCase
     #[DataProvider('staffRoles')]
     public function testEveryStaffRoleCanReadIt(array $roles): void
     {
-        $this->get($this->variant(), TestTokenFactory::staff($roles));
+        $this->get($this->variant(), self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
     }

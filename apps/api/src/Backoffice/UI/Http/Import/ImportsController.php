@@ -54,7 +54,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * The CSV imports of the panel (docs/features/csv-transfer/spec.md, I1–I4, I13–I15, U3): a staff member starts a job,
  * sends its file in parts straight to the storage, completes the upload, follows the validation, approves the job,
  * downloads the report of errors, cancels or deletes it. Every endpoint checks the import permission of the job's type
- * at the moment of the request and the ownership (the author or an administrator); a job the staff member may not see
+ * at the moment of the request and the ownership (the author, or any job with `system.transfers.view_all`); a job the staff member may not see
  * is a 404. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final class ImportsController
@@ -127,7 +127,7 @@ final class ImportsController
         operationId: 'issueImportPartUrls',
         summary: 'Addresses of parts of the file of a CSV import',
         description: 'Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part\'s content, so the storage refuses '
-            .'another content. Ask again for a part whose address expired. Only for a job pending its file; its author or an administrator.',
+            .'another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.view_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ImportPartsRequest::class))),
@@ -163,7 +163,7 @@ final class ImportsController
         summary: 'Complete the upload of the file of a CSV import',
         description: 'Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file '
             .'refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file '
-            .'starts the validation. Its author or an administrator.',
+            .'starts the validation. Its author or a staff member with `system.transfers.view_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CompleteImportRequest::class))),
@@ -195,13 +195,13 @@ final class ImportsController
     #[OA\Get(
         operationId: 'listImports',
         summary: 'CSV import jobs',
-        description: 'A page of the import jobs, the newest first: the staff member\'s own, and an administrator\'s every staff member\'s, '
+        description: 'A page of the import jobs, the newest first: the staff member\'s own, and with `system.transfers.view_all` every staff member\'s, '
             .'only of the types the staff member may import now. Page with the opaque `nextCursor` as `after`.',
         tags: ['Transfers'],
         parameters: [
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: ExportListQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ExportListQuery::MAX_PER_PAGE, default: ExportListQuery::DEFAULT_PER_PAGE)),
-            new OA\Parameter(name: 'author', in: 'query', required: false, description: 'An administrator\'s `mine` lists only their own jobs; `all` (the default) everyone\'s. Other staff members see only their own either way.', schema: new OA\Schema(type: 'string', enum: [ExportListQuery::MINE, ExportListQuery::ALL], default: ExportListQuery::ALL)),
+            new OA\Parameter(name: 'author', in: 'query', required: false, description: 'With `system.transfers.view_all`, `mine` lists only their own jobs; `all` (the default) everyone\'s. Other staff members see only their own either way.', schema: new OA\Schema(type: 'string', enum: [ExportListQuery::MINE, ExportListQuery::ALL], default: ExportListQuery::ALL)),
             new OA\Parameter(name: 'type', in: 'query', required: false, description: 'Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list.', schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the jobs in this status.', schema: new OA\Schema(type: 'string', enum: ['pending', 'validating', 'awaiting_approval', 'running', 'completed', 'completed_with_errors', 'failed', 'cancelled'])),
         ],
@@ -219,7 +219,7 @@ final class ImportsController
     ): JsonResponse {
         try {
             $list = $this->ask(new ListImports(
-                $this->access->isAdmin($staffMember) && !$query->onlyMine() ? null : $staffMember->id(),
+                $this->access->seesAllAuthors() && !$query->onlyMine() ? null : $staffMember->id(),
                 $query->types($this->access->knownImportTypes(), $this->access->importTypes()),
                 $query->after,
                 $query->perPage,
@@ -238,7 +238,7 @@ final class ImportsController
     #[OA\Get(
         operationId: 'getImport',
         summary: 'A CSV import job',
-        description: 'The job with the summary of its validation, and for an administrator the operations on its files (the audit). Its author or an administrator, with the import permission of its type.',
+        description: 'The job with the summary of its validation, and with `system.transfers.view_all` the operations on its files (the audit). Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -251,7 +251,7 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function show(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        return new JsonResponse(ImportDetailsResponse::of($this->visible($id, $staffMember), $this->access->isAdmin($staffMember)));
+        return new JsonResponse(ImportDetailsResponse::of($this->visible($id, $staffMember), $this->access->seesAllAuthors()));
     }
 
     #[Route('/api/v1/admin/imports/{id}/approve', name: 'backoffice_approve_import', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -259,7 +259,7 @@ final class ImportsController
     #[OA\Post(
         operationId: 'approveImport',
         summary: 'Approve a validated CSV import',
-        description: 'Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or an administrator, with the import permission of its type.',
+        description: 'Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -284,7 +284,7 @@ final class ImportsController
     #[OA\Post(
         operationId: 'cancelImport',
         summary: 'Cancel a CSV import job',
-        description: 'Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or an administrator.',
+        description: 'Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.view_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -309,7 +309,7 @@ final class ImportsController
     #[OA\Post(
         operationId: 'downloadImportErrors',
         summary: 'A signed address of the report of errors of a CSV import',
-        description: 'Records the download in the audit of the job and returns a GET address of the report valid for 60 seconds. Its author or an administrator, with the import permission of its type.',
+        description: 'Records the download in the audit of the job and returns a GET address of the report valid for 60 seconds. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -335,7 +335,7 @@ final class ImportsController
     #[OA\Delete(
         operationId: 'deleteImport',
         summary: 'Delete a CSV import job',
-        description: 'Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or an administrator.',
+        description: 'Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [

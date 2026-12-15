@@ -1,10 +1,11 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Component } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import { mocks } from "./dashboardMocks";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -124,11 +125,11 @@ export function serveSystem(data: System) {
 
 export const empty = { template: "<div />" };
 
-export async function mountScreen(view: Component, roles: StaffMe["roles"] | null, path = "/") {
+export async function mountScreen(view: Component, roles: string[] | null, path = "/") {
   const pinia = createPinia();
   setActivePinia(pinia);
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const router = createRouter({
     history: createMemoryHistory(),

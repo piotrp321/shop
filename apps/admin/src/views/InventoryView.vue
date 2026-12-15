@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { canChangeStock as mayChangeStock } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { ClipboardPen, History, PackagePlus, Warehouse } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
@@ -66,7 +66,7 @@ const warehouseFilterLabel = computed(() => {
 
 // Only hides the actions: the API checks the permission on every change. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canChangeStock = computed(() => mayChangeStock(auth.staff));
+const canChangeStock = computed(() => can(auth.staff, "inventory.stock.change"));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);

@@ -9,7 +9,7 @@ import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { roleLabel } from "@/layout/account";
+import { roleSummary } from "@/layout/account";
 import { NO_VALUE } from "@/lib/personalData";
 import { accountBadges, fullNameOf, totpBadges } from "@/staff/labels";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, SEARCH_HINT, type StaffAccount, useStaffList } from "@/staff/useStaffList";
@@ -20,7 +20,7 @@ const { search, query, filtered, items, loading, loaded, error, forbidden, hasPr
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
 const tableLayout = useMediaQuery("(min-width: 640px)");
 
-const rolesOf = (account: StaffAccount) => (account.roles.length > 0 ? account.roles.map(roleLabel).join(", ") : NO_VALUE);
+const rolesOf = (account: StaffAccount) => roleSummary(account).all.join(", ") || NO_VALUE;
 
 const columns: ListColumn<StaffAccount>[] = [
   { key: "account", header: "Pracownik", main: true },
@@ -43,7 +43,7 @@ async function clearFilters() {
   <div class="flex flex-col gap-3">
     <PageHeader
       title="Pracownicy"
-      :crumbs="[{ label: 'Pracownicy' }]"
+      :crumbs="[{ label: 'Pracownicy i uprawnienia' }, { label: 'Pracownicy' }]"
     />
 
     <Card class="gap-0 py-0">

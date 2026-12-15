@@ -241,10 +241,40 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `<imię>.<nazwisko>.<n>@example.(com|net|org)` bez polskich znaków (`n` to numer konta), gościa
   `<imię>.<nazwisko>.g<n>@example.(com|net|org)` (`n` to numer zamówienia). Klient w Keycloak (realm `shop`, e-mail
   jest nazwą użytkownika) i jego zamówienia mają te same dane. Około 35% klientów ma 2–3 adresy (pierwszy to adres osoby), a zamówienie idzie na jeden z nich, więc około 15% książek adresów ma więcej niż jeden adres; punkt odbioru i dane do faktury osoby są w adresie zamówienia, firma w mieście osoby. Książka adresów klienta (`demo-data:addresses`) ma każdy adres jego zamówień raz, adres ostatniego jako domyślny. Adresy losują osobne strumienie `Prng`, więc osoby i konta są takie jak bez nich (`GENERATOR_VERSION` osób zostaje, konta w Keycloak nie wymagają ponownego importu). Źródła i licencje słowników w `apps/api/fixtures/demo-data/CREDITS.md`.
-- **Pracownicy.** 500 kont w realmie `backoffice` (nazwa użytkownika `<imię>.<nazwisko>.<n>`): 10 `admin`,
-  200 `support`, 200 `warehouse`, 90 `marketing` (rola jest funkcją numeru konta); aktorzy historii z rolą, która pozwala na daną czynność
-  (`docs/features/order-management/spec.md`, P6: wysyłka i dostarczenie `admin` albo `warehouse`, anulowanie, zwrot
-  i rozliczenie zwrotu `admin` albo `support`; zmiana ceny `admin`).
+- **Pracownicy.** 500 kont w realmie `backoffice`, z planem działów (`StaffPlan`): dział tylko wybiera role sklepu
+  (`backoffice_role`), nie jest grupą. Na każde 500 numerów: administratorzy 5 (Administrator), zarząd 5 (Zarząd),
+  finanse 15 (Finanse; 20% także Zarząd), obsługa 135 (Obsługa klienta), magazyny 270 (Magazyn; 10% także Obsługa
+  klienta), katalog 40 (Redaktor katalogu; 15% także Marketing), marketing 30 (Marketing; 10% także Redaktor katalogu).
+  Część osób ma uprawnienia indywidualne (zbiory domknięte o `requires`, np. finanse 10% `customers.view` +
+  `customers.export`, obsługa 6% i marketing 20% `reports.sales.view`), około 4% kont (magazyny 12%) jest nieaktywnych.
+  Dział, role, uprawnienia indywidualne i aktywność są funkcją ziarna i numeru (strumień `Prng` `staff-plan`), nie
+  liczby kont. Nikt z wygenerowanych nie jest superadministratorem (rola realmu `admin`) ani nie ma innej roli realmu.
+  Nazwa użytkownika to `<pierwsza litera imienia>.<nazwisko>` bez polskich znaków, od drugiego wystąpienia z numerem
+  wystąpienia (`a.kowalski2`); konto ma imię i nazwisko, `enabled` według planu, bez poświadczeń i bez adresu e-mail.
+  Aktorzy historii mają uprawnienie czynności (nieaktywne konto też może być aktorem przeszłości): zmiana ceny
+  `pricing.prices.change`, wysyłka i dostarczenie `orders.fulfil`, przyjęcie zwrotu na stan `orders.restock`, anulowanie
+  `orders.cancel`, zwrot `orders.return`, rozliczenie zwrotu pieniędzy `finance.refunds.manage`, moderacja opinii
+  `catalog.reviews.moderate`. Generator nie zna klas Backoffice, więc te uprawnienia ról domyślnych są powtórzone
+  w `StaffPlan` i porównane z `DefaultStaffRoles` testem.
+- **Dostęp pracowników (`demo-data:staff-access`).** Krok skryptu generatora po opiniach zapisuje `COPY`
+  `backoffice_staff_role` (wiersz na rolę planu) i `backoffice_staff_access` (wiersz tylko przy uprawnieniach
+  indywidualnych, wersja 1) dla identyfikatorów kont (`DemoUuid`, jak w `demo-data:accounts`). Id ról wyszukuje po
+  nazwie w `backoffice_role` (role domyślne zakłada seed `backoffice:seed-demo`, który działa przed generatorem);
+  brak roli kończy krok błędem z jej nazwą i niczego nie zapisuje. Każdy przebieg zastępuje wiersze wygenerowanych
+  pracowników (po wersji 5 UUID: identyfikatory generatora to UUID v5, kont Keycloaka i seeda v4), więc inne ziarno,
+  liczba albo odcisk niczego nie zostawia; wiersze kont testowych i demo z seeda zostają.
+- **E-mail kont pracowników: brak.** Sprawdzone bez wysyłki (odczyt konfiguracji, bez żadnego żądania do Keycloaka
+  ani SMTP): realm `backoffice` ma `resetPasswordAllowed: true` i flow `reset-credentials` z krokiem wysyłki
+  (`reset-credential-email`), a na stronie logowania jest link „Nie pamiętasz hasła” (motyw `worf-panel`); wystarczy
+  podać nazwę użytkownika albo adres aktywnego konta, więc anonimowa osoba, znając wzór loginu `a.kowalski`, wywołuje
+  wysyłkę pod adres konta. SMTP realmu to lokalnie Mailpit, na serwerze Brevo z prawdziwym kluczem
+  (`shop.keycloak.smtp` w chartcie: `starttls`, login i klucz z sekretu), więc adres `…@sklep.example` oznaczałby próbę
+  doręczenia przez Brevo, której wynik (odrzucenie, odbicie, wpływ na reputację nadawcy) nie jest gwarancją
+  bezpieczeństwa i nie jest częścią zasad projektu. Pozostałe ścieżki poczty (`execute-actions-email` tylko
+  w `create-admin-keycloak.sh` i w przyszłych zaproszeniach STAFF-ADMIN, `verifyEmail: false`, brak wysyłki przy
+  tworzeniu i zmianie konta przez `partialImport`) wymagają działania osoby. Decyzja: konta generatora **bez adresu
+  e-mail**; „zapomniałem hasła” nie ma wtedy dokąd wysłać, a aktywne konta bez haseł i bez TOTP nie pozwalają się
+  zalogować (MFA bez zmian). Adresy `.example` można dodać dopiero po wyłączeniu resetu hasła w realmie.
 - **Zamówienia.** Okres 3 lat przed chwilą odniesienia (P7), ruch rosnący z miesiąca na miesiąc, sezonowość według
   działów (narty zimą, kajaki latem, szczyt w listopadzie i grudniu), pora dnia. Tylko produkty z ogona. Około 60%
   zamówień klientów, 40% gości; liczba zamówień klienta z rozkładu o długim ogonie (większość 1–3, nieliczni ponad
@@ -335,6 +365,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   3. zakończone promocje i historyczne kody rabatowe (`demo-data:promotions`; potrzebuje tylko kategorii i seedów,
      nie produktów w tabelach: plan promocji wynika z ziarna, więc krok produktów wylicza go sam);
   4. konta w Keycloak: osobna operacja `demo-data:accounts`, której skrypt generatora nie woła (sekcja „Konta w Keycloak”);
+     role i uprawnienia indywidualne pracowników w bazie sklepu zapisuje krok `demo-data:staff-access` (po opiniach);
   5. zamówienia z liniami (z SKU), dostawą (udziały VAT), stanem płatności, historią statusów, płatnościami i użyciami kodów;
   6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach generatora (sekcja „Stany po zamówieniach”);
   7. sekwencja numerów zamówień (`setval` za cały zakres numerów generatora, czyli za pierwszym numerem plus liczbą
@@ -566,7 +597,7 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora zmieniająca losowanie osób albo nowy lub odtworzony Keycloak; przy niezmienionym zbiorze przebieg niczego
   nie zmienia, ale czyta całą listę członków. Zamówienia wskazują konta po identyfikatorach wyliczonych z ziarna,
   więc po zmianie ziarna albo profilu generowanie sklepu i uzgodnienie kont wykonuje się z tymi samymi opcjami.
-- Polecenie tworzy pracowników (realm `backoffice`, z rolą) i klientów (realm `shop`) przez REST administratora
+- Polecenie tworzy pracowników (realm `backoffice`, bez ról realmu, aktywnych według planu) i klientów (realm `shop`) przez REST administratora
   Keycloaka (`partialImport`, `ifResourceExists=SKIP`, paczki po 2000, 4 strumienie), z identyfikatorem wyliczonym.
   Eksperyment na Keycloak 26.6.0 z Postgresem: identyfikator z importu zostaje, około 770 kont/s na komputerze
   użytkownika (1 mln w około 22 min).
@@ -575,7 +606,7 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   4 strumieniach trwa dłużej niż 5 s. Limit bezczynności żądania to 120 s, limit całego żądania 300 s (parametry
   `app.demo_data.keycloak_idle_timeout` i `app.demo_data.keycloak_max_duration` w `config/services.yaml`), więc
   zawieszony Keycloak nadal kończy polecenie błędem.
-- Konta wyłączone i bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
+- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
   (`DEMO_DATA_KEYCLOAK_URL`, domyślnie `http://keycloak:8080`; login domyślnie `admin` jak w compose i Jobie
   `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami polecenia
   (domyślnie `shop` i `backoffice`).
@@ -587,8 +618,8 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generator nie używa (Keycloak 26 domyślnie nie przechowuje atrybutów spoza profilu użytkownika, a realmów nie
   zmieniamy). Członkostwo nadaje wyłącznie generator; konto dodane do grupy ręcznie generator uzna za swoje.
 - **Identyfikator niesie dane.** Identyfikator konta to UUID v5 z przestrzeni nazw i klucza `customer:<odcisk>:<n>`
-  albo `staff:<odcisk>:<n>`, gdzie odcisk to skrót słowników osób i reguły ról. Rola pracownika jest funkcją samego
-  `n` (stały cykl 10 `admin` / 200 `support` / 200 `warehouse` / 90 `marketing` na każde 500 numerów), nie liczby kont.
+  albo `staff:<odcisk>:<n>`, gdzie odcisk to skrót słowników osób i planu pracowników (`GENERATOR_VERSION` osób to `people-2`; odcisk pracowników `staffFingerprint()` dodaje plan, więc jego zmiana nie zmienia identyfikatorów klientów). Dział, role
+  i aktywność pracownika są funkcją samego `n` (cykl 500 numerów), nie liczby kont.
   Ten sam identyfikator oznacza więc zawsze te same dane, a zamówienia liczą `customer_id` tą samą funkcją.
 - **Reconciliacja (W1).** Każde uruchomienie polecenia robi to samo, niezależnie od poprzedniego przebiegu (inna
   przestrzeń nazw, liczba kont albo odcisk, przerwany krok, paczka odrzucona w połowie importu):

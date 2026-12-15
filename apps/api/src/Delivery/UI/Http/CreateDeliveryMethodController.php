@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Delivery\Application\Command\CreateDeliveryMethod;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
@@ -31,7 +32,7 @@ final readonly class CreateDeliveryMethodController
     #[OA\Post(
         operationId: 'createDeliveryMethod',
         summary: 'Create a delivery method',
-        description: 'Administrators only. The name is unique among all methods (also the inactive ones) without regard to case; '
+        description: 'Requires the `system.delivery_methods.manage` permission. The name is unique among all methods (also the inactive ones) without regard to case; '
             .'at most 20 methods are active. A method is never deleted; it is disabled with `active` false.',
         tags: ['Delivery'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateDeliveryMethodRequest::class))),
@@ -39,14 +40,14 @@ final readonly class CreateDeliveryMethodController
             new OA\Response(response: 201, description: 'The created method (`Location` names it).', content: new OA\JsonContent(ref: new Model(type: DeliveryMethodResponse::class))),
             new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is no administrator (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `system.delivery_methods.manage` permission (problem details).'),
             new ProblemResponse(409, 'Another method has the name (`delivery-method-name-taken`) or an active method would be the 21st (`delivery-method-limit-reached`); see `DeliveryConflictProblem`. Nothing is changed.', 'DeliveryConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DeliveryAttributes::MANAGE_DELIVERY_METHODS)]
+    #[IsGranted(PermissionCatalog::SYSTEM_DELIVERY_METHODS_MANAGE)]
     public function __invoke(#[RequiredKeysBody] CreateDeliveryMethodRequest $method): JsonResponse
     {
         // Validated by the payload mapping.

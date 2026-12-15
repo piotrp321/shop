@@ -7,7 +7,7 @@ namespace App\Tests\Unit\DemoData;
 use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
 use App\DemoData\Orders\OrderGenerator;
 use App\DemoData\Orders\OrderSpec;
 use App\DemoData\Orders\ReturnSpec;
@@ -456,7 +456,7 @@ final class OrderGeneratorTest extends TestCase
         $staff = [];
         for ($number = 1; $number <= 20; ++$number) {
             $account = $accounts->staff($number);
-            $staff[$account->id] = [$account->username, StaffRoles::roleOf($number)];
+            $staff[$account->id] = [$account->username, self::held($accounts, $number)];
         }
         $anchor = new \DateTimeImmutable(self::ANCHOR);
         $seen = ['partial' => 0, 'second' => 0, 'pending' => 0, 'late' => 0, 'restocked' => 0, 'notRestocked' => 0, 'submitted' => 0, 'rejected' => 0, 'accepted' => 0, 'paid_after_deadline' => 0, 'duplicate' => 0];
@@ -469,7 +469,7 @@ final class OrderGeneratorTest extends TestCase
                 self::assertNotNull($order->deliveredAt);
                 self::assertGreaterThan($order->deliveredAt, $return->registeredAt);
                 self::assertLessThan($anchor, $return->registeredAt);
-                self::assertSame('support', 'admin' === $staff[$return->staffId][1] ? 'support' : $staff[$return->staffId][1], $order->number);
+                self::assertHolds($staff[$return->staffId][1], [StaffPlan::RETURN], $order->number);
                 $closing = true;
                 $refund = 0;
                 foreach ($order->lines as $position => $line) {
@@ -484,14 +484,14 @@ final class OrderGeneratorTest extends TestCase
                 self::assertSame($refund + ($closing ? $order->delivery->gross : 0), $return->refundAmount, $order->number);
                 $refunds += $return->refundAmount;
                 self::assertEquals($return->registeredAt->modify(Order::REFUND_TIME), $return->refundDueAt);
-                self::assertSettled($return->registeredAt, $return->refundCompletedAt, $return->refundCompletedById, $return->refundCompletedByUsername, ['admin', 'support'], $staff);
+                self::assertSettled($return->registeredAt, $return->refundCompletedAt, $return->refundCompletedById, $return->refundCompletedByUsername, [StaffPlan::REFUNDS], $staff);
                 if (null === $return->restockedAt) {
                     self::assertNull($return->restockLines);
                     ++$seen['notRestocked'];
                 } else {
                     self::assertGreaterThan($return->registeredAt, $return->restockedAt);
                     self::assertLessThan($anchor, $return->restockedAt);
-                    self::assertContains($staff[(string) $return->restockedById][1], ['admin', 'warehouse']);
+                    self::assertHolds($staff[(string) $return->restockedById][1], [StaffPlan::RESTOCK]);
                     ++$seen['restocked'];
                 }
                 $byId[$return->id] = $return;
@@ -547,7 +547,7 @@ final class OrderGeneratorTest extends TestCase
                     self::assertNotNull($order->payment);
                     self::assertNotSame($order->payment->provider, $payment->provider);
                 }
-                self::assertSettled($payment->executedAt, $payment->refundCompletedAt, $payment->refundCompletedById, $payment->refundCompletedByUsername, ['admin', 'support'], $staff, '+30 days');
+                self::assertSettled($payment->executedAt, $payment->refundCompletedAt, $payment->refundCompletedById, $payment->refundCompletedByUsername, [StaffPlan::REFUNDS], $staff, '+30 days');
                 ++$seen[(string) $payment->refundRequiredReason];
             }
         }
@@ -562,9 +562,9 @@ final class OrderGeneratorTest extends TestCase
         $staff = [];
         for ($number = 1; $number <= 20; ++$number) {
             $account = $accounts->staff($number);
-            $staff[$account->id] = [$account->username, StaffRoles::roleOf($number)];
+            $staff[$account->id] = [$account->username, self::held($accounts, $number)];
         }
-        $allowed = ['shipped' => ['admin', 'warehouse'], 'delivered' => ['admin', 'warehouse'], 'cancelled' => ['admin', 'support'], 'returned' => ['admin', 'support']];
+        $allowed = ['shipped' => [StaffPlan::FULFIL], 'delivered' => [StaffPlan::FULFIL], 'cancelled' => [StaffPlan::CANCEL], 'returned' => [StaffPlan::RETURN]];
 
         foreach (self::orders() as $order) {
             $history = $order->history;
@@ -580,7 +580,7 @@ final class OrderGeneratorTest extends TestCase
                 if ('staff' === $change->actorType) {
                     self::assertArrayHasKey((string) $change->staffId, $staff);
                     self::assertSame($staff[(string) $change->staffId][0], $change->staffUsername);
-                    self::assertContains($staff[(string) $change->staffId][1], $allowed[$change->to], $order->number.' '.$change->to);
+                    self::assertHolds($staff[(string) $change->staffId][1], $allowed[$change->to], $order->number.' '.$change->to);
                 } else {
                     self::assertNull($change->staffId);
                 }
@@ -589,13 +589,13 @@ final class OrderGeneratorTest extends TestCase
             // (when it does not close the order, the history has it), its settled refund and its restock.
             $returnSaves = array_sum(array_map(static fn (ReturnSpec $return): int => ($return->deliveryReturned ? 0 : 1) + (null === $return->refundCompletedAt ? 0 : 1) + (null === $return->restockedAt ? 0 : 1), $order->returns));
             self::assertSame(\count($history) + (null === $order->refundCompletedAt ? 0 : 1) + $returnSaves, $order->version);
-            $this->assertColumnsMatchTheHistory($order, $allowed['returned'], $staff);
+            $this->assertColumnsMatchTheHistory($order, [StaffPlan::REFUNDS], $staff);
         }
     }
 
     /**
-     * @param list<string>                         $refundRoles
-     * @param array<string, array{string, string}> $staff
+     * @param list<string>                               $refundRoles the permissions of the settling actor
+     * @param array<string, array{string, list<string>}> $staff
      */
     private function assertColumnsMatchTheHistory(OrderSpec $order, array $refundRoles, array $staff): void
     {
@@ -647,8 +647,8 @@ final class OrderGeneratorTest extends TestCase
      * A refund is settled by a staff member who may do it, after its start and before the anchor, at the latest 24 days
      * after its start (ten days past its term of a return or a cancellation) or 30 days for a payment marked for it.
      *
-     * @param list<string>                         $roles
-     * @param array<string, array{string, string}> $staff
+     * @param list<string>                               $roles the permissions of the actor
+     * @param array<string, array{string, list<string>}> $staff
      */
     private static function assertSettled(?\DateTimeImmutable $from, ?\DateTimeImmutable $completedAt, ?string $by, ?string $username, array $roles, array $staff, string $latest = '+24 days'): void
     {
@@ -657,7 +657,7 @@ final class OrderGeneratorTest extends TestCase
             self::assertGreaterThan($from, $completedAt);
             self::assertLessThanOrEqual($from->modify($latest), $completedAt);
             self::assertLessThan(new \DateTimeImmutable(self::ANCHOR), $completedAt);
-            self::assertContains($staff[(string) $by][1], $roles);
+            self::assertHolds($staff[(string) $by][1], $roles);
             self::assertSame($staff[(string) $by][0], $username);
         } elseif (null !== $from) {
             self::assertGreaterThan(new \DateTimeImmutable(self::ANCHOR), $from->modify($latest), 'A refund older than its latest settlement is settled.');
@@ -749,5 +749,25 @@ final class OrderGeneratorTest extends TestCase
     private static function aggregate(DiscountCodeSpec $code): DiscountCode
     {
         return DiscountCode::reconstitute(DiscountCodeId::fromString($code->id), $code->code, $code->value, $code->minimumOrder, $code->period, $code->usageLimit, $code->enabled, $code->combinations, $code->createdAt, null, $code->createdAt, null, 1);
+    }
+
+    /**
+     * @return list<string> the permissions of the operations of the history the staff number holds
+     */
+    private static function held(AccountGenerator $accounts, int $number): array
+    {
+        return array_values(array_filter(
+            [StaffPlan::FULFIL, StaffPlan::RESTOCK, StaffPlan::CANCEL, StaffPlan::RETURN, StaffPlan::REFUNDS],
+            static fn (string $permission): bool => $accounts->plan()->grants($number, $permission),
+        ));
+    }
+
+    /**
+     * @param list<string> $held
+     * @param list<string> $required
+     */
+    private static function assertHolds(array $held, array $required, string $message = ''): void
+    {
+        self::assertSame([], array_values(array_diff($required, $held)), $message);
     }
 }

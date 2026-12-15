@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Infrastructure\Image\FlysystemProductImageStorage;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +23,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ProductImageUploadEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use ProductAdminEndpointTestTrait;
 
     private const string PATH = '/api/v1/admin/product-images';
@@ -40,8 +43,8 @@ final class ProductImageUploadEndpointTest extends WebTestCase
      */
     public static function rolesWithoutTheRight(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
         yield 'no staff role' => [[]];
     }
 
@@ -51,7 +54,7 @@ final class ProductImageUploadEndpointTest extends WebTestCase
     #[DataProvider('rolesWithoutTheRight')]
     public function testStaffWithoutAdminOrMarketingIsForbidden(array $roles): void
     {
-        $this->upload($this->fixture('sample.jpg'), 'sample.jpg', TestTokenFactory::staff($roles));
+        $this->upload($this->fixture('sample.jpg'), 'sample.jpg', self::staffWithRoles($roles));
 
         $this->assertProblem(403);
     }
@@ -61,8 +64,8 @@ final class ProductImageUploadEndpointTest extends WebTestCase
      */
     public static function managingRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR]];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -73,7 +76,7 @@ final class ProductImageUploadEndpointTest extends WebTestCase
     {
         $contents = $this->fixture('sample.jpg').str_repeat("\0", 5 * 1024 * 1024);
 
-        $body = $this->upload($contents, 'zdjecie.jpg', TestTokenFactory::staff($roles));
+        $body = $this->upload($contents, 'zdjecie.jpg', self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(201);
         $this->assertPrivateAndNotStored();
@@ -95,7 +98,7 @@ final class ProductImageUploadEndpointTest extends WebTestCase
     public function testEveryAllowedTypeIsAcceptedAndTheKeyCarriesItsExtension(): void
     {
         foreach (['jpg', 'png', 'webp', 'avif', 'heic'] as $extension) {
-            $body = $this->upload($this->fixture('sample.'.$extension), 'plik.'.$extension, TestTokenFactory::staff(['marketing']));
+            $body = $this->upload($this->fixture('sample.'.$extension), 'plik.'.$extension, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
             self::assertResponseStatusCodeSame(201, $extension);
             self::assertStringEndsWith('.'.$extension, self::string($body['key']));
@@ -141,7 +144,7 @@ final class ProductImageUploadEndpointTest extends WebTestCase
         };
         $before = $this->storedObjects();
 
-        $this->upload($contents, $name, TestTokenFactory::staff(['marketing']));
+        $this->upload($contents, $name, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         $this->assertProblem(422, null, $detail);
         self::assertSame($before, $this->storedObjects());
@@ -219,7 +222,7 @@ final class ProductImageUploadEndpointTest extends WebTestCase
 
     public function testTheKeyOfAnUploadIsAcceptedByTheProductForm(): void
     {
-        $body = $this->upload($this->fixture('sample.webp'), 'a.webp', TestTokenFactory::staff(['marketing']));
+        $body = $this->upload($this->fixture('sample.webp'), 'a.webp', self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         $key = self::string($body['key']);
 
         $view = $this->api('POST', '/api/v1/admin/products', $this->body(['images' => [['key' => $key, 'alt' => 'Z uploadu']]]));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\QuoteReturn;
 use App\Ordering\Application\Query\ReturnQuote;
 use App\Ordering\Domain\InvalidReturnQuantities;
@@ -46,8 +47,8 @@ final class ReturnQuoteController
         summary: 'Quote the refund of a return',
         description: 'The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return '
             .'counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only '
-            .'when every piece comes back. Nothing is changed; the return counts it again. For the staff members who register '
-            .'returns (administrators and support).',
+            .'when every piece comes back. Nothing is changed; the return counts it again. Requires the `orders.view` '
+            .'and the `orders.return` permission.',
         tags: ['Ordering'],
         parameters: [
             new OA\Parameter(name: 'orderId', in: 'path', required: true, description: 'Order id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -57,7 +58,7 @@ final class ReturnQuoteController
             new OA\Response(response: 200, description: 'The refund of the return.', content: new OA\JsonContent(ref: '#/components/schemas/ReturnQuote')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see orders, or may not register returns (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `orders.view` or the `orders.return` permission (problem details).'),
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The status of the order allows no return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`).', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -65,7 +66,7 @@ final class ReturnQuoteController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_ORDERS)]
+    #[IsGranted(PermissionCatalog::ORDERS_VIEW)]
     public function __invoke(
         string $orderId,
         #[RequiredKeysBody]

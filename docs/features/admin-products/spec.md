@@ -9,14 +9,14 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
 | Trasa | Nazwa | Ekran |
 |-------|-------|-------|
 | `/products` | `products` | lista (tabela), `?view=grid` siatka |
-| `/products/new` | `product-new` | dodawanie (tylko `canManageProducts`) |
+| `/products/new` | `product-new` | dodawanie (tylko z `catalog.products.manage`) |
 | `/products/:id` | `product` | podgląd tylko do odczytu |
 | `/products/:id/edit` | `product-edit` | edycja |
 
 ## Lista i siatka
 
 - **Karty KPI** (tylko w widoku tabeli, jak wzorzec) z istniejącego `GET /admin/dashboard`, pobierane raz przy
-  wejściu, z własnym stanem ładowania i błędu (tabela na nie nie czeka); karta bez danych dla roli się nie pokazuje.
+  wejściu, z własnym stanem ładowania i błędu (tabela na nie nie czeka); karta bez danych dla uprawnień pracownika się nie pokazuje.
   - „Produkty”: szacunek ze statystyk bazy, oznaczony „≈” i „szacunek”; dół: liczba kategorii.
   - „Bez zdjęć” (admin, marketing): dół „Pokaż na liście” (`?images=none`).
   - „Warianty bez stanu” (admin, magazyn): liczy warianty, nie produkty; dół: warianty z niskim stanem.
@@ -52,7 +52,7 @@ na komponentach i tokenach panelu; odstępstwa są niżej, z powodem.
 ## Podgląd
 
 - Galeria (zdjęcia w rozmiarze `product`, miniatury, strzałki i klawiatura), akcje: Edytuj, Opublikuj / Wycofaj
-  z publikacji (wycofanie przez `ConfirmDialog`; tylko `canManageProducts`), Podgląd w sklepie (opublikowany).
+  z publikacji (wycofanie przez `ConfirmDialog`; tylko z `catalog.products.manage`), Podgląd w sklepie (opublikowany).
 - Dostępność i cena od–do z API (`purchasable`, `price` w `GET /admin/products/{id}`, ta sama reguła co na liście),
   ocena z „(N opinii)”, dla moderujących opinie (`canModerateReviews`) jako link do opublikowanych opinii tego produktu
   (`/reviews?product=<id>&status=approved`), dla pozostałych bez linku, fakty (kod, kategoria, marka, opublikowano, warianty), opisy z „Pokaż więcej”, parametry i tabela wariantów.

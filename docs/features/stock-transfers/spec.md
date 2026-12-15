@@ -49,7 +49,7 @@ Przejście z widoku podaje `version` (nieaktualna: 409). Przejście niedozwolone
 **T4. Idempotencja utworzenia.** Nagłówek `Idempotency-Key` (reguła klucza przyjęcia). Ponowienie z tą samą treścią:
 200 i to samo przesunięcie; z inną treścią: 409. Równoległe ponowienia zapisują jedno (unikalny indeks klucza).
 
-**T5. Uprawnienia.** Tworzą i zmieniają `admin` i `warehouse` (`MANAGE_STOCK`). Odczyt: każdy pracownik.
+**T5. Uprawnienia.** Tworzą i zmieniają pracownicy z uprawnieniem `inventory.stock.change`. Odczyt: `inventory.stock.view`.
 
 **T6. Usunięcie wariantu.** Wariant z pozycją przesunięcia `created` albo `in_transit` jest „w użyciu” dla Catalog
 (jak wariant ze stanem), więc nie da się go usunąć, dopóki przesunięcie się nie zakończy (`QueryBusVariantStockFactsTest`).
@@ -85,7 +85,7 @@ równoległe na PostgreSQL), reguły przejść i wydania `StockTransferTest`.
 Wzorzec Paces Minimal na istniejących komponentach panelu (`admin-patterns`).
 
 - **Lista** `/stock-transfers` (menu Magazyn, po „Stanach magazynowych”; układ Purchased Orders z Paces): numer, trasa
-  źródło → cel, pozycje, data utworzenia (dzień i godzina w dwóch liniach), sztuki, status; filtr statusu i magazynu; „Nowe przesunięcie” dla `admin` i `warehouse`.
+  źródło → cel, pozycje, data utworzenia (dzień i godzina w dwóch liniach), sztuki, status; filtr statusu i magazynu; „Nowe przesunięcie” z `inventory.stock.change`.
 - **Formularz** `/stock-transfers/new` (jedna karta „Utwórz przesunięcie” jak Create Order z Paces; zapis we wspólnym
   pasku zapisu panelu zamiast przycisków w karcie, jak w pozostałych formularzach): comboboxy magazynów, wyszukiwanie wariantu po nazwie produktu albo SKU (lista
   stanów, A6), wybór i pozycje z SKU wariantu, pozycje z ilością i stanem fizycznym w źródle (wydanie sprawdza jeszcze rezerwacje).

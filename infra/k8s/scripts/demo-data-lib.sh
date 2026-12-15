@@ -184,7 +184,7 @@ data_sizes() {
 }
 
 # The tables that the reset of the generator truncates (bin/seed-demo --force-reset: DbalCatalogReset, DbalPricingReset,
-# DbalInventoryReset, DbalOrderingReset, DbalInvoicingReset, DbalPaymentReset, SeedDemoCommand of the payment simulator),
+# DbalInventoryReset, DbalOrderingReset, DbalInvoicingReset, DbalPaymentReset, DbalStaffAccessReset, SeedDemoCommand of the payment simulator),
 # one name per line. A TRUNCATE gives their files back to the disk at once; DELETE FROM (delivery_method, the messages of the queues,
 # demo_data_verification) frees nothing before a vacuum and holds a few rows, so those are not here. The images of the products in
 # Garage (purged by the reset too) and the Keycloak accounts (untouched) are not counted either.
@@ -194,7 +194,7 @@ pricing_discount_code_usage pricing_discount_code inventory_stock_transfer_line 
 ordering_unpaid_order_claim ordering_order_notification ordering_return_request_notification ordering_order_return_notification
 ordering_return_request ordering_order_return ordering_order_note ordering_order_status_change ordering_order_line ordering_order_delivery_vat
 ordering_order ordering_sales_hour ordering_sales_product_day ordering_customer invoicing_invoice_notification invoicing_invoice invoicing_billing_profile payment_payment payment_webhook_event payment_simulator_transaction
-review_product_review review_product_rating"
+review_product_review review_product_rating backoffice_access_change backoffice_staff_role backoffice_staff_access backoffice_role"
 
 # What the reset frees on the disk of the node, in bytes: reset_freed_pg is pg_total_relation_size (table, indexes, TOAST) of
 # reset_truncated_tables, reset_freed_es the store size of the index (or indices) behind the alias products: the reset replaces that index

@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -92,7 +93,7 @@ function screen(wide: boolean) {
   };
 }
 
-async function mountView(path = "/orders", roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(path = "/orders", roles: string[] | StaffMe = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -107,7 +108,7 @@ async function mountView(path = "/orders", roles: StaffMe["roles"] = ["admin"]) 
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -736,6 +737,15 @@ describe("OrdersView", () => {
 
       expect(wrapper.get("[data-testid=delivery-filter]").attributes("disabled")).toBeDefined();
       expect(wrapper.get("[data-testid=delivery-hint]").text()).toBe("Nie udało się pobrać metod dostawy.");
+      expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
+    });
+
+    it("has no delivery filter and does not read the methods without their permission", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView("/orders", staffCan("orders.view"));
+
+      expect(wrapper.find("[data-testid=delivery-filter]").exists()).toBe(false);
+      expect(mocks.get.mock.calls.map(([path]) => path)).not.toContain(DELIVERY_METHODS);
       expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
     });
   });

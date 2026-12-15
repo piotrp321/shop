@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Command\PublishProduct;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -21,9 +22,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class PublishProductController
 {
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown product. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -38,7 +36,7 @@ final class PublishProductController
     #[OA\Post(
         operationId: 'publishProduct',
         summary: 'Publish a product',
-        description: 'Makes a draft visible in the store; a draft needs at least one image. From the first publication on the variants keep their identity. Administrators and marketing only. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).',
+        description: 'Makes a draft visible in the store; a draft needs at least one image. From the first publication on the variants keep their identity. Requires the `catalog.products.manage` permission. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already published. Publishing a published product changes nothing (200, same version).',
         tags: ['Catalog'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Product id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -52,7 +50,7 @@ final class PublishProductController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The `type` names the cause: product-modified (the version is not the current one) or product-not-publishable (a draft without images).', 'ProductConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -60,7 +58,7 @@ final class PublishProductController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::MANAGE_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_MANAGE)]
     public function __invoke(
         string $id,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

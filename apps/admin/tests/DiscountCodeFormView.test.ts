@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import DiscountCodeFormView from "@/views/DiscountCodeFormView.vue";
 
 type Code = components["schemas"]["DiscountCodeResponse"];
@@ -62,10 +63,10 @@ async function settle() {
   await flushPromises();
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["marketing"]) {
+async function mountForm(path: string, roles: string[] = ["marketing"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -108,7 +109,7 @@ describe("DiscountCodeFormView", () => {
     vi.useRealTimers();
   });
 
-  async function open(path = "/discount-codes/code-1", roles?: StaffMe["roles"], data?: Code | null) {
+  async function open(path = "/discount-codes/code-1", roles?: string[], data?: Code | null) {
     if (data !== undefined) {
       serve(data);
     }
@@ -641,7 +642,7 @@ describe("DiscountCodeFormView", () => {
       expect(saveBar()).toBeNull();
     });
 
-    it.each([["support"], ["warehouse"]] as StaffMe["roles"][])("shows the code read-only to %s, without a save bar", async (...roles) => {
+    it.each([["support"], ["warehouse"]] as string[][])("shows the code read-only to %s, without a save bar", async (...roles) => {
       const wrapper = await open("/discount-codes/code-1", roles, code({ usageLimit: 10 }));
 
       for (const field of ["kind-percent", "kind-amount", "enabled"]) {
@@ -668,7 +669,7 @@ describe("DiscountCodeFormView", () => {
       expect(saveBar()).toBeNull();
     });
 
-    it.each([["admin"], ["marketing"]] as StaffMe["roles"][])("offers saving to %s", async (...roles) => {
+    it.each([["admin"], ["marketing"]] as string[][])("offers saving to %s", async (...roles) => {
       const wrapper = await open("/discount-codes/code-1", roles);
       await wrapper.get("[data-testid=value-input]").setValue("11");
 

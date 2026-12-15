@@ -1,11 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { createAppRouter } from "@/router";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ShopSettingsView from "@/views/ShopSettingsView.vue";
 
 type Settings = components["schemas"]["ShopSettingsResponse"];
@@ -56,7 +57,7 @@ describe("ShopSettingsView", () => {
   async function open() {
     const pinia = createPinia();
     setActivePinia(pinia);
-    useAuthStore().staff = { id: "u1", username: "anna", roles: ["admin"] };
+    useAuthStore().staff = staffWith(["admin"]);
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -191,9 +192,9 @@ describe("ShopSettingsView", () => {
 });
 
 describe("shop settings route guard", () => {
-  function setup(roles: StaffMe["roles"]) {
+  function setup(roles: string[]) {
     setActivePinia(createPinia());
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
     const userManager = { getUser: vi.fn().mockResolvedValue({ expired: false }), signinRedirect: vi.fn().mockResolvedValue(undefined) };
     const history = createMemoryHistory();
     return { router: createAppRouter(userManager, history), history };
@@ -212,7 +213,7 @@ describe("shop settings route guard", () => {
     expect(router.currentRoute.value.name).toBe("shop-settings");
   });
 
-  it.each([[["marketing"]], [["support"]], [["warehouse"]], [[]]] as [StaffMe["roles"]][])("sends %j to the dashboard, marked as denied", async (roles) => {
+  it.each([[["marketing"]], [["support"]], [["warehouse"]], [[]]] as [string[]][])("sends %j to the dashboard, marked as denied", async (roles) => {
     const { router, history } = setup(roles);
 
     await router.push("/settings");
