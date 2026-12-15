@@ -290,7 +290,9 @@ final class ExportBatchHandlerTest extends KernelTestCase
     public function testTheWriteOfASizeWaitsForTheOtherWritesOfASize(): void
     {
         $id = $this->create(['count' => '7']);
-        $other = DriverManager::getConnection($this->connection()->getParams());
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $this->connection()->getParams();
+        $other = DriverManager::getConnection($params);
         $other->beginTransaction();
         // What a batch of another export holds while it records its size.
         $other->executeQuery("SELECT pg_advisory_xact_lock(hashtextextended('backoffice_export:room', 0))");
