@@ -62,6 +62,11 @@ final class InMemoryCatalogCategories implements CatalogCategories
         return $this->membership ?? new CategoryMembership([], [], [], []);
     }
 
+    public function idsBySlugPath(array $slugPaths): array
+    {
+        return [];
+    }
+
     public function namesOf(array $categoryIds): array
     {
         $names = [];

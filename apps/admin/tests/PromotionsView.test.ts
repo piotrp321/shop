@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEARCH_DEBOUNCE_MS } from "@/promotions/usePromotionList";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
@@ -112,23 +113,23 @@ describe("PromotionsView", () => {
     expect(first.get("[data-testid=promotion-link]").attributes("href")).toBe(`/promotions/${encodeURIComponent("id-Jesień w górach")}`);
     expect(first.get("[data-testid=promotion-type]").text()).toBe("Katalogowa");
     expect(first.get("[data-testid=promotion-benefit]").text()).toBe("20%");
-    expect(first.get("[data-testid=promotion-starts]").text()).toBe("11.11.2026, 00:00:00");
-    expect(first.get("[data-testid=promotion-ends]").text()).toBe("21.11.2026, 00:00:00");
+    expect(first.get("[data-testid=promotion-starts]").text()).toBe("11.11.202600:00");
+    expect(first.get("[data-testid=promotion-ends]").text()).toBe("21.11.202600:00");
     expect(first.get("[data-testid=promotion-status]").text()).toBe("Aktywna");
     expect(first.get("[data-testid=promotion-scope]").text()).toBe("Warianty: 12");
     expect(rows[1]!.get("[data-testid=promotion-status]").text()).toBe("Zakończona");
     expect(rows[1]!.get("[data-testid=promotion-benefit]").text()).toBe("5%");
   });
 
-  it("has the columns Nazwa, Rodzaj, Obniżka, Początek, Koniec, Status, Zasięg and Akcje, and the start and the end as lines of the cell Nazwa below 1024 px", async () => {
+  it("has the columns Nazwa, Rodzaj, Obniżka, Zasięg, Początek, Koniec, Status and Akcje, and the start and the end as lines of the cell Nazwa below 1024 px", async () => {
     serve({ "": { items: [item("A")], next: null } });
     wrapper = await mountView();
 
     const headers = wrapper.findAll("th[scope=col]").map((header) => header.text());
-    expect(headers).toEqual(["Nazwa", "Rodzaj", "Obniżka", "Początek", "Koniec", "Status", "Zasięg", "Akcje"]);
+    expect(headers).toEqual(["Nazwa", "Rodzaj", "Obniżka", "Zasięg", "Początek", "Koniec", "Status", "Akcje"]);
     const row = wrapper.get("[data-testid=promotion-row]");
-    expect(row.get("[data-testid=line-starts]").text()).toBe("Początek: 11.11.2026, 00:00:00");
-    expect(row.get("[data-testid=line-ends]").text()).toBe("Koniec: 21.11.2026, 00:00:00");
+    expect(row.get("[data-testid=line-starts]").text()).toBe("Początek: 11.11.2026, 00:00");
+    expect(row.get("[data-testid=line-ends]").text()).toBe("Koniec: 21.11.2026, 00:00");
   });
 
   it.each([
@@ -177,11 +178,28 @@ describe("PromotionsView", () => {
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions");
   });
 
-  it("has no search: the API cannot search promotions", async () => {
+  it("searches by a part of the name after a pause in typing and writes it to the address", async () => {
     serve({ "": { items: [item("A")], next: null } });
     wrapper = await mountView();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const search = wrapper.get("[data-testid=search]");
+    expect(search.attributes("aria-label")).toBe("Szukaj po nazwie");
+    expect(search.attributes("maxlength")).toBe("100");
 
-    expect(wrapper.find("[data-testid=search]").exists()).toBe(false);
+    await search.setValue("zim");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    expect(queries().at(-1)).toEqual({ q: "zim" });
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions?q=zim");
+  });
+
+  it("filters by type with the Select „Rodzaj” and writes it to the address", async () => {
+    serve({ "": { items: [item("A")], next: null } });
+    wrapper = await mountView(["admin"], "/promotions?type=cart");
+
+    expect(queries()).toEqual([{ type: "cart" }]);
+    expect(wrapper.get("[data-testid=type-filter]").text()).toBe("Rodzaj: Koszykowe");
   });
 
   describe("the state in the address", () => {
@@ -216,7 +234,7 @@ describe("PromotionsView", () => {
       expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Aktywne");
     });
 
-    it("clears the filter and the page size with „Wyczyść filtry”, and puts the focus in the filter", async () => {
+    it("clears the filter and the page size with „Wyczyść filtry”, and puts the focus in the search", async () => {
       serve({ "": { items: [item("A")], next: null } });
       wrapper = await mountView(["admin"], "/promotions?status=active&perPage=10");
       mocks.get.mockClear();
@@ -227,7 +245,7 @@ describe("PromotionsView", () => {
       expect(queries()).toEqual([{}]);
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(false);
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=status-filter]").element);
+      expect(document.activeElement).toBe(wrapper.get("[data-testid=search]").element);
     });
   });
 

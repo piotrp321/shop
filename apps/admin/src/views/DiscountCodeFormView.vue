@@ -202,7 +202,7 @@ const crumbs = computed(() => [
         v-else-if="termsLocked"
         data-testid="terms-locked-note"
       >
-        <AlertDescription>Kod już obowiązuje: rodzaj, wartość, minimum, początek i łączenie z promocjami są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.</AlertDescription>
+        <AlertDescription>Kod już obowiązuje: rodzaj, wartość, minimum, początek i łączenie z promocjami są zablokowane. {{ limitLocked ? "Możesz zmienić koniec i „Aktywny”; limitu, którego kod nie ma, nie można już dodać." : "Możesz zmienić koniec, „Aktywny” i limit." }}</AlertDescription>
       </Alert>
       <Alert
         v-if="error"
@@ -451,7 +451,7 @@ const crumbs = computed(() => [
                   <span
                     v-if="limitLocked"
                     data-testid="limit-locked-note"
-                  >Limitu nie można dodać kodowi, który już obowiązuje.</span>
+                  >Kod już obowiązuje bez limitu, więc limitu nie można dodać.</span>
                 </template>
               </FormField>
             </div>

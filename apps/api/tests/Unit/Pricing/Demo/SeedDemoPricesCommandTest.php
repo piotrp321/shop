@@ -16,6 +16,7 @@ use App\Pricing\Infrastructure\Demo\YamlDemoPromotionSource;
 use App\Pricing\UI\Console\SeedDemoPricesCommand;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Pricing\FixedPricingClock;
+use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryVariantsForPricing;
 use App\Tests\Unit\Pricing\SpyPricingReset;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -201,7 +202,7 @@ final class SeedDemoPricesCommandTest extends TestCase
             new YamlDemoPriceSource($this->file),
             new DemoPriceSeeder(new InMemoryVariantsForPricing($variants), $this->bus),
             new YamlDemoPromotionSource($this->promotionsFile),
-            new DemoPromotionSeeder(new InMemoryVariantsForPricing($variants), $this->bus, new FixedPricingClock('2026-11-10T12:00:00Z')),
+            new DemoPromotionSeeder(new InMemoryVariantsForPricing($variants), $this->bus, new FixedPricingClock('2026-11-10T12:00:00Z'), new InMemoryCatalogCategories()),
             new YamlDemoDiscountCodeSource($this->codesFile),
             new DemoDiscountCodeSeeder($this->bus, new FixedPricingClock('2026-11-10T12:00:00Z')),
             $this->reset,

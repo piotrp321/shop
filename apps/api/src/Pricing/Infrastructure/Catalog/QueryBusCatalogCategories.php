@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Catalog;
 
 use App\Catalog\Application\Query\CategoryMembershipHistory;
+use App\Catalog\Application\Query\GetCategoryIdsBySlugPaths;
 use App\Catalog\Application\Query\GetCategoryMembershipHistory;
 use App\Catalog\Application\Query\GetCategoryNames;
 use App\Catalog\Application\Query\GetVariantCategories;
@@ -48,6 +49,15 @@ final class QueryBusCatalogCategories implements CatalogCategories
         \assert($history instanceof CategoryMembershipHistory);
 
         return new CategoryMembership($history->productCategories, $history->productChanges, $history->parents, $history->parentChanges);
+    }
+
+    public function idsBySlugPath(array $slugPaths): array
+    {
+        $ids = $this->handle(new GetCategoryIdsBySlugPaths($slugPaths));
+        \assert(\is_array($ids));
+
+        /** @var array<string, string> $ids */
+        return $ids;
     }
 
     public function namesOf(array $categoryIds): array

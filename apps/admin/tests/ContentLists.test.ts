@@ -31,6 +31,7 @@ function banner(index: number, overrides: Partial<Banner> = {}): Banner {
     linkPath: null,
     linkLabel: null,
     active: true,
+    display: "visible",
     visibleFrom: null,
     visibleUntil: null,
     version: 1,
@@ -98,7 +99,7 @@ describe("the lists of the content", () => {
     it("lists the banners in the order of the API with the thumbnail, the state and the window, and counts them against the limit", async () => {
       serve({
         "/api/v1/admin/content/banners": {
-          items: [banner(0, { visibleFrom: "2026-12-01T00:00:00Z", visibleUntil: "2026-12-31T00:00:00Z" }), banner(1, { active: false })],
+          items: [banner(0, { visibleFrom: "2026-12-01T00:00:00Z", visibleUntil: "2026-12-31T00:00:00Z" }), banner(1, { active: false, display: "inactive" })],
         },
       });
       wrapper = await mountList(ContentBannersView);
@@ -106,8 +107,8 @@ describe("the lists of the content", () => {
       expect(wrapper.get("h1").text()).toBe("Banery");
       expect(wrapper.findAll("[data-testid=banner-row]").map((row) => row.get("[data-testid=banner-link]").text())).toEqual(["Baner 0", "Baner 1"]);
       expect(wrapper.get("[data-testid=banner-image]").attributes("src")).toBe("https://img.example.com/a-320.webp");
-      expect(wrapper.findAll("[data-testid=banner-status]").map((badge) => badge.text())).toEqual(["Aktywny", "Nieaktywny"]);
-      expect(wrapper.get("[data-testid=banner-window]").text()).toBe("od 01.12.2026, 01:00:00 do 31.12.2026, 01:00:00");
+      expect(wrapper.findAll("[data-testid=banner-status]").map((badge) => badge.text())).toEqual(["Widoczny", "Nieaktywny"]);
+      expect(wrapper.get("[data-testid=banner-window]").text()).toBe("od 01.12.2026, 01:00 do 31.12.2026, 01:00");
       expect(wrapper.get("[data-testid=banner-count]").text()).toBe("Banery: 2 z 10");
       expect(wrapper.find("[data-testid=add-banner]").exists()).toBe(true);
     });

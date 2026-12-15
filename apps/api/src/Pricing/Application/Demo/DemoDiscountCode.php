@@ -24,6 +24,8 @@ final readonly class DemoDiscountCode
         public ?int $minimumOrderGross,
         public int $startsInDays,
         public ?int $endsInDays,
+        public ?int $usageLimit = null,
+        public bool $enabled = true,
     ) {
     }
 }

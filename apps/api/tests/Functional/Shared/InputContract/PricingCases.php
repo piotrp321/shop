@@ -62,7 +62,7 @@ final class PricingCases
 
         // The other cases of the parameters of the list of promotions have Polish messages of their own already.
         $promotion = PromotionCursor::after(new ListedPromotion(Uuid::v7()->toRfc4122(), 'Wiosna', new PromotionTermsView('catalog', 'percent', 10, null, null, null, false, true, true, true), $now, $now->modify('+7 days'), 1, 1))->encode();
-        foreach (['perPage[]=x' => 'perPage=100', 'perPage=abc' => 'perPage=100', 'status[]=x' => 'status=active', 'after[]=x' => 'after='.$promotion] as $invalid => $valid) {
+        foreach (['perPage[]=x' => 'perPage=100', 'perPage=abc' => 'perPage=100', 'status[]=x' => 'status=active', 'type[]=x' => 'type=cart', 'q[]=x' => 'q=zima', 'after[]=x' => 'after='.$promotion] as $invalid => $valid) {
             $parameter = strstr($invalid, '=', true);
             $parameter = str_replace('[]', '', (string) $parameter);
             yield InputCase::query(self::PROMOTIONS, $staff, $none, $parameter, $invalid, $valid, $invalid, [[$parameter, ValidatorRows::TYPE]]);

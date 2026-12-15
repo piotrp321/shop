@@ -48,9 +48,9 @@ final class SeedDemoContentTest extends KernelTestCase
         $tester = $this->tester();
 
         self::assertSame(Command::SUCCESS, $tester->execute([]), $tester->getDisplay());
-        self::assertStringContainsString('banners: 3, sections: 3, featured categories: 7, pages: 6', $tester->getDisplay());
-        self::assertSame([0, 1, 2], $this->connection->fetchFirstColumn('SELECT position FROM content_banner ORDER BY position'));
-        self::assertSame(['new', 'promotions', 'category'], $this->connection->fetchFirstColumn('SELECT kind FROM content_home_section ORDER BY position'));
+        self::assertStringContainsString('banners: 5, sections: 4, featured categories: 7, pages: 6', $tester->getDisplay());
+        self::assertSame([0, 1, 2, 3, 4], $this->connection->fetchFirstColumn('SELECT position FROM content_banner ORDER BY position'));
+        self::assertSame(['new', 'promotions', 'category', 'category'], $this->connection->fetchFirstColumn('SELECT kind FROM content_home_section ORDER BY position'));
         $stored = $this->connection->fetchOne('SELECT category_ids FROM content_featured_category');
         self::assertIsString($stored);
         $featured = json_decode($stored, true, flags: \JSON_THROW_ON_ERROR);
@@ -68,8 +68,8 @@ final class SeedDemoContentTest extends KernelTestCase
         $second = $this->tester();
         self::assertSame(Command::SUCCESS, $second->execute([]), $second->getDisplay());
 
-        self::assertSame(3, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
-        self::assertSame(3, $this->connection->fetchOne('SELECT count(*) FROM content_home_section'));
+        self::assertSame(5, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+        self::assertSame(4, $this->connection->fetchOne('SELECT count(*) FROM content_home_section'));
         self::assertSame(1, $this->connection->fetchOne('SELECT version FROM content_featured_category'));
     }
 
@@ -109,7 +109,7 @@ final class SeedDemoContentTest extends KernelTestCase
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
 
         self::assertSame(Command::SUCCESS, $tester->execute(['--force-reset' => true]), $tester->getDisplay());
-        self::assertSame(3, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
+        self::assertSame(5, $this->connection->fetchOne('SELECT count(*) FROM content_banner'));
     }
 
     private function tester(string $environment = 'test'): CommandTester

@@ -4754,6 +4754,13 @@ export interface components {
              * @enum {string|null}
              */
             status: "planned" | "active" | "ended" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            type: "catalog" | "cart" | null;
+            /** @default null */
+            q: string | null;
             /** @default null */
             after: string | null;
             /** @default 25 */
@@ -5788,6 +5795,12 @@ export interface components {
             linkLabel: string | null;
             /** @example true */
             active: boolean;
+            /**
+             * @description What the store does with the banner at the moment of the read: shown (`visible`), active but its window has not begun (`scheduled`) or is over (`ended`), or switched off (`inactive`).
+             * @example visible
+             * @enum {string}
+             */
+            display: "visible" | "scheduled" | "ended" | "inactive";
             /**
              * Format: date-time
              * @example 2026-12-01T00:00:00Z
@@ -15799,6 +15812,10 @@ export interface operations {
             query?: {
                 /** @description Only the promotions in this status now. */
                 status?: "planned" | "active" | "ended";
+                /** @description Only the promotions of this type. */
+                type?: "catalog" | "cart";
+                /** @description Only the promotions with this part in the name, in any position and without regard to case (1 to 100 characters). */
+                q?: string;
                 /** @description The `next` cursor of the previous page. */
                 after?: string;
                 /** @description Page size. */

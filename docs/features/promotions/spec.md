@@ -370,11 +370,12 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
 
 - Menu „Promocje” (`/promotions`). Przyciski zmian widzą tylko role `admin` i `marketing` (role z `/me`; API sprawdza
   niezależnie).
-- Lista w standardzie listy (okruszki „Pulpit › Marketing › Promocje”): filtr statusu jako `Select` „Status”, rozmiar
-  strony 10/25/50 (domyślnie 25) i stronicowanie kursorami; stan (`status`, `perPage`) jest w adresie. API nie szuka
-  promocji, więc lista nie ma wyszukiwania. Kolumny: nazwa, rodzaj (Katalogowa, Koszykowa), obniżka (`format.ts`:
+- Lista w standardzie listy (okruszki „Pulpit › Marketing › Promocje”): filtr statusu jako `Select` „Status”, filtr rodzaju „Rodzaj” (katalogowe, koszykowe; `type`), wyszukiwanie po fragmencie
+  nazwy (`q`, `ILIKE` bez nowego indeksu, 1–100 znaków, reguła tekstu), rozmiar strony 10/25/50 (domyślnie 25)
+  i stronicowanie kursorami; stan (`status`, `type`, `q`, `perPage`) jest w adresie, a filtry trafiają też do eksportu CSV.
+  Kolumny: nazwa, rodzaj (Katalogowa, Koszykowa), obniżka (`format.ts`:
   procent, kwota albo „Darmowa dostawa”), zasięg (warianty: liczba; kategoria: jej nazwa albo „Kategoria (usunięta)”;
-  koszykowa: „od <minimum>”), początek i koniec, status jako `Badge`; rodzaj i zasięg znikają poniżej `lg`. Akcja
+  koszykowa: „od <minimum>”), początek i koniec (data i godzina w dwóch wierszach), status jako `Badge`; rodzaj i zasięg znikają poniżej `lg`. Akcja
   wiersza „Edytuj: <nazwa>” i „Dodaj promocję” tylko dla `admin` i `marketing`.
 - Formularz w standardzie formularza: karta „Dane promocji” (nazwa, rodzaj: katalogowa albo koszykowa, rodzaj obniżki:
   procent, kwota, a dla koszykowej też darmowa dostawa, wartość obniżki, minimalna wartość produktów w zł tylko dla
@@ -414,7 +415,10 @@ i `marketing`, pozostali 403). Ciało `POST`/`PUT` ma wszystkie klucze: `name`, 
 ## Dane demo (`make seed` i generator)
 
 - `fixtures/promotions.yaml`: kilka promocji demo różnych rodzajów (katalogowe procentowe i kwotowe na wzorcach
-  kluczy wariantów albo na kategorii, koszykowe z minimum, darmowa dostawa), start w chwili seeda, koniec za 30 dni.
+  kluczy wariantów albo na kategorii, koszykowe z minimum, darmowa dostawa), start w chwili seeda (opcjonalnie `startsInDays`: promocja zaplanowana), koniec za 90 dni; promocja kategorii
+  ma `category` (ścieżka slugów) zamiast `variants`; progi koszykowe są osiągalne (5% od 1 500 zł, darmowa dostawa od 250 zł,
+  poniżej progów darmowej dostawy metod dostawy). Promocji zakończonej seed nie tworzy (komenda planowania nie przyjmuje
+  początku z przeszłości); zakończone daje generator.
   Ładuje `pricing:seed-demo` po cenach (źródło `seed`, więc zdarzenia nie unieważniają cache; robi to końcowe
   `storefront:cache:purge-all`), z wiadomościami końca promocji na kolejce `promotions`. Generator
   (`docs/features/demo-data/spec.md`) tworzy zakończone promocje w historii.
