@@ -98,6 +98,31 @@
                                 "all"
                             ]
                         }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Only the jobs in this status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "running",
+                                "completed",
+                                "failed",
+                                "cancelled"
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -614,6 +639,34 @@
                             "enum": [
                                 "mine",
                                 "all"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Only the jobs in this status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "validating",
+                                "awaiting_approval",
+                                "running",
+                                "completed",
+                                "completed_with_errors",
+                                "failed",
+                                "cancelled"
                             ]
                         }
                     }
@@ -16093,6 +16146,16 @@
                             "mine",
                             "all"
                         ]
+                    },
+                    "type": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -19760,8 +19823,13 @@
                             "return_request_submitted",
                             "refund_required",
                             "export_finished",
+                            "export_failed",
+                            "export_cancelled",
                             "import_awaiting_approval",
-                            "import_finished"
+                            "import_finished",
+                            "import_finished_with_errors",
+                            "import_failed",
+                            "import_cancelled"
                         ]
                     },
                     "subjectId": {

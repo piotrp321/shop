@@ -17,10 +17,20 @@ const TEXTS: Record<NotificationType, (label: string | null) => string> = {
   review_pending: () => "Nowa opinia czeka na moderację",
   return_request_submitted: (label) => (label ? `Nowe zgłoszenie zwrotu lub reklamacji ${label}` : "Nowe zgłoszenie zwrotu lub reklamacji"),
   refund_required: () => "Płatność czeka na ręczny zwrot",
-  export_finished: () => "Twój eksport się zakończył",
-  import_awaiting_approval: () => "Twój import czeka na zatwierdzenie",
-  import_finished: () => "Twój import się zakończył",
+  export_finished: (label) => withFile("Eksport gotowy do pobrania", label),
+  export_failed: (label) => withFile("Eksport nieudany", label),
+  export_cancelled: (label) => withFile("Eksport anulowany", label),
+  import_awaiting_approval: (label) => withFile("Import czeka na zatwierdzenie", label),
+  import_finished: (label) => withFile("Import zakończony", label),
+  import_finished_with_errors: (label) => withFile("Import zakończony z błędami", label),
+  import_failed: (label) => withFile("Import nieudany", label),
+  import_cancelled: (label) => withFile("Import anulowany", label),
 };
+
+/** The label of an own export or import is the name of its file. */
+function withFile(text: string, file: string | null): string {
+  return file ? `${text}: ${file}` : text;
+}
 
 /** The Polish sentence of a notification; the panel builds it from the type, the API sends no text. */
 export function notificationText(notification: Pick<StaffNotification, "type" | "label">): string {
@@ -37,10 +47,21 @@ export function notificationTarget(notification: Pick<StaffNotification, "type" 
     case "refund_required":
       return { name: "payment-refunds" };
     case "export_finished":
-      return { name: "exports" };
+      return { name: "exports", query: { status: "completed" } };
+    case "export_failed":
+      return { name: "exports", query: { status: "failed" } };
+    case "export_cancelled":
+      return { name: "exports", query: { status: "cancelled" } };
     case "import_awaiting_approval":
+      return { name: "imports", query: { status: "awaiting_approval" } };
     case "import_finished":
-      return { name: "imports" };
+      return { name: "imports", query: { status: "completed" } };
+    case "import_finished_with_errors":
+      return { name: "imports", query: { status: "completed_with_errors" } };
+    case "import_failed":
+      return { name: "imports", query: { status: "failed" } };
+    case "import_cancelled":
+      return { name: "imports", query: { status: "cancelled" } };
   }
 }
 

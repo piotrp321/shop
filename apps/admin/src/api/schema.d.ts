@@ -3384,6 +3384,10 @@ export interface components {
              * @enum {string}
              */
             author: "mine" | "all";
+            /** @default null */
+            type: string | null;
+            /** @default null */
+            status: string | null;
         };
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
@@ -5171,7 +5175,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "review_pending" | "return_request_submitted" | "refund_required" | "export_finished" | "import_awaiting_approval" | "import_finished";
+            type: "review_pending" | "return_request_submitted" | "refund_required" | "export_finished" | "export_failed" | "export_cancelled" | "import_awaiting_approval" | "import_finished" | "import_finished_with_errors" | "import_failed" | "import_cancelled";
             /**
              * Format: uuid
              * @description The review, return request, payment, export or import the notification is about.
@@ -7183,6 +7187,10 @@ export interface operations {
                 perPage?: number;
                 /** @description An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
                 author?: "mine" | "all";
+                /** @description Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list. */
+                type?: string;
+                /** @description Only the jobs in this status. */
+                status?: "pending" | "running" | "completed" | "failed" | "cancelled";
             };
             header?: never;
             path?: never;
@@ -7563,6 +7571,10 @@ export interface operations {
                 perPage?: number;
                 /** @description An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way. */
                 author?: "mine" | "all";
+                /** @description Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list. */
+                type?: string;
+                /** @description Only the jobs in this status. */
+                status?: "pending" | "validating" | "awaiting_approval" | "running" | "completed" | "completed_with_errors" | "failed" | "cancelled";
             };
             header?: never;
             path?: never;

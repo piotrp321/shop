@@ -108,7 +108,7 @@ final readonly class DbalImportJobs implements ImportJobs
                 [$reason, $id],
             );
             if ($refused) {
-                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
+                $this->notifyOwner($id, 'finished_at');
             }
         });
     }
@@ -145,7 +145,7 @@ final readonly class DbalImportJobs implements ImportJobs
                 [Types::DATETIMETZ_IMMUTABLE],
             );
             // The owner is told, whoever cancelled it.
-            $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
+            $this->notifyOwner($id, 'finished_at');
 
             return $previous;
         });
@@ -181,7 +181,7 @@ final readonly class DbalImportJobs implements ImportJobs
         $this->connection->executeStatement('DELETE FROM backoffice_import WHERE id = ?', [$id]);
     }
 
-    public function page(?string $staffId, array $types, ?ExportListCursor $after, int $limit): array
+    public function page(?string $staffId, array $types, ?string $status, ?ExportListCursor $after, int $limit): array
     {
         $where = ['type IN (:types)'];
         $parameters = ['types' => $types, 'limit' => $limit];
@@ -189,6 +189,10 @@ final readonly class DbalImportJobs implements ImportJobs
         if (null !== $staffId) {
             $where[] = 'staff_id = :staff';
             $parameters['staff'] = $staffId;
+        }
+        if (null !== $status) {
+            $where[] = 'status = :status';
+            $parameters['status'] = $status;
         }
         if (null !== $after) {
             $where[] = '(created_at, id) < (:createdAt, :id)';
@@ -233,7 +237,7 @@ final readonly class DbalImportJobs implements ImportJobs
                 ['pending' => Types::DATETIMETZ_IMMUTABLE, 'awaiting' => Types::DATETIMETZ_IMMUTABLE],
             );
             foreach ($rows as $row) {
-                $this->notifyOwner(self::text($row['id']), NotificationType::ImportFinished, 'finished_at');
+                $this->notifyOwner(self::text($row['id']), 'finished_at');
             }
 
             return $rows;
@@ -577,7 +581,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if (LeaseState::Held === $state) {
                 $this->connection->executeStatement('DELETE FROM backoffice_import_error WHERE import_id = ?', [$id]);
-                $this->notifyOwner($id, NotificationType::ImportAwaitingApproval, 'validated_at');
+                $this->notifyOwner($id, 'validated_at');
             }
 
             return $state;
@@ -601,7 +605,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if (LeaseState::Held === $state) {
                 $this->clearWork($id);
-                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
+                $this->notifyOwner($id, 'finished_at');
             }
 
             return $state;
@@ -627,7 +631,7 @@ final readonly class DbalImportJobs implements ImportJobs
             );
             if ($failed) {
                 $this->clearWork($id);
-                $this->notifyOwner($id, NotificationType::ImportFinished, 'finished_at');
+                $this->notifyOwner($id, 'finished_at');
             }
 
             return $failed;
@@ -736,15 +740,17 @@ final readonly class DbalImportJobs implements ImportJobs
     }
 
     /**
-     * The own notification of the end of a phase, in the transaction of the change of status (staff-profile spec).
+     * The own notification of the end of a phase, in the transaction of the change of status (staff-profile spec):
+     * validated_at is the wait for the approval, finished_at the end by the status; the label is the name of the file.
      */
-    private function notifyOwner(string $id, NotificationType $type, string $atColumn): void
+    private function notifyOwner(string $id, string $atColumn): void
     {
-        /** @var array{type: string, staff_id: string, at: string|null}|false $row */
-        $row = $this->connection->fetchAssociative('SELECT type, staff_id, '.$atColumn.' AS at FROM backoffice_import WHERE id = ?', [$id]);
+        /** @var array{status: string, staff_id: string, file_name: string, at: string|null}|false $row */
+        $row = $this->connection->fetchAssociative('SELECT status, staff_id, file_name, '.$atColumn.' AS at FROM backoffice_import WHERE id = ?', [$id]);
         if (false === $row || null === $row['at']) {
             return;
         }
-        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable($row['at']), $row['staff_id'], $row['type']));
+        $type = 'validated_at' === $atColumn ? NotificationType::ImportAwaitingApproval : NotificationType::importEnded($row['status']);
+        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable($row['at']), $row['staff_id'], $row['file_name']));
     }
 }

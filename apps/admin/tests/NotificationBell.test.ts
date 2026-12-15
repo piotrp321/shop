@@ -118,4 +118,13 @@ describe("notification texts", () => {
     expect(notificationText(request)).toBe("Nowe zgłoszenie zwrotu lub reklamacji R-1/1");
     expect(notificationTarget(request)).toEqual({ name: "return-request", params: { requestId: "q1" } });
   });
+
+  it("names the outcome and the file of an own transfer and leads to its list in that status", () => {
+    const failed = { type: "import_failed", subjectId: "i1", label: "ceny.csv" } as const;
+    expect(notificationText(failed)).toBe("Import nieudany: ceny.csv");
+    expect(notificationTarget(failed)).toEqual({ name: "imports", query: { status: "failed" } });
+    const ready = { type: "export_finished", subjectId: "e1", label: null } as const;
+    expect(notificationText(ready)).toBe("Eksport gotowy do pobrania");
+    expect(notificationTarget(ready)).toEqual({ name: "exports", query: { status: "completed" } });
+  });
 });

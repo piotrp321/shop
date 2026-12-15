@@ -4,9 +4,10 @@ import type { components } from "@/api/schema";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
-import { createExport, type ExportJob } from "./csvExport";
+import { createExport, EXPORT_STATUSES, type ExportJob, type ExportType, isExportType } from "./csvExport";
 
 export type ExportAuthor = "mine" | "all";
+export type ExportStatus = ExportJob["status"];
 
 /** The page sizes of the list; 25 is the default of the API, so it is not sent. */
 export const PER_PAGE_OPTIONS = [10, 25, 50];
@@ -52,6 +53,14 @@ export function useExportList() {
       parse: (raw) => (raw === "mine" || raw === "all" ? raw : null),
       fallback: "all",
     } satisfies ListParam<ExportAuthor, ExportAuthor>,
+    type: {
+      parse: (raw) => (isExportType(raw) ? raw : null),
+      fallback: null,
+    } satisfies ListParam<ExportType, null>,
+    status: {
+      parse: (raw) => (Object.hasOwn(EXPORT_STATUSES, raw) ? (raw as ExportStatus) : null),
+      fallback: null,
+    } satisfies ListParam<ExportStatus, null>,
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
       fallback: DEFAULT_PER_PAGE,
@@ -59,9 +68,15 @@ export function useExportList() {
   });
 
   async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ExportJob>> {
-    const apiQuery: { author?: ExportAuthor; after?: string; perPage?: number } = {};
+    const apiQuery: { author?: ExportAuthor; type?: ExportType; status?: ExportStatus; after?: string; perPage?: number } = {};
     if (query.author !== "all") {
       apiQuery.author = query.author;
+    }
+    if (query.type !== null) {
+      apiQuery.type = query.type;
+    }
+    if (query.status !== null) {
+      apiQuery.status = query.status;
     }
     if (query.perPage !== DEFAULT_PER_PAGE) {
       apiQuery.perPage = query.perPage;
@@ -109,6 +124,17 @@ export function useExportList() {
   function setAuthor(author: ExportAuthor): void {
     url.set({ author });
   }
+
+  function setType(type: ExportType | null): void {
+    url.set({ type });
+  }
+
+  function setStatus(status: ExportStatus | null): void {
+    url.set({ status });
+  }
+
+  /** True while the author, the type or the status is set: the list is then empty „for the filters”. */
+  const filtered = computed(() => url.query.value.author !== "all" || url.query.value.type !== null || url.query.value.status !== null);
 
   function setPerPage(size: number): void {
     url.set({ perPage: size });
@@ -209,6 +235,10 @@ export function useExportList() {
     range: pager.range,
     total: pager.total,
     setAuthor,
+    setType,
+    setStatus,
+    filtered,
+    clearFilters: () => url.set({ author: "all", type: null, status: null }),
     setPerPage,
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,

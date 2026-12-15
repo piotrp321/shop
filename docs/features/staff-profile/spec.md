@@ -29,8 +29,10 @@ Minimal (`docs/adr/ui-reference-templates.md`).
 - Zdarzenia: opinia trafia do moderacji (nowa albo zmieniona po moderacji; zmiana opinii wciąż czekającej nie jest
   nowym zdarzeniem), zgłoszenie zwrotu lub reklamacji, zwrot płatności do wykonania, koniec własnego eksportu,
   własny import czeka na zatwierdzenie, koniec własnego importu. Koniec to też porażka, odrzucenie pliku i anulowanie,
-  niezależnie od tego, kto anulował (właściciel, administrator, porzucenie przez `transfers-purge`); typy
-  `export_finished` i `import_finished`, moment `finished_at`. Bez niskich stanów magazynowych.
+  niezależnie od tego, kto anulował (właściciel, administrator, porzucenie przez `transfers-purge`); typ mówi o wyniku
+  (`export_finished`, `export_failed`, `export_cancelled`, `import_finished`, `import_finished_with_errors`,
+  `import_failed`, `import_cancelled`), etykieta to nazwa pliku, moment `finished_at`. Klik prowadzi do listy zadań
+  z filtrem statusu wyniku. Bez niskich stanów magazynowych.
 - Zapis synchroniczny w transakcji zmiany: port `StaffAlerts` modułu (Review, Ordering, Payment) z adapterem
   wołającym port `StaffNotifications` Backoffice; eksport i import zapisują w transakcji zmiany statusu. Bez zdarzeń,
   konsumentów i transportów.

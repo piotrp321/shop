@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, ClipboardCheck, Download, MessageSquareText, RotateCcw, Undo2, Upload } from "lucide-vue-next";
+import { Bell, CircleX, ClipboardCheck, Download, MessageSquareText, RotateCcw, TriangleAlert, Undo2, Upload } from "lucide-vue-next";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { toast } from "vue-sonner";
@@ -20,8 +20,13 @@ const ICONS = {
   return_request_submitted: Undo2,
   refund_required: RotateCcw,
   export_finished: Download,
+  export_failed: TriangleAlert,
+  export_cancelled: CircleX,
   import_awaiting_approval: ClipboardCheck,
   import_finished: Upload,
+  import_finished_with_errors: TriangleAlert,
+  import_failed: TriangleAlert,
+  import_cancelled: CircleX,
 } as const;
 
 const name = computed(() => (store.unread > 0 ? `Powiadomienia, nieprzeczytane: ${countLabel(store.unread)}` : "Powiadomienia"));
