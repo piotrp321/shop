@@ -10,7 +10,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Creates the demo delivery methods through CreateDeliveryMethod (the `command.bus`, injected by the parameter name),
- * all active. The list is already validated; the methods must not exist yet (see DeliveryReset).
+ * active or inactive as the file says. The list is already validated; the methods must not exist yet (see DeliveryReset).
  */
 final readonly class DemoDeliveryMethodSeeder
 {
@@ -32,7 +32,7 @@ final readonly class DemoDeliveryMethodSeeder
                 $method->description,
                 $method->priceGross,
                 $method->freeFromGross,
-                true,
+                $method->active,
                 $method->position,
                 $method->trackingUrlTemplate,
                 $method->kind,

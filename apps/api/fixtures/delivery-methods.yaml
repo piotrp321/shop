@@ -1,10 +1,14 @@
-# Demo delivery methods created by `delivery:seed-demo` (`make seed`), all active, in the order of this file. Each method
-# has a `name` (1 to 100 characters, unique without regard to case), an optional `description` (the time of the delivery,
-# up to 200 characters, one line), a `priceGross` (grosze, 0 to 99999999), an optional `freeFromGross` (grosze: free from
-# this value of the goods after discounts), a `position` (0 to 999, ascending in the cart and the checkout) and an
-# optional `trackingUrlTemplate` (https:// with a host name and `{numer}` exactly once) and an optional `kind`
-# (`courier` by default, `pickup_point` for a pickup point chosen in the checkout). A method the domain would refuse
-# (or a repeated name) stops the seed with an error and nothing is changed.
+# Demo delivery methods created by `delivery:seed-demo` (`make seed`) in the order of this file. Each method has a `name`
+# (1 to 100 characters, unique without regard to case), an optional `description` (the time of the delivery, up to 200
+# characters, one line), a `priceGross` (grosze, 0 to 99999999), an optional `freeFromGross` (grosze: free from this
+# value of the goods after the catalog promotions, before the cart discount and the code), a `position` (0 to 999,
+# ascending in the cart and the checkout), an optional `trackingUrlTemplate` (https:// with a host name and `{numer}`
+# exactly once), an optional `kind` (`courier` by default, `pickup_point` for a pickup point chosen in the checkout) and
+# an optional `active` (true by default; at most 20 active). A method the domain would refuse (or a repeated name) stops
+# the seed with an error and nothing is changed.
+#
+# `orderShare` is read only by the generator (`make seed-scale`): the relative share of the generated orders that take
+# the method, 0 for none; an inactive method takes none.
 #
 # E2E tests assume these methods without counting them; the tests of the panel create their own methods (unique names,
 # dearer than these, position 999) and leave them inactive.
@@ -15,12 +19,21 @@
   freeFromGross: 29900
   position: 10
   trackingUrlTemplate: "https://tracking.example.com/{numer}"
+  orderShare: 65
 
 - name: "Kurier ekspresowy"
   description: "Dostawa następnego dnia roboczego"
   priceGross: 3999
   freeFromGross: 99900
   position: 20
+  orderShare: 15
+
+- name: "Kurier ekspresowy – dostawa w dniu zamówienia"
+  description: "Zamówienia złożone do 12:00 dostarczamy tego samego dnia"
+  priceGross: 4999
+  position: 25
+  trackingUrlTemplate: "https://tracking.example.com/{numer}"
+  orderShare: 8
 
 - name: "Odbiór w punkcie"
   description: "Odbiór w wybranym punkcie w 2–3 dni robocze"
@@ -29,3 +42,13 @@
   position: 30
   trackingUrlTemplate: "https://tracking.example.com/{numer}"
   kind: pickup_point
+  orderShare: 12
+
+- name: "Kurier – dostawa w sobotę"
+  description: "Dostawa w najbliższą sobotę"
+  priceGross: 2499
+  freeFromGross: 49900
+  position: 40
+  trackingUrlTemplate: "https://tracking.example.com/{numer}"
+  active: false
+  orderShare: 0

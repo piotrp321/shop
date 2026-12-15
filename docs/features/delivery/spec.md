@@ -463,9 +463,12 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 
 ## W12. Dane demo i seed
 
-- `apps/api/fixtures/delivery-methods.yaml`: „Kurier standardowy” (19,99 zł, darmowa od 299,00 zł, „Dostawa w 2–3 dni
-  robocze”, kolejność 10, szablon `https://tracking.example.com/{numer}`) i „Kurier ekspresowy” (39,99 zł, darmowa od
-  999,00 zł, „Dostawa następnego dnia roboczego”, kolejność 20, bez szablonu).
+- `apps/api/fixtures/delivery-methods.yaml`, pięć metod (szablon śledzenia `https://tracking.example.com/{numer}` poza
+  „Kurierem ekspresowym”): „Kurier standardowy” (19,99 zł, darmowa od 299,00 zł, kolejność 10), „Kurier ekspresowy”
+  (39,99 zł, darmowa od 999,00 zł, kolejność 20), „Kurier ekspresowy – dostawa w dniu zamówienia” (49,99 zł, bez progu,
+  kolejność 25), „Odbiór w punkcie” (`pickup_point`, 9,99 zł, darmowa od 199,00 zł, kolejność 30) i nieaktywny „Kurier –
+  dostawa w sobotę” (24,99 zł, darmowa od 499,00 zł, kolejność 40). Pole `active` (domyślnie `true`) ustawia seed,
+  `orderShare` czyta tylko generator zamówień (`docs/features/demo-data/spec.md`).
 - Komenda `delivery:seed-demo` (warstwa UI Delivery): usuwa metody i ładuje plik; w `prod` tylko z `--force-reset`
   (wzorzec `ordering:seed-demo`). `bin/seed-demo` uruchamia ją po `pricing`.
 - Generator danych demo: zamówienia historii z metodą, kosztem i udziałami VAT dostawy (`docs/features/demo-data/spec.md`,

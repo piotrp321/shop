@@ -11,7 +11,7 @@ use App\Delivery\Domain\InvalidDeliveryMethod;
 /**
  * The demo delivery methods in the order of the file. Every method is checked with the value objects the
  * CreateDeliveryMethod handler builds, so a method the seed would be refused is refused here, before anything is
- * reset; so are a repeated name (without regard to case) and more methods than may be active.
+ * reset; so are a repeated name (without regard to case) and more active methods than may be.
  */
 final readonly class DemoDeliveryMethodList
 {
@@ -29,8 +29,8 @@ final readonly class DemoDeliveryMethodList
         if ([] === $methods) {
             throw new \InvalidArgumentException('The demo delivery methods must name at least one method.');
         }
-        if (\count($methods) > DeliveryMethod::MAX_ACTIVE) {
-            throw new \InvalidArgumentException(\sprintf('The demo delivery methods are all active, so there may be at most %d of them.', DeliveryMethod::MAX_ACTIVE));
+        if (\count(array_filter($methods, static fn (DemoDeliveryMethod $method): bool => $method->active)) > DeliveryMethod::MAX_ACTIVE) {
+            throw new \InvalidArgumentException(\sprintf('There may be at most %d active demo delivery methods.', DeliveryMethod::MAX_ACTIVE));
         }
 
         $seen = [];

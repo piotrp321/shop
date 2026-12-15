@@ -73,8 +73,8 @@ use Symfony\Component\Uid\Uuid;
  * The guest access token and the idempotency keys of the order and the payment are random (random_bytes), never from
  * the seed, which is public: an order cannot be read or placed again from a value computed from the seed.
  *
- * Every order has a delivery as PlaceOrder copies it (DeliveryMethods: about 70% the standard courier, 20% the express
- * courier, 10% the pickup point of fixtures/delivery-methods.yaml): the cost of the method (0 from its threshold, compared
+ * Every order has a delivery as PlaceOrder copies it (DeliveryMethods: the active methods of
+ * fixtures/delivery-methods.yaml by their `orderShare`): the cost of the method (0 from its threshold, compared
  * with the goods before the code), split over the VAT rates of the goods by DeliveryCostSplit and added to the totals,
  * so the payment, the refunds (the gross total, the delivery included: every return is whole) and the invoice follow it.
  * An order to a pickup point has a generated point in the city of the contact and its billing details instead of a

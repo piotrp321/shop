@@ -16,7 +16,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Removes every delivery method and creates the demo ones of fixtures/delivery-methods.yaml, all active.
+ * Removes every delivery method and creates the demo ones of fixtures/delivery-methods.yaml.
  * Exit codes: 0 the methods are in place, 1 the guard refused or the file is invalid (nothing was changed); a database
  * failure ends the command with the exception.
  */

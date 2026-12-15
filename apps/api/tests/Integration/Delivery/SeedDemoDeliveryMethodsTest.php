@@ -51,7 +51,7 @@ final class SeedDemoDeliveryMethodsTest extends KernelTestCase
         $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('delivery:seed-demo'));
 
         self::assertSame(Command::SUCCESS, $tester->execute([]), $tester->getDisplay());
-        self::assertStringContainsString('delivery methods: 3, pickup points: 2135', $tester->getDisplay());
+        self::assertStringContainsString('delivery methods: 5, pickup points: 2135', $tester->getDisplay());
         self::assertSame($this->seeded(), $this->rows());
         self::assertSame(2135, $this->connection->fetchOne('SELECT count(*)::int FROM delivery_pickup_point'));
     }
@@ -130,7 +130,9 @@ final class SeedDemoDeliveryMethodsTest extends KernelTestCase
     private function seeded(): array
     {
         return [
+            ['Kurier – dostawa w sobotę', 'Dostawa w najbliższą sobotę', 2499, 49_900, false, 40, 'https://tracking.example.com/{numer}', 1],
             ['Kurier ekspresowy', 'Dostawa następnego dnia roboczego', 3999, 99_900, true, 20, null, 1],
+            ['Kurier ekspresowy – dostawa w dniu zamówienia', 'Zamówienia złożone do 12:00 dostarczamy tego samego dnia', 4999, null, true, 25, 'https://tracking.example.com/{numer}', 1],
             ['Kurier standardowy', 'Dostawa w 2–3 dni robocze', 1999, 29_900, true, 10, 'https://tracking.example.com/{numer}', 1],
             ['Odbiór w punkcie', 'Odbiór w wybranym punkcie w 2–3 dni robocze', 999, 19_900, true, 30, 'https://tracking.example.com/{numer}', 1],
         ];

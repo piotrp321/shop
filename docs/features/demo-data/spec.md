@@ -269,9 +269,9 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   złożeniu, jak w `PlaceOrder`).
 - **Dostawa zamówień.** Każde zamówienie ma metodę dostawy skopiowaną jak w `PlaceOrder` (`delivery_method_id`,
   `delivery_method_name`, `delivery_tracking_url_template`, `delivery_net/vat/gross`, wiersze
-  `ordering_order_delivery_vat`) z jednej z trzech metod `apps/api/fixtures/delivery-methods.yaml` (plik zawiera
-  dokładnie te trzy, w tej kolejności): około 70% „Kurier standardowy”, 20% „Kurier ekspresowy”, 10% „Odbiór
-  w punkcie”. Identyfikator metody to identyfikator, który sklep ma dla tej nazwy w `delivery_method` (panel filtruje
+  `ordering_order_delivery_vat`) z metod `apps/api/fixtures/delivery-methods.yaml` według ich udziału `orderShare` w tym pliku (względny; obecnie
+  65 „Kurier standardowy”, 15 „Kurier ekspresowy”, 8 „Kurier ekspresowy – dostawa w dniu zamówienia”, 12 „Odbiór
+  w punkcie”; nieaktywna metoda ma udział 0, inaczej generator odrzuca plik). Identyfikator metody to identyfikator, który sklep ma dla tej nazwy w `delivery_method` (panel filtruje
   po nim zamówienia; `delivery:seed-demo` biegnie przed krokiem zamówień), a bez metod w bazie UUID v5 z ziarna
   i pozycji w pliku. Koszt to cena metody, a 0 od progu `freeFromGross` liczonego od towarów po promocjach katalogowych,
   przed kodem (jak wycena Pricing; darmowa dostawa nie ma udziałów), podzielony na stawki VAT towarów po rabatach

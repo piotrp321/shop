@@ -589,11 +589,13 @@ final class OrderGeneratorTest extends TestCase
         self::assertSame(0, $count(static fn (OrderSpec $order): bool => \in_array($order->status, ['paid', 'shipped'], true), $old));
         self::assertEqualsWithDelta(0.04, $count(static fn (OrderSpec $order): bool => 'returned' === $order->status, $old) / \count($old), 0.015);
 
-        // The methods: about 70% the standard courier, 20% the express one, 10% the pickup point.
+        // The methods by their orderShare in fixtures/delivery-methods.yaml (65, 15, 8, 12 of 100); the inactive one takes none.
         $method = static fn (string $name): callable => static fn (OrderSpec $order): bool => $order->delivery->methodName === $name;
-        self::assertEqualsWithDelta(0.70, $count($method('Kurier standardowy'), $orders) / $total, 0.03);
-        self::assertEqualsWithDelta(0.20, $count($method('Kurier ekspresowy'), $orders) / $total, 0.03);
-        self::assertEqualsWithDelta(0.10, $count($method('Odbiór w punkcie'), $orders) / $total, 0.03);
+        self::assertEqualsWithDelta(0.65, $count($method('Kurier standardowy'), $orders) / $total, 0.03);
+        self::assertEqualsWithDelta(0.15, $count($method('Kurier ekspresowy'), $orders) / $total, 0.03);
+        self::assertEqualsWithDelta(0.08, $count($method('Kurier ekspresowy – dostawa w dniu zamówienia'), $orders) / $total, 0.03);
+        self::assertEqualsWithDelta(0.12, $count($method('Odbiór w punkcie'), $orders) / $total, 0.03);
+        self::assertSame(0, $count($method('Kurier – dostawa w sobotę'), $orders));
 
         $recent = array_filter($orders, static fn (OrderSpec $order): bool => $order->placedAt >= $anchor->modify('-2 days'));
         $statuses = array_count_values(array_map(static fn (OrderSpec $order): string => $order->status, $recent));
