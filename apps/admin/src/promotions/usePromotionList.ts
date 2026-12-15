@@ -153,15 +153,13 @@ export function usePromotionList() {
   }
 
   // The address changed from outside: it is the new truth, also for what is in the field.
-  watch(
-    () => url.address.value.q,
-    (term) => {
-      // Our own debounced write comes back here as the applied term: it is no change to take over.
-      if (normalise(term ?? "") !== synced) {
-        setSearch(term);
-      }
-    },
-  );
+  watch(url.address, (address) => {
+    // Our own debounced write comes back as the applied term, and a change of another filter leaves the term as it was:
+    // neither is a reason to touch what is typed.
+    if (normalise(address.q ?? "") !== synced) {
+      setSearch(address.q);
+    }
+  });
 
   onUnmounted(() => clearTimeout(timer));
 

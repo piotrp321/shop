@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { EMPTY_MESSAGE, usePromotionList } from "@/promotions/usePromotionList";
+import { EMPTY_MESSAGE, SEARCH_DEBOUNCE_MS, usePromotionList } from "@/promotions/usePromotionList";
 import { type WithOptionalTotal } from "./listPage";
 
 type PromotionList = WithOptionalTotal<components["schemas"]["PromotionListResponse"]>;
@@ -253,5 +253,28 @@ describe("usePromotionList", () => {
       expect(list.router.currentRoute.value.fullPath).toBe("/promotions");
     });
 
+
+    it("empties the field when the address loses an applied search, and keeps a phrase that is still being typed on another change", async () => {
+      vi.useFakeTimers();
+      try {
+        const list = await mounted({ "": page(["A"]) });
+
+        list.search.value = "zima";
+        await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+        await flushPromises();
+        expect(list.router.currentRoute.value.fullPath).toBe("/promotions?q=zima");
+
+        await list.router.push("/promotions");
+        await flushPromises();
+        expect(list.search.value).toBe("");
+
+        list.search.value = "lat";
+        await list.router.push({ path: "/promotions", query: { status: "active" } });
+        await flushPromises();
+        expect(list.search.value).toBe("lat");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
