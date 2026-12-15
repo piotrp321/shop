@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Invoicing;
 
 use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Invoicing\Application\Command\CheckKsefStatus;
 use App\Invoicing\Application\Command\CorrectInvoiceForReturn;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
@@ -49,6 +50,8 @@ final class AdminInvoiceEndpointTest extends WebTestCase
         self::assertIsArray($card['related']);
         self::assertCount(1, $card['related']);
         self::assertSame(['downloadUpo' => false, 'retryKsef' => false, 'resendEmail' => true, 'correctBuyer' => true], $card['actions']);
+        $read = $this->getJson('/api/v1/admin/invoices/'.$invoiceId, self::staffWithPermissions([PermissionCatalog::FINANCE_INVOICES_VIEW]));
+        self::assertSame(['downloadUpo' => false, 'retryKsef' => false, 'resendEmail' => false, 'correctBuyer' => false], $read['actions'], 'a change needs finance.invoices.manage');
 
         $documents = $this->getJson('/api/v1/admin/orders/'.$orderId.'/invoices', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(200);

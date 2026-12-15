@@ -49,13 +49,14 @@ final class InvoiceJson
     }
 
     /**
-     * The card of a document with the documents of its order (itself among them) and the actions its state allows.
+     * The card of a document with the documents of its order (itself among them) and the actions its state allows to
+     * the staff member: a change needs finance.invoices.manage ($manages), the UPO is read with the card.
      *
      * @param list<Invoice> $orderDocuments oldest first
      *
      * @return array<string, mixed>
      */
-    public static function card(InvoiceDocument $document, array $orderDocuments): array
+    public static function card(InvoiceDocument $document, array $orderDocuments, bool $manages): array
     {
         $invoice = $document->invoice;
         $buyer = $invoice->buyer();
@@ -128,9 +129,9 @@ final class InvoiceJson
             'related' => self::documents($orderDocuments),
             'actions' => [
                 'downloadUpo' => KsefStatus::Accepted === $invoice->ksefStatus(),
-                'retryKsef' => KsefStatus::Rejected === $invoice->ksefStatus(),
-                'resendEmail' => null !== $invoice->buyerEmail(),
-                'correctBuyer' => null !== $current && $current->id()->equals($invoice->id()) && !$invoice->personalDataRemoved(),
+                'retryKsef' => $manages && KsefStatus::Rejected === $invoice->ksefStatus(),
+                'resendEmail' => $manages && null !== $invoice->buyerEmail(),
+                'correctBuyer' => $manages && null !== $current && $current->id()->equals($invoice->id()) && !$invoice->personalDataRemoved(),
             ],
         ];
     }

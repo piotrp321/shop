@@ -489,7 +489,7 @@ Pliki:
 | Trasa | Działanie |
 |---|---|
 | `GET /invoices` | lista dokumentów (F14), niżej |
-| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, `customerId` (`sub` konta, `null` dla gościa), dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`) |
+| `GET /invoices/{invoiceId}` | karta: kopia dokumentu, `customerId` (`sub` konta, `null` dla gościa), dokument korygowany, stan KSeF z numerem albo błędem, dokumenty powiązane (wszystkie dokumenty zamówienia) i dostępne akcje (`actions`: pobranie UPO według stanu, ponowienie KSeF, wysyłka e-maila i korekta nabywcy według stanu i tylko z `finance.invoices.manage`) |
 | `GET /invoices/{invoiceId}/pdf`, `/xml`, `/upo` | pliki z `Cache-Control: private, no-store` i `Content-Disposition: attachment` z numerem dokumentu; UPO tylko `accepted`, inny stan 409 |
 | `POST /invoices/{invoiceId}/email` | ponowna wysyłka e-maila z PDF na adres z dokumentu, poza znacznikiem wysyłki zdarzenia; 200 z adresem; bez adresu (dane usunięte, generator) 422; limit `invoice_resend` 3 na godzinę na dokument (klucz ścieżki), ponad limit 429 z `Retry-After` |
 | `POST /invoices/{invoiceId}/ksef-retry` | `RetryKsefSubmission`; tylko `rejected`, inny stan 409; zwraca kartę |

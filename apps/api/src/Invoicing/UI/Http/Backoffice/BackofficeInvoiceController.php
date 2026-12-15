@@ -31,6 +31,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -59,6 +60,7 @@ final readonly class BackofficeInvoiceController
         private ResendInvoice $resend,
         #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,
         #[Autowire(service: 'query.bus')] private MessageBusInterface $queryBus,
+        private AuthorizationCheckerInterface $authorization,
     ) {
     }
 
@@ -317,7 +319,11 @@ final readonly class BackofficeInvoiceController
 
     private function cardOf(InvoiceDocument $document): JsonResponse
     {
-        return new JsonResponse(InvoiceJson::card($document, $this->documents->ofOrder($document->invoice->order()->orderId)));
+        return new JsonResponse(InvoiceJson::card(
+            $document,
+            $this->documents->ofOrder($document->invoice->order()->orderId),
+            $this->authorization->isGranted(PermissionCatalog::FINANCE_INVOICES_MANAGE),
+        ));
     }
 
     private static function id(string $invoiceId): InvoiceId
