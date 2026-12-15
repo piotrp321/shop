@@ -51,8 +51,8 @@ final readonly class InvoicesVerifier
             ...$this->listed('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents)',
                 'SELECT i.number, count(*) OVER () FROM invoicing_invoice i JOIN ordering_order o ON o.id = i.order_id
                  WHERE '.Sql::GENERATED_ORDER." AND i.demo
-                   AND ((CASE WHEN i.kind = 'VAT' THEN i.issued_at < CAST(:ksef_from AS timestamptz) ELSE (SELECT v.ksef_status = 'off' FROM invoicing_invoice v WHERE v.id = i.corrected_invoice_id) END)
-                            IS DISTINCT FROM (i.ksef_status = 'off')
+                   AND (i.ksef_status IS DISTINCT FROM (CASE WHEN (CASE WHEN i.kind = 'VAT' THEN i.issued_at < CAST(:ksef_from AS timestamptz) ELSE (SELECT v.ksef_status = 'off' FROM invoicing_invoice v WHERE v.id = i.corrected_invoice_id) END)
+                            THEN 'off' ELSE 'accepted' END)
                         OR (i.ksef_status = 'accepted' AND (i.ksef_reference IS NULL OR i.ksef_number IS NULL OR i.ksef_accepted_at IS NULL))
                         OR (i.ksef_status = 'off' AND (i.ksef_reference IS NOT NULL OR i.ksef_number IS NOT NULL OR i.ksef_accepted_at IS NOT NULL)))
                  ORDER BY i.number", $parameters),

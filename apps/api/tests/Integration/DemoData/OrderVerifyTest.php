@@ -105,6 +105,15 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents): '.$document);
     }
 
+    public function testItListsADocumentAfterKsefInAnotherStateThanAccepted(): void
+    {
+        $this->allSteps();
+        $document = $this->text($this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE kind = 'VAT' AND ksef_status = 'accepted' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET ksef_status = 'rejected' WHERE number = ?", [$document]);
+
+        $this->assertViolation('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents): '.$document);
+    }
+
     public function testItListsASeriesWithAGap(): void
     {
         $this->allSteps();
