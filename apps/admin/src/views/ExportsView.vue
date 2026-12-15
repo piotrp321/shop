@@ -47,7 +47,8 @@ function selectAuthor(value: unknown): void {
 const ALL = "__all__";
 const typeOptions = computed(() => exportTypesFor(auth.staff));
 const STATUS_OPTIONS = (Object.keys(STATUSES) as ExportJob["status"][]).map((value) => ({ value, label: STATUSES[value].label }));
-const typeFilterLabel = computed(() => typeOptions.value.find((option) => option.value === query.value.type)?.label ?? "Wszystkie");
+// A type from the address outside the options of the role still names itself, so the empty list is explained.
+const typeFilterLabel = computed(() => (query.value.type === null ? "Wszystkie" : exportTypeLabel(query.value.type)));
 const statusFilterLabel = computed(() => (query.value.status === null ? "Wszystkie" : STATUSES[query.value.status].label));
 
 function selectType(value: unknown): void {

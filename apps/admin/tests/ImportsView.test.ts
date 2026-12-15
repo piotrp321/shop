@@ -6,7 +6,7 @@ import { toast } from "vue-sonner";
 import ListSelect from "@/components/list/ListSelect.vue";
 import type { ImportJob } from "@/csv/csvImport";
 import { POLL_INTERVAL_MS } from "@/csv/useExportList";
-import { formatTime } from "@/prices/format";
+import { formatDateTime } from "@/prices/format";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ImportsView from "@/views/ImportsView.vue";
 
@@ -121,7 +121,7 @@ describe("ImportsView", () => {
     const rows = wrapper.findAll("[data-testid=import-row]");
     expect(rows[0]!.get("[data-testid=import-file-name]").text()).toBe("ceny.csv");
     expect(flat(rows[0]!.get("[data-testid=import-result]").text())).toBe("Zapisano 1 200 · błędne 47");
-    expect(rows[0]!.get("[data-testid=import-approval]").text()).toBe(`zatwierdził Jan Kowalski · zakończono ${formatTime("2026-12-07T14:45:00+00:00")}`);
+    expect(rows[0]!.get("[data-testid=import-approval]").text()).toBe(`zatwierdził Jan Kowalski · zakończono ${formatDateTime("2026-12-07T14:45:00+00:00")}`);
     expect(flat(rows[1]!.get("[data-testid=import-result]").text())).toBe("Zapisano 1 247");
     expect(rows[1]!.find("[data-testid=import-approval]").exists()).toBe(false);
     expect(rows[2]!.find("[data-testid=import-result]").exists()).toBe(false);

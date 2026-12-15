@@ -36,6 +36,7 @@ const sent = ref(0);
 const fetchingTemplate = ref(false);
 const typeTrigger = ref<InstanceType<typeof SelectTrigger> | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
+const browseButton = ref<{ $el: unknown } | null>(null);
 const alert = ref<InstanceType<typeof Alert> | null>(null);
 let session = 0;
 let upload: AbortController | null = null;
@@ -76,6 +77,10 @@ const sizeOf = (bytes: number) => (bytes < KILOBYTE * KILOBYTE ? `${decimal.form
 // The one way a file becomes the chosen one: the input and the drop zone both end here.
 function setFile(chosen: File | null): void {
   file.value = chosen;
+  // A dropped file replaces the picked one, so picking the same file again must still give a change.
+  if (fileInput.value !== null) {
+    fileInput.value.value = "";
+  }
   errors.value.file = [];
 }
 
@@ -87,11 +92,11 @@ const dragging = ref(false);
 const dropZone = ref<HTMLElement | null>(null);
 
 function dragOver(event: DragEvent): void {
-  if (sending.value) {
-    return;
-  }
+  // Always taken, so a file dropped while sending is ignored instead of opened by the browser in place of the panel.
   event.preventDefault();
-  dragging.value = true;
+  if (!sending.value) {
+    dragging.value = true;
+  }
 }
 
 function dragLeave(event: DragEvent): void {
@@ -130,7 +135,7 @@ async function focusFirstMessage(): Promise<void> {
   if (errors.value.type.length > 0) {
     (typeTrigger.value?.$el as HTMLElement | undefined)?.focus();
   } else if (errors.value.file.length > 0) {
-    fileInput.value?.focus();
+    (browseButton.value?.$el as HTMLElement | undefined)?.focus();
   } else {
     (alert.value?.$el as HTMLElement | undefined)?.focus();
   }
@@ -296,10 +301,13 @@ async function start(): Promise<void> {
                 albo wybierz go z dysku
               </p>
               <Button
+                ref="browseButton"
                 type="button"
                 variant="outline"
                 size="sm"
                 data-testid="import-browse"
+                :aria-invalid="invalid"
+                :aria-describedby="describedBy"
                 :aria-disabled="sending ? 'true' : undefined"
                 @click="browse"
               >
@@ -321,8 +329,6 @@ async function start(): Promise<void> {
                 class="sr-only"
                 tabindex="-1"
                 :disabled="sending"
-                :aria-invalid="invalid"
-                :aria-describedby="describedBy"
                 aria-required="true"
                 @change="pickFile"
               >

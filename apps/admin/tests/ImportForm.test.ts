@@ -173,7 +173,7 @@ describe("ImportForm", () => {
     await send();
 
     expect(page().get("[data-testid=import-file-error]").text()).toBe("Brakuje kolumny sku.");
-    expect(document.activeElement).toBe(page().get("[data-testid=import-file]").element);
+    expect(document.activeElement).toBe(page().get("[data-testid=import-browse]").element);
     expect(wrapper.emitted("started")).toBeUndefined();
   });
 
@@ -212,7 +212,7 @@ describe("ImportForm", () => {
     await send();
 
     expect(page().get("[data-testid=import-file-error]").text()).toBe("Wybierz plik CSV.");
-    expect(document.activeElement).toBe(page().get("[data-testid=import-file]").element);
+    expect(document.activeElement).toBe(page().get("[data-testid=import-browse]").element);
     expect(mocks.post).not.toHaveBeenCalled();
   });
 

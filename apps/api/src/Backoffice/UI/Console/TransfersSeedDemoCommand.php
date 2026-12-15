@@ -17,7 +17,6 @@ use App\Backoffice\Application\Import\CreateImport;
 use App\Backoffice\Application\Import\DeleteImport;
 use App\Backoffice\Application\Import\ImportJobs;
 use App\Backoffice\Application\Import\ImportStatus;
-use App\Backoffice\Application\Import\InvalidImportFile;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -59,8 +58,8 @@ final readonly class TransfersSeedDemoCommand
     ];
     /** The demo accounts of the realm backoffice (infra/keycloak/realms/backoffice.json). */
     private const array AUTHORS = ['admin', 'warehouse', 'marketing'];
-    /** A row of the stock file whose code no variant has: the import ends with an error in that row. */
-    private const string UNKNOWN_ROW = "DEMO-BRAK-KODU;;;;1;\r\n";
+    /** The code no variant has: the row of the stock file with it ends the import with an error in that row. */
+    private const string UNKNOWN_CODE = 'DEMO-BRAK-KODU';
     private const string BAD_HEADER = "nazwa;opis\nKurtka;Ciepła\n";
     private const string TIME_ZONE = 'Europe/Warsaw';
 
@@ -87,7 +86,7 @@ final readonly class TransfersSeedDemoCommand
 
     public function __invoke(SymfonyStyle $io, #[Option(description: 'Seconds to wait for worker-jobs.')] int $wait = 300): int
     {
-        $this->removeLastRun();
+        $this->removeLastRun((float) $wait);
         $authors = $this->authors();
         $sku = $this->firstSku();
 
@@ -107,19 +106,17 @@ final readonly class TransfersSeedDemoCommand
         foreach (\array_slice(self::EXPORTS, 0, 5) as $id) {
             $this->awaitExport($id, (float) $wait);
         }
+        $this->awaitCleanedUp(self::EXPORTS['cancelled'], (float) $wait);
 
         // Imports: the files of the exports back, one with a row of an unknown code, one with a bad header.
-        $prices = self::changeFirstRow($this->file(self::EXPORTS['prices']), 'cena_brutto', static fn (string $price): string => CsvFormat::amount((CsvFormat::parseAmount($price) ?? 0) + 100));
+        $prices = self::changeFirstRow($this->file(self::EXPORTS['prices']), 'cena_brutto', static fn (string $price): string => CsvFormat::amount((CsvFormat::parseAmount($price) ?? throw new \RuntimeException('The first variant of the price list has no price.')) + 100));
         $stock = self::changeFirstRow($this->file(self::EXPORTS['stock']), 'stan_fizyczny', static fn (string $units): string => (string) ((int) $units + 1));
         $this->import(self::IMPORTS['prices'], 'prices', 'ceny-demo.csv', $prices, $authors['admin']);
-        $this->import(self::IMPORTS['stock'], 'stock', 'stany-demo.csv', $stock.self::UNKNOWN_ROW, $authors['warehouse']);
+        $this->import(self::IMPORTS['stock'], 'stock', 'stany-demo.csv', $stock.self::rowOfUnknownCode($stock), $authors['warehouse']);
         $this->import(self::IMPORTS['cancelled'], 'prices', 'ceny-anulowany.csv', $prices, $authors['admin']);
         $this->import(self::IMPORTS['waiting'], 'stock', 'stany-do-zatwierdzenia.csv', $stock, $authors['warehouse']);
-        try {
-            $this->import(self::IMPORTS['header'], 'products', 'produkty-zly-naglowek.csv', self::BAD_HEADER, $authors['marketing']);
-        } catch (InvalidImportFile) {
-            // The header is refused at the completion of the upload: the job is failed, as for a staff member.
-        }
+        // The header is refused at the completion of the upload: the job is failed, as for a staff member.
+        $this->import(self::IMPORTS['header'], 'products', 'produkty-zly-naglowek.csv', self::BAD_HEADER, $authors['marketing']);
         foreach (['prices', 'stock', 'cancelled', 'waiting'] as $key) {
             $this->awaitImport(self::IMPORTS[$key], [ImportStatus::AwaitingApproval], (float) $wait);
         }
@@ -134,7 +131,7 @@ final readonly class TransfersSeedDemoCommand
         return Command::SUCCESS;
     }
 
-    private function removeLastRun(): void
+    private function removeLastRun(float $wait): void
     {
         foreach (self::EXPORTS as $id) {
             $job = $this->exports->find($id);
@@ -147,6 +144,8 @@ final readonly class TransfersSeedDemoCommand
                 } catch (ExportNotActive) {
                 }
             }
+            // The next batch of a cancelled job aborts its upload: a job of the same id made before would be taken for it.
+            $this->awaitCleanedUp($id, $wait);
             $this->commandBus->dispatch(new DeleteExport($id));
         }
         foreach (self::IMPORTS as $id) {
@@ -239,6 +238,12 @@ final readonly class TransfersSeedDemoCommand
         }, $seconds, 'import '.$id);
     }
 
+    /** Till the batch after the cancellation has aborted the upload of the file (spec E7). */
+    private function awaitCleanedUp(string $id, float $seconds): void
+    {
+        $this->await(fn (): bool => null === $this->exports->uploadOf($id), $seconds, 'cancelled export '.$id);
+    }
+
     private function await(\Closure $done, float $seconds, string $what): void
     {
         $until = hrtime(true) + (int) ($seconds * 1e9);
@@ -272,6 +277,28 @@ final readonly class TransfersSeedDemoCommand
             'ChecksumSHA256' => base64_encode(hash('sha256', $content, true)),
         ]);
         $this->commandBus->dispatch(new CompleteImport($id, [1 => $part->getEtag() ?? throw new \RuntimeException('Garage returned no ETag.')], $author[0], $author[1], null));
+    }
+
+    /** The first row of the stock file with a code no variant has, in the same warehouse. */
+    private static function rowOfUnknownCode(string $csv): string
+    {
+        $in = fopen('php://memory', 'r+');
+        $out = fopen('php://memory', 'r+');
+        \assert(false !== $in && false !== $out);
+        fwrite($in, str_starts_with($csv, CsvFormat::BOM) ? substr($csv, \strlen(CsvFormat::BOM)) : $csv);
+        rewind($in);
+        $header = fgetcsv($in, null, CsvFormat::SEPARATOR, CsvFormat::ENCLOSURE, CsvFormat::ESCAPE);
+        $row = fgetcsv($in, null, CsvFormat::SEPARATOR, CsvFormat::ENCLOSURE, CsvFormat::ESCAPE);
+        if (!\is_array($header) || !\is_array($row) || \count($header) !== \count($row)) {
+            throw new \RuntimeException('The demo export of stock has no row.');
+        }
+        $cells = array_combine(array_map(strval(...), $header), array_map(static fn (?string $cell): string => CsvFormat::unguard((string) $cell), $row));
+        $cells['sku'] = self::UNKNOWN_CODE;
+        $cells['id_wariantu'] = '';
+        CsvFormat::writeRow($out, array_values($cells));
+        rewind($out);
+
+        return (string) stream_get_contents($out);
     }
 
     /**

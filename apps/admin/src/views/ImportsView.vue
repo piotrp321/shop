@@ -22,7 +22,7 @@ import { canImportAny, IMPORT_STATUSES as STATUSES, type ImportJob, importTypeLa
 import ImportForm from "@/csv/ImportForm.vue";
 import { type ImportActionResult, type ImportAuditEntry, type ImportAuthor, isCancellable, isWorking, useImportList } from "@/csv/useImportList";
 import { focusAfterAction } from "@/lib/focus";
-import { formatDateTime, formatTime } from "@/prices/format";
+import { formatDateTime } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
 
 const list = useImportList();
@@ -49,7 +49,8 @@ function selectAuthor(value: unknown): void {
 const ALL = "__all__";
 const typeOptions = computed(() => importTypesFor(auth.staff));
 const STATUS_OPTIONS = (Object.keys(STATUSES) as ImportJob["status"][]).map((value) => ({ value, label: STATUSES[value].label }));
-const typeFilterLabel = computed(() => typeOptions.value.find((option) => option.value === query.value.type)?.label ?? "Wszystkie");
+// A type from the address outside the options of the role still names itself, so the empty list is explained.
+const typeFilterLabel = computed(() => (query.value.type === null ? "Wszystkie" : importTypeLabel(query.value.type)));
 const statusFilterLabel = computed(() => (query.value.status === null ? "Wszystkie" : STATUSES[query.value.status].label));
 
 function selectType(value: unknown): void {
@@ -67,7 +68,7 @@ const countOf = (job: ImportJob, value: number) => (counted(job) ? number.format
 // What the run did, apart from the validation: the rows saved and the rows that failed on saving.
 const isExecuted = (job: ImportJob) => job.status === "completed" || job.status === "completed_with_errors";
 const resultOf = (job: ImportJob) => `Zapisano ${number.format(job.appliedRows)}${job.failedRows > 0 ? ` · błędne ${number.format(job.failedRows)}` : ""}`;
-const approvalOf = (job: ImportJob) => `zatwierdził ${job.approvedByName}${job.finishedAt ? ` · zakończono ${formatTime(job.finishedAt)}` : ""}`;
+const approvalOf = (job: ImportJob) => `zatwierdził ${job.approvedByName}${job.finishedAt ? ` · zakończono ${formatDateTime(job.finishedAt)}` : ""}`;
 const validOf = (job: ImportJob) => job.rows - job.invalidRows;
 const nameOf = (job: ImportJob) => `import ${importTypeLabel(job.type)} z ${formatDateTime(job.createdAt)}`;
 
