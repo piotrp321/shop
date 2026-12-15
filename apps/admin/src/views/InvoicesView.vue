@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
-import { Download, Eye, FileText, X } from "lucide-vue-next";
+import { Download, Eye, FileText } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { canViewCustomers } from "@/auth/permissions";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import CustomerFilterMarker from "@/components/list/CustomerFilterMarker.vue";
 import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import DayRangeFilter from "@/components/list/DayRangeFilter.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -14,7 +14,6 @@ import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
 import { ariaSortOf } from "@/composables/listSort";
@@ -25,12 +24,9 @@ import { readInvoiceFile } from "@/invoices/useInvoiceDetail";
 import { EMPTY_MESSAGE, type InvoiceListItem, MAX_SEARCH_LENGTH, SEARCH_HINT, useInvoiceList } from "@/invoices/useInvoiceList";
 import { nameOrRemoved } from "@/lib/personalData";
 import { formatDateTime, formatMoney } from "@/prices/format";
-import { useAuthStore } from "@/stores/auth";
 
 const list = useInvoiceList();
-const auth = useAuthStore();
 // The link to the card of the customer is for the roles that open it (the route checks it again).
-const mayViewCustomers = computed(() => canViewCustomers(auth.staff));
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
@@ -113,33 +109,13 @@ async function clearCustomer() {
     />
 
     <!-- The documents of one customer (from the card of the customer): the marker says so and drops the filter. -->
-    <div
+    <CustomerFilterMarker
       v-if="query.customerId !== null"
-      data-testid="customer-marker"
-      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-card px-5 py-3 text-sm"
-    >
-      <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span class="font-semibold text-heading">Faktury klienta</span>
-        <RouterLink
-          v-if="mayViewCustomers"
-          data-testid="customer-marker-link"
-          class="rounded-sm text-interface underline underline-offset-4"
-          :to="{ name: 'customer', params: { customerId: query.customerId } }"
-        >
-          Karta klienta
-        </RouterLink>
-      </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        data-testid="customer-marker-clear"
-        @click="clearCustomer"
-      >
-        <X aria-hidden="true" />
-        Pokaż faktury wszystkich klientów
-      </Button>
-    </div>
+      :customer-id="query.customerId"
+      title="Faktury klienta"
+      clear-label="Pokaż faktury wszystkich klientów"
+      @clear="clearCustomer"
+    />
 
     <Card class="gap-0 py-0">
       <ListToolbar

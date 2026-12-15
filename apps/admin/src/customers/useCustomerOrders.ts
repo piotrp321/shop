@@ -2,13 +2,12 @@ import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
-import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
+import { useListUrlState } from "@/composables/useListUrlState";
 
 export type CustomerOrderItem = components["schemas"]["BackofficeOrderListItem"];
 
-/** The page sizes of the list; 25 is the default of the API, so it is not sent. */
-export const PER_PAGE_OPTIONS = [10, 25, 50];
-export const DEFAULT_PER_PAGE = 25;
+/** The orders of a page of the card: fewer than the default of the API, so it is always sent. */
+export const PER_PAGE = 10;
 
 export const FORBIDDEN_MESSAGE = "Nie masz dostępu do zamówień.";
 export const EMPTY_MESSAGE = "Ten klient nie ma zamówień.";
@@ -18,26 +17,16 @@ function failureMessage(status: number): string {
 }
 
 /**
- * The orders of one customer, newest first (`GET /admin/orders?customerId=`: no search, no sort, no days), paged by
- * `useCursorPager` with the total of the first page. The page size is the only thing the staff member chooses: it is in
- * the address of the card (`perPage`, `useListUrlState`), and the page is kept like the page of a list, so that a return
- * from an order shows the same page. Another customer starts again from the first page.
+ * The orders of one customer, newest first (`GET /admin/orders?customerId=`: no search, no sort, no days), 10 a page, paged
+ * by `useCursorPager` with the total of the first page. The page is kept like the page of a list (`useListUrlState`), so
+ * that a return from an order shows the same page. Another customer starts again from the first page.
  */
 export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
-  const url = useListUrlState({
-    perPage: {
-      parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
-      fallback: DEFAULT_PER_PAGE,
-    } satisfies ListParam<number, number>,
-  });
-  const perPage = computed(() => url.query.value.perPage);
-  const query = computed(() => ({ customerId: toValue(customerId), perPage: perPage.value }));
+  const url = useListUrlState({});
+  const query = computed(() => ({ customerId: toValue(customerId), perPage: PER_PAGE }));
 
   async function fetchPage({ query: current, after, signal }: PageRequest<{ customerId: string; perPage: number }>): Promise<PageResult<CustomerOrderItem>> {
-    const apiQuery: { customerId: string; perPage?: number; after?: string } = { customerId: current.customerId };
-    if (current.perPage !== DEFAULT_PER_PAGE) {
-      apiQuery.perPage = current.perPage;
-    }
+    const apiQuery: { customerId: string; perPage: number; after?: string } = { customerId: current.customerId, perPage: current.perPage };
     if (after) {
       apiQuery.after = after;
     }
@@ -54,12 +43,7 @@ export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
 
   const pager = useCursorPager(fetchPage, query, url.pager);
 
-  function setPerPage(size: number): void {
-    url.set({ perPage: size });
-  }
-
   return {
-    perPage,
     items: pager.items,
     loading: pager.loading,
     loaded: pager.loaded,
@@ -70,7 +54,6 @@ export function useCustomerOrders(customerId: MaybeRefOrGetter<string>) {
     pageNumber: pager.pageNumber,
     range: pager.range,
     total: pager.total,
-    setPerPage,
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,
     retry: pager.retry,
