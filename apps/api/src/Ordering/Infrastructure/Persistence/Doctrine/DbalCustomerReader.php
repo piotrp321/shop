@@ -135,6 +135,8 @@ final readonly class DbalCustomerReader implements BackofficeCustomerReader
             ['customer' => $customerId],
         );
 
+        \assert(\is_int($refunded) || \is_string($refunded));
+
         return (int) $refunded;
     }
 

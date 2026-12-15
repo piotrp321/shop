@@ -25,9 +25,9 @@ final class InMemoryBackofficeCustomerReader implements BackofficeCustomerReader
     public array $refundCalls = [];
 
     /**
-     * @param list<ListedCustomer>                     $customers
-     * @param array<string, CustomerSummary>           $summaries
-     * @param array<string, int>                        $refunded
+     * @param list<ListedCustomer>           $customers
+     * @param array<string, CustomerSummary> $summaries
+     * @param array<string, int>             $refunded
      */
     public function __construct(
         private readonly array $customers = [],

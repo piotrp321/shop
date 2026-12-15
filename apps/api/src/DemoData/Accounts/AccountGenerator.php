@@ -105,12 +105,13 @@ final readonly class AccountGenerator
     /**
      * The addresses a customer ships to, a pure function of the seed and the number: the address of its person first,
      * and for about 35% of the customers one or two more, each drawn from a stream of its own (`address:customer:<k>`).
+     * `$person` is the person of that number when the caller has already drawn it.
      *
      * @return non-empty-list<array{street: string, postalCode: string, city: string}>
      */
-    public function customerAddresses(int $number): array
+    public function customerAddresses(int $number, ?Person $person = null): array
     {
-        $person = $this->person('customer', $number);
+        $person ??= $this->person('customer', $number);
         $addresses = [['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city]];
         $prng = Prng::forPart($this->namespace, 'addresses:customer', $number);
         $count = $prng->chance(self::MORE_ADDRESSES_SHARE) ? $prng->int(2, 3) : 1;

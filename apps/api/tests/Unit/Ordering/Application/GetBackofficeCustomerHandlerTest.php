@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Ordering\Application;
 
 use App\Ordering\Application\Port\CustomerSummary;
+use App\Ordering\Application\Port\SavedAddresses;
 use App\Ordering\Application\Query\CustomerNotFound;
 use App\Ordering\Application\Query\GetBackofficeCustomer;
 use App\Ordering\Application\Query\GetBackofficeCustomerHandler;
 use App\Ordering\Application\View\BackofficeCustomerView;
-use App\Ordering\Application\Port\SavedAddresses;
 use App\Ordering\Application\View\SavedAddressView;
 use App\Tests\Unit\Ordering\InMemoryBackofficeCustomerReader;
 use PHPUnit\Framework\Attributes\DataProvider;

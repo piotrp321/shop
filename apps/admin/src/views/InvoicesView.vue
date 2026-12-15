@@ -26,7 +26,6 @@ import { nameOrRemoved } from "@/lib/personalData";
 import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useInvoiceList();
-// The link to the card of the customer is for the roles that open it (the route checks it again).
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).

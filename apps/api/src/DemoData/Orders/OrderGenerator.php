@@ -504,8 +504,8 @@ final class OrderGenerator
         [$owner, $account, $person] = $this->owner($draft);
         $email = null === $account ? $person->email('g'.(OrderNumber::FIRST + $draft->index)) : (string) $account->email;
         $contact = Contact::of(EmailAddress::fromString($email), $person->fullName(), $person->phone);
-        // A customer ships to one of its addresses (one order after another, AccountGenerator::customerAddresses), a guest to its own.
-        $addresses = null === $draft->customer ? [['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city]] : $this->accounts->customerAddresses($draft->customer);
+        // A customer ships to one of its addresses (AccountGenerator::customerAddresses, picked by the number of the order), a guest to its own.
+        $addresses = null === $draft->customer ? [['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city]] : $this->accounts->customerAddresses($draft->customer, $person);
         $shipTo = $addresses[$draft->index % \count($addresses)];
         $address = ShippingAddress::inPoland($shipTo['street'], $shipTo['postalCode'], $shipTo['city']);
         // The pickup point and the billing details of a person are where the order goes; the company stays the one of the person.

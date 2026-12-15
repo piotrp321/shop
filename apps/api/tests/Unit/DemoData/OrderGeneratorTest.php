@@ -686,11 +686,9 @@ final class OrderGeneratorTest extends TestCase
             self::assertArrayHasKey((string) $order->customerId, $ids);
             $account = $accounts->customer($ids[(string) $order->customerId]);
             self::assertSame([$account->email, $account->person->fullName(), $account->person->phone], [$order->email, $order->fullName, $order->phone]);
-            // A customer ships to one of its addresses (pickup point orders have none).
-            if (null !== $order->street) {
-                self::assertContains(['street' => $order->street, 'postalCode' => $order->postalCode, 'city' => $order->city], $accounts->customerAddresses($ids[(string) $order->customerId]));
-                $shippedTo[(string) $order->customerId][$order->street.'|'.$order->postalCode.'|'.$order->city] = true;
-            }
+            // The address of an order of a customer (the billing address of a pickup point order) is one of its addresses.
+            self::assertContains(['street' => $order->street, 'postalCode' => $order->postalCode, 'city' => $order->city], $accounts->customerAddresses($ids[(string) $order->customerId]));
+            $shippedTo[(string) $order->customerId][$order->street.'|'.$order->postalCode.'|'.$order->city] = true;
             $perCustomer[(string) $order->customerId] = ($perCustomer[(string) $order->customerId] ?? 0) + 1;
         }
         self::assertNotSame([], array_filter($shippedTo, static fn (array $addresses): bool => \count($addresses) > 1), 'Some customers ship to more than one address.');
