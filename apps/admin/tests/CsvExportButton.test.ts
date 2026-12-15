@@ -1,4 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -105,7 +106,7 @@ describe("exportFilters", () => {
 });
 
 describe("canExport", () => {
-  const staff = (roles: StaffMe["roles"]): StaffMe => ({ id: "u1", username: "anna", roles });
+  const staff = (roles: string[]): StaffMe => (staffWith(roles));
 
   it("gives the orders to admin and support only, the other grids to every role", () => {
     expect(canExport(staff(["warehouse"]), "orders")).toBe(false);

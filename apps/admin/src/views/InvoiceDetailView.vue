@@ -3,7 +3,7 @@ import { Download, FileCheck, FileCode, Mail, Pencil, Printer, RefreshCw } from 
 import { computed, nextTick, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
-import { canViewCustomers } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FormSection from "@/components/FormSection.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -30,7 +30,7 @@ const invoiceId = () => String(route.params.invoiceId);
 const detail = useInvoiceDetail(invoiceId);
 const auth = useAuthStore();
 // The link to the card of the customer is for the roles that open it (the route checks it again).
-const showCustomerLink = computed(() => invoice.value?.customerId != null && canViewCustomers(auth.staff));
+const showCustomerLink = computed(() => invoice.value?.customerId != null && can(auth.staff, "customers.view"));
 const { invoice, loading, error, forbidden, notFound, busy } = detail;
 
 const HEAD = "px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";

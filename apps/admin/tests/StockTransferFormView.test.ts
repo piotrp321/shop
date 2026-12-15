@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -51,7 +52,7 @@ function serve() {
 async function mountView() {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles: ["warehouse"] };
+  useAuthStore().staff = staffWith(["warehouse"]);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),

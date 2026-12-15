@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTheme } from "@/composables/useTheme";
-import { roleLabel } from "@/layout/account";
+import { roleSummary } from "@/layout/account";
 import { NO_VALUE } from "@/lib/personalData";
 import StaffAvatar from "@/profile/StaffAvatar.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -212,11 +212,11 @@ async function keycloakAction(action: "UPDATE_PASSWORD" | "CONFIGURE_TOTP"): Pro
             data-testid="profile-roles"
             class="min-w-0"
           >
-            {{ staff.roles.length > 0 ? staff.roles.map(roleLabel).join(", ") : NO_VALUE }}
+            {{ roleSummary(staff).all.join(", ") || NO_VALUE }}
           </dd>
         </dl>
         <p class="text-xs text-muted-foreground">
-          Dane osobowe i role zmienia administrator w zakładce Pracownicy.
+          Dane osobowe i role zmienia administrator w zakładce Pracownicy i uprawnienia.
         </p>
       </FormSection>
 

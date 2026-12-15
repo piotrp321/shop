@@ -1,17 +1,18 @@
 import { createPinia, setActivePinia } from "pinia";
+import { staffWith } from "./staffAccess";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
 import { createAppRouter } from "@/router";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
-function setup(roles: StaffMe["roles"] | null) {
+function setup(roles: string[] | null) {
   setActivePinia(createPinia());
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const userManager = {
     getUser: vi.fn().mockResolvedValue({ expired: false }),
@@ -29,7 +30,7 @@ describe("exports route guard", () => {
     mocks.get.mockResolvedValue({ data: { items: [], nextCursor: null }, response: { status: 200 } });
   });
 
-  it.each([[["admin"]], [["marketing"]], [["support"]], [["warehouse"]]] as [StaffMe["roles"]][])("lets %j open /exports", async (roles) => {
+  it.each([[["admin"]], [["marketing"]], [["support"]], [["warehouse"]]] as [string[]][])("lets %j open /exports", async (roles) => {
     const { router, history } = setup(roles);
 
     await router.push("/exports");

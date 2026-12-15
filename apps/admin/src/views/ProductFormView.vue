@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
-import { canManageProducts } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import ProductImages from "@/products/ProductImages.vue";
 import ProductParameters from "@/products/ProductParameters.vue";
 import ProductPriceStock from "@/products/ProductPriceStock.vue";
@@ -89,7 +89,7 @@ const {
 } = useProductForm({
   productId: () => (typeof route.params.id === "string" ? route.params.id : null),
   // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
-  canManage: () => canManageProducts(auth.staff),
+  canManage: () => can(auth.staff, "catalog.products.manage"),
   onCreated: (id) => {
     void router.replace({ name: "product-edit", params: { id } });
   },

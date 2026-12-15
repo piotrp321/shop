@@ -1,11 +1,11 @@
 import { AlertTriangle, BanknoteArrowDown, ClipboardList, CreditCard, FileX, ImageOff, MessageSquare, MessageSquareWarning, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationRaw } from "vue-router";
+import { can, type Permission } from "@/auth/permissions";
 import type { StaffMe } from "@/stores/auth";
 import type { KpiTone } from "./KpiTile.vue";
 import type { Dashboard } from "./useDashboard";
 
-type Role = StaffMe["roles"][number];
 type Queues = Dashboard["queues"];
 type Count = NonNullable<Queues[keyof Queues]>;
 
@@ -16,8 +16,8 @@ export interface TodoItem {
   to: RouteLocationRaw;
   icon: Component;
   tone: KpiTone;
-  /** The roles that have the row; the card only hides it, the screen it leads to is guarded by the API. */
-  roles: Role[];
+  /** The permission of the screen the row leads to; the card only hides it, the screen is guarded by the API. */
+  permission: Permission;
   /** The queue of the dashboard whose count the row shows; a row without one is a plain link. */
   queue?: keyof Queues;
 }
@@ -39,7 +39,7 @@ export const TODO: TodoItem[] = [
     to: { name: "orders", query: { status: "paid" } },
     icon: PackageCheck,
     tone: "blue",
-    roles: ["admin", "support", "warehouse"],
+    permission: "orders.view",
     queue: "paidToShip",
   },
   {
@@ -49,7 +49,7 @@ export const TODO: TodoItem[] = [
     to: { name: "orders", query: { status: "new" } },
     icon: CreditCard,
     tone: "amber",
-    roles: ["admin", "support"],
+    permission: "orders.pending_payments.view",
     queue: "awaitingPayment",
   },
   {
@@ -59,7 +59,7 @@ export const TODO: TodoItem[] = [
     to: { name: "return-requests" },
     icon: ClipboardList,
     tone: "blue",
-    roles: ["admin", "support", "warehouse"],
+    permission: "returns.view",
     queue: "returnRequests",
   },
   {
@@ -69,7 +69,7 @@ export const TODO: TodoItem[] = [
     to: { name: "return-requests", query: { kind: "complaint" } },
     icon: MessageSquareWarning,
     tone: "amber",
-    roles: ["admin", "support", "warehouse"],
+    permission: "returns.view",
     queue: "overdueComplaints",
   },
   {
@@ -79,7 +79,7 @@ export const TODO: TodoItem[] = [
     to: { name: "orders", query: { refund: "pending" } },
     icon: Undo2,
     tone: "violet",
-    roles: ["admin", "support"],
+    permission: "finance.refunds.manage",
     queue: "pendingRefunds",
   },
   {
@@ -89,7 +89,7 @@ export const TODO: TodoItem[] = [
     to: { name: "orders", query: { refund: "overdue" } },
     icon: AlertTriangle,
     tone: "amber",
-    roles: ["admin", "support"],
+    permission: "finance.refunds.manage",
     queue: "overdueRefunds",
   },
   {
@@ -99,7 +99,7 @@ export const TODO: TodoItem[] = [
     to: { name: "payment-refunds" },
     icon: BanknoteArrowDown,
     tone: "violet",
-    roles: ["admin", "support"],
+    permission: "finance.refunds.manage",
     queue: "paymentRefunds",
   },
   {
@@ -109,7 +109,7 @@ export const TODO: TodoItem[] = [
     to: { name: "invoices", query: { ksefStatus: "rejected" } },
     icon: FileX,
     tone: "amber",
-    roles: ["admin", "support"],
+    permission: "finance.invoices.manage",
     queue: "rejectedInKsef",
   },
   {
@@ -119,7 +119,7 @@ export const TODO: TodoItem[] = [
     to: { name: "inventory", query: { level: "out_of_stock" } },
     icon: PackageMinus,
     tone: "teal",
-    roles: ["admin", "warehouse"],
+    permission: "inventory.stock.change",
     queue: "outOfStockVariants",
   },
   {
@@ -129,7 +129,7 @@ export const TODO: TodoItem[] = [
     to: { name: "inventory", query: { level: "low_stock" } },
     icon: PackageSearch,
     tone: "amber",
-    roles: ["admin", "warehouse"],
+    permission: "inventory.stock.change",
     queue: "lowStockVariants",
   },
   {
@@ -139,7 +139,7 @@ export const TODO: TodoItem[] = [
     to: { name: "products", query: { images: "none" } },
     icon: ImageOff,
     tone: "violet",
-    roles: ["admin", "marketing"],
+    permission: "catalog.products.manage",
     queue: "productsWithoutImages",
   },
   {
@@ -149,7 +149,7 @@ export const TODO: TodoItem[] = [
     to: { name: "reviews" },
     icon: MessageSquare,
     tone: "amber",
-    roles: ["admin", "marketing"],
+    permission: "catalog.reviews.moderate",
     queue: "pendingReviews",
   },
   {
@@ -159,7 +159,7 @@ export const TODO: TodoItem[] = [
     to: { name: "promotions", query: { status: "active" } },
     icon: Percent,
     tone: "green",
-    roles: ["admin", "marketing"],
+    permission: "marketing.promotions.manage",
   },
   {
     id: "discount-codes",
@@ -168,7 +168,7 @@ export const TODO: TodoItem[] = [
     to: { name: "discount-codes", query: { status: "active" } },
     icon: Ticket,
     tone: "blue",
-    roles: ["admin", "marketing"],
+    permission: "marketing.discount_codes.manage",
   },
 ];
 
@@ -178,15 +178,15 @@ export function formatCount(count: Count): string {
 }
 
 /**
- * The rows for a staff member, in the order of the list; a member with several roles sees each row once. With the
+ * The rows for a staff member, in the order of the list; a row shows when the member has its permission. With the
  * dashboard loaded a queue the API gave null (the member has no access to it) has no row and the others carry their
- * count; before that (loading, or the request failed) the rows of the roles show without counts.
+ * count; before that (loading, or the request failed) the rows of the permissions show without counts.
  */
 export function todoFor(staff: StaffMe | null, queues: Queues | null = null): TodoRow[] {
   if (staff === null) {
     return [];
   }
-  return TODO.filter((item) => item.roles.some((role) => staff.roles.includes(role)))
+  return TODO.filter((item) => can(staff, item.permission))
     .filter((item) => queues === null || item.queue === undefined || queues[item.queue] !== null)
     .map((item) => {
       const count = queues === null || item.queue === undefined ? null : queues[item.queue];

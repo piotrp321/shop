@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import StockTransfersView from "@/views/StockTransfersView.vue";
 
 type Summary = components["schemas"]["StockTransferSummaryResponse"];
@@ -48,10 +49,10 @@ function listQueries(): Record<string, unknown>[] {
     .map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-async function mountView(roles: StaffMe["roles"] = ["admin"], path = "/stock-transfers") {
+async function mountView(roles: string[] = ["admin"], path = "/stock-transfers") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),

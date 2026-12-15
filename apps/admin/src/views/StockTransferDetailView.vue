@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
-import { canChangeStock } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FormSection from "@/components/FormSection.vue";
 import { Card } from "@/components/ui/card";
@@ -30,7 +30,7 @@ const detail = useStockTransferDetail(transferId);
 const { transfer, loading, error, forbidden, notFound, busy } = detail;
 
 const auth = useAuthStore();
-const canChange = computed(() => canChangeStock(auth.staff));
+const canChange = computed(() => can(auth.staff, "inventory.stock.change"));
 
 const HEAD = "px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";
 

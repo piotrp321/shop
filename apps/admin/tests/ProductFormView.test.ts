@@ -1,11 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { Toaster } from "@/components/ui/sonner";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ProductFormView from "@/views/ProductFormView.vue";
 
 type ProductEditView = components["schemas"]["ProductEditViewResponse"];
@@ -83,10 +84,10 @@ function problem(status: number, body: Record<string, unknown> = {}) {
   return { data: undefined, error: body, response: { status } };
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
+async function mountForm(path: string, roles: string[] = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),

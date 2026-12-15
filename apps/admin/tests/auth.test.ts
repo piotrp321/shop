@@ -1,7 +1,8 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearLoginProblem, loginProblem } from "@/auth/loginProblem";
-import { useAuthStore } from "@/stores/auth";
+import { FORBIDDEN_RELOAD_INTERVAL_MS, useAuthStore } from "@/stores/auth";
+import { staffCan, staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/auth/userManager", () => ({ getUserManager: () => ({ signoutRedirect: mocks.signoutRedirect }) }));
 
-const staff = { id: "u1", username: "support", roles: ["support"] };
+const staff = staffWith(["support"], { username: "support" });
 
 describe("auth store", () => {
   beforeEach(() => {
@@ -96,5 +97,40 @@ describe("auth store", () => {
     await store.logout();
 
     expect(store.logoutFailed).toBe(false);
+  });
+
+  it("reads /me again after a refused request, at most once at a time and once per interval", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = useAuthStore();
+      store.staff = staffCan("orders.view");
+      let answer: (value: unknown) => void = () => {};
+      mocks.get.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+      const first = store.refreshAfterForbidden();
+      void store.refreshAfterForbidden();
+      answer({ data: staffCan("orders.view", "orders.cancel"), response: { status: 200 } });
+      await first;
+
+      expect(mocks.get).toHaveBeenCalledOnce();
+      expect(store.staff?.permissions).toEqual(["orders.view", "orders.cancel"]);
+
+      await store.refreshAfterForbidden();
+      expect(mocks.get).toHaveBeenCalledOnce();
+
+      vi.advanceTimersByTime(FORBIDDEN_RELOAD_INTERVAL_MS);
+      mocks.get.mockResolvedValue({ data: staffCan(), response: { status: 200 } });
+      await store.refreshAfterForbidden();
+      expect(mocks.get).toHaveBeenCalledTimes(2);
+      expect(store.staff?.permissions).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not read /me after a refused request before the staff member is known", async () => {
+    await useAuthStore().refreshAfterForbidden();
+
+    expect(mocks.get).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 
 type BackofficeOrder = components["schemas"]["BackofficeOrder"];
@@ -83,7 +84,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["admin"]) {
+async function mountView(orderId = "o-1", roles: string[] | null = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -102,7 +103,7 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
   const pinia = createPinia();
   setActivePinia(pinia);
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const wrapper = mount(OrderDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
@@ -281,7 +282,7 @@ describe("OrderDetailView", () => {
       expect(wrapper.find("[data-testid=customer-card]").exists()).toBe(false);
     });
 
-    it.each([["warehouse"], ["marketing"]] as [StaffMe["roles"][number]][])("is not there for %s, who may not see customers", async (role) => {
+    it.each([["warehouse"], ["marketing"]] as [string][])("is not there for %s, who may not see customers", async (role) => {
       serve(order({ customerId: "c-1" }));
       wrapper = await mountView("o-1", [role]);
 
@@ -1697,7 +1698,7 @@ describe("OrderDetailView", () => {
       invoicesAnswer = async () => ({ data: { items: [] }, response: { status: 200 } });
     });
 
-    it.each([["admin"], ["support"]] as StaffMe["roles"][])("lists the documents of the order for %s, each leading to its card", async (role) => {
+    it.each([["admin"], ["support"]] as string[][])("lists the documents of the order for %s, each leading to its card", async (role) => {
       invoicesAnswer = async () => ({ data: { items: [invoiceDocument(), invoiceDocument({ invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/1/12/2026", totalGross: -2500, ksefStatus: "queued" })] }, response: { status: 200 } });
       serve(order());
       wrapper = await mountView("o-1", [role]);
@@ -1710,7 +1711,7 @@ describe("OrderDetailView", () => {
       expect(rows[1]!.text()).toContain("KSeF: W kolejce");
     });
 
-    it.each([["warehouse"], ["marketing"]] as StaffMe["roles"][])("is not there for %s, and the documents are not read", async (role) => {
+    it.each([["warehouse"], ["marketing"]] as string[][])("is not there for %s, and the documents are not read", async (role) => {
       serve(order());
       wrapper = await mountView("o-1", [role]);
 

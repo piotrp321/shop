@@ -1,9 +1,10 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import InventoryView from "@/views/InventoryView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -73,10 +74,10 @@ async function settle() {
 /** Everything is in the body: the windows are teleported there, so a query goes through the whole document. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(roles: StaffMe["roles"] = ["support"]) {
+async function mountView(roles: string[] = ["support"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -113,7 +114,7 @@ describe("InventoryView: stock history", () => {
 
   const cells = (testId: string) => page().findAll(`[data-testid=${testId}]`).map((cell) => cell.text());
 
-  it.each([[["admin"]], [["marketing"]], [["support"]], [["warehouse"]], [[]]] as StaffMe["roles"][][])(
+  it.each([[["admin"]], [["marketing"]], [["support"]], [["warehouse"]], [[]]] as string[][][])(
     "offers the history on every row to a staff member with the roles %j, without asking the API yet",
     async (roles) => {
       serve({}, [item("A"), item("B")]);

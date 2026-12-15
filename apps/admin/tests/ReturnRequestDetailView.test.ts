@@ -1,10 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import { ACCEPT_UNKNOWN_MESSAGE, CONFLICT_MESSAGE, REJECT_UNKNOWN_MESSAGE } from "@/return-requests/useReturnRequestDetail";
 import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
 
@@ -83,7 +84,7 @@ const cardReads = () => mocks.get.mock.calls.filter(([path]) => path === DETAIL)
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(requestId = "q-1", roles: StaffMe["roles"] | null = null) {
+async function mountView(requestId = "q-1", roles: string[] | null = null) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -101,7 +102,7 @@ async function mountView(requestId = "q-1", roles: StaffMe["roles"] | null = nul
   const pinia = createPinia();
   setActivePinia(pinia);
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const wrapper = mount(ReturnRequestDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();

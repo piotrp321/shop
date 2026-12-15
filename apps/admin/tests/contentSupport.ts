@@ -1,7 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 
 /** The shapes of the answers the content screens read, as the API sends them. */
 export const variants = { webp: [{ width: 320, url: "https://img.example.com/a-320.webp" }] };
@@ -21,10 +22,10 @@ export function conflict(detail: string) {
 const empty = { template: "<div />" };
 
 /** Mounts `view` on `path` with the routes of the content screens (list pages are empty stubs). */
-export async function mountContent(view: object, path: string, routePath: string, routeName: string, roles: StaffMe["roles"] = ["marketing"]) {
+export async function mountContent(view: object, path: string, routePath: string, routeName: string, roles: string[] = ["marketing"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [

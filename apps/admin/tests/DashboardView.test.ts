@@ -1,7 +1,7 @@
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StaffMe } from "@/stores/auth";
 import DashboardView from "@/views/DashboardView.vue";
+import { staffWith, type TestRole } from "./staffAccess";
 import { callsTo, count, dashboard, describeFreshness, mocks, mountScreen, ORDERS, order, queues, serve, system } from "./dashboardSupport";
 
 vi.mock("@/api/client", async () => {
@@ -9,9 +9,9 @@ vi.mock("@/api/client", async () => {
   return { getApiClient: () => ({ GET: shared.get }) };
 });
 
-type Role = StaffMe["roles"][number];
+type Role = TestRole;
 
-const mountDashboard = (roles: StaffMe["roles"] | null = ["admin"]) => mountScreen(DashboardView, roles);
+const mountDashboard = (roles: TestRole[] | null = ["admin"]) => mountScreen(DashboardView, roles);
 
 /** The links of the card „Do obsługi” as [label, href]. */
 function todo(wrapper: VueWrapper) {
@@ -309,7 +309,7 @@ describe("DashboardView", () => {
       expect(callsTo(ORDERS)).toHaveLength(0);
 
       const { useAuthStore } = await import("@/stores/auth");
-      useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+      useAuthStore().staff = staffWith(["support"]);
       await flushPromises();
 
       expect(callsTo(ORDERS)).toHaveLength(1);

@@ -24,7 +24,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY, statusLabel, statusVariant } from "@/promotions/format";
-import { canManagePromotions } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import PromotionCategoryPicker from "@/promotions/PromotionCategoryPicker.vue";
 import PromotionVariantPicker from "@/promotions/PromotionVariantPicker.vue";
 import { type ActionResult, type BenefitKind, type PromotionType, usePromotionForm } from "@/promotions/usePromotionForm";
@@ -81,7 +81,7 @@ const {
 } = usePromotionForm({
   promotionId: () => (typeof route.params.id === "string" ? route.params.id : null),
   // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
-  canManage: () => canManagePromotions(auth.staff),
+  canManage: () => can(auth.staff, "marketing.promotions.manage"),
   onCreated: (id) => {
     void router.replace({ name: "promotion", params: { id } });
   },
@@ -368,7 +368,7 @@ const readError = computed(() => endError.value ?? startError.value);
               </Badge>
             </div>
             <p
-              v-if="!canManagePromotions(auth.staff)"
+              v-if="!can(auth.staff, 'marketing.promotions.manage')"
               data-testid="read-only-note"
               class="text-sm text-muted-foreground"
             >

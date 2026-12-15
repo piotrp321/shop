@@ -2,7 +2,7 @@
 import { Eye, Plus } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { canChangeStock } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -26,7 +26,7 @@ const { query, filtered, warehouses, items, loading, loaded, error, forbidden, h
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canCreate = computed(() => canChangeStock(auth.staff));
+const canCreate = computed(() => can(auth.staff, "inventory.stock.change"));
 
 const ALL = "all";
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? ALL))?.label ?? "");

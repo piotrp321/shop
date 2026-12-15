@@ -1,11 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { NAME_SEARCH_DEBOUNCE_MS } from "@/composables/useNameSearch";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import PromotionFormView from "@/views/PromotionFormView.vue";
 
 type Promotion = components["schemas"]["PromotionResponse"];
@@ -112,10 +113,10 @@ async function settle() {
   await flushPromises();
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["marketing"]) {
+async function mountForm(path: string, roles: string[] = ["marketing"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -160,7 +161,7 @@ describe("PromotionFormView", () => {
     vi.useRealTimers();
   });
 
-  async function open(path = "/promotions/promo-1", roles?: StaffMe["roles"], data?: Promotion | null) {
+  async function open(path = "/promotions/promo-1", roles?: string[], data?: Promotion | null) {
     if (data !== undefined) {
       serve(data);
     }
@@ -969,7 +970,7 @@ describe("PromotionFormView", () => {
   });
 
   describe("read-only for a role that cannot change promotions", () => {
-    it.each([["support"], ["warehouse"]] as StaffMe["roles"][])("keeps the text and date fields of %s focusable and read-only, the switch disabled", async (...roles) => {
+    it.each([["support"], ["warehouse"]] as string[][])("keeps the text and date fields of %s focusable and read-only, the switch disabled", async (...roles) => {
       const wrapper = await open("/promotions/promo-1", roles, promotion());
 
       for (const field of ["name-input", "value-input", "starts-input", "ends-input"]) {
@@ -1434,7 +1435,7 @@ describe("PromotionFormView", () => {
   });
 
   describe("who can change promotions", () => {
-    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as StaffMe["roles"][][])("offers the actions to the roles %j", async (roles) => {
+    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as string[][][])("offers the actions to the roles %j", async (roles) => {
       const wrapper = await open("/promotions/promo-1", roles);
       await wrapper.get("[data-testid=name-input]").setValue("Inna");
 
@@ -1445,7 +1446,7 @@ describe("PromotionFormView", () => {
       expect(disabled(wrapper, "name-input")).toBe(false);
     });
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as StaffMe["roles"][][])(
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as string[][][])(
       "shows the roles %j the promotion read-only, with its variants and prices and the note in the card „Status”",
       async (roles) => {
         const wrapper = await open("/promotions/promo-1", roles, promotion({ status: "active" }));

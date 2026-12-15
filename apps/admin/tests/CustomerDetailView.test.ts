@@ -1,9 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import CustomerDetailView from "@/views/CustomerDetailView.vue";
 
 type Customer = components["schemas"]["BackofficeCustomerResponse"];
@@ -111,7 +112,7 @@ function screen(wide: boolean) {
   }));
 }
 
-async function mountView(customerId = "c-1", roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(customerId = "c-1", roles: string[] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -129,7 +130,7 @@ async function mountView(customerId = "c-1", roles: StaffMe["roles"] = ["admin"]
   await router.push(`/customers/${customerId}`);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(CustomerDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });

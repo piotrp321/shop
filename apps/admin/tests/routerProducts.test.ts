@@ -1,17 +1,18 @@
 import { createPinia, setActivePinia } from "pinia";
+import { staffWith } from "./staffAccess";
 import { createMemoryHistory } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppRouter } from "@/router";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
-function setup(roles: StaffMe["roles"] | null, history = createMemoryHistory()) {
+function setup(roles: string[] | null, history = createMemoryHistory()) {
   setActivePinia(createPinia());
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const userManager = {
     getUser: vi.fn().mockResolvedValue({ expired: false }),
@@ -46,7 +47,7 @@ describe("product routes", () => {
     expect(router.currentRoute.value.name).toBe("product-new");
   });
 
-  it.each([[["support"]], [["warehouse"]], [[]]] as [StaffMe["roles"]][])("sends %j from /products/new to the list", async (roles) => {
+  it.each([[["support"]], [["warehouse"]]] as [string[]][])("sends %j from /products/new to the list", async (roles) => {
     const router = setup(roles);
 
     await router.push("/products/new");
@@ -55,9 +56,17 @@ describe("product routes", () => {
     expect(router.currentRoute.value.path).toBe("/products");
   });
 
+  it("sends a staff member without any permission from /products/new to the dashboard, as the list is denied too", async () => {
+    const router = setup([]);
+
+    await router.push("/products/new");
+
+    expect(router.currentRoute.value.name).toBe("dashboard");
+  });
+
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
     const router = setup(null);
-    mocks.get.mockResolvedValue({ data: { id: "u1", username: "anna", roles: ["marketing"] }, response: { status: 200 } });
+    mocks.get.mockResolvedValue({ data: staffWith(["marketing"]), response: { status: 200 } });
 
     await router.push("/products/new");
 
@@ -106,7 +115,7 @@ describe("promotion routes", () => {
   });
 
   it.each(
-    ["/promotions", "/promotions/new", "/promotions/promo-1"].flatMap((path) => [[["support"], path], [["warehouse"], path], [[], path]] as [StaffMe["roles"], string][]),
+    ["/promotions", "/promotions/new", "/promotions/promo-1"].flatMap((path) => [[["support"], path], [["warehouse"], path], [[], path]] as [string[], string][]),
   )("sends %j from %s to the dashboard, marked as denied", async (roles, path) => {
     const history = createMemoryHistory();
     const router = setup(roles, history);
@@ -130,7 +139,7 @@ describe("promotion routes", () => {
 
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
     const router = setup(null);
-    mocks.get.mockResolvedValue({ data: { id: "u1", username: "anna", roles: ["marketing"] }, response: { status: 200 } });
+    mocks.get.mockResolvedValue({ data: staffWith(["marketing"]), response: { status: 200 } });
 
     await router.push("/promotions/new");
 
@@ -162,7 +171,7 @@ describe("discount code routes", () => {
   });
 
   it.each(
-    ["/discount-codes", "/discount-codes/new", "/discount-codes/code-1"].flatMap((path) => [[["support"], path], [["warehouse"], path], [[], path]] as [StaffMe["roles"], string][]),
+    ["/discount-codes", "/discount-codes/new", "/discount-codes/code-1"].flatMap((path) => [[["support"], path], [["warehouse"], path], [[], path]] as [string[], string][]),
   )("sends %j from %s to the dashboard, marked as denied", async (roles, path) => {
     const history = createMemoryHistory();
     const router = setup(roles, history);
@@ -186,7 +195,7 @@ describe("discount code routes", () => {
 
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
     const router = setup(null);
-    mocks.get.mockResolvedValue({ data: { id: "u1", username: "anna", roles: ["marketing"] }, response: { status: 200 } });
+    mocks.get.mockResolvedValue({ data: staffWith(["marketing"]), response: { status: 200 } });
 
     await router.push("/discount-codes/new");
 

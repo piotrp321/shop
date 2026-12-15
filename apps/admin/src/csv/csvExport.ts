@@ -1,20 +1,7 @@
 import { getApiClient } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
-import {
-  canExportCustomers,
-  canExportDiscountCodes,
-  canExportOrders,
-  canExportPaymentRefunds,
-  canExportPrices,
-  canExportProducts,
-  canExportPromotions,
-  canExportReturnRequests,
-  canExportSalesReport,
-  canExportStock,
-  canExportWarehouses,
-  canModerateReviews,
-} from "@/auth/permissions";
+import { can, type Permission } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
 
@@ -38,19 +25,20 @@ export type ExportType =
 /** The filters of a grid by the names of its query parameters, every value a text. */
 export type ExportFilters = Record<string, string>;
 
-const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null) => boolean }> = {
-  products: { label: "Produkty", allowed: canExportProducts },
-  prices: { label: "Ceny", allowed: canExportPrices },
-  stock: { label: "Stany magazynowe", allowed: canExportStock },
-  orders: { label: "Zamówienia", allowed: canExportOrders },
-  customers: { label: "Klienci", allowed: canExportCustomers },
-  payment_refunds: { label: "Wpłaty do zwrotu", allowed: canExportPaymentRefunds },
-  return_requests: { label: "Zgłoszenia", allowed: canExportReturnRequests },
-  reviews: { label: "Opinie", allowed: canModerateReviews },
-  promotions: { label: "Promocje", allowed: canExportPromotions },
-  discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
-  warehouses: { label: "Magazyny", allowed: canExportWarehouses },
-  sales_report: { label: "Raport sprzedaży", allowed: canExportSalesReport },
+/** Each grid with the permission its export needs (docs/features/staff-rbac/spec.md, „Katalog”). */
+const TYPES: Record<ExportType, { label: string; permission: Permission }> = {
+  products: { label: "Produkty", permission: "catalog.products.export" },
+  prices: { label: "Ceny", permission: "pricing.prices.export" },
+  stock: { label: "Stany magazynowe", permission: "inventory.stock.export" },
+  orders: { label: "Zamówienia", permission: "orders.export" },
+  customers: { label: "Klienci", permission: "customers.export" },
+  payment_refunds: { label: "Wpłaty do zwrotu", permission: "finance.refunds.export" },
+  return_requests: { label: "Zgłoszenia", permission: "returns.export" },
+  reviews: { label: "Opinie", permission: "catalog.reviews.moderate" },
+  promotions: { label: "Promocje", permission: "marketing.promotions.export" },
+  discount_codes: { label: "Kody rabatowe", permission: "marketing.discount_codes.export" },
+  warehouses: { label: "Magazyny", permission: "inventory.stock.export" },
+  sales_report: { label: "Raport sprzedaży", permission: "reports.sales.view" },
 };
 
 /** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */
@@ -60,7 +48,7 @@ export function exportTypeLabel(type: string): string {
 
 /** Whether the staff member may export the grid (U2); only hides the button, the API checks it. */
 export function canExport(staff: StaffMe | null, type: ExportType): boolean {
-  return TYPES[type].allowed(staff);
+  return can(staff, TYPES[type].permission);
 }
 
 /** Whether the staff member may export any grid: the menu item and the route „Eksporty”. */

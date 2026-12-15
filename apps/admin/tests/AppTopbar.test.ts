@@ -2,9 +2,10 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { roleLabel } from "@/layout/account";
+import { roleSummary, SUPER_ADMIN_LABEL } from "@/layout/account";
 import AppTopbar from "@/layout/AppTopbar.vue";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({ signoutRedirect: vi.fn() }));
 
@@ -16,7 +17,7 @@ const empty = { template: "<div />" };
 
 let wrapper: VueWrapper | undefined;
 
-async function mountTopbar(staff: StaffMe | null = { id: "u1", username: "jan.admin", roles: ["admin", "support"] }, path = "/") {
+async function mountTopbar(staff: StaffMe | null = staffWith(["support", "warehouse"], { username: "jan.admin" }), path = "/") {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -180,12 +181,32 @@ describe("AppTopbar: store link, menu button and account", () => {
     expect(topbar.emitted("open-menu")).toHaveLength(1);
   });
 
-  it("shows the login, the default graphic avatar and the Polish names of the roles", async () => {
+  it("shows the login, the default graphic avatar, the first role with „+N” and every role on hover and in the menu", async () => {
     const { wrapper: topbar } = await mountTopbar();
 
     expect(topbar.get("[data-testid=username]").text()).toBe("jan.admin");
     expect(topbar.find("[data-testid=avatar-default]").exists()).toBe(true);
-    expect(topbar.get("[data-testid=roles]").text()).toBe("Administrator, Obsługa klienta");
+    const roles = topbar.get("[data-testid=roles]");
+    expect(roles.get("[aria-hidden=true]").text()).toBe("Magazyn +1");
+    expect(roles.attributes("title")).toBe("Magazyn, Obsługa klienta");
+    expect(roles.get(".sr-only").text()).toBe("Role: Magazyn, Obsługa klienta");
+
+    await topbar.get("[data-testid=account]").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const menu = document.body.querySelector("[data-testid=account-roles]");
+    expect(menu?.textContent).toContain("Twoje role");
+    expect(menu?.textContent).toContain("Magazyn");
+    expect(menu?.textContent).toContain("Obsługa klienta");
+  });
+
+  it("shows one role without „+N” and the superadministrator by that name", async () => {
+    const { wrapper: one } = await mountTopbar(staffWith(["marketing"]));
+    expect(one.get("[data-testid=roles] [aria-hidden=true]").text()).toBe("Marketing");
+    one.unmount();
+    document.body.innerHTML = "";
+
+    const { wrapper: superAdmin } = await mountTopbar(staffWith(["admin"]));
+    expect(superAdmin.get("[data-testid=roles] [aria-hidden=true]").text()).toBe(SUPER_ADMIN_LABEL);
   });
 
   it("names the account button from its content, so the name holds every word it shows (WCAG 2.5.3, axe label-content-name-mismatch)", async () => {
@@ -226,7 +247,7 @@ describe("AppTopbar: store link, menu button and account", () => {
   });
 
   it("shows the full name and leads to the profile from the account menu", async () => {
-    const { wrapper: topbar, router } = await mountTopbar({ id: "u1", username: "jan.admin", name: "Jan Kowalski", roles: ["warehouse"] });
+    const { wrapper: topbar, router } = await mountTopbar({ ...staffWith(["warehouse"], { username: "jan.admin" }), name: "Jan Kowalski" });
     expect(topbar.get("[data-testid=username]").text()).toBe("Jan Kowalski");
 
     await topbar.get("[data-testid=account]").trigger("keydown", { key: "Enter" });
@@ -305,13 +326,19 @@ describe("AppTopbar: theme", () => {
   });
 });
 
-describe("account helpers", () => {
-  it.each([
-    ["admin", "Administrator"],
-    ["support", "Obsługa klienta"],
-    ["warehouse", "Magazyn"],
-    ["marketing", "Marketing"],
-  ] as const)("names the role %s %s", (role, label) => {
-    expect(roleLabel(role)).toBe(label);
+describe("roleSummary", () => {
+  it("keeps the order of the API, counts the roles after the first and names none for an account without roles", () => {
+    const roles = [
+      { id: "a", name: "Finanse" },
+      { id: "b", name: "Magazyn" },
+      { id: "c", name: "Zarząd" },
+    ];
+
+    expect(roleSummary({ superAdmin: false, roles })).toEqual({ first: "Finanse", more: 2, all: ["Finanse", "Magazyn", "Zarząd"] });
+    expect(roleSummary({ superAdmin: false, roles: [] })).toEqual({ first: null, more: 0, all: [] });
+  });
+
+  it("names the superadministrator alone, whatever roles the account has", () => {
+    expect(roleSummary({ superAdmin: true, roles: [{ id: "a", name: "Finanse" }] })).toEqual({ first: SUPER_ADMIN_LABEL, more: 0, all: [SUPER_ADMIN_LABEL] });
   });
 });

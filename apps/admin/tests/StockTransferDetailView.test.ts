@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import StockTransferDetailView from "@/views/StockTransferDetailView.vue";
 
 type Transfer = components["schemas"]["StockTransferResponse"];
@@ -42,10 +43,10 @@ function serve(shown: Transfer) {
   mocks.get.mockImplementation(async () => ({ data: structuredClone(shown), response: { status: 200 } }));
 }
 
-async function mountView(roles: StaffMe["roles"] = ["warehouse"]) {
+async function mountView(roles: string[] = ["warehouse"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
