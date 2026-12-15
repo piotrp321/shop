@@ -86,8 +86,8 @@ interface Body {
  * (lengths, characters, ranges, the form of the link) is the API's: its 422 answers land at the field they name. The
  * version comes from the API and the form only sends it back.
  *
- * Every 409 is shown above the form and keeps what was typed (spec „Etap 2”): the name that is taken and the limit of active
- * methods ask the staff member to change the name or to switch another method off; a changed version keeps the draft, the base
+ * Every 409 keeps what was typed (spec „Etap 2”): the name that is taken is shown at the field „Nazwa”, the limit of active
+ * methods above the form asks the staff member to switch another method off; a changed version keeps the draft, the base
  * and the version, offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and reads nothing by itself.
  *
  * The draft is only changed by the staff member. A save is run by `safety` (`useFormSafety`): the fields are locked from the
@@ -277,7 +277,7 @@ export function useDeliveryMethodForm(options: DeliveryMethodFormOptions) {
     const detail = problemDetail(body);
     switch (type) {
       case "delivery-method-name-taken":
-        error.value = safety.withDuplicateNote(detail ?? NAME_TAKEN_MESSAGE);
+        addFieldError("name", safety.withDuplicateNote(detail ?? NAME_TAKEN_MESSAGE));
         return false;
       case "delivery-method-limit-reached":
         error.value = detail ?? LIMIT_REACHED_MESSAGE;

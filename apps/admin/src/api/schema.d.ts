@@ -3319,7 +3319,7 @@ export interface components {
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
-             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `reviews`, `promotions`, `discount_codes`, `delivery_methods`, `warehouses` or `sales_report` (the days of the sales report).
+             * @description The grid: `products`, `prices`, `stock`, `orders`, `customers`, `payment_refunds`, `return_requests`, `reviews`, `promotions`, `discount_codes`, `warehouses` or `sales_report` (the days of the sales report).
              * @example products
              */
             type: string;
@@ -4008,7 +4008,7 @@ export interface components {
              */
             priceGross: number;
             /**
-             * @description The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.
+             * @description The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.
              * @example 29900
              */
             freeFromGross: number | null;
@@ -4053,7 +4053,7 @@ export interface components {
              */
             priceGross: number;
             /**
-             * @description The method is free for goods (gross after discounts, grosze) of at least this value. Null: no threshold.
+             * @description The method is free for goods (gross, grosze, after the catalog promotions, before the cart discount and the discount code) of at least this value. Null: no threshold.
              * @example 29900
              */
             freeFromGross: number | null;
@@ -5896,7 +5896,7 @@ export interface components {
              */
             priceGross: number;
             /**
-             * @description Free from this value of the goods after discounts (gross); null without a threshold.
+             * @description Free from this value of the goods (gross, after the catalog promotions, before the cart discount and the discount code); null without a threshold.
              * @example 29900
              */
             freeFromGross: number | null;

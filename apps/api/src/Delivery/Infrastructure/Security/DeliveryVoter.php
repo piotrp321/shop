@@ -19,7 +19,6 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 final class DeliveryVoter extends Voter
 {
     public const string MANAGE_DELIVERY_METHODS = 'MANAGE_DELIVERY_METHODS';
-    public const string EXPORT_DELIVERY_METHODS = 'EXPORT_DELIVERY_METHODS';
     public const string LIST_DELIVERY_METHODS = 'LIST_DELIVERY_METHODS';
 
     private const string MANAGER = 'admin';
@@ -27,7 +26,7 @@ final class DeliveryVoter extends Voter
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return \in_array($attribute, [self::MANAGE_DELIVERY_METHODS, self::EXPORT_DELIVERY_METHODS, self::LIST_DELIVERY_METHODS], true);
+        return \in_array($attribute, [self::MANAGE_DELIVERY_METHODS, self::LIST_DELIVERY_METHODS], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool

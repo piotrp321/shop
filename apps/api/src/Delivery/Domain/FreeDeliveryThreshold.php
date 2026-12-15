@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Delivery\Domain;
 
 /**
- * The value of the goods after discounts (gross, grosze) from which a method is free (P6): 0,01 to 999 999 999,99 zł.
+ * The value of the goods (gross, grosze, after the catalog promotions, before the cart discount and the code) from which
+ * a method is free (P6; Pricing compares it): 0,01 to 999 999 999,99 zł.
  * A method without a threshold has none (null), never a threshold of 0.
  */
 final readonly class FreeDeliveryThreshold
@@ -40,13 +41,5 @@ final readonly class FreeDeliveryThreshold
     public function gross(): int
     {
         return $this->gross;
-    }
-
-    /**
-     * Whether goods of this value get the method free: from the threshold, inclusive.
-     */
-    public function isReachedBy(int $goodsGross): bool
-    {
-        return $goodsGross >= $this->gross;
     }
 }

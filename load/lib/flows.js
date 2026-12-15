@@ -119,7 +119,7 @@ export function checkout(ctx, data) {
   if (!read) {
     return false;
   }
-  // The first delivery method the cart offers (the seed has two); its total with the delivery is the expected total.
+  // The first delivery method the cart offers (the seed has several active ones); its total with the delivery is the expected total.
   const option = (cart.json('delivery.options') || [])[0];
   const offered = check(option, { 'checkout_cart offers a delivery method': (o) => o !== undefined }, { flow: 'checkout_cart', kind: 'checkout' });
   if (!offered) {

@@ -6,7 +6,8 @@ namespace App\Delivery\Domain;
 
 /**
  * A way the shop delivers an order to an address, defined by the administrator (P3, P7): its name and description for
- * the customer, one fixed gross price (P5), an optional threshold of the goods from which it is free (P6), whether it is
+ * the customer, one fixed gross price (P5), an optional threshold of the goods from which it is free (P6, priced by
+ * Pricing), whether it is
  * offered, its position among the offered ones and an optional template of the tracking address of the carrier.
  *
  * At most MAX_ACTIVE methods are active (P16): the limit is checked against the number of active methods stored now,
@@ -115,34 +116,6 @@ final class DeliveryMethod
         ++$this->version;
     }
 
-    /**
-     * The cost of the delivery of goods of this gross value after discounts (W2): nothing from the threshold
-     * (inclusive), the price below it or without one.
-     *
-     * @throws \InvalidArgumentException for a negative value, which is a logic error of the caller
-     */
-    public function costFor(int $goodsGross): int
-    {
-        self::assertGoods($goodsGross);
-
-        return null !== $this->freeFrom && $this->freeFrom->isReachedBy($goodsGross) ? 0 : $this->price->gross();
-    }
-
-    /**
-     * What the goods lack for the method to be free, or null: without a threshold, and whenever the method costs
-     * nothing (its price is 0 or the threshold is reached), so "free" never comes with a missing amount.
-     *
-     * @throws \InvalidArgumentException for a negative value, which is a logic error of the caller
-     */
-    public function missingToFreeFor(int $goodsGross): ?int
-    {
-        if (null === $this->freeFrom || 0 === $this->costFor($goodsGross)) {
-            return null;
-        }
-
-        return $this->freeFrom->gross() - $goodsGross;
-    }
-
     public function id(): DeliveryMethodId
     {
         return $this->id;
@@ -210,13 +183,6 @@ final class DeliveryMethod
     {
         if ($activeMethods >= self::MAX_ACTIVE) {
             throw new DeliveryMethodLimitReached();
-        }
-    }
-
-    private static function assertGoods(int $goodsGross): void
-    {
-        if ($goodsGross < 0) {
-            throw new \InvalidArgumentException('The value of the goods cannot be negative.');
         }
     }
 }

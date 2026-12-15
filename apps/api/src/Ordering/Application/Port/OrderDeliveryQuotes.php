@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Port;
 
 /**
- * The delivery of an order as Delivery prices it (QuoteDelivery, decision A2 of docs/features/delivery/spec.md): the
- * cost of a method for the goods of the order, so the placement charges what the cart showed for the same data.
+ * The delivery methods of an order as Delivery offers them (QuoteDelivery, docs/features/delivery/spec.md, A2): the
+ * price and the threshold Pricing quotes the cost from, as for the cart, so the placement charges what the cart showed
+ * for the same data.
  */
 interface OrderDeliveryQuotes
 {

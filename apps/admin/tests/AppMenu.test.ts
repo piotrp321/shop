@@ -158,7 +158,6 @@ const ADMIN_LINKS = [
   ["Wpłaty do zwrotu", "/payment-refunds"],
   ["Faktury", "/invoices"],
   ["Klienci", "/customers"],
-  ["Dostawa", "/delivery"],
   ["Sprzedaż", "/reports/sales"],
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
@@ -169,11 +168,12 @@ const ADMIN_LINKS = [
   ["Importy", "/imports"],
   ["Stan systemu", "/system"],
   ["Ustawienia sklepu", "/settings"],
+  ["Metody dostawy", "/delivery"],
   ["Pracownicy", "/staff"],
   ["Ustawienia logowania", "/settings/login"],
 ];
 // What only the administrators see: the system status, the delivery methods, the sales report, the settings of the shop, the staff, the login settings and the imports of prices (the warehouse sees the imports too, for its stock).
-const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Sprzedaż", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
+const ADMIN_ONLY = ["Stan systemu", "Metody dostawy", "Sprzedaż", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
 const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
 // What only admin and marketing see: the reviews, the promotions, the discount codes and the contents of the store.
 const CONTENT = ["Banery", "Sekcje strony głównej", "Strony informacyjne"];
@@ -221,15 +221,15 @@ describe("AppMenu: structure and roles", () => {
     expect(unknown.text()).not.toContain("Stan systemu");
   });
 
-  it("links Dostawa for admin, also among other roles, and for no other role nor while the staff member is unknown", async () => {
+  it("links Metody dostawy for admin, also among other roles, and for no other role nor while the staff member is unknown", async () => {
     for (const roles of [["admin"], ["support", "admin"]] as Role[][]) {
       const { wrapper: menu } = await mountMenu("/", roles);
-      expect(links(menu)).toContainEqual(["Dostawa", "/delivery"]);
+      expect(links(menu)).toContainEqual(["Metody dostawy", "/delivery"]);
       menu.unmount();
     }
     for (const roles of [["marketing"], ["support"], ["warehouse"], ["support", "warehouse"], [], null] as (Role[] | null)[]) {
       const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Dostawa");
+      expect(menu.text()).not.toContain("Metody dostawy");
       menu.unmount();
     }
   });
@@ -388,9 +388,9 @@ describe("AppMenu: the current item", () => {
     ["/customers", "Klienci"],
     ["/customers?sort=name", "Klienci"],
     ["/customers/c-1", "Klienci"],
-    ["/delivery", "Dostawa"],
-    ["/delivery/new", "Dostawa"],
-    ["/delivery/0192f0c4", "Dostawa"],
+    ["/delivery", "Metody dostawy"],
+    ["/delivery/new", "Metody dostawy"],
+    ["/delivery/0192f0c4", "Metody dostawy"],
     ["/content/banners", "Banery"],
     ["/content/banners/b-1", "Banery"],
     ["/content/home-sections/new", "Sekcje strony głównej"],

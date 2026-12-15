@@ -26,16 +26,13 @@ final class QueryBusCartDelivery implements CartDelivery
         $this->messageBus = $queryBus;
     }
 
-    /**
-     * QuoteDelivery for goods of 0: below every threshold (at least 1 grosz), so the cost of each method is its price.
-     */
     public function methods(): array
     {
-        $quote = $this->handle(new QuoteDelivery(0));
+        $quote = $this->handle(new QuoteDelivery());
         \assert($quote instanceof DeliveryQuoteView);
 
         return array_map(
-            static fn (DeliveryOptionView $option): CartDeliveryOption => new CartDeliveryOption($option->methodId, $option->name, $option->description, $option->costGross, $option->freeFromGross, $option->kind),
+            static fn (DeliveryOptionView $option): CartDeliveryOption => new CartDeliveryOption($option->methodId, $option->name, $option->description, $option->priceGross, $option->freeFromGross, $option->kind),
             $quote->options,
         );
     }

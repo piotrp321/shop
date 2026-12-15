@@ -3,8 +3,8 @@
 Issues: #772 (PRODUCT-DATA: import i eksport CSV produktów, cen i stanów), #586 (ADMIN-TOOLS, punkt 4: eksport CSV).
 Wymagania właściciela z 2026-12-07 zastępują synchroniczny eksport z limitem 10 000 wierszy i propozycję importu
 D1–D5 z 2026-12-06. Eksport wszystkich gridów panelu (produkty, ceny, stany, zamówienia, klienci, zwroty płatności,
-zgłoszenia zwrotów i reklamacji, promocje, kody rabatowe, metody dostawy i magazyny) oraz import produktów, cen i stanów działają według tej
-specyfikacji.
+zgłoszenia zwrotów i reklamacji, promocje, kody rabatowe i magazyny) oraz import produktów, cen i stanów działają według tej
+specyfikacji. Metody dostawy (najwyżej 20 aktywnych, wszystkie na jednym ekranie) nie mają eksportu.
 
 Zakres:
 - `apps/api` (Shared, Backoffice i porty modułów z gridami);
@@ -59,7 +59,7 @@ Plan prac: `plan.md`.
   - Atrybuty voterów są w `*/Infrastructure/Security/*Voter.php`. Panel ma ręczną kopię reguł w
     `apps/admin/src/auth/permissions.ts`, opartą na rolach z `GET /api/v1/admin/me`.
   - Eksport ma atrybuty `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS`, `EXPORT_CUSTOMERS`,
-    `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES`, `EXPORT_DELIVERY_METHODS` i `EXPORT_WAREHOUSES` (U1, U2).
+    `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES` i `EXPORT_WAREHOUSES` (U1, U2).
 - **Komendy do ponownego użycia.**
   - `CreateProduct` i `EditProduct` (Catalog). `EditProduct` jest zapisem całości i podnosi wersję oraz publikuje
     `ProductChanged` także bez zmiany danych.
@@ -125,7 +125,6 @@ plik z eksportu, poprawiony w arkuszu, wraca importem.
 | Opinie (`reviews`) | PG, `id` malejąco (UUIDv7 nadany przy pierwszym zapisie opinii i niezmienny; chwila ostatniego zapisu, klucz sortu listy, zmienia się z każdą edycją klienta), klucz główny; granica czasu: chwila z `id` ≤ start zadania; filtry: status i produkt (`productId`) listy; eksportuje, kto moderuje (`MODERATE_REVIEWS`) | `produkt;ocena;tresc;autor;status;napisana;id_produktu;id_opinii` (`status`: polska nazwa z panelu, `napisana`: ostatni zapis klienta) |
 | Promocje (`promotions`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `nazwa;rodzaj;obnizka;kategoria;minimum_zamowienia;poczatek;koniec;status;warianty;id_promocji` (`rodzaj`: `Katalogowa` albo `Koszykowa`; `obnizka`: `10%`, kwota z `zł` albo `Darmowa dostawa`; `kategoria`: nazwa kategorii promocji kategorii; `minimum_zamowienia`: tylko koszykowa) |
 | Kody rabatowe (`discount_codes`) | PG, `id`, granica czasu `created_at`; status liczony na chwilę startu | `kod;rabat;minimum;poczatek;koniec;uzycia;limit_uzyc;status;id_kodu` (`rabat`: `10%` albo kwota bez waluty) |
-| Metody dostawy (`delivery_methods`) | PG, `id`, granica czasu `created_at`; bez filtrów | `nazwa;cena;darmowa_od;kolejnosc;status;id_metody` |
 | Magazyny (`warehouses`) | PG, `id`; bez granicy czasu (magazyn nie ma `created_at` i nigdy nie jest usuwany); bez filtrów | `kod;nazwa;priorytet;ulica;kod_pocztowy;miejscowosc;osoba_kontaktowa;email;telefon;id_magazynu` |
 
 Eksport cen nie ma osobnego ekranu: w panelu to drugi przycisk „Eksportuj ceny” na liście produktów (`/products`), który
@@ -169,8 +168,8 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 
 | # | Wymaganie | Sprawdza |
 |---|---|---|
-| U1 | Nowe atrybuty voterów w modułach gridów: `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS` (istnieje), `EXPORT_CUSTOMERS`, `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES`, `EXPORT_DELIVERY_METHODS`, `EXPORT_WAREHOUSES`, `IMPORT_PRODUCTS`, `IMPORT_PRICES`, `IMPORT_STOCK`. Panel dostaje te same reguły w `permissions.ts` (jedna kopia, jak dziś). | testy voterów, `AdminRouteAccessTest` |
-| U2 | Przypisanie do ról, czyli „grup pracowników” (realm nie ma grup). Eksport mają role, które widzą grid:<br>- produkty, ceny, stany, magazyny: każda rola;<br>- zamówienia, klienci, zwroty płatności: `admin`, `support` (dane osobowe, jak dziś `EXPORT_ORDERS`);<br>- promocje, kody rabatowe, opinie: `admin`, `marketing` (opinie: `MODERATE_REVIEWS`, kto moderuje);<br>- metody dostawy: `admin`.<br><br>Import mają role, które zmieniają te dane:<br>- produkty: `admin`, `marketing` (`MANAGE_PRODUCTS`);<br>- ceny: `admin` (`CHANGE_PRICE`);<br>- stany: `admin`, `warehouse` (`MANAGE_STOCK`). | testy voterów |
+| U1 | Nowe atrybuty voterów w modułach gridów: `EXPORT_PRODUCTS`, `EXPORT_PRICES`, `EXPORT_STOCK`, `EXPORT_ORDERS` (istnieje), `EXPORT_CUSTOMERS`, `EXPORT_PAYMENT_REFUNDS`, `EXPORT_PROMOTIONS`, `EXPORT_DISCOUNT_CODES`, `EXPORT_WAREHOUSES`, `IMPORT_PRODUCTS`, `IMPORT_PRICES`, `IMPORT_STOCK`. Panel dostaje te same reguły w `permissions.ts` (jedna kopia, jak dziś). | testy voterów, `AdminRouteAccessTest` |
+| U2 | Przypisanie do ról, czyli „grup pracowników” (realm nie ma grup). Eksport mają role, które widzą grid:<br>- produkty, ceny, stany, magazyny: każda rola;<br>- zamówienia, klienci, zwroty płatności: `admin`, `support` (dane osobowe, jak dziś `EXPORT_ORDERS`);<br>- promocje, kody rabatowe, opinie: `admin`, `marketing` (opinie: `MODERATE_REVIEWS`, kto moderuje).<br><br>Import mają role, które zmieniają te dane:<br>- produkty: `admin`, `marketing` (`MANAGE_PRODUCTS`);<br>- ceny: `admin` (`CHANGE_PRICE`);<br>- stany: `admin`, `warehouse` (`MANAGE_STOCK`). | testy voterów |
 | U3 | Każdy endpoint zadań (lista, szczegóły, plik, raport, anulowanie, zatwierdzenie, usunięcie) sprawdza uprawnienie typu zadania w chwili żądania oraz własność (autor albo `admin`). Pracownik, który stracił rolę, nie pobierze swojego starego eksportu. Lista zadań zwraca tylko typy, do których pracownik ma uprawnienie. Obce i nieznane zadanie to 404 (bez ujawniania istnienia). | `ExportsEndpointTest`, `ImportsEndpointTest` |
 
 ## Wymagania: dostęp przeglądarki do Garage (D5, D7)
