@@ -2,6 +2,7 @@ import { computed, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
+import { customerIdParam } from "@/composables/customerIdParam";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
@@ -54,9 +55,9 @@ function failureMessage(status: number, body: unknown): string {
 /**
  * The return and complaint requests (docs/features/post-sale/spec.md, „Panel”): the queue of the ones that wait (the
  * default, oldest first) or the requests of another status or all of them (newest first, the order is the API's), with a
- * search by the number of a request or of an order (applied with Enter), a filter of the kind and a page size. They live
- * in the address (`useListUrlState`: `q`, `status`, `kind`, `perPage`), the paging is `useCursorPager`. The panel
- * computes nothing.
+ * search by the number of a request or of an order (applied with Enter), a filter of the kind, the requests of one
+ * customer (from the customer card) and a page size. They live in the address (`useListUrlState`: `q`, `status`, `kind`,
+ * `customerId`, `perPage`), the paging is `useCursorPager`. The panel computes nothing.
  */
 export function useReturnRequestList() {
   const url = useListUrlState({
@@ -69,6 +70,7 @@ export function useReturnRequestList() {
       parse: (raw) => KINDS.find((kind) => kind === raw) ?? null,
       fallback: "all",
     } satisfies ListParam<KindFilter, KindFilter>,
+    customerId: customerIdParam,
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
       fallback: DEFAULT_PER_PAGE,
@@ -76,7 +78,7 @@ export function useReturnRequestList() {
   });
 
   async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ReturnRequestListItem>> {
-    const apiQuery: { q?: string; status?: ReturnRequestStatus; kind?: ReturnRequestKind; after?: string; perPage?: number } = {};
+    const apiQuery: { q?: string; status?: ReturnRequestStatus; kind?: ReturnRequestKind; customerId?: string; after?: string; perPage?: number } = {};
     if (query.q !== null) {
       apiQuery.q = query.q;
     }
@@ -85,6 +87,9 @@ export function useReturnRequestList() {
     }
     if (query.kind !== "all") {
       apiQuery.kind = query.kind;
+    }
+    if (query.customerId !== null) {
+      apiQuery.customerId = query.customerId;
     }
     if (query.perPage !== DEFAULT_PER_PAGE) {
       apiQuery.perPage = query.perPage;
@@ -128,14 +133,20 @@ export function useReturnRequestList() {
   const status = computed(() => url.query.value.status);
   const kind = computed(() => url.query.value.kind);
   /** A search or a filter other than the queue of all kinds is set: „Wyczyść filtry” shows. */
-  const filtered = computed(() => url.query.value.q !== null || status.value !== DEFAULT_STATUS || kind.value !== "all");
+  const customerId = computed(() => url.query.value.customerId);
+  const filtered = computed(() => url.query.value.q !== null || status.value !== DEFAULT_STATUS || kind.value !== "all" || customerId.value !== null);
   /** The filters set: the number on „Filtry” below 640 px. */
-  const filterCount = computed(() => (status.value !== DEFAULT_STATUS ? 1 : 0) + (kind.value !== "all" ? 1 : 0));
+  const filterCount = computed(() => (status.value !== DEFAULT_STATUS ? 1 : 0) + (kind.value !== "all" ? 1 : 0) + (customerId.value !== null ? 1 : 0));
 
-  /** The filters of „Eksportuj CSV”: the search, the status and the kind of the list (not „Wszystkie”), without the paging. */
+  /** The filters of „Eksportuj CSV”: the search, the status, the kind (not „Wszystkie”) and the customer of the list, without the paging. */
   function filtersOfExport(): ExportFilters {
-    const { q, status: selectedStatus, kind: selectedKind } = url.query.value;
-    return exportFilters({ q: q ?? undefined, status: selectedStatus === "all" ? undefined : selectedStatus, kind: selectedKind === "all" ? undefined : selectedKind });
+    const { q, status: selectedStatus, kind: selectedKind, customerId: selectedCustomer } = url.query.value;
+    return exportFilters({
+      q: q ?? undefined,
+      status: selectedStatus === "all" ? undefined : selectedStatus,
+      kind: selectedKind === "all" ? undefined : selectedKind,
+      customerId: selectedCustomer ?? undefined,
+    });
   }
 
   return {
@@ -146,6 +157,7 @@ export function useReturnRequestList() {
     query: url.query,
     status,
     kind,
+    customerId,
     filtered,
     items: pager.items,
     loading: pager.loading,
@@ -160,6 +172,8 @@ export function useReturnRequestList() {
     setStatus: (selected: StatusFilter) => url.set({ status: selected }),
     setKind: (selected: KindFilter) => url.set({ kind: selected }),
     setPerPage: (size: number) => url.set({ perPage: size }),
+    /** Drops the customer: the requests of every customer again. */
+    clearCustomer: () => url.set({ customerId: null }),
     clearFilters: () => {
       search.value = "";
       url.clear();

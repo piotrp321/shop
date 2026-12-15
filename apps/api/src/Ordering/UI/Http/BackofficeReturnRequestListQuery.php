@@ -6,6 +6,8 @@ namespace App\Ordering\UI\Http;
 
 use App\Ordering\Application\Query\ListBackofficeReturnRequests;
 use App\Ordering\Application\Query\ReturnRequestSearch;
+use App\Ordering\Domain\ControlCharacters;
+use App\Ordering\Domain\OrderOwner;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -33,7 +35,32 @@ final readonly class BackofficeReturnRequestListQuery
         // A string checked by validateSearch: the number of an order or of a request (ReturnRequestSearch).
         #[OA\Property(type: 'string', nullable: true, maxLength: ReturnRequestSearch::MAX_LENGTH)]
         public mixed $q = null,
+        // A string checked by validateCustomer: the `sub` of an account.
+        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)]
+        public mixed $customerId = null,
     ) {
+    }
+
+    /**
+     * The account of these filters; null without one. Call after the validation.
+     */
+    public function customer(): ?string
+    {
+        return \is_string($this->customerId) ? $this->customerId : null;
+    }
+
+    /**
+     * The customer is the `sub` of an account, as in the order list (BackofficeOrderListQuery::BAD_CUSTOMER).
+     */
+    #[Assert\Callback]
+    public function validateCustomer(ExecutionContextInterface $context): void
+    {
+        if (null === $this->customerId) {
+            return;
+        }
+        if (!\is_string($this->customerId) || '' === $this->customerId || mb_strlen($this->customerId) > OrderOwner::MAX_CUSTOMER_ID_LENGTH || ControlCharacters::in($this->customerId)) {
+            $context->buildViolation(BackofficeOrderListQuery::BAD_CUSTOMER)->atPath('customerId')->addViolation();
+        }
     }
 
     /**

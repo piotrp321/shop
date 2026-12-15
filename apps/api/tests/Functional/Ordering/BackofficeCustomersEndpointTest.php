@@ -13,7 +13,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * GET /api/v1/admin/customers and /api/v1/admin/customers/{customerId} (spec ADMIN-FEATURES, section 5): an
  * administrator and support see the customers, the warehouse and marketing get 403; the list searches a fragment of
  * the email or the name, sorts by the closed list of keys with a keyset cursor and counts the first page; the card
- * has the contact, the summary and the addresses of the last orders; every response is `private, no-store`. On
+ * has the contact, the summary with the refunds transferred and the address book of the account; the remembered
+ * billing details of the account (Invoicing) are for the same roles; every response is `private, no-store`. On
  * shop_test, rolled back after each test.
  */
 final class BackofficeCustomersEndpointTest extends WebTestCase
@@ -51,9 +52,11 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
             'customerId' => 'kc-c',
             'email' => 'ewa@example.com',
             'fullName' => 'Ewa Nowakowska',
+            'phone' => '+48600100200',
             'orderCount' => 1,
             'paidGross' => 0,
             'currency' => 'PLN',
+            'firstOrderAt' => '2026-11-03T10:00:00+00:00',
             'lastOrderAt' => '2026-11-03T10:00:00+00:00',
         ], $list['items'][0]);
         self::assertMatchesSchema('BackofficeCustomerListItemResponse', $list['items'][0]);
@@ -67,8 +70,17 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     public function testAnAdministratorAndSupportSeeTheCardOfACustomer(array $roles): void
     {
         $this->customers();
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-01 10:00:00+00:00', street: 'Długa 1');
-        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-02 10:00:00+00:00', street: 'Krótka 2');
+        $refunded = OrderingFixture::order($this->connection, paid: true, customerId: 'kc-a', placedAt: '2026-11-01 10:00:00+00:00');
+        $this->connection->executeStatement(
+            "UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', refund_amount = total_gross, refund_due_at = now(),
+                 refund_completed_at = now(), refund_completed_by_staff_id = 'kc-staff', refund_completed_by_username = 'anna' WHERE id = ?",
+            [$refunded],
+        );
+        $this->connection->executeStatement(
+            "INSERT INTO customer_address (id, customer_id, full_name, phone, street, postal_code, city, is_default, created_at, checked_at) VALUES
+                 (gen_random_uuid(), 'kc-a', 'Anna Nowak', '+48600100200', 'Długa 1', '00-950', 'Warszawa', false, '2026-10-01 10:00:00+00', '2026-10-01 10:00:00+00'),
+                 (gen_random_uuid(), 'kc-a', 'Anna Nowak', '+48600100299', 'Krótka 2', '30-001', 'Kraków', true, '2026-11-01 10:00:00+00', '2026-11-01 10:00:00+00')",
+        );
 
         $card = $this->getJson(self::PATH.'/kc-a', self::staff($roles));
 
@@ -82,13 +94,14 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
                 'orderCount' => 3,
                 'paidCount' => 2,
                 'paidGross' => 24_600,
+                'refundedGross' => 1_230,
                 'currency' => 'PLN',
                 'firstOrderAt' => '2026-10-01T10:00:00+00:00',
                 'lastOrderAt' => '2026-11-02T10:00:00+00:00',
             ],
-            'addresses' => [
-                ['street' => 'Krótka 2', 'postalCode' => '00-950', 'city' => 'Warszawa', 'country' => 'PL'],
-                ['street' => 'Długa 1', 'postalCode' => '00-950', 'city' => 'Warszawa', 'country' => 'PL'],
+            'savedAddresses' => [
+                ['fullName' => 'Anna Nowak', 'phone' => '+48600100299', 'street' => 'Krótka 2', 'postalCode' => '30-001', 'city' => 'Kraków', 'isDefault' => true],
+                ['fullName' => 'Anna Nowak', 'phone' => '+48600100200', 'street' => 'Długa 1', 'postalCode' => '00-950', 'city' => 'Warszawa', 'isDefault' => false],
             ],
         ], $card);
     }
@@ -115,6 +128,50 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
         $this->assertProblem(403, $this->list('q=a&sort=bad&after=garbage!', self::staff($roles)));
         $this->assertProblem(403, $this->getJson(self::PATH.'/kc-a', self::staff($roles)));
         self::assertStringNotContainsString('anna.nowak', (string) $this->response()->getContent());
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('viewers')]
+    public function testTheViewersOfCustomersSeeTheRememberedBillingDetailsOfAnAccount(array $roles): void
+    {
+        $this->connection->executeStatement(
+            "INSERT INTO invoicing_billing_profile (customer_id, type, name, nip, street, postal_code, city, updated_at, checked_at)
+             VALUES ('kc-a', 'company', 'Firma Żółw sp. z o.o.', '5260250274', 'ul. Długa 5/3', '90-001', 'Łódź', now(), now())",
+        );
+
+        $details = $this->getJson(self::PATH.'/kc-a/billing-details', self::staff($roles));
+
+        self::assertResponseIsSuccessful();
+        $this->assertPrivateAndNotStored();
+        self::assertMatchesSchema('BillingDetailsResponse', $details);
+        self::assertSame(['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 5/3', 'postalCode' => '90-001', 'city' => 'Łódź', 'country' => 'PL'], $details);
+    }
+
+    public function testAnAccountWithoutBillingDetailsOrAnIdNoAccountCanHaveIsA404(): void
+    {
+        foreach (['kc-none', 'kc%00a', str_repeat('a', 256)] as $id) {
+            $problem = $this->getJson(self::PATH.'/'.$id.'/billing-details', self::staff(['support']));
+            $this->assertProblem(404, $problem);
+            self::assertSame('Brak zapamiętanych danych do faktury.', $problem['detail'], $id);
+        }
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('nonViewers')]
+    public function testTheWarehouseAndMarketingMayNotSeeBillingDetails(array $roles): void
+    {
+        $this->connection->executeStatement(
+            "INSERT INTO invoicing_billing_profile (customer_id, type, name, nip, street, postal_code, city, updated_at, checked_at)
+             VALUES ('kc-a', 'person', 'Anna Nowak', NULL, 'ul. Długa 5/3', '90-001', 'Łódź', now(), now())",
+        );
+
+        $this->assertProblem(403, $this->getJson(self::PATH.'/kc-a/billing-details', self::staff($roles)));
+        self::assertStringNotContainsString('Długa', (string) $this->response()->getContent());
+        $this->assertUnauthorized($this->getJson(self::PATH.'/kc-a/billing-details', TestTokenFactory::customer()));
     }
 
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void

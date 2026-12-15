@@ -31,8 +31,8 @@ final class ListBackofficeCustomersHandlerTest extends TestCase
         $list = new ListBackofficeCustomersHandler($reader)(new ListBackofficeCustomers(null, null, null, 2));
 
         self::assertEquals([
-            new BackofficeCustomerListItem('kc-1', 'k1@example.com', 'Klient 1', 1, 1_000, 'PLN', new \DateTimeImmutable('2026-11-01 10:00:00+00:00')),
-            new BackofficeCustomerListItem('kc-2', 'k2@example.com', 'Klient 2', 2, 2_000, 'PLN', new \DateTimeImmutable('2026-11-02 10:00:00+00:00')),
+            new BackofficeCustomerListItem('kc-1', 'k1@example.com', 'Klient 1', '+48600100201', 1, 1_000, 'PLN', new \DateTimeImmutable('2026-10-01 10:00:00+00:00'), new \DateTimeImmutable('2026-11-01 10:00:00+00:00')),
+            new BackofficeCustomerListItem('kc-2', 'k2@example.com', 'Klient 2', '+48600100202', 2, 2_000, 'PLN', new \DateTimeImmutable('2026-10-02 10:00:00+00:00'), new \DateTimeImmutable('2026-11-02 10:00:00+00:00')),
         ], $list->items);
         self::assertEquals(new BoundedCount(3, false), $list->total);
         self::assertNotNull($list->nextCursor);
@@ -122,7 +122,7 @@ final class ListBackofficeCustomersHandlerTest extends TestCase
     {
         $customers = [];
         for ($i = 1; $i <= $count; ++$i) {
-            $customers[] = new ListedCustomer('kc-'.$i, "k{$i}@example.com", 'Klient '.$i, $i, $i * 1_000, new \DateTimeImmutable("2026-11-0{$i} 10:00:00+00:00"), 'klient '.$i);
+            $customers[] = new ListedCustomer('kc-'.$i, "k{$i}@example.com", 'Klient '.$i, '+4860010020'.$i, $i, $i * 1_000, new \DateTimeImmutable("2026-10-0{$i} 10:00:00+00:00"), new \DateTimeImmutable("2026-11-0{$i} 10:00:00+00:00"), 'klient '.$i);
         }
 
         return $customers;

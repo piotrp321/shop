@@ -20,14 +20,16 @@ interface BackofficeReturnRequestReader
      * @param ReturnRequestSearch|null $search         only the requests of an order, or one of them, by number
      * @param \DateTimeImmutable|null  $submittedUntil only the requests submitted at or before this moment (the start of an
      *                                                 export, E4 of docs/features/csv-transfer/spec.md); null for the list
+     * @param string|null              $customerId     only the requests of the orders of this account
      *
      * @return list<ListedReturnRequest>
      */
-    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null): array;
+    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null, ?string $customerId = null): array;
 
     /**
      * @param \DateTimeImmutable|null $submittedBefore only the requests submitted before this moment (the complaints past the
      *                                                 term of the answer, ComplaintAnswerDeadline)
+     * @param string|null             $customerId      only the requests of the orders of this account
      */
-    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null): BoundedCount;
+    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null, ?string $customerId = null): BoundedCount;
 }

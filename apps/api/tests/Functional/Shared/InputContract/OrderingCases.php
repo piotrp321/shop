@@ -59,7 +59,7 @@ final class OrderingCases
         yield InputCase::query(self::ORDERS, $staff, $none, 'deliveryMethodId', 'deliveryMethodId[]=x', 'deliveryMethodId='.$method, 'deliveryMethodId[]=x', [['deliveryMethodId', ValidatorRows::TYPE]]);
         yield InputCase::query(self::ORDERS, $staff, $none, 'deliveryMethodId', 'deliveryMethodId=abc', 'deliveryMethodId='.$method, 'deliveryMethodId=abc', [['deliveryMethodId', $badMethod]]);
 
-        $customer = new ListedCustomer(Uuid::v4()->toRfc4122(), 'jan@example.com', 'Jan Kowalski', 1, 1230, $now, 'kowalski jan');
+        $customer = new ListedCustomer(Uuid::v4()->toRfc4122(), 'jan@example.com', 'Jan Kowalski', '+48600100200', 1, 1230, $now, $now, 'kowalski jan');
         $customerCursor = BackofficeCustomerCursor::after($customer, BackofficeCustomerSort::LastOrderDescending)->encode();
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'q', 'q=jan', 'Szukana fraza to fragment e-maila albo imienia i nazwiska, od 3 do 100 znaków bez znaków sterujących.');
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'sort', 'sort=name', 'Sortowanie może mieć tylko wartość -lastOrderAt, name, -orderCount albo -paidGross.');
@@ -91,6 +91,7 @@ final class OrderingCases
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind=unknown', 'kind=complaint', 'kind=unknown', [['kind', 'Rodzaj zgłoszenia jest nieprawidłowy.']]);
         yield ValidatorRows::ofAnotherKind(self::RETURN_REQUESTS, $staff, $none, 'q', 'q=R-100001/1', BackofficeReturnRequestListQuery::BAD_TERM);
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'q', 'q=Kowalski', 'q=r-100001', 'q=Kowalski', [['q', BackofficeReturnRequestListQuery::BAD_TERM]]);
+        yield ValidatorRows::ofAnotherKind(self::RETURN_REQUESTS, $staff, $none, 'customerId', 'customerId=abc', 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.');
 
         // A return of the one unit of a delivered order, a new request with every key.
         $returnRequest = '{"kind":"withdrawal","lines":[{"variantId":"{variantId}","quantity":1}]}';

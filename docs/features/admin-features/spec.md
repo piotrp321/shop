@@ -415,6 +415,10 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
   - w `MarkOrderPaid` przy wyniku `paid`: `paid_count + 1`, `paid_gross + total_gross` (pełna kwota zamówienia
     z dostawą, inaczej niż przychód; klient bez wiersza, którego zamówienia poprzedzają wypełnienie, dostaje go
     z opłaconego zamówienia). Wartość bez odejmowania zwrotów (jak przychód).
+- „Wpłacono” to `paid_gross`: kwoty opłaconych zamówień, także anulowanych i zwróconych po płatności. „Zwrócono” liczy
+  się przy odczycie karty, nie w tabeli: zakończone zwroty pieniędzy po anulowaniu przez sklep
+  (`ordering_order.refund_amount` z `refund_completed_at`, tylko zamówienia opłacone) i zakończone zwroty ze zgłoszeń
+  (`ordering_order_return`) zamówień konta, więc obejmuje tylko zamówienia wliczone do „Wpłacono”.
 - `ordering:read-models:rebuild` (sekcja 1) przebudowuje tabelę; `ordering:seed-demo` ją czyści.
 - Indeksy: `(last_order_at DESC, customer_id)`, `(lower(full_name), customer_id)`, `(order_count DESC, customer_id)`,
   `(paid_gross DESC, customer_id)` (migracja tabeli) i dwa GIN trigram na `lower(email)` i `lower(full_name)`
@@ -424,11 +428,15 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 ### API (`openapi-admin.json`, tag `Customers`, `VIEW_CUSTOMERS`: `admin`, `support`)
 
 - `GET /admin/customers?q=&sort=&after=&perPage=`: fragment e-maila albo imienia i nazwiska (3–100 znaków, trigram albo bigramy),
-  sort z sekcji 3 (`q` łączy się tylko z `-lastOrderAt`), `total`. Element: `customerId, email, fullName,
-  orderCount, paidGross, currency, lastOrderAt`.
+  sort z sekcji 3 (`q` łączy się tylko z `-lastOrderAt`), `total`. Element: `customerId, email, fullName, phone,
+  orderCount, paidGross, currency, firstOrderAt, lastOrderAt`.
 - `GET /admin/customers/{customerId}`: kontakt (e-mail, imię i nazwisko, telefon z najnowszego zamówienia),
-  podsumowanie (zamówienia, opłacone, wartość, pierwsze i ostatnie zamówienie), adresy (do 10 różnych adresów
-  dostawy z ostatnich 50 zamówień, najnowszy pierwszy). Nieznany: 404.
+  podsumowanie (zamówienia, opłacone, `paidGross`, `refundedGross`, pierwsze i ostatnie zamówienie), zapisane adresy
+  (`savedAddresses`, książka adresów konta z kontekstu Customer, domyślny pierwszy). Nieznany: 404.
+- `GET /admin/customers/{customerId}/billing-details` (Invoicing, `VIEW_CUSTOMER_BILLING_DETAILS`: `admin`,
+  `support`): zapamiętane dane do faktury konta (`BillingDetailsResponse`); brak: 404. Osobny endpoint, bo Ordering
+  nie zależy od Invoicing.
+- `GET /admin/return-requests?customerId=<sub>`: zgłoszenia zamówień konta (`docs/features/post-sale/spec.md`).
 - `GET /admin/orders?customerId=<sub>`: historia zamówień klienta (`VIEW_ORDERS`; istniejący częściowy indeks
   `(customer_id, placed_at DESC, id DESC)`), łączy się ze `status`, odrzuca `q`, `sort`, `refund` i zakres dat (400).
 - Szczegóły zamówienia w panelu mają `customerId` (null dla gościa).
@@ -436,9 +444,13 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 ### Panel
 
 - Menu Sklep › Klienci (`/customers`, `/customers/:customerId`, strażnik `canViewCustomers`).
-- Lista według standardu listy (Klient z e-mailem, Zamówienia, Wartość, Ostatnie zamówienie). Karta klienta w układzie
-  szczegółów zamówienia: boczna „Kontakt” (`mailto:`, telefon), „Podsumowanie”, „Adresy”; główna „Zamówienia” (lista
-  zamówień klienta, standard listy; rozmiar strony w adresie karty, `perPage`). Kolejność w DOM jak w szczegółach zamówienia (boczna przed główną, od 1280 px Tab
+- Lista według standardu listy i tabeli klientów Paces: Klient (awatar z inicjałami, nazwa), E-mail, Telefon,
+  Pierwsze zamówienie, Ostatnie zamówienie, Zamówienia, Wpłacono, Akcje („Zobacz”). Karta klienta w układzie szczegółów zamówienia:
+  boczna „Klient” (awatar, „Pierwsze zamówienie”, kontakt z ostatniego zamówienia: `mailto:`, telefon), „Dane do faktury”
+  (zapamiętane na koncie, tylko dla ról z `canManageInvoices`), „Zapisane adresy” (z oznaczeniem domyślnego); główna
+  „Podsumowanie” (Zamówienia, Opłacone zamówienia, Pierwsze zamówienie, Wpłacono, Zwrócono, Ostatnie zamówienie),
+  „Zamówienia” (10 na stronę, z płatnością), „Zwroty i reklamacje” (5 najnowszych i link do listy zgłoszeń
+  z `customerId` i `status=all`), „Faktury”. Kolejność w DOM jak w szczegółach zamówienia (boczna przed główną, od 1280 px Tab
   zaczyna od bocznej): karta klienta dochodzi do listy wyjątków od kolejności zgodnej z układem w
   `docs/features/admin-design/spec.md` („Dostępność”). Karta „Klient” w szczegółach zamówienia ma link „Karta
   klienta” tylko przy `customerId` i dla ról z `canViewCustomers`.
@@ -466,7 +478,7 @@ części 2 (ADMIN-TOOLS).
 - **P8** Fragment od 3 znaków w numerze, e-mailu i nazwisku; zakres dat w dniach polskich.
 - **P9** Usunięcie tylko pustej kategorii; do 4 poziomów; ręczna kolejność także w sklepie.
 - **P10** Kategoriami zarządzają `admin` i `marketing`.
-- **P11** Klienci: tylko konta z zamówieniami, `admin` i `support`, adresy z ostatnich zamówień.
+- **P11** Klienci: tylko konta z zamówieniami, `admin` i `support`, zapisane adresy konta (książka adresów), nie adresy zamówień.
 
 ## Kryteria akceptacji
 

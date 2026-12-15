@@ -16,8 +16,8 @@ function customer(id = "c-1"): Customer {
   return {
     customerId: id,
     contact: { email: "anna.nowak@example.com", fullName: "Anna Nowak", phone: "+48600100200" },
-    summary: { orderCount: 3, paidCount: 2, paidGross: 24600, currency: "PLN", firstOrderAt: "2026-10-01T10:00:00+00:00", lastOrderAt: "2026-11-05T12:30:00+00:00" },
-    addresses: [{ street: "Długa 1", postalCode: "00-950", city: "Warszawa", country: "PL" }],
+    summary: { orderCount: 3, paidCount: 2, paidGross: 24600, refundedGross: 0, currency: "PLN", firstOrderAt: "2026-10-01T10:00:00+00:00", lastOrderAt: "2026-11-05T12:30:00+00:00" },
+    savedAddresses: [{ fullName: "Anna Nowak", phone: "+48600100200", street: "Długa 1", postalCode: "00-950", city: "Warszawa", isDefault: true }],
   };
 }
 

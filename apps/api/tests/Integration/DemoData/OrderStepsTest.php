@@ -256,6 +256,33 @@ final class OrderStepsTest extends KernelTestCase
         return $this->int($this->connection()->fetchOne('SELECT quantity FROM ordering_order_line WHERE order_id = ? AND variant_id = ?', [$orderId, $variantId]));
     }
 
+    public function testTheAddressBookHoldsEveryAddressTheOrdersOfACustomerWentToTheLastOneTheDefault(): void
+    {
+        $this->generatedSteps();
+        $this->orderSteps();
+        $this->succeeds('demo-data:addresses');
+
+        $connection = $this->connection();
+        $shipped = "SELECT DISTINCT customer_id, street, postal_code, city FROM ordering_order WHERE owner_type = 'customer' AND street IS NOT NULL";
+        $saved = 'SELECT customer_id, street, postal_code, city FROM customer_address';
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM (($shipped) EXCEPT ($saved)) d")), 'An address of an order is not saved.');
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM (($saved) EXCEPT ($shipped)) d")), 'A saved address no order went to.');
+        self::assertSame($this->int($connection->fetchOne('SELECT count(*) FROM customer_address')), $this->int($connection->fetchOne("SELECT count(*) FROM ($saved) s")));
+        self::assertGreaterThan(0, $this->int($connection->fetchOne('SELECT count(*) FROM (SELECT customer_id FROM customer_address GROUP BY customer_id HAVING count(*) > 1) m')), 'Some customers have more than one address.');
+        // One default per customer: the address of its last order to an address.
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM (
+                 SELECT DISTINCT ON (customer_id) customer_id, street, postal_code, city FROM ordering_order
+                 WHERE owner_type = 'customer' AND street IS NOT NULL ORDER BY customer_id, placed_at DESC, id DESC
+             ) l LEFT JOIN customer_address a ON a.customer_id = l.customer_id AND a.is_default
+             WHERE (a.street, a.postal_code, a.city) IS DISTINCT FROM (l.street, l.postal_code, l.city)",
+        )));
+
+        $before = $this->int($connection->fetchOne('SELECT count(*) FROM customer_address'));
+        $this->succeeds('demo-data:addresses');
+        self::assertSame($before, $this->int($connection->fetchOne('SELECT count(*) FROM customer_address')), 'A second run adds nothing.');
+    }
+
     public function testTheNumbersGrowWithThePlacementAndTheSequenceIsPastTheLastNumber(): void
     {
         $this->generatedSteps();

@@ -68,6 +68,7 @@ async function mountView(path = "/return-requests", roles: StaffMe["roles"] = ["
       { path: "/exports", name: "exports", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
+      { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/return-requests", name: "return-requests", component: ReturnRequestsView },
       { path: "/return-requests/:requestId", name: "return-request", component: empty },
     ],
@@ -239,6 +240,47 @@ describe("ReturnRequestsView", () => {
     expect(queries()[2]).toEqual({ status: "submitted" });
   });
 
+  it("asks for the requests of the customer of the address, drops a customer id the API would refuse and has no marker without one", async () => {
+    serve({ items: [item("R-100001/1")], nextCursor: null });
+    wrapper = await mountView("/return-requests?status=all&customerId=customer-1");
+    expect(queries()).toEqual([{ customerId: "customer-1" }]);
+    wrapper.unmount();
+
+    mocks.get.mockClear();
+    wrapper = await mountView("/return-requests?status=all&customerId=%00abc");
+    expect(queries()).toEqual([{}]);
+    expect(wrapper.find("[data-testid=customer-marker]").exists()).toBe(false);
+  });
+
+  it("shows the marker „Zgłoszenia klienta” with the link to the card, and „Pokaż zgłoszenia wszystkich klientów” drops the customer only", async () => {
+    serve({ items: [item("R-100001/1")], nextCursor: null });
+    wrapper = await mountView("/return-requests?status=all&kind=complaint&customerId=customer-1");
+
+    expect(wrapper.get("[data-testid=customer-marker]").text()).toContain("Zgłoszenia klienta");
+    expect(wrapper.get("[data-testid=customer-marker-link]").attributes("href")).toBe("/customers/customer-1");
+    expect(wrapper.get("[data-testid=customer-marker-clear]").text()).toBe("Pokaż zgłoszenia wszystkich klientów");
+
+    await wrapper.get("[data-testid=customer-marker-clear]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find("[data-testid=customer-marker]").exists()).toBe(false);
+    expect(queries().at(-1)).toEqual({ kind: "complaint" });
+    expect(wrapper.router.currentRoute.value.query).toEqual({ status: "all", kind: "complaint" });
+    expect(document.activeElement).toBe(wrapper.get("[data-testid=search]").element);
+  });
+
+  it("counts the customer as a filter: „Wyczyść filtry” shows and clears it with the marker", async () => {
+    serve({ items: [item("R-100001/1")], nextCursor: null });
+    wrapper = await mountView("/return-requests?customerId=customer-1");
+    expect(queries()).toEqual([{ status: "submitted", customerId: "customer-1" }]);
+
+    await wrapper.get("[data-testid=clear-filters]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/return-requests");
+    expect(wrapper.find("[data-testid=customer-marker]").exists()).toBe(false);
+  });
+
   it("says nothing waits for a decision on the queue, and that there are no results for another filter, with a way to clear it", async () => {
     serve({ items: [], nextCursor: null });
     wrapper = await mountView();
@@ -277,6 +319,17 @@ describe("ReturnRequestsView", () => {
       await flushPromises();
 
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "return_requests", filters: { status: "rejected", kind: "complaint" } } });
+    });
+
+    it("has the customer of the list among the filters", async () => {
+      serve({ items: [item("R-100001/1")], nextCursor: null });
+      mocks.post.mockResolvedValue({ data: { id: "e1", type: "return_requests", status: "pending" }, response: { status: 202 } });
+      wrapper = await mountView("/return-requests?status=all&customerId=customer-1");
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "return_requests", filters: { customerId: "customer-1" } } });
     });
 
     it("leaves out the filters set to „Wszystkie”", async () => {

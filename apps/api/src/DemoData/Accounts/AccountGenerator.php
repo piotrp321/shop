@@ -26,6 +26,11 @@ final readonly class AccountGenerator
     private const int MAX_BUILDING = 120;
     private const int MAX_FLAT = 80;
     private const float FLAT_SHARE = 0.5;
+    /**
+     * The share of the customers with two or three addresses (spec: "Klienci"), the others have one. A customer with one
+     * order, or whose orders all fall on one address, saves one, so about 15% of the address books hold more.
+     */
+    private const float MORE_ADDRESSES_SHARE = 0.35;
 
     public function __construct(
         private string $namespace,
@@ -82,13 +87,7 @@ final readonly class AccountGenerator
         $domain = $prng->pick(self::EMAIL_DOMAINS);
         $phone = '+48'.$prng->pick(self::MOBILE_PREFIXES).str_pad((string) $prng->int(0, 9_999_999), 7, '0', \STR_PAD_LEFT);
 
-        $city = $this->people->cities()[$this->people->cityWeights()->pickIndex($prng)];
-        $postalCode = $prng->pick($city['postalCodes']);
-        $street = $prng->pick($this->people->streets());
-        // Low building numbers are the likelier ones; about half of the addresses have a flat.
-        $building = min($prng->int(1, self::MAX_BUILDING), $prng->int(1, self::MAX_BUILDING));
-        $flat = $prng->int(1, self::MAX_FLAT);
-        $address = $street.' '.$building.($prng->chance(self::FLAT_SHARE) ? '/'.$flat : '');
+        [$address, $postalCode, $city] = $this->address($prng);
 
         return new Person(
             $firstName,
@@ -99,8 +98,47 @@ final readonly class AccountGenerator
             $phone,
             $address,
             $postalCode,
-            $city['name'],
+            $city,
         );
+    }
+
+    /**
+     * The addresses a customer ships to, a pure function of the seed and the number: the address of its person first,
+     * and for about 35% of the customers one or two more, each drawn from a stream of its own (`address:customer:<k>`).
+     * `$person` is the person of that number when the caller has already drawn it.
+     *
+     * @return non-empty-list<array{street: string, postalCode: string, city: string}>
+     */
+    public function customerAddresses(int $number, ?Person $person = null): array
+    {
+        $person ??= $this->person('customer', $number);
+        $addresses = [['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city]];
+        $prng = Prng::forPart($this->namespace, 'addresses:customer', $number);
+        $count = $prng->chance(self::MORE_ADDRESSES_SHARE) ? $prng->int(2, 3) : 1;
+        for ($k = 1; $k < $count; ++$k) {
+            [$street, $postalCode, $city] = $this->address(Prng::forPart($this->namespace, 'address:customer:'.$k, $number));
+            $addresses[] = ['street' => $street, 'postalCode' => $postalCode, 'city' => $city];
+        }
+
+        return $addresses;
+    }
+
+    /**
+     * An address in Poland: the street with the number, a postal code of the city, the city.
+     *
+     * @return array{string, string, string}
+     */
+    private function address(Prng $prng): array
+    {
+        $city = $this->people->cities()[$this->people->cityWeights()->pickIndex($prng)];
+        $postalCode = $prng->pick($city['postalCodes']);
+        $street = $prng->pick($this->people->streets());
+        // Low building numbers are the likelier ones; about half of the addresses have a flat.
+        $building = min($prng->int(1, self::MAX_BUILDING), $prng->int(1, self::MAX_BUILDING));
+        $flat = $prng->int(1, self::MAX_FLAT);
+        $address = $street.' '.$building.($prng->chance(self::FLAT_SHARE) ? '/'.$flat : '');
+
+        return [$address, $postalCode, $city['name']];
     }
 
     private static function checked(int $number): int

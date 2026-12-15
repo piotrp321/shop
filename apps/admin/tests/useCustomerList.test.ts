@@ -16,7 +16,7 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 const CUSTOMERS = "/api/v1/admin/customers";
 
 function customer(id: string, overrides: Partial<CustomerListItem> = {}): CustomerListItem {
-  return { customerId: id, email: `${id}@example.com`, fullName: "Anna Nowak", orderCount: 3, paidGross: 24600, currency: "PLN", lastOrderAt: "2026-11-05T12:30:00+00:00", ...overrides };
+  return { customerId: id, email: `${id}@example.com`, fullName: "Anna Nowak", phone: "+48600100200", orderCount: 3, paidGross: 24600, currency: "PLN", firstOrderAt: "2026-10-01T10:00:00+00:00", lastOrderAt: "2026-11-05T12:30:00+00:00", ...overrides };
 }
 
 function page(ids: string[], nextCursor: string | null = null, total?: CustomerList["total"]): CustomerList {
@@ -98,7 +98,7 @@ describe("useCustomerList", () => {
       ["-lastOrderAt", "Ostatnie zamówienie", undefined],
       ["name", "Nazwa A–Z", undefined],
       ["-orderCount", "Najwięcej zamówień", undefined],
-      ["-paidGross", "Najwyższa wartość", undefined],
+      ["-paidGross", "Najwyższe wpłaty", undefined],
     ]);
   });
 

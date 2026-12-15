@@ -125,6 +125,24 @@ final class AccountGeneratorTest extends TestCase
         self::assertLessThan(1200, $women);
     }
 
+    public function testAboutAThirdOfTheCustomersHaveTwoOrThreeAddressesTheFirstOneOfTheirPerson(): void
+    {
+        $accounts = self::generator();
+        $more = 0;
+        for ($number = 1; $number <= 2_000; ++$number) {
+            $addresses = $accounts->customerAddresses($number);
+            $person = $accounts->customer($number)->person;
+            self::assertSame(['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city], $addresses[0]);
+            self::assertSame($addresses, $accounts->customerAddresses($number), 'A pure function of the seed and the number.');
+            self::assertLessThanOrEqual(3, \count($addresses));
+            foreach ($addresses as $address) {
+                ShippingAddress::inPoland($address['street'], $address['postalCode'], $address['city']);
+            }
+            $more += \count($addresses) > 1 ? 1 : 0;
+        }
+        self::assertEqualsWithDelta(0.35, $more / 2_000, 0.03);
+    }
+
     public function testTheContactAndTheAddressAreValidForAnOrder(): void
     {
         $cities = [];

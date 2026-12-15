@@ -16,8 +16,10 @@ final readonly class ListedCustomer
         public string $customerId,
         public string $email,
         public string $fullName,
+        public string $phone,
         public int $orderCount,
         public int $paidGross,
+        public \DateTimeImmutable $firstOrderAt,
         public \DateTimeImmutable $lastOrderAt,
         public string $sortName,
     ) {

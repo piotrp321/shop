@@ -47,8 +47,8 @@ final readonly class SlottedBackofficeCustomerReader implements BackofficeCustom
         return $this->inner->find($customerId);
     }
 
-    public function addresses(string $customerId, int $orders, int $limit): array
+    public function refundedGross(string $customerId): int
     {
-        return $this->inner->addresses($customerId, $orders, $limit);
+        return $this->inner->refundedGross($customerId);
     }
 }
