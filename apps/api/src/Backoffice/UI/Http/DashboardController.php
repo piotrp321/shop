@@ -20,7 +20,6 @@ use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
-use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The dashboard: the numbers of the catalog for whoever sees products, and each queue, the sales and the system status
@@ -42,7 +41,7 @@ final class DashboardController
     #[OA\Get(
         operationId: 'getDashboard',
         summary: 'Dashboard',
-        description: 'Catalogue numbers (`catalog.products.view`) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.',
+        description: 'For every staff member, each part only with its permission: the catalogue numbers with `catalog.products.view` (`catalog` is null without it) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.',
         tags: ['Staff'],
         responses: [
             new OA\Response(
@@ -51,11 +50,10 @@ final class DashboardController
                 content: new OA\JsonContent(ref: new Model(type: DashboardResponse::class)),
             ),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
+            new ProblemResponse(403, 'The staff member has no permission at all (problem details).'),
             new ProblemResponse(503, 'The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail).'),
         ],
     )]
-    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(): JsonResponse
     {
         try {
@@ -63,6 +61,7 @@ final class DashboardController
             $dashboard = $this->handle(new GetDashboard(
                 $this->queueAccess(),
                 $this->authorization->isGranted(PermissionCatalog::REPORTS_SALES_VIEW),
+                $this->authorization->isGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW),
             ));
         } catch (ConnectionException $cause) {
             // A lost database connection is an outage, not a bug.

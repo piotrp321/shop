@@ -46,12 +46,12 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
     />
 
     <CatalogTiles
-      v-if="data"
+      v-if="data?.catalog"
       :catalog="data.catalog"
       :queues="data.queues"
     />
     <div
-      v-else-if="loading"
+      v-else-if="!data && loading"
       data-testid="dashboard-loading"
       class="grid grid-cols-1 gap-3 xl:grid-cols-3"
     >

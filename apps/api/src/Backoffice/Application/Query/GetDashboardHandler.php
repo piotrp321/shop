@@ -33,9 +33,10 @@ final readonly class GetDashboardHandler
     public function __invoke(GetDashboard $query): Dashboard
     {
         $access = $query->queues;
-        $counts = $this->catalog->counts($access->manageProducts);
+        // Managing products implies viewing them (the closure of the catalog of permissions).
+        $counts = $query->includeCatalog ? $this->catalog->counts($access->manageProducts) : null;
 
-        return new Dashboard($this->catalogSection($counts), $this->queues($access, $counts), $this->sales($query));
+        return new Dashboard(null === $counts ? null : $this->catalogSection($counts), $this->queues($access, $counts), $this->sales($query));
     }
 
     /**
@@ -55,7 +56,7 @@ final readonly class GetDashboardHandler
      * Each owner is asked only for the queues the staff member may see (the voters of the owners decided that), and
      * not at all when there are none.
      */
-    private function queues(QueueAccess $access, CatalogCounts $catalog): QueuesSection
+    private function queues(QueueAccess $access, ?CatalogCounts $catalog): QueuesSection
     {
         $refunds = $access->completeRefunds;
         $orders = $access->viewOrders || $access->viewPendingPayments || $refunds || $access->viewReturnRequests
@@ -70,7 +71,7 @@ final readonly class GetDashboardHandler
             $orders->overdueRefunds,
             $stock?->outOfStockVariants,
             $stock?->lowStockVariants,
-            $access->manageProducts ? $catalog->productsWithoutImages : null,
+            $access->manageProducts ? $catalog?->productsWithoutImages : null,
             $access->managePaymentRefunds ? $this->paymentRefunds->pending() : null,
             $access->moderateReviews ? $this->reviews->pending() : null,
             $access->manageInvoices ? $this->ksefRejections->rejected() : null,

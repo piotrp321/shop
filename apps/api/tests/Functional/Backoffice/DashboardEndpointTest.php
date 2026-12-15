@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Backoffice;
 
 use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Catalog\Application\Port\ProductTableStatistics;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -45,6 +46,25 @@ final class DashboardEndpointTest extends WebTestCase
         self::assertSame(['productCount' => ['value' => 3, 'estimated' => true], 'categoryCount' => 2], $body['catalog']);
         self::assertSame(['catalog', 'queues', 'sales'], array_keys($body));
         self::assertNull($body['sales']);
+    }
+
+    /**
+     * Every staff member has a dashboard; the catalogue numbers need their permission like every other part.
+     */
+    public function testWithoutTheViewOfProductsTheCatalogSectionIsNull(): void
+    {
+        $client = static::createClient();
+        $this->seedCatalog();
+
+        $this->get($client, self::staffWithPermissions([P::ORDERS_VIEW]));
+
+        self::assertResponseStatusCodeSame(200);
+        $body = $this->json($client->getResponse());
+        self::assertNull($body['catalog']);
+        $queues = $body['queues'];
+        self::assertIsArray($queues);
+        self::assertNull($queues['productsWithoutImages']);
+        self::assertNotNull($queues['paidToShip']);
     }
 
     public function testTheDashboardOfAnAdministratorCarriesNoSystemStatus(): void

@@ -74,7 +74,8 @@ powiadomienia; każda inna trasa `/api/v1/admin` ma klucz z `PermissionCatalog` 
   katalog). `security.yaml`: `GET` i `HEAD` `/api/v1/admin/me` wymagają tylko uwierzytelnienia
   (`IS_AUTHENTICATED`), reszta `/api/v1/admin` `ROLE_STAFF`, więc konto bez uprawnień dostaje 403 wszędzie poza
   `/admin/me`, a nowa trasa panelu jest chroniona domyślnie.
-- Pulpit i odczyty katalogu wymagają `catalog.products.view` (`#[IsGranted]`, `PermissionVoter`).
+- Odczyty katalogu wymagają `catalog.products.view` (`#[IsGranted]`, `PermissionVoter`). Pulpit ma każdy pracownik
+  z dowolnym uprawnieniem; jego części (`catalog` z `catalog.products.view`, kolejki, `sales`) są `null` bez swojego klucza.
 - Test funkcjonalny przechodzi wszystkie trasy `/api/v1/admin/*` z routera (każda metoda, parametry ścieżki wypełnione
   losowym UUID): token bez uprawnień → 403 (poza `/admin/me`), token klienta i brak tokenu → 401.
 - Panel: `/me` z pustą listą ról pokazuje na każdej trasie (także po wejściu z linku, np. `/products`) „Twoje konto

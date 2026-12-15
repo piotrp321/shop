@@ -186,6 +186,14 @@ describe("DashboardView", () => {
       expect(wrapper.find("[data-testid=kpi-footer]").exists()).toBe(false);
     });
 
+    it("has no catalogue tiles when the API gives no catalogue to a staff member without its view", async () => {
+      serve(dashboard({ catalog: null, queues: QUEUES_OF.support }));
+      wrapper = await mountDashboard(["support"]);
+
+      expect(wrapper.find("section[aria-label=Katalog]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=dashboard-loading]").exists()).toBe(false);
+    });
+
     it("does not show the system status, which has its own screen, even to an administrator, and does not ask for it", async () => {
       serve(dashboard());
       wrapper = await mountDashboard(["admin"]);

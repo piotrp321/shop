@@ -12,7 +12,7 @@
                     "Staff"
                 ],
                 "summary": "Dashboard",
-                "description": "Catalogue numbers (`catalog.products.view`) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.",
+                "description": "For every staff member, each part only with its permission: the catalogue numbers with `catalog.products.view` (`catalog` is null without it) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.",
                 "operationId": "getDashboard",
                 "responses": {
                     "200": {
@@ -36,7 +36,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member lacks the `catalog.products.view` permission (problem details).",
+                        "description": "The staff member has no permission at all (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -20810,7 +20810,13 @@
                 ],
                 "properties": {
                     "catalog": {
-                        "$ref": "#/components/schemas/DashboardCatalogResponse"
+                        "description": "Null unless the staff member has `catalog.products.view`.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/DashboardCatalogResponse"
+                            }
+                        ]
                     },
                     "queues": {
                         "$ref": "#/components/schemas/DashboardQueuesResponse"

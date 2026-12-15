@@ -12,8 +12,12 @@ use OpenApi\Attributes as OA;
 final readonly class DashboardResponse
 {
     public function __construct(
-        #[OA\Property(ref: new Model(type: DashboardCatalogResponse::class))]
-        public DashboardCatalogResponse $catalog,
+        #[OA\Property(
+            description: 'Null unless the staff member has `catalog.products.view`.',
+            nullable: true,
+            allOf: [new OA\Schema(ref: new Model(type: DashboardCatalogResponse::class))],
+        )]
+        public ?DashboardCatalogResponse $catalog,
         #[OA\Property(ref: new Model(type: DashboardQueuesResponse::class))]
         public DashboardQueuesResponse $queues,
         #[OA\Property(
@@ -28,7 +32,7 @@ final readonly class DashboardResponse
     public static function of(Dashboard $dashboard): self
     {
         return new self(
-            DashboardCatalogResponse::of($dashboard->catalog),
+            null === $dashboard->catalog ? null : DashboardCatalogResponse::of($dashboard->catalog),
             DashboardQueuesResponse::of($dashboard->queues),
             DashboardSalesResponse::ofNullable($dashboard->sales),
         );

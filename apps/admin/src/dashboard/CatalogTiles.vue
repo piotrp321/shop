@@ -5,7 +5,7 @@ import KpiTile from "./KpiTile.vue";
 import { formatCount } from "./todo";
 import type { Dashboard } from "./useDashboard";
 
-const props = defineProps<{ catalog: Dashboard["catalog"]; queues: Dashboard["queues"] }>();
+const props = defineProps<{ catalog: NonNullable<Dashboard["catalog"]>; queues: Dashboard["queues"] }>();
 
 const number = new Intl.NumberFormat("pl-PL");
 const millions = new Intl.NumberFormat("pl-PL", { notation: "compact", maximumFractionDigits: 1 });

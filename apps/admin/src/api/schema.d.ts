@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Dashboard
-         * @description Catalogue numbers (`catalog.products.view`) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.
+         * @description For every staff member, each part only with its permission: the catalogue numbers with `catalog.products.view` (`catalog` is null without it) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.
          */
         get: operations["getDashboard"];
         put?: never;
@@ -5260,7 +5260,8 @@ export interface components {
         };
         /** @description What the admin dashboard shows. */
         DashboardResponse: {
-            catalog: components["schemas"]["DashboardCatalogResponse"];
+            /** @description Null unless the staff member has `catalog.products.view`. */
+            catalog: components["schemas"]["DashboardCatalogResponse"] | null;
             queues: components["schemas"]["DashboardQueuesResponse"];
             /** @description Null unless the staff member has `reports.sales.view`. */
             sales: components["schemas"]["DashboardSalesResponse"] | null;
@@ -7586,7 +7587,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member lacks the `catalog.products.view` permission (problem details). */
+            /** @description The staff member has no permission at all (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;

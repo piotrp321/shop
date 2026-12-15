@@ -63,7 +63,7 @@ final class AdminRouteAccessTest extends WebTestCase
         'GET /api/v1/admin/customers' => P::CUSTOMERS_VIEW,
         'GET /api/v1/admin/customers/{customerId}' => P::CUSTOMERS_VIEW,
         'GET /api/v1/admin/customers/{customerId}/billing-details' => P::CUSTOMERS_VIEW,
-        'GET /api/v1/admin/dashboard' => P::CATALOG_PRODUCTS_VIEW,
+        'GET /api/v1/admin/dashboard' => self::ANY_PERMISSION,
         'GET /api/v1/admin/delivery-methods' => P::SYSTEM_DELIVERY_METHODS_VIEW,
         'POST /api/v1/admin/delivery-methods' => P::SYSTEM_DELIVERY_METHODS_MANAGE,
         'GET /api/v1/admin/delivery-methods/{id}' => P::SYSTEM_DELIVERY_METHODS_MANAGE,
