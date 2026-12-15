@@ -48,7 +48,7 @@ export function exportTypeLabel(type: string): string {
 
 /** The grids the staff member may export (U2), in the order of the list of the exports; only hides choices, the API checks it. */
 export function exportTypesFor(staff: StaffMe | null): { value: ExportType; label: string }[] {
-  return (Object.keys(TYPES) as ExportType[]).filter((type) => TYPES[type].allowed(staff)).map((type) => ({ value: type, label: TYPES[type].label }));
+  return (Object.keys(TYPES) as ExportType[]).filter((type) => canExport(staff, type)).map((type) => ({ value: type, label: TYPES[type].label }));
 }
 
 /** Whether the value is a grid the panel knows: the address of the list of the exports is closed to these. */
