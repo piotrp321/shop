@@ -42,10 +42,12 @@ final readonly class InvoicesVerifier
                  WHERE ".Sql::GENERATED_ORDER.' AND o.shipped_at <= CAST(:anchor AS timestamptz)
                    AND (i.invoices IS DISTINCT FROM 1 OR i.gross <> o.total_gross)
                  ORDER BY o.number', $parameters),
+            // One correction per return, in the order of the returns, of the refund of its return.
             ...$this->listed('A returned order of the generator has no correction of its return (orders)',
                 'SELECT o.number, count(*) OVER () FROM ordering_order o
-                 WHERE '.Sql::GENERATED_ORDER." AND o.returned_at <= CAST(:anchor AS timestamptz)
-                   AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR' AND c.correction_kind = 'return' AND c.total_gross = -(SELECT sum(r.refund_amount) FROM ordering_order_return r WHERE r.order_id = o.id))
+                 WHERE '.Sql::GENERATED_ORDER." AND EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id AND r.registered_at <= CAST(:anchor AS timestamptz))
+                   AND (SELECT array_agg(r.refund_amount ORDER BY r.sequence) FROM ordering_order_return r WHERE r.order_id = o.id AND r.registered_at <= CAST(:anchor AS timestamptz))
+                       IS DISTINCT FROM (SELECT array_agg(-c.total_gross ORDER BY c.issued_at, c.sequence) FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR' AND c.correction_kind = 'return')
                  ORDER BY o.number", $parameters),
             // D14: KSeF is on from KSEF_FROM; before it a document is off, from it accepted with the reference and the number of the fake KSeF.
             ...$this->listed('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents)',

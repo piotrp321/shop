@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Orders\InvoicesLoader;
+use App\Invoicing\Application\Command\CorrectInvoiceForReturn;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Invoicing\Application\Port\InvoicedOrders;
 use App\Invoicing\Application\Port\VatBreakdowns;
@@ -61,15 +62,14 @@ final class InvoiceStepTest extends KernelTestCase
 
         $connection = $this->connection();
         $shipped = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE shipped_at IS NOT NULL'));
-        $returned = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE returned_at IS NOT NULL'));
+        $returned = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_return'));
         self::assertGreaterThan(1_000, $shipped);
         self::assertGreaterThan(10, $returned);
+        self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.status <> 'returned' AND EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id)")), 'No partial return.');
         self::assertSame($shipped, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'VAT'")));
         self::assertSame($returned, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE kind = 'KOR' AND correction_kind = 'return'")));
-        // One invoice per shipped order with its total, one correction per return with the refund taken back.
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM invoicing_invoice i WHERE i.order_id = o.id AND i.kind = 'VAT' AND i.total_gross = o.total_gross AND i.version = CASE i.ksef_status WHEN 'accepted' THEN 3 ELSE 1 END + CASE WHEN o.returned_at IS NULL THEN 0 ELSE 1 END) <> 1")));
-        // The generator returns an order once and in full: its return is the one of its returned_at.
-        self::assertSame($returned, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_return r JOIN ordering_order o ON o.id = r.order_id AND r.registered_at = o.returned_at')));
+        // One invoice per shipped order with its total and a version per correction, one correction per return with its refund taken back.
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(*) FROM invoicing_invoice i WHERE i.order_id = o.id AND i.kind = 'VAT' AND i.total_gross = o.total_gross AND i.version = CASE i.ksef_status WHEN 'accepted' THEN 3 ELSE 1 END + (SELECT count(*) FROM ordering_order_return r WHERE r.order_id = o.id)) <> 1")));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM ordering_order_return r WHERE (SELECT count(*) FROM invoicing_invoice c JOIN invoicing_invoice i ON i.id = c.corrected_invoice_id AND i.order_id = r.order_id WHERE c.order_id = r.order_id AND c.kind = 'KOR' AND c.total_gross = -r.refund_amount AND c.issued_at = r.registered_at) <> 1")));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM invoicing_invoice WHERE NOT demo OR ksef_status NOT IN ('off', 'accepted') OR personal_data_removed OR total_net + total_vat <> total_gross")));
         $this->assertNumbersWithoutAGap($connection);
@@ -107,6 +107,8 @@ final class InvoiceStepTest extends KernelTestCase
         // The orders that exercise the rules: returned, with a code, with more than one rate, with a variant, and plain.
         $orders = $connection->fetchFirstColumn(
             "(SELECT id FROM ordering_order WHERE returned_at IS NOT NULL ORDER BY id LIMIT 8)
+             UNION (SELECT o.id FROM ordering_order o WHERE (SELECT count(*) FROM ordering_order_return r WHERE r.order_id = o.id) > 1 ORDER BY o.id LIMIT 8)
+             UNION (SELECT o.id FROM ordering_order o WHERE o.status = 'delivered' AND EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id) ORDER BY o.id LIMIT 8)
              UNION (SELECT id FROM ordering_order WHERE discount_code IS NOT NULL AND shipped_at IS NOT NULL ORDER BY id LIMIT 8)
              UNION (SELECT o.id FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND (SELECT count(DISTINCT l.vat_rate_bp) FROM ordering_order_line l WHERE l.order_id = o.id) > 1 ORDER BY o.id LIMIT 8)
              UNION (SELECT o.id FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND EXISTS (SELECT 1 FROM ordering_order_line l WHERE l.order_id = o.id AND l.variant_label <> '') ORDER BY o.id LIMIT 4)
@@ -128,6 +130,7 @@ final class InvoiceStepTest extends KernelTestCase
         $bus = $this->service(MessageBusInterface::class, 'command.bus');
         $entities = $this->service(EntityManagerInterface::class);
         $multiRate = 0;
+        $returnCorrections = 0;
 
         foreach ($orders as $orderId) {
             $orderId = $this->text($orderId);
@@ -151,23 +154,30 @@ final class InvoiceStepTest extends KernelTestCase
             self::assertEquals($expected->buyerEmail(), $invoice->buyerEmail(), $orderId);
             self::assertEquals($expected->order(), $invoice->order(), $orderId);
 
-            $returned = $connection->fetchOne('SELECT returned_at FROM ordering_order WHERE id = ?', [$orderId]);
-            if (null === $returned) {
-                self::assertCount(1, $generated, $orderId);
+            $returns = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_return WHERE order_id = ?', [$orderId]));
+            self::assertCount(1 + $returns, $generated, $orderId);
+            self::assertSame((KsefStatus::Accepted === $invoice->ksefStatus() ? 3 : 1) + $returns, $invoice->version(), 'The invoice has the version its corrections give it (after the three of the sending and the acceptance in KSeF).');
+            if (0 === $returns) {
                 continue;
             }
-            // A whole return takes back every line and sum of the invoice (D7): what the aggregate computes for it.
-            self::assertCount(2, $generated, $orderId);
-            $correction = $generated[1];
-            self::assertSame(KsefStatus::Accepted === $invoice->ksefStatus() ? 4 : 2, $invoice->version(), 'The invoice has the version a correction gives it (after the three of the sending and the acceptance in KSeF).');
-            $computed = $invoice->correctToZero(InvoiceId::fromString('0194c5e0-0000-7000-8000-000000000001'), InvoiceNumber::of(InvoiceNumber::seriesOf(InvoiceKind::Correction, $correction->issuedAt()), 1), $invoice->buyer(), $correction->issuedAt(), false);
-            self::assertEquals(
-                [$computed->lines(), $computed->rates(), $computed->totalGross(), $computed->totalNet(), $computed->totalVat(), $computed->buyer(), $computed->seller(), $computed->correctedInvoiceId()],
-                [$correction->lines(), $correction->rates(), $correction->totalGross(), $correction->totalNet(), $correction->totalVat(), $correction->buyer(), $correction->seller(), $correction->correctedInvoiceId()],
-                $orderId,
-            );
-            self::assertSame('Zwrot towaru', $correction->correctionReason());
+            // Each return has the correction Invoicing issues for it (D7), in the order of the returns.
+            $entities->clear();
+            $bus->dispatch(new CorrectInvoiceForReturn($orderId));
+            $entities->clear();
+            $real = \array_slice($this->documents($orderId), 1);
+            self::assertCount($returns, $real, $orderId);
+            $returnCorrections += $returns;
+            foreach (\array_slice($generated, 1) as $position => $correction) {
+                $computed = $real[$position];
+                self::assertEquals(
+                    [$computed->lines(), $computed->rates(), $computed->totalGross(), $computed->totalNet(), $computed->totalVat(), $computed->buyer(), $computed->seller(), $computed->correctionReason()],
+                    [$correction->lines(), $correction->rates(), $correction->totalGross(), $correction->totalNet(), $correction->totalVat(), $correction->buyer(), $correction->seller(), $correction->correctionReason()],
+                    $orderId.' '.$position,
+                );
+                self::assertSame($invoice->id()->toString(), $correction->correctedInvoiceId()?->toString());
+            }
         }
+        self::assertGreaterThan(20, $returnCorrections);
         self::assertGreaterThan(0, $multiRate, 'No order with more than one rate was compared.');
     }
 

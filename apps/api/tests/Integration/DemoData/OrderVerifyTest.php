@@ -192,7 +192,7 @@ final class OrderVerifyTest extends KernelTestCase
         $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id ORDER BY o.number LIMIT 1'));
         $this->connection()->executeStatement('UPDATE ordering_order_return SET refund_amount = refund_amount - 1 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
 
-        $this->assertViolation('A refund of an order of the generator is not its gross total with the delivery: '.$number);
+        $this->assertViolation('A refund of an order of the generator is not its gross total (a cancellation) or the value of its returned pieces (the returns): '.$number);
     }
 
     /**

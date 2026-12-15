@@ -51,15 +51,15 @@ kodu, który zmienia ich działanie.
   w tym zwrocie. Klucz przyjęcia Inventory `return:<returnId>:<variantId>`.
 - Persystencja: tabela `ordering_order_return` (zwrot, płatność, przyjęcie na stan, `request_id` zgłoszenia bez klucza
   obcego, bo zgłoszenie wskazuje zwrot kluczem obcym); kolumny `return_lines`, `restock_*` i płatności zwrotu znikają
-  z `ordering_order`, które zachowuje płatność po anulowaniu. Kolejka „Zwroty do wykonania” i lista zamówień czytają
+  z `ordering_order`, które zachowuje płatność po anulowaniu. Kolejka „Zwroty pieniędzy” i lista zamówień czytają
   podsumowanie oczekujących płatności w `ordering_order` (`pending_refund_amount` suma, `pending_refund_due_at`
   najbliższy termin), zapisywane tym samym wersjonowanym `UPDATE` zamówienia.
 - Invoicing: korekta dla każdego zwrotu, bez kolumny zwrotu w dokumencie: n-ta korekta zwrotu odpowiada n-temu
   zwrotowi zamówienia, bo korekty powstają po kolei pod blokadą zamówienia; ponowienie wystawia korekty tylko zwrotów
   bez korekty. Korekta danych nabywcy ze zmianą NIP jest niemożliwa po pierwszym zwrocie (jak dziś po zwrocie).
-- Panel zamówienia: sekcja „Zwroty” z listą zwrotów, każdy z kwotą, terminem, wykonaniem płatności i przyjęciem na
-  stan; akcje zwrotu (wykonanie płatności, przyjęcie na stan) są w karcie „Akcje” z wyborem zwrotu; okno zwrotu
-  przyjmuje pozostałe sztuki.
+- Panel zamówienia: sekcja „Zwroty” jako tabela zwrotów (numer z chwilą, pracownikiem i notatką, sztuki, kwota,
+  zwrot pieniędzy ze stanem i terminem, przyjęcie na stan); akcje zwrotu (wykonanie płatności, przyjęcie na stan)
+  i linki do zgłoszenia i korekty są przyciskami w wierszu zwrotu; okno zwrotu przyjmuje pozostałe sztuki.
 - E-maile zwrotu mają znaczniki wysyłki na zwrot (`ordering_order_return_notification`), e-maile zgłoszeń na
   zgłoszenie i rodzaj (`ordering_return_request_notification`).
 
@@ -161,11 +161,19 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
 Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs/features/admin-design/spec.md`) i skilla
 `admin-patterns`:
 
-- menu „Zgłoszenia” w grupie zamówień; lista z filtrem statusu (domyślnie „Zgłoszone”, także „Wszystkie”) i rodzaju, kolumny: numer,
-  zamówienie, rodzaj, powód, liczba sztuk, data, status;
-- szczegół: dane zgłoszenia, pozycje, wycena, chwile zgłoszenia i decyzji, link do zamówienia; akcje „Przyjmij” (okno z ilościami,
-  kwotą z wyceny i wymaganą notatką zwrotu, jak przy zwrocie z panelu) i „Odrzuć” (okno z wymaganym powodem), tylko gdy
-  `canDecide`;
+- menu „Zgłoszenia” w grupie zamówień; nad listą kafle kolejek „Zgłoszenia do decyzji”, „Reklamacje po terminie”
+  i „Zwroty pieniędzy” (te same liczniki co pulpit); wyszukiwanie po numerze zgłoszenia (`R-100001/1`) albo zamówienia
+  (`R-100001`), filtr statusu (domyślnie „Zgłoszone”, także „Wszystkie”) i rodzaju, eksport CSV z tymi samymi filtrami;
+  kolumny: numer z rodzajem, produkt (miniatura, nazwa, liczba sztuk), zamówienie z klientem, powód, kwota, data
+  zgłoszenia, termin odpowiedzi (D11, „Po terminie”) albo data decyzji, status, akcje; poniżej 640 px karty;
+- karta zgłoszenia według Paces `apps-ticket-details`: dane zgłoszenia, pozycje z miniaturą i SKU, wycena, termin
+  odpowiedzi; karta „Zwrot” przyjętego zgłoszenia (numer zwrotu, kwota, zwrot pieniędzy z terminem, przyjęcie na stan,
+  korekta z linkiem dla ról z dostępem do faktur); karta „Zgłaszający” (klient z linkiem dla ról z dostępem do
+  klientów, e-mail, telefon, doręczenie); „Historia” złożona z istniejących danych zgłoszenia, zwrotu i korekty (bez
+  osobnego zapisu historii). Dane zwrotu, klienta i korekty panel czyta z istniejących odczytów zamówienia i jego
+  dokumentów. Akcje „Przyjmij” (okno z ilościami, kwotą z wyceny i wymaganą notatką zwrotu, jak przy zwrocie
+  z panelu) i „Odrzuć” (okno z wymaganym powodem), tylko gdy `canDecide`;
+- pulpit: wiersze „Zgłoszenia do decyzji” i „Reklamacje po terminie” w „Do zrobienia”;
 - szczegół zamówienia: sekcje „Zwroty” i „Zgłoszenia”.
 
 ## Sklep (`apps/store`)
@@ -192,12 +200,14 @@ Flaga `demo` jest własna zgłoszenia: każde zgłoszenie z API ma `false`, `tru
 
 ## Generator danych demo
 
-`DemoData` wstawia zwroty do `ordering_order_return` i zgłoszenia (`COPY`, deterministycznie z osobnego strumienia
-`Prng`, więc zamówienia się nie zmieniają): każde wygenerowane zamówienie zwrócone po dostarczeniu ma przyjęte
-zgłoszenie (zgłoszone 1–5 dni przed zwrotem, po `delivered_at`), część dostarczonych zamówień ma zgłoszenia otwarte
-(w oknie D3 względem `--anchor`) i odrzucone. Rodzaj: około 70% zwrotów, 30% reklamacji. Korekta faktury każdego
-zwrotu jest jedna (zwroty generatora są całkowite). Losowanie osób i kont się nie zmienia, więc `GENERATOR_VERSION`
-zostaje (`docs/features/demo-data/spec.md`, „Zgłoszenia”).
+`DemoData` wstawia zwroty do `ordering_order_return`, zgłoszenia i płatności do zwrotu (`COPY`, deterministycznie
+z osobnego strumienia `Prng`, więc zamówienia się nie zmieniają), dla wszystkich trzech kolejek: zwroty całe,
+częściowe i kolejne tego samego zamówienia, każdy z przyjętym zgłoszeniem; zwroty rozliczone i do wykonania (część po
+terminie), przyjęte na stan (ruch magazynowy jak `CommandBusReturnedStock`) i jeszcze nie; zgłoszenia otwarte (paczka
+w drodze albo decyzja po `--anchor`, w tym reklamacje po terminie D11), odrzucone i przyjęte; wpłaty po terminie
+i podwójne, rozliczone i do zwrotu. Rodzaj: około 70% zwrotów, 30% reklamacji. Każdy zwrot ma swoją korektę faktury
+(`Invoice::correctReturn()`). Losowanie osób i kont się nie zmienia, więc `GENERATOR_VERSION` zostaje
+(`docs/features/demo-data/spec.md`, „Zwroty, zgłoszenia i wpłaty do zwrotu”).
 
 ## Wymagania
 
@@ -212,6 +222,6 @@ zostaje (`docs/features/demo-data/spec.md`, „Zgłoszenia”).
 | R7 | Limiter na obu trasach zgłoszenia, test limit + 1 i obejść. | test limitu |
 | R8 | Kolejka panelu: filtr, wyszukiwanie po numerze, keyset, licznik, plan pierwszej strony bez `Sort`, plan wyszukiwania po indeksie zamówienia; kolejka „Zwroty pieniędzy” obejmuje płatności wszystkich zwrotów. | testy funkcjonalne list, testy planów |
 | R12 | Termin odpowiedzi reklamacji (D11): ostatni dzień w Europe/Warsaw także przy zgłoszeniu wieczorem UTC, zmianie czasu i końcu roku; po terminie dopiero od północy dnia po ostatnim; zwrot i zgłoszenie rozpatrzone nigdy po terminie; licznik pulpitu z tą samą granicą. | `ComplaintAnswerDeadlineTest`, `GetOrderQueuesHandlerTest`, testy funkcjonalne kolejek |
-| R9 | Generator tworzy zwroty, korekty i zgłoszenia zgodne ze statusami zamówień. | test generatora (`demo-data-smoke`) |
+| R9 | Generator tworzy zwroty (całe, częściowe, kolejne; rozliczone i nie; przyjęte na stan i nie), korekty, zgłoszenia we wszystkich statusach i wpłaty do zwrotu zgodne z regułami agregatów. | `OrderGeneratorTest`, `OrderStepsTest`, `InvoiceStepTest`, `demo-data:verify` |
 | R11 | Sklep: klient i gość zgłaszają zwrot i reklamację z sekcji zamówienia i widzą status i powód odrzucenia; cudze zamówienie i zły token w BFF: 404; klawiatura, focus, `aria-live`, stany, 375 px; wygląd jak wzorzec. | testy Vitest BFF i komponentu, E2E `post-sale-store.spec.ts`, skill `qa` |
 | R10 | Panel: lista i szczegół zgłoszeń, okna decyzji, zwroty w szczególe zamówienia; klawiatura, focus, `aria-live`, stany, 375 px; wygląd jak wzorzec. | testy Vitest, skill `qa` na stosie |
