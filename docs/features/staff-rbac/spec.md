@@ -143,7 +143,7 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `orders.pending_payments.view` | Zamówienia oczekujące na płatność | `orders.view` | A O |
 | `orders.export` | Zamówienia: eksport CSV | `orders.view` | A O |
 | `returns.view` | Zgłoszenia zwrotów i reklamacji: podgląd | | A O M |
-| `returns.decide` | Zgłoszenia: akceptacja i odrzucenie | `returns.view` | A O |
+| `returns.decide` | Zgłoszenia: akceptacja i odrzucenie (akceptacja rejestruje zwrot zamówienia) | `returns.view`, `orders.return` | A O |
 | `returns.export` | Zgłoszenia: eksport CSV | `returns.view` | A O |
 | `customers.view` | Klienci: lista, karta, zapamiętane dane do faktury | | A O |
 | `customers.export` | Klienci: eksport CSV | `customers.view` | A O |

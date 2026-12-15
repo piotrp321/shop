@@ -107,7 +107,7 @@ final class PermissionCatalog
         ]],
         'returns' => ['label' => 'Zwroty i reklamacje', 'permissions' => [
             self::RETURNS_VIEW => ['Podgląd zgłoszeń', 'Zgłoszenia zwrotów i reklamacji.', []],
-            self::RETURNS_DECIDE => ['Decyzje w zgłoszeniach', 'Akceptacja i odrzucenie zgłoszenia.', [self::RETURNS_VIEW]],
+            self::RETURNS_DECIDE => ['Decyzje w zgłoszeniach', 'Akceptacja i odrzucenie zgłoszenia; akceptacja rejestruje zwrot zamówienia.', [self::RETURNS_VIEW, self::ORDERS_RETURN]],
             self::RETURNS_EXPORT => ['Eksport zgłoszeń', 'Eksport zgłoszeń do CSV.', [self::RETURNS_VIEW]],
         ]],
         'customers' => ['label' => 'Klienci', 'permissions' => [
