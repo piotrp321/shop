@@ -42,19 +42,22 @@ final readonly class DemoStaffAccessSeeder
     public function seed(): array
     {
         $now = $this->clock->now();
-        $this->reset->reset();
-        foreach (DefaultStaffRoles::all() as $id => $role) {
-            $this->store->insertRole(new Role($id, $role['name'], $role['description'], $role['permissions'], 0, $now, $now));
-        }
-        $assigned = 0;
+        // Keycloak is asked before anything is removed, so its failure changes nothing.
+        $assignments = [];
         foreach ($this->accounts->directory() as $person) {
-            $roles = self::ASSIGNMENTS[$person->username] ?? null;
-            if (null === $roles) {
-                continue;
+            if (isset(self::ASSIGNMENTS[$person->username])) {
+                $assignments[$person->id] = self::ASSIGNMENTS[$person->username];
             }
-            $this->store->saveAccess(new StaffAccess($person->id, $roles, [], 0), $now);
-            ++$assigned;
         }
+        $this->reset->reset(function () use ($assignments, $now): void {
+            foreach (DefaultStaffRoles::all() as $id => $role) {
+                $this->store->insertRole(new Role($id, $role['name'], $role['description'], $role['permissions'], 0, $now, $now));
+            }
+            foreach ($assignments as $staffId => $roles) {
+                $this->store->saveAccess(new StaffAccess($staffId, $roles, [], 0), $now);
+            }
+        });
+        $assigned = \count($assignments);
 
         return ['roles' => \count(DefaultStaffRoles::all()), 'assigned' => $assigned];
     }
