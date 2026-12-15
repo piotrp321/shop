@@ -439,7 +439,7 @@ port kolejki pulpitu), jak UI i votery innych contextów. Żaden context, także
 Payment.
 
 Panel: ekran „Wpłaty do zwrotu” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
-„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, klient, płatność z początkiem identyfikatora i dostawcą,
+„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, początkiem identyfikatora płatności i dostawcą, klient,
 powód, kwota, od kiedy, stan; po wykonaniu kto, kiedy, notatka; poniżej 640 px karty) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
 `order_cancelled` „Zapłacono po anulowaniu”, `paid_after_deadline` „Zapłacono po terminie”, `duplicate` „Podwójna
 płatność”. Wiersz „Wpłaty do zwrotu” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę

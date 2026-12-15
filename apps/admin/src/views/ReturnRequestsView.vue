@@ -67,7 +67,6 @@ const columns: ListColumn<ReturnRequestListItem>[] = [
   { key: "number", header: "Zgłoszenie", main: true },
   { key: "product", header: "Produkt" },
   { key: "customer", header: "Klient", hideBelow: "md" },
-  { key: "reason", header: "Powód", hideBelow: "xl", text: (request) => reasonLabel(request.reason) },
   { key: "amount", header: "Kwota zwrotu", align: "right", hideBelow: "lg", text: amountOf },
   { key: "submittedAt", header: "Zgłoszono", hideBelow: "lg", text: (request) => formatDateTime(request.submittedAt) },
   { key: "term", header: "Termin / decyzja" },
@@ -190,6 +189,11 @@ async function clearFilters() {
             data-testid="request-kind"
             class="block text-xs text-muted-foreground"
           >{{ kindLabel(row.kind) }}</span>
+          <span
+            v-if="row.reason"
+            data-testid="request-reason"
+            class="block text-xs text-muted-foreground"
+          >{{ reasonLabel(row.reason) }}</span>
         </template>
         <template #cell-product="{ row }">
           <div class="flex min-w-0 items-center gap-3">
@@ -217,7 +221,7 @@ async function clearFilters() {
             <span class="min-w-0">
               <span
                 data-testid="request-product"
-                class="block max-w-56 truncate text-heading"
+                class="block max-w-48 truncate text-heading"
                 :title="row.firstLine.productName"
               >{{ row.firstLine.productName }}</span>
               <span class="block text-xs text-muted-foreground">
@@ -245,11 +249,8 @@ async function clearFilters() {
           <span
             data-testid="request-email"
             :title="row.customer.email"
-            class="block max-w-56 truncate text-xs text-muted-foreground"
+            class="block max-w-48 truncate text-xs text-muted-foreground"
           >{{ row.customer.email }}</span>
-        </template>
-        <template #cell-reason="{ row }">
-          <span data-testid="request-reason">{{ reasonLabel(row.reason) }}</span>
         </template>
         <template #cell-amount="{ row }">
           <span

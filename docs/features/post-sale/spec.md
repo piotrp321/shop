@@ -164,7 +164,7 @@ Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs
 - menu „Zgłoszenia” w grupie zamówień; nad listą kafle kolejek „Zgłoszenia do decyzji”, „Reklamacje po terminie”
   i „Zwroty pieniędzy” (te same liczniki co pulpit); wyszukiwanie po numerze zgłoszenia (`R-100001/1`) albo zamówienia
   (`R-100001`), filtr statusu (domyślnie „Zgłoszone”, także „Wszystkie”) i rodzaju, eksport CSV z tymi samymi filtrami;
-  kolumny: numer z rodzajem, produkt (miniatura, nazwa, liczba sztuk), zamówienie z klientem, powód, kwota, data
+  kolumny: numer z rodzajem i powodem, produkt (miniatura, nazwa, liczba sztuk), zamówienie z klientem, kwota, data
   zgłoszenia, termin odpowiedzi (D11, „Po terminie”) albo data decyzji, status, akcje; poniżej 640 px karty;
 - karta zgłoszenia według Paces `apps-ticket-details`: dane zgłoszenia, pozycje z miniaturą i SKU, wycena, termin
   odpowiedzi; karta „Zwrot” przyjętego zgłoszenia (numer zwrotu, kwota, zwrot pieniędzy z terminem, przyjęcie na stan,

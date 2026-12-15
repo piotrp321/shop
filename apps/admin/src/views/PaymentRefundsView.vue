@@ -65,7 +65,6 @@ const shortId = (paymentId: string) => paymentId.slice(0, 8);
 const columns = computed<ListColumn<PaymentRefundItem>[]>(() => [
   { key: "order", header: "Zamówienie", main: true },
   { key: "customer", header: "Klient", hideBelow: "md" },
-  { key: "payment", header: "Płatność", hideBelow: "xl", text: (refund) => `${shortId(refund.paymentId)} ${providerLabel(refund.provider)}` },
   { key: "reason", header: "Powód", hideBelow: "lg", text: (refund) => refundReasonLabel(refund.refund.reason) },
   { key: "amount", header: "Kwota", align: "right" },
   { key: "requiredAt", header: "Od", hideBelow: "lg", text: (refund) => formatDateTime(refund.refund.requiredAt) },
@@ -281,24 +280,6 @@ async function submit(): Promise<void> {
           >
             {{ row.orderNumber ?? UNKNOWN_NUMBER }}
           </RouterLink>
-        </template>
-        <template #cell-customer="{ row }">
-          <template v-if="row.customer">
-            <span
-              data-testid="refund-customer"
-              class="block min-w-0 whitespace-normal wrap-anywhere"
-            >{{ row.customer.name }}</span>
-            <span
-              :title="row.customer.email"
-              class="block max-w-56 truncate text-xs text-muted-foreground"
-            >{{ row.customer.email }}</span>
-          </template>
-          <span
-            v-else
-            data-testid="refund-customer"
-          >—</span>
-        </template>
-        <template #cell-payment="{ row }">
           <span
             data-testid="refund-payment-id"
             :title="row.paymentId"
@@ -308,6 +289,22 @@ async function submit(): Promise<void> {
             data-testid="refund-provider"
             class="block text-xs text-muted-foreground"
           >{{ providerLabel(row.provider) }}</span>
+        </template>
+        <template #cell-customer="{ row }">
+          <template v-if="row.customer">
+            <span
+              data-testid="refund-customer"
+              class="block min-w-0 whitespace-normal wrap-anywhere"
+            >{{ row.customer.name }}</span>
+            <span
+              :title="row.customer.email"
+              class="block max-w-48 truncate text-xs text-muted-foreground"
+            >{{ row.customer.email }}</span>
+          </template>
+          <span
+            v-else
+            data-testid="refund-customer"
+          >—</span>
         </template>
         <template #cell-amount="{ row }">
           <span
