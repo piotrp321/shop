@@ -36,14 +36,18 @@ uprawnienie. Keycloak odpowiada za tożsamość (konto, logowanie, hasło, TOTP,
   `App\Backoffice\Application\Security\PermissionCatalog`, czyli stałe kluczy, grupy, nazwy, opisy i wymagania.
   Moduły używają stałych w `#[IsGranted]` i `isGranted()`.
 - **Rola** (`backoffice_role`): id, nazwa (unikalna bez rozróżniania wielkości liter, 1–80 znaków), opis (do 500),
-  `permissions text[]`, wersja (optimistic locking), czasy utworzenia i zmiany.
+  `permissions` (tablica kluczy w JSONB), wersja (optimistic locking), czasy utworzenia i zmiany.
 - **Przypisanie** (`backoffice_staff_role`: `staff_id`, `role_id`): wiele ról na pracownika. Usunięcie roli usuwa
   jej przypisania (`ON DELETE CASCADE`).
-- **Dostęp pracownika** (`backoffice_staff_access`: `staff_id`, `permissions text[]` indywidualne, wersja): wiersz
+- **Dostęp pracownika** (`backoffice_staff_access`: `staff_id`, `permissions` indywidualne w JSONB, wersja): wiersz
   powstaje przy pierwszej zmianie dostępu pracownika. Wersja chroni przypisania i uprawnienia indywidualne przed
   utratą równoległej zmiany.
 - **Historia** (`backoffice_access_change`): kiedy, aktor (id i nazwa z tokenu), przedmiot (`role` albo `staff`
   i jego id), rodzaj zmiany oraz stan przed i po w JSON. Wiersz zapisuje się w tej samej transakcji co zmiana.
+  Dodanie i odebranie członka to zmiana dostępu pracownika (`member_added` z rolą w `after`, `member_removed`
+  w `before`), także przy usunięciu roli; historia roli ma jej utworzenie, zmiany i usunięcie.
+- Tabele zapisuje i czyta DBAL (`DbalStaffAccessStore`, `DbalStaffPermissionsSource`): odczyt uprawnień to jedno
+  zapytanie na żądanie, a zapisy idą pod blokadą doradczą (`apps/api/CLAUDE.md`, „Jawne wyjątki”).
 - `staff_id` to `sub` konta realmu `backoffice`. Wiersz Shop bez konta w Keycloaku niczego nie daje, a konto bez
   wierszy nie ma uprawnień.
 
@@ -88,8 +92,10 @@ ma **przewagę**:
   i po niej ⊆ uprawnienia efektywne aktora. Dotyczy przypisań ról, uprawnień indywidualnych, resetu TOTP i zwolnienia
   z TOTP (a w STAFF-ADMIN zmiany e-maila, aktywacji i zaproszeń).
 
-Superadministrator ma przewagę zawsze, poza zmianą innego superadministratora. Konto superadministratora panel tylko
-pokazuje. Brak przewagi daje 403. Odpowiedzi ról i dostępu pracownika mają flagę `canManage`, którą panel stosuje do
+Superadministrator ma przewagę zawsze, poza własnym kontem i innym superadministratorem: nikt nie zmienia swoich ról,
+uprawnień ani TOTP z panelu. Konto superadministratora panel tylko pokazuje. Brak przewagi daje 403 (odmowa operacji
+TOTP zapisuje się w dzienniku bezpieczeństwa jako `failed`). Odpowiedzi ról i dostępu pracownika mają flagę
+`canManage`, a lista i karta pracownika flagi `canManageSecurity` i `canManageAccess`; panel stosuje je do
 przycisków. Reguła wyklucza nadanie sobie i innym uprawnień, których aktor nie ma, oraz przejęcie konta o szerszym
 dostępie przez reset TOTP. Zasady logowania (`PUT /settings/login`) to globalna operacja z samym
 `staff.security.manage`.
@@ -98,10 +104,13 @@ Odzyskanie dostępu zawsze daje superadministrator, więc nie ma mechanizmu „o
 
 ### Współbieżność
 
-Zmiana roli sprawdza wersję z widoku (`expectedVersion`) pod blokadą wiersza roli (409 przy niezgodności). Zmiana
-dostępu pracownika (przypisania i uprawnienia indywidualne) sprawdza wersję wiersza `backoffice_staff_access` pod
-blokadą. Dodanie albo odebranie członka z widoku roli zmienia dostęp tego pracownika i podbija jego wersję.
-Reguła przewagi liczy uprawnienia celu pod tą samą blokadą.
+Każdy zapis ról i dostępu bierze jedną blokadę doradczą transakcji (`pg_advisory_xact_lock`), więc zapisy idą po kolei,
+a reguła przewagi liczy uprawnienia aktora i celu pod tą blokadą (zmiana roli zmienia uprawnienia wszystkich jej
+członków, więc blokada wiersza by nie wystarczyła). Zapisy są rzadkie, a odczyty uprawnień jej nie biorą. Zapytania do
+Keycloaka (czy cel istnieje, czy jest superadministratorem) idą przed blokadą. Zmiana roli sprawdza wersję z widoku
+(`expectedVersion`, 409 przy niezgodności). Zmiana dostępu pracownika (przypisania i uprawnienia indywidualne)
+sprawdza wersję wiersza `backoffice_staff_access`. Dodanie albo odebranie członka i usunięcie roli podbijają wersję
+dostępu dotkniętych pracowników.
 
 ## Katalog
 
@@ -175,20 +184,24 @@ katalogu i do tej tabeli w tym samym PR.
   `PUT` także `expectedVersion`. `DELETE /roles/{id}?expectedVersion=` usuwa rolę razem z przypisaniami. Panel przed
   usunięciem pokazuje liczbę członków, którzy ją stracą.
 - `POST /roles/{id}/members` (`staffId`), `DELETE /roles/{id}/members/{staffId}` (`staff.roles.manage`, przewaga nad
-  rolą i nad pracownikiem).
+  rolą i nad pracownikiem): odpowiedź to rola po zmianie; powtórzenie niczego nie zmienia.
 - `GET /staff/{id}/access` (`staff.view`): `superAdmin`, `roles`, `permissions` (indywidualne), `effective`
   (`[{key, sources: [{type: role|direct|superadmin, roleId?, roleName?}]}]`), `version`, `canManage`.
 - `PUT /staff/{id}/access` (`staff.roles.manage`, przewaga): `roleIds`, `permissions`, `expectedVersion`.
-- `GET /roles/{id}/history`, `GET /staff/{id}/history` (`staff.view`): zmiany od najnowszej, kursor keyset.
+- `GET /roles/{id}/history`, `GET /staff/{id}/history` (`staff.view`): zmiany od najnowszej, po 20, kursor `before`
+  (id ostatniej zmiany strony, `nextCursor`).
 - `GET /staff`, `GET /staff/{id}` (`staff.view`): konta z Keycloaka; zamiast ról realmu mają `superAdmin` i `roles`
-  (`[{id, name}]`) z jednego zapytania dla całej strony.
+  (`[{id, name}]`) z jednego zapytania dla całej strony oraz `canManageSecurity` i `canManageAccess`.
+- Operacje TOTP pracownika (`staff.security.manage`) i zasady logowania (`GET`/`PUT /settings/login`,
+  `staff.security.manage`).
 - Odpowiedzi z akcjami mają flagi możliwości liczone w API. Panel nie zna reguł: ukrywa to, czego `/me`
   i flagi nie pozwalają, a 403 obsługuje jak dotąd.
 
 ## Dane demo
 
-- Seed (`backoffice:seed-demo` w `bin/seed-demo`) zakłada role domyślne (`DefaultStaffRoles`: Administrator, Obsługa
-  klienta, Magazyn, Marketing oraz role działów demo) i przypisuje je kontom z `backoffice.json` po nazwie
+- Seed (`backoffice:seed-demo`, ostatni w `bin/seed-demo`) czyści tabele ról, przypisań, dostępu i historii, zakłada
+  role domyślne (`DefaultStaffRoles`: Administrator, Obsługa klienta, Magazyn, Marketing, Zarząd, Finanse, Redaktor
+  katalogu; stałe id) i przypisuje je kontom realmu `backoffice` po nazwie
   użytkownika: `support`/`test-support` dostają Obsługę klienta, `warehouse`/`test-warehouse` Magazyn,
   `marketing`/`test-marketing` Marketing. `admin` i `test-admin` są superadministratorami (rola realmu `admin`).
 - Generator zapisuje przypisania i uprawnienia indywidualne 500 pracowników (id z `DemoUuid`, jak konta z
