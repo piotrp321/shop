@@ -17,17 +17,18 @@ use Symfony\Component\Yaml\Yaml;
  * The demo content from apps/api/fixtures/content.yaml, with the photos of apps/api/fixtures/images:
  *
  * - `banners`: a list of mappings `image` (a file of the photos), `alt`, `eyebrow` (optional), `title`, `text`
- *   (optional), `linkPath` and `linkLabel` (optional, together); their order is their position;
+ *   (optional), `linkPath` and `linkLabel` (optional, together), `active` (default true) and, for a planned banner,
+ *   `startsInDays` with `days` (the window of display from the seed); their order is their position;
  * - `sections`: a list of mappings `kind` (`new`, `promotions` or `category`), `title` and, for `category`, `category`
- *   (the slug path, e.g. `turystyka/biwak`); their order is their position;
+ *   (the slug path, e.g. `turystyka/biwak`), and `active` (default true); their order is their position;
  * - `featuredCategories`: a list of slug paths;
  * - `pages`: a mapping of the slug of each information page to `title`, `lead` and `sections` (a list of `heading` and
  *   `body`; blank lines separate the paragraphs of a body).
  */
 final readonly class YamlDemoContentSource implements DemoContentSource
 {
-    private const array BANNER_KEYS = ['image', 'alt', 'eyebrow', 'title', 'text', 'linkPath', 'linkLabel'];
-    private const array SECTION_KEYS = ['kind', 'title', 'category'];
+    private const array BANNER_KEYS = ['image', 'alt', 'eyebrow', 'title', 'text', 'linkPath', 'linkLabel', 'active', 'startsInDays', 'days'];
+    private const array SECTION_KEYS = ['kind', 'title', 'category', 'active'];
     private const array PAGE_KEYS = ['title', 'lead', 'sections'];
 
     public function __construct(
@@ -69,12 +70,15 @@ final readonly class YamlDemoContentSource implements DemoContentSource
                 self::optionalText($entry, 'text', 'banner'),
                 self::optionalText($entry, 'linkPath', 'banner'),
                 self::optionalText($entry, 'linkLabel', 'banner'),
+                self::flag($entry, 'banner'),
+                self::optionalInt($entry, 'startsInDays', 'banner'),
+                self::optionalInt($entry, 'days', 'banner'),
             );
         }
 
         $homeSections = [];
         foreach (self::entries($definition, 'sections', self::SECTION_KEYS) as $entry) {
-            $homeSections[] = new DemoSection(self::text($entry, 'kind', 'section'), self::text($entry, 'title', 'section'), self::optionalText($entry, 'category', 'section'));
+            $homeSections[] = new DemoSection(self::text($entry, 'kind', 'section'), self::text($entry, 'title', 'section'), self::optionalText($entry, 'category', 'section'), self::flag($entry, 'section'));
         }
 
         $featured = [];
@@ -166,6 +170,32 @@ final readonly class YamlDemoContentSource implements DemoContentSource
         $value = $entry[$key] ?? null;
         if (!\is_string($value)) {
             throw new \InvalidArgumentException(\sprintf('The %s of a demo %s must be a text.', $key, $what));
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $entry
+     */
+    private static function flag(array $entry, string $what): bool
+    {
+        $value = $entry['active'] ?? true;
+        if (!\is_bool($value)) {
+            throw new \InvalidArgumentException(\sprintf('The active of a demo %s must be true or false.', $what));
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $entry
+     */
+    private static function optionalInt(array $entry, string $key, string $what): ?int
+    {
+        $value = $entry[$key] ?? null;
+        if (null !== $value && !\is_int($value)) {
+            throw new \InvalidArgumentException(\sprintf('The %s of a demo %s must be an integer.', $key, $what));
         }
 
         return $value;

@@ -10,6 +10,7 @@ use App\Pricing\Application\Demo\DemoPromotionList;
 use App\Pricing\Application\Demo\DemoPromotionSeeder;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Pricing\FixedPricingClock;
+use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryVariantsForPricing;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -90,7 +91,7 @@ final class DemoPromotionSeederTest extends TestCase
         }
         $list = new DemoPromotionList([['name' => 'Namioty', 'percentOff' => 20, 'days' => 30, 'patterns' => ['namiot-*']]]);
 
-        $problems = new DemoPromotionSeeder(new InMemoryVariantsForPricing($variants), new RecordingMessageBus(), new FixedPricingClock('2026-11-10T12:00:00Z'))->problems($list);
+        $problems = new DemoPromotionSeeder(new InMemoryVariantsForPricing($variants), new RecordingMessageBus(), new FixedPricingClock('2026-11-10T12:00:00Z'), new InMemoryCatalogCategories())->problems($list);
 
         self::assertCount(1, $problems);
         self::assertStringContainsString('1001', $problems[0]);
@@ -144,7 +145,7 @@ final class DemoPromotionSeederTest extends TestCase
 
     private function seeder(RecordingMessageBus $bus): DemoPromotionSeeder
     {
-        return new DemoPromotionSeeder(new InMemoryVariantsForPricing(self::VARIANTS), $bus, new FixedPricingClock('2026-11-10T12:00:00Z'));
+        return new DemoPromotionSeeder(new InMemoryVariantsForPricing(self::VARIANTS), $bus, new FixedPricingClock('2026-11-10T12:00:00Z'), new InMemoryCatalogCategories());
     }
 
     private function promotions(): DemoPromotionList

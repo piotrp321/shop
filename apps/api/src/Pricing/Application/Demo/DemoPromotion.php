@@ -22,12 +22,19 @@ final readonly class DemoPromotion
         public int $days,
         public array $patterns,
         public ?int $minimumOrderGross = null,
+        public ?string $category = null,
+        public int $startsInDays = 0,
     ) {
     }
 
     public function isCart(): bool
     {
         return null !== $this->minimumOrderGross;
+    }
+
+    public function isCategory(): bool
+    {
+        return null !== $this->category;
     }
 
     public function matches(string $key): bool

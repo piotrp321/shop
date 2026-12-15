@@ -2,10 +2,10 @@
 # of the home page, its product sections, the featured categories and the information pages.
 #
 # banners: `image` is a file of fixtures/images (the seed stores it), `alt`, `eyebrow` (optional), `title`, `text`
-#   (optional), `linkPath` with `linkLabel` (optional, together); the order is the position, every banner is active
-#   without a window of display.
+#   (optional), `linkPath` with `linkLabel` (optional, together); the order is the position. A banner is active without
+#   a window of display unless it has `active: false` or a window: `startsInDays` (from the seed) with `days` (its length).
 # sections: `kind` (new, promotions or category), `title` and, for `category`, `category` (the slug path of the
-#   category, which the seeded catalog must have); the order is the position, every section is active.
+#   category, which the seeded catalog must have); the order is the position; `active: false` hides a section.
 # featuredCategories: slug paths of the categories, in the order they are shown.
 # pages: each of the six pages by its slug with `title`, `lead` and `sections` (`heading`, `body`); a blank line
 #   separates the paragraphs of a body, which is plain text (an address is written bare, not as a link).
@@ -32,6 +32,21 @@ banners:
     text: "Narty zjazdowe i skiturowe, kaski oraz odzież na zimowy sezon."
     linkPath: "/sporty-zimowe"
     linkLabel: "Zobacz narty"
+  - image: "hikers-trail-switzerland.jpg"
+    alt: "Turyści idący szlakiem w górach, przed nimi ośnieżone szczyty"
+    eyebrow: "Wkrótce"
+    title: "Wyprzedaż końca sezonu"
+    text: "Banner zaplanowany: pojawi się na stronie głównej za dwa tygodnie."
+    linkPath: "/turystyka"
+    linkLabel: "Zobacz ofertę"
+    startsInDays: 14
+    days: 14
+  - image: "cyclist-mountain-road-romania.jpg"
+    alt: "Rowerzysta jadący górską drogą w słońcu"
+    eyebrow: "Rower"
+    title: "Szkic: serwis rowerowy"
+    text: "Banner wyłączony: nie jest pokazywany w sklepie."
+    active: false
 
 sections:
   - kind: "new"
@@ -41,6 +56,10 @@ sections:
   - kind: "category"
     title: "Na biwak"
     category: "turystyka/biwak"
+  - kind: "category"
+    title: "Trening w domu"
+    category: "fitness"
+    active: false
 
 featuredCategories:
   - "bieganie"

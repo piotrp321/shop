@@ -50,12 +50,25 @@ final class RealDemoPromotionsTest extends TestCase
         self::assertSame([], $this->violations($promotions));
     }
 
+    public function testNoDemoPromotionOfACategoryCoversAnE2eCategory(): void
+    {
+        foreach (new YamlDemoPromotionSource(self::FIXTURES.'/promotions.yaml')->load()->promotions() as $promotion) {
+            if (null === $promotion->category) {
+                continue;
+            }
+            self::assertFalse(
+                str_starts_with($promotion->category.'/', self::E2E_CATEGORY.'/') || str_starts_with(self::E2E_CATEGORY.'/', $promotion->category.'/'),
+                $promotion->name,
+            );
+        }
+    }
+
     public function testEveryDemoPromotionHasVariantsWithinTheLimit(): void
     {
         $promotions = new YamlDemoPromotionSource(self::FIXTURES.'/promotions.yaml')->load();
 
         self::assertGreaterThanOrEqual(3, \count($promotions->promotions()));
-        self::assertLessThanOrEqual(6, \count($promotions->promotions()));
+        self::assertLessThanOrEqual(8, \count($promotions->promotions()));
         $counts = array_fill(0, \count($promotions->promotions()), 0);
         $assigned = [];
         foreach ($this->variantKeys() as [$key]) {
@@ -67,8 +80,8 @@ final class RealDemoPromotionsTest extends TestCase
             }
         }
         foreach ($counts as $index => $count) {
-            if ($promotions->promotions()[$index]->isCart()) {
-                self::assertSame(0, $count, 'A cart promotion has no variants.');
+            if ($promotions->promotions()[$index]->isCart() || $promotions->promotions()[$index]->isCategory()) {
+                self::assertSame(0, $count, 'A cart or category promotion has no variant patterns.');
 
                 continue;
             }

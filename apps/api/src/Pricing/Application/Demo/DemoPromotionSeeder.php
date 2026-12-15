@@ -6,6 +6,7 @@ namespace App\Pricing\Application\Demo;
 
 use App\Pricing\Application\Command\PlanPromotion;
 use App\Pricing\Application\Command\PromotionTerms;
+use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\VariantsForPricing;
 use App\Pricing\Domain\Combination\Combinations;
@@ -29,6 +30,7 @@ final readonly class DemoPromotionSeeder
         private VariantsForPricing $variants,
         private MessageBusInterface $commandBus,
         private Clock $clock,
+        private CatalogCategories $categories,
     ) {
     }
 
@@ -42,6 +44,13 @@ final readonly class DemoPromotionSeeder
             $promotion = $promotions->promotions()[$index];
             $name = $promotion->name;
             if ($promotion->isCart()) {
+                continue;
+            }
+            if ($promotion->isCategory()) {
+                if ([] === $this->categories->idsBySlugPath([(string) $promotion->category])) {
+                    $problems[] = \sprintf('no category "%s" exists for the promotion "%s"', $promotion->category, $name);
+                }
+
                 continue;
             }
             if ([] === $variantIds) {
@@ -72,11 +81,13 @@ final readonly class DemoPromotionSeeder
         $now = $this->clock->now();
         foreach ($this->variantIdsByPromotion($promotions) as $index => $variantIds) {
             $promotion = $promotions->promotions()[$index];
+            $starts = $now->modify(\sprintf('+%d days', $promotion->startsInDays));
             $this->commandBus->dispatch(PlanPromotion::bySeed(
                 Uuid::v7()->toRfc4122(),
                 $promotion->name,
                 $this->terms($promotion, $variantIds),
-                $now->modify(\sprintf('+%d days', $promotion->days)),
+                $starts->modify(\sprintf('+%d days', $promotion->days)),
+                $promotion->startsInDays > 0 ? $starts : null,
             ));
         }
 
@@ -104,7 +115,7 @@ final readonly class DemoPromotionSeeder
             $promotion->benefitKind,
             $promotion->benefitValue,
             $variantIds,
-            null,
+            null === $promotion->category ? null : ($this->categories->idsBySlugPath([$promotion->category])[$promotion->category] ?? null),
             $promotion->minimumOrderGross,
             $combinations->catalog,
             $combinations->cart,
@@ -121,7 +132,7 @@ final readonly class DemoPromotionSeeder
         $byPromotion = array_fill(0, \count($promotions->promotions()), []);
         foreach (CatalogVariantPages::of($this->variants) as $variant) {
             foreach ($promotions->promotions() as $index => $promotion) {
-                if ($promotion->matches($variant->key)) {
+                if (!$promotion->isCategory() && $promotion->matches($variant->key)) {
                     $byPromotion[$index][] = $variant->id->toString();
 
                     break;
