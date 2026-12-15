@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openCategoryFromMenu } from "../support/menu";
 import { mainPrice, mainTestId, productPath } from "../support/product-path";
-import { emptyCart, logInAsJan } from "../support/shop";
+import { registerCustomer } from "../support/customer-account";
 import { urls } from "../support/urls";
 import { cartLineOf } from "../support/variants";
 
@@ -125,9 +125,7 @@ test("a guest chooses the colour and the size on the product page and adds the v
 });
 
 test("a signed-in customer chooses the colour and the size on the product page and adds the variant to the cart", async ({ page, request }) => {
-  await page.goto("/");
-  await logInAsJan(page);
-  await emptyCart(page);
+  await registerCustomer(page, "karta-produktu");
 
   await page.goto(await productPath(request, PRODUCT_NAME));
   await expect(page.getByTestId("cart-count")).toHaveText("0");
@@ -138,5 +136,4 @@ test("a signed-in customer chooses the colour and the size on the product page a
   const line = cartLineOf(page, PRODUCT_NAME, "czarny, 42");
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("spinbutton")).toHaveValue("1");
-  await emptyCart(page);
 });
