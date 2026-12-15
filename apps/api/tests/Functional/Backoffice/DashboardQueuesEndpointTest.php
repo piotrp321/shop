@@ -32,7 +32,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
 {
     use Factories;
 
-    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef'];
+    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef', 'returnRequests', 'overdueComplaints'];
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -63,18 +63,19 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         yield 'admin' => [['admin'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
             'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
-            'rejectedInKsef' => $count(2),
+            'rejectedInKsef' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
         yield 'support' => [['support'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2), 'rejectedInKsef' => $count(2),
+            'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
         yield 'warehouse' => [['warehouse'], [
-            'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2),
+            'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
         yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2), 'pendingReviews' => $count(2)]];
         yield 'support and marketing' => [['support', 'marketing'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
-            'rejectedInKsef' => $count(2),
+            'rejectedInKsef' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
     }
 
@@ -183,6 +184,19 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         BackofficeOrderFixture::order($this->connection, 'returned', '-3 days', 'R-100007', refundDueAt: self::at('+5 days'));
         BackofficeOrderFixture::order($this->connection, 'returned', '-20 days', 'R-100008', refundDueAt: self::at('-6 days'), refundCompletedAt: self::at('-5 days'));
         $delivered = BackofficeOrderFixture::order($this->connection, 'delivered', '-10 days', 'R-100009');
+        // Two requests waiting for a decision, one a complaint past the term of its answer, and one decided.
+        foreach ([['submitted', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-16 days'], ['rejected', 'complaint', '-16 days']] as $sequence => [$status, $kind, $submittedAt]) {
+            $id = (string) Uuid::v7();
+            $decided = 'submitted' !== $status;
+            $this->connection->insert('ordering_return_request', [
+                'id' => $id, 'order_id' => $delivered, 'sequence' => $sequence + 1, 'kind' => $kind,
+                'reason' => 'complaint' === $kind ? 'damaged' : null, 'description' => 'complaint' === $kind ? 'Ekran pękł po tygodniu' : null,
+                'lines' => json_encode([['variantId' => (string) Uuid::v7(), 'quantity' => 1]], \JSON_THROW_ON_ERROR),
+                'submitted_at' => self::at($submittedAt), 'idempotency_key' => 'key-'.$id, 'request_fingerprint' => str_repeat('a', 64), 'status' => $status,
+                'decided_at' => $decided ? self::at('-1 day') : null, 'decided_by_staff_id' => $decided ? 'kc-staff-1' : null, 'decided_by_username' => $decided ? 'anna' : null,
+                'rejection_reason' => $decided ? 'Ślady używania' : null,
+            ]);
+        }
         StoredPaymentFixture::payment($this->connection, $delivered, refund: ['duplicate', self::at('-1 hour')]);
         StoredPaymentFixture::payment($this->connection, $delivered, refund: ['order_cancelled', self::at('-2 hours')]);
         StoredPaymentFixture::payment($this->connection, $delivered, refund: ['paid_after_deadline', self::at('-3 hours')], completion: [self::at('-1 hour'), 'anna', null]);

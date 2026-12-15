@@ -1681,7 +1681,7 @@ nelmio_api_doc:
                         OrderQueues:
                             type: object
                             description: The queues of work over the orders; null for a queue the roles of the staff member do not show.
-                            required: [paidToShip, awaitingPayment, pendingRefunds, overdueRefunds, returnRequests, limit]
+                            required: [paidToShip, awaitingPayment, pendingRefunds, overdueRefunds, returnRequests, overdueComplaints, limit]
                             properties:
                                 paidToShip:
                                     nullable: true
@@ -1701,6 +1701,11 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BoundedCountResponse'
                                 returnRequests:
                                     nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                overdueComplaints:
+                                    nullable: true
+                                    description: The complaints of `returnRequests` past the term of the answer; null with `returnRequests`.
                                     allOf:
                                         - $ref: '#/components/schemas/BoundedCountResponse'
                                 limit:
@@ -2048,7 +2053,7 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BoundedCountResponse'
                         BackofficeReturnRequestListItem:
                             type: object
-                            required: [id, number, orderId, orderNumber, kind, reason, pieces, submittedAt, status]
+                            required: [id, number, orderId, orderNumber, kind, reason, pieces, submittedAt, status, decidedAt, customer, firstLine, lines, refundAmount, currency, answerDueOn, answerOverdue]
                             properties:
                                 id:
                                     type: string
@@ -2077,10 +2082,61 @@ nelmio_api_doc:
                                     format: date-time
                                 status:
                                     $ref: '#/components/schemas/BackofficeReturnRequestStatus'
+                                decidedAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                customer:
+                                    $ref: '#/components/schemas/BackofficeBuyer'
+                                firstLine:
+                                    type: object
+                                    description: The first line requested, with the main image of its product as Catalog has it now (null when it has none or Catalog fails).
+                                    required: [variantId, productName, image]
+                                    properties:
+                                        variantId:
+                                            type: string
+                                            format: uuid
+                                        productName:
+                                            type: string
+                                            example: Kurtka przeciwdeszczowa
+                                        image:
+                                            nullable: true
+                                            allOf:
+                                                - $ref: '#/components/schemas/BackofficeOrderLineImage'
+                                lines:
+                                    type: integer
+                                    minimum: 1
+                                    description: How many lines of the order the request names.
+                                refundAmount:
+                                    type: integer
+                                    nullable: true
+                                    description: The refund of the return registered on acceptance, in grosze; null while there is none.
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                answerDueOn:
+                                    type: string
+                                    format: date
+                                    nullable: true
+                                    description: 'The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.'
+                                answerOverdue:
+                                    type: boolean
+                                    description: A complaint waiting for a decision after its last day to answer.
+                        BackofficeBuyer:
+                            type: object
+                            description: The buyer as the order has them.
+                            required: [name, email]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Anna Kowalska
+                                email:
+                                    type: string
+                                    example: anna@example.com
                         BackofficeReturnRequest:
                             type: object
                             description: A return or complaint request with what the panel shows of it and what the staff member may do.
-                            required: [id, number, sequence, version, orderId, orderNumber, orderStatus, kind, reason, description, lines, status, submittedAt, decidedAt, decidedBy, rejectionReason, returnId, quoteAmount, currency, canDecide]
+                            required: [id, number, sequence, version, orderId, orderNumber, orderStatus, kind, reason, description, lines, status, submittedAt, decidedAt, decidedBy, rejectionReason, returnId, quoteAmount, currency, canDecide, answerDueOn, answerOverdue]
                             properties:
                                 id:
                                     type: string
@@ -2155,6 +2211,14 @@ nelmio_api_doc:
                                 canDecide:
                                     type: boolean
                                     description: The request waits and the staff member of the token (an administrator or support) may accept or reject it.
+                                answerDueOn:
+                                    type: string
+                                    format: date
+                                    nullable: true
+                                    description: 'The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.'
+                                answerOverdue:
+                                    type: boolean
+                                    description: A complaint waiting for a decision after its last day to answer.
                         BackofficeReturnRequestLine:
                             type: object
                             required: [variantId, productName, variantLabel, orderedQuantity, returnedQuantity, requestedQuantity]
@@ -2770,7 +2834,7 @@ nelmio_api_doc:
                         PaymentRefundListItem:
                             type: object
                             description: A payment to refund, or refunded. Amounts in grosze.
-                            required: [paymentId, orderId, orderNumber, provider, amount, currency, executedAt, refund]
+                            required: [paymentId, orderId, orderNumber, provider, amount, currency, executedAt, refund, customer]
                             properties:
                                 paymentId:
                                     type: string
@@ -2797,6 +2861,11 @@ nelmio_api_doc:
                                     description: When the provider executed the payment. RFC 3339, UTC.
                                 refund:
                                     $ref: '#/components/schemas/PaymentRefund'
+                                customer:
+                                    nullable: true
+                                    description: The buyer of the order as the order has them; null only when the order is no longer known.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeBuyer'
                         PaymentRefund:
                             type: object
                             description: The refund a payment needs, by hand outside the shop, and its completion.
@@ -3213,7 +3282,7 @@ nelmio_api_doc:
                         BackofficeInvoiceDocument:
                             type: object
                             description: A document of an order. Amounts in grosze.
-                            required: [invoiceId, kind, correctionKind, number, issuedAt, totalGross, currency, ksefStatus, correctedInvoiceId]
+                            required: [invoiceId, kind, correctionKind, number, issuedAt, totalGross, currency, ksefStatus, correctedInvoiceId, returnSequence]
                             properties:
                                 invoiceId:
                                     type: string
@@ -3241,6 +3310,11 @@ nelmio_api_doc:
                                     format: uuid
                                     nullable: true
                                     description: The invoice a correction corrects; null for an invoice.
+                                returnSequence:
+                                    type: integer
+                                    minimum: 1
+                                    nullable: true
+                                    description: The number of the return of the order a correction of a return corrects (the `sequence` of the return); null for any other document.
                         BackofficeOrderInvoices:
                             type: object
                             description: The documents of an order, oldest first.

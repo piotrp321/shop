@@ -43,7 +43,8 @@ final class OrderQueuesController
         description: 'The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) '
             .'and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting '
             .'payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and '
-            .'complaint requests waiting for a decision (the requests with `status=submitted`). A queue the roles of the staff member '
+            .'complaint requests waiting for a decision (the requests with `status=submitted`) with the complaints among them past the term '
+            .'of the answer (14 days from the day after the submission, in Europe/Warsaw). A queue the roles of the staff member '
             .'do not show is null. Administrators, support and the warehouse only.',
         tags: ['Ordering'],
         responses: [
@@ -72,6 +73,7 @@ final class OrderQueuesController
             'pendingRefunds' => BoundedCountResponse::ofNullable($queues->pendingRefunds),
             'overdueRefunds' => BoundedCountResponse::ofNullable($queues->overdueRefunds),
             'returnRequests' => BoundedCountResponse::ofNullable($queues->returnRequests),
+            'overdueComplaints' => BoundedCountResponse::ofNullable($queues->overdueComplaints),
             'limit' => GetOrderQueuesHandler::LIMIT,
         ]);
     }

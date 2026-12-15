@@ -34,7 +34,7 @@ final readonly class ExportReturnRequestsHandler
             default => throw new InvalidBackofficeOrderCursor(),
         };
 
-        $requests = $this->requests->page($query->status, $query->kind, $after, $query->limit + 1, $query->startedAt);
+        $requests = $this->requests->page($query->status, $query->kind, $after, $query->limit + 1, $query->startedAt, $query->search);
         $ended = \count($requests) <= $query->limit;
         $requests = \array_slice($requests, 0, $query->limit);
         $last = array_last($requests);

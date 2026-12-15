@@ -31,6 +31,7 @@ kodu, który zmienia ich działanie.
 | D8 | Zgłoszenie wymaga `Idempotency-Key` (istniejący mechanizm złożenia zamówienia: klucz i odcisk treści). | Zamówienie może mieć kilka otwartych zgłoszeń, więc podwójne kliknięcie bez klucza dałoby dwa. |
 | D9 | E-maile: „otrzymaliśmy zgłoszenie” i „zgłoszenie odrzucone” (z powodem) to nowe rodzaje; przyjęcie wysyła istniejący e-mail zwrotu (P14), raz na każdy zwrot. Znaczniki wysyłki w `ordering_order_return_notification (return_id, kind)` i `ordering_return_request_notification (request_id, kind)` (każda z kluczem obcym do swojej tabeli) przez `DbalNotificationLedger`. | Jeden mechanizm e-maili (`OnceSender`); znacznik zamówienia `(order_id, kind)` nie pomieści kilku zwrotów ani zgłoszeń. |
 | D10 | Uprawnienia jak przy zwrocie (P6): kolejkę i szczegół widzą `admin`, `support`, `warehouse`; przyjmują i odrzucają `admin`, `support`. | Decyzja o zgłoszeniu jest rejestracją zwrotu. |
+| D11 | Reklamacja ma termin odpowiedzi z art. 7a ustawy o prawach konsumenta: 14 dni od dnia zgłoszenia, liczone dniami kalendarzowymi w Europe/Warsaw (dzień zgłoszenia się nie liczy, ostatni dzień to dzień zgłoszenia + 14, bez przesunięcia na dzień roboczy). Reklamacja `submitted` jest po terminie od północy dnia po ostatnim dniu. Zwrot (odstąpienie) nie ma terminu odpowiedzi; terminu wykonania zwrotu pieniędzy (`refundDueAt`, 14 dni od zwrotu) to nie zmienia. Termin liczy API (`ComplaintAnswerDeadline`), panel tylko go wyświetla. Bez mechanizmu SLA, workerów, eskalacji, powiadomień i automatycznych decyzji. Decyzja właściciela z 2026-12-15. | Brak odpowiedzi w terminie oznacza uznanie reklamacji (art. 7a ust. 1), więc obsługa musi widzieć sprawy zagrożone; liczenie w jednym miejscu daje ten sam wynik na liście, w szczególe i na pulpicie. |
 
 ## Zwroty zamówienia (rozszerzenie ORDER-MANAGEMENT)
 
@@ -97,12 +98,22 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
   i kwota jak przy zwrocie z panelu), `ReturnRequest::accept`, zapis obu, `OrderReturned` (korekta, e-mail).
 - `RejectReturnRequest(requestId, expectedVersion, reason, staff)`: blokada zamówienia, zgłoszenia, wersja,
   `reject`, zapis, `ReturnRequestRejected` (e-mail).
-- `ListBackofficeReturnRequests(status?, kind?, after?, perPage)` (DBAL, kursor keyset): `status=submitted` to kolejka
-  od najstarszego (`submitted_at ASC, id ASC`), pozostałe od najnowszego; licznik `BoundedCounter` na pierwszej
-  stronie; indeksy `(status, submitted_at, id)` i `(submitted_at, id)`, test planu pierwszej strony.
+- `ListBackofficeReturnRequests(status?, kind?, search?, after?, perPage)` (DBAL, kursor keyset): `status=submitted`
+  to kolejka od najstarszego (`submitted_at ASC, id ASC`), więc reklamacje po terminie (D11) są na jej początku;
+  pozostałe od najnowszego; licznik `BoundedCounter` na pierwszej stronie; indeksy `(status, submitted_at, id)`
+  i `(submitted_at, id)`, test planu pierwszej strony. Wyszukiwanie `q` ma zamknięty format: numer zamówienia
+  (`R-100001`, wszystkie jego zgłoszenia) albo zgłoszenia (`R-100001/1`), wielkość litery `R` bez znaczenia; czyta
+  zamówienie po unikalnym numerze i jego zgłoszenia po indeksie `order_id` (test planu), bez nowego indeksu. Pozycja
+  listy ma klienta (imię i nazwisko, e-mail zamówienia), pierwszą pozycję zgłoszenia (nazwa, zdjęcie) i liczbę pozycji,
+  chwilę decyzji, kwotę zwrotu przyjętego zgłoszenia (`refundAmount`, `null` bez zwrotu) oraz termin odpowiedzi
+  (`answerDueOn`, `answerOverdue`, D11). Eksport CSV listy stosuje ten sam filtr `q`.
+- `GetOrderQueues` (pulpit i liczniki listy): przy uprawnieniu do zgłoszeń liczy zgłoszenia `submitted`
+  (`returnRequests`) i reklamacje `submitted` po terminie odpowiedzi (`overdueComplaints`: `submitted_at` przed
+  północą dnia `dzisiaj − 14` w Europe/Warsaw), oba `BoundedCounter` z limitem kolejek i w cache kolejek. Pulpit
+  pokazuje je w kolejce „Zgłoszenia do decyzji” rolom `admin`, `support`, `warehouse`.
 - `GetBackofficeReturnRequest(requestId)`: zgłoszenie, numer i status zamówienia, pozycje z nazwą i wariantem (pozycja zamówienia nie ma SKU), zamówioną,
   zwróconą i zgłoszoną ilością, wycena zgłoszonych sztuk (`Order::returnRefund`, gdy zwrot dozwolony), chwile
-  zgłoszenia i decyzji (bez osobnej listy historii), `canDecide`. Wycenę mniejszych ilości w oknie przyjęcia daje
+  zgłoszenia i decyzji (bez osobnej listy historii), termin odpowiedzi reklamacji (D11), `canDecide`. Wycenę mniejszych ilości w oknie przyjęcia daje
   istniejąca wycena zwrotu zamówienia (`/orders/{orderId}/return-quote`).
 - Zły kursor listy to 400 tym samym wyjątkiem co lista zamówień.
 
@@ -126,7 +137,7 @@ Kolejność blokad: wiersz zamówienia (jak każda komenda pracownika i wygaśni
 
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
-| `GET /api/v1/admin/return-requests?status=&kind=&after=&perPage=` | `VIEW_RETURN_REQUESTS` | 200 `{items, nextCursor, total}`; 400, 401, 403, 503 |
+| `GET /api/v1/admin/return-requests?status=&kind=&q=&after=&perPage=` | `VIEW_RETURN_REQUESTS` | 200 `{items, nextCursor, total}`; 400, 401, 403, 503 |
 | `GET /api/v1/admin/return-requests/{id}` | `VIEW_RETURN_REQUESTS` | 200 `BackofficeReturnRequest`; 401, 403, 404, 503 |
 | `POST /api/v1/admin/return-requests/{id}/acceptance` body `{version, note, lines}` | `DECIDE_RETURN_REQUEST` | 200 `BackofficeReturnRequest`; 400, 401, 403, 404, 409 (`return-request-decided`, `order-transition-not-allowed`, wersja), 415, 422, 503 |
 | `POST /api/v1/admin/return-requests/{id}/rejection` body `{version, reason}` | `DECIDE_RETURN_REQUEST` | jw. bez `order-transition-not-allowed` |
@@ -199,7 +210,8 @@ zostaje (`docs/features/demo-data/spec.md`, „Zgłoszenia”).
 | R5 | Odrzucenie z powodem zmienia status i wysyła e-mail z powodem; klient widzi status i powód. | testy funkcjonalne, test e-maila |
 | R6 | Uprawnienia: macierz ról D10, 401 bez tokenu i z tokenem drugiego realmu, 403 przed walidacją. | `AdminRouteAccessTest`, test macierzy votera |
 | R7 | Limiter na obu trasach zgłoszenia, test limit + 1 i obejść. | test limitu |
-| R8 | Kolejka panelu: filtr, keyset, licznik, plan pierwszej strony bez `Sort`; kolejka „Zwroty do wykonania” obejmuje płatności wszystkich zwrotów. | testy funkcjonalne list, testy planów |
+| R8 | Kolejka panelu: filtr, wyszukiwanie po numerze, keyset, licznik, plan pierwszej strony bez `Sort`, plan wyszukiwania po indeksie zamówienia; kolejka „Zwroty pieniędzy” obejmuje płatności wszystkich zwrotów. | testy funkcjonalne list, testy planów |
+| R12 | Termin odpowiedzi reklamacji (D11): ostatni dzień w Europe/Warsaw także przy zgłoszeniu wieczorem UTC, zmianie czasu i końcu roku; po terminie dopiero od północy dnia po ostatnim; zwrot i zgłoszenie rozpatrzone nigdy po terminie; licznik pulpitu z tą samą granicą. | `ComplaintAnswerDeadlineTest`, `GetOrderQueuesHandlerTest`, testy funkcjonalne kolejek |
 | R9 | Generator tworzy zwroty, korekty i zgłoszenia zgodne ze statusami zamówień. | test generatora (`demo-data-smoke`) |
 | R11 | Sklep: klient i gość zgłaszają zwrot i reklamację z sekcji zamówienia i widzą status i powód odrzucenia; cudze zamówienie i zły token w BFF: 404; klawiatura, focus, `aria-live`, stany, 375 px; wygląd jak wzorzec. | testy Vitest BFF i komponentu, E2E `post-sale-store.spec.ts`, skill `qa` |
 | R10 | Panel: lista i szczegół zgłoszeń, okna decyzji, zwroty w szczególe zamówienia; klawiatura, focus, `aria-live`, stany, 375 px; wygląd jak wzorzec. | testy Vitest, skill `qa` na stosie |

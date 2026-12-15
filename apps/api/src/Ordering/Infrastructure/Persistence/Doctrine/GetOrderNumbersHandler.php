@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Infrastructure\Persistence\Doctrine;
 
 use App\Ordering\Application\Query\GetOrderNumbers;
+use App\Ordering\Application\Query\OrderReference;
 use App\Shared\Domain\CursorText;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -21,7 +22,7 @@ final readonly class GetOrderNumbersHandler
     }
 
     /**
-     * @return array<string, string> the number of each known order by its id
+     * @return array<string, OrderReference> each known order by its id
      *
      * @throws \InvalidArgumentException more than GetOrderNumbers::MAX_ORDERS ids
      */
@@ -36,16 +37,16 @@ final readonly class GetOrderNumbersHandler
         if ([] === $ids) {
             return [];
         }
-        /** @var array<string, string> $found */
-        $found = $this->connection->fetchAllKeyValue(
-            'SELECT id, number FROM ordering_order WHERE id IN (?)',
+        /** @var array<string, array{number: string, full_name: string, email: string}> $found */
+        $found = $this->connection->fetchAllAssociativeIndexed(
+            'SELECT id, number, full_name, email FROM ordering_order WHERE id IN (?)',
             [$ids],
             [ArrayParameterType::STRING],
         );
         $numbers = [];
         foreach ($ids as $id) {
             if (isset($found[$id])) {
-                $numbers[$id] = $found[$id];
+                $numbers[$id] = new OrderReference($found[$id]['number'], $found[$id]['full_name'], $found[$id]['email']);
             }
         }
 

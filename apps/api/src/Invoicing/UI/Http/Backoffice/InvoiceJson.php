@@ -7,6 +7,7 @@ namespace App\Invoicing\UI\Http\Backoffice;
 use App\Invoicing\Application\InvoiceDocument;
 use App\Invoicing\Application\Query\BackofficeInvoiceListItem;
 use App\Invoicing\Application\Query\BackofficeInvoicePage;
+use App\Invoicing\Domain\CorrectionKind;
 use App\Invoicing\Domain\Invoice;
 use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\InvoiceLine;
@@ -135,23 +136,33 @@ final class InvoiceJson
     }
 
     /**
+     * The documents with the number of the return a correction of a return corrects: the n-th correction of a return
+     * is the one of the n-th return of the order (OrderDocuments::returnCorrections()).
+     *
      * @param list<Invoice> $documents oldest first
      *
      * @return list<array<string, mixed>>
      */
     public static function documents(array $documents): array
     {
-        return array_map(static fn (Invoice $invoice): array => [
-            'invoiceId' => $invoice->id()->toString(),
-            'kind' => self::kind($invoice->kind()),
-            'correctionKind' => $invoice->correctionKind()?->value,
-            'number' => $invoice->number()->toString(),
-            'issuedAt' => self::moment($invoice->issuedAt()),
-            'totalGross' => $invoice->totalGross(),
-            'currency' => 'PLN',
-            'ksefStatus' => $invoice->ksefStatus()->value,
-            'correctedInvoiceId' => $invoice->correctedInvoiceId()?->toString(),
-        ], $documents);
+        $returnSequence = 0;
+
+        return array_map(static function (Invoice $invoice) use (&$returnSequence): array {
+            $correctsReturn = CorrectionKind::Return === $invoice->correctionKind();
+
+            return [
+                'invoiceId' => $invoice->id()->toString(),
+                'kind' => self::kind($invoice->kind()),
+                'correctionKind' => $invoice->correctionKind()?->value,
+                'number' => $invoice->number()->toString(),
+                'issuedAt' => self::moment($invoice->issuedAt()),
+                'totalGross' => $invoice->totalGross(),
+                'currency' => 'PLN',
+                'ksefStatus' => $invoice->ksefStatus()->value,
+                'correctedInvoiceId' => $invoice->correctedInvoiceId()?->toString(),
+                'returnSequence' => $correctsReturn ? ++$returnSequence : null,
+            ];
+        }, $documents);
     }
 
     private static function kind(InvoiceKind $kind): string

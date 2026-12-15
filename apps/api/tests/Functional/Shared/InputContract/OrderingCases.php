@@ -10,6 +10,7 @@ use App\Ordering\Application\Query\BackofficeCustomerCursor;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
 use App\Ordering\Application\Query\BackofficeOrderCursor;
 use App\Ordering\Application\Query\BackofficeReturnRequestCursor;
+use App\Ordering\UI\Http\BackofficeReturnRequestListQuery;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -88,6 +89,8 @@ final class OrderingCases
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'status', 'status=unknown', 'status=submitted', 'status=unknown', [['status', 'Status zgłoszenia jest nieprawidłowy.']]);
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind[]=x', 'kind=complaint', 'kind[]=x', [['kind', ValidatorRows::TYPE]]);
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind=unknown', 'kind=complaint', 'kind=unknown', [['kind', 'Rodzaj zgłoszenia jest nieprawidłowy.']]);
+        yield ValidatorRows::ofAnotherKind(self::RETURN_REQUESTS, $staff, $none, 'q', 'q=R-100001/1', BackofficeReturnRequestListQuery::BAD_TERM);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'q', 'q=Kowalski', 'q=r-100001', 'q=Kowalski', [['q', BackofficeReturnRequestListQuery::BAD_TERM]]);
 
         // A return of the one unit of a delivered order, a new request with every key.
         $returnRequest = '{"kind":"withdrawal","lines":[{"variantId":"{variantId}","quantity":1}]}';

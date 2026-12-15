@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Query;
 
 /**
- * The numbers of up to MAX_ORDERS orders by their ids, for the refunds of payments in the panel (Payment shows the
- * order of each payment). The answer maps the id of each known order to its number; an unknown order or an id that is
- * no UUID in its stored form (lower case) is left out. The answer holds nothing but the numbers, so no access is
- * checked: the caller checks its own.
+ * The numbers and the buyers of up to MAX_ORDERS orders by their ids, for the refunds of payments in the panel (Payment
+ * shows the order and the buyer of each payment). The answer maps the id of each known order to its OrderReference; an
+ * unknown order or an id that is no UUID in its stored form (lower case) is left out. No access is checked: the caller
+ * checks its own, and only staff who may see orders ask.
  */
 final readonly class GetOrderNumbers
 {

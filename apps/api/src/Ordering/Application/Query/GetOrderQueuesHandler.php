@@ -9,7 +9,9 @@ use App\Ordering\Application\Port\BackofficeOrderReader;
 use App\Ordering\Application\Port\BackofficeReturnRequestReader;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\OrderQueueCache;
+use App\Ordering\Domain\ComplaintAnswerDeadline;
 use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\Domain\BoundedCount;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -41,6 +43,9 @@ final readonly class GetOrderQueuesHandler
             $query->pendingRefunds ? $this->count('pending_refunds', new BackofficeOrderFilter(null, true, null, null)) : null,
             $query->overdueRefunds ? $this->cache->get('overdue_refunds', fn (): BoundedCount => $this->orders->count(new BackofficeOrderFilter(null, true, null, null, null, null, null, null, $this->clock->now()), self::LIMIT)) : null,
             $query->returnRequests ? $this->cache->get('return_requests', fn (): BoundedCount => $this->requests->count(ReturnRequestStatus::Submitted, null, self::LIMIT)) : null,
+            $query->returnRequests ? $this->cache->get('overdue_complaints', fn (): BoundedCount => $this->requests->count(
+                ReturnRequestStatus::Submitted, ReturnRequestKind::Complaint, self::LIMIT, null, ComplaintAnswerDeadline::overdueSubmittedBefore($this->clock->now()),
+            )) : null,
         );
     }
 

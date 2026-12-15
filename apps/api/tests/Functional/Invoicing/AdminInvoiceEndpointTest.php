@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Invoicing;
 
 use App\Invoicing\Application\Command\CheckKsefStatus;
+use App\Invoicing\Application\Command\CorrectInvoiceForReturn;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Invoicing\Application\Command\SubmitToKsef;
 use App\Invoicing\Infrastructure\Ksef\FakeKsefGateway;
@@ -154,6 +155,23 @@ final class AdminInvoiceEndpointTest extends WebTestCase
         $this->assertProblem(422, $problem);
         self::assertSame('Dokument nie ma adresu e-mail nabywcy, więc nie można go wysłać.', $problem['detail']);
         self::assertEmailCount(0);
+    }
+
+    public function testTheCorrectionsOfReturnsCarryTheOrdinalOfTheirReturn(): void
+    {
+        $orderId = InvoicingFixture::shippedOrder($this->connection, [['quantity' => 1, 'unitGross' => 1_230, 'rateBp' => 2_300], ['quantity' => 1, 'unitGross' => 2_100, 'rateBp' => 500]]);
+        $this->dispatch(new IssueInvoiceForOrder($orderId));
+        foreach ([0, 1] as $position) {
+            $this->dispatch(InvoicingFixture::returnOf($this->connection, $orderId, [$position => 1]));
+            $this->dispatch(new CorrectInvoiceForReturn($orderId));
+        }
+
+        $documents = $this->getJson('/api/v1/admin/orders/'.$orderId.'/invoices', self::staff(['support']));
+
+        self::assertMatchesSchema('BackofficeOrderInvoices', $documents);
+        self::assertIsArray($documents['items']);
+        self::assertSame([null, 'return', 'return'], array_column($documents['items'], 'correctionKind'));
+        self::assertSame([null, 1, 2], array_column($documents['items'], 'returnSequence'), 'the n-th correction of a return is the one of the n-th return');
     }
 
     public function testCorrectingTheBuyerWithAnotherNipGivesACorrectionToZeroAndANewInvoice(): void

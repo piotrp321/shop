@@ -36,11 +36,11 @@ final class OrderQueuesEndpointTest extends WebTestCase
     public static function roles(): iterable
     {
         $count = static fn (int $value): array => ['value' => $value, 'capped' => false];
-        $all = ['paidToShip' => $count(2), 'awaitingPayment' => $count(1), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'returnRequests' => $count(1)];
+        $all = ['paidToShip' => $count(2), 'awaitingPayment' => $count(1), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'returnRequests' => $count(3), 'overdueComplaints' => $count(1)];
 
         yield 'admin' => [['admin'], $all];
         yield 'support' => [['support'], $all];
-        yield 'warehouse' => [['warehouse'], ['paidToShip' => $count(2), 'awaitingPayment' => null, 'pendingRefunds' => null, 'overdueRefunds' => null, 'returnRequests' => $count(1)]];
+        yield 'warehouse' => [['warehouse'], ['paidToShip' => $count(2), 'awaitingPayment' => null, 'pendingRefunds' => null, 'overdueRefunds' => null, 'returnRequests' => $count(3), 'overdueComplaints' => $count(1)]];
     }
 
     /**
@@ -74,16 +74,21 @@ final class OrderQueuesEndpointTest extends WebTestCase
         BackofficeOrderFixture::order($this->connection, 'new', '-1 hour', 'R-100003');
         BackofficeOrderFixture::order($this->connection, 'returned', '-20 days', 'R-100004', refundDueAt: self::at('-2 days'));
         $delivered = BackofficeOrderFixture::order($this->connection, 'cancelled_by_staff', '-3 days', 'R-100005', refundDueAt: self::at('+5 days'));
-        foreach (['submitted', 'rejected'] as $sequence => $status) {
+        // Waiting: a withdrawal, a complaint past the term of its answer (14 days after the day of the submission) and
+        // one within it; a rejected withdrawal is in no queue.
+        foreach ([['submitted', 'withdrawal', '-1 hour'], ['rejected', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-16 days'], ['submitted', 'complaint', '-13 days']] as $sequence => [$status, $kind, $submittedAt]) {
             $id = Uuid::v7()->toRfc4122();
             $rejected = 'rejected' === $status;
+            $complaint = 'complaint' === $kind;
             $this->connection->insert('ordering_return_request', [
                 'id' => $id,
                 'order_id' => $delivered,
                 'sequence' => $sequence + 1,
-                'kind' => 'withdrawal',
+                'kind' => $kind,
+                'reason' => $complaint ? 'damaged' : null,
+                'description' => $complaint ? 'Ekran pękł po tygodniu' : null,
                 'lines' => json_encode([['variantId' => Uuid::v7()->toRfc4122(), 'quantity' => 1]], \JSON_THROW_ON_ERROR),
-                'submitted_at' => self::at('-1 hour'),
+                'submitted_at' => self::at($submittedAt),
                 'idempotency_key' => 'key-'.$id,
                 'request_fingerprint' => str_repeat('a', 64),
                 'status' => $status,

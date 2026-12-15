@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Ordering;
 
 use App\Ordering\Application\Port\BackofficeReturnRequestReader;
 use App\Ordering\Application\Query\BackofficeReturnRequestCursor;
+use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\Domain\BoundedCount;
@@ -17,7 +18,7 @@ final class CountingReturnRequestReader implements BackofficeReturnRequestReader
 {
     public BoundedCount $total;
 
-    /** @var list<array{?ReturnRequestStatus, ?ReturnRequestKind, int}> */
+    /** @var list<array{?ReturnRequestStatus, ?ReturnRequestKind, int, ?\DateTimeImmutable}> */
     public array $counts = [];
 
     public function __construct()
@@ -25,14 +26,14 @@ final class CountingReturnRequestReader implements BackofficeReturnRequestReader
         $this->total = new BoundedCount(0, false);
     }
 
-    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null): array
+    public function page(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, ?BackofficeReturnRequestCursor $after, int $limit, ?\DateTimeImmutable $submittedUntil = null, ?ReturnRequestSearch $search = null): array
     {
         throw new \LogicException('Not used by the queues.');
     }
 
-    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000): BoundedCount
+    public function count(?ReturnRequestStatus $status, ?ReturnRequestKind $kind, int $limit = 10_000, ?ReturnRequestSearch $search = null, ?\DateTimeImmutable $submittedBefore = null): BoundedCount
     {
-        $this->counts[] = [$status, $kind, $limit];
+        $this->counts[] = [$status, $kind, $limit, $submittedBefore];
 
         return $this->total;
     }

@@ -19,6 +19,7 @@ final readonly class QueueAccess
      * @param bool $managePaymentRefunds the refunds of payments to do (MANAGE_PAYMENT_REFUNDS)
      * @param bool $moderateReviews      the reviews waiting for moderation (MODERATE_REVIEWS)
      * @param bool $manageInvoices       the documents rejected in KSeF (MANAGE_INVOICES)
+     * @param bool $viewReturnRequests   the return and complaint requests waiting for a decision (VIEW_RETURN_REQUESTS)
      */
     public function __construct(
         public bool $viewOrders,
@@ -29,6 +30,7 @@ final readonly class QueueAccess
         public bool $managePaymentRefunds,
         public bool $moderateReviews,
         public bool $manageInvoices,
+        public bool $viewReturnRequests = false,
     ) {
     }
 

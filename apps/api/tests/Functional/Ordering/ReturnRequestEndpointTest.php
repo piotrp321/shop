@@ -78,6 +78,13 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertSame('defective', $request['reason']);
         self::assertSame([['variantId' => $variant, 'quantity' => 2]], $request['lines']);
+        self::assertIsString($request['id']);
+        $detail = $this->getJson('/api/v1/admin/return-requests/'.$request['id'], self::staff(['support']));
+        $lastDay = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Warsaw'))->modify('+14 days')->format('Y-m-d');
+        self::assertSame([$lastDay, false], [$detail['answerDueOn'], $detail['answerOverdue']], 'art. 7a: 14 days from the day of the submission');
+        $listed = $this->getJson('/api/v1/admin/return-requests?kind=complaint', self::staff(['support']));
+        self::assertIsArray($listed['items']);
+        self::assertSame([[$lastDay, false]], array_map(static fn (mixed $item): array => \is_array($item) ? [$item['answerDueOn'], $item['answerOverdue']] : [], $listed['items']));
     }
 
     /**
@@ -225,6 +232,27 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertIsArray($list['items']);
         self::assertSame([$submitted['id']], array_column($list['items'], 'id'));
         self::assertSame([1], array_column($list['items'], 'pieces'));
+        self::assertIsArray($list['items'][0]);
+        self::assertSame(1, $list['items'][0]['lines']);
+        $firstLine = $list['items'][0]['firstLine'];
+        self::assertIsArray($firstLine);
+        self::assertSame($variant, $firstLine['variantId']);
+        self::assertIsString($firstLine['productName']);
+        self::assertNotSame('', $firstLine['productName']);
+        self::assertNull($list['items'][0]['answerDueOn'], 'a withdrawal has no term of answer');
+        self::assertFalse($list['items'][0]['answerOverdue']);
+        self::assertNull($list['items'][0]['refundAmount']);
+        $number = $list['items'][0]['number'];
+        $orderNumber = $list['items'][0]['orderNumber'];
+        self::assertIsString($number);
+        self::assertIsString($orderNumber);
+        foreach ([$number, strtolower($orderNumber), ' '.$orderNumber.' '] as $q) {
+            $found = $this->getJson('/api/v1/admin/return-requests?q='.rawurlencode($q), self::staff(['admin']))['items'];
+            self::assertIsArray($found);
+            self::assertSame([$submitted['id']], array_column($found, 'id'), $q);
+        }
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?q='.rawurlencode($orderNumber.'/2'), self::staff(['admin']))['items'], 'another request of the order');
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?status=accepted&q='.rawurlencode($orderNumber), self::staff(['admin']))['items']);
         self::assertSame([], $this->getJson('/api/v1/admin/return-requests?status=rejected', self::staff(['admin']))['items']);
         self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/return-requests?status=open', self::staff(['admin']))));
 
@@ -255,7 +283,13 @@ final class ReturnRequestEndpointTest extends WebTestCase
         $submitted = $this->guestSubmit($orderId, $token, ['kind' => 'withdrawal', 'lines' => [['variantId' => $variant, 'quantity' => 2]]], 'request-1');
         self::assertIsString($submitted['id']);
 
-        $accepted = $this->decide($submitted, 'acceptance', ['version' => 1, 'note' => 'Przyjęte', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['support'], 'ewa'));
+        $acceptance = ['version' => 1, 'note' => 'Przyjęte', 'lines' => [['variantId' => $variant, 'quantity' => 1]]];
+        foreach (['warehouse', 'marketing'] as $role) {
+            $this->decide($submitted, 'acceptance', $acceptance, self::staff([$role]));
+            self::assertResponseStatusCodeSame(403, $role.' does not accept');
+        }
+        self::assertSame(0, $this->scalarInt('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ?', [$orderId]), 'a refused acceptance registers no return');
+        $accepted = $this->decide($submitted, 'acceptance', $acceptance, self::staff(['support'], 'ewa'));
 
         self::assertResponseIsSuccessful();
         self::assertSame('accepted', $accepted['status']);
@@ -270,6 +304,15 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame($accepted['returnId'], $order['returns'][0]['returnId']);
         self::assertSame(1, $this->scalarInt('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ? AND request_id = ?', [$orderId, $submitted['id']]));
         self::assertSame('delivered', $order['status'], 'one of two pieces returned');
+
+        $listed = $this->getJson('/api/v1/admin/return-requests?status=accepted', self::staff(['support']));
+        self::assertMatchesSchema('BackofficeReturnRequestList', $listed);
+        self::assertIsArray($listed['items']);
+        self::assertIsArray($listed['items'][0]);
+        self::assertIsInt($listed['items'][0]['refundAmount']);
+        self::assertIsArray($order['returns'][0]['refund']);
+        self::assertSame($order['returns'][0]['refund']['amount'], $listed['items'][0]['refundAmount'], 'the refund of the return of the request');
+        self::assertIsString($listed['items'][0]['decidedAt']);
 
         $this->assertConflict(self::DECIDED, 'To zgłoszenie zostało już rozpatrzone.', $this->decide($submitted, 'rejection', ['version' => 2, 'reason' => 'Za późno'], self::staff(['admin'])));
     }

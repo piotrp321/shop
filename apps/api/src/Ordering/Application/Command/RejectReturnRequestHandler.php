@@ -41,10 +41,11 @@ final readonly class RejectReturnRequestHandler
     public function __invoke(RejectReturnRequest $command): BackofficeReturnRequestView
     {
         [, $request] = ReturnRequestLock::lock($this->orders, $this->requests, $command->requestId, $command->expectedVersion);
-        $request->reject(StaffActor::of($command->staffId, $command->staffUsername), $command->reason, $this->clock->now());
+        $now = $this->clock->now();
+        $request->reject(StaffActor::of($command->staffId, $command->staffUsername), $command->reason, $now);
         $this->requests->save($request);
         $this->events->publish(...$request->pullEvents());
 
-        return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $this->requests->get($request->id()));
+        return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $this->requests->get($request->id()), $now);
     }
 }

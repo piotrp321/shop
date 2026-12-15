@@ -9230,6 +9230,16 @@
                         }
                     },
                     {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The number of an order (`R-100001`, its requests) or of a request (`R-100001/1`), any letter case.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 30
+                        }
+                    },
+                    {
                         "name": "perPage",
                         "in": "query",
                         "description": "Page size.",
@@ -9776,7 +9786,7 @@
                     "Ordering"
                 ],
                 "summary": "Order queues",
-                "description": "The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.",
+                "description": "The queues of work over the orders, each the `total` of the list it links to counted up to 1000 (`capped` above it) and kept up to 5 minutes, so a number may be that late: the paid orders to ship (`status=paid`), the orders awaiting payment (`status=new`), the pending and the overdue refunds (`refund=pending`, `refund=overdue`) and the return and complaint requests waiting for a decision (the requests with `status=submitted`) with the complaints among them past the term of the answer (14 days from the day after the submission, in Europe/Warsaw). A queue the roles of the staff member do not show is null. Administrators, support and the warehouse only.",
                 "operationId": "getOrderQueues",
                 "responses": {
                     "200": {
@@ -12625,6 +12635,7 @@
                     "pendingRefunds",
                     "overdueRefunds",
                     "returnRequests",
+                    "overdueComplaints",
                     "limit"
                 ],
                 "properties": {
@@ -12661,6 +12672,15 @@
                         ]
                     },
                     "returnRequests": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "overdueComplaints": {
+                        "description": "The complaints of `returnRequests` past the term of the answer; null with `returnRequests`.",
                         "nullable": true,
                         "allOf": [
                             {
@@ -13286,7 +13306,15 @@
                     "reason",
                     "pieces",
                     "submittedAt",
-                    "status"
+                    "status",
+                    "decidedAt",
+                    "customer",
+                    "firstLine",
+                    "lines",
+                    "refundAmount",
+                    "currency",
+                    "answerDueOn",
+                    "answerOverdue"
                 ],
                 "properties": {
                     "id": {
@@ -13327,6 +13355,85 @@
                     },
                     "status": {
                         "$ref": "#/components/schemas/BackofficeReturnRequestStatus"
+                    },
+                    "decidedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "customer": {
+                        "$ref": "#/components/schemas/BackofficeBuyer"
+                    },
+                    "firstLine": {
+                        "description": "The first line requested, with the main image of its product as Catalog has it now (null when it has none or Catalog fails).",
+                        "required": [
+                            "variantId",
+                            "productName",
+                            "image"
+                        ],
+                        "properties": {
+                            "variantId": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "productName": {
+                                "type": "string",
+                                "example": "Kurtka przeciwdeszczowa"
+                            },
+                            "image": {
+                                "nullable": true,
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/BackofficeOrderLineImage"
+                                    }
+                                ]
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "lines": {
+                        "description": "How many lines of the order the request names.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "refundAmount": {
+                        "description": "The refund of the return registered on acceptance, in grosze; null while there is none.",
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "answerDueOn": {
+                        "description": "The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.",
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "answerOverdue": {
+                        "description": "A complaint waiting for a decision after its last day to answer.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeBuyer": {
+                "description": "The buyer as the order has them.",
+                "required": [
+                    "name",
+                    "email"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Anna Kowalska"
+                    },
+                    "email": {
+                        "type": "string",
+                        "example": "anna@example.com"
                     }
                 },
                 "type": "object"
@@ -13353,7 +13460,9 @@
                     "returnId",
                     "quoteAmount",
                     "currency",
-                    "canDecide"
+                    "canDecide",
+                    "answerDueOn",
+                    "answerOverdue"
                 ],
                 "properties": {
                     "id": {
@@ -13457,6 +13566,16 @@
                     },
                     "canDecide": {
                         "description": "The request waits and the staff member of the token (an administrator or support) may accept or reject it.",
+                        "type": "boolean"
+                    },
+                    "answerDueOn": {
+                        "description": "The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.",
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "answerOverdue": {
+                        "description": "A complaint waiting for a decision after its last day to answer.",
                         "type": "boolean"
                     }
                 },
@@ -14482,7 +14601,8 @@
                     "amount",
                     "currency",
                     "executedAt",
-                    "refund"
+                    "refund",
+                    "customer"
                 ],
                 "properties": {
                     "paymentId": {
@@ -14519,6 +14639,15 @@
                     },
                     "refund": {
                         "$ref": "#/components/schemas/PaymentRefund"
+                    },
+                    "customer": {
+                        "description": "The buyer of the order as the order has them; null only when the order is no longer known.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeBuyer"
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -15199,7 +15328,8 @@
                     "totalGross",
                     "currency",
                     "ksefStatus",
-                    "correctedInvoiceId"
+                    "correctedInvoiceId",
+                    "returnSequence"
                 ],
                 "properties": {
                     "invoiceId": {
@@ -15238,6 +15368,12 @@
                         "type": "string",
                         "format": "uuid",
                         "nullable": true
+                    },
+                    "returnSequence": {
+                        "description": "The number of the return of the order a correction of a return corrects (the `sequence` of the return); null for any other document.",
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -17884,6 +18020,12 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    },
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 30
                     }
                 },
                 "type": "object"
@@ -18749,7 +18891,9 @@
                     "productsWithoutImages",
                     "paymentRefunds",
                     "pendingReviews",
-                    "rejectedInKsef"
+                    "rejectedInKsef",
+                    "returnRequests",
+                    "overdueComplaints"
                 ],
                 "properties": {
                     "paidToShip": {
@@ -18835,6 +18979,24 @@
                     },
                     "rejectedInKsef": {
                         "description": "Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). Administrators and support.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "returnRequests": {
+                        "description": "Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). Administrators, support, warehouse.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "overdueComplaints": {
+                        "description": "The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. Administrators, support, warehouse.",
                         "nullable": true,
                         "allOf": [
                             {

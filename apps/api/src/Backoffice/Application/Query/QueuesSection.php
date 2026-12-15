@@ -23,6 +23,8 @@ final readonly class QueuesSection
         public ?BoundedCount $paymentRefunds,
         public ?BoundedCount $pendingReviews,
         public ?BoundedCount $rejectedInKsef,
+        public ?BoundedCount $returnRequests = null,
+        public ?BoundedCount $overdueComplaints = null,
     ) {
     }
 }

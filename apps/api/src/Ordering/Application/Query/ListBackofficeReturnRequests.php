@@ -20,6 +20,7 @@ final readonly class ListBackofficeReturnRequests
         public ?ReturnRequestKind $kind,
         public ?string $after,
         public int $perPage,
+        public ?ReturnRequestSearch $search = null,
     ) {
     }
 }

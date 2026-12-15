@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\Port\CatalogImage;
 use App\Ordering\Application\Query\BackofficeReturnRequestList;
 use App\Ordering\Application\Query\BackofficeReturnRequestListItem;
 use App\Ordering\Application\View\BackofficeReturnRequestLineView;
@@ -51,13 +52,17 @@ final class BackofficeReturnRequestJson
             'quoteAmount' => $request->quoteAmount,
             'currency' => $request->currency,
             'canDecide' => $canDecide && $request->open,
+            'answerDueOn' => $request->answerDueOn?->format('Y-m-d'),
+            'answerOverdue' => $request->answerOverdue,
         ];
     }
 
     /**
+     * @param array<string, CatalogImage> $images the images of the first lines by variant id
+     *
      * @return array<string, mixed>
      */
-    public static function list(BackofficeReturnRequestList $list): array
+    public static function list(BackofficeReturnRequestList $list, array $images = []): array
     {
         return [
             'items' => array_map(static fn (BackofficeReturnRequestListItem $item): array => [
@@ -70,6 +75,18 @@ final class BackofficeReturnRequestJson
                 'pieces' => $item->pieces,
                 'submittedAt' => ReturnRequestJson::utc($item->submittedAt),
                 'status' => $item->status,
+                'decidedAt' => null === $item->decidedAt ? null : ReturnRequestJson::utc($item->decidedAt),
+                'customer' => ['name' => $item->customerName, 'email' => $item->customerEmail],
+                'firstLine' => [
+                    'variantId' => $item->firstVariantId,
+                    'productName' => $item->firstProductName,
+                    'image' => isset($images[$item->firstVariantId]) ? ['alt' => $images[$item->firstVariantId]->alt, 'variants' => $images[$item->firstVariantId]->variants] : null,
+                ],
+                'lines' => $item->lines,
+                'refundAmount' => $item->refundAmount,
+                'currency' => $item->currency,
+                'answerDueOn' => $item->answerDueOn?->format('Y-m-d'),
+                'answerOverdue' => $item->answerOverdue,
             ], $list->items),
             'nextCursor' => $list->nextCursor,
             'total' => BoundedCountResponse::ofNullable($list->total),

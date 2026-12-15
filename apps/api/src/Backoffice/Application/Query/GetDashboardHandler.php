@@ -82,8 +82,8 @@ final readonly class GetDashboardHandler
     private function queues(QueueAccess $access, CatalogCounts $catalog): QueuesSection
     {
         $refunds = $access->completeRefunds;
-        $orders = $access->viewOrders || $access->viewPendingPayments || $refunds
-            ? $this->orderQueues->counts($access->viewOrders, $access->viewPendingPayments, $refunds)
+        $orders = $access->viewOrders || $access->viewPendingPayments || $refunds || $access->viewReturnRequests
+            ? $this->orderQueues->counts($access->viewOrders, $access->viewPendingPayments, $refunds, $access->viewReturnRequests)
             : new OrderQueueCounts(null, null, null, null);
         $stock = $access->manageStock ? $this->stockQueues->counts() : null;
 
@@ -98,6 +98,8 @@ final readonly class GetDashboardHandler
             $access->managePaymentRefunds ? $this->paymentRefunds->pending() : null,
             $access->moderateReviews ? $this->reviews->pending() : null,
             $access->manageInvoices ? $this->ksefRejections->rejected() : null,
+            $orders->returnRequests,
+            $orders->overdueComplaints,
         );
     }
 
