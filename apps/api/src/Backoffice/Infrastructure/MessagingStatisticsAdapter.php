@@ -18,8 +18,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * The outbox is the `outbox` queue of the Doctrine transport table; the queues come from the management API of
- * RabbitMQ for the vhost of the `events` transport. `consumers` is what RabbitMQ reports: the number of AMQP subscribers
- * (basic.consume). The Messenger worker polls with basic.get, so it is 0 even while the worker runs.
+ * RabbitMQ for the vhost of the `events` transport. The broker's `consumers` count is not read: the
+ * Messenger worker polls with basic.get instead of subscribing, so it is 0 even while the worker runs.
  *
  * The other queues of the database are the Doctrine transports of messenger.yaml (`TRANSPORTS`, pinned to the
  * configuration by a test) and `failed`. Their times are the UTC moments Messenger writes to TIMESTAMP columns without
@@ -75,7 +75,7 @@ final readonly class MessagingStatisticsAdapter implements MessagingStatistics
     {
         try {
             $response = $this->client->request('GET', \sprintf('%s/api/queues/%s', rtrim($this->managementUrl, '/'), rawurlencode($this->vhost)), [
-                'query' => ['columns' => 'name,messages,consumers'],
+                'query' => ['columns' => 'name,messages'],
                 'auth_basic' => [$this->user, $this->password],
                 'timeout' => ServiceProbe::LIMIT_SECONDS,
                 'max_duration' => ServiceProbe::LIMIT_SECONDS,
@@ -103,7 +103,7 @@ final readonly class MessagingStatisticsAdapter implements MessagingStatistics
                     return null;
                 }
                 // A queue that has just been declared has no statistics yet.
-                $queues[] = new QueueStatus($queue['name'], self::count($queue['messages'] ?? 0), self::count($queue['consumers'] ?? 0));
+                $queues[] = new QueueStatus($queue['name'], self::count($queue['messages'] ?? 0));
             }
             usort($queues, static fn (QueueStatus $a, QueueStatus $b): int => strcmp($a->name, $b->name));
 

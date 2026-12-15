@@ -83,7 +83,7 @@ tras.
 
 ## 1. Pulpit: kolejki i sprzedaż
 
-`GET /api/v1/admin/dashboard` ma obiekty `queues` i `sales` obok `catalog` i `system`. `sales` jest `null` bez
+`GET /api/v1/admin/dashboard` ma obiekty `queues` i `sales` obok `catalog` (stan systemu: `GET /api/v1/admin/system`). `sales` jest `null` bez
 `VIEW_SALES`; w `queues` każda kolejka jest licznikiem ograniczonym albo `null`, gdy rola jej nie widzi.
 
 ### Kolejki (`queues`)
@@ -115,8 +115,6 @@ tras.
   (`reltuples` < 0: tabela jeszcze nie analizowana) daje `productCount: null`; panel pokazuje w kaflu „—” z opisem
   „Liczba produktów będzie dostępna po aktualizacji statystyk bazy.”, a pulpit działa dalej. `categoryCount` jest
   dokładny (mała tabela). Produkty bez zdjęć liczy kolejka `queues.productsWithoutImages`, nie sekcja `catalog`.
-- `system.searchIndex` porównuje dokładny `_count` ES z szacunkiem: `inSync` = różnica najwyżej 1% szacunku; bez
-  szacunku `inSync: null` (ekran „Stan systemu”: „Nie można porównać: brak statystyk bazy.”).
 - Kafel „Kategorie” prowadzi do `/categories` (sekcja 4), „Bez zdjęć” do `/products?images=none`.
 - Karta „Do obsługi” (`TodoCard`) ma wiersz każdej kolejki z jej liczbą (także zwroty po terminie, niski stan i bez
   zdjęć) oraz wiersze bez kolejki (aktywne promocje, kody rabatowe). Wiersz z 0 zostaje z „0”. Rola z kolejką `null`
@@ -186,7 +184,7 @@ Kolejki i filtr poziomu stanu liczą się w Inventory, bez złączeń z tabelami
 `SalesSummary`, `StockQueues`) z adapterami na `query.bus` do zapytań kontekstów właścicieli (`GetOrderQueues`,
 `GetSalesSummary` w Ordering, `GetStockQueues` w Inventory, `GetCatalogStatistics` w Catalog). Deptrac ma krawędzie
 `Backoffice_Infrastructure → Ordering_Application, Inventory_Application`. Uprawnienie każdej sekcji sprawdza voter jej
-kontekstu; kontroler pulpitu pyta `isGranted` i przekazuje do zapytania, które sekcje czytać (jak `includeSystem`).
+kontekstu; kontroler pulpitu pyta `isGranted` i przekazuje do zapytania, które sekcje czytać (jak `includeSales`).
 Kolejkę zwrotów płatności z części 2 można dodać tym samym wzorcem.
 
 ### Filtry list z pulpitu

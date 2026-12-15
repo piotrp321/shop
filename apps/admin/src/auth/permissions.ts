@@ -2,7 +2,7 @@ import type { StaffMe } from "@/stores/auth";
 
 /**
  * What each role of the panel may see and do (the roles from `/me`). The panel only hides menu items, routes and actions
- * with it; the API checks the permission on every request, and `system` is `null` in `/admin/dashboard` for everyone else.
+ * with it; the API checks the permission on every request, and `/admin/system` answers 403 to everyone but the administrators.
  */
 const ALLOWED = {
   manageCategories: ["admin", "marketing"],

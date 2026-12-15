@@ -51,6 +51,17 @@ final class ShopSettingsCommandsTest extends TestCase
         (new ReviseShopSettingsHandler($this->settings))(new ReviseShopSettings(7, 'Sklep', '123', 'ul. Prosta 1', '00-001', 'Warszawa', true, false));
     }
 
+    public function testARevisionReturnsTheChangedFieldsAndNothingWhenNothingChanged(): void
+    {
+        $handler = new ReviseShopSettingsHandler($this->settings);
+
+        self::assertSame(
+            ['sellerName', 'sellerNip', 'sellerStreet', 'sellerPostalCode', 'sellerCity', 'ksefEnabled', 'ksefSimulateRejections'],
+            $handler($this->revision(1)),
+        );
+        self::assertSame([], $handler($this->revision(2)));
+    }
+
     private function revision(int $version): ReviseShopSettings
     {
         return new ReviseShopSettings($version, 'Sklep Nowy', '526-025-02-74', 'ul. Krzywa 2', '30-001', 'Kraków', false, true);

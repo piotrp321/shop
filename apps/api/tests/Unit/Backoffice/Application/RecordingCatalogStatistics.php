@@ -24,7 +24,6 @@ final class RecordingCatalogStatistics implements CatalogStatistics
             $this->counts->productCount,
             $this->counts->categoryCount,
             $withoutImages ? $this->counts->productsWithoutImages : null,
-            $this->counts->indexedProducts,
         );
     }
 }

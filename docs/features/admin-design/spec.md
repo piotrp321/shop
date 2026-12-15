@@ -597,7 +597,7 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
 
 ## Pulpit i Stan systemu
 
-Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog` i `queues`) i, dla ról z dostępem do zamówień,
+Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog`, `queues` i `sales`; bez stanu systemu) i, dla ról z dostępem do zamówień,
 z `GET /api/v1/admin/orders?perPage=5`. Świeżość danych opisuje
 `docs/features/dashboard-data-freshness/spec.md`: „Odśwież”, odświeżanie co 30 s wstrzymane w ukrytej karcie,
 „Dane z 01.11.2026, 14:03:12” (pełna data i godzina w czasie polskim przez `formatDateTime`, `FreshnessBar`) i komunikat
@@ -646,17 +646,18 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   nieudane odświeżenie zostawia pokazane zamówienia i podaje czas ich pobrania).
 - Komunikat „Nie masz dostępu do tej strony.” po przekierowaniu ze strażnika (sekcja „Powłoka”).
 
-**Stan systemu** (`/system`, H1 „Stan systemu”, tylko `admin`, pozycja menu w sekcji System): dzisiejsza zawartość
-sekcji „Stan systemu” w nowym wyglądzie i po polsku (okruszki „Pulpit › Stan systemu”): usługi z polską nazwą (np.
-„Baza danych (PostgreSQL)”, `labels.ts`; nieznana nazwa zostaje jak z API), etykietą „Działa” / „Nie działa”
-(status-success / status-danger) i opóźnieniem, „Zdarzenia czekające na wysłanie” zamiast „Outbox”, tabela kolejek
-(nazwa techniczna jak z API, wiadomości, konsumenci) w przewijanym regionie `role="region"`, porównanie indeksu
-wyszukiwarki z katalogiem (liczba produktów to szacunek bazy, indeks jest „w zgodzie” w granicach 1% szacunku; bez szacunku ekran mówi „Nie można porównać: brak statystyk bazy.”). Zachowanie świeżości z
-`docs/features/dashboard-data-freshness/spec.md` działa na tym ekranie tak samo jak na pulpicie (odświeżanie co 30 s wstrzymane
-w ukrytej karcie, „Dane z 01.11.2026, 14:03:12” (pełna data i godzina polska przez `formatDateTime`), komunikat z czasem
-pokazanych danych), a tekst „Dane z …” ma kolor `muted-foreground`. Rola inna niż `admin` dostaje z API
-`system: null`, a ekran jest dla niej zablokowany strażnikiem; gdy `/me` się nie wczytał, ekran mówi „Brak danych
-o stanie systemu. Ten ekran jest dla administratorów.”.
+**Stan systemu** (`/system`, H1 „Stan systemu”, tylko `admin`, pozycja menu w sekcji System, tylko do odczytu): dane
+z własnego `GET /api/v1/admin/system` (bez danych sprzedażowych; pulpit nie uruchamia sond). Okruszki „Pulpit › Stan
+systemu”: wersja aplikacji (7 znaków rewizji z `release`, tylko gdy build ją ustawił), usługi z polską nazwą (np. „Baza
+danych (PostgreSQL)”, `labels.ts`; nieznana nazwa zostaje jak z API), etykietą „Działa” / „Nie działa” (status-success /
+status-danger) i opóźnieniem, sekcja „Wiadomości” (kolejki w bazie, w tym „Zdarzenia do wysłania”; jedyne miejsce, które
+pokazuje outbox) i tabela kolejek brokera (nazwa techniczna jak z API i liczba wiadomości, bez kolumny konsumentów:
+worker odbiera przez `basic.get`, więc RabbitMQ zawsze podaje 0) w przewijanym regionie `role="region"`. Brak
+odpowiedzi API zarządzania brokera to „Brak danych o kolejkach”, nie stan prawidłowy. Dane są pobierane przy wejściu
+i po „Odśwież”, bez odpytywania co 30 s i bez nakładających się żądań; `FreshnessBar` pokazuje „Dane z 01.11.2026,
+14:03:12” (czas polski przez `formatDateTime`), a nieudane odświeżenie zostawia dane i podaje ich czas. Rola inna niż
+`admin` dostaje z API 403, a ekran jest dla niej zablokowany strażnikiem. Ekran niczego nie zmienia: bez ponawiania
+wiadomości, restartów, czyszczenia cache i przebudowy indeksu (diagnostyka techniczna: Grafana, Prometheus, Loki).
 
 ## Produkty
 

@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Backoffice\Application;
 use App\Backoffice\Application\Port\CatalogCounts;
 use App\Backoffice\Application\Port\CatalogStatistics;
 use App\Backoffice\Application\Port\KsefRejectionQueue;
-use App\Backoffice\Application\Port\MessagingStatistics;
 use App\Backoffice\Application\Port\OrderQueueCounts;
 use App\Backoffice\Application\Port\OrderQueues;
 use App\Backoffice\Application\Port\PaymentRefundQueue;
@@ -15,122 +14,34 @@ use App\Backoffice\Application\Port\ReviewQueue;
 use App\Backoffice\Application\Port\SalesSummary;
 use App\Backoffice\Application\Port\StockQueueCounts;
 use App\Backoffice\Application\Port\StockQueues;
-use App\Backoffice\Application\Port\SystemHealth;
 use App\Backoffice\Application\Query\CatalogSection;
-use App\Backoffice\Application\Query\DatabaseQueues;
-use App\Backoffice\Application\Query\FailedMessages;
 use App\Backoffice\Application\Query\GetDashboard;
 use App\Backoffice\Application\Query\GetDashboardHandler;
-use App\Backoffice\Application\Query\MessagingHealth;
-use App\Backoffice\Application\Query\MessagingSection;
 use App\Backoffice\Application\Query\QueueAccess;
 use App\Backoffice\Application\Query\QueuesSection;
-use App\Backoffice\Application\Query\QueueStatus;
-use App\Backoffice\Application\Query\SearchIndexStatus;
-use App\Backoffice\Application\Query\ServiceStatus;
-use App\Backoffice\Application\Query\TransportBacklog;
-use App\Backoffice\Application\Query\TransportStatus;
 use App\Shared\Domain\BoundedCount;
 use PHPUnit\Framework\TestCase;
 
 final class GetDashboardHandlerTest extends TestCase
 {
-    private const array SPEC_ORDER = ['postgres', 'redis', 'elasticsearch', 'rabbitmq', 'keycloak', 'garage', 'imgproxy', 'mailpit'];
-
-    public function testWithoutSystemSectionTheSystemPortsAreNeverCalled(): void
+    public function testTheCatalogSectionIsTheEstimateAndTheNumberOfCategories(): void
     {
-        $health = new RecordingSystemHealth([]);
-        $messaging = new FakeMessagingStatistics(5, []);
-
-        $dashboard = $this->handler(new CatalogCounts(10, 3, null, 10), $health, $messaging)(new GetDashboard(includeSystem: false, queues: QueueAccess::none()));
+        $dashboard = $this->handler(new CatalogCounts(10, 3, null))(new GetDashboard(QueueAccess::none()));
 
         self::assertEquals(new CatalogSection(10, 3), $dashboard->catalog);
-        self::assertNull($dashboard->system);
-        self::assertSame(0, $health->calls);
-        self::assertSame(0, $messaging->calls);
-    }
-
-    public function testServicesAreInTheOrderOfTheSpecificationWhateverTheOrderOfTheProbes(): void
-    {
-        $shuffled = ['mailpit', 'redis', 'keycloak', 'postgres', 'imgproxy', 'rabbitmq', 'garage', 'elasticsearch'];
-        $health = new RecordingSystemHealth(array_map(
-            static fn (string $name): ServiceStatus => new ServiceStatus($name, true, 3),
-            $shuffled,
-        ));
-
-        $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), $health, new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertSame(self::SPEC_ORDER, array_map(static fn (ServiceStatus $service): string => $service->name, $dashboard->system->services));
-    }
-
-    public function testServiceStateIsPassedThrough(): void
-    {
-        $health = new RecordingSystemHealth([new ServiceStatus('redis', false, null), new ServiceStatus('postgres', true, 4)]);
-
-        $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), $health, new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals([new ServiceStatus('postgres', true, 4), new ServiceStatus('redis', false, null)], $dashboard->system->services);
-    }
-
-    public function testOutboxAndQueuesComeFromMessagingStatistics(): void
-    {
-        $queues = [new QueueStatus('events', 2, 1)];
-
-        $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), new RecordingSystemHealth([]), new FakeMessagingStatistics(7, $queues))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals(new BoundedCount(7, false), $dashboard->system->outboxPending);
-        self::assertEquals($queues, $dashboard->system->queues);
-    }
-
-    public function testTheMessagesOfTheDatabaseComeFromTheHealthAssessmentOfMessagingStatistics(): void
-    {
-        $database = new DatabaseQueues(
-            new FailedMessages(new BoundedCount(2, false), new \DateTimeImmutable('2026-11-20T10:00:00+00:00')),
-            [new TransportBacklog('jobs', new BoundedCount(1, false), 601)],
-        );
-
-        $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, [], $database))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals(
-            new MessagingSection($database->failed, [new TransportStatus('jobs', new BoundedCount(1, false), 601, true)], false),
-            $dashboard->system->messages,
-        );
-    }
-
-    public function testUnavailableQueueStatisticsGiveNullQueues(): void
-    {
-        $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, null))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertNull($dashboard->system->queues);
-        self::assertEquals(new BoundedCount(0, false), $dashboard->system->outboxPending);
-    }
-
-    public function testIndexWithinOnePercentOfTheEstimateIsInSync(): void
-    {
-        foreach ([[10_000_000, 9_900_000, true], [10_000_000, 9_899_999, false], [10_000_000, 10_100_000, true], [10_000_000, 10_100_001, false], [400, 396, true], [400, 395, false], [0, 0, true], [0, 1, false]] as [$estimate, $indexed, $inSync]) {
-            $dashboard = $this->handler(new CatalogCounts($estimate, 36, null, $indexed), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-            self::assertNotNull($dashboard->system);
-            self::assertEquals(new SearchIndexStatus($indexed, $estimate, $inSync), $dashboard->system->searchIndex, "estimate $estimate, indexed $indexed");
-        }
     }
 
     public function testAMemberWithNoQueueAccessGetsNoQueueAndTheOwnersAreNeverAsked(): void
     {
         $orders = new RecordingOrderQueues(new OrderQueueCounts(new BoundedCount(1, false), new BoundedCount(2, false), new BoundedCount(3, false), new BoundedCount(4, false)));
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
-        $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
+        $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false)));
 
         $refunds = new RecordingPaymentRefundQueue(new BoundedCount(8, false));
 
         $reviews = new RecordingReviewQueue(new BoundedCount(9, false));
 
-        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: $refunds, reviews: $reviews)(new GetDashboard(false, QueueAccess::none()));
+        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: $refunds, reviews: $reviews)(new GetDashboard(QueueAccess::none()));
 
         self::assertEquals(new QueuesSection(null, null, null, null, null, null, null, null, null, null), $dashboard->queues);
         self::assertSame([], $orders->asked);
@@ -144,10 +55,10 @@ final class GetDashboardHandlerTest extends TestCase
     {
         $orders = new RecordingOrderQueues(new OrderQueueCounts(new BoundedCount(1, false), new BoundedCount(2, false), new BoundedCount(3, false), new BoundedCount(1000, true)));
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
-        $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
+        $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false)));
 
-        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: new RecordingPaymentRefundQueue(new BoundedCount(1000, true)), reviews: new RecordingReviewQueue(new BoundedCount(9, false)), ksefRejections: new RecordingKsefRejectionQueue(new BoundedCount(11, false)))(
-            new GetDashboard(false, new QueueAccess(viewOrders: true, viewPendingPayments: true, completeRefunds: true, manageStock: true, manageProducts: true, managePaymentRefunds: true, moderateReviews: true, manageInvoices: true)),
+        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: new RecordingPaymentRefundQueue(new BoundedCount(1000, true)), reviews: new RecordingReviewQueue(new BoundedCount(9, false)), ksefRejections: new RecordingKsefRejectionQueue(new BoundedCount(11, false)))(
+            new GetDashboard(new QueueAccess(viewOrders: true, viewPendingPayments: true, completeRefunds: true, manageStock: true, manageProducts: true, managePaymentRefunds: true, moderateReviews: true, manageInvoices: true)),
         );
 
         self::assertEquals(new QueuesSection(
@@ -200,13 +111,13 @@ final class GetDashboardHandlerTest extends TestCase
     {
         $orders = new RecordingOrderQueues(new OrderQueueCounts(new BoundedCount(1, false), new BoundedCount(2, false), new BoundedCount(3, false), new BoundedCount(4, false), new BoundedCount(12, false), new BoundedCount(13, false)));
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
-        $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
+        $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false)));
 
         $refunds = new RecordingPaymentRefundQueue(new BoundedCount(8, false));
         $reviews = new RecordingReviewQueue(new BoundedCount(9, false));
         $rejections = new RecordingKsefRejectionQueue(new BoundedCount(11, false));
 
-        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: $refunds, reviews: $reviews, ksefRejections: $rejections)(new GetDashboard(false, $access));
+        $dashboard = $this->handler($catalog, $orders, $stock, paymentRefunds: $refunds, reviews: $reviews, ksefRejections: $rejections)(new GetDashboard($access));
 
         self::assertEquals($expected, $dashboard->queues);
         self::assertSame([] === array_filter($askedOfOrders) && !$access->viewReturnRequests ? [] : [$askedOfOrders], $orders->asked);
@@ -220,11 +131,9 @@ final class GetDashboardHandlerTest extends TestCase
     {
         $sales = new RecordingSalesSummary();
 
-        foreach ([true, false] as $includeSystem) {
-            $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), sales: $sales)(new GetDashboard($includeSystem, QueueAccess::none()));
+        $dashboard = $this->handler(new CatalogCounts(1, 1, null), sales: $sales)(new GetDashboard(QueueAccess::none()));
 
-            self::assertNull($dashboard->sales);
-        }
+        self::assertNull($dashboard->sales);
         self::assertSame(0, $sales->calls);
     }
 
@@ -232,21 +141,16 @@ final class GetDashboardHandlerTest extends TestCase
     {
         $sales = new RecordingSalesSummary();
 
-        foreach ([true, false] as $includeSystem) {
-            $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), sales: $sales)(new GetDashboard($includeSystem, QueueAccess::none(), includeSales: true));
+        $dashboard = $this->handler(new CatalogCounts(1, 1, null), sales: $sales)(new GetDashboard(QueueAccess::none(), includeSales: true));
 
-            self::assertSame($sales->summary(), $dashboard->sales);
-        }
-        self::assertSame(4, $sales->calls, 'once per dashboard, and once per check of the test');
+        self::assertSame($sales->summary(), $dashboard->sales);
+        self::assertSame(2, $sales->calls, 'once by the dashboard, once by the check of the test');
     }
 
-    private function handler(CatalogCounts|CatalogStatistics $statistics, SystemHealth $health, MessagingStatistics $messaging, ?OrderQueues $orders = null, ?StockQueues $stock = null, ?SalesSummary $sales = null, ?PaymentRefundQueue $paymentRefunds = null, ?ReviewQueue $reviews = null, ?KsefRejectionQueue $ksefRejections = null): GetDashboardHandler
+    private function handler(CatalogCounts|CatalogStatistics $statistics, ?OrderQueues $orders = null, ?StockQueues $stock = null, ?SalesSummary $sales = null, ?PaymentRefundQueue $paymentRefunds = null, ?ReviewQueue $reviews = null, ?KsefRejectionQueue $ksefRejections = null): GetDashboardHandler
     {
         return new GetDashboardHandler(
             $statistics instanceof CatalogStatistics ? $statistics : new RecordingCatalogStatistics($statistics),
-            $health,
-            $messaging,
-            new MessagingHealth($messaging, 600),
             $orders ?? new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)),
             $stock ?? new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))),
             $sales ?? new RecordingSalesSummary(),
