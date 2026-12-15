@@ -6,20 +6,20 @@ namespace App\Backoffice\Infrastructure\Notification;
 
 use App\Backoffice\Application\Notification\NotificationAudience;
 use App\Backoffice\Application\Notification\NotificationType;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
- * Who sees a group notification: whoever the voter of its subject lets act on it. The attributes are the ones of the
- * voters of the owners (their names only), so the rule of the roles stays in one place and a change of roles applies
- * at once.
+ * Who sees a group notification: whoever has the permission to act on its subject (PermissionCatalog), asked on every
+ * request, so a change of the access applies at once.
  */
 final readonly class VoterNotificationAudience implements NotificationAudience
 {
-    /** @var array<string, string> type => attribute of the owner's voter */
+    /** @var array<string, string> type => permission */
     public const array ATTRIBUTES = [
-        NotificationType::ReviewPending->value => 'MODERATE_REVIEWS',
-        NotificationType::ReturnRequestSubmitted->value => 'DECIDE_RETURN_REQUEST',
-        NotificationType::RefundRequired->value => 'MANAGE_PAYMENT_REFUNDS',
+        NotificationType::ReviewPending->value => PermissionCatalog::CATALOG_REVIEWS_MODERATE,
+        NotificationType::ReturnRequestSubmitted->value => PermissionCatalog::RETURNS_DECIDE,
+        NotificationType::RefundRequired->value => PermissionCatalog::FINANCE_REFUNDS_MANAGE,
     ];
 
     public function __construct(private AuthorizationCheckerInterface $authorization)

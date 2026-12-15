@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Application\Query\PickingPlanNotFound;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\Command\ChangeOrderStatus;
@@ -35,7 +36,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder();
 
-        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => ' Kurier DPD '], self::staff(['warehouse'], 'marek'));
+        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => ' Kurier DPD '], self::staff([DefaultStaffRoles::WAREHOUSE], 'marek'));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -60,7 +61,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'picking' => [
             ['variantId' => strtoupper($variant), 'warehouseId' => strtoupper($second), 'quantity' => 1],
             ['variantId' => $variant, 'warehouseId' => self::MAIN, 'quantity' => 1],
-        ]], self::staff(['warehouse']));
+        ]], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame([self::MAIN => 1, $second => 2], $this->warehouseUnits($variant), 'not the order of the warehouses: the plan');
@@ -94,7 +95,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         [$orderId, $variant] = $this->paidOrder();
         $this->secondWarehouseWith($variant, 1);
 
-        $problem = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'picking' => $plan($variant)], self::staff(['warehouse']));
+        $problem = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'picking' => $plan($variant)], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         $this->assertConflict(self::CONFLICT_PREFIX.'picking-plan-changed', 'Plan kompletacji się zmienił. Odśwież zamówienie.', $problem);
         self::assertSame(['paid', 2], $this->stored($orderId));
@@ -106,7 +107,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder();
 
-        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => 'Klient zrezygnował'], self::staff(['support']));
+        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => 'Klient zrezygnował'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['cancelled', 'staff', 3, [], true], [$order['status'], $order['cancellationReason'], $order['version'], $order['allowedTransitions'], $order['canCompleteRefund']]);
@@ -120,13 +121,13 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         [$orderId] = $this->paidOrder();
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
 
-        $delivered = $this->change($orderId, ['transition' => 'deliver', 'version' => 3, 'note' => '   '], self::staff(['admin']));
+        $delivered = $this->change($orderId, ['transition' => 'deliver', 'version' => 3, 'note' => '   '], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['delivered', ['return']], [$delivered['status'], $delivered['allowedTransitions']]);
         self::assertIsArray($delivered['history']);
         self::assertNull(((array) end($delivered['history']))['note'], 'a blank note is no note');
 
-        $returned = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot towaru'], self::staff(['admin']));
+        $returned = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot towaru'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['returned', 5, [], true], [$returned['status'], $returned['version'], $returned['allowedTransitions'], $returned['canCompleteRefund']]);
     }
@@ -135,7 +136,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->deliveredOrder(1_999);
 
-        $order = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot jednej pary', 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 1]]], self::staff(['support']));
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot jednej pary', 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 1]]], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
@@ -158,9 +159,9 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     public function testTheRestOfTheOrderComesBackWithASecondReturnThatClosesTheOrder(): void
     {
         [$orderId, $variant] = $this->deliveredOrder(1_999);
-        $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Pierwsza para', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['support']));
+        $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Pierwsza para', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
-        $order = $this->change($orderId, ['transition' => 'return', 'version' => 5, 'note' => 'Druga para', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['support']));
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 5, 'note' => 'Druga para', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['returned', 6, []], [$order['status'], $order['version'], $order['allowedTransitions']]);
@@ -195,7 +196,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         [$orderId, $variant] = $this->deliveredOrder();
         $lines = self::withVariant($lines, $variant);
 
-        $problem = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot', 'lines' => $lines], self::staff(['admin']));
+        $problem = $this->change($orderId, ['transition' => 'return', 'version' => 4, 'note' => 'Zwrot', 'lines' => $lines], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame([$path], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
@@ -218,7 +219,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $version] = $this->orderBefore($before);
 
-        $problem = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => 'Notatka', 'lines' => []], self::staff(['admin']));
+        $problem = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => 'Notatka', 'lines' => []], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['lines'], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
@@ -232,8 +233,8 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function forbiddenTransitions(): iterable
     {
-        yield 'warehouse cancels' => [['warehouse'], 'cancel'];
-        yield 'support ships' => [['support'], 'ship'];
+        yield 'warehouse cancels' => [[DefaultStaffRoles::WAREHOUSE], 'cancel'];
+        yield 'support ships' => [[DefaultStaffRoles::CUSTOMER_SERVICE], 'ship'];
     }
 
     /**
@@ -252,25 +253,25 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
 
     public function testMarketingIsForbiddenBeforeTheBodyIsRead(): void
     {
-        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, '{not json', self::staff(['marketing'])));
-        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, ['transition' => 'fly'], self::staff(['marketing'])));
-        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, 'transition=ship', self::staff(['marketing']), 'text/plain'));
+        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, '{not json', self::staff([DefaultStaffRoles::MARKETING])));
+        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, ['transition' => 'fly'], self::staff([DefaultStaffRoles::MARKETING])));
+        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, 'transition=ship', self::staff([DefaultStaffRoles::MARKETING]), 'text/plain'));
     }
 
     public function testTheBodyIsCheckedBeforeTheRoleOfTheTransition(): void
     {
         [$orderId] = $this->paidOrder();
 
-        self::assertSame(['note'], $this->violationPaths(422, $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => null], self::staff(['warehouse']))));
-        self::assertSame(['version'], $this->violationPaths(422, $this->change($orderId, ['transition' => 'ship', 'version' => 'x', 'note' => null], self::staff(['support']))));
-        $this->assertProblem(400, $this->change($orderId, '{"transition": "ship"', self::staff(['support'])));
-        $this->assertProblem(415, $this->change($orderId, 'transition=ship', self::staff(['support']), 'text/plain'));
+        self::assertSame(['note'], $this->violationPaths(422, $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => null], self::staff([DefaultStaffRoles::WAREHOUSE]))));
+        self::assertSame(['version'], $this->violationPaths(422, $this->change($orderId, ['transition' => 'ship', 'version' => 'x', 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))));
+        $this->assertProblem(400, $this->change($orderId, '{"transition": "ship"', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
+        $this->assertProblem(415, $this->change($orderId, 'transition=ship', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]), 'text/plain'));
     }
 
     public function testTheRoleOfTheTransitionIsCheckedBeforeTheOrderIsLookedFor(): void
     {
-        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, ['transition' => 'ship', 'version' => 2, 'note' => null], self::staff(['support'])));
-        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, ['transition' => 'cancel', 'version' => 2, 'note' => 'Brak'], self::staff(['warehouse'])));
+        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, ['transition' => 'ship', 'version' => 2, 'note' => null], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE])));
+        $this->assertProblem(403, $this->change(self::UNKNOWN_ORDER, ['transition' => 'cancel', 'version' => 2, 'note' => 'Brak'], self::staff([DefaultStaffRoles::WAREHOUSE])));
     }
 
     /**
@@ -288,7 +289,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         [$orderId] = $this->paidOrder();
 
         foreach (InputValues::equivalentUuidForms($orderId) as [$notation]) {
-            $this->change($notation, ['transition' => 'ship', 'version' => 2, 'note' => null], self::staff(['warehouse']));
+            $this->change($notation, ['transition' => 'ship', 'version' => 2, 'note' => null], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
             self::assertResponseStatusCodeSame(200);
             self::assertSame(['shipped', 3], $this->stored($orderId));
@@ -298,7 +299,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     #[DataProvider('unknownOrders')]
     public function testAnUnknownOrderIsA404BeforeAnyConflict(string $orderId): void
     {
-        $this->assertProblem(404, $this->change($orderId, ['transition' => 'deliver', 'version' => 99, 'note' => null], self::staff(['admin'])));
+        $this->assertProblem(404, $this->change($orderId, ['transition' => 'deliver', 'version' => 99, 'note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     /**
@@ -314,7 +315,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder();
 
-        $this->assertConflict(self::CONFLICT_PREFIX.'order-transition-not-allowed', 'Tej zmiany nie można wykonać w obecnym statusie zamówienia.', $this->change($orderId, ['transition' => $transition, 'version' => 2, 'note' => $note], self::staff(['admin'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'order-transition-not-allowed', 'Tej zmiany nie można wykonać w obecnym statusie zamówienia.', $this->change($orderId, ['transition' => $transition, 'version' => 2, 'note' => $note], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
 
         self::assertSame(['paid', 2], $this->stored($orderId));
         self::assertSame([5, 2], OrderingFixture::stock($this->connection, $variant));
@@ -324,7 +325,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->newOrder();
 
-        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 1, 'note' => 'Klient prosi o anulowanie'], self::staff(['support']));
+        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 1, 'note' => 'Klient prosi o anulowanie'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
@@ -346,7 +347,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder();
 
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->change($orderId, ['transition' => 'ship', 'version' => $version, 'note' => null], self::staff(['admin'])));
+        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->change($orderId, ['transition' => 'ship', 'version' => $version, 'note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
 
         self::assertSame(['paid', 2], $this->stored($orderId));
         self::assertSame([5, 2], OrderingFixture::stock($this->connection, $variant));
@@ -402,7 +403,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $problem = $this->change($orderId, self::bodyWithout(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => $this->pickingOf($orderId), 'lines' => null], $omitted), self::staff(['admin']), withDefaults: false);
+        $problem = $this->change($orderId, self::bodyWithout(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'picking' => $this->pickingOf($orderId), 'lines' => null], $omitted), self::staff([DefaultStaffRoles::ADMINISTRATOR]), withDefaults: false);
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -413,7 +414,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $problem = $this->change($orderId, ['transition' => 'cancel', 'version' => 2], self::staff(['admin']));
+        $problem = $this->change($orderId, ['transition' => 'cancel', 'version' => 2], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt(['note'], $problem['violations'] ?? null);
@@ -427,7 +428,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        self::assertSame([$path], $this->violationPaths(422, $this->change($orderId, $body, self::staff(['admin']))));
+        self::assertSame([$path], $this->violationPaths(422, $this->change($orderId, $body, self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
 
         self::assertSame(['paid', 2], $this->stored($orderId));
     }
@@ -445,7 +446,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $problem = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => $note], self::staff(['support']));
+        $problem = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => $note], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertSame(['note'], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
@@ -459,7 +460,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => ' '.str_repeat('ą', 500).' '], self::staff(['support']));
+        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => ' '.str_repeat('ą', 500).' '], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertIsArray($order['history']);
@@ -471,7 +472,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         [$orderId] = $this->paidOrder();
         $this->connection->executeStatement("UPDATE ordering_order SET delivery_tracking_url_template = 'https://tracking.example.com/{numer}' WHERE id = ?", [$orderId]);
 
-        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => " JJD0002-4455\u{00A0}"], self::staff(['warehouse']));
+        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => " JJD0002-4455\u{00A0}"], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
@@ -484,7 +485,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null], self::staff(['warehouse']));
+        $order = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertNull($order['shipment']);
@@ -521,7 +522,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $version] = $this->orderBefore($before);
 
-        $order = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => \in_array($transition, ['cancel', 'return'], true) ? 'Notatka' : null, 'trackingNumber' => $number], self::staff(['admin']));
+        $order = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => \in_array($transition, ['cancel', 'return'], true) ? 'Notatka' : null, 'trackingNumber' => $number], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertNull($order['shipment']);
@@ -543,7 +544,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->paidOrder();
 
-        $problem = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => $value], self::staff(['warehouse']));
+        $problem = $this->change($orderId, ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => $value], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertSame(['trackingNumber'], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
@@ -575,7 +576,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId, $version] = $this->orderBefore($before);
 
-        $problem = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => 'deliver' === $transition ? null : 'Notatka', 'trackingNumber' => $number], self::staff(['admin']));
+        $problem = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => 'deliver' === $transition ? null : 'Notatka', 'trackingNumber' => $number], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['trackingNumber'], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);

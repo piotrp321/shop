@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Pricing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -23,6 +24,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use Doctrine\DBAL\Connection;
@@ -39,6 +41,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class PromotionsEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use RequiredKeyViolationsTrait;
 
     private const string TYPE_NOT_EDITABLE = 'tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable';
@@ -64,7 +67,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function writers(): iterable
     {
-        yield 'marketing' => ['marketing'];
+        yield 'marketing' => [DefaultStaffRoles::MARKETING];
     }
 
     #[DataProvider('writers')]
@@ -75,7 +78,7 @@ final class PromotionsEndpointTest extends WebTestCase
         // The expected moments are the ones sent: computed again after the request, they move on when it ends in
         // the next second.
         $body = $this->body([$a, $b]);
-        $promotion = $this->send('POST', '/api/v1/admin/promotions', $body, TestTokenFactory::staff([$role], ['preferred_username' => 'ola.'.$role]));
+        $promotion = $this->send('POST', '/api/v1/admin/promotions', $body, self::staffWithRoles([$role], ['preferred_username' => 'ola.'.$role]));
 
         self::assertResponseStatusCodeSame(201);
         self::assertIsString($promotion['id']);
@@ -112,7 +115,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function readersAndOthers(): iterable
     {
-        yield 'support' => [['support']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -122,7 +125,7 @@ final class PromotionsEndpointTest extends WebTestCase
     public function testOtherStaffMayNeitherReadNorChangePromotionsAndAreAskedBeforeTheBody(array $roles): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->request('GET', '/api/v1/admin/promotions', null, $token);
         $this->assertProblem(403);
@@ -144,7 +147,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function managers(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -154,7 +157,7 @@ final class PromotionsEndpointTest extends WebTestCase
     public function testAdminAndMarketingReadPromotions(array $roles): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $list = $this->send('GET', '/api/v1/admin/promotions', null, $token);
         self::assertResponseStatusCodeSame(200);
@@ -378,7 +381,7 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $a = $this->pricedVariant(5999);
         if (\is_string($change)) {
-            $this->request('POST', '/api/v1/admin/promotions', $change, TestTokenFactory::staff(['marketing']));
+            $this->request('POST', '/api/v1/admin/promotions', $change, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         } else {
             $this->send('POST', '/api/v1/admin/promotions', $this->resolve([...$this->body([$a]), ...$change], $a));
         }
@@ -641,7 +644,7 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $a = $this->pricedVariant(5999);
 
-        $problem = $this->request('POST', '/api/v1/admin/promotions', json_encode(self::bodyWithout($this->body([$a]), $omitted), \JSON_THROW_ON_ERROR), TestTokenFactory::staff(['marketing']));
+        $problem = $this->request('POST', '/api/v1/admin/promotions', json_encode(self::bodyWithout($this->body([$a]), $omitted), \JSON_THROW_ON_ERROR), self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         self::assertSame(422, $problem['status'] ?? null);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -665,7 +668,7 @@ final class PromotionsEndpointTest extends WebTestCase
         $a = $this->pricedVariant(5999);
         $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
 
-        $problem = $this->request('PUT', '/api/v1/admin/promotions/'.$id, json_encode(self::bodyWithout([...$this->body([$a]), 'version' => 1], $omitted), \JSON_THROW_ON_ERROR), TestTokenFactory::staff(['marketing']));
+        $problem = $this->request('PUT', '/api/v1/admin/promotions/'.$id, json_encode(self::bodyWithout([...$this->body([$a]), 'version' => 1], $omitted), \JSON_THROW_ON_ERROR), self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         self::assertSame(422, $problem['status'] ?? null);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -760,7 +763,7 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
 
-        $this->request('DELETE', '/api/v1/admin/promotions/'.$id.'?version=1', null, TestTokenFactory::staff(['marketing']));
+        $this->request('DELETE', '/api/v1/admin/promotions/'.$id.'?version=1', null, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         self::assertResponseStatusCodeSame(204);
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion WHERE id = ?', [$id]));
@@ -923,7 +926,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     private function send(string $method, string $path, ?array $body = null, ?string $token = null): array
     {
-        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? TestTokenFactory::staff(['marketing']));
+        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? self::staffWithRoles([DefaultStaffRoles::MARKETING]));
     }
 
     /**

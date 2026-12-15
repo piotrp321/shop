@@ -10,7 +10,7 @@ use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -26,6 +26,7 @@ use Symfony\Component\Uid\Uuid;
  */
 trait BackofficeOrderEndpointTestTrait
 {
+    use GrantsStaffAccess;
     private KernelBrowser $client;
     private EntityManagerInterface $entityManager;
     private Connection $connection;
@@ -45,7 +46,7 @@ trait BackofficeOrderEndpointTestTrait
      */
     private static function staff(array $roles, string $username = 'anna'): string
     {
-        return TestTokenFactory::staff($roles, ['preferred_username' => $username]);
+        return self::staffWithRoles($roles, ['preferred_username' => $username]);
     }
 
     /**

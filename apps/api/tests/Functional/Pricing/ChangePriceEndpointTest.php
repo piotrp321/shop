@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Pricing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -28,6 +29,7 @@ use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Pricing\InterleavingVariantPriceRepository;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use Doctrine\DBAL\Connection;
@@ -44,6 +46,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ChangePriceEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use RequiredKeyViolationsTrait;
 
     private const string UNKNOWN_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -224,7 +227,7 @@ final class ChangePriceEndpointTest extends WebTestCase
      */
     public static function rolesOtherThanAdmin(): iterable
     {
-        yield 'all roles but admin' => [['marketing', 'support', 'warehouse']];
+        yield 'all roles but admin' => [[DefaultStaffRoles::MARKETING, DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -235,7 +238,7 @@ final class ChangePriceEndpointTest extends WebTestCase
     {
         $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
 
-        $this->put($variantId, ['gross' => 5990, 'version' => 1], TestTokenFactory::staff($roles));
+        $this->put($variantId, ['gross' => 5990, 'version' => 1], self::staffWithRoles($roles));
 
         $this->assertProblem(403);
         self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
@@ -244,7 +247,7 @@ final class ChangePriceEndpointTest extends WebTestCase
 
     public function testAuthorizationIsCheckedBeforeTheBodyAndTheVariant(): void
     {
-        $this->put(self::UNKNOWN_VARIANT, ['gross' => 'garbage'], TestTokenFactory::staff(['marketing']));
+        $this->put(self::UNKNOWN_VARIANT, ['gross' => 'garbage'], self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         $this->assertProblem(403);
     }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\ExportSalesDays;
 use App\Ordering\Application\Query\SalesDay;
-use App\Ordering\UI\Http\BackofficeOrderAttributes;
 use App\Ordering\UI\Http\SalesReportQuery;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
@@ -38,7 +38,7 @@ final class SalesReportExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return BackofficeOrderAttributes::VIEW_SALES;
+        return PermissionCatalog::REPORTS_SALES_VIEW;
     }
 
     public function fileName(): string

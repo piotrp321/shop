@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Export\ExportBatch;
 use App\Backoffice\Infrastructure\Export\ExportBatchHandler;
 use App\Tests\Support\Export\NumbersExportSource;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use AsyncAws\S3\S3Client;
 use Doctrine\DBAL\Connection;
@@ -22,6 +24,7 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
  */
 final class ExportsEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string PATH = '/api/v1/admin/exports';
     private const string OTHER_STAFF = '9d6f0a51-3c5e-4a8f-9d55-1c3a5b7e2f10';
 
@@ -95,7 +98,7 @@ final class ExportsEndpointTest extends WebTestCase
     public function testAGridTheStaffMemberMayNotExportIsA403(): void
     {
         // The orders: administrators and support only (docs/features/csv-transfer/spec.md, U2).
-        $this->send('POST', self::PATH, ['type' => 'orders', 'filters' => []], self::staff(['warehouse']));
+        $this->send('POST', self::PATH, ['type' => 'orders', 'filters' => []], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(403);
         self::assertSame(0, $this->jobCount());
@@ -112,7 +115,7 @@ final class ExportsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(429);
         self::assertSame('Masz już 3 eksporty w toku. Poczekaj, aż któryś się zakończy, albo anuluj go.', $problem['detail']);
 
-        $this->start(['count' => '1'], self::staff(['support'], self::OTHER_STAFF));
+        $this->start(['count' => '1'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], self::OTHER_STAFF));
         self::assertResponseStatusCodeSame(202);
         self::assertSame(4, $this->jobCount());
     }
@@ -158,7 +161,7 @@ final class ExportsEndpointTest extends WebTestCase
         // The audit is the administrator's (S5): the author sees the job without it.
         self::assertArrayHasKey('downloads', $details);
         self::assertNull($details['downloads']);
-        $downloads = self::map($this->send('GET', self::PATH.'/'.$id, null, self::staff(['admin'], self::OTHER_STAFF))['downloads'] ?? null);
+        $downloads = self::map($this->send('GET', self::PATH.'/'.$id, null, self::staff([DefaultStaffRoles::ADMINISTRATOR], self::OTHER_STAFF))['downloads'] ?? null);
         self::assertCount(1, $downloads);
         $download = self::map($downloads[0]);
         self::assertSame('ewa', $download['staffName']);
@@ -196,9 +199,9 @@ final class ExportsEndpointTest extends WebTestCase
     {
         $id = $this->startId(['count' => '3']);
 
-        $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff(['admin'], self::OTHER_STAFF));
+        $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff([DefaultStaffRoles::ADMINISTRATOR], self::OTHER_STAFF));
         self::assertResponseStatusCodeSame(200);
-        $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff(['admin'], self::OTHER_STAFF));
+        $this->send('POST', self::PATH.'/'.$id.'/cancel', null, self::staff([DefaultStaffRoles::ADMINISTRATOR], self::OTHER_STAFF));
         self::assertResponseStatusCodeSame(409);
 
         $recipients = $this->connection()->fetchFirstColumn("SELECT recipient_staff_id FROM backoffice_notification WHERE type = 'export_finished' AND subject_id = ?", [$id]);
@@ -234,34 +237,34 @@ final class ExportsEndpointTest extends WebTestCase
     {
         $id = $this->startId(['count' => '1']);
 
-        $problem = $this->send($method, self::PATH.'/'.$id.$suffix, null, self::staff(['support'], self::OTHER_STAFF));
+        $problem = $this->send($method, self::PATH.'/'.$id.$suffix, null, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], self::OTHER_STAFF));
         self::assertResponseStatusCodeSame(404);
         self::assertSame('Nie ma takiego eksportu.', $problem['detail']);
 
-        $this->send('GET', self::PATH.'/'.$id, null, self::staff(['admin'], self::OTHER_STAFF));
+        $this->send('GET', self::PATH.'/'.$id, null, self::staff([DefaultStaffRoles::ADMINISTRATOR], self::OTHER_STAFF));
         self::assertResponseStatusCodeSame(200);
     }
 
     public function testAStaffMemberWhoLostThePermissionOfTheGridNoLongerSeesTheirJob(): void
     {
-        $id = self::text($this->send('POST', self::PATH, ['type' => 'orders', 'filters' => []], self::staff(['support']))['id'] ?? null);
+        $id = self::text($this->send('POST', self::PATH, ['type' => 'orders', 'filters' => []], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['id'] ?? null);
         self::assertResponseStatusCodeSame(202);
         $this->created[] = $id;
 
-        $this->send('GET', self::PATH.'/'.$id, null, self::staff(['warehouse']));
+        $this->send('GET', self::PATH.'/'.$id, null, self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(404);
-        self::assertSame([], self::map($this->send('GET', self::PATH, null, self::staff(['warehouse']))['items'] ?? null));
-        self::assertCount(1, self::map($this->send('GET', self::PATH, null, self::staff(['support']))['items'] ?? null));
+        self::assertSame([], self::map($this->send('GET', self::PATH, null, self::staff([DefaultStaffRoles::WAREHOUSE]))['items'] ?? null));
+        self::assertCount(1, self::map($this->send('GET', self::PATH, null, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['items'] ?? null));
     }
 
     public function testTheListShowsTheOwnJobsNewestFirstAndAnAdministratorEveryonesByPages(): void
     {
         $mine = [$this->startId(['count' => '1']), $this->startId(['count' => '2'])];
-        $theirs = $this->startId(['count' => '3'], self::staff(['support'], self::OTHER_STAFF));
+        $theirs = $this->startId(['count' => '3'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], self::OTHER_STAFF));
 
         self::assertSame(array_reverse($mine), $this->ids(self::PATH));
 
-        $admin = self::staff(['admin'], 'kc-admin');
+        $admin = self::staff([DefaultStaffRoles::ADMINISTRATOR], 'kc-admin');
         $first = $this->send('GET', self::PATH.'?perPage=2', null, $admin);
         self::assertSame([$theirs, $mine[1]], array_column(self::map($first['items'] ?? null), 'id'));
         $second = $this->send('GET', self::PATH.'?perPage=2&after='.urlencode(self::text($first['nextCursor'] ?? null)), null, $admin);
@@ -367,7 +370,7 @@ final class ExportsEndpointTest extends WebTestCase
      */
     private function send(string $method, string $path, ?array $body = null, ?string $token = null, array $server = []): array
     {
-        $server['HTTP_AUTHORIZATION'] = 'Bearer '.($token ?? self::staff(['support']));
+        $server['HTTP_AUTHORIZATION'] = 'Bearer '.($token ?? self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         if (null !== $body) {
             $server['CONTENT_TYPE'] = 'application/json';
         }
@@ -384,7 +387,7 @@ final class ExportsEndpointTest extends WebTestCase
      */
     private static function staff(array $roles, string $id = TestTokenFactory::STAFF_ID): string
     {
-        return TestTokenFactory::staff($roles, ['sub' => $id, 'preferred_username' => TestTokenFactory::STAFF_ID === $id ? 'ewa' : 'jan']);
+        return self::staffWithRoles($roles, ['sub' => $id, 'preferred_username' => TestTokenFactory::STAFF_ID === $id ? 'ewa' : 'jan']);
     }
 
     /**

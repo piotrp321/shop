@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\BackofficeOrderList;
 use App\Ordering\Application\Query\BackofficeOrderSort;
 use App\Ordering\Application\Query\InvalidBackofficeOrderCursor;
@@ -48,7 +49,7 @@ final class BackofficeOrdersController
             .'or a complete email address (a domain with a dot), exactly and in any letter case, otherwise a fragment of 3 to 100 characters of the number, the email or the name '
             .'(any letter case, `%` and `_` mean themselves; `jan@gm` is a fragment); anything else is a 400 at `q`. `placedFrom` and `placedTo` are days of Europe/Warsaw (`YYYY-MM-DD`, both included), `placedFrom` after `placedTo` is a 400. '
             .'Page with the opaque `nextCursor` as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also '
-            .'has the `total` of the matching orders, counted up to 10 000. With `customerId` only the orders of that customer, newest first, with the status filter only (its history on the card of the customer). Administrators, support and the warehouse only.',
+            .'has the `total` of the matching orders, counted up to 10 000. With `customerId` only the orders of that customer, newest first, with the status filter only (its history on the card of the customer). Requires the `orders.view` permission.',
         tags: ['Ordering'],
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the orders in this status.', schema: new OA\Schema(ref: '#/components/schemas/BackofficeOrderStatus')),
@@ -67,11 +68,11 @@ final class BackofficeOrdersController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrderList')),
             new ProblemResponse(400, 'Invalid query parameters or paging cursor, also a cursor of the other sort (problem details with `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see orders (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `orders.view` permission (problem details).'),
             new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled or a refused query).', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_ORDERS)]
+    #[IsGranted(PermissionCatalog::ORDERS_VIEW)]
     public function __invoke(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] BackofficeOrderListQuery $query = new BackofficeOrderListQuery()): JsonResponse
     {
         $status = null === $query->status ? null : OrderStatus::from($query->status);

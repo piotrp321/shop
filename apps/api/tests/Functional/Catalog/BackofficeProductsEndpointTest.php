@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
 use App\Shared\Domain\Exception\TryAgainLater;
@@ -11,6 +12,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Integration\Catalog\Search\FailingBackofficeProductSource;
 use App\Tests\Support\ProductListFallback;
 use App\Tests\Support\Search\FaultingHttpClient;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -30,6 +32,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class BackofficeProductsEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use ProductAdminEndpointTestTrait;
 
     private const string UNKNOWN_ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -39,7 +42,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -49,7 +52,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testEveryStaffMemberReadsTheListTheViewAndTheTaxClasses(array $roles): void
     {
         $view = $this->createProduct();
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->api('GET', '/api/v1/admin/products', token: $token);
         self::assertResponseStatusCodeSame(200);

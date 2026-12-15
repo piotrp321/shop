@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,6 +27,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class SalesReportEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -46,7 +48,7 @@ final class SalesReportEndpointTest extends WebTestCase
         $this->client->request('GET', '/api/v1/admin/reports/sales?from=2031-05-04&to=2031-05-05');
         self::assertResponseStatusCodeSame(401);
 
-        $this->client->request('GET', '/api/v1/admin/reports/sales?from=2031-05-04&to=2031-05-05', server: self::bearer(['support', 'warehouse', 'marketing']));
+        $this->client->request('GET', '/api/v1/admin/reports/sales?from=2031-05-04&to=2031-05-05', server: self::bearer([DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE, DefaultStaffRoles::MARKETING]));
         self::assertResponseStatusCodeSame(403);
     }
 
@@ -66,7 +68,7 @@ final class SalesReportEndpointTest extends WebTestCase
     #[DataProvider('badQueries')]
     public function testABadRangeIs400WithTheViolation(string $query, string $field, string $message): void
     {
-        $this->client->request('GET', '/api/v1/admin/reports/sales?'.$query, server: self::bearer(['admin']));
+        $this->client->request('GET', '/api/v1/admin/reports/sales?'.$query, server: self::bearer([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(400);
         $violations = $this->json()['violations'];
@@ -195,7 +197,7 @@ final class SalesReportEndpointTest extends WebTestCase
      */
     private static function bearer(array $roles): array
     {
-        return ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff($roles)];
+        return ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles($roles)];
     }
 
     /**
@@ -203,7 +205,7 @@ final class SalesReportEndpointTest extends WebTestCase
      */
     private function report(string $from, string $to): array
     {
-        $this->client->request('GET', \sprintf('/api/v1/admin/reports/sales?from=%s&to=%s', $from, $to), server: self::bearer(['admin']));
+        $this->client->request('GET', \sprintf('/api/v1/admin/reports/sales?from=%s&to=%s', $from, $to), server: self::bearer([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(200);
         self::assertResponseHeaderSame('Cache-Control', 'no-store, private');
 

@@ -8,6 +8,7 @@ use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,6 +23,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
  */
 trait ProductAdminEndpointTestTrait
 {
+    use GrantsStaffAccess;
     private const string PROBLEM_PREFIX = 'tag:piotrp321.github.io,2026:shop/problems/';
 
     private KernelBrowser $client;
@@ -46,7 +48,7 @@ trait ProductAdminEndpointTestTrait
      */
     private static function token(?array $roles): ?string
     {
-        return null === $roles ? null : TestTokenFactory::staff($roles);
+        return null === $roles ? null : self::staffWithRoles($roles);
     }
 
     /**

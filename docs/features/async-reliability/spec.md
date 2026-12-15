@@ -338,12 +338,12 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   wpisu kończy test błędem).
 - Ocenę zdrowia liczy API, w jednym miejscu: kolejka stoi, gdy wiek najstarszej gotowej wiadomości przekracza próg
   (parametr, 600 s); całość jest zdrowa, gdy `failed` jest puste i żadna kolejka nie stoi.
-- `GET /api/v1/admin/dashboard`, sekcja `system` (tylko `admin`), nowe wymagane pole `messages`:
+- `GET /api/v1/admin/dashboard`, sekcja `system` (uprawnienie `system.status.view`), nowe wymagane pole `messages`:
   `{ healthy: bool, failed: { count: int, capped: bool, oldestAt: date-time|null }, transports: [{ name, ready: int,
   capped: bool, oldestReadyAgeSeconds: int|null, stalled: bool }] }`. `outbox` to `{ pending: int, capped: bool }` (liczone do 1000, panel
   pokazuje „1000+”), `queues` (RabbitMQ) bez zmian.
   Eksport `openapi-admin.json` i klient panelu (`make -C apps/api openapi`, `make api-client`) w tym samym zadaniu, razem
-  z typowanymi danymi testowymi panelu (`apps/admin/tests/dashboardSupport.ts`). Inne role: `system` dalej `null`.
+  z typowanymi danymi testowymi panelu (`apps/admin/tests/dashboardSupport.ts`). Bez tego uprawnienia `system` dalej jest `null`.
 - Komenda `app:messaging:check` (warstwa UI Backoffice) wypisuje tę samą ocenę: linię `failed` i linię na transport (bez
   treści wiadomości). Kod wyjścia: 0 – zdrowe, 1 – `failed` niepuste albo kolejka stoi, 2 – błąd odczytu (np. niedostępna
   baza). Nie łączy się z RabbitMQ, więc działa przy jego awarii.
@@ -504,8 +504,8 @@ bin/console messenger:failed:show|retry|remove` (zbiorczo `app:messaging:failed-
    błąd nieodwracalny od razu w `failed`.
 7. **Uzgodnienie VAT.** Testy: `VariantPriceChanged` ze źródłem `tax_reconciliation` nie wywołuje `ProductIndexing`
    ani unieważnienia cache; ze źródłem `staff` wywołuje oba.
-8. **Pulpit i panel.** Test funkcjonalny `GET /dashboard`: `system.messages` dla `admin` z liczbami, ograniczeniem do
-   1000 i `stalled`, `system` `null` dla innych ról, 401 bez tokena; `DashboardTimingTest` przechodzi; lista transportów
+8. **Pulpit i panel.** Test funkcjonalny `GET /dashboard`: `system.messages` dla pracownika z `system.status.view` z liczbami, ograniczeniem do
+   1000 i `stalled`, `system` `null` bez tego uprawnienia, 401 bez tokena; `DashboardTimingTest` przechodzi; lista transportów
    adaptera zgodna z konfiguracją; commitowane `openapi-admin.json` i klient są aktualne (CI). Testy panelu: liczba,
    `1000+`, „Brak”, „Zator”, etykiety, format wieku, `null`; E2E: sekcja na stosie (asercja strukturalna).
 9. **Zgodność wiadomości.** Test złotych serializacji przechodzi; celowo dodane pole w klasie wiadomości, usunięte pole

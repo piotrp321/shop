@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Query\ExportWarehouses;
 use App\Inventory\Application\Query\WarehouseExportPage;
 use App\Inventory\Application\Query\WarehouseSummary;
@@ -15,7 +16,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The export of the warehouses (docs/features/csv-transfer/spec.md, "Gridy i kolumny"): a row per warehouse, read from the
- * database by id ({@see ExportWarehouses}). Any staff role, as for the list (U2). A warehouse has no moment of creation and
+ * database by id ({@see ExportWarehouses}). Under `inventory.stock.export`, as the stock. A warehouse has no moment of creation and
  * is never deleted, so the pages have no time boundary. No snapshot: every page is its own short read.
  *
  * @implements ExportSource<WarehouseExportQuery>
@@ -23,9 +24,6 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class WarehouseExportSource implements ExportSource
 {
     use HandleTrait;
-
-    /** Attribute of StockVoter (Infrastructure): the source only knows its name. */
-    private const string EXPORT_WAREHOUSES = 'EXPORT_WAREHOUSES';
 
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
     {
@@ -39,7 +37,7 @@ final class WarehouseExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return self::EXPORT_WAREHOUSES;
+        return PermissionCatalog::INVENTORY_STOCK_EXPORT;
     }
 
     public function fileName(): string

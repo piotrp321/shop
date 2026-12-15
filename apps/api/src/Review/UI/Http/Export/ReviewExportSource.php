@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Review\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Review\Application\Port\ProductLabels;
 use App\Review\Application\Query\ExportReviews;
 use App\Review\Application\Query\ReviewExportPage;
 use App\Review\Application\View\BackofficeReviewView;
 use App\Review\Domain\ReviewStatus;
-use App\Review\UI\Http\ReviewAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -45,7 +45,7 @@ final class ReviewExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return ReviewAttributes::MODERATE_REVIEWS;
+        return PermissionCatalog::CATALOG_REVIEWS_MODERATE;
     }
 
     public function fileName(): string

@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
@@ -16,6 +17,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ProductImageLimitsEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use ProductAdminEndpointTestTrait;
 
     private const string PATH = '/api/v1/admin/product-images/limits';
@@ -25,8 +27,8 @@ final class ProductImageLimitsEndpointTest extends WebTestCase
      */
     public static function rolesWithoutTheRight(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
         yield 'no staff role' => [[]];
     }
 
@@ -36,7 +38,7 @@ final class ProductImageLimitsEndpointTest extends WebTestCase
     #[DataProvider('rolesWithoutTheRight')]
     public function testStaffWhoCannotUploadIsForbidden(array $roles): void
     {
-        $this->api('GET', self::PATH, token: TestTokenFactory::staff($roles));
+        $this->api('GET', self::PATH, token: self::staffWithRoles($roles));
 
         $this->assertProblem(403);
     }
@@ -46,8 +48,8 @@ final class ProductImageLimitsEndpointTest extends WebTestCase
      */
     public static function managingRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR]];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -56,7 +58,7 @@ final class ProductImageLimitsEndpointTest extends WebTestCase
     #[DataProvider('managingRoles')]
     public function testTheLimitIsTheOneTheUploadEnforces(array $roles): void
     {
-        $body = $this->api('GET', self::PATH, token: TestTokenFactory::staff($roles));
+        $body = $this->api('GET', self::PATH, token: self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['maxBytes' => self::getContainer()->getParameter('app.image_upload.max_bytes')], $body);

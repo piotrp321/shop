@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -16,6 +17,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\ProductListFallback;
 use App\Tests\Support\Search\FaultingHttpClient;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -30,6 +32,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ListStockEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait {
         setUp as private setUpClient;
     }
@@ -527,7 +530,7 @@ final class ListStockEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -538,7 +541,7 @@ final class ListStockEndpointTest extends WebTestCase
     {
         $this->saveProduct('Buty');
 
-        $this->get('', TestTokenFactory::staff($roles));
+        $this->get('', self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
     }

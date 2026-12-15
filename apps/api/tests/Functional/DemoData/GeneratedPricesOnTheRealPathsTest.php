@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\DemoData;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
@@ -22,7 +23,7 @@ use App\Pricing\Domain\Promotion\LowestPriorPrice;
 use App\Pricing\Domain\Promotion\PriorPrice;
 use App\Pricing\Domain\Promotion\PriorPromotion;
 use App\Tests\Integration\DemoData\RunsDemoDataSteps;
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -37,6 +38,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  */
 final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     use RunsDemoDataSteps;
 
     private KernelBrowser $client;
@@ -148,7 +150,7 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         $this->client->request(
             'POST',
             '/api/v1/admin/promotions',
-            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['marketing'])],
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::MARKETING])],
             content: json_encode(['name' => 'Test Omnibus', 'type' => 'catalog', 'benefitKind' => 'percent', 'benefitValue' => 10, 'categoryId' => null, 'minimumOrderGross' => null, 'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithCode' => true, 'combinesWithFreeDelivery' => true, 'startsAt' => null, 'endsAt' => new \DateTimeImmutable('+3 days')->format(\DATE_ATOM), 'variantIds' => [$variantId]], \JSON_THROW_ON_ERROR),
         );
         self::assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());

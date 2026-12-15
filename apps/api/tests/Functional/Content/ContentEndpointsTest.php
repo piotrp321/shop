@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Content;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Image\FlysystemProductImageStorage;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
@@ -13,6 +14,7 @@ use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
 use App\Tests\Support\InMemory\SpyStorefrontCache;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +29,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class ContentEndpointsTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string ADMIN = '/api/v1/admin/content';
     private const string KEY = 'originals/1111111111111111111111111111111111111111111111111111111111111111.jpg';
     private const string UNKNOWN = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c8000';
@@ -457,8 +460,8 @@ final class ContentEndpointsTest extends WebTestCase
      */
     public static function rolesWithoutTheRight(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
         yield 'no staff role' => [[]];
     }
 
@@ -469,7 +472,7 @@ final class ContentEndpointsTest extends WebTestCase
     public function testOtherStaffAreForbiddenBeforeTheBodyIsRead(array $roles): void
     {
         $this->storePage('kontakt');
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         foreach ([
             ['GET', '/banners', null], ['POST', '/banners', '{"garbage"'], ['GET', '/banners/'.self::UNKNOWN, null], ['PUT', '/banners/'.self::UNKNOWN, '{"garbage"'], ['DELETE', '/banners/'.self::UNKNOWN.'?version=1', null], ['DELETE', '/home-sections/'.self::UNKNOWN.'?version=1', null],
@@ -488,8 +491,8 @@ final class ContentEndpointsTest extends WebTestCase
      */
     public static function managingRoles(): iterable
     {
-        yield 'admin' => [['admin']];
-        yield 'marketing' => [['marketing']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR]];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -498,7 +501,7 @@ final class ContentEndpointsTest extends WebTestCase
     #[DataProvider('managingRoles')]
     public function testAdministratorsAndMarketingManageContent(array $roles): void
     {
-        $this->request('POST', self::ADMIN.'/banners', json_encode($this->banner(), \JSON_THROW_ON_ERROR), TestTokenFactory::staff($roles));
+        $this->request('POST', self::ADMIN.'/banners', json_encode($this->banner(), \JSON_THROW_ON_ERROR), self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(201);
     }

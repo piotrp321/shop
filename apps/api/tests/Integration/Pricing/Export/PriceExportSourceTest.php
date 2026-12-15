@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Pricing\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\TaxClassCode;
@@ -74,7 +75,7 @@ final class PriceExportSourceTest extends KernelTestCase
         $gelRows = [['ZEL-1', '=Żel', '', '12000,05', $gelVariant]];
         self::assertSame(strcmp($guide, $gel) < 0 ? [...$guideRows, ...$gelRows] : [...$gelRows, ...$guideRows], $rows);
         self::assertSame(['sku', 'produkt', 'wariant', 'cena_brutto', 'id_wariantu'], $this->source->header());
-        self::assertSame(['prices', 'ceny', 'EXPORT_PRICES'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
+        self::assertSame(['prices', 'ceny', PermissionCatalog::PRICING_PRICES_EXPORT], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
     public function testThePagesReadOneSnapshotWithoutTheProductsAddedAfterItAndThePricesAsTheyAreWhenThePageIsRead(): void

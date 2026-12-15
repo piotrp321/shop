@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\BackofficeCategoryView;
 use App\Catalog\Application\Query\GetBackofficeCategory;
 use App\Catalog\Application\Query\GetProductExportRecords;
@@ -34,9 +35,6 @@ final class ProductExportSource implements ExportSource
 {
     use HandleTrait;
 
-    /** Attribute of ProductVoter (Infrastructure): the source only knows its name. */
-    private const string EXPORT_PRODUCTS = 'EXPORT_PRODUCTS';
-
     private const array STATUS_LABELS = ['draft' => 'szkic', 'published' => 'opublikowany'];
 
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
@@ -51,7 +49,7 @@ final class ProductExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return self::EXPORT_PRODUCTS;
+        return PermissionCatalog::CATALOG_PRODUCTS_EXPORT;
     }
 
     public function fileName(): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
@@ -81,21 +82,21 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame('defective', $request['reason']);
         self::assertSame([['variantId' => $variant, 'quantity' => 2]], $request['lines']);
         self::assertIsString($request['id']);
-        $detail = $this->getJson('/api/v1/admin/return-requests/'.$request['id'], self::staff(['support']));
+        $detail = $this->getJson('/api/v1/admin/return-requests/'.$request['id'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         // The rule and its days off are ComplaintAnswerDeadlineTest; here the detail and the list give its result.
         $lastDay = ComplaintAnswerDeadline::lastDayOf(ReturnRequestKind::Complaint, new \DateTimeImmutable())?->format('Y-m-d');
         self::assertSame([$lastDay, false], [$detail['answerDueOn'], $detail['answerOverdue']], 'art. 7a: 14 days from the day of the submission');
-        $listed = $this->getJson('/api/v1/admin/return-requests?kind=complaint', self::staff(['support']));
+        $listed = $this->getJson('/api/v1/admin/return-requests?kind=complaint', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertIsArray($listed['items']);
         self::assertSame([[$lastDay, false]], array_map(static fn (mixed $item): array => \is_array($item) ? [$item['answerDueOn'], $item['answerOverdue']] : [], $listed['items']));
         // The requests of the account on its card: a request of a guest order is not one of them.
         [$guestOrderId, $guestToken, $guestVariant] = $this->deliveredGuestOrder();
         $this->guestSubmit($guestOrderId, $guestToken, self::withdrawal($guestVariant), 'request-guest');
-        $ofCustomer = $this->getJson('/api/v1/admin/return-requests?customerId='.TestTokenFactory::CUSTOMER_ID, self::staff(['support']));
+        $ofCustomer = $this->getJson('/api/v1/admin/return-requests?customerId='.TestTokenFactory::CUSTOMER_ID, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertIsArray($ofCustomer['items']);
         self::assertSame([$request['id']], array_column($ofCustomer['items'], 'id'));
-        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?customerId='.self::OTHER_CUSTOMER, self::staff(['support']))['items']);
-        self::assertSame(['customerId'], $this->violationPaths(400, $this->getJson('/api/v1/admin/return-requests?customerId=%00', self::staff(['support']))));
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?customerId='.self::OTHER_CUSTOMER, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['items']);
+        self::assertSame(['customerId'], $this->violationPaths(400, $this->getJson('/api/v1/admin/return-requests?customerId=%00', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))));
     }
 
     /**
@@ -235,7 +236,7 @@ final class ReturnRequestEndpointTest extends WebTestCase
         $submitted = $this->guestSubmit($orderId, $token, self::withdrawal($variant), 'request-1');
         self::assertIsString($submitted['id']);
 
-        $list = $this->getJson('/api/v1/admin/return-requests', self::staff(['warehouse']));
+        $list = $this->getJson('/api/v1/admin/return-requests', self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseIsSuccessful();
         $this->assertPrivateAndNotStored();
@@ -258,16 +259,16 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertIsString($number);
         self::assertIsString($orderNumber);
         foreach ([$number, strtolower($orderNumber), ' '.$orderNumber.' '] as $q) {
-            $found = $this->getJson('/api/v1/admin/return-requests?q='.rawurlencode($q), self::staff(['admin']))['items'];
+            $found = $this->getJson('/api/v1/admin/return-requests?q='.rawurlencode($q), self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items'];
             self::assertIsArray($found);
             self::assertSame([$submitted['id']], array_column($found, 'id'), $q);
         }
-        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?q='.rawurlencode($orderNumber.'/2'), self::staff(['admin']))['items'], 'another request of the order');
-        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?status=accepted&q='.rawurlencode($orderNumber), self::staff(['admin']))['items']);
-        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?status=rejected', self::staff(['admin']))['items']);
-        self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/return-requests?status=open', self::staff(['admin']))));
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?q='.rawurlencode($orderNumber.'/2'), self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items'], 'another request of the order');
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?status=accepted&q='.rawurlencode($orderNumber), self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items']);
+        self::assertSame([], $this->getJson('/api/v1/admin/return-requests?status=rejected', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items']);
+        self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/return-requests?status=open', self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
 
-        $detail = $this->getJson('/api/v1/admin/return-requests/'.$submitted['id'], self::staff(['warehouse']));
+        $detail = $this->getJson('/api/v1/admin/return-requests/'.$submitted['id'], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseIsSuccessful();
         self::assertMatchesSchema('BackofficeReturnRequest', $detail);
@@ -276,13 +277,13 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame(1, $detail['version']);
         self::assertSame(12_300, $detail['quoteAmount'], 'the quote of one of two pieces of a free delivery');
         self::assertFalse($detail['canDecide'], 'the warehouse does not decide');
-        self::assertTrue($this->getJson('/api/v1/admin/return-requests/'.$submitted['id'], self::staff(['support']))['canDecide']);
+        self::assertTrue($this->getJson('/api/v1/admin/return-requests/'.$submitted['id'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['canDecide']);
 
-        $this->getJson('/api/v1/admin/return-requests/'.self::UNKNOWN_ORDER, self::staff(['admin']));
+        $this->getJson('/api/v1/admin/return-requests/'.self::UNKNOWN_ORDER, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(404);
-        $this->getJson('/api/v1/admin/return-requests/not-a-uuid', self::staff(['admin']));
+        $this->getJson('/api/v1/admin/return-requests/not-a-uuid', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(404);
-        $this->getJson('/api/v1/admin/return-requests', self::staff(['marketing']));
+        $this->getJson('/api/v1/admin/return-requests', self::staff([DefaultStaffRoles::MARKETING]));
         self::assertResponseStatusCodeSame(403);
         $this->getJson('/api/v1/admin/return-requests', TestTokenFactory::customer());
         self::assertResponseStatusCodeSame(401);
@@ -295,12 +296,12 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertIsString($submitted['id']);
 
         $acceptance = ['version' => 1, 'note' => 'Przyjęte', 'lines' => [['variantId' => $variant, 'quantity' => 1]]];
-        foreach (['warehouse', 'marketing'] as $role) {
+        foreach ([DefaultStaffRoles::WAREHOUSE, DefaultStaffRoles::MARKETING] as $role) {
             $this->decide($submitted, 'acceptance', $acceptance, self::staff([$role]));
             self::assertResponseStatusCodeSame(403, $role.' does not accept');
         }
         self::assertSame(0, $this->scalarInt('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ?', [$orderId]), 'a refused acceptance registers no return');
-        $accepted = $this->decide($submitted, 'acceptance', $acceptance, self::staff(['support'], 'ewa'));
+        $accepted = $this->decide($submitted, 'acceptance', $acceptance, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'ewa'));
 
         self::assertResponseIsSuccessful();
         self::assertSame('accepted', $accepted['status']);
@@ -308,7 +309,7 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame(['staffId' => TestTokenFactory::STAFF_ID, 'username' => 'ewa'], $accepted['decidedBy']);
         self::assertFalse($accepted['canDecide']);
         self::assertIsString($accepted['returnId']);
-        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertIsArray($order['returns']);
         self::assertCount(1, $order['returns']);
         self::assertIsArray($order['returns'][0]);
@@ -316,7 +317,7 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame(1, $this->scalarInt('SELECT COUNT(*) FROM ordering_order_return WHERE order_id = ? AND request_id = ?', [$orderId, $submitted['id']]));
         self::assertSame('delivered', $order['status'], 'one of two pieces returned');
 
-        $listed = $this->getJson('/api/v1/admin/return-requests?status=accepted', self::staff(['support']));
+        $listed = $this->getJson('/api/v1/admin/return-requests?status=accepted', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertMatchesSchema('BackofficeReturnRequestList', $listed);
         self::assertIsArray($listed['items']);
         self::assertIsArray($listed['items'][0]);
@@ -325,7 +326,7 @@ final class ReturnRequestEndpointTest extends WebTestCase
         self::assertSame($order['returns'][0]['refund']['amount'], $listed['items'][0]['refundAmount'], 'the refund of the return of the request');
         self::assertIsString($listed['items'][0]['decidedAt']);
 
-        $this->assertConflict(self::DECIDED, 'To zgłoszenie zostało już rozpatrzone.', $this->decide($submitted, 'rejection', ['version' => 2, 'reason' => 'Za późno'], self::staff(['admin'])));
+        $this->assertConflict(self::DECIDED, 'To zgłoszenie zostało już rozpatrzone.', $this->decide($submitted, 'rejection', ['version' => 2, 'reason' => 'Za późno'], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     public function testRejectingKeepsTheOrderAndFreesThePieces(): void
@@ -336,14 +337,14 @@ final class ReturnRequestEndpointTest extends WebTestCase
         $this->guestSubmit($orderId, $token, self::withdrawal($variant), 'request-2');
         self::assertContains('lines[0].quantity', $this->violationPaths(422, $this->decoded()), 'the pieces are held by the open request');
         self::assertSame(0, $this->returnableInThePanel($orderId), 'the panel may not return the pieces of the open request');
-        $this->postJson('/api/v1/admin/orders/'.$orderId.'/status-changes', ['transition' => 'return', 'version' => 4, 'note' => 'Paczka wróciła', 'trackingNumber' => null, 'picking' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['admin']));
+        $this->postJson('/api/v1/admin/orders/'.$orderId.'/status-changes', ['transition' => 'return', 'version' => 4, 'note' => 'Paczka wróciła', 'trackingNumber' => null, 'picking' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertSame(['lines[0].quantity'], $this->violationPaths(422, $this->decoded()));
 
-        $this->assertConflict('about:blank', 'Zgłoszenie zostało w międzyczasie zmienione. Odśwież widok.', $this->decide($submitted, 'rejection', ['version' => 2, 'reason' => 'Ślady używania'], self::staff(['admin'])));
-        self::assertSame(['reason'], $this->violationPaths(422, $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => "\u{00A0}"], self::staff(['admin']))));
-        $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => 'Ślady używania'], self::staff(['warehouse']));
+        $this->assertConflict('about:blank', 'Zgłoszenie zostało w międzyczasie zmienione. Odśwież widok.', $this->decide($submitted, 'rejection', ['version' => 2, 'reason' => 'Ślady używania'], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        self::assertSame(['reason'], $this->violationPaths(422, $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => "\u{00A0}"], self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => 'Ślady używania'], self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(403);
-        $rejected = $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => ' Ślady używania '], self::staff(['admin']));
+        $rejected = $this->decide($submitted, 'rejection', ['version' => 1, 'reason' => ' Ślady używania '], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseIsSuccessful();
         self::assertSame('rejected', $rejected['status']);
@@ -357,7 +358,7 @@ final class ReturnRequestEndpointTest extends WebTestCase
 
     private function returnableInThePanel(string $orderId): int
     {
-        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertIsArray($order['lines']);
         self::assertIsArray($order['lines'][0]);
         self::assertIsInt($order['lines'][0]['returnableQuantity']);

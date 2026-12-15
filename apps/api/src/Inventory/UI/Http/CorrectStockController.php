@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Inventory\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Command\CorrectStock;
 use App\Inventory\Application\Command\StockView;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
@@ -29,9 +30,6 @@ final class CorrectStockController
 {
     use HandleTrait;
 
-    /** Attribute of StockVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_STOCK = 'MANAGE_STOCK';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown variant. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -46,7 +44,7 @@ final class CorrectStockController
         operationId: 'correctStock',
         summary: 'Correct the stock of a product variant',
         description: 'Sets the physical stock to the counted units, with a reason (a note is required for `other`). '
-            .'Administrators and the warehouse only. Send the `version` of the stock you saw (null for a variant without a stock '
+            .'Requires the `inventory.stock.change` permission. Send the `version` of the stock you saw (null for a variant without a stock '
             .'record): a stock changed since then is a 409 and nothing is overwritten, so repeating a correction that succeeded '
             .'is a 409 too. Counting what the stock has changes nothing: the version stays and no history entry is recorded. '
             .'The history entry names the staff member of the token.',
@@ -62,7 +60,7 @@ final class CorrectStockController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.change` permission (problem details).'),
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The stock was changed since the given version, or created since the null version (`stock-modified`); or less was counted than is reserved, `detail` names the reserved units (`correction-below-reserved`); see `StockCorrectionConflictProblem`. Nothing is changed.', 'StockCorrectionConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -70,7 +68,7 @@ final class CorrectStockController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::MANAGE_STOCK)]
+    #[IsGranted(PermissionCatalog::INVENTORY_STOCK_CHANGE)]
     public function __invoke(
         string $variantId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

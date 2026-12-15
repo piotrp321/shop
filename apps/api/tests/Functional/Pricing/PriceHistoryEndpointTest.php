@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Pricing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -12,6 +13,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\PriceHistoryRecordFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,6 +27,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class PriceHistoryEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private const string UNKNOWN_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
 
@@ -101,7 +104,7 @@ final class PriceHistoryEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -113,7 +116,7 @@ final class PriceHistoryEndpointTest extends WebTestCase
         $variantId = $this->variant();
         $this->entry($variantId, '2026-10-01 10:00:00+00:00', 5490);
 
-        $body = $this->get($variantId, '', TestTokenFactory::staff($roles));
+        $body = $this->get($variantId, '', self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
         self::assertCount(1, $this->items($body));

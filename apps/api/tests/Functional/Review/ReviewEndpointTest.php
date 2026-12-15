@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Review;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
@@ -57,7 +58,7 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(409);
         $this->putJson($this->own($productId), ['rating' => 5], null);
         self::assertResponseStatusCodeSame(401);
-        $this->putJson($this->own($productId), ['rating' => 5], self::staff(['admin']));
+        $this->putJson($this->own($productId), ['rating' => 5], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(401);
         self::assertSame(0, $this->reviews());
     }
@@ -84,7 +85,7 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertMatchesSchema('BackofficeReview', $listed);
 
         $id = $this->pendingReviewIdOf($productId);
-        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff(['marketing']));
+        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff([DefaultStaffRoles::MARKETING]));
 
         self::assertResponseStatusCodeSame(204);
         $this->assertPrivateAndNotStored();
@@ -101,7 +102,7 @@ final class ReviewEndpointTest extends WebTestCase
         $productId = $this->deliveredProduct();
         $this->putJson($this->own($productId), ['rating' => 5, 'body' => 'Super.'], TestTokenFactory::customer());
         $id = $this->pendingReviewIdOf($productId);
-        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff(['admin']));
+        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertSame(1, $this->published($productId)['summary']['count']);
 
         $changed = $this->putJson($this->own($productId), ['rating' => 2, 'body' => null], TestTokenFactory::customer());
@@ -112,7 +113,7 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertSame(1, $this->reviews(), 'one review of a product per customer');
         self::assertSame([0, 0, 0, 0, 0], $this->stars($productId));
 
-        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 3], self::staff(['admin']));
+        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 3], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(204);
         self::assertSame([0, 1, 0, 0, 0], $this->stars($productId));
     }
@@ -125,7 +126,7 @@ final class ReviewEndpointTest extends WebTestCase
         $this->putJson($this->own($productId), ['rating' => 4, 'body' => 'Dobre.'], TestTokenFactory::customer());
         self::assertSame(1, $this->notificationsOf($id), 'a change of a waiting review is the same entry of the queue');
 
-        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 2], self::staff(['admin']));
+        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 2], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(204);
         $this->putJson($this->own($productId), ['rating' => 2, 'body' => null], TestTokenFactory::customer());
         self::assertResponseStatusCodeSame(200);
@@ -146,26 +147,26 @@ final class ReviewEndpointTest extends WebTestCase
         $this->putJson($this->own($productId), ['rating' => 3], TestTokenFactory::customer());
         $id = $this->pendingReviewIdOf($productId);
 
-        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff(['admin']));
-        $this->assertReviewConflict(self::MODIFIED, 'Opinia została w międzyczasie zmieniona. Odśwież widok.', $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff(['admin'])));
-        $this->assertReviewConflict(self::TRANSITION, 'Ta opinia jest już opublikowana.', $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 2], self::staff(['admin'])));
+        $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
+        $this->assertReviewConflict(self::MODIFIED, 'Opinia została w międzyczasie zmieniona. Odśwież widok.', $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 1], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        $this->assertReviewConflict(self::TRANSITION, 'Ta opinia jest już opublikowana.', $this->postJson($this->decision($id, 'approval'), ['expectedVersion' => 2], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
         self::assertSame([0, 0, 1, 0, 0], $this->stars($productId));
 
-        $this->postJson($this->decision($id, 'rejection'), ['expectedVersion' => 2], self::staff(['marketing']));
+        $this->postJson($this->decision($id, 'rejection'), ['expectedVersion' => 2], self::staff([DefaultStaffRoles::MARKETING]));
 
         self::assertResponseStatusCodeSame(204);
         self::assertSame([0, 0, 0, 0, 0], $this->stars($productId));
         self::assertSame(0, $this->published($productId)['summary']['count']);
         self::assertSame('rejected', $this->ownStatus($productId));
-        $this->assertReviewConflict(self::TRANSITION, 'Ta opinia jest już odrzucona.', $this->postJson($this->decision($id, 'rejection'), ['expectedVersion' => 3], self::staff(['admin'])));
+        $this->assertReviewConflict(self::TRANSITION, 'Ta opinia jest już odrzucona.', $this->postJson($this->decision($id, 'rejection'), ['expectedVersion' => 3], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
         self::assertSame(TestTokenFactory::STAFF_ID, $this->connection->fetchOne('SELECT moderated_by FROM review_product_review WHERE id = ?', [$id]), 'the decision keeps who made it');
     }
 
     public function testAnUnknownReviewOrIdIsNotFound(): void
     {
-        $this->postJson($this->decision(self::UNKNOWN_REVIEW, 'approval'), ['expectedVersion' => 1], self::staff(['admin']));
+        $this->postJson($this->decision(self::UNKNOWN_REVIEW, 'approval'), ['expectedVersion' => 1], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(404);
-        $this->postJson($this->decision('R-1', 'rejection'), ['expectedVersion' => 1], self::staff(['admin']));
+        $this->postJson($this->decision('R-1', 'rejection'), ['expectedVersion' => 1], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(404);
         $this->getJson('/api/v1/products/R-1/reviews', null);
         self::assertResponseStatusCodeSame(404);
@@ -178,8 +179,8 @@ final class ReviewEndpointTest extends WebTestCase
      */
     public static function rolesWithoutModeration(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
         yield 'no role' => [[]];
     }
 
@@ -225,7 +226,7 @@ final class ReviewEndpointTest extends WebTestCase
 
     public function testTheSummaryOfThePanelSumsThePublishedRatingsOfAllProducts(): void
     {
-        $empty = $this->getJson('/api/v1/admin/reviews/summary', self::staff(['marketing']));
+        $empty = $this->getJson('/api/v1/admin/reviews/summary', self::staff([DefaultStaffRoles::MARKETING]));
 
         self::assertResponseIsSuccessful();
         $this->assertPrivateAndNotStored();
@@ -240,7 +241,7 @@ final class ReviewEndpointTest extends WebTestCase
             );
         }
 
-        $summary = $this->getJson('/api/v1/admin/reviews/summary', self::staff(['admin']));
+        $summary = $this->getJson('/api/v1/admin/reviews/summary', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['average' => 4.2, 'count' => 6], array_intersect_key($summary, ['average' => 0, 'count' => 0]));
         self::assertSame([
@@ -265,7 +266,7 @@ final class ReviewEndpointTest extends WebTestCase
             );
         }
 
-        $page = $this->getJson('/api/v1/admin/reviews?status=pending&perPage=20', self::staff(['admin']));
+        $page = $this->getJson('/api/v1/admin/reviews?status=pending&perPage=20', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertIsArray($page['items']);
         self::assertCount(20, $page['items']);
@@ -273,23 +274,23 @@ final class ReviewEndpointTest extends WebTestCase
         self::assertSame($first, $page['items'][0]['id'], 'the latest written first');
         self::assertSame(['value' => 22, 'capped' => false], $page['total']);
         self::assertIsString($page['nextCursor']);
-        $next = $this->getJson('/api/v1/admin/reviews?status=pending&perPage=20&after='.rawurlencode($page['nextCursor']), self::staff(['admin']));
+        $next = $this->getJson('/api/v1/admin/reviews?status=pending&perPage=20&after='.rawurlencode($page['nextCursor']), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertIsArray($next['items']);
         self::assertCount(2, $next['items']);
         self::assertNull($next['nextCursor']);
         self::assertNull($next['total']);
-        self::assertSame([], $this->getJson('/api/v1/admin/reviews?status=approved', self::staff(['admin']))['items']);
-        $all = $this->getJson('/api/v1/admin/reviews', self::staff(['admin']))['items'];
+        self::assertSame([], $this->getJson('/api/v1/admin/reviews?status=approved', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items']);
+        $all = $this->getJson('/api/v1/admin/reviews', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items'];
         self::assertIsArray($all);
         self::assertCount(22, $all, 'all statuses without one, 25 on a page by default');
-        $ofProduct = $this->getJson('/api/v1/admin/reviews?perPage=5&productId='.strtoupper($productId), self::staff(['admin']));
+        $ofProduct = $this->getJson('/api/v1/admin/reviews?perPage=5&productId='.strtoupper($productId), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertIsArray($ofProduct['items']);
         self::assertCount(5, $ofProduct['items']);
         self::assertSame(['value' => 22, 'capped' => false], $ofProduct['total']);
-        self::assertSame([], $this->getJson('/api/v1/admin/reviews?productId='.Uuid::v7()->toRfc4122(), self::staff(['admin']))['items']);
+        self::assertSame([], $this->getJson('/api/v1/admin/reviews?productId='.Uuid::v7()->toRfc4122(), self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items']);
 
-        self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?status=Pending', self::staff(['admin']))));
-        self::assertSame(['after'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?after=abc', self::staff(['admin']))));
+        self::assertSame(['status'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?status=Pending', self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertSame(['after'], $this->violationPaths(400, $this->getJson('/api/v1/admin/reviews?after=abc', self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
     }
 
     public function testTheStorePagesThePublishedReviewsAndCachesThem(): void
@@ -411,7 +412,7 @@ final class ReviewEndpointTest extends WebTestCase
      */
     private function pendingReviewOf(string $productId): array
     {
-        $items = $this->getJson('/api/v1/admin/reviews?status=pending', self::staff(['admin']))['items'];
+        $items = $this->getJson('/api/v1/admin/reviews?status=pending', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items'];
         self::assertIsArray($items);
         foreach ($items as $item) {
             self::assertIsArray($item);

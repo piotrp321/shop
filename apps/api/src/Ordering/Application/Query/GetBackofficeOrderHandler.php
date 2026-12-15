@@ -14,7 +14,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * Reads the order as stored, without a lock, and gives the same view the commands of staff answer with
  * (BackofficeOrderView), the refund overdue against the clock. Which of the transitions of its status the staff
- * member may make is for the voter, in the UI.
+ * member may make is for OrderVoter, in the UI.
  */
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class GetBackofficeOrderHandler

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\Query\BackofficeOrderSort;
 use App\Ordering\Application\Query\ExportOrders;
 use App\Ordering\Application\Query\OrderExportPage;
 use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\PaymentState;
-use App\Ordering\UI\Http\BackofficeOrderAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -62,7 +62,7 @@ final class OrderExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return BackofficeOrderAttributes::EXPORT_ORDERS;
+        return PermissionCatalog::ORDERS_EXPORT;
     }
 
     public function fileName(): string

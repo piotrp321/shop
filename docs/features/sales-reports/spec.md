@@ -55,7 +55,7 @@ i eksportuje dzienne metryki do CSV.
 
 ## API
 
-`GET /api/v1/admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD` (tylko `admin`, atrybut `VIEW_SALES`):
+`GET /api/v1/admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD` (uprawnienie `reports.sales.view`):
 
 - Walidacja: obie daty wymagane, `from <= to`, zakres najwyżej 3660 dni (ok. 10 lat, ochrona przed żądaniem bez
   końca; 400 z polskim komunikatem). Poprzedni okres: tyle samo dni bezpośrednio przed `from`.

@@ -48,7 +48,7 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
   `GET /content/home` → `{banners[{id, eyebrow, title, text, linkPath, linkLabel, image: ImageView}], sections[{id,
   kind, title, categoryId?}], featuredCategoryIds[]}` (tylko widoczne i aktywne); `GET /content/pages/{slug}` →
   `{slug, title, lead, sections[{heading, body}], updatedAt}` (404 dla nieznanego albo niezałożonego slugu).
-- Panel (`/api/v1/admin/content/…`, rola `admin` albo `marketing`, głosowanie `MANAGE_CONTENT`): `banners` (GET lista,
+- Panel (`/api/v1/admin/content/…`, uprawnienie `marketing.content.manage`): `banners` (GET lista,
   POST, GET/PUT/DELETE `{id}`; `DELETE …/{id}?version=` → 204, zła `version` 409, brak 404, brak `version` 400), `home-sections` (jak banery), `featured-categories` (GET, PUT `{categoryIds[], version}`),
   `pages` (GET lista pełnych stron, GET/PUT `{slug}`). Błędy: 4xx z polem naruszenia, komunikaty po polsku, nigdy 500.
   Wartość odrzucona przez domenę (reguła tekstu, limit, link, okno wyświetlania, nieistniejące zdjęcie albo kategoria) to

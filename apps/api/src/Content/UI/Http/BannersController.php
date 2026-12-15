@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Content\Application\Command\BannerData;
 use App\Content\Application\Command\CreateBanner;
 use App\Content\Application\Command\DeleteBanner;
@@ -28,7 +29,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * The banners of the home page in the panel (docs/features/content/spec.md). The checks run in this order: the token
- * (401), the role (403), the body (400, 415, 422 for its shape), then the banner (404), the values the domain refuses
+ * (401), the permission (403), the body (400, 415, 422 for its shape), then the banner (404), the values the domain refuses
  * and the photo (422, each at its field), the version and the limit (409). A deletion needs the version (400, 404, 409).
  */
 final readonly class BannersController
@@ -42,7 +43,7 @@ final readonly class BannersController
     #[OA\Get(
         operationId: 'listBanners',
         summary: 'The banners of the home page',
-        description: 'Every banner (at most 10) by position, with the preview of its photo. Administrators and marketing.',
+        description: 'Every banner (at most 10) by position, with the preview of its photo. Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         responses: [
             new OA\Response(response: 200, description: 'The banners.', content: new OA\JsonContent(ref: new Model(type: BannerListResponse::class))),
@@ -51,7 +52,7 @@ final readonly class BannersController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function list(): JsonResponse
     {
         /** @var list<BannerView> $banners */
@@ -65,7 +66,7 @@ final readonly class BannersController
     #[OA\Get(
         operationId: 'getBanner',
         summary: 'A banner',
-        description: 'Administrators and marketing.',
+        description: 'Requires the `marketing.content.manage` permission.',
         tags: ['Content'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Banner id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -78,7 +79,7 @@ final readonly class BannersController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function get(string $id): JsonResponse
     {
         return $this->respond($id);
@@ -89,7 +90,7 @@ final readonly class BannersController
     #[OA\Post(
         operationId: 'createBanner',
         summary: 'Create a banner',
-        description: 'Administrators and marketing. At most 10 banners exist; delete one to free a place. '
+        description: 'Requires the `marketing.content.manage` permission. At most 10 banners exist; delete one to free a place. '
             .'The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.',
         tags: ['Content'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: BannerRequest::class))),
@@ -104,7 +105,7 @@ final readonly class BannersController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function create(#[RequiredKeysBody] BannerRequest $banner): JsonResponse
     {
         $id = Uuid::v7()->toRfc4122();
@@ -121,7 +122,7 @@ final readonly class BannersController
     #[OA\Put(
         operationId: 'reviseBanner',
         summary: 'Change a banner',
-        description: 'Sends the whole banner as it should be, based on the `version` seen. Administrators and marketing. The home page of the store is purged.',
+        description: 'Sends the whole banner as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission. The home page of the store is purged.',
         tags: ['Content'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Banner id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -139,7 +140,7 @@ final readonly class BannersController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function revise(string $id, #[RequiredKeysBody] ReviseBannerRequest $banner): JsonResponse
     {
         \assert(\is_int($banner->version));
@@ -153,7 +154,7 @@ final readonly class BannersController
     #[OA\Delete(
         operationId: 'deleteBanner',
         summary: 'Delete a banner',
-        description: 'Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Administrators and marketing. '
+        description: 'Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Requires the `marketing.content.manage` permission. '
             .'The home page of the store is purged. The photo stays in the storage.',
         tags: ['Content'],
         parameters: [
@@ -170,7 +171,7 @@ final readonly class BannersController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ContentAttributes::MANAGE_CONTENT)]
+    #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function delete(string $id, Request $request): Response
     {
         // `all()`, not `get()`: a bracketed key (`version[]=1`) must be a violation, not an exception.

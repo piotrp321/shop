@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\BackofficeProductList;
 use App\Catalog\Application\Query\InvalidProductCursor;
 use App\Catalog\Application\Query\ListBackofficeProducts;
@@ -30,9 +31,6 @@ final class ListBackofficeProductsController
 {
     use HandleTrait;
 
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string VIEW_PRODUCTS = 'VIEW_PRODUCTS';
-
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus, private readonly ValidatorInterface $validator)
     {
         $this->messageBus = $queryBus;
@@ -43,7 +41,7 @@ final class ListBackofficeProductsController
     #[OA\Get(
         operationId: 'listBackofficeProducts',
         summary: 'Product list',
-        description: 'A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. '
+        description: 'A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Requires the `catalog.products.view` permission. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. '
             .'The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.',
         tags: ['Catalog'],
         parameters: [
@@ -68,6 +66,7 @@ final class ListBackofficeProductsController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
             new ProblemResponse(404, 'The `category` filter names a category that does not exist (problem details).'),
             new OA\Response(
                 response: 503,
@@ -76,7 +75,7 @@ final class ListBackofficeProductsController
             ),
         ],
     )]
-    #[IsGranted(self::VIEW_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(Request $request, #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] BackofficeProductsQuery $query = new BackofficeProductsQuery()): JsonResponse
     {
         // The repeated `brand` keys, by the rule of the listing of the store.

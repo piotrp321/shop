@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\SystemClock;
@@ -13,6 +14,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Invoicing\InvoicingFixture;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,6 +33,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class DashboardQueuesEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef', 'returnRequests', 'overdueComplaints'];
 
@@ -60,20 +63,20 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     {
         $count = static fn (int $value): array => ['value' => $value, 'capped' => false];
 
-        yield 'admin' => [['admin'], [
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
             'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
             'rejectedInKsef' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
-        yield 'support' => [['support'], [
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2), 'rejectedInKsef' => $count(2),
             'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
-        yield 'warehouse' => [['warehouse'], [
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], [
             'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
-        yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2), 'pendingReviews' => $count(2)]];
-        yield 'support and marketing' => [['support', 'marketing'], [
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], ['productsWithoutImages' => $count(2), 'pendingReviews' => $count(2)]];
+        yield 'support and marketing' => [[DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::MARKETING], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
             'rejectedInKsef' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
@@ -88,7 +91,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     {
         $this->seed();
 
-        $body = $this->dashboard(TestTokenFactory::staff($roles));
+        $body = $this->dashboard(self::staffWithRoles($roles));
 
         $expected = array_fill_keys(self::QUEUES, null);
         foreach ($visible as $queue => $count) {
@@ -131,7 +134,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
             'INSERT INTO inventory_stock_item (variant_id, product_id, physical, reserved, version, updated_at) SELECT gen_random_uuid(), gen_random_uuid(), 3, 0, 1, now() FROM generate_series(1, 1000)',
         );
 
-        $queues = $this->dashboard(TestTokenFactory::staff(['warehouse']))['queues'];
+        $queues = $this->dashboard(self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]))['queues'];
 
         self::assertIsArray($queues);
         self::assertSame(['value' => 1000, 'capped' => false], $queues['lowStockVariants']);
@@ -141,7 +144,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     {
         $this->seed();
 
-        $catalog = $this->dashboard(TestTokenFactory::staff(['support']))['catalog'];
+        $catalog = $this->dashboard(self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]))['catalog'];
 
         self::assertSame(['productCount' => ['value' => 3, 'estimated' => true], 'categoryCount' => 2], $catalog);
     }

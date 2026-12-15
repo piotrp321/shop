@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Import;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Application\Query\GetImportPrices;
 use App\Pricing\Application\Query\ImportPrice;
@@ -36,8 +37,6 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  */
 final readonly class PriceImportApplier implements ImportApplier
 {
-    /** Attribute of PriceVoter (Infrastructure): the applier only knows its name. */
-    private const string IMPORT_PRICES = 'IMPORT_PRICES';
     private const string SKU = 'sku';
     private const string GROSS = 'cena_brutto';
     private const string SKU_REQUIRED = 'SKU jest wymagane.';
@@ -61,7 +60,7 @@ final readonly class PriceImportApplier implements ImportApplier
 
     public function attribute(): string
     {
-        return self::IMPORT_PRICES;
+        return PermissionCatalog::PRICING_PRICES_IMPORT;
     }
 
     public function fileName(): string

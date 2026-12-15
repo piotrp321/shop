@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\GetProductEditView;
 use App\Catalog\Application\Query\ProductEditView;
 use App\Shared\UI\Http\ProblemResponse;
@@ -21,9 +22,6 @@ final class GetBackofficeProductController
 {
     use HandleTrait;
 
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string VIEW_PRODUCTS = 'VIEW_PRODUCTS';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown product. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -37,7 +35,7 @@ final class GetBackofficeProductController
     #[OA\Get(
         operationId: 'getProduct',
         summary: 'Product edit view',
-        description: 'A product, also a draft, as the edit form needs it, with its `version`. Every staff member may read it.',
+        description: 'A product, also a draft, as the edit form needs it, with its `version`. Requires the `catalog.products.view` permission.',
         tags: ['Catalog'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Product id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -49,11 +47,12 @@ final class GetBackofficeProductController
                 content: new OA\JsonContent(ref: new Model(type: ProductEditViewResponse::class)),
             ),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
             new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::VIEW_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(string $id): JsonResponse
     {
         /** @var ProductEditView $view */

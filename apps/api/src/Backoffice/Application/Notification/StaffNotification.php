@@ -19,7 +19,7 @@ final readonly class StaffNotification
     ) {
     }
 
-    /** For every staff member the voter of the type lets in. */
+    /** For every staff member with the permission of the type. */
     public static function forStaff(NotificationType $type, string $subjectId, \DateTimeImmutable $occurredAt, ?string $label = null): self
     {
         if ($type->isOwn()) {

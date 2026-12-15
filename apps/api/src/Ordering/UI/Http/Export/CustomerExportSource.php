@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\BackofficeCustomerListItem;
 use App\Ordering\Application\Query\CustomerExportPage;
 use App\Ordering\Application\Query\ExportCustomers;
-use App\Ordering\UI\Http\BackofficeOrderAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -39,7 +39,7 @@ final class CustomerExportSource implements ExportSource
     public function attribute(): string
     {
         // The roles that see the customers export them (U2 of the spec).
-        return BackofficeOrderAttributes::EXPORT_CUSTOMERS;
+        return PermissionCatalog::CUSTOMERS_EXPORT;
     }
 
     public function fileName(): string

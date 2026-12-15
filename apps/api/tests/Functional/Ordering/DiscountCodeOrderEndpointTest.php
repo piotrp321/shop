@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
@@ -23,6 +25,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class DiscountCodeOrderEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use OrderEndpointTestTrait;
 
     private const string PATH = '/api/v1/orders';
@@ -145,7 +148,7 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertIsString($order['orderId']);
 
-        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['support'])]);
+        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE])]);
 
         self::assertResponseIsSuccessful();
         $detail = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
@@ -179,7 +182,7 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
             $this->connection->fetchNumeric('SELECT cart_promotion_id, cart_promotion_name, cart_promotion_kind, cart_promotion_value, cart_promotion_gross FROM ordering_order WHERE id = ?', [$order['orderId']]),
         );
 
-        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['support'])]);
+        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE])]);
         self::assertResponseIsSuccessful();
         $detail = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($detail);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Ordering\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\UI\Http\Export\SalesReportExportSource;
 use App\Ordering\UI\Http\SalesReportQuery;
 use Doctrine\DBAL\Connection;
@@ -50,7 +51,7 @@ final class SalesReportExportSourceTest extends KernelTestCase
         self::assertSame([['2031-05-06', 0, 0, '0,00', '0,00', null, '0,00', '0,00', '0,00', '0,00']], $last->rows);
         self::assertTrue($last->ended);
         self::assertSame(['Od: 2031-05-03', 'Do: 2031-05-06'], $this->source->describe($filters));
-        self::assertSame(['sales_report', 'raport-sprzedazy', 'VIEW_SALES'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
+        self::assertSame(['sales_report', 'raport-sprzedazy', PermissionCatalog::REPORTS_SALES_VIEW], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
     public function testARangeOfAFullPageEndsOnIt(): void

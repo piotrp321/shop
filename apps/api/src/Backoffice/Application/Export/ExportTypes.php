@@ -15,7 +15,7 @@ interface ExportTypes
     public function types(): array;
 
     /**
-     * The voter attribute of the type; null for an unknown type.
+     * The permission of PermissionCatalog of the type; null for an unknown type.
      */
     public function attribute(string $type): ?string;
 

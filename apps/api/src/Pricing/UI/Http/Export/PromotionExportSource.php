@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Query\ExportPromotions;
 use App\Pricing\Application\Query\PromotionExportPage;
 use App\Pricing\Application\Query\PromotionListItem;
 use App\Pricing\Domain\Promotion\PromotionStatus;
-use App\Pricing\UI\Http\Promotion\PromotionAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -46,7 +46,7 @@ final class PromotionExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return PromotionAttributes::EXPORT_PROMOTIONS;
+        return PermissionCatalog::MARKETING_PROMOTIONS_EXPORT;
     }
 
     public function fileName(): string

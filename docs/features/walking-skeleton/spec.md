@@ -20,7 +20,7 @@ Na czystym klonie repozytorium, z zainstalowanym tylko Dockerem:
 4. Klient loguje się w sklepie (realm `shop`), może się zarejestrować z weryfikacją e-mail (Mailpit), widzi
    „Zalogowany jako …” i może się wylogować.
 5. Pracownik loguje się w panelu hasłem i TOTP (realm `backoffice`) i widzi dashboard na prawdziwych danych z API.
-   Sekcję „Stan systemu” widzi tylko rola `admin`.
+   Sekcję „Stan systemu” widzi tylko pracownik z uprawnieniem `system.status.view`.
 6. `make check`, `make test` i `make e2e` przechodzą dla wszystkich aplikacji. Lekkie CI w GitHub Actions
    przechodzi na PR.
 
@@ -197,11 +197,11 @@ w aplikacji uwierzytelniającej. W realmie sekret jest zapisany jako zwykły tek
 |---|---|---|---|---|
 | `Catalog` | `Category`, `Product`, value objecty, zdarzenie `ProductCreated`, interfejsy repozytoriów | komendy `CreateCategory`, `CreateProduct`; zapytania `ListProducts`, `GetProductByPublicId`, `GetCategoryTree`, `GetCatalogStatistics`; handler zdarzenia `IndexProduct`; zapis produktu do indeksu `ProductIndexing`; przebudowa indeksu `ProductSearchIndexRebuilder`; porty `ProductSearch`, `ProductIndexer`, `ProductSearchSource`, `ProductOfferFacts` (adapter w Cart), `Clock`, `SearchIndexMaintenance`, `SearchIndexRebuildLock`, `ProductImageStorage`, `ImageUrlGenerator`, `DemoCatalogSource`, `CatalogReset`; ładowanie danych demo `DemoCatalogLoader` (przez `command.bus`); lista rozmiarów `ImageSize` | Doctrine (rekordy z atrybutami), adapter Elasticsearch, Flysystem → Garage, generator podpisanych adresów imgproxy, źródło danych demo z `catalog.yaml` (parsowanie, rozwijanie szablonów, UUID v5) i `CatalogReset` | `GET /api/v1/products`, `GET /api/v1/products/{publicId}`, `GET /api/v1/categories`, komendy konsoli |
 | `Customer` | — | interfejs `AuthenticatedCustomer` (klient z tokena) | `CustomerUser` (implementuje `AuthenticatedCustomer`) i `CustomerUserProvider` (z tokena realmu `shop`) | `GET /api/v1/me` |
-| `Backoffice` | — | zapytanie `GetDashboard`; porty `CatalogStatistics`, `SystemHealth`, `MessagingStatistics`; interfejs `AuthenticatedStaffMember` (pracownik z tokena) | `StaffUser` (implementuje `AuthenticatedStaffMember`) i `StaffUserProvider` (z tokena realmu `backoffice`), `DashboardVoter`, adaptery portów | `GET /api/v1/admin/me`, `GET /api/v1/admin/dashboard` |
+| `Backoffice` | — | zapytanie `GetDashboard`; porty `CatalogStatistics`, `SystemHealth`, `MessagingStatistics`; interfejs `AuthenticatedStaffMember` (pracownik z tokena) | `StaffUser` (implementuje `AuthenticatedStaffMember`) i `StaffUserProvider` (z tokena realmu `backoffice`), adaptery portów | `GET /api/v1/admin/me`, `GET /api/v1/admin/dashboard` |
 | `Shared` | interfejs `DomainEvent` (`occurredAt()`), port `DomainEventPublisher`, interfejsy-znaczniki wyjątków `ProblemException`, `NotFound`, `Conflict`, `InvalidInput` | — | konfiguracja szyn Messengera, przekaźnik outboxa, problem details, nagłówki cache, `GET /health`, sondy usług | — |
 
-`Backoffice` to moduł funkcji panelu, a nie context domenowy: pracownik nie ma własnego modelu, tożsamość i role
-pochodzą z tokena.
+`Backoffice` to moduł funkcji panelu, a nie context domenowy: pracownik nie ma własnego modelu, tożsamość
+pochodzi z tokena, a uprawnienia z bazy (`docs/features/staff-rbac/spec.md`).
 
 Reguły Deptrac:
 
@@ -585,8 +585,8 @@ Wszystkie pod `/api/v1`, JSON, opisane w OpenAPI (żądanie, odpowiedzi, błędy
 | `GET /api/v1/products/{publicId}` | publiczny | Postgres | 200: `public, max-age=60, s-maxage=3600`, `xkey: catalog product-<id>`; 404: `public, max-age=60`, `xkey: catalog product-page-<publicId>` (numer powyżej 2^53 - 1: `catalog`) |
 | `GET /api/v1/categories` | publiczny | Postgres | `public, max-age=60`, `Vary: Origin`, `xkey: catalog` |
 | `GET /api/v1/me` | klient (`ROLE_CUSTOMER`) | token | `private, no-store` |
-| `GET /api/v1/admin/me` | pracownik (dowolna rola) | token | `private, no-store` |
-| `GET /api/v1/admin/dashboard` | pracownik; sekcja `system` tylko `admin` | Postgres, ES, RabbitMQ, sondy | `private, no-store` |
+| `GET /api/v1/admin/me` | pracownik (także bez uprawnień) | token | `private, no-store` |
+| `GET /api/v1/admin/dashboard` | pracownik z `catalog.products.view`; sekcja `system` tylko z `system.status.view` | Postgres, ES, RabbitMQ, sondy | `private, no-store` |
 | `GET /health` | publiczny, poza OpenAPI | proces API | `no-store` |
 
 **`GET /api/v1/products`**
@@ -655,10 +655,10 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
 ```
 
 - `catalog.productCount` to szacunek bazy (`pg_class.reltuples`), `null` przed pierwszymi statystykami; `queues` to liczniki ograniczone
-  do 1000, każdy `null` dla roli bez dostępu do kolejki; `searchIndex.inSync` to zgodność w granicach 1% szacunku (`null` bez
+  do 1000, każdy `null` dla pracownika bez uprawnienia kolejki; `searchIndex.inSync` to zgodność w granicach 1% szacunku (`null` bez
   szacunku). Szczegóły: `docs/features/admin-features/spec.md`, sekcja 1.
 
-- `system` jest `null`, gdy `DashboardVoter` odmówi atrybutu `VIEW_SYSTEM_STATUS` (wymaga roli `admin`).
+- `system` jest `null`, gdy pracownik nie ma uprawnienia `system.status.view`.
 - `services` zawsze w tej kolejności: `postgres`, `redis`, `elasticsearch`, `rabbitmq`, `keycloak`, `garage`,
   `imgproxy`, `mailpit`. Każda sonda ma limit 1 s, liczony od wysłania żądania. Żądania sond HTTP, połączenie z Redisem
   i żądanie o kolejki do Management API są wysyłane razem, a odpowiedzi zbierane razem, więc sekcja `system` kosztuje
@@ -691,8 +691,8 @@ w tej kolejności:
   domyślna 1 h. Klucz po rotacji (nowy `kid`) jest odrzucany do wygaśnięcia cache, najdłużej 1 h.
 - Klient HTTP API ma limit 2 s na połączenie i odpowiedź oraz 5 s na całe żądanie, więc zawieszony Keycloak nie
   blokuje żądań.
-- `StaffUser`: `sub`, `preferred_username`, role z `realm_access.roles` przycięte do `admin`, `support`,
-  `warehouse`, `marketing` (w tej kolejności); `ROLE_STAFF` dostaje tylko z co najmniej jedną z nich.
+- `StaffUser`: `sub`, `preferred_username`, uprawnienia efektywne wczytane z bazy (superadministrator, rola realmu
+  `admin`, ma cały katalog); `ROLE_STAFF` dostaje tylko z co najmniej jednym uprawnieniem.
 - `CustomerUser`: `sub`, `email`, `name` (pusty, gdy go nie ma); dostaje `ROLE_CUSTOMER`. Token bez `email` daje 401.
 - `StaffUser` i `CustomerUser` to osobne klasy, bez wspólnej klasy bazowej. Implementują interfejsy z warstwy
   Application swoich modułów (`AuthenticatedStaffMember`, `AuthenticatedCustomer`), a kontrolery dostają je przez
@@ -982,7 +982,7 @@ Wymagane przypadki:
 - **Endpointy:** każdy ma test funkcjonalny. Endpointy chronione: brak tokena, token z drugiego realmu, zła
   audience, wygasły token, poprawny token. Uwierzytelnianie: zły podpis, `alg: none`, HS256 z kluczem publicznym,
   zmieniona treść; nieosiągalne discovery daje 503, a zły token przy osiągalnym Keycloak 401. Endpointy publiczne: nagłówki `Cache-Control` i `Vary: Origin`, błędne
-  parametry (400 z naruszeniami). Dashboard: rola `support` dostaje `system: null`, rola `admin` dostaje `system`.
+  parametry (400 z naruszeniami). Dashboard: pracownik bez `system.status.view` dostaje `system: null`, z nim dostaje `system`.
 - **Odświeżanie w sklepie:** 5 równoległych żądań z wygasającym tokenem daje dokładnie jedno wywołanie endpointu
   tokenów, a wszystkie żądania dostają nowy token.
 - **Open redirect:** `//evil.com`, `/\evil.com`, `https://evil.com`, `javascript:alert(1)`, wartość pusta i brak

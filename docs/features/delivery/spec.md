@@ -83,7 +83,7 @@ Decyzje właściciela:
 | P15 | Wdrożenie: `deliveryMethodId` jest wymagany od pierwszego wydania, bez warstwy zgodności. Żądanie bez klucza dostaje 422 przy polu `deliveryMethodId` z komunikatem „Kasa została zaktualizowana. Odśwież stronę i wybierz sposób dostawy.”. Stara karta kasy pokazuje go bez zmian po swojej stronie, a klient sam odświeża stronę. Nowa kasa sprawdza wybór przed wysłaniem („Wybierz sposób dostawy.”). Stara karta panelu: wysyłka bez klucza `trackingNumber` dostaje 422 do przeładowania karty (zaakceptowane). |
 | P16 | Metod się nie usuwa, tylko wyłącza. Limit: 20 aktywnych metod (lista w panelu bez stronicowania, ograniczona wycena). |
 | P17 | Zamówienia sprzed epiku dostawy: koszt 0, bez metody; wszystko działa jak dziś. Wygenerowana historia demo ma metody dostawy z kosztem (`docs/features/demo-data/spec.md`, „Dostawa zamówień”). |
-| P18 | Numer przesyłki można dodać albo poprawić po wysyłce: te same role, które dziś wysyłają zamówienie (`admin` i `warehouse`, `docs/features/order-management/spec.md`, P6), tylko w zamówieniu `shipped` albo `delivered`. Bez zdarzenia, e-maila, powiadomienia i wpisu w historii (W8a). |
+| P18 | Numer przesyłki można dodać albo poprawić po wysyłce: to samo uprawnienie, które dziś wysyła zamówienie (`orders.fulfil`, `docs/features/order-management/spec.md`, P6), tylko w zamówieniu `shipped` albo `delivered`. Bez zdarzenia, e-maila, powiadomienia i wpisu w historii (W8a). |
 | P19 | Na obecnym demo zamówienie bez metody dostawy może powstać tylko w krótkim oknie wymiany wersji podczas wdrożenia epiku; po zakończeniu wdrożenia każde nowe zamówienie ma metodę dostawy. Zamówienia sprzed epiku zostają bez metody (P17). Sprawdzenie po wdrożeniu: sekcja „Wdrożenie i zgodność wersji”. |
 
 Założenia architektoniczne:
@@ -193,10 +193,10 @@ Założenia architektoniczne:
 
 ### W1. API panelu
 
-Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin` (`DeliveryVoter`, wzorzec
-`Pricing/Infrastructure/Security/DiscountCodeVoter.php`, z jedną rolą); wyjątek: listę (`GET
-/api/v1/admin/delivery-methods`) czytają też `support` i `warehouse`, bo to opcje filtra listy zamówień
-(`docs/features/order-management/spec.md`); inne role 403, bez tokena 401;
+Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, uprawnienie `system.delivery_methods.manage`
+(`#[IsGranted]`, `PermissionVoter`); wyjątek: listę (`GET
+/api/v1/admin/delivery-methods`) czyta pracownik z `system.delivery_methods.view`, bo to opcje filtra listy zamówień
+(`docs/features/order-management/spec.md`); bez uprawnienia 403, bez tokena 401;
 `AdminRouteAccessTest` obejmuje nowe trasy.
 
 - `GET /api/v1/admin/delivery-methods`: `{items: DeliveryMethod[]}` bez stronicowania: najpierw aktywne po `position`,
@@ -364,8 +364,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 - `trackingNumber`: tekst po obcięciu zgodny z `[A-Za-z0-9-]{1,40}` ustawia albo zastępuje numer; `null` albo tekst
   z samych białych znaków (także Unicode) usuwa numer; inny tekst: 422 przy `trackingNumber` z komunikatem formatu
   z W8; nie tekst: „Numer przesyłki musi być tekstem.”.
-- Uprawnienia: nowy atrybut `OrderVoter` przyznawany rolom `SHIPPERS` (`admin`, `warehouse`,
-  `Ordering/Infrastructure/Security/OrderVoter.php:33`), sprawdzany przed odczytem treści; inne role 403, bez tokena
+- Uprawnienia: `orders.fulfil` (`#[IsGranted]`), sprawdzane przed odczytem treści; bez uprawnienia 403, bez tokena
   401. Nieznane zamówienie albo identyfikator nie-UUID: 404.
 - Status: tylko `shipped` i `delivered`; inny status: 409 `tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable`
   „Numer przesyłki można zmienić tylko w zamówieniu wysłanym albo dostarczonym.” w `BackofficeOrderConflictProblem`
@@ -536,10 +535,10 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 | Przy „Wyślij”: numer z polskimi znakami, spacją w środku, za długi | 422 przy `trackingNumber` (komunikat formatu) | komunikat przy polu okna „Wyślij” |
 | Numer (inny niż `null` i same białe znaki) przy „Dostarczone”, „Anuluj”, „Zwrot”, w dowolnym formacie | 422 przy `trackingNumber` („Numer przesyłki można podać tylko przy wysyłce.”) | komunikat przy polu |
 | Stara karta panelu wysyła zamówienie | 422 przy `trackingNumber` („To pole jest wymagane.”) | komunikat do przeładowania karty |
-| Rola inna niż `admin` na `/api/v1/admin/delivery-methods` | 403 | pozycja menu ukryta |
+| Brak `system.delivery_methods.manage` na zapisie w `/api/v1/admin/delivery-methods` | 403 | pozycja menu ukryta |
 | Poprawienie numeru w zamówieniu innym niż `shipped` i `delivered` | 409 `tracking-number-not-changeable` | komunikat w oknie numeru (`aria-live`) |
 | Poprawienie numeru na nieaktualnej wersji zamówienia | 409 konfliktu wersji | komunikat z prośbą o odświeżenie |
-| Poprawienie numeru przez rolę inną niż `admin` i `warehouse` | 403 | akcja niewidoczna |
+| Poprawienie numeru bez uprawnienia `orders.fulfil` | 403 | akcja niewidoczna |
 | Poprawiony numer w złym formacie | 422 przy `trackingNumber` | komunikat przy polu okna numeru |
 
 ## Dokumentacja do zmiany
@@ -569,7 +568,7 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
    sterujące, NUL, U+2028, sam NBSP, szablon bez `{numer}`, z dwoma `{numer}`, `http://`); niepoprawny UTF-8 w treści
    odrzuca dekoder JSON (400 bez zapisu, jak w innych endpointach; value objecty też go odrzucają); 409
    nazwy (także „KURIER” wobec „kurier” i „Ł” wobec „ł”), 409 limitu przy 21. aktywnej (także przez aktywację
-   istniejącej), 409 wersji; 404 nieznanego i nie-UUID; 403 dla ról innych niż `admin`, 401 bez tokena; ekran
+   istniejącej), 409 wersji; 404 nieznanego i nie-UUID; 403 bez `system.delivery_methods.manage` (lista: bez `system.delivery_methods.view`), 401 bez tokena; ekran
    panelu przy 401 i 403 zachowuje się jak inne ekrany tylko dla `admin`.
 2. **Wycena.** Testy jednostkowe `QuoteDelivery`: koszt 0 od progu (równość włącznie), brakująca kwota,
    `missingToFreeGross` metody `null` przy `costGross` 0 (cena 0 i osiągnięty próg), `fromGross` i
@@ -608,10 +607,10 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
    numerze, bez wiersza „Przewoźnik”. E2E: wysyłka z numerem
    w panelu, numer i link na stronie zamówienia klienta i w e-mailu w Mailpit; numer zapisany przy wysyłce wraca
    po odczycie z repozytorium.
-10. **Poprawienie numeru (P18).** Testy funkcjonalne `PUT /api/v1/admin/orders/{orderId}/tracking-number`: `admin`
-    i `warehouse` ustawiają, zastępują i usuwają (`null`, same białe znaki) numer w zamówieniu `shipped` i
+10. **Poprawienie numeru (P18).** Testy funkcjonalne `PUT /api/v1/admin/orders/{orderId}/tracking-number`: pracownik
+    z `orders.fulfil` ustawia, zastępuje i usuwa (`null`, same białe znaki) numer w zamówieniu `shipped` i
     `delivered`; zły format i zły typ → 422 przy polu; brak klucza → 422; status `new`, `paid`, `cancelled`,
-    `returned` → 409 `tracking-number-not-changeable`; inna wersja → 409 konfliktu wersji; `support` i `marketing` →
+    `returned` → 409 `tracking-number-not-changeable`; inna wersja → 409 konfliktu wersji; pracownik bez `orders.fulfil` →
     403; bez tokena 401; nieznane zamówienie 404; żadne zdarzenie, e-mail ani wpis historii nie powstaje. Test
     jednostkowy `Order::changeTrackingNumber` (strażnik statusu). Vitest okna numeru (etykieta, focus, `aria-live`).
     E2E: poprawienie numeru w panelu, strona zamówienia klienta pokazuje nowy numer i link.

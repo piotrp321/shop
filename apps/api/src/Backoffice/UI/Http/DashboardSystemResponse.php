@@ -8,7 +8,7 @@ use App\Backoffice\Application\Query\SystemSection;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'The state of the system, for administrators.', required: ['services', 'outbox', 'queues', 'searchIndex', 'messages'])]
+#[OA\Schema(description: 'The state of the system, with `system.status.view`.', required: ['services', 'outbox', 'queues', 'searchIndex', 'messages'])]
 final readonly class DashboardSystemResponse
 {
     /**

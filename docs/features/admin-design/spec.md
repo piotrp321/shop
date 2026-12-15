@@ -654,8 +654,8 @@ sekcji „Stan systemu” w nowym wyglądzie i po polsku (okruszki „Pulpit ›
 wyszukiwarki z katalogiem (liczba produktów to szacunek bazy, indeks jest „w zgodzie” w granicach 1% szacunku; bez szacunku ekran mówi „Nie można porównać: brak statystyk bazy.”). Zachowanie świeżości z
 `docs/features/dashboard-data-freshness/spec.md` działa na tym ekranie tak samo jak na pulpicie (odświeżanie co 30 s wstrzymane
 w ukrytej karcie, „Dane z 01.11.2026, 14:03:12” (pełna data i godzina polska przez `formatDateTime`), komunikat z czasem
-pokazanych danych), a tekst „Dane z …” ma kolor `muted-foreground`. Rola inna niż `admin` dostaje z API
-`system: null`, a ekran jest dla niej zablokowany strażnikiem; gdy `/me` się nie wczytał, ekran mówi „Brak danych
+pokazanych danych), a tekst „Dane z …” ma kolor `muted-foreground`. Pracownik bez `system.status.view` dostaje z API
+`system: null`, a ekran jest dla niego zablokowany strażnikiem; gdy `/me` się nie wczytał, ekran mówi „Brak danych
 o stanie systemu. Ten ekran jest dla administratorów.”.
 
 ## Produkty

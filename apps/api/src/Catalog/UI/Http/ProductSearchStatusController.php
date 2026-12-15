@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\GetProductSearchStatus;
 use App\Catalog\Application\Query\ProductSearchStatus;
 use App\Catalog\Application\Search\SearchUnavailable;
@@ -25,9 +26,6 @@ final class ProductSearchStatusController
 {
     use HandleTrait;
 
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string VIEW_PRODUCTS = 'VIEW_PRODUCTS';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown product. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -43,7 +41,7 @@ final class ProductSearchStatusController
     #[OA\Get(
         operationId: 'getProductSearchStatus',
         summary: 'Whether the product list shows a change of the product',
-        description: 'Whether the search index, which the product list reads (Products, Prices, Stock), holds the product at the given `version` or a later one: the `version` that the command that changed the product (create, edit, publish, withdraw) answered with. The list shows the change once this is true, so the panel asks until it is, then refreshes the list. Read by a search only, so what a write has not made visible to a search yet does not count. Every staff member may read it.',
+        description: 'Whether the search index, which the product list reads (Products, Prices, Stock), holds the product at the given `version` or a later one: the `version` that the command that changed the product (create, edit, publish, withdraw) answered with. The list shows the change once this is true, so the panel asks until it is, then refreshes the list. Read by a search only, so what a write has not made visible to a search yet does not count. Requires the `catalog.products.view` permission.',
         tags: ['Catalog'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Product id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -57,6 +55,7 @@ final class ProductSearchStatusController
             ),
             new ProblemResponse(400, 'The `version` is missing or is not a positive integer (problem details with `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
             new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
             new OA\Response(
                 response: 503,
@@ -66,7 +65,7 @@ final class ProductSearchStatusController
             ),
         ],
     )]
-    #[IsGranted(self::VIEW_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(string $id, #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] ProductSearchStatusQuery $query): JsonResponse
     {
         try {
