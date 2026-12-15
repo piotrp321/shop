@@ -1805,7 +1805,7 @@
                     "Staff"
                 ],
                 "summary": "Login of the staff",
-                "description": "Whether TOTP is required of the staff. Administrators only.",
+                "description": "Whether TOTP is required of the staff. Permission `staff.security.manage`.",
                 "operationId": "getLoginSettings",
                 "responses": {
                     "200": {
@@ -1829,7 +1829,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member lacks the permission `staff.security.manage` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1860,7 +1860,7 @@
                     "Staff"
                 ],
                 "summary": "Change the login of the staff",
-                "description": "Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Administrators only.",
+                "description": "Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Permission `staff.security.manage`.",
                 "operationId": "updateLoginSettings",
                 "requestBody": {
                     "required": true,
@@ -1904,7 +1904,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member lacks the permission `staff.security.manage` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1951,13 +1951,1252 @@
                 ]
             }
         },
+        "/api/v1/admin/permissions": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "The catalog of permissions",
+                "description": "The tree of the permissions the roles and the staff members may have. Permission `staff.view`.",
+                "operationId": "listPermissions",
+                "responses": {
+                    "200": {
+                        "description": "The catalog.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionCatalogResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/roles": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Roles",
+                "description": "Every role with the number of its members, by name without regard to case. Permission `staff.view`.",
+                "operationId": "listRoles",
+                "responses": {
+                    "200": {
+                        "description": "The roles.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Create a role",
+                "description": "Permission `staff.roles.manage`; every permission of the role must be one of the staff member's own.",
+                "operationId": "createRole",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoleRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The role created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another role has the name without regard to case (`role-name-taken`); see `RoleConflictProblem`. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/roles/{id}": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "A role",
+                "description": "Permission `staff.view`.",
+                "operationId": "getRole",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id (UUID); any other text is no role (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The role.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Change a role",
+                "description": "Sends the whole role as it should be, based on the `version` seen. Permission `staff.roles.manage`; every permission of the role, before and after the change, must be one of the staff member's own. The members get the change at their next request.",
+                "operationId": "changeRole",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id (UUID); any other text is no role (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeRoleRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The role after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The role changed since the given version, or another role has the name without regard to case (`role-name-taken`); see `RoleConflictProblem`. Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Delete a role",
+                "description": "Deletes the role and takes it off every member, based on the `version` seen; the members lose its permissions at their next request. Permission `staff.roles.manage` and every permission of the role among the staff member's own.",
+                "operationId": "deleteRole",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id (UUID); any other text is no role (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "expectedVersion",
+                        "in": "query",
+                        "description": "The `version` of the role the deletion is based on.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "400": {
+                        "description": "The version is missing or not an integer from 0 (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The role changed since the given version. Nothing is changed (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/roles/{id}/members": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Members of a role",
+                "description": "The staff accounts with the role, by username. Permission `staff.view`.",
+                "operationId": "listRoleMembers",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id (UUID); any other text is no role (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "A part of the username, of a name or of the e-mail address, without regard to case.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "maximum": 1000,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the members. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleMemberListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Give a role to a staff member",
+                "description": "Idempotent. Permission `staff.roles.manage` and the dominance over the role and over the member: the member is no superadministrator nor the staff member of the request, and has, also with the role, no permission the staff member lacks.",
+                "operationId": "addRoleMember",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id (UUID); any other text is no role (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoleMemberRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The role after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role or staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The staff id is missing or no UUID (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/roles/{id}/members/{staffId}": {
+            "delete": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Take a role off a staff member",
+                "description": "Idempotent. Permission `staff.roles.manage` and the dominance over the role and over the member.",
+                "operationId": "removeRoleMember",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id (UUID); any other text is no role (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "staffId",
+                        "in": "path",
+                        "description": "Staff account id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The role after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/roles/{id}/history": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "History of a role",
+                "description": "The changes of the role, newest first, 20 a page; also of a deleted role. Permission `staff.view`.",
+                "operationId": "getRoleHistory",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Role id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the history. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AccessHistoryResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/staff/{id}/access": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Access of a staff member",
+                "description": "The roles, the direct permissions and the effective permissions with their sources. Permission `staff.view`.",
+                "operationId": "getStaffAccess",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Staff account id; any other text is no account (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The access.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffAccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Change the access of a staff member",
+                "description": "Sends the roles and the direct permissions as they should be, based on the `version` seen; the member gets the change at the next request. Permission `staff.roles.manage` and the dominance over the member: no superadministrator, not the staff member of the request, and no permission the staff member lacks before or after.",
+                "operationId": "changeStaffAccess",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Staff account id; any other text is no account (404).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StaffAccessRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The access after the change.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StaffAccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not manage roles or lacks the dominance over the member (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such staff account (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The access changed since the given version. Nothing is changed (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing, or a role does not exist (problem details, `violations` for a field).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/staff/{id}/history": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "History of the access of a staff member",
+                "description": "The changes of the roles and the direct permissions of the member, newest first, 20 a page. Permission `staff.view`.",
+                "operationId": "getStaffAccessHistory",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Staff account id.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the history. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AccessHistoryResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not view the staff (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/staff": {
             "get": {
                 "tags": [
                     "Staff"
                 ],
                 "summary": "Staff accounts",
-                "description": "The accounts of the realm `backoffice`, by username, with their staff roles and the state of their TOTP. Administrators only.",
+                "description": "The accounts of the realm `backoffice`, by username, with their roles and the state of their TOTP. Permission `staff.view`.",
                 "operationId": "listStaffAccounts",
                 "parameters": [
                     {
@@ -2028,7 +3267,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member may not view the staff (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2061,7 +3300,7 @@
                     "Staff"
                 ],
                 "summary": "A staff account",
-                "description": "Administrators only.",
+                "description": "Permission `staff.view`.",
                 "operationId": "getStaffAccount",
                 "parameters": [
                     {
@@ -2096,7 +3335,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member may not view the staff (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2139,7 +3378,7 @@
                     "Staff"
                 ],
                 "summary": "Exempt a staff account from TOTP",
-                "description": "The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Administrators only, also for their own account.",
+                "description": "The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Permission `staff.security.manage` and the dominance over the account.",
                 "operationId": "grantTotpExemption",
                 "parameters": [
                     {
@@ -2174,7 +3413,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2215,7 +3454,7 @@
                     "Staff"
                 ],
                 "summary": "End the exemption of a staff account from TOTP",
-                "description": "The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Administrators only, also for their own account.",
+                "description": "The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Permission `staff.security.manage` and the dominance over the account.",
                 "operationId": "revokeTotpExemption",
                 "parameters": [
                     {
@@ -2250,7 +3489,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2293,7 +3532,7 @@
                     "Staff"
                 ],
                 "summary": "Reset the TOTP of a staff account",
-                "description": "Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Administrators only, also for their own account.",
+                "description": "Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Permission `staff.security.manage` and the dominance over the account.",
                 "operationId": "resetTotp",
                 "parameters": [
                     {
@@ -2328,7 +3567,7 @@
                         }
                     },
                     "403": {
-                        "description": "The staff member is no administrator (problem details).",
+                        "description": "The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -15041,6 +16280,39 @@
                 },
                 "type": "object"
             },
+            "RoleConflictProblem": {
+                "description": "A 409 of the roles of the staff. `type` names the cause (the `detail` is Polish text for people and may change): another role has the name without regard to case, or (`about:blank`) the role changed since the `expectedVersion` sent. Nothing is changed.",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "tag:piotrp321.github.io,2026:shop/problems/role-name-taken",
+                            "about:blank"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Conflict"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "enum": [
+                            409
+                        ]
+                    },
+                    "detail": {
+                        "description": "Polish text for the staff member.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "FilterableParameterList": {
                 "required": [
                     "items"
@@ -16147,6 +17419,83 @@
                 },
                 "type": "object"
             },
+            "RoleRequest": {
+                "description": "A role: a name, a description and a closed set of permissions.",
+                "required": [
+                    "name",
+                    "description",
+                    "permissions"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "Unique without regard to case: 1 to 80 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Obs\u0142uga klienta",
+                        "maxLength": 80,
+                        "minLength": 1
+                    },
+                    "description": {
+                        "description": "Up to 500 characters once trimmed, line breaks allowed; empty for none.",
+                        "type": "string",
+                        "example": "Zam\u00f3wienia, zwroty i klienci.",
+                        "maxLength": 500
+                    },
+                    "permissions": {
+                        "description": "Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "orders.view",
+                            "orders.fulfil"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "ChangeRoleRequest": {
+                "description": "A role as it should be, based on the `expectedVersion` seen.",
+                "required": [
+                    "name",
+                    "description",
+                    "permissions",
+                    "expectedVersion"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "Unique without regard to case: 1 to 80 characters once trimmed, without control characters.",
+                        "type": "string",
+                        "example": "Obs\u0142uga klienta",
+                        "maxLength": 80,
+                        "minLength": 1
+                    },
+                    "description": {
+                        "description": "Up to 500 characters once trimmed, line breaks allowed; empty for none.",
+                        "type": "string",
+                        "example": "Zam\u00f3wienia, zwroty i klienci.",
+                        "maxLength": 500
+                    },
+                    "permissions": {
+                        "description": "Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "orders.view",
+                            "orders.fulfil"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "description": "The `version` of the role the change is based on; another one is a 409.",
+                        "type": "integer",
+                        "example": 3,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
             "StaffListQuery": {
                 "properties": {
                     "q": {
@@ -16169,6 +17518,64 @@
                         "default": null,
                         "maximum": 100,
                         "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "RoleMemberRequest": {
+                "description": "The staff member who gets the role.",
+                "required": [
+                    "staffId"
+                ],
+                "properties": {
+                    "staffId": {
+                        "description": "The id of the staff account (`GET /staff`); an unknown one is a 404.",
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "type": "object"
+            },
+            "AccessHistoryQuery": {
+                "properties": {
+                    "before": {
+                        "default": null
+                    }
+                },
+                "type": "object"
+            },
+            "StaffAccessRequest": {
+                "description": "The roles and the direct permissions of a staff member as they should be, based on the `expectedVersion` seen.",
+                "required": [
+                    "roleIds",
+                    "permissions",
+                    "expectedVersion"
+                ],
+                "properties": {
+                    "roleIds": {
+                        "description": "Ids of roles (`GET /roles`); one that does not exist is a 422.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 100
+                    },
+                    "permissions": {
+                        "description": "Direct permissions, keys of `GET /permissions`; closed like the permissions of a role (422 otherwise).",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "customers.export"
+                        ]
+                    },
+                    "expectedVersion": {
+                        "description": "The `version` of `GET /staff/{id}/access` the change is based on; another one is a 409.",
+                        "type": "integer",
+                        "example": 0,
+                        "minimum": 0
                     }
                 },
                 "type": "object"
@@ -20007,16 +21414,425 @@
                 },
                 "type": "object"
             },
+            "PermissionResponse": {
+                "description": "A permission of the catalog.",
+                "required": [
+                    "key",
+                    "label",
+                    "description",
+                    "requires"
+                ],
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "example": "orders.cancel"
+                    },
+                    "label": {
+                        "type": "string",
+                        "example": "Anulowanie zam\u00f3wie\u0144"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "requires": {
+                        "description": "Keys the permission requires directly; a stored set holds them too.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "PermissionGroupResponse": {
+                "description": "A group of the tree of permissions.",
+                "required": [
+                    "key",
+                    "label",
+                    "permissions"
+                ],
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "example": "orders"
+                    },
+                    "label": {
+                        "type": "string",
+                        "example": "Zam\u00f3wienia"
+                    },
+                    "permissions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PermissionResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "PermissionCatalogResponse": {
+                "description": "The catalog of permissions as a tree, in its order (docs/features/staff-rbac/spec.md, \"Katalog\").",
+                "required": [
+                    "groups"
+                ],
+                "properties": {
+                    "groups": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PermissionGroupResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "RoleResponse": {
+                "description": "A role of the staff (docs/features/staff-rbac/spec.md).",
+                "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "permissions",
+                    "memberCount",
+                    "version",
+                    "createdAt",
+                    "updatedAt",
+                    "canManage"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Obs\u0142uga klienta"
+                    },
+                    "description": {
+                        "description": "Empty for none.",
+                        "type": "string",
+                        "example": "Zam\u00f3wienia, zwroty i klienci."
+                    },
+                    "permissions": {
+                        "description": "Keys of `GET /permissions`, in the order of the catalog.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "memberCount": {
+                        "description": "The staff members with the role.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "version": {
+                        "description": "Sent back as `expectedVersion` with a change.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "canManage": {
+                        "description": "The staff member of the request may change and delete the role and its members (permission `staff.roles.manage` and the dominance over the role).",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "RoleListResponse": {
+                "description": "Every role, by name without regard to case.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoleResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "RoleMemberResponse": {
+                "description": "A member of a role: a staff account of Keycloak.",
+                "required": [
+                    "id",
+                    "username",
+                    "enabled",
+                    "canManage"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "username": {
+                        "type": "string",
+                        "example": "j.nowak"
+                    },
+                    "firstName": {
+                        "type": "string",
+                        "example": "Jan",
+                        "nullable": true
+                    },
+                    "lastName": {
+                        "type": "string",
+                        "example": "Nowak",
+                        "nullable": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "example": "jan.nowak@example.com",
+                        "nullable": true
+                    },
+                    "enabled": {
+                        "description": "The account may log in.",
+                        "type": "boolean"
+                    },
+                    "canManage": {
+                        "description": "The staff member of the request may take the role off this member.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "RoleMemberListResponse": {
+                "description": "A page of the members of a role, by username.",
+                "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "perPage"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoleMemberResponse"
+                        }
+                    },
+                    "total": {
+                        "description": "The members matching the search on every page.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "AccessChangeResponse": {
+                "description": "A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role given or taken.",
+                "required": [
+                    "id",
+                    "occurredAt",
+                    "actorId",
+                    "actorName",
+                    "action"
+                ],
+                "properties": {
+                    "id": {
+                        "description": "Also the cursor `before` of the next page.",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "actorId": {
+                        "description": "The id of the staff member who made the change.",
+                        "type": "string"
+                    },
+                    "actorName": {
+                        "description": "Their name at the time of the change.",
+                        "type": "string"
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "role_created",
+                            "role_changed",
+                            "role_deleted",
+                            "member_added",
+                            "member_removed",
+                            "access_changed"
+                        ]
+                    },
+                    "before": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": true
+                    },
+                    "after": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": true
+                    }
+                },
+                "type": "object"
+            },
+            "AccessHistoryResponse": {
+                "description": "A page of the history of access, newest first.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AccessChangeResponse"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "The cursor `before` of the next page; null on the last one.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "StaffRoleRefResponse": {
+                "description": "A role of a staff member.",
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Obs\u0142uga klienta"
+                    }
+                },
+                "type": "object"
+            },
+            "PermissionSourceResponse": {
+                "description": "Where an effective permission comes from.",
+                "required": [
+                    "type"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "role",
+                            "direct",
+                            "superadmin"
+                        ]
+                    },
+                    "roleId": {
+                        "description": "For `role`.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "roleName": {
+                        "description": "For `role`.",
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    }
+                },
+                "type": "object"
+            },
+            "EffectivePermissionResponse": {
+                "description": "An effective permission with its sources.",
+                "required": [
+                    "key",
+                    "sources"
+                ],
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "example": "orders.view"
+                    },
+                    "sources": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PermissionSourceResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "StaffAccessResponse": {
+                "description": "The access of a staff member: roles, direct permissions and the effective permissions with their sources.",
+                "required": [
+                    "superAdmin",
+                    "roles",
+                    "permissions",
+                    "effective",
+                    "version",
+                    "canManage"
+                ],
+                "properties": {
+                    "superAdmin": {
+                        "description": "A superadministrator: every permission from the realm role, nothing to change in the panel.",
+                        "type": "boolean"
+                    },
+                    "roles": {
+                        "description": "By name.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StaffRoleRefResponse"
+                        }
+                    },
+                    "permissions": {
+                        "description": "Direct permissions, in the order of the catalog.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "effective": {
+                        "description": "Effective permissions, in the order of the catalog.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/EffectivePermissionResponse"
+                        }
+                    },
+                    "version": {
+                        "description": "Sent back as `expectedVersion` with a change; 0 before the first change.",
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "canManage": {
+                        "description": "The staff member of the request may change this access (permission `staff.roles.manage` and the dominance over the member).",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
             "StaffAccountResponse": {
                 "description": "A staff account of the panel with the state of its two-step login (TOTP).",
                 "required": [
                     "id",
                     "username",
                     "enabled",
+                    "superAdmin",
                     "roles",
                     "totpConfigured",
                     "totpExempt",
-                    "testAccount"
+                    "testAccount",
+                    "canManageSecurity",
+                    "canManageAccess"
                 ],
                 "properties": {
                     "id": {
@@ -20048,21 +21864,16 @@
                         "description": "The account may log in.",
                         "type": "boolean"
                     },
+                    "superAdmin": {
+                        "description": "A superadministrator: every permission, managed outside the panel (docs/features/staff-rbac/spec.md, D4).",
+                        "type": "boolean"
+                    },
                     "roles": {
-                        "description": "Staff roles, without any other realm role; empty for an account without access to the panel.",
+                        "description": "The roles of the account, by name; empty for a superadministrator.",
                         "type": "array",
                         "items": {
-                            "type": "string",
-                            "enum": [
-                                "admin",
-                                "support",
-                                "warehouse",
-                                "marketing"
-                            ]
-                        },
-                        "example": [
-                            "support"
-                        ]
+                            "$ref": "#/components/schemas/StaffRoleRefResponse"
+                        }
                     },
                     "totpConfigured": {
                         "description": "The account has a TOTP credential (an authenticator application).",
@@ -20074,6 +21885,14 @@
                     },
                     "testAccount": {
                         "description": "A test account of the panel (the tests, the load tests and the measurements log in with it).",
+                        "type": "boolean"
+                    },
+                    "canManageSecurity": {
+                        "description": "The staff member of the request may reset the TOTP of the account and change its exemption.",
+                        "type": "boolean"
+                    },
+                    "canManageAccess": {
+                        "description": "The staff member of the request may change the roles and the direct permissions of the account.",
                         "type": "boolean"
                     }
                 },
@@ -20115,7 +21934,9 @@
                 "required": [
                     "id",
                     "username",
-                    "roles"
+                    "superAdmin",
+                    "roles",
+                    "permissions"
                 ],
                 "properties": {
                     "id": {
@@ -20126,22 +21947,6 @@
                     "username": {
                         "type": "string",
                         "example": "admin"
-                    },
-                    "roles": {
-                        "description": "Staff roles, without any other realm role.",
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "enum": [
-                                "admin",
-                                "support",
-                                "warehouse",
-                                "marketing"
-                            ]
-                        },
-                        "example": [
-                            "admin"
-                        ]
                     },
                     "name": {
                         "description": "Full name of the account in Keycloak, null when it has none.",
@@ -20168,6 +21973,28 @@
                                     null
                                 ]
                             }
+                        ]
+                    },
+                    "superAdmin": {
+                        "description": "The superadministrator (the realm role `admin`): every permission, managed outside the panel.",
+                        "type": "boolean"
+                    },
+                    "roles": {
+                        "description": "The roles of the staff member, by name; empty for the superadministrator.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StaffRoleRefResponse"
+                        }
+                    },
+                    "permissions": {
+                        "description": "The effective permissions (keys of the catalog, GET /admin/permissions), in the order of the catalog. Empty: the staff member may only read who they are.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "orders.view",
+                            "orders.fulfil"
                         ]
                     }
                 },
@@ -23804,6 +25631,10 @@
         {
             "name": "Transfers",
             "description": "Transfers"
+        },
+        {
+            "name": "Roles",
+            "description": "Roles"
         },
         {
             "name": "Catalog",

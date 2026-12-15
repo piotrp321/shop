@@ -338,8 +338,10 @@ backoffice_reset() {
 # some of these logins, and an account with one of these logins must be in it, or nothing changes. A missing one is created
 # from its file: in the group, with the e-mail and the name of the realm file (without them Keycloak asks for them after
 # the password), enabled as keycloak.testAccountsEnabled says, with the password PANEL_TEST_PASSWORD; an existing one keeps
-# its state and its password (make test-accounts switches them during a window of measurement). Every run gives each its
-# role of the panel and totp-exempt, which only adds a role the account lacks.
+# its state and its password (make test-accounts switches them during a window of measurement). Every run gives each
+# totp-exempt and test-admin the role admin of the superadministrator, which only adds a role the account lacks; the
+# other test accounts get their roles of the panel in the database of the shop (backoffice:seed-demo,
+# docs/features/staff-rbac/spec.md).
 test_group=panel-test-accounts
 
 backoffice_test_accounts() {
@@ -375,9 +377,13 @@ backoffice_test_accounts() {
     echo "keycloak-config: realm backoffice: the test account $account created"
   done
   for account in $test_accounts; do
-    kcb add-roles --uusername "$account" --rolename "${account#test-}" --rolename "$exempt" < /dev/null
+    if [ "$account" = test-admin ]; then
+      kcb add-roles --uusername "$account" --rolename admin --rolename "$exempt" < /dev/null
+    else
+      kcb add-roles --uusername "$account" --rolename "$exempt" < /dev/null
+    fi
   done
-  echo "keycloak-config: realm backoffice: the test accounts have their roles and $exempt"
+  echo "keycloak-config: realm backoffice: the test accounts have $exempt, test-admin also admin"
 }
 
 KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" "$kcadm" config credentials --server "$server" --realm master \

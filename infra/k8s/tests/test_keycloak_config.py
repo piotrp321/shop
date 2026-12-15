@@ -216,7 +216,7 @@ BUILT_IN = {"browser": {"id": "flow-browser", "subflows": [], "executions": [exe
 CONFIG = {"config-file": {"alias": "totp-unless-exempt", "config": {"skipOtpRole": "totp-exempt", "defaultOtpOutcome": "force"}},
           "config-reset": {"alias": "reset-force-login", "config": {"force-login": "true"}}}
 ROLES = {"default-roles-backoffice": ["offline_access", "uma_authorization"], "offline_access": [], "uma_authorization": [],
-         "admin": [], "support": [], "warehouse": [], "marketing": [], "totp-exempt": []}
+         "admin": [], "totp-exempt": []}
 
 
 # The test accounts of the panel as the job creates them (the stub keeps the password to compare it).
@@ -227,7 +227,8 @@ def test_users(enabled=True, password=None):
     profile = {user["username"]: {key: user[key] for key in ("email", "emailVerified", "firstName", "lastName")}
                for user in realm["users"] if "/panel-test-accounts" in user.get("groups", [])}
     return {f"test-{role}": {**profile[f"test-{role}"], "enabled": enabled, "groups": ["/panel-test-accounts"],
-                             "roles": [role, "totp-exempt"], "password": password or PANEL_PASSWORD}
+                             "roles": ["admin", "totp-exempt"] if role == "admin" else ["totp-exempt"],
+                             "password": password or PANEL_PASSWORD}
             for role in ("admin", "support", "warehouse", "marketing")}
 
 
@@ -622,7 +623,7 @@ class KeycloakConfigTest(unittest.TestCase):
         other = browser_totp(alias="browser-other", config="config-other")
         cases = {
             "in default roles": state("browser-otp", [browser_otp()], roles=ROLES | {"default-roles-backoffice": ["offline_access", "totp-exempt"]}),
-            "in a role": state("browser-otp", [browser_otp()], roles=ROLES | {"support": ["totp-exempt"]}),
+            "in a role": state("browser-otp", [browser_otp()], roles=ROLES | {"admin": ["totp-exempt"]}),
             "in a group": state("browser-otp", [browser_otp()], exempt_groups=["staff"]),
             "another config": state("browser-otp", [browser_otp(), other], configs=CONFIG | {
                 "config-other": {"alias": "x", "config": {"skipOtpRole": "totp-exempt", "defaultOtpOutcome": "skip"}}}),

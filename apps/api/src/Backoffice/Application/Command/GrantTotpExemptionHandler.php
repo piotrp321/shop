@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Command;
 
+use App\Backoffice\Application\Access\StaffDominance;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Staff\StaffSecurityLog;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -17,12 +18,14 @@ final readonly class GrantTotpExemptionHandler
     public function __construct(
         private StaffAccounts $accounts,
         private StaffSecurityLog $log,
+        private StaffDominance $dominance,
     ) {
     }
 
     public function __invoke(GrantTotpExemption $command): void
     {
-        $this->log->record($command->actorId, 'grant_totp_exemption', $command->staffId, function () use ($command): void {
+        $this->dominance->assert($command->actor, $command->staffId);
+        $this->log->record($command->actor->id, 'grant_totp_exemption', $command->staffId, function () use ($command): void {
             $this->accounts->grantTotpExemption($command->staffId);
         });
     }

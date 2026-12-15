@@ -185,6 +185,20 @@ final class PermissionCatalog
     }
 
     /**
+     * The name of the permission shown in the panel; the key itself for an unknown one.
+     */
+    public static function label(string $permission): string
+    {
+        foreach (self::GROUPS as $group) {
+            if (isset($group['permissions'][$permission])) {
+                return $group['permissions'][$permission][0];
+            }
+        }
+
+        return $permission;
+    }
+
+    /**
      * The one rule of a stored set: the permissions the set requires but lacks, in the order of the catalog. Empty for
      * a closed set. Unknown keys are not reported here (see unknown()).
      *

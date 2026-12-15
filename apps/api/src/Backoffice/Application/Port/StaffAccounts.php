@@ -8,6 +8,7 @@ use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
 use App\Backoffice\Application\Staff\StaffAccountPage;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffPerson;
 
 /**
  * The staff accounts of the realm backoffice and their TOTP (docs/features/admin-totp/spec.md, T7, T8). Every change is
@@ -27,6 +28,25 @@ interface StaffAccounts
      * @throws StaffAccountNotFound|StaffDirectoryUnavailable
      */
     public function find(string $id): StaffAccount;
+
+    /**
+     * Every staff account of the realm, the service accounts of the clients left out, read in pages; for the members of
+     * a role (docs/features/staff-rbac/spec.md, "Kontrakt API"), at the scale of the staff (hundreds).
+     *
+     * @return list<StaffPerson>
+     *
+     * @throws StaffDirectoryUnavailable
+     */
+    public function directory(): array;
+
+    /**
+     * The ids of the accounts with the realm role of the superadministrator given directly.
+     *
+     * @return list<string>
+     *
+     * @throws StaffDirectoryUnavailable
+     */
+    public function superAdminIds(): array;
 
     /**
      * Gives the account the role totp-exempt directly and takes the stored action CONFIGURE_TOTP off it; its

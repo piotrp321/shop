@@ -10,4 +10,13 @@ namespace App\Backoffice\Application\Security;
 interface StaffPermissionsSource
 {
     public function of(string $staffId): StaffPermissionSet;
+
+    /**
+     * The same for a page of staff members, in one query.
+     *
+     * @param list<string> $staffIds
+     *
+     * @return array<string, StaffPermissionSet> staff id => set, for every id given
+     */
+    public function ofMany(array $staffIds): array;
 }

@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Staff;
 
-use App\Backoffice\Application\Staff\StaffAccount;
+use App\Backoffice\Application\Staff\StaffAccountView;
+use App\Backoffice\UI\Http\StaffRoleRefResponse;
+use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
 #[OA\Schema(description: 'A staff account of the panel with the state of its two-step login (TOTP).')]
 final readonly class StaffAccountResponse
 {
     /**
-     * @param list<string> $roles
+     * @param list<StaffRoleRefResponse> $roles
      */
     public function __construct(
         #[OA\Property(description: 'Account id (the `sub` of its tokens).', format: 'uuid', example: 'f05dcc92-3f9f-41ba-a905-5325ece4a239')]
@@ -26,12 +28,9 @@ final readonly class StaffAccountResponse
         public ?string $email,
         #[OA\Property(description: 'The account may log in.')]
         public bool $enabled,
-        #[OA\Property(
-            description: 'Staff roles, without any other realm role; empty for an account without access to the panel.',
-            type: 'array',
-            items: new OA\Items(type: 'string', enum: ['admin', 'support', 'warehouse', 'marketing']),
-            example: ['support'],
-        )]
+        #[OA\Property(description: 'A superadministrator: every permission, managed outside the panel (docs/features/staff-rbac/spec.md, D4).')]
+        public bool $superAdmin,
+        #[OA\Property(description: 'The roles of the account, by name; empty for a superadministrator.', type: 'array', items: new OA\Items(ref: new Model(type: StaffRoleRefResponse::class)))]
         public array $roles,
         #[OA\Property(description: 'The account has a TOTP credential (an authenticator application).')]
         public bool $totpConfigured,
@@ -39,11 +38,17 @@ final readonly class StaffAccountResponse
         public bool $totpExempt,
         #[OA\Property(description: 'A test account of the panel (the tests, the load tests and the measurements log in with it).')]
         public bool $testAccount,
+        #[OA\Property(description: 'The staff member of the request may reset the TOTP of the account and change its exemption.')]
+        public bool $canManageSecurity,
+        #[OA\Property(description: 'The staff member of the request may change the roles and the direct permissions of the account.')]
+        public bool $canManageAccess,
     ) {
     }
 
-    public static function of(StaffAccount $account): self
+    public static function of(StaffAccountView $view): self
     {
+        $account = $view->account;
+
         return new self(
             $account->id,
             $account->username,
@@ -51,10 +56,13 @@ final readonly class StaffAccountResponse
             $account->lastName,
             $account->email,
             $account->enabled,
-            $account->staffRoles,
+            $account->superAdmin,
+            StaffRoleRefResponse::list($view->roles),
             $account->totpConfigured,
             $account->totpExempt,
             $account->testAccount,
+            $view->canManageSecurity,
+            $view->canManageAccess,
         );
     }
 }

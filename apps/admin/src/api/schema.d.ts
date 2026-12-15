@@ -373,14 +373,194 @@ export interface paths {
         };
         /**
          * Login of the staff
-         * @description Whether TOTP is required of the staff. Administrators only.
+         * @description Whether TOTP is required of the staff. Permission `staff.security.manage`.
          */
         get: operations["getLoginSettings"];
         /**
          * Change the login of the staff
-         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Administrators only.
+         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Permission `staff.security.manage`.
          */
         put: operations["updateLoginSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The catalog of permissions
+         * @description The tree of the permissions the roles and the staff members may have. Permission `staff.view`.
+         */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roles
+         * @description Every role with the number of its members, by name without regard to case. Permission `staff.view`.
+         */
+        get: operations["listRoles"];
+        put?: never;
+        /**
+         * Create a role
+         * @description Permission `staff.roles.manage`; every permission of the role must be one of the staff member's own.
+         */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A role
+         * @description Permission `staff.view`.
+         */
+        get: operations["getRole"];
+        /**
+         * Change a role
+         * @description Sends the whole role as it should be, based on the `version` seen. Permission `staff.roles.manage`; every permission of the role, before and after the change, must be one of the staff member's own. The members get the change at their next request.
+         */
+        put: operations["changeRole"];
+        post?: never;
+        /**
+         * Delete a role
+         * @description Deletes the role and takes it off every member, based on the `version` seen; the members lose its permissions at their next request. Permission `staff.roles.manage` and every permission of the role among the staff member's own.
+         */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Members of a role
+         * @description The staff accounts with the role, by username. Permission `staff.view`.
+         */
+        get: operations["listRoleMembers"];
+        put?: never;
+        /**
+         * Give a role to a staff member
+         * @description Idempotent. Permission `staff.roles.manage` and the dominance over the role and over the member: the member is no superadministrator nor the staff member of the request, and has, also with the role, no permission the staff member lacks.
+         */
+        post: operations["addRoleMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}/members/{staffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a role off a staff member
+         * @description Idempotent. Permission `staff.roles.manage` and the dominance over the role and over the member.
+         */
+        delete: operations["removeRoleMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/roles/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History of a role
+         * @description The changes of the role, newest first, 20 a page; also of a deleted role. Permission `staff.view`.
+         */
+        get: operations["getRoleHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access of a staff member
+         * @description The roles, the direct permissions and the effective permissions with their sources. Permission `staff.view`.
+         */
+        get: operations["getStaffAccess"];
+        /**
+         * Change the access of a staff member
+         * @description Sends the roles and the direct permissions as they should be, based on the `version` seen; the member gets the change at the next request. Permission `staff.roles.manage` and the dominance over the member: no superadministrator, not the staff member of the request, and no permission the staff member lacks before or after.
+         */
+        put: operations["changeStaffAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History of the access of a staff member
+         * @description The changes of the roles and the direct permissions of the member, newest first, 20 a page. Permission `staff.view`.
+         */
+        get: operations["getStaffAccessHistory"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -397,7 +577,7 @@ export interface paths {
         };
         /**
          * Staff accounts
-         * @description The accounts of the realm `backoffice`, by username, with their staff roles and the state of their TOTP. Administrators only.
+         * @description The accounts of the realm `backoffice`, by username, with their roles and the state of their TOTP. Permission `staff.view`.
          */
         get: operations["listStaffAccounts"];
         put?: never;
@@ -417,7 +597,7 @@ export interface paths {
         };
         /**
          * A staff account
-         * @description Administrators only.
+         * @description Permission `staff.view`.
          */
         get: operations["getStaffAccount"];
         put?: never;
@@ -438,13 +618,13 @@ export interface paths {
         get?: never;
         /**
          * Exempt a staff account from TOTP
-         * @description The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Administrators only, also for their own account.
+         * @description The account logs in with its password only, also when TOTP is required; its TOTP credential stays, and a pending setup of TOTP is dropped. Its sessions go on. Permission `staff.security.manage` and the dominance over the account.
          */
         put: operations["grantTotpExemption"];
         post?: never;
         /**
          * End the exemption of a staff account from TOTP
-         * @description The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Administrators only, also for their own account.
+         * @description The account follows the requirement of TOTP again, and every session of it ends (an access token already issued lasts until it expires). Permission `staff.security.manage` and the dominance over the account.
          */
         delete: operations["revokeTotpExemption"];
         options?: never;
@@ -463,7 +643,7 @@ export interface paths {
         put?: never;
         /**
          * Reset the TOTP of a staff account
-         * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Administrators only, also for their own account.
+         * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Permission `staff.security.manage` and the dominance over the account.
          */
         post: operations["resetTotp"];
         delete?: never;
@@ -3013,6 +3193,17 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        /** @description A 409 of the roles of the staff. `type` names the cause (the `detail` is Polish text for people and may change): another role has the name without regard to case, or (`about:blank`) the role changed since the `expectedVersion` sent. Nothing is changed. */
+        RoleConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/role-name-taken" | "about:blank";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the staff member. */
+            detail: string;
+        };
         FilterableParameterList: {
             items: {
                 /** @example Materiał */
@@ -3418,6 +3609,53 @@ export interface components {
              */
             totpRequired: boolean;
         };
+        /** @description A role: a name, a description and a closed set of permissions. */
+        RoleRequest: {
+            /**
+             * @description Unique without regard to case: 1 to 80 characters once trimmed, without control characters.
+             * @example Obsługa klienta
+             */
+            name: string;
+            /**
+             * @description Up to 500 characters once trimmed, line breaks allowed; empty for none.
+             * @example Zamówienia, zwroty i klienci.
+             */
+            description: string;
+            /**
+             * @description Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).
+             * @example [
+             *       "orders.view",
+             *       "orders.fulfil"
+             *     ]
+             */
+            permissions: string[];
+        };
+        /** @description A role as it should be, based on the `expectedVersion` seen. */
+        ChangeRoleRequest: {
+            /**
+             * @description Unique without regard to case: 1 to 80 characters once trimmed, without control characters.
+             * @example Obsługa klienta
+             */
+            name: string;
+            /**
+             * @description Up to 500 characters once trimmed, line breaks allowed; empty for none.
+             * @example Zamówienia, zwroty i klienci.
+             */
+            description: string;
+            /**
+             * @description Keys of `GET /permissions`; every permission a chosen one requires must be in the list (422 otherwise).
+             * @example [
+             *       "orders.view",
+             *       "orders.fulfil"
+             *     ]
+             */
+            permissions: string[];
+            /**
+             * @description The `version` of the role the change is based on; another one is a 409.
+             * @example 3
+             */
+            expectedVersion: number;
+        };
         StaffListQuery: {
             /** @default null */
             q: string | null;
@@ -3425,6 +3663,35 @@ export interface components {
             page: number | null;
             /** @default null */
             perPage: number | null;
+        };
+        /** @description The staff member who gets the role. */
+        RoleMemberRequest: {
+            /**
+             * Format: uuid
+             * @description The id of the staff account (`GET /staff`); an unknown one is a 404.
+             */
+            staffId: string;
+        };
+        AccessHistoryQuery: {
+            /** @default null */
+            before: unknown;
+        };
+        /** @description The roles and the direct permissions of a staff member as they should be, based on the `expectedVersion` seen. */
+        StaffAccessRequest: {
+            /** @description Ids of roles (`GET /roles`); one that does not exist is a 422. */
+            roleIds: string[];
+            /**
+             * @description Direct permissions, keys of `GET /permissions`; closed like the permissions of a role (422 otherwise).
+             * @example [
+             *       "customers.export"
+             *     ]
+             */
+            permissions: string[];
+            /**
+             * @description The `version` of `GET /staff/{id}/access` the change is based on; another one is a 409.
+             * @example 0
+             */
+            expectedVersion: number;
         };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
@@ -5324,6 +5591,156 @@ export interface components {
             /** @description Every staff account but an exempt one logs in with a one-time code (TOTP); false: none does, and the credentials stay. */
             totpRequired: boolean;
         };
+        /** @description A permission of the catalog. */
+        PermissionResponse: {
+            /** @example orders.cancel */
+            key: string;
+            /** @example Anulowanie zamówień */
+            label: string;
+            description: string;
+            /** @description Keys the permission requires directly; a stored set holds them too. */
+            requires: string[];
+        };
+        /** @description A group of the tree of permissions. */
+        PermissionGroupResponse: {
+            /** @example orders */
+            key: string;
+            /** @example Zamówienia */
+            label: string;
+            permissions: components["schemas"]["PermissionResponse"][];
+        };
+        /** @description The catalog of permissions as a tree, in its order (docs/features/staff-rbac/spec.md, "Katalog"). */
+        PermissionCatalogResponse: {
+            groups: components["schemas"]["PermissionGroupResponse"][];
+        };
+        /** @description A role of the staff (docs/features/staff-rbac/spec.md). */
+        RoleResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Obsługa klienta */
+            name: string;
+            /**
+             * @description Empty for none.
+             * @example Zamówienia, zwroty i klienci.
+             */
+            description: string;
+            /** @description Keys of `GET /permissions`, in the order of the catalog. */
+            permissions: string[];
+            /** @description The staff members with the role. */
+            memberCount: number;
+            /** @description Sent back as `expectedVersion` with a change. */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description The staff member of the request may change and delete the role and its members (permission `staff.roles.manage` and the dominance over the role). */
+            canManage: boolean;
+        };
+        /** @description Every role, by name without regard to case. */
+        RoleListResponse: {
+            items: components["schemas"]["RoleResponse"][];
+        };
+        /** @description A member of a role: a staff account of Keycloak. */
+        RoleMemberResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example j.nowak */
+            username: string;
+            /** @example Jan */
+            firstName?: string | null;
+            /** @example Nowak */
+            lastName?: string | null;
+            /** @example jan.nowak@example.com */
+            email?: string | null;
+            /** @description The account may log in. */
+            enabled: boolean;
+            /** @description The staff member of the request may take the role off this member. */
+            canManage: boolean;
+        };
+        /** @description A page of the members of a role, by username. */
+        RoleMemberListResponse: {
+            items: components["schemas"]["RoleMemberResponse"][];
+            /** @description The members matching the search on every page. */
+            total: number;
+            page: number;
+            perPage: number;
+        };
+        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role given or taken. */
+        AccessChangeResponse: {
+            /**
+             * Format: uuid
+             * @description Also the cursor `before` of the next page.
+             */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description The id of the staff member who made the change. */
+            actorId: string;
+            /** @description Their name at the time of the change. */
+            actorName: string;
+            /** @enum {string} */
+            action: "role_created" | "role_changed" | "role_deleted" | "member_added" | "member_removed" | "access_changed";
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            after?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description A page of the history of access, newest first. */
+        AccessHistoryResponse: {
+            items: components["schemas"]["AccessChangeResponse"][];
+            /**
+             * Format: uuid
+             * @description The cursor `before` of the next page; null on the last one.
+             */
+            nextCursor?: string | null;
+        };
+        /** @description A role of a staff member. */
+        StaffRoleRefResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Obsługa klienta */
+            name: string;
+        };
+        /** @description Where an effective permission comes from. */
+        PermissionSourceResponse: {
+            /** @enum {string} */
+            type: "role" | "direct" | "superadmin";
+            /**
+             * Format: uuid
+             * @description For `role`.
+             * @default null
+             */
+            roleId: string | null;
+            /**
+             * @description For `role`.
+             * @default null
+             */
+            roleName: string | null;
+        };
+        /** @description An effective permission with its sources. */
+        EffectivePermissionResponse: {
+            /** @example orders.view */
+            key: string;
+            sources: components["schemas"]["PermissionSourceResponse"][];
+        };
+        /** @description The access of a staff member: roles, direct permissions and the effective permissions with their sources. */
+        StaffAccessResponse: {
+            /** @description A superadministrator: every permission from the realm role, nothing to change in the panel. */
+            superAdmin: boolean;
+            /** @description By name. */
+            roles: components["schemas"]["StaffRoleRefResponse"][];
+            /** @description Direct permissions, in the order of the catalog. */
+            permissions: string[];
+            /** @description Effective permissions, in the order of the catalog. */
+            effective: components["schemas"]["EffectivePermissionResponse"][];
+            /** @description Sent back as `expectedVersion` with a change; 0 before the first change. */
+            version: number;
+            /** @description The staff member of the request may change this access (permission `staff.roles.manage` and the dominance over the member). */
+            canManage: boolean;
+        };
         /** @description A staff account of the panel with the state of its two-step login (TOTP). */
         StaffAccountResponse: {
             /**
@@ -5342,19 +5759,20 @@ export interface components {
             email?: string | null;
             /** @description The account may log in. */
             enabled: boolean;
-            /**
-             * @description Staff roles, without any other realm role; empty for an account without access to the panel.
-             * @example [
-             *       "support"
-             *     ]
-             */
-            roles: ("admin" | "support" | "warehouse" | "marketing")[];
+            /** @description A superadministrator: every permission, managed outside the panel (docs/features/staff-rbac/spec.md, D4). */
+            superAdmin: boolean;
+            /** @description The roles of the account, by name; empty for a superadministrator. */
+            roles: components["schemas"]["StaffRoleRefResponse"][];
             /** @description The account has a TOTP credential (an authenticator application). */
             totpConfigured: boolean;
             /** @description The account is exempt from TOTP: it logs in with its password only, also when TOTP is required. */
             totpExempt: boolean;
             /** @description A test account of the panel (the tests, the load tests and the measurements log in with it). */
             testAccount: boolean;
+            /** @description The staff member of the request may reset the TOTP of the account and change its exemption. */
+            canManageSecurity: boolean;
+            /** @description The staff member of the request may change the roles and the direct permissions of the account. */
+            canManageAccess: boolean;
         };
         /** @description A page of the staff accounts, by username. */
         StaffListResponse: {
@@ -5374,13 +5792,6 @@ export interface components {
             /** @example admin */
             username: string;
             /**
-             * @description Staff roles, without any other realm role.
-             * @example [
-             *       "admin"
-             *     ]
-             */
-            roles: ("admin" | "support" | "warehouse" | "marketing")[];
-            /**
              * @description Full name of the account in Keycloak, null when it has none.
              * @example Adam Administrator
              */
@@ -5392,6 +5803,18 @@ export interface components {
             email?: string | null;
             /** @description The own avatar; null: the panel shows the default avatar. */
             avatar?: components["schemas"]["AvatarResponse"] | (never | null);
+            /** @description The superadministrator (the realm role `admin`): every permission, managed outside the panel. */
+            superAdmin: boolean;
+            /** @description The roles of the staff member, by name; empty for the superadministrator. */
+            roles: components["schemas"]["StaffRoleRefResponse"][];
+            /**
+             * @description The effective permissions (keys of the catalog, GET /admin/permissions), in the order of the catalog. Empty: the staff member may only read who they are.
+             * @example [
+             *       "orders.view",
+             *       "orders.fulfil"
+             *     ]
+             */
+            permissions: string[];
         };
         /** @description A category as the change saved it. */
         BackofficeCategoryResponse: {
@@ -8503,7 +8926,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the permission `staff.security.manage` (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8563,7 +8986,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member lacks the permission `staff.security.manage` (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8591,6 +9014,931 @@ export interface operations {
                 };
             };
             /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail), or the login flow of the realm is not the one of the repository, so the requirement is unknown (type `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionCatalogResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The role created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Another role has the name without regard to case (`role-name-taken`); see `RoleConflictProblem`. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["RoleConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The role changed since the given version, or another role has the name without regard to case (`role-name-taken`); see `RoleConflictProblem`. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["RoleConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query: {
+                /** @description The `version` of the role the deletion is based on. */
+                expectedVersion: number;
+            };
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version is missing or not an integer from 0 (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The role changed since the given version. Nothing is changed (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRoleMembers: {
+        parameters: {
+            query?: {
+                /** @description A part of the username, of a name or of the e-mail address, without regard to case. */
+                q?: string;
+                /** @description Page number. */
+                page?: number;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the members. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleMemberListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addRoleMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role or staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff id is missing or no UUID (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeRoleMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id (UUID); any other text is no role (404). */
+                id: string;
+                /** @description Staff account id. */
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles, or the role (before or after the change) has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getRoleHistory: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Role id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the history. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessHistoryResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStaffAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Staff account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccessResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeStaffAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Staff account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description The access after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccessResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage roles or lacks the dominance over the member (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The access changed since the given version. Nothing is changed (problem details). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a permission is unknown or one it requires is missing, or a role does not exist (problem details, `violations` for a field). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer (problem details without detail). Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStaffAccessHistory: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Staff account id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the history. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessHistoryResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not view the staff (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8644,7 +9992,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not view the staff (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8694,7 +10042,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not view the staff (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8753,7 +10101,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8812,7 +10160,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8871,7 +10219,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member is no administrator (problem details). */
+            /** @description The staff member may not manage the security of the staff, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -3052,6 +3052,28 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
+                        RoleConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the roles of the staff. `type` names the cause (the `detail` is Polish text for people
+                                and may change): another role has the name without regard to case, or (`about:blank`) the
+                                role changed since the `expectedVersion` sent. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/role-name-taken'
+                                        - about:blank
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the staff member.
                         FilterableParameterList:
                             type: object
                             required: [items]
