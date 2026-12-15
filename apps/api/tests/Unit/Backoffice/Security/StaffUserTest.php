@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Backoffice\Security;
 
+use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Backoffice\Infrastructure\Security\StaffUser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -11,26 +12,28 @@ use PHPUnit\Framework\TestCase;
 final class StaffUserTest extends TestCase
 {
     /**
-     * @return iterable<string, array{list<string>, list<string>}>
+     * @return iterable<string, array{bool, list<string>, list<string>, list<string>}> superadministrator, permissions given, permissions kept, security roles
      */
-    public static function staffRoles(): iterable
+    public static function permissions(): iterable
     {
-        foreach (['admin', 'support', 'warehouse', 'marketing'] as $role) {
-            yield $role => [[$role], ['ROLE_STAFF']];
-        }
-        yield 'every staff role' => [['admin', 'support', 'warehouse', 'marketing'], ['ROLE_STAFF']];
-        yield 'no role' => [[], []];
-        yield 'only names that are not staff roles' => [['offline_access', 'Admin', 'ROLE_STAFF', ''], []];
-        yield 'a staff role among others' => [['offline_access', 'support'], ['ROLE_STAFF']];
+        yield 'superadministrator' => [true, [], P::all(), ['ROLE_STAFF']];
+        yield 'one permission' => [false, [P::ORDERS_VIEW], [P::ORDERS_VIEW], ['ROLE_STAFF']];
+        yield 'unknown keys and duplicates dropped' => [false, [P::ORDERS_VIEW, 'orders.delete', P::ORDERS_VIEW], [P::ORDERS_VIEW], ['ROLE_STAFF']];
+        yield 'only unknown keys' => [false, ['ROLE_STAFF', 'admin'], [], []];
+        yield 'no permission' => [false, [], [], []];
     }
 
     /**
-     * @param list<string> $staffRoles
+     * @param list<string> $given
+     * @param list<string> $kept
      * @param list<string> $expected
      */
-    #[DataProvider('staffRoles')]
-    public function testRoleStaffNeedsAtLeastOneStaffRole(array $staffRoles, array $expected): void
+    #[DataProvider('permissions')]
+    public function testRoleStaffNeedsAtLeastOnePermission(bool $superAdmin, array $given, array $kept, array $expected): void
     {
-        self::assertSame($expected, (new StaffUser('f05dcc92-3f9f-41ba-a905-5325ece4a239', 'staff', $staffRoles))->getRoles());
+        $user = new StaffUser('f05dcc92-3f9f-41ba-a905-5325ece4a239', 'staff', $superAdmin, $given);
+
+        self::assertSame($kept, $user->permissions());
+        self::assertSame($expected, $user->getRoles());
     }
 }

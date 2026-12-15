@@ -5666,7 +5666,7 @@ export interface components {
             page: number;
             perPage: number;
         };
-        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role given or taken. */
+        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role: in `after` when given, in `before` when taken. */
         AccessChangeResponse: {
             /**
              * Format: uuid

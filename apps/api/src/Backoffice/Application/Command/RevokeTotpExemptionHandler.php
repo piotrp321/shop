@@ -24,8 +24,8 @@ final readonly class RevokeTotpExemptionHandler
 
     public function __invoke(RevokeTotpExemption $command): void
     {
-        $this->dominance->assert($command->actor, $command->staffId);
         $this->log->record($command->actor->id, 'revoke_totp_exemption', $command->staffId, function () use ($command): void {
+            $this->dominance->assert($command->actor, $command->staffId);
             $this->accounts->revokeTotpExemption($command->staffId);
             $this->accounts->endSessionsOf($command->staffId);
         });

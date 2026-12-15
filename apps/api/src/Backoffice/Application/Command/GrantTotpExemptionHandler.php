@@ -24,8 +24,8 @@ final readonly class GrantTotpExemptionHandler
 
     public function __invoke(GrantTotpExemption $command): void
     {
-        $this->dominance->assert($command->actor, $command->staffId);
         $this->log->record($command->actor->id, 'grant_totp_exemption', $command->staffId, function () use ($command): void {
+            $this->dominance->assert($command->actor, $command->staffId);
             $this->accounts->grantTotpExemption($command->staffId);
         });
     }

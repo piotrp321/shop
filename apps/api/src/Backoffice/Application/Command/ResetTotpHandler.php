@@ -24,8 +24,8 @@ final readonly class ResetTotpHandler
 
     public function __invoke(ResetTotp $command): void
     {
-        $this->dominance->assert($command->actor, $command->staffId);
         $this->log->record($command->actor->id, 'reset_totp', $command->staffId, function () use ($command): void {
+            $this->dominance->assert($command->actor, $command->staffId);
             $this->accounts->removeTotp($command->staffId);
             $this->accounts->endSessionsOf($command->staffId);
         });

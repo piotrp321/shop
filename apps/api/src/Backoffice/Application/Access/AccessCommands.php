@@ -140,7 +140,11 @@ final readonly class AccessCommands
         AccessRules::assertCanManageRole($actor, $role->permissions);
         AccessRules::assertCanManageStaff($actor, $access->staffId, $superAdmin, $before, $after);
         $this->store->saveAccess(new StaffAccess($access->staffId, $roleIds, $access->permissions, $access->version + 1), $this->clock->now());
-        $this->record($actor, AccessChange::STAFF, $access->staffId, $action, ['role' => self::ref($role)], null);
+        // The role is what the member gained (after) or lost (before).
+        $entry = ['role' => self::ref($role)];
+        AccessChange::MEMBER_ADDED === $action
+            ? $this->record($actor, AccessChange::STAFF, $access->staffId, $action, null, $entry)
+            : $this->record($actor, AccessChange::STAFF, $access->staffId, $action, $entry, null);
     }
 
     /**
