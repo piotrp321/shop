@@ -146,6 +146,6 @@ final readonly class ContentQueries
 
     private function bannerView(Banner $banner): BannerView
     {
-        return BannerView::of($banner, $this->images->thumbnail($banner->content()->imageKey, $banner->content()->imageAlt));
+        return BannerView::of($banner, $this->images->thumbnail($banner->content()->imageKey, $banner->content()->imageAlt), $this->clock->now());
     }
 }

@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney } from "@/prices/format";
+import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
 import type { DiscountCodeListItem, DiscountCodeStatus } from "./useDiscountCodeList";
 
@@ -32,11 +32,6 @@ export const STATUS_FILTER_OPTIONS: { label: string; value: "all" | DiscountCode
 /** The discount of a code as the API describes it: a percent, or an amount in grosze. */
 export function formatDiscount(kind: DiscountCodeListItem["kind"], value: number): string {
   return kind === "percent" ? `${value}%` : formatMoney(value, CURRENCY);
-}
-
-/** The period of a code in Polish time; no end is said so. */
-export function formatPeriod(startsAt: string, endsAt: string | null): string {
-  return `${formatDateTime(startsAt)} – ${endsAt === null ? "bez końca" : formatDateTime(endsAt)}`;
 }
 
 /** The active uses against the limit the API reports. */

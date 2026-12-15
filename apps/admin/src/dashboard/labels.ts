@@ -1,6 +1,6 @@
-import type { Dashboard } from "./useDashboard";
+import type { SystemStatus } from "./useSystemStatus";
 
-type Service = NonNullable<Dashboard["system"]>["services"][number];
+type Service = SystemStatus["services"][number];
 
 // The names the API sends are the technical ones; the screen says what each service does, with the product name where
 // there is one (PostgreSQL, Redis, RabbitMQ and Elasticsearch stay as they are named).

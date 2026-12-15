@@ -177,9 +177,11 @@ final class PromotionCommandsTest extends TestCase
     {
         ($this->plan)(self::planCommand());
         ($this->plan)(PlanPromotion::bySeed(self::OTHER, 'Demo', PromotionTerms::percentOfVariants(10, [self::C]), new \DateTimeImmutable('2026-12-10T12:00:00Z')));
+        ($this->plan)(PlanPromotion::bySeed('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c98', 'Demo planned', PromotionTerms::percentOfVariants(10, [self::C]), new \DateTimeImmutable('2026-12-20T12:00:00Z'), new \DateTimeImmutable('2026-12-12T12:00:00Z')));
         ($this->revise)(new RevisePromotion(self::ID, 1, 'Jesień', PromotionTerms::percentOfVariants(20, [self::A, self::B]), new \DateTimeImmutable('2026-11-12T00:00:00Z'), new \DateTimeImmutable('2026-11-21T00:00:00Z'), 'sub-2', 'Bartek'));
 
-        self::assertSame([true, false, true], $this->boundaries->announcedStart);
+        // The seed announces the start only of a promotion planned for later than the seed.
+        self::assertSame([true, false, true, true], $this->boundaries->announcedStart);
     }
 
     public function testAVariantUnknownToCatalogOrWithoutACurrentPriceIsRefused(): void

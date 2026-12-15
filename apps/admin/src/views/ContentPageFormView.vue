@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { toast } from "vue-sonner";
@@ -10,11 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import ContentFormFrame from "@/content/ContentFormFrame.vue";
 import { newSection, PAGE_SECTION_LIMIT, usePageForm } from "@/content/usePageForm";
+import { readUrl } from "@/config";
 import { focusAfterAction } from "@/lib/focus";
 import { utf16MaxLength } from "@/lib/textLimit";
 
 const route = useRoute();
 const router = useRouter();
+const storeUrl = readUrl("VITE_STORE_URL");
 const slug = computed(() => (typeof route.params.slug === "string" ? route.params.slug : null));
 
 const {
@@ -122,6 +124,21 @@ const crumbs = computed(() => [{ label: "Treści" }, { label: "Strony informacyj
         </template>
         <template #hint>
           Do 120 znaków. Adres strony jest stały.
+          <a
+            v-if="slug"
+            data-testid="store-link"
+            class="inline-flex items-center gap-1 rounded-sm font-medium text-primary hover:underline"
+            :href="`${storeUrl}/${encodeURIComponent(slug)}`"
+            target="_blank"
+            rel="noopener"
+            :aria-label="`Zobacz w sklepie: ${data.title || slug} (otwiera się w nowej karcie)`"
+          >
+            <ExternalLink
+              class="size-3.5"
+              aria-hidden="true"
+            />
+            Zobacz w sklepie
+          </a>
         </template>
       </FormField>
       <FormField

@@ -8,7 +8,7 @@ use App\Backoffice\Application\Query\Dashboard;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'What the admin dashboard shows.', required: ['catalog', 'queues', 'sales', 'system'])]
+#[OA\Schema(description: 'What the admin dashboard shows.', required: ['catalog', 'queues', 'sales'])]
 final readonly class DashboardResponse
 {
     public function __construct(
@@ -22,12 +22,6 @@ final readonly class DashboardResponse
             allOf: [new OA\Schema(ref: new Model(type: DashboardSalesResponse::class))],
         )]
         public ?DashboardSalesResponse $sales,
-        #[OA\Property(
-            description: 'Null unless the staff member has `system.status.view`.',
-            nullable: true,
-            allOf: [new OA\Schema(ref: new Model(type: DashboardSystemResponse::class))],
-        )]
-        public ?DashboardSystemResponse $system,
     ) {
     }
 
@@ -37,7 +31,6 @@ final readonly class DashboardResponse
             DashboardCatalogResponse::of($dashboard->catalog),
             DashboardQueuesResponse::of($dashboard->queues),
             DashboardSalesResponse::ofNullable($dashboard->sales),
-            null === $dashboard->system ? null : DashboardSystemResponse::of($dashboard->system),
         );
     }
 }

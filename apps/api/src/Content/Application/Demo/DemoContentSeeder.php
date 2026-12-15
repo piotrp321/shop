@@ -13,6 +13,7 @@ use App\Content\Application\Command\ReplaceFeaturedCategories;
 use App\Content\Application\ContentImagesUnavailable;
 use App\Content\Application\Port\BannerImages;
 use App\Content\Application\Port\Categories;
+use App\Content\Application\Port\Clock;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -27,6 +28,7 @@ final readonly class DemoContentSeeder
         private MessageBusInterface $commandBus,
         private BannerImages $images,
         private Categories $categories,
+        private Clock $clock,
     ) {
     }
 
@@ -83,14 +85,17 @@ final readonly class DemoContentSeeder
      */
     public function seed(DemoContent $content, DemoCategoryIds $categoryIds, array $keys): array
     {
+        $now = $this->clock->now();
         foreach ($content->banners as $index => $banner) {
+            $from = null === $banner->startsInDays ? null : $now->modify(\sprintf('%+d days', $banner->startsInDays));
+            $until = null === $from || null === $banner->days ? null : $from->modify(\sprintf('+%d days', $banner->days));
             $this->commandBus->dispatch(new CreateBanner(Uuid::v7()->toRfc4122(), new BannerData(
-                $index, $keys[$banner->imageFile], $banner->imageAlt, $banner->eyebrow, $banner->title, $banner->text, $banner->linkPath, $banner->linkLabel, true, null, null,
+                $index, $keys[$banner->imageFile], $banner->imageAlt, $banner->eyebrow, $banner->title, $banner->text, $banner->linkPath, $banner->linkLabel, $banner->active, $from, $until,
             )));
         }
         foreach ($content->sections as $index => $section) {
             $this->commandBus->dispatch(new CreateHomeSection(Uuid::v7()->toRfc4122(), new HomeSectionData(
-                $section->kind, $section->title, null === $section->categorySlugPath ? null : $categoryIds->of($section->categorySlugPath), $index, true,
+                $section->kind, $section->title, null === $section->categorySlugPath ? null : $categoryIds->of($section->categorySlugPath), $index, $section->active,
             )));
         }
         if ([] !== $content->featuredSlugPaths) {

@@ -360,7 +360,7 @@ final readonly class InputContractFixtures
     /**
      * A planned promotion of a variant with a price, at version 1, named „Jesień”.
      *
-     * @return array{id: string, variantId: string}
+     * @return array{id: string, variantId: string, name: string}
      */
     private function promotion(): array
     {
@@ -383,7 +383,7 @@ final readonly class InputContractFixtures
         ));
         $this->entityManager->clear();
 
-        return ['id' => $id, 'variantId' => $variantId];
+        return ['id' => $id, 'variantId' => $variantId, 'name' => 'Jesień'];
     }
 
     /**

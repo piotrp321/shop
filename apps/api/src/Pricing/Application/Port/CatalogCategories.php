@@ -33,6 +33,15 @@ interface CatalogCategories
     public function membershipSince(array $productIds, \DateTimeImmutable $since): CategoryMembership;
 
     /**
+     * The ids of the categories by their slug paths (the demo promotions of a category); a path without a category is absent.
+     *
+     * @param list<string> $slugPaths
+     *
+     * @return array<string, string> by slug path
+     */
+    public function idsBySlugPath(array $slugPaths): array;
+
+    /**
      * The names of the categories Catalog knows, by id.
      *
      * @param list<CategoryId> $categoryIds

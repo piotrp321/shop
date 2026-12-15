@@ -38,10 +38,10 @@ final readonly class PlanPromotion
     }
 
     /**
-     * The demo data: a promotion that starts now and has no actor (source `seed`).
+     * The demo data: a promotion without an actor (source `seed`) that starts now, or at the given later moment.
      */
-    public static function bySeed(string $id, string $name, PromotionTerms $terms, \DateTimeImmutable $endsAt): self
+    public static function bySeed(string $id, string $name, PromotionTerms $terms, \DateTimeImmutable $endsAt, ?\DateTimeImmutable $startsAt = null): self
     {
-        return new self($id, $name, $terms, null, $endsAt, null, null, PromotionPriceChangeSource::Seed);
+        return new self($id, $name, $terms, $startsAt, $endsAt, null, null, PromotionPriceChangeSource::Seed);
     }
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Configuration\Application\Command;
 
 /**
- * Replaces the business settings of the shop as an administrator wants them, based on the version they saw.
+ * Replaces the business settings of the shop as the administrator wants them, based on the version they saw.
  */
 final readonly class ReviseShopSettings
 {

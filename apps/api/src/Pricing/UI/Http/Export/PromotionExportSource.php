@@ -34,6 +34,9 @@ final class PromotionExportSource implements ExportSource
         'ended' => 'Zakończona',
     ];
 
+    /** The names of the types in the panel. */
+    private const array TYPE_LABELS = ['catalog' => 'Katalogowa', 'cart' => 'Koszykowa'];
+
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
     {
         $this->messageBus = $queryBus;
@@ -71,7 +74,16 @@ final class PromotionExportSource implements ExportSource
 
     public function describe(object $filters): array
     {
-        return null === $filters->status ? [] : ['Status: '.(self::STATUS_LABELS[$filters->status] ?? $filters->status)];
+        $labels = null === $filters->status ? [] : ['Status: '.(self::STATUS_LABELS[$filters->status] ?? $filters->status)];
+        if (null !== $filters->type) {
+            $labels[] = 'Rodzaj: '.self::TYPE_LABELS[$filters->type];
+        }
+        $name = $filters->list()->namePart();
+        if (null !== $name) {
+            $labels[] = 'Szukaj: '.$name;
+        }
+
+        return $labels;
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
@@ -81,6 +93,8 @@ final class PromotionExportSource implements ExportSource
             $startedAt,
             $cursor,
             $limit,
+            $filters->type,
+            $filters->list()->namePart(),
         ));
         \assert($page instanceof PromotionExportPage);
 

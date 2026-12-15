@@ -24,11 +24,14 @@ final class YamlDemoContentSourceTest extends TestCase
         }
     }
 
-    public function testTheRealFileHasThreeBannersTheSectionsTheCategoriesAndTheSixPages(): void
+    public function testTheRealFileHasFiveBannersTheSectionsTheCategoriesAndTheSixPages(): void
     {
         $content = new YamlDemoContentSource(self::root().'/fixtures/content.yaml', self::root().'/fixtures/images')->load();
 
-        self::assertCount(3, $content->banners);
+        self::assertCount(5, $content->banners);
+        self::assertSame([true, true, true, true, false], array_map(static fn ($banner): bool => $banner->active, $content->banners));
+        self::assertSame(14, $content->banners[3]->startsInDays);
+        self::assertSame([true, true, true, false], array_map(static fn ($section): bool => $section->active, $content->sections));
         self::assertNotSame([], $content->sections);
         self::assertNotSame([], $content->featuredSlugPaths);
         self::assertEqualsCanonicalizing(InfoPageSlug::values(), array_keys($content->pages));

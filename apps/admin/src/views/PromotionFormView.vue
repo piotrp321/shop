@@ -766,13 +766,6 @@ const readError = computed(() => endError.value ?? startError.value);
                 Promocja obejmuje produkty, które kategoria (i jej podkategorie) ma w danej chwili: dodany produkt dostaje promocję, przeniesiony poza kategorię ją traci.
               </template>
             </FormField>
-            <p
-              v-if="byCategory && view?.categoryId && view.categoryName"
-              data-testid="category-name"
-              class="text-sm text-muted-foreground"
-            >
-              Zapisana kategoria: {{ view.categoryName }}
-            </p>
           </FormSection>
 
           <FormSection title="Łączenie z innymi promocjami">

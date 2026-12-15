@@ -10,7 +10,7 @@ harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/sp
   (`eyebrow`, do 60 znaków), tytuł (do 80), tekst (do 200), link wewnętrzny (`link_path`: ścieżka sklepu zaczynająca się
   od `/`, bez `//` i znaków sterujących; do 200 znaków) z etykietą przycisku (`link_label`, do 40; link wymaga etykiety, etykieta bez linku jest zapisywana i nie jest pokazywana), `active`, okno
   wyświetlania `visible_from` / `visible_until` (opcjonalne, `visible_until` po `visible_from`), `version`. Najwyżej 10
-  banerów (11. to 409; usunięcie banera zwalnia miejsce, a `active` tylko go ukrywa). Widoczny jest baner aktywny, którego okno obejmuje „teraz”; kolejność rosnąco po `position`, potem po `id`.
+  banerów (11. to 409; usunięcie banera zwalnia miejsce, a `active` tylko go ukrywa). Widoczny jest baner aktywny, którego okno obejmuje „teraz”; lista banerów w panelu niesie `display` (`visible`, `scheduled`, `ended`, `inactive`), liczone przy odczycie tą samą regułą (`Banner::displayAt`); kolejność rosnąco po `position`, potem po `id`.
 - **Sekcja strony głównej** (`content_home_section`): `kind` ∈ `new` (najnowsze produkty, `sort=newest`), `promotions`
   (produkty w promocji), `category` (produkty wybranej kategorii, `category_id`), `title` (do 80), `position`, `active`,
   `version`. Najwyżej 8 sekcji (9. to 409; usunięcie zwalnia miejsce). Produkty sekcji `new` i `category` sklep czyta istniejącym odczytem katalogu (bez zmian w Elasticsearch);
@@ -19,7 +19,7 @@ harmonogramu. Wygląd sklepu: Framo, Megastore 1 (`docs/features/store-design/sp
   kafli w kształcie `ProductListItem` listy, bez Elasticsearch. Pricing zwraca warianty promocji aktywnych teraz
   (`ListPromotedVariantIds`: do 200, najnowszy start promocji pierwszy, po indeksie `pricing_promotion_starts_at_id_idx`),
   Catalog z Postgresa opublikowane produkty tych wariantów w tej kolejności, każdy raz (`ListPromotedProducts`; szkic
-  pominięty), a Content łączy oba zapytania adapterem na `query.bus`. Odpowiedź zostaje `no-store`, stronę `/` trzyma
+  pominięty), a Content łączy oba zapytania adapterem na `query.bus`. Sekcja obejmuje wyłącznie warianty wskazane w promocji katalogowej; promocja na całą kategorię (zasięg liczony dynamicznie) nie wchodzi do niej, bo dokument indeksu niesie tylko cenę efektywną (`docs/features/es-index/spec.md`, D1), więc „produkt obniżony” nie da się odfiltrować w Elasticsearch bez nowych pól ani liczenia promocji przy zapytaniu. Formularz sekcji mówi to wprost. Odpowiedź zostaje `no-store`, stronę `/` trzyma
   Varnish 30 s bez tagu; ceny i promocje kafli sklep dociąga istniejącym `product-offers`.
 - **Wyróżnione kategorie** (`content_featured_category`): uporządkowana lista (do 12) identyfikatorów kategorii,
   zapisywana w całości jednym wierszem (bez zapisu: lista pusta w wersji 0, pierwszy zapis idzie z `version` 0); zastępuje działy zapisane w kodzie (`departments.ts`), brak wpisów = brak sekcji kart działów.
@@ -70,7 +70,8 @@ klucz imgproxy nie trafia do frontów. Panel pokazuje podgląd `Thumbnail`.
 ## Dane demo
 
 `content:seed-demo` (w `bin/seed-demo`, po katalogu) wgrywa zdjęcia z `apps/api/fixtures/images/` do Garage i tworzy z
-`fixtures/content.yaml`: trzy banery hero (jak slajdy Megastore 1), kilka sekcji (nowości, promocje, wybrana kategoria),
+`fixtures/content.yaml`: trzy banery hero (jak slajdy Megastore 1) oraz banery o innym stanie (zaplanowany: `startsInDays` z `days`,
+wyłączony: `active: false`), kilka sekcji (jedna wyłączona: `active: false`) (nowości, promocje, wybrana kategoria),
 wyróżnione kategorie (działy z drzewa po slugach) i komplet sześciu stron informacyjnych o treści zgodnej z demo.
 Cały plik (treść, kategorie, zdjęcia, powtórzone wyróżnione kategorie) jest sprawdzany i zdjęcia są wgrane przed
 kasowaniem treści: błąd kończy polecenie komunikatem bez zmian w danych.

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Content\Application\Query;
 
 use App\Content\Domain\Banner;
+use App\Content\Domain\BannerDisplay;
 
 /**
- * A banner as the panel sees it, with the preview of its photo.
+ * A banner as the panel sees it, with the preview of its photo and what the store does with it at the moment of the read.
  */
 final readonly class BannerView
 {
@@ -23,13 +24,14 @@ final readonly class BannerView
         public ?string $linkPath,
         public ?string $linkLabel,
         public bool $active,
+        public BannerDisplay $display,
         public ?\DateTimeImmutable $visibleFrom,
         public ?\DateTimeImmutable $visibleUntil,
         public int $version,
     ) {
     }
 
-    public static function of(Banner $banner, ImageData $image): self
+    public static function of(Banner $banner, ImageData $image, \DateTimeImmutable $now): self
     {
         $content = $banner->content();
 
@@ -45,6 +47,7 @@ final readonly class BannerView
             $content->linkPath,
             $content->linkLabel,
             $content->active,
+            $banner->displayAt($now),
             $content->visibleFrom,
             $content->visibleUntil,
             $banner->version(),

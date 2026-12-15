@@ -9,7 +9,7 @@ namespace App\Content\Application\Demo;
  */
 final readonly class DemoSection
 {
-    public function __construct(public string $kind, public string $title, public ?string $categorySlugPath)
+    public function __construct(public string $kind, public string $title, public ?string $categorySlugPath, public bool $active = true)
     {
     }
 }

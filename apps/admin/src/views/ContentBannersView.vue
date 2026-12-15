@@ -14,7 +14,7 @@ import { getApiClient } from "@/api/client";
 import type { BannerView } from "@/content/useBannerForm";
 import { useContentDelete } from "@/content/useContentDelete";
 import { useContentList } from "@/content/useContentList";
-import { formatDateTime } from "@/prices/format";
+import { formatMinute } from "@/prices/format";
 import { thumbnailSources } from "@/products/thumbnail";
 
 /** The most banners the API holds (docs/features/content/spec.md); the 11th is refused. */
@@ -40,9 +40,17 @@ const windowOf = (banner: BannerView): string => {
   if (banner.visibleFrom === null && banner.visibleUntil === null) {
     return "bez ograniczeń";
   }
-  const from = banner.visibleFrom === null ? "początek" : formatDateTime(banner.visibleFrom);
-  const until = banner.visibleUntil === null ? "bez końca" : formatDateTime(banner.visibleUntil);
+  const from = banner.visibleFrom === null ? "początek" : formatMinute(banner.visibleFrom);
+  const until = banner.visibleUntil === null ? "bez końca" : formatMinute(banner.visibleUntil);
   return `od ${from} do ${until}`;
+};
+
+/** What the store does with a banner now, as the API computed it on read (the panel computes nothing). */
+const DISPLAY: Record<BannerView["display"], { label: string; variant: "success" | "info" | "neutral" }> = {
+  visible: { label: "Widoczny", variant: "success" },
+  scheduled: { label: "Zaplanowany", variant: "info" },
+  ended: { label: "Po terminie", variant: "neutral" },
+  inactive: { label: "Nieaktywny", variant: "neutral" },
 };
 
 const columns: ListColumn<BannerView>[] = [
@@ -161,9 +169,9 @@ function onAction(banner: BannerView, key: string): void {
         <template #cell-status="{ row }">
           <Badge
             data-testid="banner-status"
-            :variant="row.active ? 'success' : 'neutral'"
+            :variant="DISPLAY[row.display].variant"
           >
-            {{ row.active ? "Aktywny" : "Nieaktywny" }}
+            {{ DISPLAY[row.display].label }}
           </Badge>
         </template>
         <template #cell-actions="{ row }">

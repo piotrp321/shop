@@ -639,7 +639,8 @@ deptrac:
       - Shared_Infrastructure
       - Shared_UI
       - Vendor
-      # The controllers check the permissions of the catalog of Backoffice (PermissionCatalog, #[IsGranted]), the
+      # The controllers check the permissions of the catalog of Backoffice (PermissionCatalog, #[IsGranted]) and the
+      # settings controller names the staff member of the revision (for the log) from AuthenticatedStaffMember: the
       # security contract of Backoffice, never StaffUser of Backoffice_Infrastructure.
       - Backoffice_Application
     # The simulator of the payment providers depends on no context. Only the demo adapters of Payment call it (in the
