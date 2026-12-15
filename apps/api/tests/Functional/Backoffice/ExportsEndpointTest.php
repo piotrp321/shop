@@ -273,7 +273,7 @@ final class ExportsEndpointTest extends WebTestCase
 
         $adminsOwn = $this->startId(['count' => '4'], $admin);
         self::assertSame([$adminsOwn], $this->ids(self::PATH.'?author=mine', $admin));
-        self::assertSame(array_reverse($mine), $this->ids(self::PATH.'?author=all'), 'only an administrator sees others');
+        self::assertSame(array_reverse($mine), $this->ids(self::PATH.'?author=all'), 'only system.transfers.view_all sees others');
 
         $this->send('GET', self::PATH.'?after=nonsense');
         self::assertResponseStatusCodeSame(400);

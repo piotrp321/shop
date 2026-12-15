@@ -208,9 +208,9 @@ katalogu i do tej tabeli w tym samym PR.
   `demo-data:accounts`) do ról seeda, wyszukanych po nazwie. Działy: administratorzy, zarząd, finanse, obsługa,
   magazyny, katalog, marketing. Aktorzy historii (ceny, statusy, moderacja) są wybierani według uprawnienia
   potrzebnego do danej operacji.
-- Konta generatora nie mają haseł. Te z e-mailem mają adres w domenie `.example`, a wysyłka poczty Keycloaka
-  w realmie `backoffice` jest sprawdzona bez wysyłki (sekcja uzupełniana w epiku). Konta bez przypisań nie mają
-  dostępu.
+- Konta generatora nie mają haseł, TOTP ani adresów e-mail: realm `backoffice` pozwala na reset hasła ze strony
+  logowania, a bez adresu nie ma dokąd wysłać linku (powód i sprawdzenie bez wysyłki: `docs/features/demo-data/spec.md`,
+  „E-mail kont pracowników: brak”). Konta bez przypisań nie mają dostępu.
 - Po regeneracji (`accounts`, `generate`, `seed`) konta testowe i demo mają uprawnienia swoich ról, a
   superadministrator zachowuje dostęp z roli realmu.
 

@@ -15,8 +15,8 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * The sales of the dashboard (GET /api/v1/admin/dashboard, `sales`): only an administrator sees them (VIEW_SALES of
- * Ordering), every other role gets null; the figures come from the hourly sales up to the start of the current hour of
+ * The sales of the dashboard (GET /api/v1/admin/dashboard, `sales`): only a staff member with reports.sales.view sees
+ * them, every other one gets null; the figures come from the hourly sales up to the start of the current hour of
  * the clock of Ordering, fixed here. On shop_test, rolled back after each test.
  */
 final class DashboardSalesEndpointTest extends WebTestCase
