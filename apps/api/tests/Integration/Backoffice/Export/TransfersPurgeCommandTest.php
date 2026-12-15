@@ -81,7 +81,7 @@ final class TransfersPurgeCommandTest extends KernelTestCase
         $expected = [$late => 'cancelled', $fresh => 'pending', $unapproved => 'cancelled', $waiting => 'awaiting_approval'];
         ksort($expected);
         self::assertSame($expected, $statuses);
-        $told = $connection->fetchFirstColumn("SELECT subject_id FROM backoffice_notification WHERE type = 'import_finished' AND recipient_staff_id LIKE 'kc-purge-%' AND subject_id IN (?) ORDER BY subject_id", [[$late, $fresh, $unapproved, $waiting]], [ArrayParameterType::STRING]);
+        $told = $connection->fetchFirstColumn("SELECT subject_id FROM backoffice_notification WHERE type = 'import_cancelled' AND recipient_staff_id LIKE 'kc-purge-%' AND subject_id IN (?) ORDER BY subject_id", [[$late, $fresh, $unapproved, $waiting]], [ArrayParameterType::STRING]);
         $cancelled = [$late, $unapproved];
         sort($cancelled);
         self::assertSame($cancelled, $told, 'the owner of an import given up on is told');

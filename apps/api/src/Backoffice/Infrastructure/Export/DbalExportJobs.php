@@ -93,7 +93,7 @@ final readonly class DbalExportJobs implements ExportJobs
         return false === $row ? null : $this->job($row);
     }
 
-    public function page(?string $staffId, array $types, ?ExportListCursor $after, int $limit): array
+    public function page(?string $staffId, array $types, ?string $status, ?ExportListCursor $after, int $limit): array
     {
         $where = ['type IN (:types)'];
         $parameters = ['types' => $types, 'limit' => $limit];
@@ -101,6 +101,10 @@ final readonly class DbalExportJobs implements ExportJobs
         if (null !== $staffId) {
             $where[] = 'staff_id = :staff';
             $parameters['staff'] = $staffId;
+        }
+        if (null !== $status) {
+            $where[] = 'status = :status';
+            $parameters['status'] = $status;
         }
         if (null !== $after) {
             $where[] = '(created_at, id) < (:createdAt, :id)';
@@ -132,7 +136,7 @@ final readonly class DbalExportJobs implements ExportJobs
                 [Types::DATETIMETZ_IMMUTABLE],
             );
             if ($cancelled) {
-                $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
+                $this->notifyOwner($id);
             }
 
             return $cancelled;
@@ -321,7 +325,7 @@ final readonly class DbalExportJobs implements ExportJobs
                 limited: true,
             );
             if (LeaseState::Held === $state) {
-                $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
+                $this->notifyOwner($id);
             }
 
             return $state;
@@ -352,7 +356,7 @@ final readonly class DbalExportJobs implements ExportJobs
                  WHERE id = ?",
                 [$message, $id],
             );
-            $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
+            $this->notifyOwner($id);
             /** @var array<string, mixed> $cursor */
             $cursor = self::json($row['cursor']);
 
@@ -474,15 +478,16 @@ final readonly class DbalExportJobs implements ExportJobs
     }
 
     /**
-     * The own notification of the end of a phase, in the transaction of the change of status (staff-profile spec).
+     * The own notification of the end of a job, by its status and with the name of its file, in the transaction of the
+     * change of status (staff-profile spec).
      */
-    private function notifyOwner(string $id, NotificationType $type, string $atColumn): void
+    private function notifyOwner(string $id): void
     {
-        /** @var array{type: string, staff_id: string, at: string|null}|false $row */
-        $row = $this->connection->fetchAssociative('SELECT type, staff_id, '.$atColumn.' AS at FROM backoffice_export WHERE id = ?', [$id]);
-        if (false === $row || null === $row['at']) {
+        /** @var array{status: string, staff_id: string, file_name: string, finished_at: string|null}|false $row */
+        $row = $this->connection->fetchAssociative('SELECT status, staff_id, file_name, finished_at FROM backoffice_export WHERE id = ?', [$id]);
+        if (false === $row || null === $row['finished_at']) {
             return;
         }
-        $this->notifications->notify(StaffNotification::forMember($type, $id, new \DateTimeImmutable($row['at']), $row['staff_id'], $row['type']));
+        $this->notifications->notify(StaffNotification::forMember(NotificationType::exportEnded($row['status']), $id, new \DateTimeImmutable($row['finished_at']), $row['staff_id'], $row['file_name']));
     }
 }

@@ -11,6 +11,7 @@ use App\Backoffice\Application\Export\ExportDetails;
 use App\Backoffice\Application\Export\ExportJob;
 use App\Backoffice\Application\Export\ExportList;
 use App\Backoffice\Application\Export\ExportNotFound;
+use App\Backoffice\Application\Export\ExportStatus;
 use App\Backoffice\Application\Export\GetExport;
 use App\Backoffice\Application\Export\InvalidExportFilters;
 use App\Backoffice\Application\Export\InvalidExportListCursor;
@@ -126,6 +127,8 @@ final class ExportsController
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: ExportListQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ExportListQuery::MAX_PER_PAGE, default: ExportListQuery::DEFAULT_PER_PAGE)),
             new OA\Parameter(name: 'author', in: 'query', required: false, description: 'An administrator\'s `mine` lists only their own jobs; `all` (the default) everyone\'s. Other staff members see only their own either way.', schema: new OA\Schema(type: 'string', enum: [ExportListQuery::MINE, ExportListQuery::ALL], default: ExportListQuery::ALL)),
+            new OA\Parameter(name: 'type', in: 'query', required: false, description: 'Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list.', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the jobs in this status.', schema: new OA\Schema(type: 'string', enum: ['pending', 'running', 'completed', 'failed', 'cancelled'])),
         ],
         responses: [
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: ExportListResponse::class))),
@@ -142,9 +145,10 @@ final class ExportsController
         try {
             $list = $this->ask(new ListExports(
                 $this->access->isAdmin($staffMember) && !$query->onlyMine() ? null : $staffMember->id(),
-                $this->access->exportTypes(),
+                $query->types($this->access->knownTypes(), $this->access->exportTypes()),
                 $query->after,
                 $query->perPage,
+                $query->status(array_column(ExportStatus::cases(), 'value')),
             ));
         } catch (InvalidExportListCursor) {
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(ExportListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
