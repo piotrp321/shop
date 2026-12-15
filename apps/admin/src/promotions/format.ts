@@ -29,6 +29,12 @@ export const STATUS_FILTER_OPTIONS: { label: string; value: "all" | PromotionSta
   { label: "Zakończone", value: "ended" },
 ];
 
+export const TYPE_FILTER_OPTIONS: { label: string; value: "all" | PromotionListItem["type"] }[] = [
+  { label: "Wszystkie", value: "all" },
+  { label: "Katalogowe", value: "catalog" },
+  { label: "Koszykowe", value: "cart" },
+];
+
 const TYPE_LABELS: Record<PromotionListItem["type"], string> = { catalog: "Katalogowa", cart: "Koszykowa" };
 
 /** „Katalogowa” or „Koszykowa”. */

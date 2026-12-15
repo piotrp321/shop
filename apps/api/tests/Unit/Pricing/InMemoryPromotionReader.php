@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Pricing;
 
 use App\Pricing\Application\Port\ListedPromotion;
+use App\Pricing\Application\Port\PromotionFilter;
 use App\Pricing\Application\Port\PromotionReader;
 use App\Pricing\Application\Query\PromotionCursor;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
@@ -22,6 +23,8 @@ final class InMemoryPromotionReader implements PromotionReader
     public array $pages = [];
     /** @var list<array{PromotionStatus|null, \DateTimeImmutable}> */
     public array $counts = [];
+    /** @var list<PromotionFilter> the filter of every page and count */
+    public array $filters = [];
     public BoundedCount $total;
 
     public function __construct()
@@ -29,8 +32,10 @@ final class InMemoryPromotionReader implements PromotionReader
         $this->total = new BoundedCount(0, false);
     }
 
-    public function page(?PromotionStatus $status, \DateTimeImmutable $now, ?PromotionCursor $after, int $limit): array
+    public function page(PromotionFilter $filter, \DateTimeImmutable $now, ?PromotionCursor $after, int $limit): array
     {
+        $status = $filter->status;
+        $this->filters[] = $filter;
         $this->pages[] = [$status, $now, $after, $limit];
         $promotions = $this->promotions;
         usort($promotions, static fn (ListedPromotion $a, ListedPromotion $b): int => [$b->startsAt, $a->id] <=> [$a->startsAt, $b->id]);
@@ -40,14 +45,15 @@ final class InMemoryPromotionReader implements PromotionReader
         return \array_slice(array_values($promotions), 0, $limit);
     }
 
-    public function count(?PromotionStatus $status, \DateTimeImmutable $now): BoundedCount
+    public function count(PromotionFilter $filter, \DateTimeImmutable $now): BoundedCount
     {
-        $this->counts[] = [$status, $now];
+        $this->filters[] = $filter;
+        $this->counts[] = [$filter->status, $now];
 
         return $this->total;
     }
 
-    public function exportPage(?PromotionStatus $status, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
+    public function exportPage(PromotionFilter $filter, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
     {
         // The listed items carry no creation time: the export is tested on PostgreSQL.
         throw new \LogicException('The export is not read from the in-memory list.');

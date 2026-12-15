@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Persistence\Doctrine;
 
 use App\Pricing\Application\Port\ListedPromotion;
+use App\Pricing\Application\Port\PromotionFilter;
 use App\Pricing\Application\Port\PromotionReader;
 use App\Pricing\Application\Query\PromotionCursor;
 use App\Pricing\Application\Query\PromotionTermsView;
@@ -16,7 +17,8 @@ use Doctrine\DBAL\ParameterType;
 
 /**
  * The list of promotions straight from the tables, along the index (starts_at DESC, id) with a keyset cursor; the
- * status is a condition on the period at now. The variants are counted per promotion of the page. The export reads by
+ * status is a condition on the period at now, the type a comparison and the name a case-insensitive part of it (a
+ * scan of the promotions, of which a shop has hundreds, so no index). The variants are counted per promotion of the page. The export reads by
  * the primary key, only the promotions created at or before the start of the job.
  */
 final readonly class DbalPromotionReader implements PromotionReader
@@ -27,9 +29,9 @@ final readonly class DbalPromotionReader implements PromotionReader
     {
     }
 
-    public function page(?PromotionStatus $status, \DateTimeImmutable $now, ?PromotionCursor $after, int $limit): array
+    public function page(PromotionFilter $filter, \DateTimeImmutable $now, ?PromotionCursor $after, int $limit): array
     {
-        [$conditions, $parameters] = self::filter($status, $now);
+        [$conditions, $parameters] = self::filter($filter, $now);
         $parameters['limit'] = $limit;
         if (null !== $after) {
             $conditions[] = '(p.starts_at < CAST(:afterStartsAt AS timestamptz) OR (p.starts_at = CAST(:afterStartsAt AS timestamptz) AND p.id > CAST(:afterId AS uuid)))';
@@ -40,9 +42,9 @@ final readonly class DbalPromotionReader implements PromotionReader
         return $this->rows($conditions, $parameters, 'p.starts_at DESC, p.id');
     }
 
-    public function exportPage(?PromotionStatus $status, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
+    public function exportPage(PromotionFilter $filter, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
     {
-        [$conditions, $parameters] = self::filter($status, $startedAt);
+        [$conditions, $parameters] = self::filter($filter, $startedAt);
         $conditions[] = 'p.created_at <= CAST(:startedAt AS timestamptz)';
         $parameters['startedAt'] = $startedAt->format(self::MOMENT);
         $parameters['limit'] = $limit;
@@ -54,9 +56,9 @@ final readonly class DbalPromotionReader implements PromotionReader
         return $this->rows($conditions, $parameters, 'p.id');
     }
 
-    public function count(?PromotionStatus $status, \DateTimeImmutable $now): BoundedCount
+    public function count(PromotionFilter $filter, \DateTimeImmutable $now): BoundedCount
     {
-        [$conditions, $parameters] = self::filter($status, $now);
+        [$conditions, $parameters] = self::filter($filter, $now);
 
         return $this->counter->count('pricing_promotion p', $conditions, $parameters);
     }
@@ -113,23 +115,32 @@ final readonly class DbalPromotionReader implements PromotionReader
     }
 
     /**
-     * The condition of the status at now, the same for a page and for the count, without the cursor.
+     * The conditions of the filter at now, the same for a page and for the count, without the cursor.
      *
      * @return array{list<string>, array<string, mixed>} the conditions and the values they bind
      */
-    private static function filter(?PromotionStatus $status, \DateTimeImmutable $now): array
+    private static function filter(PromotionFilter $filter, \DateTimeImmutable $now): array
     {
-        if (null === $status) {
-            return [[], []];
-        }
-
-        return [
-            [match ($status) {
+        $conditions = [];
+        $parameters = [];
+        if (null !== $filter->status) {
+            $conditions[] = match ($filter->status) {
                 PromotionStatus::Planned => 'p.starts_at > CAST(:now AS timestamptz)',
                 PromotionStatus::Active => 'p.starts_at <= CAST(:now AS timestamptz) AND p.ends_at > CAST(:now AS timestamptz)',
                 PromotionStatus::Ended => 'p.ends_at <= CAST(:now AS timestamptz)',
-            }],
-            ['now' => $now->format(self::MOMENT)],
-        ];
+            };
+            $parameters['now'] = $now->format(self::MOMENT);
+        }
+        if (null !== $filter->type) {
+            $conditions[] = 'p.type = :type';
+            $parameters['type'] = $filter->type;
+        }
+        if (null !== $filter->name) {
+            $conditions[] = 'p.name ILIKE :name';
+            // `%`, `_` and the escape character `\` (PostgreSQL's default) match themselves.
+            $parameters['name'] = '%'.strtr($filter->name, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']).'%';
+        }
+
+        return [$conditions, $parameters];
     }
 }

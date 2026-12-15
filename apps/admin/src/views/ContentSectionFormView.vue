@@ -109,6 +109,13 @@ const crumbs = computed(() => [{ label: "Treści" }, { label: "Sekcje strony gł
         >
           {{ text }}
         </p>
+        <p
+          v-if="data.kind === 'promotions'"
+          data-testid="promotions-kind-hint"
+          class="text-sm text-muted-foreground"
+        >
+          Pokazuje do 8 produktów, których warianty objęła aktywna promocja katalogowa wybrana po wariantach. Promocje na całą kategorię i promocje koszykowe nie są tu uwzględniane.
+        </p>
       </div>
 
       <FormField

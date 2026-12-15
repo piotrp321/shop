@@ -11909,6 +11909,30 @@
                         }
                     },
                     {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Only the promotions of this type.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "catalog",
+                                "cart"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Only the promotions with this part in the name, in any position and without regard to case (1 to 100 characters).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    },
+                    {
                         "name": "after",
                         "in": "query",
                         "description": "The `next` cursor of the previous page.",
@@ -18560,6 +18584,22 @@
                             "ended"
                         ]
                     },
+                    "type": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "catalog",
+                            "cart"
+                        ]
+                    },
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100,
+                        "minLength": 1
+                    },
                     "after": {
                         "type": "string",
                         "nullable": true,
@@ -20882,6 +20922,7 @@
                     "linkPath",
                     "linkLabel",
                     "active",
+                    "display",
                     "visibleFrom",
                     "visibleUntil",
                     "version"
@@ -20935,6 +20976,17 @@
                     "active": {
                         "type": "boolean",
                         "example": true
+                    },
+                    "display": {
+                        "description": "What the store does with the banner at the moment of the read: shown (`visible`), active but its window has not begun (`scheduled`) or is over (`ended`), or switched off (`inactive`).",
+                        "type": "string",
+                        "example": "visible",
+                        "enum": [
+                            "visible",
+                            "scheduled",
+                            "ended",
+                            "inactive"
+                        ]
                     },
                     "visibleFrom": {
                         "type": "string",

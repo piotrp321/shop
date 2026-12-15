@@ -18,6 +18,10 @@ final readonly class PromotionExportQuery
     public function __construct(
         #[OA\Property(type: 'string', enum: PromotionListQuery::STATUSES, nullable: true)]
         public ?string $status = null,
+        #[OA\Property(type: 'string', enum: PromotionListQuery::TYPES, nullable: true)]
+        public ?string $type = null,
+        #[OA\Property(type: 'string', nullable: true)]
+        public ?string $q = null,
     ) {
     }
 
@@ -26,7 +30,7 @@ final readonly class PromotionExportQuery
      */
     public function list(): PromotionListQuery
     {
-        return new PromotionListQuery($this->status);
+        return new PromotionListQuery($this->status, $this->type, $this->q);
     }
 
     /**

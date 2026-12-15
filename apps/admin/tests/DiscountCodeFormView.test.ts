@@ -542,7 +542,7 @@ describe("DiscountCodeFormView", () => {
       const wrapper = await open("/discount-codes/code-1", undefined, started({ usageLimit: null }));
 
       expect(readonly(wrapper, "limit-input")).toBe(true);
-      expect(wrapper.get("[data-testid=limit-locked-note]").text()).toBe("Limitu nie można dodać kodowi, który już obowiązuje.");
+      expect(wrapper.get("[data-testid=limit-locked-note]").text()).toBe("Kod już obowiązuje bez limitu, więc limitu nie można dodać.");
       expect(wrapper.get("[data-testid=limit-input]").attributes("aria-describedby")).toContain(wrapper.get("[data-testid=limit-locked-note]").element.parentElement!.id);
       expect(readonly(wrapper, "ends-input")).toBe(false);
     });

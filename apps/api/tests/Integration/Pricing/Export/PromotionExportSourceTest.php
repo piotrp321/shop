@@ -86,6 +86,17 @@ final class PromotionExportSourceTest extends KernelTestCase
         self::assertSame([self::C], $this->ids(new PromotionExportQuery(status: 'planned')));
     }
 
+    public function testTheNameAndTypeFiltersOfTheListAreAppliedAndDescribed(): void
+    {
+        $this->insert(self::A, 'Zimowa wyprzedaż', '2026-11-01 00:00:00+00', '2026-12-01 12:00:00+00');
+        $this->insert(self::B, 'Wiosna', '2026-11-01 00:00:00+00', '2026-12-31 00:00:00+00');
+
+        self::assertSame([self::A], $this->ids(new PromotionExportQuery(q: ' WYPRZEDAŻ ')));
+        self::assertSame([], $this->ids(new PromotionExportQuery(type: 'cart')));
+        self::assertSame([self::A, self::B], $this->ids(new PromotionExportQuery(type: 'catalog')));
+        self::assertSame(['Rodzaj: Koszykowa', 'Szukaj: zima'], $this->source->describe(new PromotionExportQuery(type: 'cart', q: ' zima ')));
+    }
+
     public function testACartPromotionAndAPromotionOfACategoryHaveTheirKindTheBenefitTheCategoryAndTheMinimum(): void
     {
         $category = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c7001';

@@ -182,7 +182,7 @@ describe("usePromotionList", () => {
       const list = await mounted({ "": page(["A"]) }, "/promotions?status=active&perPage=10");
 
       expect(queries()).toEqual([{ status: "active", perPage: 10 }]);
-      expect(list.query.value).toEqual({ status: "active", perPage: 10 });
+      expect(list.query.value).toEqual({ q: null, type: null, status: "active", perPage: 10 });
       expect(list.filtered.value).toBe(true);
     });
 
@@ -197,7 +197,7 @@ describe("usePromotionList", () => {
       const list = await mounted({ "": page(["A"]) }, path);
 
       expect(queries()).toEqual([{}]);
-      expect(list.query.value).toEqual({ status: null, perPage: 25 });
+      expect(list.query.value).toEqual({ q: null, type: null, status: null, perPage: 25 });
       expect(list.router.currentRoute.value.fullPath).toBe("/promotions");
     });
 

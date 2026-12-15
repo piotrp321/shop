@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Content\Domain;
 
 use App\Content\Domain\Banner;
 use App\Content\Domain\BannerContent;
+use App\Content\Domain\BannerDisplay;
 use App\Content\Domain\ContentLimitReached;
 use App\Content\Domain\InvalidContent;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -96,6 +97,18 @@ final class BannerTest extends TestCase
         self::assertFalse($banner->isVisibleAt($from->modify('-1 second')));
         self::assertTrue(Banner::create('id', self::content(), 0, self::now())->isVisibleAt(self::now()), 'no window is always');
         self::assertFalse(Banner::create('id', self::content(['active' => false]), 0, self::now())->isVisibleAt(self::now()));
+    }
+
+    public function testTheDisplayTellsWhyABannerIsNotShown(): void
+    {
+        $from = new \DateTimeImmutable('2026-12-10 12:00:00');
+        $until = new \DateTimeImmutable('2026-12-12 12:00:00');
+        $window = Banner::create('id', self::content(['visibleFrom' => $from, 'visibleUntil' => $until]), 0, self::now());
+
+        self::assertSame(BannerDisplay::Scheduled, $window->displayAt($from->modify('-1 second')));
+        self::assertSame(BannerDisplay::Visible, $window->displayAt($from));
+        self::assertSame(BannerDisplay::Ended, $window->displayAt($until));
+        self::assertSame(BannerDisplay::Inactive, Banner::create('id', self::content(['active' => false, 'visibleFrom' => $from]), 0, self::now())->displayAt($until), 'switched off beats the window');
     }
 
     public function testEveryReviseRaisesTheVersion(): void

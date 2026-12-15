@@ -13,22 +13,30 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
-import { formatDateTime } from "@/prices/format";
-import { formatBenefit, formatScope, STATUS_FILTER_OPTIONS, statusLabel, statusVariant, typeLabel } from "@/promotions/format";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
+import { formatMinute } from "@/prices/format";
+import { formatBenefit, formatScope, STATUS_FILTER_OPTIONS, statusLabel, statusVariant, TYPE_FILTER_OPTIONS, typeLabel } from "@/promotions/format";
 import { canManagePromotions } from "@/auth/permissions";
-import { EMPTY_MESSAGE, type PromotionListItem, type PromotionStatus, usePromotionList } from "@/promotions/usePromotionList";
+import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type PromotionListItem, type PromotionStatus, type PromotionType, usePromotionList } from "@/promotions/usePromotionList";
 import { useAuthStore } from "@/stores/auth";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import { canExport } from "@/csv/csvExport";
 
 const list = usePromotionList();
-const { query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+const { search, searchHint, query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
 const canAdd = computed(() => canManagePromotions(auth.staff));
 
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? "all"))?.label);
+
+const typeFilterLabel = computed(() => TYPE_FILTER_OPTIONS.find((option) => option.value === (query.value.type ?? "all"))?.label);
+
+function selectType(value: unknown): void {
+  const option = TYPE_FILTER_OPTIONS.find((candidate) => candidate.value === value);
+  list.selectType(option === undefined || option.value === "all" ? null : (option.value as PromotionType));
+}
 
 function selectStatus(value: unknown): void {
   const option = STATUS_FILTER_OPTIONS.find((candidate) => candidate.value === value);
@@ -39,10 +47,10 @@ const columns: ListColumn<PromotionListItem>[] = [
   { key: "name", header: "Nazwa", main: true },
   { key: "type", header: "Rodzaj", hideBelow: "lg", text: (promotion) => typeLabel(promotion.type) },
   { key: "benefit", header: "Obniżka", align: "right" },
-  { key: "starts", header: "Początek", hideBelow: "lg", text: (promotion) => formatDateTime(promotion.startsAt) },
-  { key: "ends", header: "Koniec", hideBelow: "lg", text: (promotion) => formatDateTime(promotion.endsAt) },
-  { key: "status", header: "Status" },
   { key: "scope", header: "Zasięg", hideBelow: "lg", text: (promotion) => formatScope(promotion) },
+  { key: "starts", header: "Początek", hideBelow: "lg", text: (promotion) => formatMinute(promotion.startsAt) },
+  { key: "ends", header: "Koniec", hideBelow: "lg", text: (promotion) => formatMinute(promotion.endsAt) },
+  { key: "status", header: "Status" },
   { key: "actions", header: "Akcje", align: "right" },
 ];
 
@@ -51,13 +59,13 @@ function actionsOf(promotion: PromotionListItem): RowAction[] {
   return canAdd.value ? [{ key: "edit", label: "Edytuj", icon: Pencil, to: { name: "promotion", params: { id: promotion.id } } }] : [];
 }
 
-const statusFilter = ref<InstanceType<typeof ListSelect> | null>(null);
+const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
 
-// „Wyczyść filtry” goes away with the filter, so the focus goes to the first control of the toolbar: the filter.
+// „Wyczyść filtry” goes away with the filters, so the focus goes to the search field.
 async function clearFilters() {
   list.clearFilters();
   await nextTick();
-  (statusFilter.value?.$el as HTMLElement | undefined)?.querySelector("button")?.focus();
+  toolbar.value?.focusSearch();
 }
 </script>
 
@@ -70,6 +78,12 @@ async function clearFilters() {
 
     <Card class="gap-0 py-0">
       <ListToolbar
+        ref="toolbar"
+        v-model:search="search"
+        search-label="Szukaj po nazwie"
+        search-placeholder="Szukaj po nazwie"
+        :search-max="MAX_SEARCH_LENGTH"
+        :search-hint="searchHint"
         :filtered="filtered"
         :per-page="query.perPage"
         @update:per-page="list.setPerPage"
@@ -77,7 +91,6 @@ async function clearFilters() {
       >
         <template #filters>
           <ListSelect
-            ref="statusFilter"
             label="Status"
             :model-value="query.status ?? 'all'"
             :value-text="statusFilterLabel ?? ''"
@@ -87,6 +100,22 @@ async function clearFilters() {
           >
             <SelectItem
               v-for="option in STATUS_FILTER_OPTIONS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            label="Rodzaj"
+            :model-value="query.type ?? 'all'"
+            :value-text="typeFilterLabel ?? ''"
+            testid="type-filter"
+            class="md:w-52"
+            @update:model-value="selectType"
+          >
+            <SelectItem
+              v-for="option in TYPE_FILTER_OPTIONS"
               :key="option.value"
               :value="option.value"
             >
@@ -131,7 +160,7 @@ async function clearFilters() {
         <template #cell-name="{ row }">
           <RouterLink
             data-testid="promotion-link"
-            class="rounded-sm font-bold wrap-anywhere text-heading hover:underline"
+            class="rounded-sm font-bold break-words text-heading hover:underline"
             :to="{ name: 'promotion', params: { id: row.id } }"
           >
             {{ row.name }}
@@ -146,11 +175,20 @@ async function clearFilters() {
             class="tabular-nums"
           >{{ formatBenefit(row.benefitKind, row.benefitValue) }}</span>
         </template>
+        <template #cell-scope="{ row }">
+          <span data-testid="promotion-scope">{{ formatScope(row) }}</span>
+        </template>
         <template #cell-starts="{ row }">
-          <span data-testid="promotion-starts">{{ formatDateTime(row.startsAt) }}</span>
+          <DateTimeCell
+            :moment="row.startsAt"
+            testid="promotion-starts"
+          />
         </template>
         <template #cell-ends="{ row }">
-          <span data-testid="promotion-ends">{{ formatDateTime(row.endsAt) }}</span>
+          <DateTimeCell
+            :moment="row.endsAt"
+            testid="promotion-ends"
+          />
         </template>
         <template #cell-status="{ row }">
           <Badge
@@ -159,9 +197,6 @@ async function clearFilters() {
           >
             {{ statusLabel(row.status) }}
           </Badge>
-        </template>
-        <template #cell-scope="{ row }">
-          <span data-testid="promotion-scope">{{ formatScope(row) }}</span>
         </template>
         <template #cell-actions="{ row }">
           <RowActions
