@@ -586,7 +586,8 @@ Wszystkie pod `/api/v1`, JSON, opisane w OpenAPI (żądanie, odpowiedzi, błędy
 | `GET /api/v1/categories` | publiczny | Postgres | `public, max-age=60`, `Vary: Origin`, `xkey: catalog` |
 | `GET /api/v1/me` | klient (`ROLE_CUSTOMER`) | token | `private, no-store` |
 | `GET /api/v1/admin/me` | pracownik (dowolna rola) | token | `private, no-store` |
-| `GET /api/v1/admin/dashboard` | pracownik; sekcja `system` tylko `admin` | Postgres, ES, RabbitMQ, sondy | `private, no-store` |
+| `GET /api/v1/admin/dashboard` | pracownik; `sales` tylko `admin` | Postgres | `private, no-store` |
+| `GET /api/v1/admin/system` | `admin` | Postgres, sondy usług, Management API RabbitMQ | `private, no-store` |
 | `GET /health` | publiczny, poza OpenAPI | proces API | `no-store` |
 
 **`GET /api/v1/products`**
@@ -645,35 +646,36 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
   "catalog": { "productCount": { "value": 412, "estimated": true }, "categoryCount": 36 },
   "queues": { "paidToShip": { "value": 3, "capped": false }, "awaitingPayment": null, "pendingRefunds": null, "overdueRefunds": null,
               "outOfStockVariants": null, "lowStockVariants": null, "productsWithoutImages": { "value": 8, "capped": false } },
-  "system": {
-    "services": [{ "name": "postgres", "status": "up", "latencyMs": 3 }],
-    "outbox": { "pending": 0, "capped": false },
-    "queues": [{ "name": "events", "messages": 0, "consumers": 0 }],
-    "searchIndex": { "indexedProducts": 412, "catalogProducts": 412, "inSync": true }
-  }
+  "sales": null
 }
 ```
 
 - `catalog.productCount` to szacunek bazy (`pg_class.reltuples`), `null` przed pierwszymi statystykami; `queues` to liczniki ograniczone
-  do 1000, każdy `null` dla roli bez dostępu do kolejki; `searchIndex.inSync` to zgodność w granicach 1% szacunku (`null` bez
-  szacunku). Szczegóły: `docs/features/admin-features/spec.md`, sekcja 1.
+  do 1000, każdy `null` dla roli bez dostępu do kolejki. Szczegóły: `docs/features/admin-features/spec.md`, sekcja 1.
 
-- `system` jest `null`, gdy `DashboardVoter` odmówi atrybutu `VIEW_SYSTEM_STATUS` (wymaga roli `admin`).
+**`GET /api/v1/admin/system`** (tylko `admin`: `DashboardVoter`, atrybut `VIEW_SYSTEM_STATUS`; inna rola dostaje 403)
+
+```json
+{
+  "release": "0123456789abcdef0123456789abcdef01234567",
+  "services": [{ "name": "postgres", "status": "up", "latencyMs": 3 }],
+  "queues": [{ "name": "events", "messages": 0 }],
+  "messages": { "healthy": true, "failed": { "count": 0, "capped": false, "oldestAt": null }, "transports": [] }
+}
+```
+
+- `release` to rewizja builda (`SENTRY_RELEASE`), `null`, gdy build jej nie ustawił. Odpowiedź nie zawiera danych
+  biznesowych, a pulpit nie uruchamia sond.
 - `services` zawsze w tej kolejności: `postgres`, `redis`, `elasticsearch`, `rabbitmq`, `keycloak`, `garage`,
   `imgproxy`, `mailpit`. Każda sonda ma limit 1 s, liczony od wysłania żądania. Żądania sond HTTP, połączenie z Redisem
-  i żądanie o kolejki do Management API są wysyłane razem, a odpowiedzi zbierane razem, więc sekcja `system` kosztuje
-  około jednego limitu (najwyżej 1 s), a nie sumę limitów. Sekcja `system` jest zbierana przed odczytem katalogu
-  (liczenie dokumentów w Elasticsearchu ma własny limit 2 s), więc wolne liczenie nie psuje wyników sond. Niedostępna
-  usługa ma `status: "down"` i `latencyMs: null`; endpoint nadal zwraca 200.
-- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`), `outbox.pending` z tabeli transportu `outbox`,
-  liczone do 1000 (`capped: true`, gdy jest ich więcej).
-  `consumers` to liczba subskrybentów AMQP (`basic.consume`) raportowana przez RabbitMQ. Worker Messengera odbiera
-  wiadomości przez `basic.get` (odpytywanie), więc kolejka `events` ma `consumers: 0` także wtedy, gdy worker działa.
-  Stanu workera nie wolno z tego wnioskować.
-- Częściowa awaria nie psuje dashboardu: niedostępne Management API RabbitMQ daje `queues: null`, a Elasticsearch,
-  którego dokumentów nie da się policzyć (niedostępny, `SearchUnavailable`, albo błąd trwały, np. brak aliasu,
-  `SearchIndexError`), daje `searchIndex.indexedProducts: null` i `inSync: false`. Niedostępny Postgres (źródło sekcji
-  `catalog`) daje 503 jako problem details.
+  i żądanie o kolejki do Management API są wysyłane razem, a odpowiedzi zbierane razem, więc endpoint kosztuje około
+  jednego limitu (najwyżej 1 s), a nie sumę limitów. Niedostępna usługa ma `status: "down"` i `latencyMs: null`;
+  endpoint nadal zwraca 200. Dokumentów Elasticsearcha nie liczy (sonda zdrowia wystarcza).
+- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`); liczby konsumentów nie ma: worker Messengera
+  odbiera wiadomości przez `basic.get` (odpytywanie), więc RabbitMQ podaje 0 także wtedy, gdy worker działa. `messages`
+  to kolejki Doctrine (w tym `outbox`) i `failed`.
+- Częściowa awaria nie psuje odpowiedzi: niedostępne Management API RabbitMQ daje `queues: null`. Niedostępny Postgres
+  daje 503 jako problem details.
 
 ### Uwierzytelnianie i uprawnienia
 

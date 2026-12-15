@@ -365,6 +365,9 @@ API:
 Invoicing czyta ustawienia przy wystawieniu dokumentu przez zapytanie aplikacji Configuration (Deptrac:
 `Invoicing_Infrastructure → Configuration_Application`), a sprzedawcę kopiuje na dokument.
 
+Zapis, który coś zmienia, zostawia wpis `shop_settings_revised` w logu strukturalnym (kto, nazwy zmienionych pól i nowa
+wersja, bez wartości: NIP i adres to dane sprzedawcy). Zapis bez zmiany wartości nie jest logowany.
+
 ### Ordering
 
 - **`BillingDetails`** (Domain, opcjonalne na `Order`): typ `company` albo `person`, nazwa albo imię i nazwisko, NIP
