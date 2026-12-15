@@ -8,7 +8,7 @@ use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\CopyWriter;
 use App\DemoData\Copy\Sql;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
 use App\DemoData\Profile\RunContext;
 use Doctrine\DBAL\Connection;
 
@@ -63,9 +63,9 @@ final readonly class ReviewsLoader
             }
         }
         $accounts = new AccountGenerator($context->namespace, $this->people);
-        $moderators = array_map($accounts->staffId(...), StaffRoles::adminNumbers($context->profile->staff));
+        $moderators = array_map($accounts->staffId(...), $accounts->plan()->numbersWith($context->profile->staff, [StaffPlan::MODERATE_REVIEWS]));
         if ([] === $moderators) {
-            throw new \InvalidArgumentException('The profile has no administrator to moderate the reviews.');
+            throw new \InvalidArgumentException('The profile has no staff member with the permission to moderate the reviews.');
         }
         $parameters = [
             'orders' => $context->profile->orders,

@@ -14,7 +14,7 @@ use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Catalog\ProductSpec;
 use App\DemoData\Catalog\VariantSpec;
 use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
 use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\DiscountCodeSpec;
 use App\DemoData\Pricing\PriceGenerator;
@@ -209,18 +209,12 @@ final class OrderGenerator
         $this->traffic = new OrderTraffic($anchor, $orders);
         $this->accounts = new AccountGenerator($namespace, $people);
         $this->companies = new CompanyBuyers($namespace);
-        $shippers = $service = [];
-        for ($number = 1; $number <= $staff; ++$number) {
-            $role = StaffRoles::roleOf($number);
-            if (\in_array($role, ['admin', 'warehouse'], true)) {
-                $shippers[] = $number;
-            }
-            if (\in_array($role, ['admin', 'support'], true)) {
-                $service[] = $number;
-            }
-        }
-        // The first number of a cycle is an admin, so both lists hold at least it.
+        // The actors of the history hold the permission of the operation: the staff who ship, deliver and restock, and the
+        // staff who cancel, take returns and settle refunds. The first number of a cycle is an administrator, so both lists hold at least it.
+        $plan = $this->accounts->plan();
+        $shippers = $plan->numbersWith($staff, [StaffPlan::FULFIL, StaffPlan::RESTOCK]);
         $this->shippers = [] === $shippers ? [1] : $shippers;
+        $service = $plan->numbersWith($staff, [StaffPlan::CANCEL, StaffPlan::RETURN, StaffPlan::REFUNDS]);
         $this->service = [] === $service ? [1] : $service;
 
         $this->codes = $codes->codes();
@@ -332,11 +326,11 @@ final class OrderGenerator
             'settle' => $prng->int(...self::DELAYS['settle']),
         ];
         $staff = [
-            'ship' => $prng->pick($this->shippers),
-            'deliver' => $prng->pick($this->shippers),
-            'cancel' => $prng->pick($this->service),
-            'return' => $prng->pick($this->service),
-            'settle' => $prng->pick($this->service),
+            'ship' => self::actor($prng, $this->shippers),
+            'deliver' => self::actor($prng, $this->shippers),
+            'cancel' => self::actor($prng, $this->service),
+            'return' => self::actor($prng, $this->service),
+            'settle' => self::actor($prng, $this->service),
         ];
         $paymentId = DemoUuid::v7($placedAt->modify(\sprintf('+%d seconds', $delays['pay'])), $prng);
         $usageId = DemoUuid::v7($placedAt, $prng);
@@ -685,7 +679,7 @@ final class OrderGenerator
         $settles = [$draft->delays['settle'], $prng->int(...self::DELAYS['settle'])];
         $restockDraws = [$prng->float(), $prng->float()];
         $restockDelays = [$prng->int(7_200, 4 * 86_400), $prng->int(7_200, 4 * 86_400)];
-        $warehouse = $this->accounts->staff($prng->pick($this->shippers));
+        $warehouse = $this->accounts->staff(self::actor($prng, $this->shippers));
         $late = $prng->float();
         $lateDelay = $prng->int(600, 3 * 86_400);
         $duplicate = $prng->float();
@@ -998,5 +992,16 @@ final class OrderGenerator
         $end = $code->period->endsAt();
 
         return [$this->traffic->indexAt($code->period->startsAt()), null === $end ? $this->orders : $this->traffic->indexAt($end)];
+    }
+
+    /**
+     * A member of the list of the actors of an operation, drawn with one fixed draw, so the staff plan (the length of the
+     * list) moves no other draw of the order.
+     *
+     * @param non-empty-list<int> $actors
+     */
+    private static function actor(Prng $prng, array $actors): int
+    {
+        return $actors[min(\count($actors) - 1, (int) ($prng->float() * \count($actors)))];
     }
 }

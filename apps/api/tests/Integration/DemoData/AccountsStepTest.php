@@ -118,7 +118,7 @@ final class AccountsStepTest extends KernelTestCase
     }
 
     #[\PHPUnit\Framework\Attributes\Group('demo-data-smoke')]
-    public function testTheGeneratedAccountsAreDisabledMembersWithoutCredentialsWithComputedIdsAndTheRolesOfTheirNumbers(): void
+    public function testTheGeneratedAccountsAreDisabledMembersWithoutCredentialsWithComputedIdsAndNoRealmRole(): void
     {
         $this->succeeds(5, 12);
 
@@ -136,19 +136,17 @@ final class AccountsStepTest extends KernelTestCase
                 self::assertSame($account->username, $user['username']);
                 self::assertSame($account->email, $user['email'] ?? null);
                 self::assertSame([$account->firstName, $account->lastName], [$user['firstName'], $user['lastName']]);
-                self::assertFalse($user['enabled']);
+                self::assertSame($staff ? $account->enabled : false, $user['enabled']);
                 self::assertSame([], $user['attributes'] ?? [], 'no attributes');
                 self::assertSame([], $this->realms->json('GET', '/'.$realm.'/users/'.$account->id.'/credentials'), 'no credentials');
                 $roles = array_values(array_intersect($this->realms->realmRoles($realm, $account->id), self::ROLES));
-                self::assertSame($staff ? [$account->role] : [], $roles);
+                self::assertSame([], $roles, 'a generated account has no realm role');
                 if (!$staff) {
                     self::assertIsString($user['email']);
                     self::assertMatchesRegularExpression('/^[a-z-]+\.[a-z-]+\.'.$number.'@example\.(com|net|org)$/D', $user['email']);
                 }
             }
         }
-        self::assertSame('admin', $generator->staff(10)->role);
-        self::assertSame('support', $generator->staff(11)->role);
     }
 
     public function testAGeneratedCustomerCanNeitherLogInNorAskForAResetOfThePassword(): void

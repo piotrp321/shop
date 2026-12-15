@@ -64,14 +64,6 @@ final class InMemoryAccountDirectory implements AccountDirectory
         return array_map(self::account(...), \array_slice($members, $first, $max));
     }
 
-    public function roleMembers(string $role, int $first, int $max): array
-    {
-        $ids = array_keys(array_filter($this->users, static fn (array $user): bool => \in_array($role, $user['roles'], true)));
-        sort($ids);
-
-        return \array_slice(array_map('strval', $ids), $first, $max);
-    }
-
     public function groupsOf(string $userId): ?array
     {
         if (null !== $this->beforeGroupsOf) {
@@ -127,9 +119,9 @@ final class InMemoryAccountDirectory implements AccountDirectory
                         'email' => $account->email,
                         'firstName' => $account->firstName,
                         'lastName' => $account->lastName,
-                        'enabled' => false,
+                        'enabled' => $account->enabled,
                         'groups' => [$groupId],
-                        'roles' => null === $account->role ? [] : [$account->role],
+                        'roles' => [],
                     ];
                 }
             }
@@ -176,16 +168,16 @@ final class InMemoryAccountDirectory implements AccountDirectory
     }
 
     /**
-     * A change made by hand in the admin console: the account enabled, a role added, the groups left.
+     * A change made by hand in the admin console: the account enabled or disabled, the groups left.
      */
     public function enable(string $id): void
     {
         $this->users[$id]['enabled'] = true;
     }
 
-    public function grantRole(string $id, string $role): void
+    public function disable(string $id): void
     {
-        $this->users[$id]['roles'] = [...$this->users[$id]['roles'], $role];
+        $this->users[$id]['enabled'] = false;
     }
 
     public function leaveGroups(string $id): void

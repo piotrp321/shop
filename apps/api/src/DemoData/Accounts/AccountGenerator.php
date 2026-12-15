@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\DemoData\Accounts;
 
 use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
+use App\DemoData\Identity\StaffProfile;
 use App\DemoData\Random\Prng;
 
 /**
@@ -32,10 +33,25 @@ final readonly class AccountGenerator
      */
     private const float MORE_ADDRESSES_SHARE = 0.35;
 
+    private StaffUsernames $staffLogins;
+    private StaffPlan $plan;
+
     public function __construct(
         private string $namespace,
         private PersonDictionaries $people,
     ) {
+        $this->staffLogins = new StaffUsernames();
+        $this->plan = new StaffPlan($namespace);
+    }
+
+    public function plan(): StaffPlan
+    {
+        return $this->plan;
+    }
+
+    public function staffProfile(int $number): StaffProfile
+    {
+        return $this->plan->of(self::checked($number));
     }
 
     public function fingerprint(): string
@@ -50,7 +66,7 @@ final readonly class AccountGenerator
 
     public function staffId(int $number): string
     {
-        return DemoUuid::v5($this->namespace, 'staff:'.$this->fingerprint().':'.self::checked($number));
+        return DemoUuid::v5($this->namespace, 'staff:'.$this->people->staffFingerprint().':'.self::checked($number));
     }
 
     /**
@@ -61,17 +77,32 @@ final readonly class AccountGenerator
         $person = $this->person('customer', $number);
         $email = $person->email((string) $number);
 
-        return new GeneratedAccount($this->customerId($number), $number, $email, $email, $person->firstName, $person->lastName, null, $person);
+        return new GeneratedAccount($this->customerId($number), $number, $email, $email, $person->firstName, $person->lastName, false, $person);
     }
 
     /**
-     * A staff member of the realm backoffice: the username `<first>.<last>.<n>`, no e-mail address, the role of the number.
+     * A staff member of the realm backoffice: the username `<first letter>.<last>` (the number of the occurrence after it
+     * from the second one), no e-mail address, no realm role, enabled as the plan says. The access is the assignments
+     * of the plan (StaffPlan), not of Keycloak.
      */
     public function staff(int $number): GeneratedAccount
     {
         $person = $this->person('staff', $number);
 
-        return new GeneratedAccount($this->staffId($number), $number, $person->login.'.'.$number, null, $person->firstName, $person->lastName, StaffRoles::roleOf($number), $person);
+        return new GeneratedAccount($this->staffId($number), $number, $this->staffUsername($number), null, $person->firstName, $person->lastName, $this->plan->of($number)->active, $person);
+    }
+
+    /**
+     * The usernames are unique among the staff: the first holder of `a.kowalski` keeps it, the next ones get `a.kowalski2`,
+     * `a.kowalski3` (a surname has no digits, so a suffix never meets another login). Computed in the order of the numbers.
+     */
+    private function staffUsername(int $number): string
+    {
+        return $this->staffLogins->usernameOf($number, function (int $n): string {
+            $person = $this->person('staff', $n);
+
+            return substr(Transliteration::login($person->firstName), 0, 1).'.'.Transliteration::login($person->lastName);
+        });
     }
 
     /**
