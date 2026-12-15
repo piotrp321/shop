@@ -61,7 +61,7 @@ final class FormerStaffRolesEquivalenceTest extends WebTestCase
     {
         $matrix = json_decode((string) file_get_contents(self::FIXTURE), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($matrix);
-        self::assertCount(127, $matrix);
+        self::assertCount(128, $matrix);
 
         /** @var array<string, list<string>> $matrix */
         return $matrix;

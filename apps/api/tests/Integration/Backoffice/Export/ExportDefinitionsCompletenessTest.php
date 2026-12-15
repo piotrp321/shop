@@ -66,6 +66,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/shop-settings' => 'the settings of the shop (one object, not a list)',
         '/api/v1/admin/staff' => 'the staff accounts of the panel: not in the export spec',
         '/api/v1/admin/stock-transfers' => 'the stock transfers: no export in docs/features/stock-transfers/spec.md (a decision of the owner if wanted)',
+        '/api/v1/admin/system' => 'the state of the stack: services and queues, not a list of records',
         '/api/v1/admin/tax-classes' => 'a fixed dictionary of the product form',
     ];
 

@@ -170,6 +170,7 @@ final class AdminRouteAccessTest extends WebTestCase
         'POST /api/v1/admin/stock-transfers' => P::INVENTORY_STOCK_CHANGE,
         'GET /api/v1/admin/stock-transfers/{id}' => P::INVENTORY_STOCK_VIEW,
         'POST /api/v1/admin/stock-transfers/{id}/status-changes' => P::INVENTORY_STOCK_CHANGE,
+        'GET /api/v1/admin/system' => P::SYSTEM_STATUS_VIEW,
         'GET /api/v1/admin/tax-classes' => P::CATALOG_PRODUCTS_VIEW,
         'PUT /api/v1/admin/variants/{variantId}/price' => P::PRICING_PRICES_CHANGE,
         'GET /api/v1/admin/variants/{variantId}/price-history' => P::PRICING_PRICES_VIEW,

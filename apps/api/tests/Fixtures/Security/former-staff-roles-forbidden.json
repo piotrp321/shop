@@ -116,6 +116,7 @@
   "POST /api/v1/admin/stock-transfers": ["support", "marketing"],
   "GET /api/v1/admin/stock-transfers/{id}": [],
   "POST /api/v1/admin/stock-transfers/{id}/status-changes": ["support", "marketing"],
+  "GET /api/v1/admin/system": ["support", "warehouse", "marketing"],
   "GET /api/v1/admin/tax-classes": [],
   "PUT /api/v1/admin/variants/{variantId}/price": ["support", "warehouse", "marketing"],
   "GET /api/v1/admin/variants/{variantId}/price-history": [],
