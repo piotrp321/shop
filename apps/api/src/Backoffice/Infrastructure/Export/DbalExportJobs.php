@@ -16,6 +16,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Type;
 use Doctrine\DBAL\Types\Types;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -28,8 +29,20 @@ final readonly class DbalExportJobs implements ExportJobs
 {
     private const string COLUMNS = 'id, type, staff_id, staff_name, filters, filter_labels, status, created_at, started_at, finished_at, rows, size, error, expires_at, file_name';
 
-    public function __construct(private Connection $connection, private StaffNotifications $notifications)
-    {
+    /** The jobs whose written size takes room (R5); a failed or cancelled job has its upload aborted and its object deleted. */
+    private const string TAKING_ROOM = "status IN ('pending', 'running', 'completed')";
+
+    /**
+     * The size a batch records stays within the room of all files (R5): the other jobs' sizes are read under one lock of
+     * all writes of a size, so two batches finishing their parts at once count each other.
+     */
+    private const string WITHIN_ROOM = 'AND (SELECT coalesce(sum(other.size), 0) FROM backoffice_export other WHERE other.'.self::TAKING_ROOM.' AND other.id <> backoffice_export.id) + ? <= ?';
+
+    public function __construct(
+        private Connection $connection,
+        private StaffNotifications $notifications,
+        #[Autowire(param: 'app.exports.storage_limit')] private int $storageLimit,
+    ) {
     }
 
     public function lockStaff(string $staffId): void
@@ -50,8 +63,7 @@ final readonly class DbalExportJobs implements ExportJobs
 
     public function storageUsed(): int
     {
-        // A failed or cancelled job has its upload aborted and its object deleted: its written size takes no room.
-        return self::int($this->connection->fetchOne("SELECT coalesce(sum(size), 0) FROM backoffice_export WHERE status IN ('pending', 'running', 'completed')"));
+        return self::int($this->connection->fetchOne('SELECT coalesce(sum(size), 0) FROM backoffice_export WHERE '.self::TAKING_ROOM));
     }
 
     public function create(string $id, string $type, string $staffId, string $staffName, array $filters, array $filterLabels, string $fileName, \DateTimeImmutable $createdAt, \DateTimeImmutable $expiresAt): void
@@ -270,37 +282,43 @@ final readonly class DbalExportJobs implements ExportJobs
 
     /**
      * Step 3 of a batch (E7), in the caller's transaction: the part, the cursor and the counts, and the number of the next
-     * batch; the lease is released.
+     * batch; the lease is released. A size beyond the room of all files records nothing (StorageFull).
      *
      * @param array<string, mixed>     $cursor
      * @param array<array-key, string> $parts
      */
     public function advance(string $id, string $token, array $cursor, array $parts, int $rows, int $size, int $nextBatch): LeaseState
     {
+        $this->lockRoom();
+
         return $this->conditional(
             "UPDATE backoffice_export SET cursor = ?, parts = ?, rows = ?, size = ?, next_batch = ?, claim_token = NULL, claimed_until = NULL
-             WHERE id = ? AND claim_token = ? AND status = 'running'",
-            [json_encode((object) $cursor, \JSON_THROW_ON_ERROR), json_encode((object) $parts, \JSON_THROW_ON_ERROR), $rows, $size, $nextBatch, $id, $token],
+             WHERE id = ? AND claim_token = ? AND status = 'running' ".self::WITHIN_ROOM,
+            [json_encode((object) $cursor, \JSON_THROW_ON_ERROR), json_encode((object) $parts, \JSON_THROW_ON_ERROR), $rows, $size, $nextBatch, $id, $token, $size, $this->storageLimit],
             $id,
             $token,
+            limited: true,
         );
     }
 
     /**
-     * The last step of a completed job: the file is complete in the bucket.
+     * The last step of a completed job: the file is complete in the bucket. A size beyond the room of all files records
+     * nothing (StorageFull).
      *
      * @param array<array-key, string> $parts
      */
     public function complete(string $id, string $token, array $parts, int $rows, int $size): LeaseState
     {
         return $this->connection->transactional(function () use ($id, $token, $parts, $rows, $size): LeaseState {
+            $this->lockRoom();
             $state = $this->conditional(
                 "UPDATE backoffice_export SET status = 'completed', finished_at = now(), parts = ?, rows = ?, size = ?, cursor = NULL, upload_id = NULL,
                         claim_token = NULL, claimed_until = NULL
-                 WHERE id = ? AND claim_token = ? AND status = 'running'",
-                [json_encode((object) $parts, \JSON_THROW_ON_ERROR), $rows, $size, $id, $token],
+                 WHERE id = ? AND claim_token = ? AND status = 'running' ".self::WITHIN_ROOM,
+                [json_encode((object) $parts, \JSON_THROW_ON_ERROR), $rows, $size, $id, $token, $size, $this->storageLimit],
                 $id,
                 $token,
+                limited: true,
             );
             if (LeaseState::Held === $state) {
                 $this->notifyOwner($id, NotificationType::ExportFinished, 'finished_at');
@@ -359,16 +377,35 @@ final readonly class DbalExportJobs implements ExportJobs
     }
 
     /**
-     * @param list<mixed> $parameters
+     * The lock of all writes of a size (WITHIN_ROOM), until the end of the caller's transaction; held for one statement.
      */
-    private function conditional(string $sql, array $parameters, string $id, string $token): LeaseState
+    private function lockRoom(): void
+    {
+        if (!$this->connection->isTransactionActive()) {
+            throw new \LogicException('The lock of the room of the exports needs the transaction of the write.');
+        }
+        $this->connection->executeQuery("SELECT pg_advisory_xact_lock(hashtextextended('backoffice_export:room', 0))");
+    }
+
+    /**
+     * @param list<mixed> $parameters
+     * @param bool        $limited    the statement also checks the room (WITHIN_ROOM): a running job under the token was refused for it
+     */
+    private function conditional(string $sql, array $parameters, string $id, string $token, bool $limited = false): LeaseState
     {
         if (1 === $this->connection->executeStatement($sql, $parameters)) {
             return LeaseState::Held;
         }
         $row = $this->connection->fetchAssociative('SELECT status, claim_token FROM backoffice_export WHERE id = ?', [$id]);
+        if (false === $row || $row['claim_token'] !== $token) {
+            return LeaseState::Lost;
+        }
 
-        return false !== $row && $row['claim_token'] === $token && ExportStatus::Cancelled->value === $row['status'] ? LeaseState::Cancelled : LeaseState::Lost;
+        return match ($row['status']) {
+            ExportStatus::Cancelled->value => LeaseState::Cancelled,
+            ExportStatus::Running->value => $limited ? LeaseState::StorageFull : LeaseState::Lost,
+            default => LeaseState::Lost,
+        };
     }
 
     /**

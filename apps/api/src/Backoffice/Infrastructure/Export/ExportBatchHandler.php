@@ -18,11 +18,14 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * short transaction; (2) outside it the pages of the source up to the size of a part, the lease renewed after each,
  * and the part sent under the number of the batch; (3) the position and the next batch in a short transaction, only
  * while the lease is held, or the completion of the file. A lost lease stops the batch without an effect; a job
- * cancelled meanwhile is cleaned up by the batch that sees it.
+ * cancelled meanwhile is cleaned up by the batch that sees it; a file that would exceed the room of all files (R5)
+ * fails its job, and the batch aborts its upload or deletes the completed object.
  */
 #[AsMessageHandler(bus: 'indexing.bus')]
 final readonly class ExportBatchHandler
 {
+    public const string STORAGE_FULL = 'Brak miejsca na pliki eksportów: ten plik przekroczyłby limit. Usuń stare eksporty albo zawęź filtry i uruchom eksport ponownie.';
+
     public function __construct(
         private DbalExportJobs $jobs,
         private ModuleExportTypes $types,
@@ -128,9 +131,12 @@ final readonly class ExportBatchHandler
             }
             $this->files->complete($id, $uploadId, $parts);
             $state = $this->jobs->complete($id, $claim->token, $parts, $totalRows, $size);
+            if (LeaseState::StorageFull === $state) {
+                $this->jobs->fail($id, self::STORAGE_FULL);
+            }
             $source->close($cursor);
-            if (LeaseState::Cancelled === $state) {
-                // Cancelled between the last page and the completion: the file is complete but nobody wants it.
+            if (LeaseState::Cancelled === $state || LeaseState::StorageFull === $state) {
+                // Cancelled between the last page and the completion, or beyond the room: the file is complete but nobody gets it.
                 $this->files->discard($id, null);
                 $this->jobs->cleanedUp($id);
             }
@@ -146,7 +152,10 @@ final readonly class ExportBatchHandler
 
             return $state;
         });
-        if (LeaseState::Cancelled === $state) {
+        if (LeaseState::StorageFull === $state) {
+            $this->jobs->fail($id, self::STORAGE_FULL);
+        }
+        if (LeaseState::Cancelled === $state || LeaseState::StorageFull === $state) {
             $this->cleanUp($id, $source, $uploadId, $cursor);
         }
     }
