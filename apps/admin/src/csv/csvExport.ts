@@ -58,6 +58,25 @@ export function exportTypeLabel(type: string): string {
   return type in TYPES ? TYPES[type as ExportType].label : type;
 }
 
+/** The grids the staff member may export (U2), in the order of the list of the exports; only hides choices, the API checks it. */
+export function exportTypesFor(staff: StaffMe | null): { value: ExportType; label: string }[] {
+  return (Object.keys(TYPES) as ExportType[]).filter((type) => TYPES[type].allowed(staff)).map((type) => ({ value: type, label: TYPES[type].label }));
+}
+
+/** Whether the value is a grid the panel knows: the address of the list of the exports is closed to these. */
+export const isExportType = (value: string): value is ExportType => Object.hasOwn(TYPES, value);
+
+export type TransferBadgeVariant = "info" | "warning" | "success" | "danger" | "neutral";
+
+/** The statuses of an export job with their Polish names and the colour of their badge: the list and its filter use these. */
+export const EXPORT_STATUSES: Record<ExportJob["status"], { label: string; variant: TransferBadgeVariant }> = {
+  pending: { label: "W kolejce", variant: "neutral" },
+  running: { label: "W toku", variant: "info" },
+  completed: { label: "Gotowy", variant: "success" },
+  failed: { label: "Błąd", variant: "danger" },
+  cancelled: { label: "Anulowany", variant: "neutral" },
+};
+
 /** Whether the staff member may export the grid (U2); only hides the button, the API checks it. */
 export function canExport(staff: StaffMe | null, type: ExportType): boolean {
   return TYPES[type].allowed(staff);

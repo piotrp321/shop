@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
+import ListSelect from "@/components/list/ListSelect.vue";
 import { POLL_INTERVAL_MS } from "@/csv/useExportList";
-import { formatDateTime } from "@/prices/format";
+import { formatDate, formatDateTime, formatTime } from "@/prices/format";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 import ExportsView from "@/views/ExportsView.vue";
 
@@ -89,6 +90,13 @@ describe("ExportsView", () => {
     vi.useRealTimers();
   });
 
+  /** Chooses a value in the select of a filter by the test id of the field. */
+  const pick = (testid: string, value: string) =>
+    wrapper!
+      .findAllComponents(ListSelect)
+      .find((select) => select.props("testid") === testid)!
+      .getComponent({ name: "Select" })
+      .vm.$emit("update:modelValue", value);
   const flat = (value: string) => value.replace(/\s+/g, " ").trim();
   const confirmButton = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => flat(button.textContent ?? "") === name)!;
 
@@ -113,7 +121,8 @@ describe("ExportsView", () => {
     const rows = wrapper.findAll("[data-testid=export-row]");
     expect(rows.map((row) => row.get("[data-testid=export-type]").text())).toEqual(["Produkty", "Zamówienia", "Stany magazynowe"]);
     expect(rows[0]!.get("[data-testid=export-author]").text()).toBe("Anna Nowak");
-    expect(rows[0]!.get("[data-testid=export-created]").text()).toBe(formatDateTime("2026-12-07T14:30:00+00:00"));
+    expect(rows[0]!.get("[data-testid=export-created]").text()).toBe(`${formatDate("2026-12-07T14:30:00+00:00")}${formatTime("2026-12-07T14:30:00+00:00")}`);
+    expect(rows[0]!.get("[data-testid=export-file-name]").text()).toBe("produkty-2026-12-07-1530.csv");
     expect(rows.map((row) => row.get("[data-testid=export-filters]").text())).toEqual(["Status: Opublikowany", "Bez filtrów", "Poziom: Niski, Kategoria: Sport"]);
     expect(rows.map((row) => row.get("[data-testid=export-status]").text())).toEqual(["Gotowy", "Błąd", "W kolejce"]);
     expect(rows[1]!.get("[data-testid=export-error]").text()).toBe("Eksport przerwany.");
@@ -137,7 +146,7 @@ describe("ExportsView", () => {
   it("says when there are no exports yet, and shows the error of the list with a retry", async () => {
     serve([]);
     wrapper = await mountView();
-    expect(wrapper.get("[data-testid=empty]").text()).toContain("Nie ma jeszcze eksportów.");
+    expect(wrapper.get("[data-testid=empty]").text()).toContain("Eksport uruchomisz przyciskiem „Eksportuj CSV” na liście, którą chcesz zapisać.");
     wrapper.unmount();
 
     serve(500, [job("e-1")]);
@@ -207,7 +216,7 @@ describe("ExportsView", () => {
       wrapper = await mountView(["admin"]);
 
       expect(wrapper.get("[data-testid=export-author-filter]").text()).toBe("Autor: Wszyscy");
-      wrapper.getComponent({ name: "Select" }).vm.$emit("update:modelValue", "mine");
+      pick("export-author-filter", "mine");
       await flushPromises();
 
       expect(wrapper.router.currentRoute.value.query.author).toBe("mine");
@@ -219,6 +228,36 @@ describe("ExportsView", () => {
       wrapper = await mountView([role]);
 
       expect(wrapper.find("[data-testid=export-author-filter]").exists()).toBe(false);
+    });
+  });
+
+  describe("type and status filters", () => {
+    it("are read from the address, sent to the API, and an unknown value is dropped", async () => {
+      serve([job("e-1")]);
+      wrapper = await mountView(["admin"], "/exports?type=orders&status=failed");
+      expect(queries()).toEqual([{ type: "orders", status: "failed" }]);
+      expect(wrapper.get("[data-testid=export-type-filter]").text()).toBe("Zamówienia");
+      expect(wrapper.get("[data-testid=export-status-filter]").text()).toBe("Błąd");
+
+      pick("export-status-filter", "completed");
+      await flushPromises();
+      expect(queries().at(-1)).toEqual({ type: "orders", status: "completed" });
+      pick("export-type-filter", "__all__");
+      await flushPromises();
+      expect(queries().at(-1)).toEqual({ status: "completed" });
+      expect(wrapper.router.currentRoute.value.query).toEqual({ status: "completed" });
+
+      wrapper.unmount();
+      mocks.get.mockClear();
+      serve([]);
+      wrapper = await mountView(["admin"], "/exports?type=nope&status=nope");
+      expect(queries()).toEqual([{}]);
+    });
+
+    it("say there are no results for the filters instead of the onboarding text", async () => {
+      serve([]);
+      wrapper = await mountView(["admin"], "/exports?status=failed");
+      expect(wrapper.get("[data-testid=empty]").text()).toContain("Brak wyników dla wybranych filtrów.");
     });
   });
 

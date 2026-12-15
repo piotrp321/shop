@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Ban, Download, History, RotateCw, Trash2 } from "lucide-vue-next";
+import { Ban, CircleDot, Download, History, Layers, RotateCw, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { toast } from "vue-sonner";
 import { canViewAllExports } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
@@ -16,14 +17,14 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SelectItem } from "@/components/ui/select";
-import { type ExportJob, exportTypeLabel } from "@/csv/csvExport";
+import { EXPORT_STATUSES as STATUSES, type ExportJob, exportTypeLabel, exportTypesFor } from "@/csv/csvExport";
 import { type ExportActionResult, type ExportAuthor, type ExportDownload, isActive, useExportList } from "@/csv/useExportList";
 import { focusAfterAction } from "@/lib/focus";
 import { formatDateTime } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
 
 const list = useExportList();
-const { query, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+const { query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // Only the administrator sees the jobs of others; the API shows everyone else their own either way.
 const auth = useAuthStore();
@@ -42,14 +43,20 @@ function selectAuthor(value: unknown): void {
   }
 }
 
-type BadgeVariant = "info" | "warning" | "success" | "danger" | "neutral";
-const STATUSES: Record<ExportJob["status"], { label: string; variant: BadgeVariant }> = {
-  pending: { label: "W kolejce", variant: "neutral" },
-  running: { label: "W toku", variant: "info" },
-  completed: { label: "Gotowy", variant: "success" },
-  failed: { label: "Błąd", variant: "danger" },
-  cancelled: { label: "Anulowany", variant: "neutral" },
-};
+// The filters „Typ” and „Status”: „Wszystkie” is no parameter in the address and none in the request.
+const ALL = "__all__";
+const typeOptions = computed(() => exportTypesFor(auth.staff));
+const STATUS_OPTIONS = (Object.keys(STATUSES) as ExportJob["status"][]).map((value) => ({ value, label: STATUSES[value].label }));
+const typeFilterLabel = computed(() => typeOptions.value.find((option) => option.value === query.value.type)?.label ?? "Wszystkie");
+const statusFilterLabel = computed(() => (query.value.status === null ? "Wszystkie" : STATUSES[query.value.status].label));
+
+function selectType(value: unknown): void {
+  list.setType(typeOptions.value.find((option) => option.value === value)?.value ?? null);
+}
+
+function selectStatus(value: unknown): void {
+  list.setStatus(STATUS_OPTIONS.find((option) => option.value === value)?.value ?? null);
+}
 
 const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
 const decimal = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
@@ -238,15 +245,56 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
 
     <Card class="gap-0 py-0">
       <ListToolbar
-        :filtered="false"
+        :filtered="filtered"
         :per-page="query.perPage"
         @update:per-page="list.setPerPage"
+        @clear="list.clearFilters"
       >
-        <template
-          v-if="seesAll"
-          #filters
-        >
+        <template #filters>
           <ListSelect
+            label="Typ"
+            :icon="Layers"
+            :empty-value="ALL"
+            :model-value="query.type ?? ALL"
+            :value-text="typeFilterLabel"
+            testid="export-type-filter"
+            class="md:w-52"
+            @update:model-value="selectType"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in typeOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            label="Status"
+            :icon="CircleDot"
+            :empty-value="ALL"
+            :model-value="query.status ?? ALL"
+            :value-text="statusFilterLabel"
+            testid="export-status-filter"
+            class="md:w-52"
+            @update:model-value="selectStatus"
+          >
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in STATUS_OPTIONS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <ListSelect
+            v-if="seesAll"
             label="Autor"
             :model-value="query.author"
             :value-text="authorLabel ?? ''"
@@ -279,19 +327,25 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
         :retry="list.retry"
       >
         <template #cell-type="{ row }">
-          <span
-            data-testid="export-type"
-            class="font-bold text-heading"
-          >{{ exportTypeLabel(row.type) }}</span>
+          <div class="flex min-w-0 flex-col">
+            <span
+              data-testid="export-type"
+              class="font-bold text-heading"
+            >{{ exportTypeLabel(row.type) }}</span>
+            <span
+              data-testid="export-file-name"
+              class="text-xs wrap-anywhere text-muted-foreground"
+            >{{ row.fileName }}</span>
+          </div>
         </template>
         <template #cell-author="{ row }">
           <span data-testid="export-author">{{ row.staffName }}</span>
         </template>
         <template #cell-createdAt="{ row }">
-          <span
-            data-testid="export-created"
-            class="whitespace-nowrap"
-          >{{ formatDateTime(row.createdAt) }}</span>
+          <DateTimeCell
+            :moment="row.createdAt"
+            testid="export-created"
+          />
         </template>
         <template #cell-filters="{ row }">
           <span
@@ -335,9 +389,10 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
         </template>
         <template #empty>
           <ListEmpty
-            :filtered="false"
+            :filtered="filtered"
             :later-page="hasPrevious"
-            empty-text="Nie ma jeszcze eksportów. Dodasz je przyciskiem „Eksportuj CSV” na liście produktów, cen, stanów albo zamówień."
+            empty-text="Eksport uruchomisz przyciskiem „Eksportuj CSV” na liście, którą chcesz zapisać."
+            @clear="list.clearFilters"
           />
         </template>
       </DataTable>

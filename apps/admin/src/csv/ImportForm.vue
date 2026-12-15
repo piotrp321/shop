@@ -1,12 +1,11 @@
 <script setup lang="ts">
+import { UploadCloud } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import FormField from "@/components/FormField.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { INPUT_CLASS } from "@/components/ui/input/inputClass";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import { focusAfterAction } from "@/lib/focus";
 import { downloadTemplate, type ImportJob, type ImportType, importTypesFor, uploadImport } from "./csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -71,9 +70,49 @@ function selectType(value: unknown): void {
   }
 }
 
-function pickFile(event: Event): void {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+const KILOBYTE = 1024;
+const sizeOf = (bytes: number) => (bytes < KILOBYTE * KILOBYTE ? `${decimal.format(bytes / KILOBYTE)} kB` : megabytes(bytes));
+
+// The one way a file becomes the chosen one: the input and the drop zone both end here.
+function setFile(chosen: File | null): void {
+  file.value = chosen;
   errors.value.file = [];
+}
+
+function pickFile(event: Event): void {
+  setFile((event.target as HTMLInputElement).files?.[0] ?? null);
+}
+
+const dragging = ref(false);
+const dropZone = ref<HTMLElement | null>(null);
+
+function dragOver(event: DragEvent): void {
+  if (sending.value) {
+    return;
+  }
+  event.preventDefault();
+  dragging.value = true;
+}
+
+function dragLeave(event: DragEvent): void {
+  if (!dropZone.value?.contains(event.relatedTarget as Node | null)) {
+    dragging.value = false;
+  }
+}
+
+function dropFile(event: DragEvent): void {
+  event.preventDefault();
+  dragging.value = false;
+  if (sending.value) {
+    return;
+  }
+  setFile(event.dataTransfer?.files?.[0] ?? null);
+}
+
+function browse(): void {
+  if (!sending.value) {
+    fileInput.value?.click();
+  }
 }
 
 function focusFirstOnOpen(event: Event): void {
@@ -232,19 +271,62 @@ async function start(): Promise<void> {
           error-testid="import-file-error"
         >
           <template #default="{ describedBy, invalid }">
-            <input
-              id="import-file-input"
-              ref="fileInput"
-              data-testid="import-file"
-              type="file"
-              accept=".csv,text/csv"
-              :class="cn(INPUT_CLASS, 'aria-invalid:border-destructive', 'h-auto py-2 file:mr-3 file:border-0 file:bg-transparent file:font-semibold')"
-              :disabled="sending"
-              :aria-invalid="invalid"
-              :aria-describedby="describedBy"
-              aria-required="true"
-              @change="pickFile"
+            <div
+              ref="dropZone"
+              data-testid="import-dropzone"
+              :class="[
+                'flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-5 text-center transition-colors focus-within:border-interface',
+                dragging ? 'border-interface bg-interface-soft' : 'border-input-border',
+              ]"
+              @dragenter="dragOver"
+              @dragover="dragOver"
+              @dragleave="dragLeave"
+              @drop="dropFile"
             >
+              <span
+                class="flex size-11 items-center justify-center rounded-full bg-status-info-soft text-status-info"
+                aria-hidden="true"
+              >
+                <UploadCloud class="size-6" />
+              </span>
+              <p class="text-lg font-semibold text-heading">
+                Upuść plik CSV tutaj
+              </p>
+              <p class="text-sm text-muted-foreground">
+                albo wybierz go z dysku
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="import-browse"
+                :aria-disabled="sending ? 'true' : undefined"
+                @click="browse"
+              >
+                Wybierz plik
+              </Button>
+              <p
+                v-if="file"
+                data-testid="import-file-name"
+                class="text-sm wrap-anywhere text-foreground"
+              >
+                {{ file.name }} <span class="whitespace-nowrap text-muted-foreground">({{ sizeOf(file.size) }})</span>
+              </p>
+              <input
+                id="import-file-input"
+                ref="fileInput"
+                data-testid="import-file"
+                type="file"
+                accept=".csv,text/csv"
+                class="sr-only"
+                tabindex="-1"
+                :disabled="sending"
+                :aria-invalid="invalid"
+                :aria-describedby="describedBy"
+                aria-required="true"
+                @change="pickFile"
+              >
+            </div>
           </template>
         </FormField>
         <p

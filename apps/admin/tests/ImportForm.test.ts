@@ -191,6 +191,21 @@ describe("ImportForm", () => {
     expect(mocks.put).not.toHaveBeenCalled();
   });
 
+  it("takes a dropped file like a chosen one: shows its name and size and sends it", async () => {
+    api();
+    wrapper = await mountForm();
+    const zone = page().get("[data-testid=import-dropzone]");
+    const dropped = new File(["x".repeat(2048)], "zrzut.csv", { type: "text/csv" });
+    await zone.trigger("dragover");
+    expect(zone.classes()).toContain("bg-interface-soft");
+    await zone.trigger("drop", { dataTransfer: { files: [dropped] } });
+
+    expect(zone.classes()).not.toContain("bg-interface-soft");
+    expect(page().get("[data-testid=import-file-name]").text()).toBe("zrzut.csv (2 kB)");
+    await send();
+    expect(calls("/api/v1/admin/imports")[0]![1].body).toMatchObject({ fileName: "zrzut.csv", size: 2048 });
+  });
+
   it("asks for a file before sending, with the focus on the field", async () => {
     api();
     wrapper = await mountForm();

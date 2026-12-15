@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 import { canImportPrices, canImportProducts, canImportStock } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
+import type { TransferBadgeVariant } from "./csvExport";
 
 export type ImportJob = components["schemas"]["ImportResponse"];
 
@@ -25,6 +26,21 @@ export function importTypeLabel(type: string): string {
 export function importTypesFor(staff: StaffMe | null): { value: ImportType; label: string }[] {
   return (Object.keys(TYPES) as ImportType[]).filter((type) => TYPES[type].allowed(staff)).map((type) => ({ value: type, label: TYPES[type].label }));
 }
+
+/** Whether the value is a type the panel knows: the address of the list of the imports is closed to these. */
+export const isImportType = (value: string): value is ImportType => Object.hasOwn(TYPES, value);
+
+/** The statuses of an import job with their Polish names and the colour of their badge: the list and its filter use these. */
+export const IMPORT_STATUSES: Record<ImportJob["status"], { label: string; variant: TransferBadgeVariant }> = {
+  pending: { label: "Oczekuje na plik", variant: "neutral" },
+  validating: { label: "Walidacja", variant: "info" },
+  awaiting_approval: { label: "Do zatwierdzenia", variant: "warning" },
+  running: { label: "W toku", variant: "info" },
+  completed: { label: "Zakończony", variant: "success" },
+  completed_with_errors: { label: "Zakończony z błędami", variant: "warning" },
+  failed: { label: "Nieudany", variant: "danger" },
+  cancelled: { label: "Anulowany", variant: "neutral" },
+};
 
 /** Whether the staff member may import anything: the menu item, the route „Importy” and „Nowy import”. */
 export function canImportAny(staff: StaffMe | null): boolean {
