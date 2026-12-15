@@ -100,6 +100,13 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
         self::assertSame([], $this->json()['items'], 'Nothing was created.');
     }
 
+    public function testARoleThatDoesNotExistIsAViolationOfTheRolesField(): void
+    {
+        $this->send('PUT', '/api/v1/admin/staff/'.self::ANNA.'/access', ['roleIds' => ['0193b5a0-0000-7000-8000-0000000000ff'], 'permissions' => [], 'expectedVersion' => 0]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('roleIds', $this->rows('violations')[0]['propertyPath']);
+    }
+
     public function testTheNameIsUniqueWithoutRegardToCaseAndAStaleVersionIsAConflict(): void
     {
         $id = $this->createRole('Zmiana nocna', [P::ORDERS_VIEW]);

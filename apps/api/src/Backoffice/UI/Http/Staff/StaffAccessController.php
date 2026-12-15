@@ -10,6 +10,7 @@ use App\Backoffice\Application\Access\ChangeStaffAccess;
 use App\Backoffice\Application\Access\GetAccessHistory;
 use App\Backoffice\Application\Access\GetStaffAccess;
 use App\Backoffice\Application\Access\StaffAccessView;
+use App\Backoffice\Application\Access\UnknownRoles;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Shared\UI\Http\ProblemResponse;
@@ -21,11 +22,15 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * The roles and the direct permissions of one staff member (docs/features/staff-rbac/spec.md, "Kontrakt API").
@@ -92,7 +97,12 @@ final class StaffAccessController
     #[IsGranted(PermissionCatalog::STAFF_ROLES_MANAGE)]
     public function change(string $id, #[RequiredKeysBody] StaffAccessRequest $access, #[CurrentUser] AuthenticatedStaffMember $actor): JsonResponse
     {
-        $this->commandBus->dispatch(new ChangeStaffAccess($id, AccessActor::of($actor), $access->expectedVersion(), $access->roleIds(), $access->permissions()));
+        try {
+            $this->commandBus->dispatch(new ChangeStaffAccess($id, AccessActor::of($actor), $access->expectedVersion(), $access->roleIds(), $access->permissions()));
+        } catch (UnknownRoles $unknown) {
+            // The field of the violation, as for every other invalid input of the body.
+            throw new UnprocessableEntityHttpException(previous: new ValidationFailedException($access, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $access, 'roleIds', $access->roleIds())])));
+        }
 
         return $this->access($id, $actor);
     }
