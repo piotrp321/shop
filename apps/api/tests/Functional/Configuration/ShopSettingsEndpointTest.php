@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Configuration;
 
 use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Unit\Ordering\SpyLogger;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -54,6 +55,22 @@ final class ShopSettingsEndpointTest extends WebTestCase
         );
         $this->assertNotStored();
         self::assertSame($settings, $this->send('GET'));
+    }
+
+    public function testAChangedRevisionIsLoggedAfterTheSaveWithTheFieldNamesOnly(): void
+    {
+        $this->client->disableReboot();
+        $logger = new SpyLogger();
+        self::getContainer()->set('logger', $logger);
+        $this->send('PUT', $this->body());
+        $this->send('PUT', $this->body(['sellerCity' => 'Gdynia', 'version' => 2]));
+        $this->send('PUT', $this->body(['sellerCity' => 'Gdynia', 'version' => 3]));
+
+        $records = array_values(array_filter($logger->records, static fn (array $record): bool => 'shop_settings_revised' === $record[1] && ['sellerCity'] === $record[2]['fields']));
+        self::assertCount(1, $records, 'The revision of the city is logged once, the one that changes nothing is not.');
+        self::assertSame(3, $records[0][2]['version']);
+        self::assertIsString($records[0][2]['actor']);
+        self::assertStringNotContainsString('Gdynia', json_encode($records[0][2], \JSON_THROW_ON_ERROR));
     }
 
     public function testAChangeOfAnotherVersionIsAConflictAndChangesNothing(): void
