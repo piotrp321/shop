@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Dashboard
-         * @description Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The system status (services, outbox, queues, search index) only for administrators; for other roles `system` is null. A service that is down, a broker whose management API does not answer (`queues` is null) or a search index that cannot be counted (`indexedProducts` is null, `inSync` is false) does not fail the request.
+         * @description Catalogue numbers and the queues of work for every staff member: each queue only for the roles that handle it (`queues` fields are null for the others), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only for administrators (`sales` is null for other roles). The state of the stack is `GET /admin/system`.
          */
         get: operations["getDashboard"];
         put?: never;
@@ -484,6 +484,26 @@ export interface paths {
          * @description The staff member identified by the access token of the `backoffice` realm, with any staff role, with the name and e-mail of the account and the own avatar.
          */
         get: operations["getStaffMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System status
+         * @description Services of the stack (each probe waits at most 1 s, concurrently), the queues of the broker and of the database, and the revision of the build. Read-only; for administrators. A service that is down or a broker whose management API does not answer (`queues` is null) does not fail the request.
+         */
+        get: operations["getSystemStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4964,143 +4984,12 @@ export interface components {
             last7Days: components["schemas"]["DashboardSalesPeriodResponse"];
             last30Days: components["schemas"]["DashboardSalesPeriodResponse"];
         };
-        /** @description The state of one service of the stack. */
-        DashboardServiceResponse: {
-            /** @example postgres */
-            name: string;
-            /**
-             * @example up
-             * @enum {string}
-             */
-            status: "up" | "down";
-            /**
-             * @description How long the service took to answer, in milliseconds. Null when it is down.
-             * @example 3
-             */
-            latencyMs: number | null;
-        };
-        /** @description The outbox of domain events. */
-        DashboardOutboxResponse: {
-            /**
-             * @description Events waiting to be relayed to the broker, counted up to 1000.
-             * @example 0
-             */
-            pending: number;
-            /**
-             * @description More than 1000 events: `pending` is 1000.
-             * @example false
-             */
-            capped: boolean;
-        };
-        /** @description A queue of the message broker. */
-        DashboardQueueResponse: {
-            /** @example events */
-            name: string;
-            /**
-             * @description Messages in the queue.
-             * @example 0
-             */
-            messages: number;
-            /**
-             * @description Number of AMQP subscribers (basic.consume) of the queue, as reported by RabbitMQ. The Messenger worker polls with basic.get instead of subscribing, so this is 0 even while the worker runs: it says nothing about the worker.
-             * @example 0
-             */
-            consumers: number;
-        };
-        /** @description The search index compared with the catalogue. */
-        DashboardSearchIndexResponse: {
-            /**
-             * @description Documents in the index. Null when the index cannot be counted.
-             * @example 412
-             */
-            indexedProducts: number | null;
-            /**
-             * @description The estimated number of products in the database. Null while the database has no statistics of the products yet.
-             * @example 412
-             */
-            catalogProducts: number | null;
-            /**
-             * @description Whether the index is within 1% of the estimated number of products. False when the index cannot be counted, null without an estimate to compare with.
-             * @example true
-             */
-            inSync: boolean | null;
-        };
-        /** @description Messages that failed all their attempts and wait in the `failed` transport for a decision of the operator. */
-        DashboardFailedMessagesResponse: {
-            /**
-             * @description Messages in `failed`, counted up to 1000.
-             * @example 0
-             */
-            count: number;
-            /**
-             * @description More than 1000 messages: `count` is 1000.
-             * @example false
-             */
-            capped: boolean;
-            /**
-             * Format: date-time
-             * @description When the oldest of them was written to `failed`, RFC 3339 in UTC. Null without any.
-             * @example 2026-11-20T10:15:00+00:00
-             */
-            oldestAt: string | null;
-        };
-        /** @description A queue of the database that a worker takes messages from. */
-        DashboardTransportResponse: {
-            /**
-             * @description The name of the transport: outbox, scheduled, payment_simulator, promotions, jobs or indexing_finalize.
-             * @example outbox
-             */
-            name: string;
-            /**
-             * @description Messages that a worker could take now (not handed to a worker, due), counted up to 1000.
-             * @example 0
-             */
-            ready: number;
-            /**
-             * @description More than 1000 ready messages: `ready` is 1000.
-             * @example false
-             */
-            capped: boolean;
-            /**
-             * @description How long the oldest ready message has been ready, in seconds (a delayed message from the moment it became due). Null without a ready message.
-             * @example 3
-             */
-            oldestReadyAgeSeconds: number | null;
-            /**
-             * @description Whether the oldest ready message waits longer than the limit of the API (600 s): nothing takes the messages of the queue.
-             * @example false
-             */
-            stalled: boolean;
-        };
-        /** @description The messages of the queues in the database (the outbox and the commands), judged by the API. */
-        DashboardMessagesResponse: {
-            /**
-             * @description Nothing is in `failed` and no queue stands.
-             * @example true
-             */
-            healthy: boolean;
-            failed: components["schemas"]["DashboardFailedMessagesResponse"];
-            /** @description Always in this order: outbox, scheduled, payment_simulator, promotions, jobs, indexing_finalize. */
-            transports: components["schemas"]["DashboardTransportResponse"][];
-        };
-        /** @description The state of the system, for administrators. */
-        DashboardSystemResponse: {
-            /** @description Always in this order: postgres, redis, elasticsearch, rabbitmq, keycloak, garage, imgproxy, mailpit. A service that does not answer within 1 s is down. */
-            services: components["schemas"]["DashboardServiceResponse"][];
-            outbox: components["schemas"]["DashboardOutboxResponse"];
-            /** @description Queues of the broker. Null when its management API does not answer. */
-            queues: components["schemas"]["DashboardQueueResponse"][] | null;
-            searchIndex: components["schemas"]["DashboardSearchIndexResponse"];
-            messages: components["schemas"]["DashboardMessagesResponse"];
-        };
         /** @description What the admin dashboard shows. */
         DashboardResponse: {
             catalog: components["schemas"]["DashboardCatalogResponse"];
             queues: components["schemas"]["DashboardQueuesResponse"];
             /** @description Null unless the staff member is an administrator. */
             sales: components["schemas"]["DashboardSalesResponse"] | null;
-            /** @description Null unless the staff member is an administrator. */
-            system: components["schemas"]["DashboardSystemResponse"] | null;
         };
         /** @description A CSV export job. */
         ExportResponse: {
@@ -5392,6 +5281,102 @@ export interface components {
             email?: string | null;
             /** @description The own avatar; null: the panel shows the default avatar. */
             avatar?: components["schemas"]["AvatarResponse"] | (never | null);
+        };
+        /** @description The state of one service of the stack. */
+        DashboardServiceResponse: {
+            /** @example postgres */
+            name: string;
+            /**
+             * @example up
+             * @enum {string}
+             */
+            status: "up" | "down";
+            /**
+             * @description How long the service took to answer, in milliseconds. Null when it is down.
+             * @example 3
+             */
+            latencyMs: number | null;
+        };
+        /** @description A queue of the message broker. */
+        DashboardQueueResponse: {
+            /** @example events */
+            name: string;
+            /**
+             * @description Messages in the queue.
+             * @example 0
+             */
+            messages: number;
+        };
+        /** @description Messages that failed all their attempts and wait in the `failed` transport for a decision of the operator. */
+        DashboardFailedMessagesResponse: {
+            /**
+             * @description Messages in `failed`, counted up to 1000.
+             * @example 0
+             */
+            count: number;
+            /**
+             * @description More than 1000 messages: `count` is 1000.
+             * @example false
+             */
+            capped: boolean;
+            /**
+             * Format: date-time
+             * @description When the oldest of them was written to `failed`, RFC 3339 in UTC. Null without any.
+             * @example 2026-11-20T10:15:00+00:00
+             */
+            oldestAt: string | null;
+        };
+        /** @description A queue of the database that a worker takes messages from. */
+        DashboardTransportResponse: {
+            /**
+             * @description The name of the transport: outbox, scheduled, payment_simulator, promotions, jobs or indexing_finalize.
+             * @example outbox
+             */
+            name: string;
+            /**
+             * @description Messages that a worker could take now (not handed to a worker, due), counted up to 1000.
+             * @example 0
+             */
+            ready: number;
+            /**
+             * @description More than 1000 ready messages: `ready` is 1000.
+             * @example false
+             */
+            capped: boolean;
+            /**
+             * @description How long the oldest ready message has been ready, in seconds (a delayed message from the moment it became due). Null without a ready message.
+             * @example 3
+             */
+            oldestReadyAgeSeconds: number | null;
+            /**
+             * @description Whether the oldest ready message waits longer than the limit of the API (600 s): nothing takes the messages of the queue.
+             * @example false
+             */
+            stalled: boolean;
+        };
+        /** @description The messages of the queues in the database (the outbox and the commands), judged by the API. */
+        DashboardMessagesResponse: {
+            /**
+             * @description Nothing is in `failed` and no queue stands.
+             * @example true
+             */
+            healthy: boolean;
+            failed: components["schemas"]["DashboardFailedMessagesResponse"];
+            /** @description Always in this order: outbox, scheduled, payment_simulator, promotions, jobs, indexing_finalize. */
+            transports: components["schemas"]["DashboardTransportResponse"][];
+        };
+        /** @description The state of the system, for administrators. */
+        SystemStatusResponse: {
+            /**
+             * @description The revision the application was built from (the release of Sentry); null when the build did not set it.
+             * @example 0123456789abcdef0123456789abcdef01234567
+             */
+            release: string | null;
+            /** @description Always in this order: postgres, redis, elasticsearch, rabbitmq, keycloak, garage, imgproxy, mailpit. A service that does not answer within 1 s is down. */
+            services: components["schemas"]["DashboardServiceResponse"][];
+            /** @description Queues of the broker. Null when its management API does not answer. */
+            queues: components["schemas"]["DashboardQueueResponse"][] | null;
+            messages: components["schemas"]["DashboardMessagesResponse"];
         };
         /** @description A category as the change saved it. */
         BackofficeCategoryResponse: {
@@ -8928,6 +8913,53 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSystemStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the system. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatusResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;

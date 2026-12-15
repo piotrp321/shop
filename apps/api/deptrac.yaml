@@ -641,6 +641,9 @@ deptrac:
       - Shared_Infrastructure
       - Shared_UI
       - Vendor
+      # The settings controller names the staff member of the revision (for the log) from AuthenticatedStaffMember, the
+      # security contract of Backoffice.
+      - Backoffice_Application
     # The simulator of the payment providers depends on no context. Only the demo adapters of Payment call it (in the
     # process, Payment_Infrastructure); it sends its webhooks to the shop over HTTP, like a real provider.
     PaymentSimulator:

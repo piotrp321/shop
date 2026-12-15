@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Configuration\Application\Command;
 
 /**
- * Replaces the business settings of the shop as an administrator wants them, based on the version they saw.
+ * Replaces the business settings of the shop as the administrator `actorId` wants them, based on the version they saw.
  */
 final readonly class ReviseShopSettings
 {
     public function __construct(
+        public string $actorId,
         public int $expectedVersion,
         public string $sellerName,
         public string $sellerNip,

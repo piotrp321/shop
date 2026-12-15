@@ -2,7 +2,7 @@ import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StaffMe } from "@/stores/auth";
 import DashboardView from "@/views/DashboardView.vue";
-import { callsTo, count, dashboard, describeFreshness, mocks, mountScreen, ORDERS, order, queues, serve, system } from "./dashboardSupport";
+import { callsTo, count, dashboard, describeFreshness, mocks, mountScreen, ORDERS, order, queues, serve } from "./dashboardSupport";
 
 vi.mock("@/api/client", async () => {
   const { mocks: shared } = await import("./dashboardMocks");
@@ -186,12 +186,13 @@ describe("DashboardView", () => {
       expect(wrapper.find("[data-testid=kpi-footer]").exists()).toBe(false);
     });
 
-    it("does not show the system status, which has its own screen, even to an administrator", async () => {
-      serve(dashboard({ system: system() }));
+    it("does not show the system status, which has its own screen, even to an administrator, and does not ask for it", async () => {
+      serve(dashboard());
       wrapper = await mountDashboard(["admin"]);
 
       expect(wrapper.find("[data-testid=service]").exists()).toBe(false);
       expect(wrapper.text()).not.toContain("Stan systemu");
+      expect(callsTo("/api/v1/admin/system")).toHaveLength(0);
     });
   });
 
@@ -228,7 +229,7 @@ describe("DashboardView", () => {
       ["warehouse", [PAID, REQUESTS, COMPLAINTS, INVENTORY, LOW]],
       ["marketing", [IMAGES, PROMOTIONS, CODES]],
     ] as [Role, string[][]][])("shows %s the rows of their role, in order", async (role, rows) => {
-      serve(dashboard({ queues: QUEUES_OF[role], system: null }));
+      serve(dashboard({ queues: QUEUES_OF[role] }));
       wrapper = await mountDashboard([role]);
 
       expect(todo(wrapper)).toEqual(rows);
@@ -236,14 +237,14 @@ describe("DashboardView", () => {
     });
 
     it("shows a member with several roles the rows of all of them once, in order", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }) }));
       wrapper = await mountDashboard(["warehouse", "marketing"]);
 
       expect(todo(wrapper)).toEqual([PAID, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]);
     });
 
     it("shows the count of the queue in its row, and none in the rows without a queue", async () => {
-      serve(dashboard({ queues: QUEUES_OF.admin, system: null }));
+      serve(dashboard({ queues: QUEUES_OF.admin }));
       wrapper = await mountDashboard(["admin"]);
 
       const counts = wrapper.findAll("[data-testid=todo-item]").map((item) => item.find("[data-testid=todo-count]").exists() && item.get("[data-testid=todo-count]").text());
@@ -251,7 +252,7 @@ describe("DashboardView", () => {
     });
 
     it("shows „1000+” for a capped queue and keeps a row with 0", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(1000, true), awaitingPayment: count(0) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(1000, true), awaitingPayment: count(0) }) }));
       wrapper = await mountDashboard(["support"]);
 
       const items = wrapper.findAll("[data-testid=todo-item]");
@@ -261,7 +262,7 @@ describe("DashboardView", () => {
     });
 
     it("hides the row of a queue the API gave null, whatever the role says", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(2) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(2) }) }));
       wrapper = await mountDashboard(["support"]);
 
       expect(todo(wrapper)).toEqual([PAID]);

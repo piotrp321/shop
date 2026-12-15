@@ -8,22 +8,22 @@ use App\Backoffice\Application\Query\SystemSection;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'The state of the system, for administrators.', required: ['services', 'outbox', 'queues', 'searchIndex', 'messages'])]
-final readonly class DashboardSystemResponse
+#[OA\Schema(description: 'The state of the system, for administrators.', required: ['release', 'services', 'queues', 'messages'])]
+final readonly class SystemStatusResponse
 {
     /**
      * @param list<DashboardServiceResponse>    $services
      * @param list<DashboardQueueResponse>|null $queues
      */
     public function __construct(
+        #[OA\Property(description: 'The revision the application was built from (the release of Sentry); null when the build did not set it.', example: '0123456789abcdef0123456789abcdef01234567', nullable: true)]
+        public ?string $release,
         #[OA\Property(
             description: 'Always in this order: postgres, redis, elasticsearch, rabbitmq, keycloak, garage, imgproxy, mailpit. A service that does not answer within 1 s is down.',
             type: 'array',
             items: new OA\Items(ref: new Model(type: DashboardServiceResponse::class)),
         )]
         public array $services,
-        #[OA\Property(ref: new Model(type: DashboardOutboxResponse::class))]
-        public DashboardOutboxResponse $outbox,
         #[OA\Property(
             description: 'Queues of the broker. Null when its management API does not answer.',
             type: 'array',
@@ -31,20 +31,17 @@ final readonly class DashboardSystemResponse
             nullable: true,
         )]
         public ?array $queues,
-        #[OA\Property(ref: new Model(type: DashboardSearchIndexResponse::class))]
-        public DashboardSearchIndexResponse $searchIndex,
         #[OA\Property(ref: new Model(type: DashboardMessagesResponse::class))]
         public DashboardMessagesResponse $messages,
     ) {
     }
 
-    public static function of(SystemSection $system): self
+    public static function of(SystemSection $system, ?string $release): self
     {
         return new self(
+            $release,
             array_map(DashboardServiceResponse::of(...), $system->services),
-            new DashboardOutboxResponse($system->outboxPending->value, $system->outboxPending->capped),
             null === $system->queues ? null : array_map(DashboardQueueResponse::of(...), $system->queues),
-            DashboardSearchIndexResponse::of($system->searchIndex),
             DashboardMessagesResponse::of($system->messages),
         );
     }

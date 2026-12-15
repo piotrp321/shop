@@ -9,11 +9,12 @@ import { mocks } from "./dashboardMocks";
 import type { WithOptionalTotal } from "./listPage";
 
 export type Dashboard = components["schemas"]["DashboardResponse"];
-export type System = NonNullable<Dashboard["system"]>;
+export type System = components["schemas"]["SystemStatusResponse"];
 export type OrderList = WithOptionalTotal<components["schemas"]["BackofficeOrderList"]>;
 export type OrderItem = components["schemas"]["BackofficeOrderListItem"];
 
 export const DASHBOARD = "/api/v1/admin/dashboard";
+export const SYSTEM = "/api/v1/admin/system";
 export const ORDERS = "/api/v1/admin/orders";
 
 export const serviceNames = ["postgres", "redis", "elasticsearch", "rabbitmq", "keycloak", "garage", "imgproxy", "mailpit"];
@@ -41,9 +42,8 @@ export function messages(overrides: Partial<Messages> = {}): Messages {
 export function system(overrides: Partial<System> = {}): System {
   return {
     services: serviceNames.map((name, index) => ({ name, status: "up" as const, latencyMs: index + 1 })),
-    outbox: { pending: 3, capped: false },
-    queues: [{ name: "events", messages: 7, consumers: 1 }],
-    searchIndex: { indexedProducts: 412, catalogProducts: 412, inSync: true },
+    release: "0123456789abcdef0123456789abcdef01234567",
+    queues: [{ name: "events", messages: 7 }],
     messages: messages(),
     ...overrides,
   };
@@ -80,7 +80,6 @@ export function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     catalog: { productCount: { value: 412, estimated: true }, categoryCount: 36 },
     queues: queues(),
     sales: null,
-    system: system(),
     ...overrides,
   };
 }
@@ -116,6 +115,11 @@ export function serve(data: Dashboard, orders: OrderList = { items: [], nextCurs
   mocks.get.mockImplementation(async (path: string) =>
     path === ORDERS ? { data: orders, response: { status: 200 } } : { data, response: { status: 200 } },
   );
+}
+
+/** Answers the system status with the given data. */
+export function serveSystem(data: System) {
+  mocks.get.mockImplementation(async () => ({ data, response: { status: 200 } }));
 }
 
 export const empty = { template: "<div />" };
@@ -161,7 +165,7 @@ interface FreshnessScreen {
 }
 
 /**
- * The behaviour of docs/features/dashboard-data-freshness/spec.md, which the dashboard and the system screen share:
+ * The behaviour of docs/features/dashboard-data-freshness/spec.md, which the dashboard screen has:
  * the load and the refresh, the time of the data, the error that names it, the pause of the hidden tab, the cleanup.
  */
 export function describeFreshness(name: string, screen: FreshnessScreen) {
