@@ -17,17 +17,20 @@ use App\Ordering\Domain\StaffTransition;
  * (statusTransitions, OrderStatus::allowedStaffTransitions(); which of them the staff member may make is for the
  * voter), whether the status allows the tracking number to be changed, and the pieces that came back by variant with
  * all returns (returnedQuantities, null for an order without a return), the payment state (a value of PaymentState) and
- * what each transition does besides the status (transitionEffects). Amounts are in grosze.
+ * what each transition does besides the status (transitionEffects), whether staff may correct the details now
+ * (detailsChangeable; whether the staff member may is for the voter) and the history of the details (oldest first).
+ * Amounts are in grosze.
  */
 final readonly class BackofficeOrderView
 {
     /**
-     * @param list<OrderLineView>         $lines
-     * @param list<StatusChangeView>      $history
-     * @param list<string>                $statusTransitions  values of StaffTransition
-     * @param list<TransitionEffectsView> $transitionEffects  what each of the status transitions does besides the status, in their order
-     * @param list<OrderReturnView>       $returns            oldest first
-     * @param ?array<string, int>         $returnedQuantities the pieces returned by variant id, only of the lines that returned any
+     * @param list<OrderLineView>          $lines
+     * @param list<StatusChangeView>       $history
+     * @param list<string>                 $statusTransitions  values of StaffTransition
+     * @param list<TransitionEffectsView>  $transitionEffects  what each of the status transitions does besides the status, in their order
+     * @param list<OrderReturnView>        $returns            oldest first
+     * @param ?array<string, int>          $returnedQuantities the pieces returned by variant id, only of the lines that returned any
+     * @param list<OrderDetailsChangeView> $detailsHistory     oldest first
      */
     public function __construct(
         public string $orderId,
@@ -65,6 +68,8 @@ final readonly class BackofficeOrderView
         public ?array $returnedQuantities,
         public string $paymentState,
         public array $transitionEffects,
+        public bool $detailsChangeable,
+        public array $detailsHistory,
     ) {
     }
 
@@ -123,6 +128,8 @@ final readonly class BackofficeOrderView
             $order->returnedQuantities(),
             $order->paymentState()->value,
             array_map(static fn (StaffTransition $transition): TransitionEffectsView => TransitionEffectsView::of($order, $transition, $now), $order->status()->allowedStaffTransitions()),
+            $order->detailsChangeable(),
+            array_map(OrderDetailsChangeView::of(...), $order->detailsHistory()),
         );
     }
 

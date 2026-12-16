@@ -28,6 +28,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<TestRole, "admin">, { id: string; 
       "orders.return",
       "orders.pending_payments.view",
       "orders.export",
+      "orders.edit",
       "returns.view",
       "returns.decide",
       "returns.export",

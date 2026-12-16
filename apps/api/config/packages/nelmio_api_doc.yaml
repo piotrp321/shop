@@ -1813,7 +1813,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, paymentState, allowedTransitions, transitionEffects, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, paymentState, allowedTransitions, transitionEffects, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, canEditDetails, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1966,18 +1966,23 @@ nelmio_api_doc:
                                 canRestockReturn:
                                     type: boolean
                                     description: A return of the order is not restocked yet and the staff member of the token (an administrator or the warehouse) may restock it.
+                                canEditDetails:
+                                    type: boolean
+                                    description: The order is new or paid, still has its personal data, and the staff member of the token may correct its contact, address or pickup point and billing details (`orders.edit`).
                                 timeline:
                                     type: array
                                     description: >-
-                                        The changes of the status (`history`), the returns and their restocks (`returns`) and the internal
-                                        notes of staff, oldest first; at the same moment a return or a restock comes before the change of
-                                        the status, both before the note, and the notes keep the order they were added in.
+                                        The changes of the status (`history`), the returns and their restocks (`returns`), the corrections
+                                        of the details and the internal notes of staff, oldest first; at the same moment a return, a restock
+                                        or a correction comes before the change of the status, all before the note, and the notes keep the
+                                        order they were added in.
                                     items:
                                         oneOf:
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineStatus'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineReturn'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineRestock'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineNote'
+                                            - $ref: '#/components/schemas/BackofficeOrderTimelineDetails'
                                         discriminator:
                                             propertyName: type
                                             mapping:
@@ -1985,6 +1990,7 @@ nelmio_api_doc:
                                                 return: '#/components/schemas/BackofficeOrderTimelineReturn'
                                                 restock: '#/components/schemas/BackofficeOrderTimelineRestock'
                                                 note: '#/components/schemas/BackofficeOrderTimelineNote'
+                                                details: '#/components/schemas/BackofficeOrderTimelineDetails'
                                 returnRequests:
                                     type: array
                                     description: The return and complaint requests of the customer for the order, by their number.
@@ -2624,6 +2630,45 @@ nelmio_api_doc:
                                           type: integer
                                           minimum: 1
                                           description: The number of the return among the returns of the order.
+                        BackofficeOrderTimelineDetails:
+                            type: object
+                            description: >-
+                                A correction of the details of the order by a staff member (docs/features/order-edit/spec.md): the
+                                changed fields with their values before and after. After the retention of personal data both values
+                                are null.
+                            required: [type, occurredAt, staffId, staffUsername, changes]
+                            properties:
+                                type:
+                                    type: string
+                                    enum: [details]
+                                occurredAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-12T10:00:00+00:00'
+                                staffId:
+                                    type: string
+                                staffUsername:
+                                    type: string
+                                    example: anna
+                                changes:
+                                    type: array
+                                    minItems: 1
+                                    items:
+                                        type: object
+                                        required: [field, before, after]
+                                        properties:
+                                            field:
+                                                type: string
+                                                enum: [email, fullName, phone, street, postalCode, city, pickupPoint, billingType, billingName, billingNip, billingStreet, billingPostalCode, billingCity]
+                                                description: The field; `pickupPoint` is the point as "name (code), street, postal code city", `billingType` is `company` or `person`.
+                                            before:
+                                                type: string
+                                                nullable: true
+                                                description: The value before, null for none.
+                                            after:
+                                                type: string
+                                                nullable: true
+                                                description: The value after, null for none.
                         BackofficeOrderTimelineNote:
                             type: object
                             description: An internal note of a staff member, seen only in the panel.
@@ -2787,7 +2832,7 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for
                                 people and may change): the status of the order does not allow the change, the refund named is
-                                not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), or (`about:blank`) the order or the request changed since the `version` sent, also when a change
+                                not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), the details of the order can no longer be corrected (`order-details-not-changeable`: shipped, cancelled or without its personal data), or (`about:blank`) the order or the request changed since the `version` sent, also when a change
                                 that succeeded is sent again. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -2801,6 +2846,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/order-note-limit'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/return-request-decided'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/order-details-not-changeable'
                                         - about:blank
                                 title:
                                     type: string

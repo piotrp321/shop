@@ -68,6 +68,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     returns: [],
     returnRequests: [],
     canRestockReturn: false,
+    canEditDetails: false,
     timeline: [],
     ...overrides,
   };
@@ -92,6 +93,7 @@ async function mountView(orderId = "o-1", roles: string[] | StaffMe | null = ["a
       { path: "/", name: "dashboard", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: OrderDetailView },
+      { path: "/orders/:orderId/edit", name: "order-details-edit", component: empty },
       { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/products/:id", name: "product", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
@@ -644,6 +646,20 @@ describe("OrderDetailView", () => {
       wrapper = await mountView();
 
       expect(text("complete-refund")).toBe("Oznacz zwrot jako wykonany");
+    });
+
+    it("links „Edytuj dane” to the form of the details only when the API says the staff member may correct them", async () => {
+      serve(order({ allowedTransitions: [], canEditDetails: true }));
+      wrapper = await mountView();
+
+      const link = wrapper.get("[data-testid=edit-details]");
+      expect(link.text()).toBe("Edytuj dane");
+      expect(link.attributes("href")).toBe("/orders/o-1/edit");
+      wrapper.unmount();
+
+      serve(order({ canEditDetails: false }));
+      wrapper = await mountView();
+      expect(wrapper.find("[data-testid=edit-details]").exists()).toBe(false);
     });
   });
 

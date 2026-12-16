@@ -7,8 +7,10 @@ namespace App\Tests\Unit\Ordering\Security;
 use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Backoffice\Infrastructure\Security\StaffUser;
 use App\Customer\Infrastructure\Security\CustomerUser;
+use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Infrastructure\Security\OrderVoter;
+use App\Tests\Unit\Ordering\OrderExamples;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\NullToken;
@@ -46,6 +48,24 @@ final class OrderVoterTest extends TestCase
         self::assertSame(self::DENIED, $this->vote($this->staff($everyOther), $transition));
     }
 
+    /**
+     * docs/features/order-edit/spec.md, E3: the correction of the details needs orders.edit and an order whose
+     * details may change (new or paid, with its personal data).
+     */
+    public function testACorrectionOfTheDetailsNeedsOrdersEditAndAChangeableOrder(): void
+    {
+        $now = new \DateTimeImmutable(OrderExamples::PLACED_AT);
+        $changeable = BackofficeOrderView::of(OrderExamples::placed(), $now);
+        $anonymized = BackofficeOrderView::of(OrderExamples::placed(anonymized: true), $now);
+        $everyOther = array_values(array_diff(P::all(), [P::ORDERS_EDIT]));
+
+        self::assertSame(self::GRANTED, $this->voteOn($this->staff([P::ORDERS_EDIT]), $changeable, OrderVoter::EDIT_ORDER_DETAILS));
+        self::assertSame(self::DENIED, $this->voteOn($this->staff($everyOther), $changeable, OrderVoter::EDIT_ORDER_DETAILS));
+        self::assertSame(self::DENIED, $this->voteOn($this->staff([P::ORDERS_EDIT]), $anonymized, OrderVoter::EDIT_ORDER_DETAILS));
+        self::assertSame(self::DENIED, $this->voteOn(new StaffUser('f05dcc92-3f9f-41ba-a905-5325ece4a239', 'anna', true, []), $anonymized, OrderVoter::EDIT_ORDER_DETAILS));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->voteOn($this->staff([P::ORDERS_EDIT]), StaffTransition::Ship, OrderVoter::EDIT_ORDER_DETAILS));
+    }
+
     public function testTheSuperadministratorMakesEveryTransition(): void
     {
         foreach (StaffTransition::cases() as $transition) {
@@ -78,6 +98,11 @@ final class OrderVoterTest extends TestCase
 
     private function vote(UserInterface $user, mixed $subject): int
     {
-        return new OrderVoter()->vote(new UsernamePasswordToken($user, 'admin', $user->getRoles()), $subject, [OrderVoter::CHANGE_ORDER_STATUS]);
+        return $this->voteOn($user, $subject, OrderVoter::CHANGE_ORDER_STATUS);
+    }
+
+    private function voteOn(UserInterface $user, mixed $subject, string $attribute): int
+    {
+        return new OrderVoter()->vote(new UsernamePasswordToken($user, 'admin', $user->getRoles()), $subject, [$attribute]);
     }
 }

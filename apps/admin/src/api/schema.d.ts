@@ -1168,6 +1168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/pickup-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search pickup points
+         * @description The pickup points whose postal code or city (without letter case) begins with `query`, by city and code, at most 20. Requires `orders.edit`.
+         */
+        get: operations["searchBackofficePickupPoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/delivery-methods": {
         parameters: {
             query?: never;
@@ -1777,6 +1797,26 @@ export interface paths {
          */
         get: operations["getReturnRequest"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct the details of an order
+         * @description Replaces the contact (email, full name, phone), the shipping address of a courier order or the pickup point of an order to a pickup point, and the billing details of an order that is new or paid. The delivery method does not change: a courier order takes an address and no point, an order to a pickup point another point (or `null` to keep its point), no address and billing details. Requires `orders.edit`. Send the `version` of the order you saw: an order changed since then (also shipped) is a 409 and nothing is changed. The changed fields go to the timeline (`details`) with their values before and after and the staff member of the token; details equal to the stored ones change nothing and keep the version. The customer gets no email.
+         */
+        put: operations["changeOrderDetails"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2512,8 +2552,10 @@ export interface components {
             canChangeTrackingNumber: boolean;
             /** @description A return of the order is not restocked yet and the staff member of the token (an administrator or the warehouse) may restock it. */
             canRestockReturn: boolean;
-            /** @description The changes of the status (`history`), the returns and their restocks (`returns`) and the internal notes of staff, oldest first; at the same moment a return or a restock comes before the change of the status, both before the note, and the notes keep the order they were added in. */
-            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineReturn"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
+            /** @description The order is new or paid, still has its personal data, and the staff member of the token may correct its contact, address or pickup point and billing details (`orders.edit`). */
+            canEditDetails: boolean;
+            /** @description The changes of the status (`history`), the returns and their restocks (`returns`), the corrections of the details and the internal notes of staff, oldest first; at the same moment a return, a restock or a correction comes before the change of the status, all before the note, and the notes keep the order they were added in. */
+            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineReturn"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"] | components["schemas"]["BackofficeOrderTimelineDetails"])[];
             /** @description The return and complaint requests of the customer for the order, by their number. */
             returnRequests: components["schemas"]["BackofficeOrderReturnRequest"][];
         };
@@ -2946,6 +2988,33 @@ export interface components {
              */
             type: "restock";
         };
+        /** @description A correction of the details of the order by a staff member (docs/features/order-edit/spec.md): the changed fields with their values before and after. After the retention of personal data both values are null. */
+        BackofficeOrderTimelineDetails: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "details";
+            /**
+             * Format: date-time
+             * @example 2026-11-12T10:00:00+00:00
+             */
+            occurredAt: string;
+            staffId: string;
+            /** @example anna */
+            staffUsername: string;
+            changes: {
+                /**
+                 * @description The field; `pickupPoint` is the point as "name (code), street, postal code city", `billingType` is `company` or `person`.
+                 * @enum {string}
+                 */
+                field: "email" | "fullName" | "phone" | "street" | "postalCode" | "city" | "pickupPoint" | "billingType" | "billingName" | "billingNip" | "billingStreet" | "billingPostalCode" | "billingCity";
+                /** @description The value before, null for none. */
+                before: string | null;
+                /** @description The value after, null for none. */
+                after: string | null;
+            }[];
+        };
         /** @description An internal note of a staff member, seen only in the panel. */
         BackofficeOrderTimelineNote: {
             /**
@@ -3063,10 +3132,10 @@ export interface components {
             /** @example Jedna para zniszczona */
             note: string | null;
         };
-        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the refund named is not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), or (`about:blank`) the order or the request changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
+        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the refund named is not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), the details of the order can no longer be corrected (`order-details-not-changeable`: shipped, cancelled or without its personal data), or (`about:blank`) the order or the request changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
         BackofficeOrderConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed" | "tag:piotrp321.github.io,2026:shop/problems/return-request-decided" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed" | "tag:piotrp321.github.io,2026:shop/problems/return-request-decided" | "tag:piotrp321.github.io,2026:shop/problems/order-details-not-changeable" | "about:blank";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -4303,6 +4372,10 @@ export interface components {
              */
             version: number;
         };
+        PickupPointsQuery: {
+            /** @default  */
+            query: string;
+        };
         /** @description A new delivery method. */
         CreateDeliveryMethodRequest: {
             /**
@@ -4773,6 +4846,83 @@ export interface components {
             q: string | null;
             /** @default null */
             customerId: string | null;
+        };
+        /** @description The corrected contact, shipping address or pickup point and billing details of an order before its shipment, based on the version of the order the staff member saw. */
+        ChangeOrderDetailsRequest: {
+            /**
+             * @description The `version` of the order the change is based on.
+             * @example 4
+             */
+            version: number;
+            /**
+             * Format: email
+             * @description Email address of the order, by the rules of the placement: at most 254 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators, one the mailer accepts.
+             * @example anna.nowak@example.com
+             */
+            email: string;
+            /**
+             * @description Full name, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Anna Nowak
+             */
+            fullName: string;
+            /**
+             * @description A Polish phone number: 9 digits, optionally after +48; spaces and hyphens are allowed and dropped. The order keeps +48 and the 9 digits.
+             * @example 600 100 200
+             */
+            phone: string;
+            /**
+             * @description Required for a courier order, `null` for an order to a pickup point. Street and number, 1 to 100 characters once trimmed, with a visible character, without control characters or line separators.
+             * @example ul. Długa 5/3
+             */
+            street: string | null;
+            /**
+             * @description Required for a courier order, `null` for an order to a pickup point. Polish postal code NN-NNN.
+             * @example 00-950
+             */
+            postalCode: string | null;
+            /**
+             * @description Required for a courier order, `null` for an order to a pickup point. City, 1 to 60 characters once trimmed, with a visible character, without control characters or line separators. The country is always Poland.
+             * @example Warszawa
+             */
+            city: string | null;
+            /**
+             * Format: uuid
+             * @description Another pickup point for an order to a pickup point (`id` from GET /api/v1/admin/pickup-points), a UUID in any letter case; `null` keeps the point of the order. A courier order takes `null`. An unknown point is a 422.
+             */
+            pickupPointId: string | null;
+            /** @description The details for the invoice, by the rules of the placement; `null` for none (the invoice then names the contact and the shipping address as a person). Required for an order to a pickup point. Each invalid field is a violation at `billingDetails.<field>`. */
+            billingDetails: {
+                /**
+                 * @description A company (with a NIP) or a person (without one).
+                 * @enum {string}
+                 */
+                type: "company" | "person";
+                /**
+                 * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+                 * @example Firma Żółw sp. z o.o.
+                 */
+                name: string;
+                /**
+                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none for a person.
+                 * @example 526-025-02-74
+                 */
+                nip?: string | null;
+                /**
+                 * @description Street and number, by the rules of the shipping address.
+                 * @example ul. Długa 5/3
+                 */
+                street: string;
+                /**
+                 * @description Polish postal code NN-NNN.
+                 * @example 00-950
+                 */
+                postalCode: string;
+                /**
+                 * @description City in Poland, by the rules of the shipping address.
+                 * @example Warszawa
+                 */
+                city: string;
+            } | null;
         };
         /** @description A change of the status of an order, based on the version of the order the staff member saw. */
         ChangeOrderStatusRequest: {
@@ -6329,6 +6479,23 @@ export interface components {
         /** @description The information pages of the store, each with its content. */
         InfoPageListResponse: {
             items: components["schemas"]["InfoPageResponse"][];
+        };
+        /** @description A pickup point. */
+        PickupPointResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         /** @description A delivery method of the panel. Amounts in grosze. */
         DeliveryMethodResponse: {
@@ -12955,6 +13122,70 @@ export interface operations {
             };
         };
     };
+    searchBackofficePickupPoints: {
+        parameters: {
+            query: {
+                /**
+                 * @description The beginning of a postal code or a city, 2 to 60 characters once trimmed.
+                 * @example Kra
+                 */
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The points, maybe none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PickupPointResponse"][];
+                    };
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `orders.edit` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listDeliveryMethods: {
         parameters: {
             query?: never;
@@ -15439,6 +15670,105 @@ export interface operations {
             };
             /** @description No such request, or the id is not a UUID (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeOrderDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeOrderDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description The order as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeOrder"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `orders.edit` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The order changed since the given version, it is past the shipment or cancelled, or its personal data were removed (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rules, a key is missing or of a wrong type, or the details do not fit the delivery of the order: an address of an order to a pickup point, a point of a courier order, a missing part of the address, missing billing details of an order to a pickup point or an unknown point (problem details with Polish `violations` at the field). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

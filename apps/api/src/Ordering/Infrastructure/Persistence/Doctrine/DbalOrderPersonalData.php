@@ -23,6 +23,10 @@ use Doctrine\DBAL\ParameterType;
  * with that order only. The condition on last_order_id is checked again on the newest version of the row, so a newer
  * order placed meanwhile keeps its contact; a copy written later from an anonymized order is anonymized already.
  *
+ * The corrections of the details of the order by staff (ordering_order_details_change) keep the names of the changed
+ * fields, the moment and the staff member; their values before and after become null (docs/features/order-edit/spec.md,
+ * E7).
+ *
  * The description of a return or complaint request (free text of the customer) goes 30 days after its submission, in
  * batches of its own: a request may come long after the order is anonymized (docs/features/post-sale/spec.md).
  */
@@ -63,6 +67,14 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
                     SET email = :anonymized, full_name = :anonymized, phone = :anonymized
                     FROM orders WHERE c.customer_id = orders.customer_id AND c.last_order_id = orders.id
                     RETURNING c.customer_id
+                ), details AS (
+                    UPDATE ordering_order_details_change d
+                    SET changes = (
+                        SELECT jsonb_agg(jsonb_build_object('field', change->>'field', 'before', NULL, 'after', NULL) ORDER BY n)
+                        FROM jsonb_array_elements(d.changes) WITH ORDINALITY AS x(change, n)
+                    )
+                    FROM orders WHERE d.order_id = orders.id
+                    RETURNING d.order_id
                 )
                 SELECT count(*) FROM orders
                 SQL,

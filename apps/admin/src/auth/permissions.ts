@@ -27,6 +27,7 @@ export type Permission =
   | "orders.restock"
   | "orders.pending_payments.view"
   | "orders.export"
+  | "orders.edit"
   | "returns.view"
   | "returns.decide"
   | "returns.export"
