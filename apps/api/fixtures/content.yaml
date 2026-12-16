@@ -182,7 +182,7 @@ pages:
           E-maile o zamówieniach nie wychodzą poza serwis: trafiają do jego wewnętrznej skrzynki testowej, która trzyma tylko ostatnie wiadomości.
       - heading: "Komu powierzamy dane"
         body: |-
-          OVH: serwer, na którym działa serwis i jego baza danych.
+          BelgiumVM (Bruksela, Belgia): serwer, na którym działa serwis i jego baza danych.
 
           Cloudflare: pośredniczy w ruchu do serwisu (widzi adres IP i treść żądań) i przechowuje zaszyfrowane kopie zapasowe.
 

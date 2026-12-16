@@ -49,7 +49,7 @@ Z 2026-11-19:
   żaden dokument, PR ani raport nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako zweryfikowanej.
 - **U2. Dwa kroki.** Najpierw `medium` na worf.pl, potem `server` po analizie wyników `medium` i osobnej zgodzie.
 - **U3. Brak kopii zapasowych.** Klaster nie robi kopii danych: dane demo odtwarza generator. Nie zakładamy, że
-  automatyczna kopia OVH jest aktywna, dopóki użytkownik tego nie potwierdzi; żadne zabezpieczenie z tej specyfikacji
+  automatyczna kopia dostawcy VPS jest aktywna, dopóki użytkownik tego nie potwierdzi; żadne zabezpieczenie z tej specyfikacji
   się na niej nie opiera.
 - **U4. Niedostępność.** Sklep może być w całości niedostępny na czas generowania, o dowolnej porze; zamyka go wtedy
   użytkownik poleceniem `close`.
@@ -362,7 +362,7 @@ Automatyczne aktualizacje serwera nie restartują go same (`unattended-upgrades`
 Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobną zgodą użytkownika w rozmowie.
 
 1. Wdrożenie `main` (polecenie i zatwierdzenie użytkownika); `status`.
-2. Użytkownik podaje stan automatycznej kopii OVH; trafia do raportu jako fakt (U3).
+2. Użytkownik podaje stan automatycznej kopii dostawcy VPS; trafia do raportu jako fakt (U3).
 3. `generate PROFILE=medium` (zgoda), po wdrożeniu i weryfikacji cache z „Wymagane przed startem”. Weryfikacja danych
    osobnym krokiem (`make measure MEASURE_STAGES=w13`, zgoda na okno pomiarowe). Eksport logu
    i metryk z Grafana Cloud, sprawdzenie kompletności logu, raport `medium` na serwerze. Przegląd sklepu i panelu.
@@ -445,7 +445,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
     `generate` wymaga zgody użytkownika w rozmowie, która nazywa operację, host
     i (dla `generate`) profil, `open` i `close` wymagają zwykłego polecenia, które nazywa operację i host, ; runbook podaje pełne polecenia celów `generate`, `open` i `close` i sprawdzenie
     wdrożenia po generowaniu. Żaden tekst nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako
-    zweryfikowanej ani automatycznej kopii OVH jako aktywnej, a liczby `server` i `full` są opisane jako ekstrapolacja.
+    zweryfikowanej ani automatycznej kopii dostawcy VPS jako aktywnej, a liczby `server` i `full` są opisane jako ekstrapolacja.
 Kroki z „Przebieg na serwerze” nie są kryteriami epiku: wykonuje je sesja po merge'u, za zgodą.
 
 ## Dokumentacja
