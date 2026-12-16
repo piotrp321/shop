@@ -58,9 +58,10 @@ final readonly class StaffAccountCommands
             $roles = $this->store->rolesByIds($roleIds);
             \count($roles) === \count($roleIds) || throw new UnknownRoles();
             $this->assertMayGive($actor, $command, self::union($roles, $permissions));
-            // Refused before the key is taken, so the form sends the request again corrected with the same key.
-            null === $this->accounts->idByUsername($command->username) || throw new StaffUsernameTaken();
-            null === $this->accounts->idByEmail($command->email) || throw new StaffEmailTaken();
+            // Refused before the key is taken, so the form sends the request again corrected with the same key. The
+            // account of this key holds them when the same request, started meanwhile, created it.
+            \in_array($this->accounts->idByUsername($command->username), [null, $command->id], true) || throw new StaffUsernameTaken();
+            \in_array($this->accounts->idByEmail($command->email), [null, $command->id], true) || throw new StaffEmailTaken();
             $started = $this->store->startCreation($command->id, $fingerprint, $this->clock->now());
         }
         // Also after a partial failure: the key keeps the request that started it.

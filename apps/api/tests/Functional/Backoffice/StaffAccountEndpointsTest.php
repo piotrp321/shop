@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\AccessActor;
 use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Security\PermissionCatalog as P;
+use App\Backoffice\Application\Staff\CreateStaffAccount;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffEmailTaken;
 use App\Backoffice\Application\Staff\StaffInvitationImpossible;
@@ -194,6 +196,23 @@ final class StaffAccountEndpointsTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         $this->send('PUT', '/api/v1/admin/staff/'.$id.'/access', ['roleIds' => [DefaultStaffRoles::CUSTOMER_SERVICE], 'permissions' => [], 'expectedVersion' => 1], $other);
         self::assertResponseStatusCodeSame(200, 'A completed account is like any other.');
+    }
+
+    /**
+     * The same request sent twice at once: the other one started the key and created the account between this one's
+     * reading of the marker and its look-up of the username. The username held by the account of this key is no
+     * conflict.
+     */
+    public function testTheUsernameHeldByTheAccountOfTheKeyIsNoConflict(): void
+    {
+        $id = new CreateStaffAccount(new AccessActor(TestTokenFactory::STAFF_ID, 'admin', true, []), self::KEY, 'jan.nowak', 'Jan', 'Żółkiewski', 'jan.nowak@example.com', [], [])->id;
+        $this->directory->add(self::account($id, 'jan.nowak', 'Jan', 'Żółkiewski', 'jan.nowak@example.com'));
+
+        $this->create(self::body());
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($id, $this->json()['id']);
+        self::assertSame(['idByUsername', 'idByEmail', 'find', 'sendInvitation '.$id, 'find'], $this->directory->calls);
     }
 
     /**

@@ -87,7 +87,8 @@ decyzja właściciela z 2026-12-16).
    posortowanych ról i uprawnień bez powtórzeń.
 3. Start (bez wywołań zmieniających Keycloak): uprawnienie aktora (także przed powtórzeniem), potem odczyt znacznika
    `backoffice_staff_creation` (id konta, odcisk, `started_at`, `completed_at`). Bez znacznika: role istnieją, nadawany
-   zestaw mieści się w uprawnieniach aktora, login albo e-mail zajęty (wyszukanie dokładne, bez wielkości liter) → 409,
+   zestaw mieści się w uprawnieniach aktora, login albo e-mail zajęty przez inne konto niż konto tego klucza (wyszukanie
+   dokładne, bez wielkości liter) → 409,
    potem `INSERT … ON CONFLICT DO NOTHING` znacznika z odciskiem (jawny wyjątek od persystencji przez rekordy, jak
    reszta dostępu pracowników). Odcisk znacznika różny od żądania → 409 (`about:blank`), także po częściowej awarii,
    bo znacznik jest zatwierdzony przed kontem w Keycloaku. Login i e-mail sprawdza tylko pierwsze żądanie klucza: po
@@ -111,7 +112,9 @@ innych operacji: `StaffDominance::assert` (edycja, (de)aktywacja, zaproszenie, T
 członkostwo w roli) pod blokadą zmian dostępu odpowiadają 404 dla konta z nieukończonym znacznikiem. Bez tego konto bez
 uprawnień ulegałoby przewadze każdego pracownika z `staff.accounts.manage`, który mógłby zmienić jego adres, przyjąć
 zaproszenie albo nadać mu role przed ponowieniem twórcy. Konta spoza panelu (seed, `create-admin`) nie mają znacznika
-i nie są nim objęte. Panel generuje klucz raz na formularz i ponawia nim.
+i nie są nim objęte. Panel generuje klucz raz na formularz i ponawia nim. Konto, którego twórca nie ponowi, zostaje
+nieukończone: nie loguje się do panelu, zajmuje login i e-mail; usuwa je superadministrator w konsoli Keycloaka (znacznik
+bez konta nikogo nie blokuje).
 
 `partialImport` pomija walidację profilu użytkownika Keycloaka, więc API waliduje pola samo (sekcja „Walidacja”) według
 reguł nie słabszych od profilu. Wymaga `manage-realm`, które konto usługi `backoffice-api` już ma (globalne TOTP), więc
@@ -124,7 +127,8 @@ Job `keycloak-config` i chart się nie zmieniają.
 - Dezaktywacja: `enabled=false`, potem `POST /users/{id}/logout` (także przy koncie już wyłączonym). Aktywacja:
   `enabled=true`. Wiersz historii powstaje, gdy zmienia się stan w Keycloaku albo ostatni zapisany w historii (konto
   bez wpisu jest aktywne): po udanym `enabled=false` i nieudanym wylogowaniu transakcja z historią się wycofuje,
-  a ponowienie kończy sesje i zapisuje dezaktywację raz.
+  a ponowienie kończy sesje i zapisuje dezaktywację raz. Konto wyłączone poza panelem, bez wpisu, dostaje przy pierwszej
+  dezaktywacji z panelu wpis `account_deactivated`.
 - Zaproszenie ponownie: `execute-actions-email` (`UPDATE_PASSWORD`, 12 h). Konto z hasłem dostaje ten sam link, który
   ustawia nowe hasło.
 - Każda operacja: `StaffDominance::assert(aktor, cel, staff.accounts.manage)` (pod blokadą zmian dostępu: znacznik
