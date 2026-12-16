@@ -211,7 +211,8 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     watch(
       () => reopenCount(memory),
       () => {
-        if (ready.value && cursors.value.length > 1) {
+        // `attempted` is also the page that is still being asked for: `load` aborts that request.
+        if (ready.value && (cursors.value.length > 1 || attempted.stack.length > 1)) {
           void load([null], "query", true);
         }
       },

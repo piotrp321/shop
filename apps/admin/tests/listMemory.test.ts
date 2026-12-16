@@ -130,6 +130,27 @@ describe("listMemory: the return to a list", () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
   });
 
+  it("F6: the item of the open list in the menu while the next page is still being read drops that request and shows the first page", async () => {
+    const { fetchPage, pager } = await open("/items");
+    let release!: (page: PageResult<Row>) => void;
+    fetchPage.mockImplementationOnce(({ signal }: PageRequest<Query>) => new Promise((resolve) => {
+      release = resolve;
+      signal?.addEventListener("abort", () => resolve({ error: "aborted" }));
+    }));
+    void pager().goNext();
+    await flushPromises();
+    fetchPage.mockClear();
+
+    reopenList("items");
+    await flushPromises();
+    release({ items: [{ name: "late" }], next: null });
+    await flushPromises();
+
+    expect(afters(fetchPage)).toEqual([null]);
+    expect(pager().pageNumber.value).toBe(1);
+    expect(pager().items.value).toEqual([{ name: "first" }]);
+  });
+
   it("a link with parameters of its own (a task of the dashboard) opens them on the first page, at the top", async () => {
     const { router, fetchPage, pager } = await open("/items?status=paid");
     await leaveOnPageThree(router, pager);
