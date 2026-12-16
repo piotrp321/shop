@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { ImageIcon } from "lucide-vue-next";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
 import FormSection from "@/components/FormSection.vue";
@@ -12,23 +13,76 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { can } from "@/auth/permissions";
+import { useOrderInvoices } from "@/invoices/useOrderInvoices";
+import { getApiClient } from "@/api/client";
+import type { components } from "@/api/schema";
 import { focusAfterAction } from "@/lib/focus";
 import { utf16MaxLength } from "@/lib/textLimit";
 import { statusLabel } from "@/orders/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import { thumbnailSources } from "@/products/thumbnail";
+import { formatDay } from "@/reports/format";
 import { kindLabel, reasonLabel, requestStatusLabel } from "@/return-requests/format";
+import { requestHistory } from "@/return-requests/requestHistory";
+import { useAuthStore } from "@/stores/auth";
 import { type AcceptedPieces, type DecisionResult, NOT_FOUND_MESSAGE, useReturnRequestDetail } from "@/return-requests/useReturnRequestDetail";
 
 /**
  * The card of a return or complaint request (docs/features/post-sale/spec.md, „Panel”): what the customer asked for, the
  * lines with the pieces ordered, returned so far and requested, the refund of the requested pieces and the decision.
  * „Przyjmij” registers a return of the order with the pieces accepted (the API's return of the panel), „Odrzuć” sends the
- * reason to the customer; both only when the API allows it (`canDecide`). The panel computes nothing.
+ * reason to the customer; both only when the API allows it (`canDecide`). The layout is the ticket of Paces
+ * (apps-ticket-details): the customer, the request, its lines and its history on the left; the decision with the term
+ * of the answer to a complaint, the return the acceptance registered and the order on the right. The customer, the
+ * images and codes of the lines, the return and the correction come from the order card and its documents as the API
+ * gives them (read once the request is shown, and again when it changes); the panel computes nothing.
  */
 const route = useRoute();
 const requestId = () => String(route.params.requestId);
 const detail = useReturnRequestDetail(requestId);
 const { request, loading, error, forbidden, notFound, busy } = detail;
+const auth = useAuthStore();
+
+// The order of the request: its customer, lines, returns and documents, read again with each version of the request
+// (an acceptance registers a return). Another order is never shown for the request: the one of the previous request
+// goes at once, and a failure says what it leaves out.
+const orderId = () => request.value?.orderId ?? "";
+const order = ref<components["schemas"]["BackofficeOrder"] | null>(null);
+const orderFailed = ref(false);
+let orderRead = 0;
+watch(
+  () => (request.value ? `${request.value.orderId}:${request.value.version}` : null),
+  async (key) => {
+    const read = ++orderRead;
+    orderFailed.value = false;
+    if (key === null || order.value?.orderId !== orderId()) {
+      order.value = null;
+    }
+    if (key === null) {
+      return;
+    }
+    try {
+      const result = await getApiClient().GET("/api/v1/admin/orders/{orderId}", { params: { path: { orderId: orderId() } } });
+      if (read === orderRead) {
+        order.value = result.data ?? null;
+        orderFailed.value = result.data === undefined;
+      }
+    } catch {
+      if (read === orderRead) {
+        order.value = null;
+        orderFailed.value = true;
+      }
+    }
+  },
+  { immediate: true },
+);
+const documents = useOrderInvoices(orderId, () => (can(auth.staff, "finance.invoices.view") && order.value !== null ? order.value.version : null));
+
+const orderReturn = computed(() => (request.value?.returnId ? (order.value?.returns.find((candidate) => candidate.returnId === request.value!.returnId) ?? null) : null));
+const correction = computed(() => (orderReturn.value ? (documents.invoices.value?.find((document) => document.returnSequence === orderReturn.value!.sequence) ?? null) : null));
+const history = computed(() => (request.value ? requestHistory(request.value, orderReturn.value, correction.value) : []));
+const orderLine = (variantId: string) => order.value?.lines.find((line) => line.variantId === variantId) ?? null;
 
 const HEAD = "px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";
 const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] max-w-none overflow-y-auto sm:max-w-none w-[min(32rem,calc(100vw-2rem))]";
@@ -400,14 +454,27 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
           ref="decisionCard"
           title="Decyzja"
         >
+          <p
+            v-if="request.answerDueOn && request.status === 'submitted'"
+            data-testid="request-answer-due"
+            class="mb-3 flex flex-wrap items-center gap-2 text-sm"
+          >
+            <span><span class="text-muted-foreground">Termin odpowiedzi:</span> {{ formatDay(request.answerDueOn) }}</span>
+            <Badge
+              v-if="request.answerOverdue"
+              data-testid="request-answer-overdue"
+              variant="danger"
+            >
+              Po terminie
+            </Badge>
+          </p>
           <div
             v-if="request.canDecide"
-            class="flex flex-wrap gap-2"
+            class="grid grid-cols-2 gap-2"
           >
             <Button
               type="button"
               variant="interface"
-              size="sm"
               data-testid="accept-request"
               :aria-disabled="busy ? 'true' : undefined"
               @click="openDecision('accept', $event)"
@@ -416,8 +483,7 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="destructive"
               data-testid="reject-request"
               :aria-disabled="busy ? 'true' : undefined"
               @click="openDecision('reject', $event)"
@@ -467,6 +533,88 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
           </dl>
         </FormSection>
 
+        <FormSection
+          v-if="request.returnId"
+          title="Zwrot"
+          data-testid="request-return"
+        >
+          <p
+            v-if="orderReturn === null"
+            class="text-sm text-muted-foreground"
+          >
+            {{ orderFailed ? "Nie udało się wczytać zwrotu z zamówienia." : "Wczytywanie zwrotu…" }}
+          </p>
+          <dl
+            v-else
+            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+          >
+            <dt class="text-muted-foreground">
+              Zwrot
+            </dt>
+            <dd data-testid="return-sequence">
+              {{ orderReturn.sequence }} z {{ formatDateTime(orderReturn.registeredAt) }}
+            </dd>
+            <dt class="text-muted-foreground">
+              Kwota
+            </dt>
+            <dd
+              data-testid="return-amount"
+              class="font-semibold tabular-nums"
+            >
+              {{ formatMoney(orderReturn.refund.amount, orderReturn.refund.currency) }}
+            </dd>
+            <dt class="text-muted-foreground">
+              Pieniądze
+            </dt>
+            <dd
+              data-testid="return-refund"
+              class="flex flex-wrap items-center gap-2"
+            >
+              <template v-if="orderReturn.refund.completedAt">
+                <Badge variant="success">
+                  Zwrócone
+                </Badge>
+                <span class="text-muted-foreground">{{ formatDateTime(orderReturn.refund.completedAt) }}</span>
+              </template>
+              <template v-else>
+                <Badge :variant="orderReturn.refund.overdue ? 'danger' : 'warning'">
+                  {{ orderReturn.refund.overdue ? "Po terminie" : "Do zwrotu" }}
+                </Badge>
+                <span class="text-muted-foreground">do {{ formatDateTime(orderReturn.refund.dueAt) }}</span>
+              </template>
+            </dd>
+            <dt class="text-muted-foreground">
+              Towar
+            </dt>
+            <dd data-testid="return-restock">
+              <Badge :variant="orderReturn.restock ? 'success' : 'neutral'">
+                {{ orderReturn.restock ? "Przyjęty na stan" : "Czeka na przyjęcie" }}
+              </Badge>
+            </dd>
+            <template v-if="correction || (documents.error.value && !documents.forbidden.value)">
+              <dt class="text-muted-foreground">
+                Korekta
+              </dt>
+              <dd
+                v-if="!correction"
+                data-testid="return-correction-error"
+                class="text-muted-foreground"
+              >
+                Nie udało się wczytać dokumentów zamówienia.
+              </dd>
+              <dd v-else>
+                <RouterLink
+                  data-testid="return-correction"
+                  class="rounded-sm font-bold text-heading hover:underline"
+                  :to="{ name: 'invoice', params: { invoiceId: correction.invoiceId } }"
+                >
+                  {{ correction.number }}
+                </RouterLink>
+              </dd>
+            </template>
+          </dl>
+        </FormSection>
+
         <FormSection title="Zamówienie">
           <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
             <dt class="text-muted-foreground">
@@ -497,6 +645,62 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
       </div>
 
       <div class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1">
+        <FormSection
+          title="Zgłaszający"
+          data-testid="request-customer"
+        >
+          <p
+            v-if="order === null"
+            data-testid="request-customer-state"
+            class="text-sm text-muted-foreground"
+          >
+            {{ orderFailed ? "Nie udało się wczytać danych klienta z zamówienia." : "Wczytywanie danych klienta…" }}
+          </p>
+          <dl
+            v-else
+            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+          >
+            <dt class="text-muted-foreground">
+              Klient
+            </dt>
+            <dd class="min-w-0 break-words">
+              <RouterLink
+                v-if="order.customerId && can(auth.staff, 'customers.view')"
+                data-testid="request-customer-link"
+                class="rounded-sm font-semibold text-heading hover:underline"
+                :to="{ name: 'customer', params: { customerId: order.customerId } }"
+              >
+                {{ order.fullName }}
+              </RouterLink>
+              <span
+                v-else
+                data-testid="request-customer-name"
+              >{{ order.fullName }}</span>
+            </dd>
+            <dt class="text-muted-foreground">
+              E-mail
+            </dt>
+            <dd
+              data-testid="request-customer-email"
+              class="min-w-0 break-all"
+            >
+              {{ order.email }}
+            </dd>
+            <dt class="text-muted-foreground">
+              Telefon
+            </dt>
+            <dd class="tabular-nums">
+              {{ order.phone || "—" }}
+            </dd>
+            <dt class="text-muted-foreground">
+              Dostarczone
+            </dt>
+            <dd data-testid="request-delivered-at">
+              {{ order.deliveredAt ? formatDateTime(order.deliveredAt) : "—" }}
+            </dd>
+          </dl>
+        </FormSection>
+
         <FormSection title="Zgłoszenie">
           <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
             <dt class="text-muted-foreground">
@@ -559,8 +763,37 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
                   :key="line.variantId"
                   data-testid="request-line"
                 >
-                  <TableCell class="px-2 whitespace-normal">
-                    {{ lineName(line) }}
+                  <TableCell class="px-2 py-3 whitespace-normal">
+                    <div class="flex items-start gap-3">
+                      <img
+                        v-if="orderLine(line.variantId)?.image && thumbnailSources(orderLine(line.variantId)!.image!.variants)"
+                        data-testid="request-line-image"
+                        class="size-9 shrink-0 rounded-md object-cover"
+                        :src="thumbnailSources(orderLine(line.variantId)!.image!.variants)!.src"
+                        :srcset="thumbnailSources(orderLine(line.variantId)!.image!.variants)!.srcset"
+                        sizes="36px"
+                        width="36"
+                        height="36"
+                        :alt="orderLine(line.variantId)!.image!.alt"
+                      >
+                      <span
+                        v-else
+                        class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+                      >
+                        <ImageIcon
+                          class="size-4"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span class="min-w-0">
+                        <span class="block">{{ lineName(line) }}</span>
+                        <span
+                          v-if="orderLine(line.variantId)?.sku"
+                          data-testid="request-line-sku"
+                          class="block text-xs text-muted-foreground"
+                        >SKU: {{ orderLine(line.variantId)!.sku }}</span>
+                      </span>
+                    </div>
                   </TableCell>
                   <TableCell class="px-2 text-right tabular-nums">
                     {{ line.orderedQuantity }}
@@ -582,6 +815,58 @@ const textError = computed(() => fieldErrors.value[textField.value] ?? null);
           >
             Kwota zwrotu zgłoszonych sztuk: <span class="font-semibold tabular-nums">{{ formatMoney(request.quoteAmount, request.currency) }}</span>
           </p>
+        </FormSection>
+
+        <FormSection title="Historia">
+          <!-- The activity of Paces, as the timeline of an order: the time on the left, a dot on a dashed line, the entry. -->
+          <ol
+            data-testid="request-history"
+            class="flex flex-col"
+          >
+            <li
+              v-for="entry in history"
+              :key="entry.key"
+              :data-testid="`history-${entry.key}`"
+              class="group flex gap-x-3"
+            >
+              <div class="w-15 shrink-0 pt-0.5 text-right md:w-25">
+                <time
+                  :datetime="entry.at"
+                  class="text-xs text-muted-foreground"
+                >{{ formatDateTime(entry.at) }}</time>
+              </div>
+              <div
+                aria-hidden="true"
+                class="relative -ms-px after:absolute after:start-1/2 after:top-4 after:bottom-0 after:w-px after:border-e after:border-dashed after:border-separator group-last:after:hidden"
+              >
+                <div class="relative z-10 flex items-center justify-center pt-1">
+                  <span :class="['size-3.5 rounded-full', entry.key === 'submitted' ? 'bg-muted-foreground' : 'bg-primary']" />
+                </div>
+              </div>
+              <div class="flex min-w-0 flex-1 flex-col gap-1 pb-7.5 group-last:pb-0">
+                <span class="text-sm font-semibold">
+                  <RouterLink
+                    v-if="entry.invoiceId"
+                    class="rounded-sm hover:underline"
+                    :to="{ name: 'invoice', params: { invoiceId: entry.invoiceId } }"
+                  >{{ entry.title }}</RouterLink>
+                  <template v-else>{{ entry.title }}</template>
+                </span>
+                <p
+                  v-if="entry.actor"
+                  class="text-sm"
+                >
+                  <span class="text-muted-foreground">Kto: </span>{{ entry.actor }}
+                </p>
+                <p
+                  v-if="entry.note"
+                  class="text-sm break-words whitespace-pre-line"
+                >
+                  {{ entry.note }}
+                </p>
+              </div>
+            </li>
+          </ol>
         </FormSection>
       </div>
     </div>

@@ -1,10 +1,12 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "vue-sonner";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { clearLoginProblem } from "@/auth/loginProblem";
 import AppLayout from "@/layout/AppLayout.vue";
+import { useAuthStore } from "@/stores/auth";
+import { staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({ signoutRedirect: vi.fn(), get: vi.fn() }));
 
@@ -13,7 +15,7 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
 const MINUTE = 60_000;
 
-async function mountLayout(path = "/", attach = false) {
+async function mountLayout(path = "/", attach = false, pinia = createPinia()) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -25,12 +27,15 @@ async function mountLayout(path = "/", attach = false) {
           { path: "products", name: "products", component: { template: "<div />" } },
           { path: "products/new", name: "product-new", component: { template: "<div />" } },
           { path: "categories", name: "categories", component: { template: "<div />" } },
-          { path: "prices", name: "prices", component: { template: "<div />" } },
           { path: "promotions", name: "promotions", component: { template: "<div />" } },
           { path: "discount-codes", name: "discount-codes", component: { template: "<div />" } },
           { path: "inventory", name: "inventory", component: { template: "<div />" } },
+          { path: "filterable-parameters", name: "filterable-parameters", component: { template: "<div />" } },
           { path: "warehouses", name: "warehouses", component: { template: "<div />" } },
+          { path: "stock-transfers", name: "stock-transfers", component: { template: "<div />" } },
+          { path: "reviews", name: "reviews", component: { template: "<div />" } },
           { path: "system", name: "system", component: { template: "<div />" } },
+          { path: "reports/sales", name: "reports-sales", component: { template: "<div />" } },
           { path: "settings", name: "shop-settings", component: { template: "<div />" } },
           { path: "exports", name: "exports", component: { template: "<div />" } },
           { path: "imports", name: "imports", component: { template: "<div />" } },
@@ -40,7 +45,11 @@ async function mountLayout(path = "/", attach = false) {
           { path: "invoices", name: "invoices", component: { template: "<div />" } },
           { path: "customers", name: "customers", component: { template: "<div />" } },
           { path: "delivery", name: "delivery", component: { template: "<div />" } },
+          { path: "content/banners", name: "content-banners", component: { template: "<div />" } },
+          { path: "content/home-sections", name: "content-sections", component: { template: "<div />" } },
+          { path: "content/pages", name: "content-pages", component: { template: "<div />" } },
           { path: "staff", name: "staff", component: { template: "<div />" } },
+          { path: "roles", name: "roles", component: { template: "<div />" } },
           { path: "settings/login", name: "login-settings", component: { template: "<div />" } },
         ],
       },
@@ -48,7 +57,7 @@ async function mountLayout(path = "/", attach = false) {
   });
   await router.push(path);
   const wrapper = mount(RouterView, {
-    global: { plugins: [createPinia(), router] },
+    global: { plugins: [pinia, router] },
     attachTo: attach ? document.body : undefined,
   });
   return Object.assign(wrapper, { router });
@@ -59,7 +68,7 @@ describe("AppLayout idle logout", () => {
     vi.useFakeTimers();
     clearLoginProblem();
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
-    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
+    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] } });
   });
 
   afterEach(() => {
@@ -97,7 +106,7 @@ describe("AppLayout shell", () => {
   beforeEach(() => {
     clearLoginProblem();
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
-    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
+    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] } });
   });
 
   afterEach(() => {
@@ -106,8 +115,8 @@ describe("AppLayout shell", () => {
     document.body.innerHTML = "";
   });
 
-  async function mountShell(path = "/") {
-    wrapper = await mountLayout(path, true);
+  async function mountShell(path = "/", pinia = createPinia()) {
+    wrapper = await mountLayout(path, true, pinia);
     await flushPromises();
     return wrapper;
   }
@@ -266,5 +275,15 @@ describe("AppLayout shell", () => {
     const error = layout.get("[data-testid=staff-error]");
     expect(error.attributes("role")).toBe("alert");
     expect(error.text()).toBe("Nie udało się pobrać danych pracownika.");
+  });
+
+  it("does not read /me again when a route guard has loaded the staff member", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    useAuthStore().staff = staffWith(["admin"], { id: "1", username: "admin" });
+
+    await mountShell("/", pinia);
+
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/me");
   });
 });

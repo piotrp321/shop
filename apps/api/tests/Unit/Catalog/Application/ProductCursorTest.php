@@ -28,13 +28,28 @@ final class ProductCursorTest extends TestCase
     #[DataProvider('sorts')]
     public function testACursorOfASortSurvivesTheRoundTripWithItsPosition(ProductSort $sort): void
     {
-        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel "energetyczny"', 'standard', new \DateTimeImmutable('2026-11-05 10:11:12.345678+01:00'));
+        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel "energetyczny"', new \DateTimeImmutable('2026-11-05 10:11:12.345678+01:00'));
 
         $cursor = ProductCursor::decode(ProductCursor::after($product, $sort)->encode(), $sort);
 
         self::assertSame($sort, $cursor->sort);
         self::assertSame(self::ID, $cursor->id);
-        self::assertEquals($sort->byUpdatedAt() ? new \DateTimeImmutable('2026-11-05 09:11:12.345678+00:00') : 'Żel "energetyczny"', $cursor->value);
+        self::assertEquals(match (true) {
+            $sort->byUpdatedAt() => new \DateTimeImmutable('2026-11-05 09:11:12.345678+00:00'),
+            // A product of the database has no price: the position of a product without one.
+            $sort->byPrice() => ProductCursor::NO_PRICE,
+            default => 'Żel "energetyczny"',
+        }, $cursor->value);
+    }
+
+    public function testACursorOfThePriceSortKeepsThePriceAndRefusesANegativeOne(): void
+    {
+        $product = new BackofficeProduct(self::ID, 'KOD', 'Żel', new \DateTimeImmutable(), 19900);
+
+        self::assertSame(19900, ProductCursor::decode(ProductCursor::after($product, ProductSort::Price)->encode(), ProductSort::Price)->value);
+
+        $this->expectException(InvalidProductCursor::class);
+        ProductCursor::decode(rtrim(strtr(base64_encode(json_encode(['s' => 'price', 'v' => -2, 'i' => self::ID], \JSON_THROW_ON_ERROR)), '+/', '-_'), '='), ProductSort::Price);
     }
 
     /**
@@ -54,7 +69,7 @@ final class ProductCursorTest extends TestCase
     #[DataProvider('pairsOfDifferentSorts')]
     public function testACursorOfAnotherSortIsRejected(ProductSort $issued, ProductSort $used): void
     {
-        $text = ProductCursor::after(new BackofficeProduct(self::ID, 'KOD', 'Alfa', 'standard', new \DateTimeImmutable('2026-11-05 10:00:00+00:00')), $issued)->encode();
+        $text = ProductCursor::after(new BackofficeProduct(self::ID, 'KOD', 'Alfa', new \DateTimeImmutable('2026-11-05 10:00:00+00:00')), $issued)->encode();
 
         $this->expectException(InvalidProductCursor::class);
 

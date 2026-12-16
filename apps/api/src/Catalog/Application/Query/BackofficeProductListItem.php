@@ -24,6 +24,13 @@ final readonly class BackofficeProductListItem
         public int $variantCount,
         public ?ImageView $image,
         public \DateTimeImmutable $updatedAt,
+        public ?string $brand = null,
+        /** The first publication; null for a product never published. */
+        public ?\DateTimeImmutable $publishedAt = null,
+        /** The gross prices of the variants that can be bought now (the store's "from" price and the highest), null without one. */
+        public ?BackofficePriceRange $price = null,
+        public bool $purchasable = false,
+        public ?ProductRatingView $rating = null,
     ) {
     }
 }

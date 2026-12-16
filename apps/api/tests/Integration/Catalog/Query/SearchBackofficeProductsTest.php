@@ -15,6 +15,7 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\DBAL\Connection;
@@ -45,7 +46,7 @@ final class SearchBackofficeProductsTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
-        $this->categories = new DoctrineCategoryRepository($entityManager);
+        $this->categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->products = new DoctrineProductRepository($entityManager);
     }
 
@@ -60,9 +61,9 @@ final class SearchBackofficeProductsTest extends KernelTestCase
 
         self::assertSame(
             [
-                ['00000000-0000-4000-8000-00000000000b', 'Alfa', 'energy_gel'],
-                ['00000000-0000-4000-8000-00000000000c', 'Alfa', 'printed_book'],
-                ['00000000-0000-4000-8000-00000000000a', 'Zeta', 'standard'],
+                ['00000000-0000-4000-8000-00000000000b', 'Alfa'],
+                ['00000000-0000-4000-8000-00000000000c', 'Alfa'],
+                ['00000000-0000-4000-8000-00000000000a', 'Zeta'],
             ],
             $this->rows($page),
         );
@@ -422,11 +423,11 @@ final class SearchBackofficeProductsTest extends KernelTestCase
     }
 
     /**
-     * @return list<array{string, string, string}>
+     * @return list<array{string, string}>
      */
     private function rows(BackofficeProductPage $page): array
     {
-        return array_map(static fn (BackofficeProduct $item): array => [$item->id, $item->name, $item->taxClass], $page->items);
+        return array_map(static fn (BackofficeProduct $item): array => [$item->id, $item->name], $page->items);
     }
 
     private function category(?string $name = null, ?Category $parent = null): Category

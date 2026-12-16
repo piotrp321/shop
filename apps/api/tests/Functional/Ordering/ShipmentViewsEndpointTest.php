@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Support\PickingPlans;
@@ -35,13 +36,13 @@ final class ShipmentViewsEndpointTest extends WebTestCase
         $shipped = $this->customerDetail($orderId);
         self::assertSame(['carrier' => 'Kurier testowy bez kosztu', 'trackingNumber' => 'JJD0002-4455', 'trackingUrl' => 'https://tracking.example.com/JJD0002-4455'], $shipped['shipment']);
 
-        $this->putJson('/api/v1/admin/orders/'.$orderId.'/tracking-number', ['trackingNumber' => 'XY-9', 'version' => 3], self::staff(['warehouse']));
+        $this->putJson('/api/v1/admin/orders/'.$orderId.'/tracking-number', ['trackingNumber' => 'XY-9', 'version' => 3], self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(200);
         $corrected = $this->customerDetail($orderId);
         self::assertSame(['carrier' => 'Kurier testowy bez kosztu', 'trackingNumber' => 'XY-9', 'trackingUrl' => 'https://tracking.example.com/XY-9'], $corrected['shipment']);
         self::assertSame(['methodName' => 'Kurier testowy bez kosztu', 'gross' => 0], $corrected['delivery']);
 
-        $this->putJson('/api/v1/admin/orders/'.$orderId.'/tracking-number', ['trackingNumber' => null, 'version' => 4], self::staff(['warehouse']));
+        $this->putJson('/api/v1/admin/orders/'.$orderId.'/tracking-number', ['trackingNumber' => null, 'version' => 4], self::staff([DefaultStaffRoles::WAREHOUSE]));
         $removed = $this->customerDetail($orderId);
         self::assertNull($removed['shipment']);
         self::assertSame(['methodName' => 'Kurier testowy bez kosztu', 'gross' => 0], $removed['delivery'], 'the method stays without a number');
@@ -53,7 +54,7 @@ final class ShipmentViewsEndpointTest extends WebTestCase
         $this->shipWith($orderId, null);
 
         self::assertNull($this->customerDetail($orderId)['shipment']);
-        $panel = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+        $panel = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertNull($panel['shipment']);
         self::assertSame(['methodName' => 'Kurier testowy bez kosztu', 'gross' => 0], $panel['delivery']);
     }
@@ -76,7 +77,7 @@ final class ShipmentViewsEndpointTest extends WebTestCase
         $detail = $this->customerDetail($orderId);
         self::assertNull($detail['delivery']);
         self::assertSame(['carrier' => null, 'trackingNumber' => 'AB-12', 'trackingUrl' => null], $detail['shipment']);
-        $panel = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+        $panel = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertNull($panel['delivery']);
         self::assertSame(['carrier' => null, 'trackingNumber' => 'AB-12', 'trackingUrl' => null], $panel['shipment']);
     }
@@ -85,12 +86,12 @@ final class ShipmentViewsEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']))['canChangeTrackingNumber'], 'a paid order has no number to change yet');
+        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]))['canChangeTrackingNumber'], 'a paid order has no number to change yet');
 
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
         $this->entityManager->clear();
 
-        foreach ([[['admin'], true], [['warehouse'], true], [['support'], false]] as [$roles, $expected]) {
+        foreach ([[[DefaultStaffRoles::ADMINISTRATOR], true], [[DefaultStaffRoles::WAREHOUSE], true], [[DefaultStaffRoles::CUSTOMER_SERVICE], false]] as [$roles, $expected]) {
             $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff($roles));
             self::assertResponseStatusCodeSame(200);
             self::assertSame($expected, $order['canChangeTrackingNumber'], implode(',', $roles));
@@ -98,7 +99,7 @@ final class ShipmentViewsEndpointTest extends WebTestCase
 
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Zwrot', 'kc-staff-1', 'anna'));
         $this->entityManager->clear();
-        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']))['canChangeTrackingNumber'], 'a returned order');
+        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]))['canChangeTrackingNumber'], 'a returned order');
     }
 
     /**

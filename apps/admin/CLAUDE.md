@@ -62,8 +62,9 @@ Wczytaj przed pracą w zakresie:
   `~/.local/state/admin-panel/paces/Paces_v1.5.0/Tailwind CSS/`); każdy ekran według odpowiadającego ekranu wzorca.
 - Najpierw komponent shadcn-vue z `src/components/ui/`, potem własny w `src/components/`, na tokenach i klasach
   Tailwinda; ikony Lucide (dekoracyjne z `aria-hidden`). Teksty interfejsu po polsku.
-- Tokeny wyglądu tylko w `src/styles/tokens.css` (domyślnej palety Tailwinda nie ma). Nowy kolor to nowy token i para
-  w `tests/tokens.test.ts` (kontrast WCAG: tekst ≥ 4,5:1, obramowania pól, fokus i ikony KPI ≥ 3:1).
+- Tokeny wyglądu tylko w `src/styles/tokens.css` (domyślnej palety Tailwinda nie ma); kolory z Paces Minimal bez
+  poprawek kontrastu (panel nie musi spełniać WCAG, `docs/adr/ui-reference-templates.md`). Nowy kolor ma wartość
+  jasną w `:root` i, gdy Paces Dark ją zmienia, ciemną w `.dark`.
 - ESLint (`eslint.config.js`, cały `src/**/*.{ts,vue}`, bez wyjątków): kolor „na sztywno” poza `tokens.css`, klasa
   spoza tokenów, statyczny `style`, blok `<style>` i pakiety dawnej biblioteki panelu to błąd.
 - Krój Hanken Grotesk z plików panelu (licencja i SHA-256 w `THIRD_PARTY_NOTICES.md`); kolumny liczbowe z
@@ -81,6 +82,9 @@ Wczytaj przed pracą w zakresie:
 - Lista według standardu (wzór `ProductsView`): `ListToolbar`, `DataTable`, `ListPager`; stan listy w adresie
   (`useListUrlState`), strona się nie przewija w poziomie, akcję, której rola nie wykona, widok w ogóle nie podaje.
   Sortuje API, bez `@tanstack/vue-table`; zaznaczania nie ma.
+- Eksport CSV listy dostaje wszystkie jej filtry i wyszukiwanie z tej samej funkcji co zapytanie listy; nowy filtr listy
+  wchodzi do eksportu w tym samym PR, także w API (`docs/features/csv-transfer/spec.md`, E1), bez wyłączania eksportu
+  i komunikatów o pominiętym filtrze.
 - Czasy w `Europe/Warsaw`, kwoty bez `float` (`parseGross.ts`, `time.ts`): szczegóły w `admin-patterns`.
 
 ## Testy

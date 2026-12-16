@@ -8,7 +8,6 @@ use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Accounts\Transliteration;
 use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Identity\StaffRoles;
 use App\Ordering\Domain\Contact;
 use App\Ordering\Domain\EmailAddress;
 use App\Ordering\Domain\ShippingAddress;
@@ -68,7 +67,7 @@ final class AccountGeneratorTest extends TestCase
             self::assertSame($account->email, $account->username);
             self::assertMatchesRegularExpression('/^[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*\.'.$number.'@example\.(com|net|org)$/D', $account->email);
             self::assertSame(Transliteration::login($account->firstName).'.'.Transliteration::login($account->lastName).'.'.$number, explode('@', $account->email)[0]);
-            self::assertNull($account->role);
+            self::assertFalse($account->enabled);
             $domains[explode('@', $account->email)[1]] = true;
         }
 
@@ -88,15 +87,34 @@ final class AccountGeneratorTest extends TestCase
         }
     }
 
-    public function testTheStaffUsernameIsFirstLastNumberAndTheRoleIsAFunctionOfTheNumber(): void
+    public function testTheStaffUsernameIsTheFirstLetterAndTheSurnameWithTheNumberOfTheOccurrenceOnCollision(): void
     {
-        foreach ([...range(1, 520), 1000] as $number) {
-            $account = self::generator()->staff($number);
+        $generator = self::generator();
+        $bases = [];
+        foreach (range(1, 520) as $number) {
+            $account = $generator->staff($number);
 
-            self::assertMatchesRegularExpression('/^[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*\.'.$number.'$/D', $account->username);
-            self::assertNull($account->email);
-            self::assertSame(StaffRoles::roleOf($number), $account->role);
+            self::assertMatchesRegularExpression('/^[a-z]\.[a-z]+(-[a-z]+)*[0-9]*$/D', $account->username);
+            self::assertNull($account->email, 'a generated staff account has no e-mail address');
+            self::assertSame($generator->staffProfile($number)->active, $account->enabled);
+            $base = (string) preg_replace('/[0-9]+$/D', '', $account->username);
+            $bases[$base] = ($bases[$base] ?? 0) + 1;
+            self::assertSame(1 === $bases[$base] ? $base : $base.$bases[$base], $account->username);
         }
+        self::assertGreaterThan(0, \count(array_filter($bases, static fn (int $count): bool => $count > 1)), 'the sample has collisions');
+    }
+
+    public function testStaffUsernamesDoNotDependOnTheOrderOfTheCalls(): void
+    {
+        self::assertSame(self::generator()->staff(300)->username, (static function (): string {
+            $generator = self::generator();
+            foreach (range(1, 299) as $number) {
+                $generator->staff($number);
+            }
+
+            return $generator->staff(300)->username;
+        })());
+        self::assertSame(self::generator()->staff(40)->username, self::generator()->staff(40)->username);
     }
 
     public function testTheNamesKeepThePolishCharactersAndComeFromTheDictionaryOfTheSex(): void
@@ -125,6 +143,24 @@ final class AccountGeneratorTest extends TestCase
         self::assertLessThan(1200, $women);
     }
 
+    public function testAboutAThirdOfTheCustomersHaveTwoOrThreeAddressesTheFirstOneOfTheirPerson(): void
+    {
+        $accounts = self::generator();
+        $more = 0;
+        for ($number = 1; $number <= 2_000; ++$number) {
+            $addresses = $accounts->customerAddresses($number);
+            $person = $accounts->customer($number)->person;
+            self::assertSame(['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city], $addresses[0]);
+            self::assertSame($addresses, $accounts->customerAddresses($number), 'A pure function of the seed and the number.');
+            self::assertLessThanOrEqual(3, \count($addresses));
+            foreach ($addresses as $address) {
+                ShippingAddress::inPoland($address['street'], $address['postalCode'], $address['city']);
+            }
+            $more += \count($addresses) > 1 ? 1 : 0;
+        }
+        self::assertEqualsWithDelta(0.35, $more / 2_000, 0.03);
+    }
+
     public function testTheContactAndTheAddressAreValidForAnOrder(): void
     {
         $cities = [];
@@ -148,7 +184,7 @@ final class AccountGeneratorTest extends TestCase
         $fingerprint = self::people()->fingerprint();
 
         self::assertSame(DemoUuid::v5(self::NAMESPACE, 'customer:'.$fingerprint.':7'), $generator->customer(7)->id);
-        self::assertSame(DemoUuid::v5(self::NAMESPACE, 'staff:'.$fingerprint.':7'), $generator->staff(7)->id);
+        self::assertSame(DemoUuid::v5(self::NAMESPACE, 'staff:'.self::people()->staffFingerprint().':7'), $generator->staff(7)->id);
         self::assertSame($generator->customer(7)->id, $generator->customerId(7));
         self::assertSame($generator->staff(7)->id, $generator->staffId(7));
         self::assertNotSame($generator->customerId(7), $generator->staffId(7));

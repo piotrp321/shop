@@ -53,6 +53,7 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          {{- include "shop.podSecurity" (dict "root" . "user" "api") | nindent 10 }}
           # The time the script has after TERM to stop the group of the generator (TERM, KILL after 30 s) and to write the line of its reason.
           terminationGracePeriodSeconds: {{ .Values.demoData.terminationGracePeriodSeconds }}
           initContainers:
@@ -98,6 +99,7 @@ spec:
                   readOnly: true
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "demoData") | nindent 16 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}
           volumes:
             - name: scripts
               configMap:

@@ -8,7 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    setupFiles: ["tests/setup/jsdom-mocks.ts"],
+    setupFiles: ["tests/setup/jsdom-mocks.ts", "tests/setup/list-memory.ts"],
     // The panel reads the address of the store (the link „Sklep”) from the configuration; tests that mount the shell need one.
     env: { VITE_STORE_URL: "http://store.test" },
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],

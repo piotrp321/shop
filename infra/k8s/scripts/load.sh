@@ -313,7 +313,7 @@ KUBE_NETWORK="k3d-$cluster"
 mkdir -p "$TOOLS_CACHE"
 load_dir="$(mktemp -d "$TOOLS_CACHE/kube-XXXXXX")"
 KUBECONFIG="$load_dir/config"
-apps="api store admin elasticsearch"
+apps="api store admin elasticsearch keycloak"
 sampler_pids=""
 built=0
 k6_pid=""
@@ -394,23 +394,8 @@ dump_state() {
   kc get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 25 >&2 || true
 }
 
-# Fails at once on what cannot recover: a job out of attempts, a container that keeps crashing, an image that is not there.
-check_failures() {
-  failed="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}' | awk '$2 == "True" {print $1}')"
-  if [ -n "$failed" ]; then
-    echo "load: failed jobs: $failed" >&2
-    dump_state
-    return 1
-  fi
-  broken="$(kc get pods -o jsonpath='{range .items[*]}{.metadata.name}{range .status.initContainerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{range .status.containerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{"\n"}{end}' \
-    | awk '{ for (i = 2; i <= NF; i++) { split($i, p, ":"); if ((p[1] == "CrashLoopBackOff" && p[2] >= 3) || p[1] == "ErrImageNeverPull" || p[1] == "InvalidImageName") { print $1 ": " p[1]; break } } }')"
-  if [ -n "$broken" ]; then
-    echo "load: pods that cannot start:" >&2
-    echo "$broken" >&2
-    dump_state
-    return 1
-  fi
-}
+# Fails at once on what cannot recover (tools.sh, cluster_failures).
+check_failures() { cluster_failures load "$namespace" || { dump_state; return 1; }; }
 
 # Every version job complete (there must be five; a running job has no succeeded, and its line must
 # count), all deployments and statefulsets rolled out with the new pods ready.
@@ -444,16 +429,6 @@ wait_ready() {
     fi
     nap "$LOAD_POLL"
   done
-}
-
-# k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the node is ready.
-wait_for_traefik() {
-  deadline=$(( $(date +%s) + 300 ))
-  until kubectl get crd middlewares.traefik.io >/dev/null 2>&1; do
-    if [ "$(date +%s)" -ge "$deadline" ]; then fail "the CRDs of Traefik were not installed in 300 s (the pods are not ready)"; fi
-    nap 3
-  done
-  kubectl wait --for=condition=established crd/middlewares.traefik.io --timeout=120s >/dev/null
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -661,6 +636,8 @@ if [ "$LOAD_BUILD" = 1 ]; then
   done
   echo "load: docker build elasticsearch (infra/elasticsearch)"
   docker build -q -t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch" >/dev/null
+  echo "load: docker build keycloak (infra/keycloak)"
+  docker build -q -t "$registry/keycloak:r1" "$TOOLS_REPO/infra/keycloak" >/dev/null
 fi
 for app in $apps; do
   docker image inspect "$registry/$app:r1" >/dev/null 2>&1 || fail "the image $registry/$app:r1 is missing (run without LOAD_BUILD=0)"
@@ -682,7 +659,7 @@ data_values=""
 if [ "$LOAD_DATA" != seed ]; then
   data_values="--set demoData.photosSecretName=$photos_secret${LOAD_DATA_ANCHOR:+ --set-string demoData.anchor=$LOAD_DATA_ANCHOR}"
 fi
-wait_for_traefik
+wait_for_traefik load || fail "the pods are not ready (above)"
 # shellcheck disable=SC2086 # data_values is a list of options without spaces in them
 helm_cluster upgrade --install shop charts/shop --namespace "$namespace" --create-namespace \
   -f environments/ci/values.yaml -f environments/load/values.yaml --set image.tag=r1 --set "image.registry=$registry" $data_values \

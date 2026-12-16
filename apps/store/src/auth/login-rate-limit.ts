@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { clientIpHeader } from "@/checkout/client-ip";
+import { clientIpHeader } from "@/lib/client-ip";
 import type { RedisClient } from "./redis";
 
 /** A fixed window: the first hit of a key opens it, `EXPIRE` ends it. */
@@ -24,7 +24,10 @@ const hextets = (address: string): number[] => {
   return [...left, ...Array<string>(zeros).fill("0"), ...right].map((part) => parseInt(part, 16));
 };
 
-/** IPv4 as it is; IPv6 by its /64 prefix (a host usually holds a whole /64); IPv4-mapped IPv6 as its IPv4 address. */
+/**
+ * IPv4 as it is; IPv6 by its /56 prefix (the usual allocation of one customer, docs/features/identity-hardening/spec.md,
+ * D14); IPv4-mapped IPv6 as its IPv4 address.
+ */
 function addressKey(address: string): string | null {
   const version = isIP(address);
   if (version === 4) {
@@ -37,7 +40,8 @@ function addressKey(address: string): string | null {
   if (parts.slice(0, 5).every((part) => part === 0) && parts[5] === 0xffff) {
     return [parts[6] >> 8, parts[6] & 255, parts[7] >> 8, parts[7] & 255].join(".");
   }
-  return `${parts.slice(0, 4).map((part) => part.toString(16)).join(":")}::/64`;
+  const prefix = [...parts.slice(0, 3), parts[3] & 0xff00];
+  return `${prefix.map((part) => part.toString(16)).join(":")}::/56`;
 }
 
 /**

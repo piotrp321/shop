@@ -1,7 +1,7 @@
-import { Activity, FileDown, FileUp, LayoutDashboard, Package, Percent, Settings, ShoppingCart, Ticket, Truck, UserCog, Users } from "lucide-vue-next";
+import { Activity, ChartLine, FileDown, FileText, FileUp, KeyRound, LayoutDashboard, Package, Percent, Settings, ShieldCheck, ShoppingCart, Ticket, Truck, UserCog, Users, Warehouse } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageInvoices, canManageProducts, canManagePromotions, canManageShopSettings, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { can, type Permission } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import { canImportAny } from "@/csv/csvImport";
 import type { StaffMe } from "@/stores/auth";
@@ -47,6 +47,9 @@ const named =
   (route: CurrentRoute) =>
     typeof route.name === "string" && names.includes(route.name);
 
+/** The entry is for the staff who have the permission (docs/features/staff-rbac/spec.md, „Panel”). */
+const allowed = (permission: Permission) => (staff: Staff) => can(staff, permission);
+
 const refundsToDo = (route: CurrentRoute) => route.name === "orders" && (route.query.refund === "pending" || route.query.refund === "overdue");
 
 /** The menu of the panel (docs/features/admin-design/spec.md, „Powłoka”). */
@@ -67,19 +70,43 @@ export const MENU: MenuSection[] = [
         icon: Package,
         children: [
           {
-            kind: "group",
-            id: "products",
+            kind: "leaf",
+            id: "product-list",
             label: "Produkty",
-            children: [
-              { kind: "leaf", id: "product-list", label: "Lista produktów", to: { name: "products" }, matches: named("products", "product") },
-              { kind: "leaf", id: "product-new", label: "Dodaj produkt", to: { name: "product-new" }, matches: named("product-new"), visible: canManageProducts },
-            ],
+            to: { name: "products" },
+            matches: named("products", "product", "product-new", "product-edit"),
+            visible: allowed("catalog.products.view"),
           },
-          { kind: "leaf", id: "categories", label: "Kategorie", to: { name: "categories" }, matches: named("categories") },
-          { kind: "leaf", id: "prices", label: "Ceny", to: { name: "prices" }, matches: named("prices") },
-          { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory") },
-          // Every staff member reads the warehouses; adding and editing them is for admin and warehouse (the view hides it).
-          { kind: "leaf", id: "warehouses", label: "Magazyny", to: { name: "warehouses" }, matches: named("warehouses") },
+          // The views hide the changes of the categories and the parameters from the staff without their permission.
+          { kind: "leaf", id: "categories", label: "Kategorie", to: { name: "categories" }, matches: named("categories"), visible: allowed("catalog.products.view") },
+          {
+            kind: "leaf",
+            id: "filterable-parameters",
+            label: "Parametry filtrowalne",
+            to: { name: "filterable-parameters" },
+            matches: named("filterable-parameters"),
+            visible: allowed("catalog.products.view"),
+          },
+          { kind: "leaf", id: "reviews", label: "Opinie", to: { name: "reviews" }, matches: named("reviews"), visible: allowed("catalog.reviews.moderate") },
+        ],
+      },
+      {
+        kind: "group",
+        id: "warehouse",
+        label: "Magazyn",
+        icon: Warehouse,
+        children: [
+          // The views hide adding and changing warehouses and transfers from the staff without their permission.
+          { kind: "leaf", id: "warehouses", label: "Magazyny", to: { name: "warehouses" }, matches: named("warehouses"), visible: allowed("inventory.stock.view") },
+          { kind: "leaf", id: "inventory", label: "Stany magazynowe", to: { name: "inventory" }, matches: named("inventory"), visible: allowed("inventory.stock.view") },
+          {
+            kind: "leaf",
+            id: "stock-transfers",
+            label: "Przesunięcia",
+            to: { name: "stock-transfers" },
+            matches: named("stock-transfers", "stock-transfer-new", "stock-transfer"),
+            visible: allowed("inventory.stock.view"),
+          },
         ],
       },
       {
@@ -87,45 +114,44 @@ export const MENU: MenuSection[] = [
         id: "orders",
         label: "Zamówienia",
         icon: ShoppingCart,
-        visible: canViewOrders,
         children: [
-          { kind: "leaf", id: "order-list", label: "Lista zamówień", to: { name: "orders" }, matches: named("orders", "order-detail") },
+          { kind: "leaf", id: "order-list", label: "Lista zamówień", to: { name: "orders" }, matches: named("orders", "order-detail"), visible: allowed("orders.view") },
           {
             kind: "leaf",
             id: "return-requests",
             label: "Zgłoszenia",
             to: { name: "return-requests" },
             matches: named("return-requests", "return-request"),
+            visible: allowed("returns.view"),
           },
           {
             kind: "leaf",
             id: "order-refunds",
-            label: "Zwroty do wykonania",
+            label: "Zwroty pieniędzy",
             to: { name: "orders", query: { refund: "pending" } },
             matches: refundsToDo,
             priority: 1,
-            visible: canCompleteRefunds,
+            visible: allowed("finance.refunds.manage"),
           },
           {
             kind: "leaf",
             id: "payment-refunds",
-            label: "Zwroty płatności",
+            label: "Wpłaty do zwrotu",
             to: { name: "payment-refunds" },
             matches: named("payment-refunds"),
-            visible: canCompleteRefunds,
+            visible: allowed("finance.refunds.manage"),
           },
-          { kind: "leaf", id: "invoices", label: "Faktury", to: { name: "invoices" }, matches: named("invoices", "invoice"), visible: canManageInvoices },
+          { kind: "leaf", id: "invoices", label: "Faktury", to: { name: "invoices" }, matches: named("invoices", "invoice"), visible: allowed("finance.invoices.view") },
         ],
       },
-      { kind: "leaf", id: "customers", label: "Klienci", to: { name: "customers" }, icon: Users, matches: named("customers", "customer"), visible: canViewCustomers },
+      { kind: "leaf", id: "customers", label: "Klienci", to: { name: "customers" }, icon: Users, matches: named("customers", "customer"), visible: allowed("customers.view") },
       {
-        kind: "leaf",
-        id: "delivery",
-        label: "Dostawa",
-        to: { name: "delivery" },
-        icon: Truck,
-        matches: named("delivery", "delivery-method-new", "delivery-method"),
-        visible: canManageDelivery,
+        kind: "group",
+        id: "reports",
+        label: "Raporty",
+        icon: ChartLine,
+        visible: allowed("reports.sales.view"),
+        children: [{ kind: "leaf", id: "reports-sales", label: "Sprzedaż", to: { name: "reports-sales" }, matches: named("reports-sales") }],
       },
     ],
   },
@@ -140,7 +166,7 @@ export const MENU: MenuSection[] = [
         to: { name: "promotions" },
         icon: Percent,
         matches: named("promotions", "promotion-new", "promotion"),
-        visible: canManagePromotions,
+        visible: allowed("marketing.promotions.manage"),
       },
       {
         kind: "leaf",
@@ -149,7 +175,25 @@ export const MENU: MenuSection[] = [
         to: { name: "discount-codes" },
         icon: Ticket,
         matches: named("discount-codes", "discount-code-new", "discount-code"),
-        visible: canManageDiscountCodes,
+        visible: allowed("marketing.discount_codes.manage"),
+      },
+      {
+        kind: "group",
+        id: "content",
+        label: "Treści",
+        icon: FileText,
+        visible: allowed("marketing.content.manage"),
+        children: [
+          { kind: "leaf", id: "content-banners", label: "Banery", to: { name: "content-banners" }, matches: named("content-banners", "content-banner-new", "content-banner") },
+          {
+            kind: "leaf",
+            id: "content-sections",
+            label: "Sekcje strony głównej",
+            to: { name: "content-sections" },
+            matches: named("content-sections", "content-section-new", "content-section"),
+          },
+          { kind: "leaf", id: "content-pages", label: "Strony informacyjne", to: { name: "content-pages" }, matches: named("content-pages", "content-page") },
+        ],
       },
     ],
   },
@@ -159,7 +203,7 @@ export const MENU: MenuSection[] = [
     entries: [
       { kind: "leaf", id: "exports", label: "Eksporty", to: { name: "exports" }, icon: FileDown, matches: named("exports"), visible: canExportAny },
       { kind: "leaf", id: "imports", label: "Importy", to: { name: "imports" }, icon: FileUp, matches: named("imports"), visible: canImportAny },
-      { kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: canViewSystem },
+      { kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: allowed("system.status.view") },
       {
         kind: "leaf",
         id: "shop-settings",
@@ -167,10 +211,43 @@ export const MENU: MenuSection[] = [
         to: { name: "shop-settings" },
         icon: Settings,
         matches: named("shop-settings"),
-        visible: canManageShopSettings,
+        visible: allowed("system.shop_settings.manage"),
       },
-      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: canManageStaffSecurity },
-      { kind: "leaf", id: "login-settings", label: "Ustawienia logowania", to: { name: "login-settings" }, icon: Settings, matches: named("login-settings"), visible: canManageStaffSecurity },
+      {
+        kind: "leaf",
+        id: "delivery",
+        label: "Metody dostawy",
+        to: { name: "delivery" },
+        icon: Truck,
+        matches: named("delivery", "delivery-method-new", "delivery-method"),
+        visible: allowed("system.delivery_methods.view"),
+      },
+    ],
+  },
+  {
+    // D2 of docs/features/staff-rbac/spec.md: the accounts, the roles and the rules of signing in, together.
+    id: "staff-access",
+    title: "Pracownicy i uprawnienia",
+    entries: [
+      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: allowed("staff.view") },
+      {
+        kind: "leaf",
+        id: "roles",
+        label: "Role i uprawnienia",
+        to: { name: "roles" },
+        icon: ShieldCheck,
+        matches: named("roles", "role", "role-new", "role-edit"),
+        visible: allowed("staff.view"),
+      },
+      {
+        kind: "leaf",
+        id: "login-settings",
+        label: "Zasady logowania",
+        to: { name: "login-settings" },
+        icon: KeyRound,
+        matches: named("login-settings"),
+        visible: allowed("staff.security.manage"),
+      },
     ],
   },
 ];

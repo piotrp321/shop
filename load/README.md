@@ -80,7 +80,8 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
     produktów; dla każdego `setup()` czyta `GET /api/v1/products/<publicId>` (publicId z adresu; identyfikator i nazwa) i `product-offers`
     (warianty możliwe do kupienia, używane przez koszyk i checkout);
   - filtry listingów: fasety (`lib/facets.js`) wyszukiwania pierwszych fraz i listingu każdej kategorii, z pliku puli albo,
-    bez `POOL_FILE`, czytane przez `setup()` (100 pierwszych fraz i każda kategoria, `GET /api/v1/products?…&perPage=1`).
+    bez `POOL_FILE`, czytane przez `setup()` (100 pierwszych fraz i każda kategoria: liczba stron z
+    `GET /api/v1/products?…&perPage=1`, fasety z `GET /api/v1/product-facets?…`).
 - Opcje wyboru danych (zmienne środowiska k6; `make load-smoke` przekazuje te, które są ustawione):
 
   | Opcja | Domyślnie | Znaczenie |
@@ -172,12 +173,14 @@ modelu, parametrów, ziarna i puli.
 - Koszt generatora: `pool.js` czyta najwyżej 200 porcji (ok. 240 MB XML przy 10 000 produktów w porcji) raz przed
   przebiegiem; plik puli z milionem adresów produktów ma kilkadziesiąt MB, a `SharedArray` trzyma go raz w procesie k6. Losowanie
   rangi Zipfa (rejection-inversion) ma stały koszt i pamięć niezależnie od wielkości katalogu.
-- Fasety to 2000 zapytań wyszukiwania i po jednym na kategorię (`perPage=1`, po 8 naraz), raz przed rozgrzewką, więc
-  wybór filtrów w trakcie pomiaru nie wysyła do sklepu żadnego zapytania. Adres z `perPage=1` nie jest adresem, o który
-  pyta sklep, więc nie trafia do cache jego stron ani do Varnisha pod adresem sklepu; cache agregacji Elasticsearcha może
-  ogrzać, tak jak rozgrzewka, która idzie zaraz po nim. Plik puli bez faset kończy start błędem: czyta się go na nowo.
+- Fasety to 2000 wyszukiwań i po jednym listingu każdej kategorii, każdy jako dwa żądania: lista z `perPage=1` (liczba
+  stron) i fasety (`GET /api/v1/product-facets`), po 8 naraz, raz przed rozgrzewką, więc wybór filtrów w trakcie pomiaru
+  nie wysyła do sklepu żadnego zapytania. Adres listy z `perPage=1` nie jest adresem, o który pyta sklep. Adres faset jest
+  tym samym, o który pyta sklep dla listingu bez filtrów (fasety nie mają strony ani sortu), więc odczyt puli ogrzewa
+  te wpisy w Varnishu przed API (TTL 60 s) i cache agregacji Elasticsearcha, tak jak rozgrzewka, która idzie zaraz po
+  nim. Plik puli bez faset kończy start błędem: czyta się go na nowo.
 
-- Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `2001:db8::/32` (zakres dokumentacyjny RFC 3849; API i sklep liczą adres IPv6 po prefiksie /64, więc adresy różnią się prefiksem; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
+- Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `3fff::/20` (zakres dokumentacyjny RFC 9637; API i sklep liczą adres IPv6 po prefiksie /56, więc adresy różnią się powyżej niego; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
   słoik ciasteczek (nowa przeglądarka) i tagi `flow`, `kind`, w przebiegu rosnącym `step`.
 - Kolumna `cache hit` raportu to udział odpowiedzi 200 z cache wśród tych, które mają nagłówek `X-Cache` Varnisha (HTML
   sklepu w klastrze i odczyty API; `HIT` i `STALE` to trafienie); `-`, gdy żadna go nie miała (np. `api_listing` omija
@@ -198,8 +201,11 @@ odpowiedzi.
 
 Uwierzytelnienie to sesja panelu konta testowego `test-admin` (rola `admin`, wyjątek od TOTP; `docs/features/admin-totp/spec.md`,
 T13–T14), bez kont prywatnych i bez wyłączania TOTP. Sesję daje jedno logowanie narzędzi, `e2e/support/kc_login.py staff --json`
-(publiczny klient `admin` realmu `backoffice`, kod z PKCE): plik JSON z tokenem dostępu, tokenem odświeżania i adresem
-wymiany. k6 czyta go ze ścieżki `PANEL_TOKEN` (`lib/admin.js`, `PanelSession`) i odnawia token dostępu przed wygaśnięciem.
+(publiczny klient `admin` realmu `backoffice`, kod z PKCE): plik JSON z tokenem dostępu, tokenem odświeżania, adresem
+wymiany i ciasteczkami sesji SSO Keycloaka. k6 czyta go ze ścieżki `PANEL_TOKEN` (`lib/admin.js`, `PanelSession`): `setup` i każdy
+wirtualny użytkownik biorą ciasteczkami SSO własny kod (`prompt=none`, jak nowa karta panelu) i odnawiają własnym tokenem
+odświeżania, bo Keycloak rotuje tokeny odświeżania i kończy sesję po drugim użyciu jednego
+(`docs/features/identity-hardening/spec.md`, D3). Plik jest poświadczeniem tak samo jak token odświeżania.
 Plik sesji leży w katalogu tymczasowym przebiegu albo poza repo i nie trafia do wyniku ani logu. Sesja wygasa po 15 min bez użycia
 i najpóźniej po 8 h; wyłączenie kont testowych (`make -C infra/k8s test-accounts ON=0`) albo wylogowanie kończy ją, a z nią
 przebieg (błąd przy następnym odnowieniu; wydany token dostępu działa do swojego wygaśnięcia). Zmiany zapisują się w historii

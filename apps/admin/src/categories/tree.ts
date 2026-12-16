@@ -23,8 +23,6 @@ export interface MoveCommand {
   position: number;
 }
 
-export type DropZone = "before" | "inside" | "after";
-
 export function toRows(nodes: CategoryNode[]): CategoryRow[] {
   return nodes.map((node) => ({
     id: node.id,
@@ -75,33 +73,128 @@ export function moveCommand(rows: CategoryRow[], id: string, direction: "up" | "
   return { id, parentId: found.parent?.id ?? null, position };
 }
 
+/** The deepest tree the API takes (`CategoryTree::MAX_DEPTH`): the panel only says it before the drop, the API decides. */
+export const MAX_DEPTH = 4;
+export const CYCLE_MESSAGE = "Nie można przenieść kategorii do niej samej ani do jej podkategorii.";
+export const DEPTH_MESSAGE = `Drzewo kategorii może mieć najwyżej ${MAX_DEPTH} poziomy.`;
+
+/** The level of a category, 1 for a root. */
+export function depthOf(rows: CategoryRow[], id: string): number {
+  let depth = 0;
+  for (let found = findRow(rows, id); found !== null; found = found.parent === null ? null : findRow(rows, found.parent.id)) {
+    depth++;
+  }
+  return depth;
+}
+
+/** The levels of the subtree, 1 for a leaf. */
+export function heightOf(row: CategoryRow): number {
+  return 1 + Math.max(0, ...row.children.map(heightOf));
+}
+
 /**
- * The command of a drop: the dragged category before or after the target (the parent of the target) or inside it (its
- * last child). The same command as the menu would give, so dragging is a shortcut and never another way to change the
- * tree. Null for a drop that changes nothing, onto the category itself or into its own subtree.
+ * The place of a drop against the target: before or after it among its siblings, or inside it as its first or last child.
  */
-export function dropCommand(rows: CategoryRow[], draggedId: string, targetId: string, zone: DropZone): MoveCommand | null {
+export type DropZone = "before" | "after" | "inside-first" | "inside-last";
+
+export type DropOutcome =
+  | { kind: "move"; command: MoveCommand; /** The level the category lands on, 1 for a root. */ level: number }
+  | { kind: "blocked"; reason: string }
+  | { kind: "none" };
+
+/**
+ * What a drop does: the same command as „Przenieś…”, „W górę” and „W dół” would give, so dragging is a shortcut and never
+ * another way to change the tree. Blocked for the category's own subtree (a cycle) and for a tree deeper than the API takes;
+ * nothing for a drop that changes nothing.
+ */
+export function dropOutcome(rows: CategoryRow[], draggedId: string, targetId: string, zone: DropZone): DropOutcome {
   const dragged = findRow(rows, draggedId);
   const target = findRow(rows, targetId);
-  if (dragged === null || target === null || subtreeIds(dragged.row).includes(targetId)) {
-    return null;
+  if (dragged === null || target === null) {
+    return { kind: "none" };
+  }
+  if (draggedId === targetId) {
+    return { kind: "none" };
+  }
+  const inside = zone === "inside-first" || zone === "inside-last";
+  if (subtreeIds(dragged.row).includes(targetId)) {
+    return { kind: "blocked", reason: CYCLE_MESSAGE };
   }
   const others = (children: CategoryRow[]) => children.filter((child) => child.id !== draggedId);
-  let parent: CategoryRow | null;
-  let position: number;
-  if (zone === "inside") {
-    parent = target.row;
-    position = others(parent.children).length;
-  } else {
-    parent = target.parent;
-    const siblings = others(parent?.children ?? rows);
-    position = siblings.findIndex((sibling) => sibling.id === targetId) + (zone === "after" ? 1 : 0);
-  }
+  const parent = inside ? target.row : target.parent;
+  const siblings = others(parent?.children ?? rows);
+  const position = zone === "inside-first" ? 0 : zone === "inside-last" ? siblings.length : siblings.findIndex((sibling) => sibling.id === targetId) + (zone === "after" ? 1 : 0);
   const parentId = parent?.id ?? null;
   if (parentId === (dragged.parent?.id ?? null) && position === dragged.index) {
+    return { kind: "none" };
+  }
+  const level = (parent === null ? 0 : depthOf(rows, parent.id)) + 1;
+  if (level + heightOf(dragged.row) - 1 > MAX_DEPTH) {
+    return { kind: "blocked", reason: DEPTH_MESSAGE };
+  }
+  return { kind: "move", command: { id: draggedId, parentId, position }, level };
+}
+
+/** The ancestor of a category on a level (1 for a root), the category itself on its own level; null below it. */
+export function ancestorAt(rows: CategoryRow[], id: string, level: number): CategoryRow | null {
+  const chain: CategoryRow[] = [];
+  for (let found = findRow(rows, id); found !== null; found = found.parent === null ? null : findRow(rows, found.parent.id)) {
+    chain.unshift(found.row);
+  }
+  return chain[level - 1] ?? null;
+}
+
+/** The places among the children of a parent (null: the roots) for „Przenieś…”: the start, then after each child other than the category. */
+export function positionOptions(rows: CategoryRow[], id: string, parentId: string | null): { position: number; label: string }[] {
+  const children = parentId === null ? rows : (findRow(rows, parentId)?.row.children ?? []);
+  const others = children.filter((child) => child.id !== id);
+  return [{ position: 0, label: "Na początku" }, ...others.map((child, index) => ({ position: index + 1, label: `Za: ${child.name}` }))];
+}
+
+/** The command of „Przenieś…”: the chosen parent (null: the roots) and the place among its children; null when nothing would change. */
+export function moveToCommand(rows: CategoryRow[], id: string, parentId: string | null, position: number): MoveCommand | null {
+  const found = findRow(rows, id);
+  if (found === null) {
     return null;
   }
-  return { id: draggedId, parentId, position };
+  return parentId === (found.parent?.id ?? null) && position === found.index ? null : { id, parentId, position };
+}
+
+/** The address of the category page in the store: the slugs of the path (docs/features/storefront-urls/spec.md). */
+export function categoryStoreUrl(storeUrl: string, rows: CategoryRow[], id: string): string {
+  const slugs: string[] = [];
+  for (let found = findRow(rows, id); found !== null; found = found.parent === null ? null : findRow(rows, found.parent.id)) {
+    slugs.unshift(encodeURIComponent(found.row.slug));
+  }
+  return `${storeUrl}/${slugs.join("/")}`;
+}
+
+export interface TreeFilter {
+  /** The matching categories with their ancestors, in the order of the tree. */
+  rows: CategoryRow[];
+  matches: Set<string>;
+  /** The ancestors of the matches, to open. */
+  open: string[];
+}
+
+/** The categories whose name or slug has the text (case and Unicode form ignored), with their ancestors. */
+export function filterRows(rows: CategoryRow[], text: string, fold: (value: string) => string): TreeFilter {
+  const term = fold(text);
+  const matches = new Set<string>();
+  const open: string[] = [];
+  const visit = (level: CategoryRow[]): CategoryRow[] =>
+    level.flatMap((row) => {
+      const children = visit(row.children);
+      const hit = fold(row.name).includes(term) || fold(row.slug).includes(term);
+      if (hit) {
+        matches.add(row.id);
+      }
+      if (children.length > 0) {
+        open.push(row.id);
+      }
+      return hit || children.length > 0 ? [{ ...row, children }] : [];
+    });
+  return { rows: visit(rows), matches, open };
 }
 
 /** The tree in the shape of `CategoryCombobox`. */
@@ -115,27 +208,6 @@ export function formatProductCount(count: Count | null): string {
     return "—";
   }
   return count.capped ? `ponad ${count.value}` : String(count.value);
-}
-
-/** Where the category goes for „Przenieś do…”: the end of the children of the chosen parent (null: of the roots). Null when nothing would change or the parent is in its own subtree. */
-export function moveToCommand(rows: CategoryRow[], id: string, parentId: string | null): MoveCommand | null {
-  const dragged = findRow(rows, id);
-  if (dragged === null) {
-    return null;
-  }
-  if (parentId !== null) {
-    return dropCommand(rows, id, parentId, "inside");
-  }
-  const position = rows.filter((row) => row.id !== id).length;
-  return dragged.parent === null && position === dragged.index ? null : { id, parentId: null, position };
-}
-
-/** The zone of a row a pointer is in, from its place in the row (0 top, 1 bottom): the top and bottom quarters are before and after, between them inside. */
-export function zoneForRatio(ratio: number): DropZone {
-  if (ratio < 0.25) {
-    return "before";
-  }
-  return ratio > 0.75 ? "after" : "inside";
 }
 
 export const ROOT_PLACE = "Poziom główny";

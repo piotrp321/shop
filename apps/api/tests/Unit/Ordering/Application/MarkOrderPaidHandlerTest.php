@@ -65,7 +65,7 @@ final class MarkOrderPaidHandlerTest extends TestCase
         self::assertEquals($this->clock->now, $order->paidAt());
         self::assertEquals([new OrderPaid(OrderExamples::ORDER, $this->clock->now)], $this->events->published);
         self::assertSame([OrderExamples::ORDER], $this->orders->saved);
-        self::assertEquals([['orderId' => OrderExamples::ORDER, 'paidAt' => $this->clock->now, 'gross' => OrderExamples::TOTAL]], $this->sales->added, 'the paid order is added to the sales of its hour once');
+        self::assertSame([OrderExamples::ORDER], $this->sales->added, 'the paid order is added to the sales of its hour once');
         self::assertSame([], $this->claims->claims, 'a paid order is no unpaid order any more (ABUSE-LIMITS, D7)');
     }
 
@@ -80,14 +80,14 @@ final class MarkOrderPaidHandlerTest extends TestCase
         self::assertSame([['customerId' => OrderExamples::CUSTOMER, 'orderId' => OrderExamples::ORDER, 'gross' => OrderExamples::TOTAL]], $this->customers->payments);
     }
 
-    public function testThePaymentOfAnOrderWithADeliveryAddsTheGoodsToTheSalesAndTheWholeTotalToTheCustomer(): void
+    public function testThePaymentOfAnOrderWithADeliveryAddsTheWholeTotalToTheCustomer(): void
     {
         $this->orders = new VersionedOrders();
         $this->orders->add(OrderExamples::placed(byCustomer: true, delivery: OrderExamples::paidDelivery()));
 
         self::assertSame(MarkOrderPaidResult::Paid, $this->handle(self::command(amount: OrderExamples::TOTAL + OrderExamples::DELIVERY_COST)));
 
-        self::assertEquals([['orderId' => OrderExamples::ORDER, 'paidAt' => $this->clock->now, 'gross' => OrderExamples::TOTAL]], $this->sales->added, 'the sales count the goods without the delivery (P14)');
+        self::assertSame([OrderExamples::ORDER], $this->sales->added, 'the goods without the delivery: DbalSalesHoursTest (P14)');
         self::assertSame([['customerId' => OrderExamples::CUSTOMER, 'orderId' => OrderExamples::ORDER, 'gross' => OrderExamples::TOTAL + OrderExamples::DELIVERY_COST]], $this->customers->payments, 'the customer the whole total');
     }
 
@@ -202,7 +202,7 @@ final class MarkOrderPaidHandlerTest extends TestCase
      */
     private function addedOrders(): array
     {
-        return array_column($this->sales->added, 'orderId');
+        return $this->sales->added;
     }
 
     private function order(): Order

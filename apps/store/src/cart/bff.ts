@@ -4,7 +4,7 @@ import { readSignedValue, SESSION_COOKIE, signValue } from "@/auth/cookies";
 import { clearSessionCookie, json, logFailure, noStore } from "@/auth/responses";
 import type { CartSummaryBody } from "@/api/client";
 import { withRetryAfter } from "@/checkout/api";
-import { forwardingClientIp } from "@/checkout/client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 import { type ApiResult, type CartApi, type CartView, createGuestCart, customerCart, guestCart } from "./api";
 import { CART_COOKIE, cartCookieOptions, clearCartCookie, clearMergeNotice, hasMergeNotice, NOTICE_COOKIE, readCartId } from "./cookies";
 import type { CartDeps } from "./deps";
@@ -34,6 +34,8 @@ const emptyCart: CartView = {
   totals: { subtotalGross: 0, discountGross: 0, gross: 0, currency: "PLN", itemCount: 0 },
   hasExcludedLines: false,
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: null,
 };
 const emptySummary: CartSummaryBody = { itemCount: 0, notice: null, session: null };
@@ -66,10 +68,18 @@ export async function readJsonObject(request: NextRequest, maxBytes = MAX_JSON_B
   }
   try {
     const body: unknown = JSON.parse(read.text);
-    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+    return typeof body === "object" && body !== null && !Array.isArray(body) && isWellFormed(body) ? (body as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+/** False when a string of the value, or a key, has a lone surrogate (`"\ud800"` is valid JSON, but no text). */
+function isWellFormed(value: unknown): boolean {
+  if (typeof value === "string") return value.isWellFormed();
+  if (Array.isArray(value)) return value.every(isWellFormed);
+  if (typeof value === "object" && value !== null) return Object.entries(value).every(([key, item]) => key.isWellFormed() && isWellFormed(item));
+  return true;
 }
 
 export const invalidBody = () => json({ detail: INVALID_BODY }, 422);

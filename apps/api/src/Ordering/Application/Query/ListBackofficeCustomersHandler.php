@@ -50,6 +50,6 @@ final readonly class ListBackofficeCustomersHandler
 
     public static function item(ListedCustomer $customer): BackofficeCustomerListItem
     {
-        return new BackofficeCustomerListItem($customer->customerId, $customer->email, $customer->fullName, $customer->orderCount, $customer->paidGross, Currency::PLN->value, $customer->lastOrderAt);
+        return new BackofficeCustomerListItem($customer->customerId, $customer->email, $customer->fullName, $customer->phone, $customer->orderCount, $customer->paidGross, Currency::PLN->value, $customer->firstOrderAt, $customer->lastOrderAt);
     }
 }

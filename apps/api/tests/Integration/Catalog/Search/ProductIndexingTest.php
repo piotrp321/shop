@@ -11,20 +11,28 @@ use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\ReindexOutcome;
+use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use App\Catalog\Infrastructure\Search\ProductRefreshIndexer;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Shared\Infrastructure\Indexing\IndexDocuments;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InMemory\FixedCatalogClock;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
+use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use Doctrine\ORM\EntityManagerInterface;
+use Elastic\Elasticsearch\Exception\ClientResponseException;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
@@ -95,11 +103,11 @@ final class ProductIndexingTest extends KernelTestCase
 
         self::assertSame($draft, $this->stored($productId));
         self::assertSame('draft', $draft['status']);
-        $result = $this->search();
-        self::assertSame(0, $result->total);
-        self::assertSame([], $result->facets->options);
-        self::assertSame(0, $result->facets->availableCount);
-        self::assertNull($result->facets->price);
+        self::assertSame(0, $this->search()->total);
+        $facets = $this->facets();
+        self::assertSame([], $facets->options);
+        self::assertSame(0, $facets->availableCount);
+        self::assertNull($facets->price);
     }
 
     /**
@@ -140,7 +148,7 @@ final class ProductIndexingTest extends KernelTestCase
         self::assertSame(ReindexOutcome::Indexed, $this->indexing()->reindex($productId));
 
         self::assertSame([$productId], $this->found());
-        self::assertSame(1, $this->search()->facets->availableCount);
+        self::assertSame(1, $this->facets()->availableCount);
     }
 
     public function testAProductThatIsNotInTheDatabaseIsProductNotFound(): void
@@ -162,6 +170,7 @@ final class ProductIndexingTest extends KernelTestCase
             new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias()),
             new ProductDocumentBuilder(),
             $this->clock,
+            new InMemoryProductRatings(),
         );
     }
 
@@ -169,7 +178,7 @@ final class ProductIndexingTest extends KernelTestCase
     {
         $entityManager = $this->entityManager();
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $variantId = (string) Uuid::v4();
         $product = ProductFactory::createOne(['mainCategory' => $category, 'name' => $name, 'variants' => [['id' => $variantId, 'values' => []]], 'status' => $status]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
@@ -197,6 +206,69 @@ final class ProductIndexingTest extends KernelTestCase
         self::esClient()->indices()->refresh(['index' => $this->alias()]);
 
         return new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias())->search(new ProductSearchCriteria(1, 24));
+    }
+
+    private function facets(): SearchFacets
+    {
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        return new ElasticsearchProductSearch(self::clientFactory()->create(2.0), $this->alias())->facets(new ProductSearchCriteria(1, 24));
+    }
+
+    public function testAPriceRefreshBatchReindexesTheProductsAndOnlyThenInvalidatesTheirPages(): void
+    {
+        $first = $this->productPricedAt(4_900, 'Pierwszy');
+        $second = $this->productPricedAt(6_000, 'Drugi');
+        $this->indexing()->reindexMany([$first, $second]);
+        $this->clock->advance('+1 second');
+        $this->setGross($first, 3_900);
+        $spy = new SpyStorefrontCatalogCache();
+
+        new ProductRefreshIndexer($this->indexing(), $spy)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$first, $second], 'run', 3));
+
+        self::assertSame(3_900, $this->stored($first)['from_gross']);
+        self::assertSame(6_000, $this->stored($second)['from_gross']);
+        self::assertSame([[[$first, $second], []]], $spy->products);
+    }
+
+    public function testAPriceRefreshBatchOutsideItsSizeIsRefusedForGoodWithoutAnyWrite(): void
+    {
+        $productId = $this->productPricedAt(4_900, 'Pierwszy');
+        $spy = new SpyStorefrontCatalogCache();
+        $indexer = new ProductRefreshIndexer($this->indexing(), $spy);
+
+        foreach ([[], array_fill(0, ProductRefreshIndexer::MAX_IDS + 1, $productId)] as $ids) {
+            try {
+                $indexer->index(new IndexDocuments(ProductRefreshIndexer::TYPE, $ids, 'run', 0));
+                self::fail('A batch outside 1 to 500 ids must be refused.');
+            } catch (UnrecoverableMessageHandlingException) {
+            }
+        }
+
+        self::assertSame([], $spy->products);
+        $this->expectException(ClientResponseException::class);
+        $this->stored($productId);
+    }
+
+    public function testAPriceRefreshBatchWithAProductTheDatabaseNoLongerHasInvalidatesItsPageAndWritesTheRest(): void
+    {
+        $productId = $this->productPricedAt(4_900, 'Pierwszy');
+        $gone = (string) Uuid::v4();
+        $spy = new SpyStorefrontCatalogCache();
+
+        new ProductRefreshIndexer($this->indexing(), $spy)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$productId, $gone], 'run', 0));
+
+        self::assertSame(4_900, $this->stored($productId)['from_gross']);
+        self::assertSame([[[$productId, $gone], []]], $spy->products);
+    }
+
+    private function setGross(string $productId, int $gross): void
+    {
+        $connection = $this->entityManager()->getConnection();
+        $connection->executeStatement(
+            'UPDATE pricing_variant_price SET gross_amount = ?, net_amount = ?, vat_amount = ? WHERE variant_id IN (SELECT id FROM catalog_product_variant WHERE product_id = ?)',
+            [$gross, intdiv($gross * 100, 123), $gross - intdiv($gross * 100, 123), $productId],
+        );
     }
 
     private function rename(string $productId, string $name): void

@@ -22,7 +22,8 @@ import { focusAfterAction } from "@/lib/focus";
  * An action that the API may refuse and that has to say why in the dialog turns `closeOnConfirm` off: the confirmation
  * then leaves the dialog open (the view closes it with `open` when the action succeeds), `busy` disables the button
  * while the request runs (`aria-disabled`, not `disabled`: a disabled button would drop the focus on `body`) and `error`
- * is said in the dialog (`role="alert"`, `tabindex="-1"`) with the focus moved to it, so the refusal is read.
+ * is said in the dialog (`role="alert"`, `tabindex="-1"`) with the focus moved to it, so the refusal is read. The default
+ * slot is shown under it, for the details of a refusal (the lines a transfer is short of).
  */
 const props = withDefaults(
   defineProps<{
@@ -89,6 +90,7 @@ function returnFocus(event: Event) {
         >
           {{ error }}
         </p>
+        <slot />
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>{{ cancelLabel }}</AlertDialogCancel>

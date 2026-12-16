@@ -38,6 +38,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Ordering/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Ordering\Infrastructure\Persistence\Doctrine\Record'
+            Review:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Review/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Review\Infrastructure\Persistence\Doctrine\Record'
             Payment:
                 type: attribute
                 is_bundle: false
@@ -48,6 +53,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Delivery/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Delivery\Infrastructure\Persistence\Doctrine\Record'
+            Content:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Content/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Content\Infrastructure\Persistence\Doctrine\Record'
             Configuration:
                 type: attribute
                 is_bundle: false
@@ -58,6 +68,11 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Invoicing/Infrastructure/Persistence/Doctrine/Record'
                 prefix: 'App\Invoicing\Infrastructure\Persistence\Doctrine\Record'
+            Customer:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Customer/Infrastructure/Persistence/Doctrine/Record'
+                prefix: 'App\Customer\Infrastructure\Persistence\Doctrine\Record'
             # Backoffice: the export and import jobs of the panel and the audit of their files.
             Backoffice:
                 type: attribute

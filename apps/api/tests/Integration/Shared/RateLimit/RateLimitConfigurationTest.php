@@ -55,6 +55,7 @@ final class RateLimitConfigurationTest extends TestCase
                 'payment_start' => ['policy' => 'sliding_window', 'limit' => 20, 'interval' => '15 minutes'],
                 'payment_webhook' => ['policy' => 'sliding_window', 'limit' => 300, 'interval' => '1 minute'],
                 'return_request' => ['policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 hour'],
+                'review_write' => ['policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 hour'],
             ],
             self::limits('prod'),
         );
@@ -109,7 +110,7 @@ final class RateLimitConfigurationTest extends TestCase
     {
         $limits = self::limits('dev');
 
-        self::assertSame(['discount_preview', 'guest_cart_create', 'guest_cart_write', 'invoice_download', 'invoice_resend', 'order_placement', 'payment_start', 'payment_webhook', 'return_request'], array_keys($limits));
+        self::assertSame(['discount_preview', 'guest_cart_create', 'guest_cart_write', 'invoice_download', 'invoice_resend', 'order_placement', 'payment_start', 'payment_webhook', 'return_request', 'review_write'], array_keys($limits));
         foreach ($limits as $name => $limit) {
             self::assertGreaterThanOrEqual(10_000, $limit['limit'], $name);
         }

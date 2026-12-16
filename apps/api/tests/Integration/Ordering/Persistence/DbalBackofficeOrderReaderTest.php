@@ -56,7 +56,7 @@ final class DbalBackofficeOrderReaderTest extends KernelTestCase
         [$cancelled, $returned, $paid] = $this->reader->page(self::all(), null, 10);
 
         self::assertEquals(
-            new ListedOrder($orderId, 'R-100042', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'), 'cancelled', 'Anna.Nowak@Example.com', 'Jan Kowalski', 5_000, 'PLN', 5, 5_000, new \DateTimeImmutable('2026-11-19 11:00:00+00:00')),
+            new ListedOrder($orderId, 'R-100042', new \DateTimeImmutable('2026-11-05 10:00:00+00:00'), 'cancelled', 'Anna.Nowak@Example.com', 'Jan Kowalski', 5_000, 'PLN', 5, 5_000, new \DateTimeImmutable('2026-11-19 11:00:00+00:00'), 'refund_pending', null, false),
             $cancelled,
         );
         self::assertSame($completed, $returned->orderId);

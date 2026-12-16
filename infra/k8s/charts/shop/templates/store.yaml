@@ -13,7 +13,7 @@ env:
   - name: API_CATALOG_URL
     value: http://varnish
   - name: STORE_URL
-    value: {{ include "shop.url" (dict "root" . "sub" "") | quote }}
+    value: {{ include "shop.url" (dict "root" . "sub" .Values.global.storeSubdomain) | quote }}
   - name: REDIS_URL
     value: redis://redis:6379
   - name: KEYCLOAK_PUBLIC_URL
@@ -48,6 +48,23 @@ readinessProbe:
   periodSeconds: 5
   timeoutSeconds: 5
   failureThreshold: 20
+# A hung Node.js process is restarted (docs/features/ops-guards/spec.md, D10): the same static route, which needs no API, so an API
+# that is down restarts nothing. Lenient like the API (a store with a saturated event loop answers late, and a restart under load
+# makes it worse): 25 s for one probe, about 2 minutes without an answer in time, after a start of up to 5 minutes.
+startupProbe:
+  httpGet:
+    path: /favicon.ico
+    port: 3000
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /favicon.ico
+    port: 3000
+  periodSeconds: 30
+  timeoutSeconds: 25
+  failureThreshold: 4
 {{- end }}
 {{- /*
 Two Deployments of the same image (docs/features/overload-protection/spec.md, R6): `store` renders the catalog, and
@@ -58,7 +75,7 @@ the catalog are cached by Varnish in front of `store` (docs/features/frontend-ca
 {{- range $name := list "store" "store-checkout" }}
 {{ include "shop.service" (dict "root" $ "name" $name "ports" (list (dict "name" "http" "port" 3000))) }}
 ---
-{{ include "shop.deployment" (dict "root" $ "name" $name "wave" "1" "replicas" (ternary $.Values.storeCheckout.replicas $.Values.store.replicas (eq $name "store-checkout")) "image" (include "shop.appImage" (dict "root" $ "app" "store"))
+{{ include "shop.deployment" (dict "root" $ "name" $name "user" "store" "wave" "1" "replicas" (ternary $.Values.storeCheckout.replicas $.Values.store.replicas (eq $name "store-checkout")) "image" (include "shop.appImage" (dict "root" $ "app" "store"))
   "resources" (ternary "storeCheckout" "store" (eq $name "store-checkout"))
   "initContainers" (include "shop.wait" (dict "root" $ "name" "redis" "check" "nc -z -w 2 redis 6379"))
   "container" (include "shop.store.container" $)) }}

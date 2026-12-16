@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Pricing\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Domain\Category\Category;
+use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Pricing\Application\Port\CatalogSnapshots;
 use App\Pricing\UI\Http\Export\PriceExportQuery;
 use App\Pricing\UI\Http\Export\PriceExportSource;
@@ -50,7 +53,7 @@ final class PriceExportSourceTest extends KernelTestCase
         $this->source = new PriceExportSource($bus, $snapshots);
         // A random id, not the seeded faker's: the index of the tests keeps the products of earlier runs under the id of their category.
         $this->category = CategoryFactory::createOne(['id' => Uuid::v7()->toRfc4122(), 'name' => 'Przewodniki']);
-        new DoctrineCategoryRepository($this->entityManager)->save($this->category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($this->category);
     }
 
     public function testEveryVariantIsARowWithItsSkuAndGrossPriceInZlotyTheProductsInTheOrderOfTheId(): void
@@ -72,7 +75,7 @@ final class PriceExportSourceTest extends KernelTestCase
         $gelRows = [['ZEL-1', '=Żel', '', '12000,05', $gelVariant]];
         self::assertSame(strcmp($guide, $gel) < 0 ? [...$guideRows, ...$gelRows] : [...$gelRows, ...$guideRows], $rows);
         self::assertSame(['sku', 'produkt', 'wariant', 'cena_brutto', 'id_wariantu'], $this->source->header());
-        self::assertSame(['prices', 'ceny', 'EXPORT_PRICES'], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
+        self::assertSame(['prices', 'ceny', PermissionCatalog::PRICING_PRICES_EXPORT], [$this->source->type(), $this->source->fileName(), $this->source->attribute()]);
     }
 
     public function testThePagesReadOneSnapshotWithoutTheProductsAddedAfterItAndThePricesAsTheyAreWhenThePageIsRead(): void
@@ -105,6 +108,36 @@ final class PriceExportSourceTest extends KernelTestCase
         self::assertSame('9,90', $rows[4][3], 'the price stored after the snapshot was opened');
     }
 
+    public function testTheStatusAndImagesFiltersOfTheProductListLimitTheFileLikeTheList(): void
+    {
+        $draftWithoutImages = $this->saveProduct('Mapa szkic', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MS-1']], axes: [], status: ProductStatus::Draft);
+        $publishedWithoutImages = $this->saveProduct('Mapa bez zdjęć', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MB-1']], axes: []);
+        $publishedWithImages = $this->saveProduct('Mapa ze zdjęciem', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MZ-1']], axes: [], imageAlts: ['okładka']);
+        $this->indexProducts([$draftWithoutImages, $publishedWithoutImages, $publishedWithImages]);
+        $category = $this->category->id()->toString();
+        $skus = fn (PriceExportQuery $filters): array => array_column($this->export($filters, 10), 0);
+
+        self::assertSame(['MS-1'], $skus(new PriceExportQuery(category: $category, status: 'draft')));
+        self::assertEqualsCanonicalizing(['MB-1', 'MZ-1'], $skus(new PriceExportQuery(category: $category, status: 'published')));
+        self::assertEqualsCanonicalizing(['MS-1', 'MB-1'], $skus(new PriceExportQuery(category: $category, images: 'none')));
+        self::assertSame(['MB-1'], $skus(new PriceExportQuery(q: 'mapa', category: $category, status: 'published', images: 'none')));
+    }
+
+    public function testTheOfferFiltersOfTheProductListLimitTheFileAndAreDescribed(): void
+    {
+        $halny = $this->saveProduct('Mapa Halny', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MH-1']], axes: [], brand: 'Halny');
+        $kross = $this->saveProduct('Mapa Kross', [['id' => Uuid::v7()->toRfc4122(), 'values' => [], 'sku' => 'MK-1']], axes: [], brand: 'Kross');
+        $this->indexProducts([$halny, $kross]);
+        $category = $this->category->id()->toString();
+
+        self::assertSame(['MH-1'], array_column($this->export(new PriceExportQuery(category: $category, brand: 'Halny'), 10), 0));
+        self::assertSame([], $this->export(new PriceExportQuery(category: $category, availability: 'available'), 10), 'a product without a price is not available');
+        self::assertSame(
+            ['Dostępność: Niedostępne', 'Cena: od 10,00 zł', 'Marka: Halny, Kross'],
+            $this->source->describe(new PriceExportQuery(availability: 'unavailable', priceMin: '1000', brand: "Halny\nKross")),
+        );
+    }
+
     public function testAnUnknownCategoryIsNotFoundAndTheFiltersAreDescribedInPolish(): void
     {
         try {
@@ -114,7 +147,10 @@ final class PriceExportSourceTest extends KernelTestCase
             self::assertSame('Kategoria nie istnieje.', $e->polishMessage);
         }
 
-        self::assertSame(['Szukaj: mapa', 'Kategoria: Przewodniki'], $this->source->describe(new PriceExportQuery(q: 'mapa', category: $this->category->id()->toString(), sort: 'name')));
+        self::assertSame(
+            ['Szukaj: mapa', 'Kategoria: Przewodniki', 'Status: Opublikowany', 'Zdjęcia: Bez zdjęć'],
+            $this->source->describe(new PriceExportQuery(q: 'mapa', category: $this->category->id()->toString(), status: 'published', sort: 'name', images: 'none')),
+        );
         self::assertSame([], $this->source->describe(new PriceExportQuery()));
     }
 
@@ -139,10 +175,11 @@ final class PriceExportSourceTest extends KernelTestCase
     /**
      * @param list<array{id: string, values: list<string>, sku?: string}> $variants
      * @param list<string>                                                $axes
+     * @param list<string>                                                $imageAlts
      */
-    private function saveProduct(string $name, array $variants, array $axes = ['Oprawa']): string
+    private function saveProduct(string $name, array $variants, array $axes = ['Oprawa'], ProductStatus $status = ProductStatus::Published, array $imageAlts = [], string $brand = ''): string
     {
-        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'name' => $name, 'taxClass' => TaxClassCode::Standard, 'variantAxes' => $axes, 'variants' => $variants]);
+        $product = ProductFactory::createOne(['mainCategory' => $this->category, 'name' => $name, 'taxClass' => TaxClassCode::Standard, 'variantAxes' => $axes, 'variants' => $variants, 'status' => $status, 'imageAlts' => $imageAlts, 'brand' => $brand]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         return $product->id()->toString();

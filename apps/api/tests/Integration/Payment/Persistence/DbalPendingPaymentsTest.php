@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Payment\Persistence;
 use App\Payment\Application\Port\PendingPayment;
 use App\Payment\Domain\OrderId;
 use App\Payment\Infrastructure\Persistence\Doctrine\DbalPendingPayments;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,7 +38,7 @@ final class DbalPendingPaymentsTest extends KernelTestCase
         $this->connection->executeStatement('CREATE TEMP TABLE payment_payment (LIKE public.payment_payment INCLUDING ALL)');
         $this->nameTheIndexesLikeTheOnesOfTheTable();
         $this->fill();
-        $this->connection->executeStatement('ANALYZE payment_payment');
+        PlannerStatistics::analyze($this->connection, 'payment_payment');
     }
 
     public function testOnlyThePendingPaymentsByTheKeysetOfTheOrderThroughThePartialIndex(): void

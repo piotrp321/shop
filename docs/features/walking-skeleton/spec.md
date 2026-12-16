@@ -20,7 +20,7 @@ Na czystym klonie repozytorium, z zainstalowanym tylko Dockerem:
 4. Klient loguje się w sklepie (realm `shop`), może się zarejestrować z weryfikacją e-mail (Mailpit), widzi
    „Zalogowany jako …” i może się wylogować.
 5. Pracownik loguje się w panelu hasłem i TOTP (realm `backoffice`) i widzi dashboard na prawdziwych danych z API.
-   Sekcję „Stan systemu” widzi tylko rola `admin`.
+   Sekcję „Stan systemu” widzi tylko pracownik z uprawnieniem `system.status.view`.
 6. `make check`, `make test` i `make e2e` przechodzą dla wszystkich aplikacji. Lekkie CI w GitHub Actions
    przechodzi na PR.
 
@@ -38,7 +38,7 @@ kategorii `/<ścieżka>`), docelowy projekt wizualny sklepu, correlation ID, rat
 
 Stos jest zdefiniowany w `infra/docker-compose.yml`, dołączanym (`include`) przez `compose.yaml` w korzeniu repo,
 więc `docker compose` działa z korzenia i czyta `.env` z korzenia. Wersje główne poniżej, dokładne wersje obrazów
-są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Dockerfile`.
+są przypięte w pliku compose, a wersje Elasticsearch i Keycloaka w `infra/elasticsearch/Dockerfile` i `infra/keycloak/Dockerfile`.
 
 | Usługa | Obraz | Rola | Health check |
 |---|---|---|---|
@@ -47,7 +47,7 @@ są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Do
 | `elasticsearch` | Elasticsearch 9 z wtyczką `analysis-stempel` (własny obraz z `infra/elasticsearch/Dockerfile`: oficjalny obraz + `elasticsearch-plugin install --batch analysis-stempel`, budowany przez `build` w compose), jeden węzeł, security wyłączone lokalnie, `ES_JAVA_OPTS=-Xms512m -Xmx512m` | indeks `products` | `_cluster/health` (yellow lub green) |
 | `rabbitmq` | RabbitMQ 4 z wtyczką management | transport `events` Messengera; vhost `/` dla dev, vhost `test` dla testów | `rabbitmq-diagnostics ping` jako użytkownik `rabbitmq` (sonda jako root tworzy na świeżym wolumenie `.erlang.cookie`, którego serwer nie może odczytać) |
 | `rabbitmq-init` | jednorazowy | idempotentnie, przez Management API: vhost `test` i uprawnienia użytkownika aplikacji | kończy się kodem 0 |
-| `keycloak` | Keycloak 26, `start-dev --import-realm`, baza `keycloak` w Postgresie, ograniczony heap | realmy `shop` i `backoffice` | `/health/ready` na porcie zarządzania |
+| `keycloak` | Keycloak 26 z motywami logowania (własny obraz z `infra/keycloak/Dockerfile`, budowany przez `build` w compose), `start-dev --import-realm`, baza `keycloak` w Postgresie, ograniczony heap | realmy `shop` i `backoffice` | `/health/ready` na porcie zarządzania |
 | `garage` | Garage 2 | bucket `product-images` (i `product-images-test`) z oryginałami zdjęć | `garage status` (obraz nie ma powłoki ani curl, a admin API `/health` zwraca 503 do czasu zastosowania układu przez `garage-init`) |
 | `garage-init` | Garage 2 (jednorazowy) | idempotentnie: układ węzła, import klucza z `.env.local`, buckety, uprawnienia | kończy się kodem 0 |
 | `imgproxy` | imgproxy 3, źródło S3 → Garage | przetwarzanie obrazów na żądanie | `imgproxy health` |
@@ -90,9 +90,9 @@ CI pobiera obrazy `api`, `store`, `admin` i `e2e` z GitHub Container Registry
 lock, CI buduje z cache GitHub Actions i wypycha, więc następny przebieg już go pobiera. Z rejestru pobiera wyłącznie
 przebieg PR do `develop` (`quick`): tag w rejestrze może wypchnąć każdy przebieg workflowu repozytorium, także kod PR, więc
 przebiegi, od których zależy `main` i wdrożenie (PR do `main`, push na `main`, przebieg ręczny, `demo-data.yml`
-i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PULL` w `ghcr-image.sh`). Obraz `elasticsearch`
-(oficjalny obraz z wtyczką, `infra/elasticsearch/Dockerfile`) nie trafia do rejestru: oba joby budują go przez
-compose w tle, obok budowy obrazów aplikacji. Lokalnie `make up` nadal buduje obrazy samo.
+i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PULL` w `ghcr-image.sh`). Obrazy `elasticsearch`
+(oficjalny obraz z wtyczką, `infra/elasticsearch/Dockerfile`) i `keycloak` (oficjalny obraz z motywami logowania,
+`infra/keycloak/Dockerfile`) nie trafiają do rejestru: oba joby budują je przez compose w tle, obok budowy obrazów aplikacji. Lokalnie `make up` nadal buduje obrazy samo.
 
 ### Adresy: przeglądarka i kontenery
 
@@ -165,26 +165,26 @@ są placeholderami podstawianymi przez Keycloak z env.
 | | realm `shop` | realm `backoffice` |
 |---|---|---|
 | Klient OIDC | `store`: confidential, Authorization Code + PKCE S256, tylko standard flow | `admin`: public, Authorization Code + PKCE S256, tylko standard flow |
-| Przekierowania | `${STORE_URL}/auth/callback`; po wylogowaniu `${STORE_URL}/` | `${ADMIN_URL}/*`; web origin `${ADMIN_URL}` |
+| Przekierowania | `${STORE_URL}/auth/callback`; po wylogowaniu `${STORE_URL}/` | `${ADMIN_URL}/auth/callback`; po wylogowaniu `${ADMIN_URL}/`; web origin `${ADMIN_URL}` |
 | Audience w access tokenie | `shop-api` (mapper audience) | `backoffice-api` (mapper audience) |
 | Rejestracja | włączona, login e-mailem, weryfikacja e-mail wymagana; formularz bez hasła (e-mail, imię, nazwisko), hasło klient ustawia po otwarciu linku z e-maila weryfikacyjnego i dopiero wtedy jest zalogowany | wyłączona |
 | Reset hasła | włączony | wyłączony |
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
 | 2FA | brak | przepływ `browser-totp` z Conditional OTP Form: kod od każdego konta bez roli `totp-exempt` (konto bez TOTP konfiguruje je przy logowaniu); polityka TOTP: SHA1, 6 cyfr, 30 s; globalny obowiązek i wyjątek konta zmienia panel (`docs/features/admin-totp/spec.md`) |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
-| Brute force detection | włączone | włączone |
-| Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |
+| Blokada kont (brute force) | wyłączona, limit logowań na adres IP na ingressie | wyłączona, limit logowań na adres IP na ingressie |
+| Role | brak | rola realmu `admin` (superadministrator); role pracowników zna Shop (`docs/features/staff-rbac/spec.md`) |
 
 Konta demo:
 
-| Realm | Login | Rola | Uwagi |
+| Realm | Login | Rola Shop | Uwagi |
 |---|---|---|---|
 | `shop` | `jan.kowalski@example.com` | — | e-mail zweryfikowany |
 | `shop` | `anna.nowak@example.com` | — | e-mail zweryfikowany |
-| `backoffice` | `admin` | `admin` | hasło + wgrany sekret TOTP |
-| `backoffice` | `support` | `support` | hasło + wgrany sekret TOTP |
-| `backoffice` | `warehouse` | `warehouse` | hasło + wgrany sekret TOTP |
-| `backoffice` | `marketing` | `marketing` | hasło + wgrany sekret TOTP |
+| `backoffice` | `admin` | superadministrator (rola realmu `admin`) | hasło + wgrany sekret TOTP |
+| `backoffice` | `support` | Obsługa klienta | hasło + wgrany sekret TOTP |
+| `backoffice` | `warehouse` | Magazyn | hasło + wgrany sekret TOTP |
+| `backoffice` | `marketing` | Marketing | hasło + wgrany sekret TOTP |
 
 Sekrety TOTP są stałe i jawne. README podaje dla każdego konta hasło i sekret w base32 oraz wzór URI `otpauth://` do zeskanowania
 w aplikacji uwierzytelniającej. W realmie sekret jest zapisany jako zwykły tekst (`demo-totp-<konto>`), a base32 to jego kodowanie.
@@ -197,11 +197,11 @@ w aplikacji uwierzytelniającej. W realmie sekret jest zapisany jako zwykły tek
 |---|---|---|---|---|
 | `Catalog` | `Category`, `Product`, value objecty, zdarzenie `ProductCreated`, interfejsy repozytoriów | komendy `CreateCategory`, `CreateProduct`; zapytania `ListProducts`, `GetProductByPublicId`, `GetCategoryTree`, `GetCatalogStatistics`; handler zdarzenia `IndexProduct`; zapis produktu do indeksu `ProductIndexing`; przebudowa indeksu `ProductSearchIndexRebuilder`; porty `ProductSearch`, `ProductIndexer`, `ProductSearchSource`, `ProductOfferFacts` (adapter w Cart), `Clock`, `SearchIndexMaintenance`, `SearchIndexRebuildLock`, `ProductImageStorage`, `ImageUrlGenerator`, `DemoCatalogSource`, `CatalogReset`; ładowanie danych demo `DemoCatalogLoader` (przez `command.bus`); lista rozmiarów `ImageSize` | Doctrine (rekordy z atrybutami), adapter Elasticsearch, Flysystem → Garage, generator podpisanych adresów imgproxy, źródło danych demo z `catalog.yaml` (parsowanie, rozwijanie szablonów, UUID v5) i `CatalogReset` | `GET /api/v1/products`, `GET /api/v1/products/{publicId}`, `GET /api/v1/categories`, komendy konsoli |
 | `Customer` | — | interfejs `AuthenticatedCustomer` (klient z tokena) | `CustomerUser` (implementuje `AuthenticatedCustomer`) i `CustomerUserProvider` (z tokena realmu `shop`) | `GET /api/v1/me` |
-| `Backoffice` | — | zapytanie `GetDashboard`; porty `CatalogStatistics`, `SystemHealth`, `MessagingStatistics`; interfejs `AuthenticatedStaffMember` (pracownik z tokena) | `StaffUser` (implementuje `AuthenticatedStaffMember`) i `StaffUserProvider` (z tokena realmu `backoffice`), `DashboardVoter`, adaptery portów | `GET /api/v1/admin/me`, `GET /api/v1/admin/dashboard` |
+| `Backoffice` | — | zapytanie `GetDashboard`; porty `CatalogStatistics`, `SystemHealth`, `MessagingStatistics`; interfejs `AuthenticatedStaffMember` (pracownik z tokena) | `StaffUser` (implementuje `AuthenticatedStaffMember`) i `StaffUserProvider` (z tokena realmu `backoffice`), adaptery portów | `GET /api/v1/admin/me`, `GET /api/v1/admin/dashboard` |
 | `Shared` | interfejs `DomainEvent` (`occurredAt()`), port `DomainEventPublisher`, interfejsy-znaczniki wyjątków `ProblemException`, `NotFound`, `Conflict`, `InvalidInput` | — | konfiguracja szyn Messengera, przekaźnik outboxa, problem details, nagłówki cache, `GET /health`, sondy usług | — |
 
-`Backoffice` to moduł funkcji panelu, a nie context domenowy: pracownik nie ma własnego modelu, tożsamość i role
-pochodzą z tokena.
+`Backoffice` to moduł funkcji panelu, a nie context domenowy: pracownik nie ma własnego modelu, tożsamość
+pochodzi z tokena, a uprawnienia z bazy (`docs/features/staff-rbac/spec.md`).
 
 Reguły Deptrac:
 
@@ -585,8 +585,9 @@ Wszystkie pod `/api/v1`, JSON, opisane w OpenAPI (żądanie, odpowiedzi, błędy
 | `GET /api/v1/products/{publicId}` | publiczny | Postgres | 200: `public, max-age=60, s-maxage=3600`, `xkey: catalog product-<id>`; 404: `public, max-age=60`, `xkey: catalog product-page-<publicId>` (numer powyżej 2^53 - 1: `catalog`) |
 | `GET /api/v1/categories` | publiczny | Postgres | `public, max-age=60`, `Vary: Origin`, `xkey: catalog` |
 | `GET /api/v1/me` | klient (`ROLE_CUSTOMER`) | token | `private, no-store` |
-| `GET /api/v1/admin/me` | pracownik (dowolna rola) | token | `private, no-store` |
-| `GET /api/v1/admin/dashboard` | pracownik; sekcja `system` tylko `admin` | Postgres, ES, RabbitMQ, sondy | `private, no-store` |
+| `GET /api/v1/admin/me` | pracownik (także bez uprawnień) | token | `private, no-store` |
+| `GET /api/v1/admin/dashboard` | pracownik z `catalog.products.view`; `sales` tylko z `reports.sales.view` | Postgres | `private, no-store` |
+| `GET /api/v1/admin/system` | pracownik z `system.status.view` | Postgres, sondy usług, Management API RabbitMQ | `private, no-store` |
 | `GET /health` | publiczny, poza OpenAPI | proces API | `no-store` |
 
 **`GET /api/v1/products`**
@@ -636,7 +637,7 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
 
 **`GET /api/v1/me`**: `{ "id": "<sub>", "email": "…", "name": "…" }`.
 
-**`GET /api/v1/admin/me`**: `{ "id": "<sub>", "username": "…", "roles": ["admin"] }`.
+**`GET /api/v1/admin/me`**: `{ "id": "<sub>", "username": "…", "name": "…", "email": "…", "avatar": …, "superAdmin": true, "roles": [{ "id": "…", "name": "…" }], "permissions": ["…"] }` (kształt i znaczenie pól: `docs/features/staff-rbac/spec.md`).
 
 **`GET /api/v1/admin/dashboard`**
 
@@ -645,35 +646,36 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
   "catalog": { "productCount": { "value": 412, "estimated": true }, "categoryCount": 36 },
   "queues": { "paidToShip": { "value": 3, "capped": false }, "awaitingPayment": null, "pendingRefunds": null, "overdueRefunds": null,
               "outOfStockVariants": null, "lowStockVariants": null, "productsWithoutImages": { "value": 8, "capped": false } },
-  "system": {
-    "services": [{ "name": "postgres", "status": "up", "latencyMs": 3 }],
-    "outbox": { "pending": 0, "capped": false },
-    "queues": [{ "name": "events", "messages": 0, "consumers": 0 }],
-    "searchIndex": { "indexedProducts": 412, "catalogProducts": 412, "inSync": true }
-  }
+  "sales": null
 }
 ```
 
 - `catalog.productCount` to szacunek bazy (`pg_class.reltuples`), `null` przed pierwszymi statystykami; `queues` to liczniki ograniczone
-  do 1000, każdy `null` dla roli bez dostępu do kolejki; `searchIndex.inSync` to zgodność w granicach 1% szacunku (`null` bez
-  szacunku). Szczegóły: `docs/features/admin-features/spec.md`, sekcja 1.
+  do 1000, każdy `null` dla pracownika bez uprawnienia kolejki. Szczegóły: `docs/features/admin-features/spec.md`, sekcja 1.
 
-- `system` jest `null`, gdy `DashboardVoter` odmówi atrybutu `VIEW_SYSTEM_STATUS` (wymaga roli `admin`).
+**`GET /api/v1/admin/system`** (uprawnienie `system.status.view`; bez niego 403)
+
+```json
+{
+  "release": "0123456789abcdef0123456789abcdef01234567",
+  "services": [{ "name": "postgres", "status": "up", "latencyMs": 3 }],
+  "queues": [{ "name": "events", "messages": 0 }],
+  "messages": { "healthy": true, "failed": { "count": 0, "capped": false, "oldestAt": null }, "transports": [] }
+}
+```
+
+- `release` to rewizja builda (`SENTRY_RELEASE`), `null`, gdy build jej nie ustawił. Odpowiedź nie zawiera danych
+  biznesowych, a pulpit nie uruchamia sond.
 - `services` zawsze w tej kolejności: `postgres`, `redis`, `elasticsearch`, `rabbitmq`, `keycloak`, `garage`,
   `imgproxy`, `mailpit`. Każda sonda ma limit 1 s, liczony od wysłania żądania. Żądania sond HTTP, połączenie z Redisem
-  i żądanie o kolejki do Management API są wysyłane razem, a odpowiedzi zbierane razem, więc sekcja `system` kosztuje
-  około jednego limitu (najwyżej 1 s), a nie sumę limitów. Sekcja `system` jest zbierana przed odczytem katalogu
-  (liczenie dokumentów w Elasticsearchu ma własny limit 2 s), więc wolne liczenie nie psuje wyników sond. Niedostępna
-  usługa ma `status: "down"` i `latencyMs: null`; endpoint nadal zwraca 200.
-- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`), `outbox.pending` z tabeli transportu `outbox`,
-  liczone do 1000 (`capped: true`, gdy jest ich więcej).
-  `consumers` to liczba subskrybentów AMQP (`basic.consume`) raportowana przez RabbitMQ. Worker Messengera odbiera
-  wiadomości przez `basic.get` (odpytywanie), więc kolejka `events` ma `consumers: 0` także wtedy, gdy worker działa.
-  Stanu workera nie wolno z tego wnioskować.
-- Częściowa awaria nie psuje dashboardu: niedostępne Management API RabbitMQ daje `queues: null`, a Elasticsearch,
-  którego dokumentów nie da się policzyć (niedostępny, `SearchUnavailable`, albo błąd trwały, np. brak aliasu,
-  `SearchIndexError`), daje `searchIndex.indexedProducts: null` i `inSync: false`. Niedostępny Postgres (źródło sekcji
-  `catalog`) daje 503 jako problem details.
+  i żądanie o kolejki do Management API są wysyłane razem, a odpowiedzi zbierane razem, więc endpoint kosztuje około
+  jednego limitu (najwyżej 1 s), a nie sumę limitów. Niedostępna usługa ma `status: "down"` i `latencyMs: null`;
+  endpoint nadal zwraca 200. Dokumentów Elasticsearcha nie liczy (sonda zdrowia wystarcza).
+- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`); liczby konsumentów nie ma: worker Messengera
+  odbiera wiadomości przez `basic.get` (odpytywanie), więc RabbitMQ podaje 0 także wtedy, gdy worker działa. `messages`
+  to kolejki Doctrine (w tym `outbox`) i `failed`.
+- Częściowa awaria nie psuje odpowiedzi: niedostępne Management API RabbitMQ daje `queues: null`. Niedostępny Postgres
+  daje 503 jako problem details.
 
 ### Uwierzytelnianie i uprawnienia
 
@@ -691,8 +693,8 @@ w tej kolejności:
   domyślna 1 h. Klucz po rotacji (nowy `kid`) jest odrzucany do wygaśnięcia cache, najdłużej 1 h.
 - Klient HTTP API ma limit 2 s na połączenie i odpowiedź oraz 5 s na całe żądanie, więc zawieszony Keycloak nie
   blokuje żądań.
-- `StaffUser`: `sub`, `preferred_username`, role z `realm_access.roles` przycięte do `admin`, `support`,
-  `warehouse`, `marketing` (w tej kolejności); `ROLE_STAFF` dostaje tylko z co najmniej jedną z nich.
+- `StaffUser`: `sub`, `preferred_username`, uprawnienia efektywne wczytane z bazy (superadministrator, rola realmu
+  `admin`, ma cały katalog); `ROLE_STAFF` dostaje tylko z co najmniej jednym uprawnieniem.
 - `CustomerUser`: `sub`, `email`, `name` (pusty, gdy go nie ma); dostaje `ROLE_CUSTOMER`. Token bez `email` daje 401.
 - `StaffUser` i `CustomerUser` to osobne klasy, bez wspólnej klasy bazowej. Implementują interfejsy z warstwy
   Application swoich modułów (`AuthenticatedStaffMember`, `AuthenticatedCustomer`), a kontrolery dostają je przez
@@ -795,7 +797,8 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
     `eslint-plugin-better-tailwindcss`), więc `bg-black` czy `text-red-500` nie przejdą.
 - Wygląd sklepu odtwarza wzorzec Framo, Megastore 1: opis i odstępstwa w
   `docs/features/store-design/spec.md`, tokeny w `src/styles/tokens.css`. `/` w stanie domyślnym ma nad listą hero
-  i kafelki działów (zdjęcia marketingowe to statyczne pliki sklepu, patrz tamże).
+  (banery z API) i działy z wyróżnionych kategorii (`docs/features/content/spec.md`; zdjęcia działów to statyczne
+  pliki sklepu, patrz tamże).
 - Komponenty i układy przenoszone później z vercel/shop podlegają zasadom z `apps/store/CLAUDE.md`
   (informacja o licencji MIT, dane tylko z naszego API, obrazy przez `ProductPhoto`).
 
@@ -820,8 +823,8 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
   atrybutem `sizes` zgodnym z siatką oraz `width`/`height` z proporcji rozmiaru. Nie ma `<picture>`, bo API
   zwraca jeden format.
 - Front niczego nie podpisuje ani nie dobiera rozmiarów spoza odpowiedzi API.
-- Wyjątek: zdjęcia marketingowe strony głównej (hero i kafelki działów) to statyczne pliki WebP sklepu renderowane
-  zwykłym `<picture>`/`<img srcset>` (opis: `docs/features/store-design/spec.md`, „Zdjęcia strony głównej”).
+- Wyjątek: zdjęcia działów strony głównej to statyczne pliki WebP sklepu renderowane zwykłym `<img srcset>` (opis:
+  `docs/features/store-design/spec.md`, „Zdjęcia strony głównej”).
 - Globalny loader obrazów Next.js (`images.loader: 'custom'`) rzuca błąd, więc użycie `<Image>` jest niemożliwe, a wbudowana optymalizacja nigdy nie przetwarza obrazów.
 
 ### Logowanie (BFF)
@@ -834,7 +837,7 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 | `GET /auth/login?returnTo=…` | generuje `state`, `nonce` i weryfikator PKCE; zapisuje je w Redisie pod jednorazowym kluczem (TTL 10 min), którego id trafia do krótkiego ciasteczka; przekierowuje do Keycloak (adres publiczny) |
 | `GET /auth/callback` | sprawdza `state`; wymienia kod na tokeny przez `http://keycloak:8080`; waliduje `id_token`; tworzy sesję z imieniem i adresem e-mail ze zweryfikowanego `id_token` (roszczenia `name` i `email`; bez `name` imieniem jest e-mail) i przekierowuje na `returnTo` |
 | `GET /auth/session` | zwraca `{ "name": "…", "email": "…" }` albo `null`; `name` i `email` z sesji (z `id_token` logowania albo ostatniego odświeżenia tokenu), bez wywołania API: sesję sprawdza odświeżenie tokenu, a token waliduje API przy każdym żądaniu w imieniu klienta. Tylko sesja bez tych danych (`id_token` bez `email`) pyta `GET /api/v1/me` tokenem z sesji: 401 z API usuwa sesję. Brak tokenu do użycia usuwa sesję; błąd API, Redisa albo Keycloak daje 503 bez usuwania sesji |
-| `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
+| `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); unieważnia refresh token sesji w Keycloaku (endpoint `revocation`, adres wewnętrzny; błąd tylko w logu); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
 
 - `returnTo` jest akceptowany tylko jako ścieżka w obrębie sklepu: zaczyna się od pojedynczego `/`, nie od `//`,
   nie zawiera `\` ani znaków sterujących (C0, DEL, C1), a `new URL(returnTo, STORE_URL).origin` równa się `STORE_URL`.
@@ -846,6 +849,8 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 - Wartości ciasteczek sklepu (`store_session` i ciasteczka transakcji logowania `store_login`, `Path=/auth/callback`,
   10 min) są podpisane HMAC-SHA256 kluczem `STORE_SESSION_SECRET`. Wartość bez poprawnego podpisu jest traktowana
   jak brak ciasteczka, bez odczytu z Redisa.
+- Przy `STORE_URL` z HTTPS ciasteczka sklepu mają przedrostek `__Host-` (`store_login`, z `Path=/auth/callback`:
+  `__Secure-`), lokalnie po HTTP bez przedrostka (`docs/features/identity-hardening/spec.md`, D4).
 - Odświeżanie: gdy access token wygasa za mniej niż 30 s, serwer odświeża go pod blokadą
   `SET lock:refresh:<id sesji> <losowy token> NX PX 5000`. Zwycięzca odświeża tokeny, zapisuje sesję i zwalnia
   blokadę (usunięcie tylko przy zgodnym tokenie). Discovery OIDC odbywa się przed założeniem blokady, a każde
@@ -886,20 +891,20 @@ Vue 3 (Composition API), Vite, TypeScript, Pinia, Vue Router, Tailwind CSS 4, ko
 ### Layout i dashboard
 
 - Layout (szczegóły i testy: `docs/features/admin-design/spec.md`, „Powłoka”): ciemny sidebar 244 px z menu w sekcjach
-  i grupach (pozycje według ról z `/me`, bieżąca pozycja z `aria-current`), poniżej 1024 px szuflada otwierana
+  i grupach (pozycje według uprawnień z `/me`, bieżąca pozycja z `aria-current`), poniżej 1024 px szuflada otwierana
   przyciskiem „Menu”, link „Przejdź do treści”, topbar z wyszukiwarką produktów, linkiem „Sklep” (adres z `VITE_STORE_URL`)
-  i kontem pracownika (login, polskie nazwy ról, menu z „Wyloguj”), stopka i kontener toastów. Trasy `/orders`
-  mają strażnika roli (pulpit z komunikatem „Nie masz dostępu do tej strony.”). Problem z logowaniem i powrót
+  i kontem pracownika (login, nazwy ról Shop, menu z „Wyloguj”), stopka i kontener toastów. Trasy `/orders`
+  mają strażnika uprawnienia `orders.view` (pulpit z komunikatem „Nie masz dostępu do tej strony.”). Problem z logowaniem i powrót
   z logowania to karta ze znakiem Worf i przyciskiem „Zaloguj ponownie”.
 - Pulpit (`/`, H1 „Pulpit”; szczegóły: `docs/features/admin-design/spec.md`, „Pulpit i Stan systemu”): kafle katalogu
   (`KpiTile`: „Produkty” z liczbą produktów jako link do `/products` i stopką „Bez zdjęć”, „Kategorie”, „Bez zdjęć”
-  z prośbą o uzupełnienie zdjęć, gdy jest ich więcej niż 0), karta „Do obsługi” (linki według ról, bez liczb) i dla ról
-  z dostępem do zamówień karta „Ostatnie zamówienia” (pięć najnowszych z `GET /orders?perPage=5`; jej błąd zostaje
+  z prośbą o uzupełnienie zdjęć, gdy jest ich więcej niż 0), karta „Do obsługi” (linki według uprawnień, bez liczb) i dla pracowników
+  z `orders.view` karta „Ostatnie zamówienia” (pięć najnowszych z `GET /orders?perPage=5`; jej błąd zostaje
   w karcie). Pulpit nie pokazuje stanu systemu i niczego nie liczy.
-- Ekran „Stan systemu” (`/system`, tylko `admin`, pozycja „Stan systemu” w sekcji „System” menu): usługi z polską
+- Ekran „Stan systemu” (`/system`, tylko z `system.status.view`, pozycja „Stan systemu” w sekcji „System” menu): usługi z polską
   etykietą i stanem „Działa” / „Nie działa” oraz opóźnieniem, liczba zdarzeń czekających na wysłanie, tabela kolejek
   (nazwa, wiadomości, konsumenci) i porównanie liczby dokumentów w ES z liczbą produktów w Postgresie z oznaczeniem
-  rozbieżności. Pozostałe role strażnik trasy odsyła na pulpit z komunikatem „Nie masz dostępu do tej strony.”.
+  rozbieżności. Pozostałych strażnik trasy odsyła na pulpit z komunikatem „Nie masz dostępu do tej strony.”.
 - Szkielet podczas ładowania, komunikat błędu API (`role="alert"`), przycisk „Odśwież” i automatyczne odświeżanie co
   30 s, wstrzymane w ukrytej karcie, na pulpicie i na „Stanie systemu”. Obok przycisku widać czas ostatniego udanego
   pobrania (czas polski), a komunikat błędu podaje czas pokazanych danych (szczegóły:
@@ -979,7 +984,7 @@ Wymagane przypadki:
 - **Endpointy:** każdy ma test funkcjonalny. Endpointy chronione: brak tokena, token z drugiego realmu, zła
   audience, wygasły token, poprawny token. Uwierzytelnianie: zły podpis, `alg: none`, HS256 z kluczem publicznym,
   zmieniona treść; nieosiągalne discovery daje 503, a zły token przy osiągalnym Keycloak 401. Endpointy publiczne: nagłówki `Cache-Control` i `Vary: Origin`, błędne
-  parametry (400 z naruszeniami). Dashboard: rola `support` dostaje `system: null`, rola `admin` dostaje `system`.
+  parametry (400 z naruszeniami). Dashboard: pracownik bez `system.status.view` dostaje `system: null`, z nim dostaje `system`.
 - **Odświeżanie w sklepie:** 5 równoległych żądań z wygasającym tokenem daje dokładnie jedno wywołanie endpointu
   tokenów, a wszystkie żądania dostają nowy token.
 - **Open redirect:** `//evil.com`, `/\evil.com`, `https://evil.com`, `javascript:alert(1)`, wartość pusta i brak
@@ -1017,7 +1022,7 @@ przeglądarka testowa używa tych samych adresów co przeglądarka na hoście (z
    Mailpita), otwarcie linku, ustawienie hasła na stronie Keycloaka, klient zalogowany w sklepie; po wylogowaniu
    logowanie tym hasłem działa.
 4. Pracownik: `admin` loguje się hasłem i kodem TOTP wyliczonym ze stałego sekretu i widzi oba działy dashboardu;
-   `support` widzi dział „Katalog” bez działu „Stan systemu”.
+   `support` (Obsługa klienta) widzi dział „Katalog” bez działu „Stan systemu”.
 
 ## CI
 

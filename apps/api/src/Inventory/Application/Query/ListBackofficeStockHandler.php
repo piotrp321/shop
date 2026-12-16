@@ -10,8 +10,11 @@ use App\Inventory\Application\Port\DirectoryProduct;
 use App\Inventory\Application\Port\InvalidStockListCursor;
 use App\Inventory\Application\Port\ProductDirectory;
 use App\Inventory\Application\Port\StockLevelProducts;
+use App\Inventory\Application\Port\WarehouseDirectory;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
+use App\Inventory\Domain\Warehouse\WarehouseId;
+use App\Inventory\Domain\Warehouse\WarehouseNotFound;
 use App\Shared\Domain\BoundedCount;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -22,6 +25,7 @@ final readonly class ListBackofficeStockHandler
         private ProductDirectory $products,
         private StockListItems $items,
         private StockLevelProducts $levels,
+        private WarehouseDirectory $warehouses,
     ) {
     }
 
@@ -40,11 +44,23 @@ final readonly class ListBackofficeStockHandler
      * @throws CategoryNotFound
      * @throws InvalidStockListCursor
      * @throws InvalidStockList
+     * @throws WarehouseNotFound
      */
     public function __invoke(ListBackofficeStock $query): StockList
     {
+        $warehouse = null;
+        if (null !== $query->warehouseId) {
+            if (null !== $query->level) {
+                throw InvalidStockList::levelWithWarehouse();
+            }
+            $warehouse = WarehouseId::fromString($query->warehouseId);
+            if (null === $this->warehouses->find($warehouse)) {
+                throw new WarehouseNotFound();
+            }
+        }
+
         if (null !== $query->productId) {
-            return $this->ofProduct($query, ProductId::fromString($query->productId));
+            return $this->ofProduct($query, ProductId::fromString($query->productId), $warehouse);
         }
 
         if (null !== $query->level) {
@@ -56,10 +72,10 @@ final readonly class ListBackofficeStockHandler
             return new StockList([], $page->next, $page->total, $page->degraded);
         }
 
-        $variants = $this->products->variantsOf(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items));
+        $described = $this->products->describe(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items), withImages: true);
 
         return new StockList(
-            $this->items->of(array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $variants[$product->id->toString()] ?? []), $page->items), null),
+            $this->items->of(array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $described[$product->id->toString()]->variants ?? [], $described[$product->id->toString()]->image ?? null), $page->items), null, $warehouse, true),
             $page->next,
             $page->total,
             $page->degraded,
@@ -69,18 +85,18 @@ final readonly class ListBackofficeStockHandler
     /**
      * @throws InvalidStockList
      */
-    private function ofProduct(ListBackofficeStock $query, ProductId $productId): StockList
+    private function ofProduct(ListBackofficeStock $query, ProductId $productId, ?WarehouseId $warehouse): StockList
     {
         if (null !== $query->term || null !== $query->categoryId || null !== $query->after || null !== $query->sort || null !== $query->level) {
             throw InvalidStockList::productWithFilters();
         }
 
-        $described = $this->products->describe([$productId])[$productId->toString()] ?? null;
+        $described = $this->products->describe([$productId], withImages: true)[$productId->toString()] ?? null;
         if (null === $described) {
             return new StockList([], null, new BoundedCount(0, false));
         }
 
-        return new StockList($this->items->of([$described], null), null, new BoundedCount(1, false));
+        return new StockList($this->items->of([$described], null, $warehouse, true), null, new BoundedCount(1, false));
     }
 
     /**
@@ -105,7 +121,7 @@ final readonly class ListBackofficeStockHandler
             return new StockList([], $next, $total);
         }
 
-        $described = $this->products->describe($ids);
+        $described = $this->products->describe($ids, withImages: true);
         $products = [];
         foreach ($ids as $id) {
             if (isset($described[$id->toString()])) {
@@ -113,7 +129,7 @@ final readonly class ListBackofficeStockHandler
             }
         }
 
-        return new StockList($this->items->of($products, $level), $next, $total);
+        return new StockList($this->items->of($products, $level, null, true), $next, $total);
     }
 
     /**

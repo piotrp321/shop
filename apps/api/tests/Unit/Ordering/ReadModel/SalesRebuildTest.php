@@ -21,7 +21,7 @@ final class SalesRebuildTest extends TestCase
             '2026-11-15 13:00' => new SalesTotals(2, 2_460),
             '2026-11-14 09:00' => new SalesTotals(1, 100),
             '2026-11-15 10:00' => new SalesTotals(0, 0),
-        ]);
+        ], days: ['2026-11-15' => 3, '2026-11-14' => 1]);
         $lines = [];
 
         $summary = new SalesRebuild($hours)->run(static function (string $line) use (&$lines): void {
@@ -29,7 +29,8 @@ final class SalesRebuildTest extends TestCase
         });
 
         self::assertSame(['2026-11-14 09:00', '2026-11-15 10:00', '2026-11-15 13:00'], $hours->rebuilt);
-        self::assertSame('sales: 3 hours rebuilt, 3 orders, 2560 grosze', $summary);
+        self::assertSame(['2026-11-14', '2026-11-15'], $hours->rebuiltDays);
+        self::assertSame('sales: 3 hours rebuilt, 3 orders, 2560 grosze; 2 days of products, 4 rows', $summary);
         self::assertSame([], $lines, 'no progress line below 1000 hours');
     }
 
@@ -37,7 +38,7 @@ final class SalesRebuildTest extends TestCase
     {
         $hours = new InMemorySalesHoursRebuild([]);
 
-        self::assertSame('sales: 0 hours rebuilt, 0 orders, 0 grosze', new SalesRebuild($hours)->run(static function (): void {}));
+        self::assertSame('sales: 0 hours rebuilt, 0 orders, 0 grosze; 0 days of products, 0 rows', new SalesRebuild($hours)->run(static function (): void {}));
         self::assertSame([], $hours->rebuilt);
     }
 

@@ -25,7 +25,8 @@ sending once more than 20% of at least 20 finished requests failed (exit 1). bur
 addresses released together, rounds apart. Every sample keeps the status, the curl timings (DNS, TCP connect, TLS, first
 byte, total), the cache headers and the contract check.
 
-A sample counts only as a full response: 2xx and the contract (API listing: items, total, facets; API product: id; store
+A sample counts only as a full response: 2xx and the contract (API listing: items, total; API facets: options, brands,
+parameters; API and store suggestions: products, categories; API similar products: items; API product: id; store
 listing: the product grid or the empty result and the price facet; store product: JSON-LD of the product). Its cache state
 is from the headers of its own target: hit when X-Cache or cf-cache-status says HIT or STALE; miss only when X-Cache of
 Varnish in front of the target says MISS (the API, and the store in the cluster); otherwise unconfirmed (a store reached
@@ -128,10 +129,11 @@ def build_urls(args):
             continue
         for item in listing.get("items", []):
             phrases.update(words_of(item["name"]))
-        for axis in listing.get("facets", {}).get("options") or []:
+        facets = api_json(args.api, f"/api/v1/product-facets?category={node['id']}", required=False) or {}
+        for axis in facets.get("options") or []:
             options.update(f"{axis['axis']}:{value['value']}" for value in axis["values"])
-        if listing.get("facets", {}).get("price"):
-            p = listing["facets"]["price"]
+        if facets.get("price"):
+            p = facets["price"]
             price = p if price is None else {"min": min(price["min"], p["min"]), "max": max(price["max"], p["max"])}
     if not phrases:
         fail("the sampled categories have no products; is the data loaded?")
@@ -218,11 +220,18 @@ def now():
 
 def contract(entry, body):
     try:
-        if entry["target"] == "api":
+        if entry["target"] == "api" or entry["path"].startswith("/api/"):
             data = json.loads(body)
             if entry["kind"] == "product":
                 return "id" in data
-            return isinstance(data.get("items"), list) and isinstance(data.get("total"), int) and isinstance(data.get("facets"), dict)
+            path = entry["path"]
+            if path.startswith("/api/v1/product-facets"):
+                return all(isinstance(data.get(key), list) for key in ("options", "brands", "parameters"))
+            if path.startswith(("/api/v1/search-suggestions", "/api/search-suggestions")):
+                return isinstance(data.get("products"), list) and isinstance(data.get("categories"), list)
+            if path.endswith("/similar") or "/similar?" in path:
+                return isinstance(data.get("items"), list)
+            return isinstance(data.get("items"), list) and isinstance(data.get("total"), int)
         text = body.decode("utf-8", "replace")
         if entry["kind"] == "product":
             return '"@type":"Product"' in text.replace(" ", "")

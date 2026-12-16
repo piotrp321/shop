@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\DiscountCode;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -23,8 +24,8 @@ final readonly class DiscountCodeController
     #[OA\Get(
         operationId: 'getDiscountCode',
         summary: 'A discount code',
-        description: 'A discount code with its status at the time of the server and the number of its active usages. Only an administrator and marketing '
-            .'may read it.',
+        description: 'A discount code with its status at the time of the server and the number of its active usages. Requires the '
+            .'`marketing.discount_codes.manage` permission.',
         tags: ['Pricing'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Discount code id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -32,12 +33,12 @@ final readonly class DiscountCodeController
         responses: [
             new OA\Response(response: 200, description: 'The discount code.', content: new OA\JsonContent(ref: new Model(type: DiscountCodeResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not read discount codes (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `marketing.discount_codes.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such discount code, also an id that is not a UUID (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DiscountCodeAttributes::MANAGE_DISCOUNT_CODES)]
+    #[IsGranted(PermissionCatalog::MARKETING_DISCOUNT_CODES_MANAGE)]
     public function __invoke(string $id): JsonResponse
     {
         return $this->responder->respond($id);

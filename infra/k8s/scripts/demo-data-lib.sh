@@ -179,21 +179,22 @@ data_sizes() {
     -c "SELECT i.indexrelid::regclass AS index_name, t.relname AS table_name, pg_relation_size(i.indexrelid) AS bytes, pg_size_pretty(pg_relation_size(i.indexrelid)) AS size FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'public' ORDER BY bytes DESC" \
     2>&1 || { echo "(psql failed: the sizes of Postgres are not known)"; echo "$demo_tool: the sizes of Postgres could not be read (sizes.txt)" >&2; }
   echo "== elasticsearch: the indices (bytes) and the aliases"
-  kc exec statefulset/elasticsearch -- curl -fsS 'http://localhost:9200/_cat/indices?v&bytes=b&s=index' 'http://localhost:9200/_cat/aliases?v' \
+  kc exec statefulset/elasticsearch -- sh -c "curl -fsS -u \"shop:\$ELASTICSEARCH_PASSWORD\" 'http://localhost:9200/_cat/indices?v&bytes=b&s=index' 'http://localhost:9200/_cat/aliases?v'" \
     2>&1 || { echo "(curl failed: the sizes of Elasticsearch are not known)"; echo "$demo_tool: the sizes of Elasticsearch could not be read (sizes.txt)" >&2; }
 }
 
 # The tables that the reset of the generator truncates (bin/seed-demo --force-reset: DbalCatalogReset, DbalPricingReset,
-# DbalInventoryReset, DbalOrderingReset, DbalInvoicingReset, DbalPaymentReset, SeedDemoCommand of the payment simulator),
+# DbalInventoryReset, DbalOrderingReset, DbalInvoicingReset, DbalPaymentReset, DbalStaffAccessReset, SeedDemoCommand of the payment simulator),
 # one name per line. A TRUNCATE gives their files back to the disk at once; DELETE FROM (delivery_method, the messages of the queues,
 # demo_data_verification) frees nothing before a vacuum and holds a few rows, so those are not here. The images of the products in
 # Garage (purged by the reset too) and the Keycloak accounts (untouched) are not counted either.
-reset_truncated_tables="catalog_product_category catalog_product_variant catalog_product catalog_category_redirect catalog_category
-catalog_category_reindex pricing_price_history pricing_variant_price pricing_promotion_variant pricing_promotion
-pricing_discount_code_usage pricing_discount_code inventory_reservation_line inventory_reservation inventory_stock_movement inventory_warehouse_stock inventory_stock_item
-ordering_unpaid_order_claim ordering_order_notification ordering_return_request_notification ordering_order_return_notification
-ordering_return_request ordering_order_return ordering_order_note ordering_order_status_change ordering_order_line ordering_order_delivery_vat
-ordering_order ordering_sales_hour ordering_customer invoicing_invoice_notification invoicing_invoice payment_payment payment_webhook_event payment_simulator_transaction"
+reset_truncated_tables="catalog_product_category_change catalog_category_parent_change catalog_product_category catalog_product_variant catalog_product catalog_category_redirect catalog_category
+catalog_category_reindex catalog_filterable_parameter pricing_price_history pricing_variant_price pricing_promotion_variant pricing_promotion
+pricing_discount_code_usage pricing_discount_code inventory_stock_transfer_line inventory_stock_transfer inventory_reservation_line inventory_reservation inventory_stock_movement inventory_warehouse_stock inventory_stock_item
+ordering_unpaid_order_claim ordering_order_notification ordering_return_request_notification ordering_order_return_notification ordering_order_access_link_notification
+ordering_return_request ordering_order_return ordering_order_note ordering_order_status_change ordering_order_details_change ordering_order_line ordering_order_delivery_vat
+ordering_order ordering_sales_hour ordering_sales_product_day ordering_customer invoicing_invoice_notification invoicing_invoice invoicing_billing_profile payment_payment payment_webhook_event payment_simulator_transaction
+review_product_review review_product_rating backoffice_access_change backoffice_staff_role backoffice_staff_access backoffice_role"
 
 # What the reset frees on the disk of the node, in bytes: reset_freed_pg is pg_total_relation_size (table, indexes, TOAST) of
 # reset_truncated_tables, reset_freed_es the store size of the index (or indices) behind the alias products: the reset replaces that index
@@ -210,7 +211,7 @@ read_reset_freed() {
     "" | *[!0-9]*) demo_data_error="the size of the tables that the reset truncates could not be read from Postgres as a number"; return 1 ;;
   esac
   # The name of the alias in the path gives the indices behind it; -w adds the status on the last line (404: the alias is not there).
-  freed_indices="$(kc exec statefulset/elasticsearch -- curl -sS -w '\n%{http_code}' 'http://localhost:9200/_cat/indices/products?h=store.size&bytes=b' 2>/dev/null)" || {
+  freed_indices="$(kc exec statefulset/elasticsearch -- sh -c "curl -sS -u \"shop:\$ELASTICSEARCH_PASSWORD\" -w '\\n%{http_code}' 'http://localhost:9200/_cat/indices/products?h=store.size&bytes=b'" 2>/dev/null)" || {
     demo_data_error="the size of the index behind the alias products could not be read from Elasticsearch"
     return 1
   }

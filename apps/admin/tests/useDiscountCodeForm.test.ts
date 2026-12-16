@@ -27,6 +27,9 @@ function code(overrides: Partial<Code> = {}): Code {
     usageLimit: null,
     activeUses: 0,
     enabled: true,
+    combinesWithCatalog: true,
+    combinesWithCart: false,
+    combinesWithFreeDelivery: true,
     status: "planned",
     version: 3,
     ...overrides,
@@ -117,6 +120,9 @@ describe("useDiscountCodeForm", () => {
         endsAt: "",
         usageLimit: "",
         enabled: true,
+        combinesWithCatalog: true,
+        combinesWithCart: false,
+        combinesWithFreeDelivery: true,
       });
       expect(result.form.dirty.value).toBe(false);
       expect(result.form.status.value).toBeNull();
@@ -137,6 +143,9 @@ describe("useDiscountCodeForm", () => {
         endsAt: "2026-12-31T23:59:59",
         usageLimit: "100",
         enabled: true,
+        combinesWithCatalog: true,
+        combinesWithCart: false,
+        combinesWithFreeDelivery: true,
       });
       expect(form.dirty.value).toBe(false);
     });
@@ -251,6 +260,9 @@ describe("useDiscountCodeForm", () => {
         endsAt: "2026-12-31T23:59",
         usageLimit: "100",
         enabled: false,
+        combinesWithCatalog: true,
+        combinesWithCart: false,
+        combinesWithFreeDelivery: true,
       });
       return result;
     }
@@ -271,6 +283,9 @@ describe("useDiscountCodeForm", () => {
           endsAt: "2026-12-31T22:59:00Z",
           usageLimit: 100,
           enabled: false,
+          combinesWithCatalog: true,
+          combinesWithCart: false,
+          combinesWithFreeDelivery: true,
         },
       });
       expect(onCreated).toHaveBeenCalledWith("code-1");
@@ -367,6 +382,9 @@ describe("useDiscountCodeForm", () => {
           endsAt: "2026-12-01T09:00:00Z",
           usageLimit: 5,
           enabled: false,
+          combinesWithCatalog: true,
+          combinesWithCart: false,
+          combinesWithFreeDelivery: true,
           version: 3,
         },
       });
@@ -409,6 +427,9 @@ describe("useDiscountCodeForm", () => {
         endsAt: "2026-12-31T22:59:00Z",
         usageLimit: 40,
         enabled: true,
+        combinesWithCatalog: true,
+        combinesWithCart: false,
+        combinesWithFreeDelivery: true,
         version: 3,
       });
     });

@@ -29,7 +29,7 @@ final readonly class ListBackofficeOrdersHandler
      * order and with the same cursor.
      *
      * @throws InvalidBackofficeOrderCursor
-     * @throws InvalidBackofficeOrderList   a sort with the pending refunds, the amount with a search or a range of days,
+     * @throws InvalidBackofficeOrderList   a sort with the pending refunds, the amount with a search, a range of days or a delivery method,
      *                                      the pending refunds with a range of days, a search term or a day that is
      *                                      refused, a range that ends before it starts, the orders of a customer
      *                                      with a search, a sort, a range of days or the refunds
@@ -63,8 +63,11 @@ final readonly class ListBackofficeOrdersHandler
     {
         $pendingRefunds = $query->pendingRefunds || $query->overdueRefunds;
         // The history of a customer is read on its partial index (customer_id, placed_at DESC, id DESC) only.
-        if (null !== $query->customerId && ($pendingRefunds || null !== $query->q || null !== $query->sort || null !== $query->placedFrom || null !== $query->placedTo)) {
+        if (null !== $query->customerId && ($pendingRefunds || null !== $query->q || null !== $query->sort || null !== $query->placedFrom || null !== $query->placedTo || null !== $query->paymentState || null !== $query->deliveryMethodId)) {
             throw InvalidBackofficeOrderList::customerWithOtherFilters();
+        }
+        if ($pendingRefunds && null !== $query->paymentState) {
+            throw InvalidBackofficeOrderList::paymentWithPendingRefunds();
         }
         $sort = self::sortOf($query, $pendingRefunds);
         $term = null === $query->q ? null : OrderSearchTerm::parse($query->q);
@@ -73,7 +76,7 @@ final readonly class ListBackofficeOrdersHandler
             throw InvalidBackofficeOrderList::pendingRefundsWithDateRange();
         }
 
-        return new BackofficeOrderFilter($query->status, $pendingRefunds, $term?->number, $term?->email, $sort, $term?->fragment, $range->from, $range->before, $query->overdueRefunds ? $now : null, $query->customerId);
+        return new BackofficeOrderFilter($query->status, $pendingRefunds, $term?->number, $term?->email, $sort, $term?->fragment, $range->from, $range->before, $query->overdueRefunds ? $now : null, $query->customerId, null, $query->paymentState, $query->deliveryMethodId);
     }
 
     /**
@@ -102,6 +105,9 @@ final readonly class ListBackofficeOrdersHandler
             $order->currency,
             $order->itemCount,
             $refund,
+            $order->paymentState,
+            $order->deliveryMethodName,
+            $order->pickup,
         );
     }
 
@@ -117,13 +123,17 @@ final readonly class ListBackofficeOrdersHandler
             throw InvalidBackofficeOrderList::dueDateAsASort();
         }
         $sort = $query->sort ?? BackofficeOrderSort::PlacedDescending;
-        // No index serves the amount together with the search or the range of days: the list would read every order of them first.
+        // No index serves the amount together with the search, the range of days or the delivery method: the list would read
+        // every order of them first.
         if ($sort->byTotal()) {
             if (null !== $query->q) {
                 throw InvalidBackofficeOrderList::totalWithSearch();
             }
             if (null !== $query->placedFrom || null !== $query->placedTo) {
                 throw InvalidBackofficeOrderList::totalWithDateRange();
+            }
+            if (null !== $query->deliveryMethodId) {
+                throw InvalidBackofficeOrderList::totalWithDeliveryMethod();
             }
         }
 

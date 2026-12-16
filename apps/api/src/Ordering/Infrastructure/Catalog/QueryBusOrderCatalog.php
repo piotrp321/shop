@@ -6,6 +6,7 @@ namespace App\Ordering\Infrastructure\Catalog;
 
 use App\Catalog\Application\Query\GetVariantSummaries;
 use App\Catalog\Application\Query\VariantSummary;
+use App\Ordering\Application\Port\CatalogImage;
 use App\Ordering\Application\Port\CatalogVariant;
 use App\Ordering\Application\Port\OrderCatalog;
 use App\Ordering\Domain\ProductId;
@@ -35,7 +36,13 @@ final class QueryBusOrderCatalog implements OrderCatalog
         $variants = [];
         foreach ($summaries as $summary) {
             \assert($summary instanceof VariantSummary);
-            $variants[VariantId::fromString($summary->variantId)->toString()] = new CatalogVariant(ProductId::fromString($summary->productId), $summary->name, $summary->label);
+            $variants[VariantId::fromString($summary->variantId)->toString()] = new CatalogVariant(
+                ProductId::fromString($summary->productId),
+                $summary->name,
+                $summary->label,
+                $summary->sku,
+                null === $summary->image ? null : new CatalogImage($summary->image->alt, $summary->image->variants),
+            );
         }
 
         return $variants;

@@ -56,12 +56,12 @@ describe("fetchPricePage", () => {
     [404, "Wybrana kategoria już nie istnieje. Wybierz inną.", false],
     [400, "Nieprawidłowe parametry wyszukiwania (HTTP 400).", false],
     [500, "Nie udało się pobrać cen (HTTP 500).", false],
-  ])("answers a %i with its message, forbidden only for a 403", async (status, message, forbidden) => {
+  ])("answers a %i with its message and status, forbidden only for a 403", async (status, message, forbidden) => {
     mocks.get.mockResolvedValue({ data: undefined, response: { status } });
 
     const result = await fetchPricePage({ query: { q: null, category: null, perPage: 10 }, after: null, signal });
 
-    expect(result).toEqual({ error: message, forbidden });
+    expect(result).toEqual({ error: message, forbidden, status });
   });
 
   it("says the connection failed when the request itself fails", async () => {

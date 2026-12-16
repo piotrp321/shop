@@ -96,6 +96,13 @@ framework:
             interval: '1 hour'
             lock_factory: rate_limiter.lock_factory
             cache_pool: cache.rate_limits
+        # A write of a review by a customer (customer:<sub>), the first one or a change (docs/features/reviews/spec.md, D8).
+        review_write:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+            lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
 
 # The compose stack and the E2E tests: every request of the store comes from the one address of its container.
 when@dev:
@@ -110,6 +117,7 @@ when@dev:
             invoice_download: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
             invoice_resend: { policy: sliding_window, limit: 10000, interval: '1 hour', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
             return_request: { policy: sliding_window, limit: 10000, interval: '1 hour', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            review_write: { policy: sliding_window, limit: 10000, interval: '1 hour', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
 
 # Small limits for the tests of the limits, above the requests of a kind that any other test makes from one address.
 # Their state is in memory, kept as long as the kernel of one test (an array pool would not do: the kernel resets it
@@ -132,6 +140,7 @@ when@test: &test
             invoice_download: { policy: sliding_window, limit: 5, interval: '15 minutes', lock_factory: null, storage_service: rate_limiter.test_storage }
             invoice_resend: { policy: sliding_window, limit: 2, interval: '1 hour', lock_factory: null, storage_service: rate_limiter.test_storage }
             return_request: { policy: sliding_window, limit: 5, interval: '1 hour', lock_factory: null, storage_service: rate_limiter.test_storage }
+            review_write: { policy: sliding_window, limit: 5, interval: '1 hour', lock_factory: null, storage_service: rate_limiter.test_storage }
     services:
         rate_limiter.test_storage:
             class: Symfony\Component\RateLimiter\Storage\InMemoryStorage

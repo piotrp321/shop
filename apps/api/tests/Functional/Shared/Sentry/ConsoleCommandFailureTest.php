@@ -49,6 +49,7 @@ final class ConsoleCommandFailureTest extends KernelTestCase
     public function testRebuildingTheReadModelsReportsTheFailureAndExitsWithOne(): void
     {
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
         $this->connection->executeStatement('DELETE FROM ordering_customer');
         OrderingFixture::order($this->connection, paid: true, paidAt: '2026-11-14 12:10:00+00:00');
         $this->failWrites('ordering_sales_hour', 'INSERT', 'forced failure of the sales');

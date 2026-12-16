@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Port\ListedReturnRequest;
 use App\Ordering\Application\Query\ExportReturnRequests;
 use App\Ordering\Application\Query\ReturnRequestExportPage;
+use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
-use App\Ordering\UI\Http\BackofficeOrderAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -56,7 +57,7 @@ final class ReturnRequestExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return BackofficeOrderAttributes::EXPORT_RETURN_REQUESTS;
+        return PermissionCatalog::RETURNS_EXPORT;
     }
 
     public function fileName(): string
@@ -76,7 +77,7 @@ final class ReturnRequestExportSource implements ExportSource
 
     public function check(object $filters): void
     {
-        // Both filters are checked by the validation of the class; none names a record.
+        // Every filter is checked by the validation of the class; none names a record (a number not found lists nothing).
     }
 
     public function describe(object $filters): array
@@ -87,6 +88,13 @@ final class ReturnRequestExportSource implements ExportSource
         }
         if (\is_string($filters->kind)) {
             $labels[] = 'Rodzaj: '.(self::KIND_LABELS[$filters->kind] ?? $filters->kind);
+        }
+        if (\is_string($filters->q)) {
+            $search = ReturnRequestSearch::parse($filters->q);
+            $labels[] = 'Numer: '.(null === $search->sequence ? $search->orderNumber : ReturnRequestView::number($search->orderNumber, $search->sequence));
+        }
+        if (\is_string($filters->customerId)) {
+            $labels[] = 'Klient: '.$filters->customerId;
         }
 
         return $labels;
@@ -101,6 +109,9 @@ final class ReturnRequestExportSource implements ExportSource
             $startedAt,
             $cursor,
             $limit,
+            // The validation has accepted only a number.
+            \is_string($filters->q) ? ReturnRequestSearch::parse($filters->q) : null,
+            \is_string($filters->customerId) ? $filters->customerId : null,
         ));
         \assert($page instanceof ReturnRequestExportPage);
 

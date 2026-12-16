@@ -1,19 +1,7 @@
 import { getApiClient } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
-import {
-  canExportCustomers,
-  canExportDeliveryMethods,
-  canExportDiscountCodes,
-  canExportOrders,
-  canExportPaymentRefunds,
-  canExportPrices,
-  canExportProducts,
-  canExportPromotions,
-  canExportReturnRequests,
-  canExportStock,
-  canExportWarehouses,
-} from "@/auth/permissions";
+import { can, type Permission } from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
 
@@ -28,26 +16,29 @@ export type ExportType =
   | "customers"
   | "payment_refunds"
   | "return_requests"
+  | "reviews"
   | "promotions"
   | "discount_codes"
-  | "delivery_methods"
-  | "warehouses";
+  | "warehouses"
+  | "sales_report";
 
 /** The filters of a grid by the names of its query parameters, every value a text. */
 export type ExportFilters = Record<string, string>;
 
-const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null) => boolean }> = {
-  products: { label: "Produkty", allowed: canExportProducts },
-  prices: { label: "Ceny", allowed: canExportPrices },
-  stock: { label: "Stany magazynowe", allowed: canExportStock },
-  orders: { label: "Zamówienia", allowed: canExportOrders },
-  customers: { label: "Klienci", allowed: canExportCustomers },
-  payment_refunds: { label: "Zwroty płatności", allowed: canExportPaymentRefunds },
-  return_requests: { label: "Zgłoszenia", allowed: canExportReturnRequests },
-  promotions: { label: "Promocje", allowed: canExportPromotions },
-  discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
-  delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },
-  warehouses: { label: "Magazyny", allowed: canExportWarehouses },
+/** Each grid with the permission its export needs (docs/features/staff-rbac/spec.md, „Katalog”). */
+const TYPES: Record<ExportType, { label: string; permission: Permission }> = {
+  products: { label: "Produkty", permission: "catalog.products.export" },
+  prices: { label: "Ceny", permission: "pricing.prices.export" },
+  stock: { label: "Stany magazynowe", permission: "inventory.stock.export" },
+  orders: { label: "Zamówienia", permission: "orders.export" },
+  customers: { label: "Klienci", permission: "customers.export" },
+  payment_refunds: { label: "Wpłaty do zwrotu", permission: "finance.refunds.export" },
+  return_requests: { label: "Zgłoszenia", permission: "returns.export" },
+  reviews: { label: "Opinie", permission: "catalog.reviews.moderate" },
+  promotions: { label: "Promocje", permission: "marketing.promotions.export" },
+  discount_codes: { label: "Kody rabatowe", permission: "marketing.discount_codes.export" },
+  warehouses: { label: "Magazyny", permission: "inventory.stock.export" },
+  sales_report: { label: "Raport sprzedaży", permission: "reports.sales.view" },
 };
 
 /** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */
@@ -55,9 +46,28 @@ export function exportTypeLabel(type: string): string {
   return type in TYPES ? TYPES[type as ExportType].label : type;
 }
 
+/** The grids the staff member may export (U2), in the order of the list of the exports; only hides choices, the API checks it. */
+export function exportTypesFor(staff: StaffMe | null): { value: ExportType; label: string }[] {
+  return (Object.keys(TYPES) as ExportType[]).filter((type) => canExport(staff, type)).map((type) => ({ value: type, label: TYPES[type].label }));
+}
+
+/** Whether the value is a grid the panel knows: the address of the list of the exports is closed to these. */
+export const isExportType = (value: string): value is ExportType => Object.hasOwn(TYPES, value);
+
+export type TransferBadgeVariant = "info" | "warning" | "success" | "danger" | "neutral";
+
+/** The statuses of an export job with their Polish names and the colour of their badge: the list and its filter use these. */
+export const EXPORT_STATUSES: Record<ExportJob["status"], { label: string; variant: TransferBadgeVariant }> = {
+  pending: { label: "W kolejce", variant: "neutral" },
+  running: { label: "W toku", variant: "info" },
+  completed: { label: "Gotowy", variant: "success" },
+  failed: { label: "Błąd", variant: "danger" },
+  cancelled: { label: "Anulowany", variant: "neutral" },
+};
+
 /** Whether the staff member may export the grid (U2); only hides the button, the API checks it. */
 export function canExport(staff: StaffMe | null, type: ExportType): boolean {
-  return TYPES[type].allowed(staff);
+  return can(staff, TYPES[type].permission);
 }
 
 /** Whether the staff member may export any grid: the menu item and the route „Eksporty”. */

@@ -13,10 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
-import { formatDiscount, formatPeriod, formatUses, STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/discount-codes/format";
-import { canManageDiscountCodes } from "@/auth/permissions";
+import { formatDiscount, formatUses, STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/discount-codes/format";
+import { can } from "@/auth/permissions";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type DiscountCodeListItem, type DiscountCodeStatus, useDiscountCodeList } from "@/discount-codes/useDiscountCodeList";
-import { formatMoney } from "@/prices/format";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
+import { formatMinute, formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";
 import { useAuthStore } from "@/stores/auth";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -27,7 +28,7 @@ const { search, searchHint, query, filtered, items, loading, loaded, error, forb
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canAdd = computed(() => canManageDiscountCodes(auth.staff));
+const canAdd = computed(() => can(auth.staff, "marketing.discount_codes.manage"));
 
 const statusFilterLabel = computed(() => STATUS_FILTER_OPTIONS.find((option) => option.value === (query.value.status ?? "all"))?.label);
 
@@ -42,7 +43,8 @@ const columns: ListColumn<DiscountCodeListItem>[] = [
   { key: "code", header: "Kod", main: true },
   { key: "discount", header: "Rabat", align: "right" },
   { key: "minimum", header: "Minimum", hideBelow: "lg", align: "right", text: minimumOf },
-  { key: "period", header: "Okres", hideBelow: "lg", text: (code) => formatPeriod(code.startsAt, code.endsAt) },
+  { key: "starts", header: "Początek", hideBelow: "lg", text: (code) => formatMinute(code.startsAt) },
+  { key: "ends", header: "Koniec", hideBelow: "lg", text: (code) => (code.endsAt === null ? "bez końca" : formatMinute(code.endsAt)) },
   { key: "uses", header: "Użycia", align: "right" },
   { key: "status", header: "Status" },
   { key: "actions", header: "Akcje", align: "right" },
@@ -156,8 +158,23 @@ async function clearFilters() {
             class="tabular-nums"
           >{{ minimumOf(row) }}</span>
         </template>
-        <template #cell-period="{ row }">
-          <span data-testid="code-period">{{ formatPeriod(row.startsAt, row.endsAt) }}</span>
+        <template #cell-starts="{ row }">
+          <DateTimeCell
+            :moment="row.startsAt"
+            testid="code-starts"
+          />
+        </template>
+        <template #cell-ends="{ row }">
+          <DateTimeCell
+            v-if="row.endsAt !== null"
+            :moment="row.endsAt"
+            testid="code-ends"
+          />
+          <span
+            v-else
+            data-testid="code-ends"
+            class="text-muted-foreground"
+          >bez końca</span>
         </template>
         <template #cell-uses="{ row }">
           <span

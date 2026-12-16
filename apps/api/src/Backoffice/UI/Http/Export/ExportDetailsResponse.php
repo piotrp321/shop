@@ -18,7 +18,7 @@ final readonly class ExportDetailsResponse
     public function __construct(
         #[OA\Property(ref: new Model(type: ExportResponse::class))]
         public ExportResponse $export,
-        #[OA\Property(type: 'array', items: new OA\Items(ref: new Model(type: TransferDownloadResponse::class)), nullable: true, description: 'Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else.')]
+        #[OA\Property(type: 'array', items: new OA\Items(ref: new Model(type: TransferDownloadResponse::class)), nullable: true, description: 'Who downloaded the file and when, the oldest first; only with `system.transfers.view_all`, `null` otherwise.')]
         public ?array $downloads,
     ) {
     }

@@ -1,144 +1,205 @@
-"""The NetworkPolicies of the services of data (security audit 2026-12-02, SA-06; templates/network-policies.yaml): each takes
-connections only from the pods that use it and from Alloy on its metrics port, and every pod of the image of the api is a client of
-all of them, so a new Job of the api that is not on the list is found here and not by an outage."""
+"""The network of the namespace (templates/network-policies.yaml, docs/features/cluster-isolation/spec.md, D1): every pod is denied
+every connection but DNS and the rows of the table of flows. A workload whose environment, arguments or wait containers name a
+service and port that its row lacks is found here, not by an outage on the server."""
 
+import json
+import re
 import unittest
 
 from support import WORKLOADS, by_logical, logical, of_kind, pod_spec
 
-SERVICES = ("postgres", "redis", "elasticsearch", "rabbitmq", "garage", "mailpit")
-METRICS = {"postgres": 5432, "redis": 6379, "elasticsearch": 9200, "rabbitmq": 15692}
-# The clients that are not pods of the image of the api.
-OTHERS = {
-    "postgres": {"keycloak"},
-    "redis": {"store", "store-checkout"},
-    "elasticsearch": {"smoke-tools"},
-    "rabbitmq": set(),
-    "garage": {"garage", "garage-init", "imgproxy"},
-    "mailpit": {"keycloak", "smoke-tools"},
-}
-SMOKE = {"smoke-tools"}
-# The pod of the image of the api that scripts/measure.sh creates (W13): a client of every service, as the pods of the chart.
-SCRIPT_API = {"perf-measure-w13"}
-CASES = ("prod", "ci", "load")
-
-
-def from_namespace(rule):
-    """The namespace a rule admits pods of, None for a rule of this namespace, "*" for a rule of any source (no from)."""
-    if "from" not in rule:
-        return "*"
-    selector = rule["from"][0].get("namespaceSelector")
-    return selector["matchLabels"]["kubernetes.io/metadata.name"] if selector else None
+CASES = ("prod", "ci", "load", "prod-order-brevo", "ci-keycloak-brevo")
+# Pods made by scripts, not by the chart (scripts/smoke.sh, scripts/measure.sh).
+SCRIPT_PODS = {"smoke-tools", "perf-measure", "perf-measure-w13"}
+PEERS = {"traefik": "kube-system", "alloy": "monitoring"}
+PUBLIC = {"api": 80, "varnish": 80, "store": 3000, "store-checkout": 3000}
+PRIVATE = {"10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"}
+# The pods that may leave the cluster: Sentry, the pool of demo photos, Brevo (SMTP 587).
+INTERNET = {"store": {443}, "store-checkout": {443}, "keycloak": {587}, "perf-measure": {443}}  # perf-measure: apk add curl
+# The pods that run kubectl (shop.waitRollout and the Job reindex): the only ones that mount a token (test_hardening.py).
+KUBE_API = {"initialize", "purge-caches", "reindex"}
 
 
 def policies(case):
     return {doc["metadata"]["name"]: doc for doc in of_kind(case, "NetworkPolicy")}
 
 
-def clients(policy):
-    (rule,) = [r for r in policy["spec"]["ingress"] if "ports" not in r]
-    (peer,) = rule["from"]
-    (expression,) = peer["podSelector"]["matchExpressions"]
-    assert expression["key"] == "app.kubernetes.io/name" and expression["operator"] == "In", expression
-    assert "namespaceSelector" not in peer, peer
-    return set(expression["values"])
+def peer_name(peer):
+    """The table name of a peer: a pod of this namespace by its name, traefik, alloy, internet or kube-api."""
+    if "ipBlock" in peer:
+        return "internet" if peer["ipBlock"].get("except") else "kube-api"
+    labels = peer["podSelector"].get("matchLabels", {})
+    if "namespaceSelector" in peer:
+        namespace = peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"]
+        (found,) = [n for n, ns in PEERS.items() if ns == namespace]
+        return found
+    return labels["app.kubernetes.io/name"]
+
+
+def egress(case):
+    """{client: {(server, port)}} of the policies <client>-egress."""
+    found = {}
+    for name, policy in policies(case).items():
+        if name.endswith("-egress"):
+            client = policy["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/name"]
+            for rule in policy["spec"]["egress"]:
+                for peer in rule["to"]:
+                    found.setdefault(client, set()).update((peer_name(peer), p["port"]) for p in rule["ports"])
+    return found
+
+
+def ingress(case):
+    """{server: {(client, port)}} of the policies <server>-ingress and public-entry (open)."""
+    found = {}
+    for name, policy in policies(case).items():
+        if not (name.endswith("-ingress") or name == "public-entry"):
+            continue
+        selector = policy["spec"]["podSelector"]
+        servers = selector.get("matchLabels", {}).get("app.kubernetes.io/name")
+        servers = [servers] if servers else selector["matchExpressions"][0]["values"]
+        for rule in policy["spec"]["ingress"]:
+            clients = set()
+            for peer in rule["from"]:
+                if "matchExpressions" in peer.get("podSelector", {}):
+                    clients |= set(peer["podSelector"]["matchExpressions"][0]["values"])
+                else:
+                    clients.add(peer_name(peer))
+            for server in servers:
+                found.setdefault(server, set()).update((c, p["port"]) for c in clients for p in rule["ports"])
+    return found
+
+
+def services(case):
+    """{service: {port: container port}}."""
+    return {d["metadata"]["name"]: {p["port"]: p.get("targetPort", p["port"]) for p in d["spec"]["ports"]} for d in of_kind(case, "Service")}
+
+
+def referenced(case, workload):
+    """The (service, container port) that a pod names in its environment, arguments and commands: host:port, a URL without a port
+    (80), nc <host> <port>; a variable *_HOST with a service as its value names its first port."""
+    known = services(case)
+    spec = pod_spec(workload)
+    found = set()
+    for container in spec["containers"] + spec.get("initContainers", []):
+        texts = [e.get("value") or "" for e in container.get("env", [])] + container.get("args", []) + container.get("command", [])
+        for text in texts:
+            for host, port in re.findall(r"(?<![\w.-])([a-z][a-z-]*)(?::| )(\d{2,5})\b", text):
+                if host in known and int(port) in known[host]:
+                    found.add((host, known[host][int(port)]))
+            for host in re.findall(r"https?://([a-z][a-z-]*)(?=[/\"'\s]|$)", text):
+                if host in known:
+                    found.add((host, known[host][80]))
+        for item in container.get("env", []):
+            if item["name"].endswith("_HOST") and item.get("value") in known:
+                found.add((item["value"], next(iter(known[item["value"]].values()))))
+    return found
+
+
+class NetworkPoliciesTest(unittest.TestCase):
+    def test_every_pod_is_denied_everything_but_dns(self):
+        for case in CASES:
+            spec = policies(case)["default-deny"]["spec"]
+            self.assertEqual({}, spec["podSelector"], case)
+            self.assertEqual(["Ingress", "Egress"], spec["policyTypes"], case)
+            self.assertNotIn("ingress", spec, case)
+            (rule,) = spec["egress"]
+            self.assertEqual({53}, {p["port"] for p in rule["ports"]}, case)
+            self.assertEqual([{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}},
+                               "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}}}], rule["to"], case)
+
+    def test_every_service_a_pod_names_is_a_flow_of_the_table(self):
+        for case in CASES:
+            out = egress(case)
+            into = ingress(case)
+            for workload in of_kind(case, *WORKLOADS):
+                pod = logical(workload)
+                for server, port in referenced(case, workload):
+                    if server == pod:
+                        continue
+                    self.assertIn((server, port), out.get(pod, set()), f"{case}: {pod} has no egress to {server}:{port}")
+                    self.assertIn((pod, port), into.get(server, set()), f"{case}: {server} takes no {pod} on {port}")
+
+    def test_every_flow_is_a_port_of_a_pod_of_the_chart_or_of_a_script(self):
+        names = set(by_logical("ci", *WORKLOADS)) | SCRIPT_PODS
+        ports = {}
+        for workload in of_kind("ci", *WORKLOADS):
+            spec = pod_spec(workload)
+            ports.setdefault(logical(workload), set()).update(
+                p["containerPort"] for c in spec["containers"] + spec.get("initContainers", []) for p in c.get("ports", []))
+        for client, flows in egress("ci").items():
+            self.assertIn(client, names, client)
+            for server, port in flows:
+                if server in ("internet", "kube-api", *PEERS):
+                    continue
+                self.assertIn(port, ports[server], f"{client} -> {server}:{port}")
+
+    def test_the_public_entry_is_the_switch_of_make_close(self):
+        for case in CASES:
+            policy = policies(case)["public-entry"]
+            selector = policy["spec"]["podSelector"]
+            self.assertEqual(selector, json.loads(policy["metadata"]["annotations"]["shop/open-selector"]), case)
+            self.assertEqual(set(PUBLIC), set(selector["matchExpressions"][0]["values"]), case)
+            (rule,) = policy["spec"]["ingress"]
+            self.assertEqual(["traefik"], [peer_name(p) for p in rule["from"]], case)
+            # The named port resolves on each pod to its own public port, never to the port of another server.
+            self.assertEqual([{"port": "http", "protocol": "TCP"}], rule["ports"], case)
+            for workload in of_kind(case, *WORKLOADS):
+                if logical(workload) in PUBLIC:
+                    named = {p["containerPort"] for c in pod_spec(workload)["containers"] for p in c.get("ports", []) if p.get("name") == "http"}
+                    self.assertEqual({PUBLIC[logical(workload)]}, named, f"{case} {logical(workload)}")
+            # Without public-entry Traefik reaches none of the public ports (make close then answers 502).
+            for server, port in PUBLIC.items():
+                self.assertNotIn(("traefik", port), ingress_without_public(case).get(server, set()), f"{case} {server}")
+
+    def test_only_traefik_and_alloy_come_from_outside_the_namespace(self):
+        for case in CASES:
+            for name, policy in policies(case).items():
+                for rule in policy["spec"].get("ingress", []):
+                    self.assertTrue(rule.get("from"), f"{case} {name}: a rule without from admits any source")
+                    for peer in rule["from"]:
+                        self.assertNotIn("ipBlock", peer, f"{case} {name}")
+                        if "namespaceSelector" in peer:
+                            self.assertIn(peer_name(peer), PEERS, f"{case} {name}")
+                            self.assertIn("podSelector", peer, f"{case} {name}: a whole namespace")
+
+    def test_the_internet_excludes_the_private_ranges_and_the_kube_api_is_only_for_kubectl(self):
+        for case in CASES:
+            api = set(by_logical(case, *WORKLOADS)) & set(api_pods(case))
+            for name, policy in policies(case).items():
+                for rule in policy["spec"].get("egress", []):
+                    for peer in rule["to"]:
+                        if "ipBlock" in peer and peer["ipBlock"].get("except"):
+                            self.assertEqual("0.0.0.0/0", peer["ipBlock"]["cidr"], name)
+                            self.assertEqual(PRIVATE, set(peer["ipBlock"]["except"]), name)
+            flows = egress(case)
+            leaving = {c: {p for s, p in f if s == "internet"} for c, f in flows.items()}
+            leaving = {c: p for c, p in leaving.items() if p}
+            for client, ports in leaving.items():
+                self.assertLessEqual(ports, {443, 587} if client in api | {"perf-measure-w13"} else INTERNET.get(client, set()), f"{case} {client}")
+            kube = {c for c, f in flows.items() if any(s == "kube-api" for s, _ in f)}
+            self.assertEqual(KUBE_API & set(by_logical(case, *WORKLOADS)), kube, case)
+
+
+def ingress_without_public(case):
+    found = {}
+    for name, policy in policies(case).items():
+        if name.endswith("-ingress"):
+            server = policy["spec"]["podSelector"]["matchLabels"]["app.kubernetes.io/name"]
+            for rule in policy["spec"]["ingress"]:
+                for peer in rule["from"]:
+                    if "namespaceSelector" in peer:
+                        found.setdefault(server, set()).update((peer_name(peer), p["port"]) for p in rule["ports"])
+    return found
 
 
 def api_pods(case):
     found = set()
     for workload in of_kind(case, *WORKLOADS):
         spec = pod_spec(workload)
-        for container in spec["containers"] + spec.get("initContainers", []):
-            image = container["image"].split("@")[0].rsplit(":", 1)[0]
-            if image.endswith(("/api", "/profiler")):
+        for container in spec["containers"]:
+            if container["image"].split("@")[0].rsplit(":", 1)[0].endswith(("/api", "/profiler")):
                 found.add(logical(workload))
     return found
-
-
-class NetworkPoliciesTest(unittest.TestCase):
-    def test_each_service_of_data_takes_connections_only_from_its_clients(self):
-        for case in CASES:
-            found = policies(case)
-            api = api_pods(case)
-            for service in SERVICES:
-                policy = found[f"{service}-clients"]
-                self.assertEqual({"app.kubernetes.io/name": service, "app.kubernetes.io/instance": "shop"},
-                                 policy["spec"]["podSelector"]["matchLabels"], case)
-                self.assertEqual(["Ingress"], policy["spec"]["policyTypes"], case)
-                self.assertLessEqual(api, clients(policy), f"{case} {service}: a pod of the api image is not a client")
-        # ci renders every pod of the api image: the other clients are exactly those of the table.
-        api = api_pods("ci")
-        for service in SERVICES:
-            self.assertEqual(OTHERS[service], clients(policies("ci")[f"{service}-clients"]) - api - SCRIPT_API, service)
-            self.assertLessEqual(SCRIPT_API, clients(policies("ci")[f"{service}-clients"]), service)
-
-    def test_only_the_pods_of_the_api_image_reach_the_purge_listener_of_varnish(self):
-        # F12 of docs/features/frontend-cache/spec.md: the store traffic and the catalog reads use port 80, Alloy 9464, a purge 8090.
-        for case in CASES:
-            policy = policies(case)["varnish-purge"]
-            self.assertEqual({"app.kubernetes.io/name": "varnish", "app.kubernetes.io/instance": "shop"},
-                             policy["spec"]["podSelector"]["matchLabels"], case)
-            self.assertEqual(["Ingress"], policy["spec"]["policyTypes"], case)
-            anyone, purge = policy["spec"]["ingress"]
-            self.assertNotIn("from", anyone, case)
-            self.assertEqual({80, 9464}, {p["port"] for p in anyone["ports"]}, case)
-            self.assertEqual([{"protocol": "TCP", "port": 8090}], purge["ports"], case)
-            (peer,) = purge["from"]
-            (expression,) = peer["podSelector"]["matchExpressions"]
-            self.assertEqual(("app.kubernetes.io/name", "In"), (expression["key"], expression["operator"]), case)
-            self.assertEqual(api_pods(case) | SCRIPT_API, set(expression["values"]), case)
-
-    def test_only_alloy_reads_the_metrics_port_and_nothing_else(self):
-        for case in CASES:
-            for service in SERVICES:
-                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if from_namespace(r) == "monitoring"]
-                if service not in METRICS:
-                    self.assertEqual([], rules, f"{case} {service}")
-                    continue
-                (rule,) = rules
-                self.assertEqual([{"protocol": "TCP", "port": METRICS[service]}], rule["ports"], f"{case} {service}")
-                (peer,) = rule["from"]
-                self.assertEqual({"kubernetes.io/metadata.name": "monitoring"}, peer["namespaceSelector"]["matchLabels"])
-                self.assertEqual({"app.kubernetes.io/name": "alloy", "app.kubernetes.io/instance": "monitoring-alloy"},
-                                 peer["podSelector"]["matchLabels"])
-
-    def test_every_client_is_a_workload_of_the_chart_or_a_pod_of_the_smoke_test(self):
-        # A name with a typo would leave its pods without the service.
-        names = set(by_logical("ci", *WORKLOADS))
-        for service in SERVICES:
-            self.assertEqual(set(), clients(policies("ci")[f"{service}-clients"]) - names - SMOKE - SCRIPT_API, service)
-
-    def test_varnish_reaches_only_the_web_endpoint_of_garage(self):
-        """Varnish reads the sitemap from the web endpoint of Garage (3902) and is not a client of the S3 port or of any other service."""
-        rules = [r for r in policies("ci")["garage-clients"]["spec"]["ingress"] if "ports" in r and "podSelector" in r["from"][0] and "namespaceSelector" not in r["from"][0]]
-        (rule,) = rules
-        self.assertEqual([{"protocol": "TCP", "port": 3902}], rule["ports"])
-        (expression,) = rule["from"][0]["podSelector"]["matchExpressions"]
-        self.assertEqual(["varnish"], expression["values"])
-        for case in CASES:
-            for service in SERVICES:
-                self.assertNotIn("varnish", clients(policies(case)[f"{service}-clients"]), f"{case} {service}")
-
-    def test_the_panel_varnish_and_mailpit_are_clients_of_nothing(self):
-        for service in SERVICES:
-            self.assertFalse({"admin", "varnish", "mailpit", "load"} & clients(policies("ci")[f"{service}-clients"]), service)
-
-    def test_only_traefik_reaches_the_s3_api_of_garage_from_outside_the_namespace(self):
-        # S1 of docs/features/csv-transfer/spec.md: the host files.<domain> is the S3 API of Garage; nothing else of kube-system.
-        for case in CASES:
-            for service in SERVICES:
-                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if from_namespace(r) == "kube-system"]
-                if service != "garage":
-                    self.assertEqual([], rules, f"{case} {service}")
-                    continue
-                (rule,) = rules
-                self.assertEqual([{"protocol": "TCP", "port": 3900}], rule["ports"], case)
-                (peer,) = rule["from"]
-                self.assertEqual({"app.kubernetes.io/name": "traefik"}, peer["podSelector"]["matchLabels"], case)
-            # Varnish is the entry of the store host: its port 80 (and 9464) admit any source, as before it had a policy.
-            others = [r for n, p in policies(case).items() for r in p["spec"].get("ingress", [])
-                      if from_namespace(r) not in (None, "monitoring", "kube-system") and not (n == "varnish-purge" and from_namespace(r) == "*")]
-            self.assertEqual([], others, case)
 
 
 if __name__ == "__main__":

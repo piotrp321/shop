@@ -27,6 +27,7 @@ final class DeliveryMethodBodyRules
     public const string ACTIVE = 'Wskaż, czy metoda jest aktywna.';
     public const string POSITION = 'Kolejność musi być liczbą całkowitą od 0 do 999.';
     public const string TEMPLATE_TYPE = 'Link śledzenia musi być tekstem.';
+    public const string KIND = 'Wybierz rodzaj dostawy: kurier albo punkt odbioru.';
     public const string VERSION = 'Wersja metody jest wymagana.';
     public const string VERSION_VALUE = 'Wersja metody musi być liczbą całkowitą od 1.';
 

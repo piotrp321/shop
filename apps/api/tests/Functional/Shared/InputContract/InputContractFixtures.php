@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Access\AddRoleMember;
+use App\Backoffice\Application\Access\CreateRole;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
@@ -13,6 +16,10 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepo
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Customer\Application\Command\AddAddress;
+use App\Customer\Application\Command\AddressFields;
+use App\Customer\Application\Query\AddressView;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
@@ -24,10 +31,14 @@ use App\Ordering\Application\Command\SubmitReturnRequest;
 use App\Ordering\Application\Command\SubmittedReturnRequest;
 use App\Ordering\Application\OrderAccess;
 use App\Ordering\Domain\StaffTransition;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Tests\Factory\CategoryFactory;
@@ -84,16 +95,23 @@ final readonly class InputContractFixtures
             'variant' => $this->variant(),
             // A warehouse at version 1 besides the main one.
             'warehouse' => ['id' => $this->warehouse()],
+            // A variant with 5 units in the main warehouse and another warehouse to move them to.
+            'transfer' => [...$this->variant(), 'warehouseId' => $this->warehouse()],
             'category' => ['id' => $this->category()->id()->toString()],
             'categoryRedirect' => ['path' => $this->categoryRedirect()],
             'guestCart' => ['cartId' => CartFixture::cart($this->entityManager->getConnection())],
             'deliveryMethod' => ['id' => OrderingFixture::freeDeliveryMethod($this->entityManager->getConnection())],
             'newDeliveryMethod' => ['id' => $this->deliveryMethod()],
+            'contentImage' => $this->contentImage(),
+            'contentBanner' => $this->contentBanner(),
+            'contentSection' => ['id' => $this->contentSection()],
+            'contentPage' => ['slug' => $this->contentPage()],
             'discountCode' => $this->discountCode(),
             'promotion' => $this->promotion(),
             'guestCheckout' => $this->checkout(null),
             'customerCheckout' => $this->checkout(TestTokenFactory::CUSTOMER_ID),
             'guestOrder' => $this->guestOrder(),
+            'customerAddress' => ['addressId' => $this->customerAddress()],
             'customerOrder' => ['orderId' => OrderingFixture::order($this->entityManager->getConnection(), customerId: TestTokenFactory::CUSTOMER_ID)],
             'paidOrder' => $this->paidOrderToShip(),
             'cancelledOrder' => ['orderId' => $this->cancelledOrder()],
@@ -107,6 +125,8 @@ final readonly class InputContractFixtures
             'searchedCustomer' => $this->searchedCustomer(),
             'staffDirectory' => $this->staffDirectory(),
             'searchedStaff' => $this->searchedStaff(),
+            'role' => $this->role(),
+            'roleWithMember' => $this->roleWithMember(),
             // A payment of an unknown order paid twice: its refund is to do.
             'paymentToRefund' => ['paymentId' => StoredPaymentFixture::payment($this->entityManager->getConnection(), Uuid::v7()->toRfc4122(), refund: ['duplicate', '2026-11-05 12:20:00+00:00'])],
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
@@ -175,12 +195,13 @@ final readonly class InputContractFixtures
      * to the index of the tests by the indexing of the application. Its id is always the same, so every build replaces
      * the one document instead of leaving another one in the index after the rollback of the database.
      *
-     * @return array{productId: string, productName: string}
+     * @return array{productId: string, productName: string, categoryId: string}
      */
     private function indexedProduct(): array
     {
         $name = 'Namiot Zefir';
-        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'mainCategory' => $this->category()]);
+        $category = $this->category();
+        $product = ProductFactory::createOne(['id' => self::INDEXED_PRODUCT, 'name' => $name, 'mainCategory' => $category]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         $container = $this->container();
@@ -195,7 +216,7 @@ final readonly class InputContractFixtures
         \assert(\is_string($alias));
         $clients->create(5.0)->indices()->refresh(['index' => $alias]);
 
-        return ['productId' => self::INDEXED_PRODUCT, 'productName' => $name];
+        return ['productId' => self::INDEXED_PRODUCT, 'productName' => $name, 'categoryId' => $category->id()->toString()];
     }
 
     private function container(): ContainerInterface
@@ -232,7 +253,7 @@ final readonly class InputContractFixtures
     private function category(): Category
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
 
         return $category;
     }
@@ -265,6 +286,65 @@ final readonly class InputContractFixtures
     }
 
     /**
+     * The original a banner is made from, in the image storage.
+     *
+     * @return array{imageKey: string}
+     */
+    private function contentImage(): array
+    {
+        OriginalImages::exist($this->container(), self::IMAGE_KEY);
+
+        return ['imageKey' => self::IMAGE_KEY];
+    }
+
+    /**
+     * An active banner at version 1 titled „Baner do zmiany”, with the original of contentImage().
+     *
+     * @return array{id: string, imageKey: string}
+     */
+    private function contentBanner(): array
+    {
+        $image = $this->contentImage();
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO content_banner (id, position, image_key, image_alt, eyebrow, title, text, link_path, link_label, active, visible_from, visible_until, created_at, updated_at, version)
+             VALUES (?, 1, ?, 'Zdjęcie', NULL, 'Baner do zmiany', NULL, NULL, NULL, true, NULL, NULL, now(), now(), 1)",
+            [$id, $image['imageKey']],
+        );
+
+        return ['id' => $id, 'imageKey' => $image['imageKey']];
+    }
+
+    /**
+     * An active section of new products at version 1 titled „Sekcja do zmiany”.
+     */
+    private function contentSection(): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO content_home_section (id, kind, title, category_id, position, active, created_at, updated_at, version)
+             VALUES (?, 'new', 'Sekcja do zmiany', NULL, 1, true, now(), now(), 1)",
+            [$id],
+        );
+
+        return $id;
+    }
+
+    /**
+     * The information page „kontakt” at version 1 with one section.
+     */
+    private function contentPage(): string
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO content_page (slug, title, lead, sections, updated_at, version)
+             VALUES ('kontakt', 'Kontakt', 'Zapowiedź', '[{\"heading\":\"Adres\",\"body\":\"ul. Przykładowa 1\"}]', now(), 1)
+             ON CONFLICT (slug) DO NOTHING",
+        );
+
+        return 'kontakt';
+    }
+
+    /**
      * An enabled discount code with a text of its own: the beginning of it is what the list of codes finds it by.
      *
      * @return array{id: string, code: string}
@@ -280,7 +360,7 @@ final readonly class InputContractFixtures
     /**
      * A planned promotion of a variant with a price, at version 1, named „Jesień”.
      *
-     * @return array{id: string, variantId: string}
+     * @return array{id: string, variantId: string, name: string}
      */
     private function promotion(): array
     {
@@ -288,12 +368,22 @@ final readonly class InputContractFixtures
         $id = Uuid::v7()->toRfc4122();
         $now = new \DateTimeImmutable();
         new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
-            PromotionId::fromString($id), 'Jesień', PercentOff::of(20), $now->modify('+1 day'), $now->modify('+5 days'),
-            [VariantId::fromString($variantId)], null, $now,
+            PromotionId::fromString($id),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            $now->modify('+1 day'),
+            $now->modify('+5 days'),
+            [VariantId::fromString($variantId)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            $now,
         ));
         $this->entityManager->clear();
 
-        return ['id' => $id, 'variantId' => $variantId];
+        return ['id' => $id, 'variantId' => $variantId, 'name' => 'Jesień'];
     }
 
     /**
@@ -387,10 +477,10 @@ final readonly class InputContractFixtures
 
     /**
      * An order of a guest, or of the customer of the tokens, placed through the checkout (one unit of 12,30 zł), paid,
-     * shipped and delivered now (version 4): the order a return or complaint request is submitted for. The access token
-     * is the one of the guest, empty for the customer.
+     * shipped and delivered now (version 4): the order a return or complaint request is submitted for, and of the
+     * customer the product they may review. The access token is the one of the guest, empty for the customer.
      *
-     * @return array{orderId: string, accessToken: string, variantId: string}
+     * @return array{orderId: string, accessToken: string, variantId: string, productId: string}
      */
     private function deliveredOrder(?string $customerId): array
     {
@@ -406,8 +496,9 @@ final readonly class InputContractFixtures
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Deliver, 3, null, 'kc-staff-1', 'anna'));
         $this->entityManager->clear();
         $accessToken = $this->entityManager->getConnection()->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$orderId]);
+        $productId = $this->entityManager->getConnection()->fetchOne('SELECT product_id FROM ordering_order_line WHERE order_id = ?', [$orderId]);
 
-        return ['orderId' => $orderId, 'accessToken' => \is_string($accessToken) ? $accessToken : '', 'variantId' => $variantId];
+        return ['orderId' => $orderId, 'accessToken' => \is_string($accessToken) ? $accessToken : '', 'variantId' => $variantId, 'productId' => \is_string($productId) ? $productId : ''];
     }
 
     /**
@@ -500,9 +591,54 @@ final readonly class InputContractFixtures
         $directory = $this->container()->get(InMemoryStaffDirectory::class);
         \assert($directory instanceof InMemoryStaffDirectory);
         $id = Uuid::v4()->toRfc4122();
-        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, ['support'], false, false, false));
+        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, false, false, false, false));
 
         return ['staffId' => $id, 'staffName' => 'Wierzbięta'];
+    }
+
+    /**
+     * A new role without members, in the version the first change is based on.
+     *
+     * @return array{id: string, version: string}
+     */
+    private function role(): array
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->dispatch(new CreateRole($id, $this->superAdmin(), 'Obsługa '.substr($id, -12), 'Zamówienia i zwroty.', ['orders.view']));
+        $version = $this->entityManager->getConnection()->fetchOne('SELECT version FROM backoffice_role WHERE id = :id', ['id' => $id]);
+        \assert(is_numeric($version));
+
+        return ['id' => $id, 'version' => (string) $version];
+    }
+
+    /**
+     * A new role with one member, a staff account of the in-memory Keycloak under a name no other account has.
+     *
+     * @return array{id: string, staffId: string, staffName: string}
+     */
+    private function roleWithMember(): array
+    {
+        $staff = $this->searchedStaff();
+        $role = $this->role();
+        $this->dispatch(new AddRoleMember($role['id'], $staff['staffId'], $this->superAdmin()));
+
+        return ['id' => $role['id'], ...$staff];
+    }
+
+    private function superAdmin(): AccessActor
+    {
+        return new AccessActor(TestTokenFactory::STAFF_ID, 'Administrator', true, []);
+    }
+
+    /**
+     * The id of a saved address of the customer of the test token.
+     */
+    private function customerAddress(): string
+    {
+        $book = $this->dispatch(new AddAddress(TestTokenFactory::CUSTOMER_ID, new AddressFields('Jan Kowalski', '600100200', 'ul. Długa 5/3', '00-950', 'Warszawa')));
+        \assert(\is_array($book) && isset($book[0]) && $book[0] instanceof AddressView);
+
+        return $book[0]->id;
     }
 
     private function dispatch(object $command): mixed

@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Domain;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
+use App\Pricing\Domain\Promotion\BenefitKind;
+use App\Pricing\Domain\Promotion\CategoryId;
 use App\Pricing\Domain\Promotion\InvalidPromotion;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionActor;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionNotEditable;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
 use App\Pricing\Domain\Promotion\PromotionStatus;
+use App\Pricing\Domain\Promotion\PromotionType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -40,18 +46,22 @@ final class PromotionTest extends TestCase
         $actor = PromotionActor::staff('sub-1', 'Anna Marketing');
         $promotion = Promotion::plan(
             PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
             '  Jesień w górach ',
-            PercentOff::of(20),
+            PromotionBenefit::percent(PercentOff::of(20)),
             new \DateTimeImmutable('2026-11-11T00:00:00+01:00'),
             new \DateTimeImmutable('2026-11-21T00:00:00+01:00'),
             self::variants(self::A, self::B),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
             $actor,
             self::now(),
         );
 
         self::assertSame(self::ID, $promotion->id()->toString());
         self::assertSame('Jesień w górach', $promotion->name());
-        self::assertSame(20, $promotion->percentOff()->value());
+        self::assertSame(20, $promotion->benefit()->percentOff()?->value());
         self::assertSame('2026-11-10T23:00:00+00:00', $promotion->period()->startsAt()->format(\DATE_ATOM));
         self::assertSame('2026-11-20T23:00:00+00:00', $promotion->period()->endsAt()->format(\DATE_ATOM));
         self::assertSame([self::A, self::B], self::ids($promotion->variantIds()));
@@ -86,11 +96,15 @@ final class PromotionTest extends TestCase
     {
         $promotion = Promotion::plan(
             PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
             'Od teraz',
-            PercentOff::of(10),
+            PromotionBenefit::percent(PercentOff::of(10)),
             null === $startsAt ? null : new \DateTimeImmutable($startsAt),
             new \DateTimeImmutable('2026-12-01T00:00:00Z'),
             self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
             null,
             self::now(),
         );
@@ -115,7 +129,18 @@ final class PromotionTest extends TestCase
     public function testPlanRefusesAnEndAtOrBeforeNow(string $endsAt): void
     {
         $this->expectInvalid(InvalidPromotion::ENDS_AT, static fn () => Promotion::plan(
-            PromotionId::fromString(self::ID), 'Za późno', PercentOff::of(10), null, new \DateTimeImmutable($endsAt), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Za późno',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable($endsAt),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         ));
     }
 
@@ -123,7 +148,18 @@ final class PromotionTest extends TestCase
     {
         // The end is in the future, but not after the start of now.
         $this->expectInvalid(InvalidPromotion::ENDS_AT, static fn () => Promotion::plan(
-            PromotionId::fromString(self::ID), 'Za krótko', PercentOff::of(10), null, new \DateTimeImmutable('2026-11-10T12:00:01Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Za krótko',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-11-10T12:00:01Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         ));
     }
 
@@ -138,8 +174,18 @@ final class PromotionTest extends TestCase
     public function testNinetyDaysCountFromTheStartOfNowForAPromotionFromNow(): void
     {
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), 'Długa', PercentOff::of(10), new \DateTimeImmutable('2026-10-01T00:00:00Z'),
-            new \DateTimeImmutable('2027-02-08T12:00:01Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Długa',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            new \DateTimeImmutable('2026-10-01T00:00:00Z'),
+            new \DateTimeImmutable('2027-02-08T12:00:01Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
 
         self::assertSame('2026-11-10T12:00:01+00:00', $promotion->period()->startsAt()->format(\DATE_ATOM));
@@ -178,14 +224,36 @@ final class PromotionTest extends TestCase
     public function testTheNameHas1To100CharactersWithoutControlCharacters(string $name): void
     {
         $this->expectInvalid(InvalidPromotion::NAME, static fn () => Promotion::plan(
-            PromotionId::fromString(self::ID), $name, PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            $name,
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         ));
     }
 
     public function testTheNameIsTrimmedAtBothEndsOfUnicodeSpacesAndInvisibleFormatCharacters(): void
     {
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), "\u{A0}\u{3000}\u{200B} Promo \u{2003}\u{FEFF}\u{A0}", PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            "\u{A0}\u{3000}\u{200B} Promo \u{2003}\u{FEFF}\u{A0}",
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
 
         self::assertSame('Promo', $promotion->name());
@@ -195,7 +263,18 @@ final class PromotionTest extends TestCase
     {
         $name = "Rodzina \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{A0}zimą";
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), $name, PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            $name,
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
 
         self::assertSame($name, $promotion->name());
@@ -216,12 +295,23 @@ final class PromotionTest extends TestCase
     public function testANameEndingWithAFormatCharacterOfAVisibleOneIsKeptAsItIs(string $name): void
     {
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), $name, PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            $name,
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
         self::assertSame($name, $promotion->name());
 
         $revised = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
-        $revised->revise($name, PercentOff::of(10), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A), null, self::now());
+        $revised->revise(PromotionType::Catalog, $name, PromotionBenefit::percent(PercentOff::of(10)), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now());
         self::assertSame($name, $revised->name());
     }
 
@@ -230,14 +320,14 @@ final class PromotionTest extends TestCase
     {
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
-        $this->expectInvalid(InvalidPromotion::NAME, static fn () => $promotion->revise($name, PercentOff::of(10), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A), null, self::now()));
+        $this->expectInvalid(InvalidPromotion::NAME, static fn () => $promotion->revise(PromotionType::Catalog, $name, PromotionBenefit::percent(PercentOff::of(10)), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now()));
     }
 
     public function testReviseTrimsTheNameOfUnicodeSpaces(): void
     {
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
-        $promotion->revise("\u{A0}Nowa\u{3000}", PercentOff::of(10), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A), null, self::now());
+        $promotion->revise(PromotionType::Catalog, "\u{A0}Nowa\u{3000}", PromotionBenefit::percent(PercentOff::of(10)), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now());
 
         self::assertSame('Nowa', $promotion->name());
     }
@@ -245,7 +335,18 @@ final class PromotionTest extends TestCase
     public function testANameOf100CharactersIsAccepted(): void
     {
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), str_repeat('ą', 100), PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            str_repeat('ą', 100),
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
 
         self::assertSame(100, mb_strlen($promotion->name()));
@@ -254,7 +355,18 @@ final class PromotionTest extends TestCase
     public function testANameOf100CharactersBetweenUnicodeSpacesIsStoredWithoutThem(): void
     {
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), "\u{A0}".str_repeat('ą', 100)."\u{3000}", PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            "\u{A0}".str_repeat('ą', 100)."\u{3000}",
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
 
         self::assertSame(str_repeat('ą', 100), $promotion->name());
@@ -264,23 +376,66 @@ final class PromotionTest extends TestCase
     {
         $thousand = array_map(static fn (int $i): string => \sprintf('0192f0c4-7c1a-7c4e-9a6e-%012x', $i), range(1, 1000));
         $promotion = Promotion::plan(
-            PromotionId::fromString(self::ID), 'Tysiąc', PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(...$thousand), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Tysiąc',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(...$thousand),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         );
         self::assertCount(1000, $promotion->variantIds());
 
         $this->expectInvalid(InvalidPromotion::VARIANT_IDS, static fn () => Promotion::plan(
-            PromotionId::fromString(self::ID), 'Pusta', PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), [], null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Pusta',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            [],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         ));
         $this->expectInvalid(InvalidPromotion::VARIANT_IDS, static fn () => Promotion::plan(
-            PromotionId::fromString(self::ID), 'Za dużo', PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'),
-            self::variants(...[...$thousand, '0192f0c4-7c1a-7c4e-9a6e-ffffffffffff']), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Za dużo',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(...[...$thousand, '0192f0c4-7c1a-7c4e-9a6e-ffffffffffff']),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         ));
     }
 
     public function testAVariantIsInAPromotionOnce(): void
     {
         $this->expectInvalid(InvalidPromotion::VARIANT_IDS, static fn () => Promotion::plan(
-            PromotionId::fromString(self::ID), 'Powtórka', PercentOff::of(10), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::A, self::B, self::A), null, self::now(),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Powtórka',
+            PromotionBenefit::percent(PercentOff::of(10)),
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(self::A, self::B, self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
         ));
     }
 
@@ -290,11 +445,11 @@ final class PromotionTest extends TestCase
         $actor = PromotionActor::staff('sub-2', 'Bartek Admin');
         $later = new \DateTimeImmutable('2026-11-10T13:00:00Z');
 
-        $periodChanged = $promotion->revise('Zima', PercentOff::of(35), new \DateTimeImmutable('2026-11-12T00:00:00Z'), new \DateTimeImmutable('2026-11-30T00:00:00Z'), self::variants(self::C, self::B), $actor, $later);
+        $periodChanged = $promotion->revise(PromotionType::Catalog, 'Zima', PromotionBenefit::percent(PercentOff::of(35)), new \DateTimeImmutable('2026-11-12T00:00:00Z'), new \DateTimeImmutable('2026-11-30T00:00:00Z'), self::variants(self::C, self::B), null, null, Combinations::defaultsFor(DiscountType::Catalog), $actor, $later);
 
         self::assertTrue($periodChanged);
         self::assertSame('Zima', $promotion->name());
-        self::assertSame(35, $promotion->percentOff()->value());
+        self::assertSame(35, $promotion->benefit()->percentOff()?->value());
         self::assertSame('2026-11-12T00:00:00+00:00', $promotion->period()->startsAt()->format(\DATE_ATOM));
         self::assertSame('2026-11-30T00:00:00+00:00', $promotion->period()->endsAt()->format(\DATE_ATOM));
         self::assertSame([self::C, self::B], self::ids($promotion->variantIds()));
@@ -309,7 +464,7 @@ final class PromotionTest extends TestCase
     {
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
-        self::assertTrue($promotion->revise('Od teraz', PercentOff::of(10), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A, self::B), null, self::now()));
+        self::assertTrue($promotion->revise(PromotionType::Catalog, 'Od teraz', PromotionBenefit::percent(PercentOff::of(10)), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), self::variants(self::A, self::B), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now()));
 
         self::assertSame('2026-11-10T12:00:01+00:00', $promotion->period()->startsAt()->format(\DATE_ATOM));
     }
@@ -318,7 +473,7 @@ final class PromotionTest extends TestCase
     {
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
-        self::assertFalse($promotion->revise('Nowa nazwa', PercentOff::of(15), new \DateTimeImmutable('2026-11-11T01:00:00+01:00'), new \DateTimeImmutable('2026-11-21T00:00:00.7Z'), self::variants(self::A), null, self::now()));
+        self::assertFalse($promotion->revise(PromotionType::Catalog, 'Nowa nazwa', PromotionBenefit::percent(PercentOff::of(15)), new \DateTimeImmutable('2026-11-11T01:00:00+01:00'), new \DateTimeImmutable('2026-11-21T00:00:00.7Z'), self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now()));
         self::assertSame(2, $promotion->version(), 'a revise always moves the version');
     }
 
@@ -326,7 +481,7 @@ final class PromotionTest extends TestCase
     {
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
-        $this->expectInvalid(InvalidPromotion::ENDS_AT, static fn () => $promotion->revise('X', PercentOff::of(10), null, self::now(), self::variants(self::A), null, self::now()));
+        $this->expectInvalid(InvalidPromotion::ENDS_AT, static fn () => $promotion->revise(PromotionType::Catalog, 'X', PromotionBenefit::percent(PercentOff::of(10)), null, self::now(), self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now()));
     }
 
     public function testReviseOfAnActivePromotionChangesTheNameAndTheEnd(): void
@@ -335,7 +490,7 @@ final class PromotionTest extends TestCase
         $during = new \DateTimeImmutable('2026-11-15T08:00:00Z');
         $actor = PromotionActor::staff('sub-3', 'Celina');
 
-        $periodChanged = $promotion->revise('Przedłużona', PercentOff::of(20), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::B, self::A), $actor, $during);
+        $periodChanged = $promotion->revise(PromotionType::Catalog, 'Przedłużona', PromotionBenefit::percent(PercentOff::of(20)), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-12-01T00:00:00Z'), self::variants(self::B, self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), $actor, $during);
 
         self::assertTrue($periodChanged);
         self::assertSame('Przedłużona', $promotion->name());
@@ -350,7 +505,7 @@ final class PromotionTest extends TestCase
     {
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
-        self::assertTrue($promotion->revise('Krótsza', PercentOff::of(20), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-16T00:00:00Z'), self::variants(self::A, self::B), null, new \DateTimeImmutable('2026-11-15T08:00:00Z')));
+        self::assertTrue($promotion->revise(PromotionType::Catalog, 'Krótsza', PromotionBenefit::percent(PercentOff::of(20)), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-16T00:00:00Z'), self::variants(self::A, self::B), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, new \DateTimeImmutable('2026-11-15T08:00:00Z')));
 
         self::assertSame('2026-11-16T00:00:00+00:00', $promotion->period()->endsAt()->format(\DATE_ATOM));
     }
@@ -372,7 +527,7 @@ final class PromotionTest extends TestCase
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
         $now = new \DateTimeImmutable('2026-11-15T08:00:00.250000Z');
 
-        self::assertTrue($promotion->revise('Zakończona', PercentOff::of(20), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable($endsAt), self::variants(self::A, self::B), null, $now));
+        self::assertTrue($promotion->revise(PromotionType::Catalog, 'Zakończona', PromotionBenefit::percent(PercentOff::of(20)), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable($endsAt), self::variants(self::A, self::B), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, $now));
 
         self::assertSame('2026-11-15T08:00:01+00:00', $promotion->period()->endsAt()->format(\DATE_ATOM));
         self::assertSame(PromotionStatus::Active, $promotion->status($now));
@@ -384,7 +539,7 @@ final class PromotionTest extends TestCase
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
         $during = new \DateTimeImmutable('2026-11-15T08:00:00Z');
 
-        $this->expectInvalid(InvalidPromotion::ENDS_AT, static fn () => $promotion->revise('X', PercentOff::of(20), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2027-02-09T00:00:01Z'), self::variants(self::A, self::B), null, $during));
+        $this->expectInvalid(InvalidPromotion::ENDS_AT, static fn () => $promotion->revise(PromotionType::Catalog, 'X', PromotionBenefit::percent(PercentOff::of(20)), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2027-02-09T00:00:01Z'), self::variants(self::A, self::B), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, $during));
     }
 
     /**
@@ -409,7 +564,7 @@ final class PromotionTest extends TestCase
         $promotion = $this->planned('2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z');
 
         try {
-            $promotion->revise('Inna', PercentOff::of($percent), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable('2026-11-25T00:00:00Z'), self::variants(...$variants), null, new \DateTimeImmutable('2026-11-15T08:00:00Z'));
+            $promotion->revise(PromotionType::Catalog, 'Inna', PromotionBenefit::percent(PercentOff::of($percent)), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable('2026-11-25T00:00:00Z'), self::variants(...$variants), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, new \DateTimeImmutable('2026-11-15T08:00:00Z'));
             self::fail('The change must be refused.');
         } catch (PromotionNotEditable $notEditable) {
             self::assertSame(PromotionNotEditable::afterStart()->getMessage(), $notEditable->getMessage());
@@ -426,7 +581,7 @@ final class PromotionTest extends TestCase
 
         $this->expectExceptionObject(PromotionNotEditable::ended());
 
-        $promotion->revise('Jesień', PercentOff::of(20), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-25T00:00:00Z'), self::variants(self::A, self::B), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'));
+        $promotion->revise(PromotionType::Catalog, 'Jesień', PromotionBenefit::percent(PercentOff::of(20)), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-25T00:00:00Z'), self::variants(self::A, self::B), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, new \DateTimeImmutable('2026-11-21T00:00:00Z'));
     }
 
     public function testOnlyAPlannedPromotionIsDeletable(): void
@@ -456,9 +611,20 @@ final class PromotionTest extends TestCase
     {
         $actor = PromotionActor::staff('sub-1', 'Anna');
         $promotion = Promotion::reconstitute(
-            PromotionId::fromString(self::ID), 'Zapisana', PercentOff::of(5),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Zapisana',
+            PromotionBenefit::percent(PercentOff::of(5)),
             PromotionPeriod::of(new \DateTimeImmutable('2026-01-01T00:00:00Z'), new \DateTimeImmutable('2026-01-10T00:00:00Z')),
-            self::variants(self::A), new \DateTimeImmutable('2025-12-01T00:00:00Z'), null, new \DateTimeImmutable('2025-12-02T00:00:00Z'), $actor, 7,
+            self::variants(self::A),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            new \DateTimeImmutable('2025-12-01T00:00:00Z'),
+            null,
+            new \DateTimeImmutable('2025-12-02T00:00:00Z'),
+            $actor,
+            7,
         );
 
         self::assertSame(7, $promotion->version());
@@ -472,14 +638,127 @@ final class PromotionTest extends TestCase
     {
         return Promotion::plan(
             PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
             'Jesień',
-            PercentOff::of(20),
+            PromotionBenefit::percent(PercentOff::of(20)),
             new \DateTimeImmutable($startsAt),
             new \DateTimeImmutable($endsAt),
             self::variants(self::A, self::B),
             null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
             self::now(),
         );
+    }
+
+    private const string CATEGORY = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01';
+
+    /**
+     * @param list<string> $variants
+     */
+    private function planTerms(PromotionType $type, PromotionBenefit $benefit, array $variants, ?string $category, ?int $minimum, ?Combinations $combinations = null): Promotion
+    {
+        return Promotion::plan(
+            PromotionId::fromString(self::ID),
+            $type,
+            'Warunki',
+            $benefit,
+            null,
+            new \DateTimeImmutable('2026-12-01T00:00:00Z'),
+            self::variants(...$variants),
+            null === $category ? null : CategoryId::fromString($category),
+            $minimum,
+            $combinations ?? Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            self::now(),
+        );
+    }
+
+    public function testACategoryPromotionHasTheCategoryAndNoVariants(): void
+    {
+        $promotion = $this->planTerms(PromotionType::Catalog, PromotionBenefit::of(BenefitKind::Amount, 2_000), [], self::CATEGORY, null);
+
+        self::assertSame(self::CATEGORY, $promotion->categoryId()?->toString());
+        self::assertSame([], $promotion->variantIds());
+        self::assertSame(2_000, $promotion->benefit()->amountOff());
+    }
+
+    public function testACartPromotionHasAMinimumAndItsKindOfDiscountFollowsItsBenefit(): void
+    {
+        $percent = $this->planTerms(PromotionType::Cart, PromotionBenefit::percent(PercentOff::of(10)), [], null, 10_000, Combinations::defaultsFor(DiscountType::Cart));
+        $free = $this->planTerms(PromotionType::Cart, PromotionBenefit::of(BenefitKind::FreeDelivery, null), [], null, 20_000, Combinations::of(DiscountType::FreeDelivery, true, true, true, true));
+
+        self::assertSame(10_000, $percent->minimumOrderGross());
+        self::assertSame(DiscountType::Cart, $percent->combinations()->own());
+        self::assertSame(DiscountType::FreeDelivery, $free->combinations()->own(), 'the flag of the own kind is dropped');
+        self::assertFalse($free->combinations()->freeDelivery);
+        self::assertTrue($free->combinations()->cart);
+    }
+
+    /**
+     * @return iterable<string, array{string, PromotionType, PromotionBenefit, list<string>, string|null, int|null}>
+     */
+    public static function invalidTerms(): iterable
+    {
+        $percent = PromotionBenefit::percent(PercentOff::of(10));
+        $free = PromotionBenefit::of(BenefitKind::FreeDelivery, null);
+        yield 'free delivery of a catalog promotion' => [InvalidPromotion::BENEFIT_KIND, PromotionType::Catalog, $free, [self::A], null, null];
+        yield 'variants and a category' => [InvalidPromotion::VARIANT_IDS, PromotionType::Catalog, $percent, [self::A], self::CATEGORY, null];
+        yield 'a catalog promotion with a minimum' => [InvalidPromotion::MINIMUM_ORDER, PromotionType::Catalog, $percent, [self::A], null, 10_000];
+        yield 'a cart promotion with variants' => [InvalidPromotion::VARIANT_IDS, PromotionType::Cart, $percent, [self::A], null, 10_000];
+        yield 'a cart promotion with a category' => [InvalidPromotion::VARIANT_IDS, PromotionType::Cart, $percent, [], self::CATEGORY, 10_000];
+        yield 'a cart promotion without a minimum' => [InvalidPromotion::MINIMUM_ORDER, PromotionType::Cart, $percent, [], null, null];
+        yield 'a cart promotion with a zero minimum' => [InvalidPromotion::MINIMUM_ORDER, PromotionType::Cart, $percent, [], null, 0];
+        yield 'a minimum over the limit' => [InvalidPromotion::MINIMUM_ORDER, PromotionType::Cart, $percent, [], null, Promotion::MAX_MINIMUM_ORDER + 1];
+        yield 'a minimum at the amount' => [InvalidPromotion::MINIMUM_ORDER, PromotionType::Cart, PromotionBenefit::of(BenefitKind::Amount, 5_000), [], null, 5_000];
+    }
+
+    /**
+     * @param list<string> $variants
+     */
+    #[DataProvider('invalidTerms')]
+    public function testTheTermsOfAPromotionAreRefusedAtTheirField(string $field, PromotionType $type, PromotionBenefit $benefit, array $variants, ?string $category, ?int $minimum): void
+    {
+        $this->expectInvalid($field, fn () => $this->planTerms($type, $benefit, $variants, $category, $minimum));
+    }
+
+    public function testAMinimumJustAboveTheAmountIsAccepted(): void
+    {
+        $promotion = $this->planTerms(PromotionType::Cart, PromotionBenefit::of(BenefitKind::Amount, 5_000), [], null, 5_001, Combinations::defaultsFor(DiscountType::Cart));
+
+        self::assertSame(5_001, $promotion->minimumOrderGross());
+    }
+
+    public function testTheTypeOfAPromotionCannotChange(): void
+    {
+        $promotion = $this->planTerms(PromotionType::Catalog, PromotionBenefit::percent(PercentOff::of(10)), [self::A], null, null);
+
+        $this->expectInvalid(InvalidPromotion::TYPE, static fn () => $promotion->revise(PromotionType::Cart, 'Warunki', PromotionBenefit::percent(PercentOff::of(10)), null, new \DateTimeImmutable('2026-12-01T00:00:00Z'), [], null, 10_000, Combinations::defaultsFor(DiscountType::Cart), null, self::now()));
+    }
+
+    public function testAPlannedPromotionChangesItsScopeAndCombinationsAnActiveOneOnlyItsNameAndEnd(): void
+    {
+        $promotion = $this->planTerms(PromotionType::Catalog, PromotionBenefit::percent(PercentOff::of(10)), [self::A], null, null);
+        $endsAt = new \DateTimeImmutable('2026-12-01T00:00:00Z');
+
+        $promotion->revise(PromotionType::Catalog, 'Warunki', PromotionBenefit::of(BenefitKind::Amount, 100), null, $endsAt, [], CategoryId::fromString(self::CATEGORY), null, Combinations::of(DiscountType::Catalog, false, false, true, true), null, self::now());
+        self::assertSame([self::CATEGORY, []], [$promotion->categoryId()?->toString(), $promotion->variantIds()]);
+        self::assertFalse($promotion->combinations()->cart);
+
+        $active = Promotion::reconstitute(PromotionId::fromString(self::ID), PromotionType::Catalog, 'Trwa', PromotionBenefit::percent(PercentOff::of(10)), PromotionPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:00Z'), $endsAt), self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), new \DateTimeImmutable('2026-10-01T00:00:00Z'), null, new \DateTimeImmutable('2026-10-01T00:00:00Z'), null, 1);
+        foreach ([
+            static fn () => $active->revise(PromotionType::Catalog, 'Trwa', PromotionBenefit::of(BenefitKind::Amount, 100), new \DateTimeImmutable('2026-11-01T00:00:00Z'), $endsAt, self::variants(self::A), null, null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now()),
+            static fn () => $active->revise(PromotionType::Catalog, 'Trwa', PromotionBenefit::percent(PercentOff::of(10)), new \DateTimeImmutable('2026-11-01T00:00:00Z'), $endsAt, [], CategoryId::fromString(self::CATEGORY), null, Combinations::defaultsFor(DiscountType::Catalog), null, self::now()),
+            static fn () => $active->revise(PromotionType::Catalog, 'Trwa', PromotionBenefit::percent(PercentOff::of(10)), new \DateTimeImmutable('2026-11-01T00:00:00Z'), $endsAt, self::variants(self::A), null, null, Combinations::of(DiscountType::Catalog, false, false, true, true), null, self::now()),
+        ] as $change) {
+            try {
+                $change();
+                self::fail('A started promotion keeps its terms.');
+            } catch (PromotionNotEditable) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 
     private function expectInvalid(string $field, \Closure $action): void

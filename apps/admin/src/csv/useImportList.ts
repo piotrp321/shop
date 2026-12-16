@@ -4,10 +4,11 @@ import type { components } from "@/api/schema";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
-import type { ImportJob } from "./csvImport";
+import { IMPORT_STATUSES, type ImportJob, type ImportType, isImportType } from "./csvImport";
 import { DEFAULT_PER_PAGE, type ExportAuthor, PER_PAGE_OPTIONS, POLL_INTERVAL_MS } from "./useExportList";
 
 export type ImportAuthor = ExportAuthor;
+export type ImportStatus = ImportJob["status"];
 
 /** How an action on a job ended: `refreshed` when the list was read again because the job was not as shown. */
 export type ImportActionResult = { status: "done" } | { status: "download"; url: string } | { status: "refreshed"; message: string } | { status: "failed"; message: string };
@@ -48,6 +49,14 @@ export function useImportList() {
       parse: (raw) => (raw === "mine" || raw === "all" ? raw : null),
       fallback: "all",
     } satisfies ListParam<ImportAuthor, ImportAuthor>,
+    type: {
+      parse: (raw) => (isImportType(raw) ? raw : null),
+      fallback: null,
+    } satisfies ListParam<ImportType, null>,
+    status: {
+      parse: (raw) => (Object.hasOwn(IMPORT_STATUSES, raw) ? (raw as ImportStatus) : null),
+      fallback: null,
+    } satisfies ListParam<ImportStatus, null>,
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
       fallback: DEFAULT_PER_PAGE,
@@ -55,9 +64,15 @@ export function useImportList() {
   });
 
   async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ImportJob>> {
-    const apiQuery: { author?: ImportAuthor; after?: string; perPage?: number } = {};
+    const apiQuery: { author?: ImportAuthor; type?: ImportType; status?: ImportStatus; after?: string; perPage?: number } = {};
     if (query.author !== "all") {
       apiQuery.author = query.author;
+    }
+    if (query.type !== null) {
+      apiQuery.type = query.type;
+    }
+    if (query.status !== null) {
+      apiQuery.status = query.status;
     }
     if (query.perPage !== DEFAULT_PER_PAGE) {
       apiQuery.perPage = query.perPage;
@@ -70,13 +85,13 @@ export function useImportList() {
       if (result.data) {
         return { items: result.data.items, next: result.data.nextCursor };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać importów. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   const polling = computed(() => pager.items.value.some(isWorking) && pager.error.value === null && !pager.loading.value);
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -198,6 +213,10 @@ export function useImportList() {
     range: pager.range,
     total: pager.total,
     setAuthor: (author: ImportAuthor) => url.set({ author }),
+    setType: (type: ImportType | null) => url.set({ type }),
+    setStatus: (status: ImportStatus | null) => url.set({ status }),
+    filtered: computed(() => url.query.value.author !== "all" || url.query.value.type !== null || url.query.value.status !== null),
+    clearFilters: () => url.set({ author: "all", type: null, status: null }),
     setPerPage: (size: number) => url.set({ perPage: size }),
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalSalesHours;
+use App\Tests\Support\PlannerStatistics;
 use Doctrine\DBAL\Cache\QueryCacheProfile;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Result;
@@ -31,11 +32,14 @@ final class SalesRebuildPlanTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->connection = $entityManager->getConnection();
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
+        // Empty and never vacuumed, like on a fresh database: the rows that other tests rolled back leave a page in the
+        // shared table, on which a scan costs less than its index.
+        $this->connection->executeStatement('CREATE TEMP TABLE ordering_order_return (LIKE public.ordering_order_return INCLUDING ALL)');
         $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, version
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-'||(100000 + n), CASE WHEN n % 10 = 0 THEN 'new' ELSE 'paid' END, 'guest',
                        substr(md5('t'||n)||md5('u'||n), 1, 43), 'jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950',
@@ -43,12 +47,12 @@ final class SalesRebuildPlanTest extends KernelTestCase
                        timestamptz '2026-01-01 00:00:00+00' + n * interval '86 seconds',
                        timestamptz '2026-01-01 00:30:00+00' + n * interval '86 seconds',
                        CASE WHEN n % 10 = 0 THEN NULL ELSE timestamptz '2026-01-01 00:05:00+00' + n * interval '86 seconds' END,
-                       CASE WHEN n % 10 = 0 THEN NULL ELSE gen_random_uuid() END, 1
+                       CASE WHEN n % 10 = 0 THEN NULL ELSE gen_random_uuid() END, CASE WHEN n % 10 = 0 THEN 'awaiting' ELSE 'paid' END, 1
                 FROM generate_series(1, :orders) AS n
                 SQL,
             ['orders' => self::ORDERS],
         );
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
     }
 
     public function testTheNextHourAndTheCountOfAnHourReadThePartialIndexByPaidAt(): void
@@ -88,8 +92,10 @@ final class SalesRebuildPlanTest extends KernelTestCase
 
         self::assertCount(2, $plans, 'the next hour and the count of the hour');
         foreach ($plans as $plan) {
-            self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(?![_a-z])/', $plan, $plan);
+            self::assertDoesNotMatchRegularExpression('/Seq Scan on ordering_order(_return)?(?![_a-z])/', $plan, $plan);
             self::assertStringContainsString('ordering_order_paid_at_idx', $plan, $plan);
+            self::assertStringContainsString('ordering_order_refund_completed_at_idx', $plan, $plan);
+            self::assertStringContainsString('ordering_order_return_refund_completed_at_idx', $plan, $plan);
         }
     }
 }

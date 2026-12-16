@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Import\ImportBatch;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Support\Import\ImportUploads;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use AsyncAws\S3\S3Client;
 use Doctrine\DBAL\Connection;
@@ -37,6 +44,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ImportsEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private const string PATH = '/api/v1/admin/imports';
     private const string OTHER_ADMIN = '9d6f0a51-3c5e-4a8f-9d55-1c3a5b7e2f10';
@@ -134,8 +142,18 @@ final class ImportsEndpointTest extends WebTestCase
         $variant = $this->pricedVariant('IMP-PROMO', 4000);
         $this->entityManager()->clear();
         new DoctrinePromotionRepository($this->entityManager())->save(Promotion::plan(
-            PromotionId::fromString(Uuid::v7()->toRfc4122()), 'Jesień', PercentOff::of(20), new \DateTimeImmutable('-1 day'), new \DateTimeImmutable('+1 day'),
-            [VariantId::fromString($variant)], null, new \DateTimeImmutable('-30 days'),
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable('-1 day'),
+            new \DateTimeImmutable('+1 day'),
+            [VariantId::fromString($variant)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
         ));
         $this->entityManager()->clear();
 
@@ -175,6 +193,7 @@ final class ImportsEndpointTest extends WebTestCase
         $job = $this->job($id);
         self::assertSame('failed', $job['status']);
         self::assertSame($violations[0]['title'], $job['error']);
+        self::assertSame(1, $this->rowCount("SELECT count(*) FROM backoffice_notification WHERE type = 'import_failed' AND subject_id = ? AND recipient_staff_id IS NOT NULL", [$id]), 'the owner is told the import failed');
         self::assertSame([], $this->jobsTransport()->getSent());
         self::assertSame([], iterator_to_array($this->s3()->listObjectsV2(['Bucket' => 'imports-test', 'Prefix' => $id])->getContents()));
     }
@@ -300,36 +319,36 @@ final class ImportsEndpointTest extends WebTestCase
 
     public function testOnlyAnAdministratorImportsPrices(): void
     {
-        $this->send('POST', self::PATH, ['type' => 'prices', 'fileName' => 'a.csv', 'size' => 10], self::staff(['support', 'marketing', 'warehouse']));
+        $this->send('POST', self::PATH, ['type' => 'prices', 'fileName' => 'a.csv', 'size' => 10], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::MARKETING, DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(403);
-        $this->send('GET', self::PATH.'/templates/prices', null, self::staff(['support']));
+        $this->send('GET', self::PATH.'/templates/prices', null, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertResponseStatusCodeSame(403);
         self::assertSame(0, $this->jobCount());
     }
 
     public function testTheWarehouseImportsStockAndNoOtherRoleDoes(): void
     {
-        $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff(['support', 'marketing']));
+        $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::MARKETING]));
         self::assertResponseStatusCodeSame(403);
-        $this->send('GET', self::PATH.'/templates/stock', null, self::staff(['marketing']));
+        $this->send('GET', self::PATH.'/templates/stock', null, self::staff([DefaultStaffRoles::MARKETING]));
         self::assertResponseStatusCodeSame(403);
         self::assertSame(0, $this->jobCount());
 
-        $created = $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff(['warehouse']));
+        $created = $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(201);
         $import = self::map($created['import']);
         $this->created[] = self::text($import['id']);
         self::assertSame('stock', $import['type']);
         self::assertSame(1, $this->jobCount());
 
-        $this->client->request('GET', self::PATH.'/templates/stock', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staff(['warehouse'])]);
+        $this->client->request('GET', self::PATH.'/templates/stock', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staff([DefaultStaffRoles::WAREHOUSE])]);
         self::assertResponseStatusCodeSame(200);
         self::assertSame("\u{FEFF}sku;magazyn;stan_fizyczny\r\nKOSZULKA-CZARNA-M;GLOWNY;25\r\n", $this->client->getResponse()->getContent());
     }
 
     public function testTheTemplateIsACsvAttachmentWithTheColumnsOfTheType(): void
     {
-        $this->client->request('GET', self::PATH.'/templates/prices', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staff(['admin'])]);
+        $this->client->request('GET', self::PATH.'/templates/prices', server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staff([DefaultStaffRoles::ADMINISTRATOR])]);
 
         self::assertResponseStatusCodeSame(200);
         $response = $this->client->getResponse();
@@ -355,6 +374,7 @@ final class ImportsEndpointTest extends WebTestCase
         self::assertSame('cancelled', $this->job($id)['status']);
         $this->send('POST', self::PATH.'/'.$id.'/cancel');
         self::assertResponseStatusCodeSame(409);
+        self::assertSame(1, $this->rowCount("SELECT count(*) FROM backoffice_notification WHERE type = 'import_cancelled' AND subject_id = ? AND recipient_staff_id IS NOT NULL", [$id]), 'the owner is told once');
 
         $this->send('DELETE', self::PATH.'/'.$id);
         self::assertResponseStatusCodeSame(204);
@@ -401,7 +421,7 @@ final class ImportsEndpointTest extends WebTestCase
     {
         $id = $this->started(10);
 
-        $problem = $this->send($method, self::PATH.'/'.$id.$suffix, $body, self::staff(['support', 'marketing']));
+        $problem = $this->send($method, self::PATH.'/'.$id.$suffix, $body, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::MARKETING]));
         self::assertResponseStatusCodeSame(404);
         self::assertSame('Nie ma takiego importu.', $problem['detail']);
         self::assertSame('pending', $this->job($id)['status']);
@@ -410,11 +430,14 @@ final class ImportsEndpointTest extends WebTestCase
     public function testTheListShowsTheOwnJobsAndAnAdministratorEveryonesOnRequest(): void
     {
         $mine = [$this->started(10)];
-        $theirs = $this->started(10, self::staff(['admin'], self::OTHER_ADMIN));
+        $theirs = $this->started(10, self::staff([DefaultStaffRoles::ADMINISTRATOR], self::OTHER_ADMIN));
 
         self::assertSame([$theirs, $mine[0]], array_column(self::map($this->send('GET', self::PATH)['items']), 'id'));
         self::assertSame($mine, array_column(self::map($this->send('GET', self::PATH.'?author=mine')['items']), 'id'));
-        self::assertSame([], self::map($this->send('GET', self::PATH, null, self::staff(['support']))['items']));
+        self::assertSame([], self::map($this->send('GET', self::PATH, null, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['items']));
+        $stock = $this->started(10, null, 'stock');
+        self::assertSame([$stock], array_column(self::map($this->send('GET', self::PATH.'?type=stock&status=pending')['items']), 'id'));
+        self::assertSame([], self::map($this->send('GET', self::PATH.'?status=awaiting_approval')['items']));
         $this->send('GET', self::PATH.'?after=nonsense');
         self::assertResponseStatusCodeSame(400);
     }
@@ -500,7 +523,7 @@ final class ImportsEndpointTest extends WebTestCase
     {
         $manager = $this->entityManager();
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($manager)->save($category);
+        new DoctrineCategoryRepository($manager, new SystemClock())->save($category);
         $variantId = Uuid::v4()->toRfc4122();
         $product = ProductFactory::createOne(['mainCategory' => $category, 'variants' => [['id' => $variantId, 'values' => [], 'sku' => $sku]]]);
         new DoctrineProductRepository($manager)->save($product, null, null, new \DateTimeImmutable());
@@ -556,7 +579,7 @@ final class ImportsEndpointTest extends WebTestCase
      */
     private function send(string $method, string $path, ?array $body = null, ?string $token = null, array $server = []): array
     {
-        $server['HTTP_AUTHORIZATION'] = 'Bearer '.($token ?? self::staff(['admin']));
+        $server['HTTP_AUTHORIZATION'] = 'Bearer '.($token ?? self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         if (null !== $body) {
             $server['CONTENT_TYPE'] = 'application/json';
         }
@@ -576,7 +599,7 @@ final class ImportsEndpointTest extends WebTestCase
      */
     private static function staff(array $roles, string $id = TestTokenFactory::STAFF_ID): string
     {
-        return TestTokenFactory::staff($roles, ['sub' => $id, 'preferred_username' => TestTokenFactory::STAFF_ID === $id ? 'ewa' : 'jan']);
+        return self::staffWithRoles($roles, ['sub' => $id, 'preferred_username' => TestTokenFactory::STAFF_ID === $id ? 'ewa' : 'jan']);
     }
 
     /**

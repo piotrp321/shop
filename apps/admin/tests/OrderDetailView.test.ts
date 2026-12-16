@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -29,12 +30,15 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     fullName: "Anna Nowak",
     phone: "+48600100200",
     shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+    pickupPoint: null,
     billingDetails: null,
     lines: [
-      { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
-      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
+      { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
+      { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
     ],
     discount: null,
+    cartPromotion: null,
+    freeDelivery: null,
     // An order placed before the delivery; the totals are those of its lines.
     delivery: null,
     totals: { net: 32519, vat: 7479, gross: 39998, currency: "PLN" },
@@ -54,11 +58,18 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     refund: null,
     shipment: null,
     allowedTransitions: ["ship", "cancel"],
+    paymentState: "paid",
+    transitionEffects: [
+      { transition: "ship", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: false },
+      { transition: "cancel", refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00" }, customerNotified: true, stockReleased: true, invoiceIssued: false, invoiceCorrected: false },
+    ],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
     returns: [],
     returnRequests: [],
     canRestockReturn: false,
+    canEditDetails: false,
+    emailChangeable: true,
     timeline: [],
     ...overrides,
   };
@@ -75,7 +86,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["admin"]) {
+async function mountView(orderId = "o-1", roles: string[] | StaffMe | null = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -83,7 +94,9 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
       { path: "/", name: "dashboard", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: OrderDetailView },
+      { path: "/orders/:orderId/edit", name: "order-details-edit", component: empty },
       { path: "/customers/:customerId", name: "customer", component: empty },
+      { path: "/products/:id", name: "product", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
       { path: "/invoices/:invoiceId", name: "invoice", component: empty },
       { path: "/return-requests/:requestId", name: "return-request", component: empty },
@@ -93,7 +106,7 @@ async function mountView(orderId = "o-1", roles: StaffMe["roles"] | null = ["adm
   const pinia = createPinia();
   setActivePinia(pinia);
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   }
   const wrapper = mount(OrderDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
@@ -114,8 +127,8 @@ let invoicesAnswer: () => Promise<unknown> = async () => ({ data: { items: [] },
 
 const PICKING_PLAN = "/api/v1/admin/reservations/{reservationKey}/picking-plan";
 const WAREHOUSES = "/api/v1/admin/warehouses";
-const MAIN = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 };
-const POZNAN = { warehouseId: "w-poz", code: "POZNAN", name: "Poznań", priority: 2, version: 1 };
+const MAIN = { warehouseId: "w-main", code: "GLOWNY", name: "Magazyn główny", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
+const POZNAN = { warehouseId: "w-poz", code: "POZNAN", name: "Poznań", priority: 2, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 };
 // The picking plan of a paid order: one line from two warehouses (docs/features/warehouses/spec.md, R5).
 const PLAN_LINES = [
   {
@@ -219,6 +232,7 @@ describe("OrderDetailView", () => {
   let successToast: MockInstance<typeof toast.success>;
 
   const text = (id: string) => wrapper!.get(`[data-testid=${id}]`).text().replace(/\s+/g, " ");
+  const label = (id: string) => wrapper!.get(`[data-testid=${id}]`).attributes("aria-label");
   const dialog = (id: string) => page().get(`[data-testid=change-dialog] [data-testid=${id}]`);
   const heading = (name: string) => [...document.querySelectorAll("h2")].find((element) => element.textContent?.trim() === name);
 
@@ -271,7 +285,7 @@ describe("OrderDetailView", () => {
       expect(wrapper.find("[data-testid=customer-card]").exists()).toBe(false);
     });
 
-    it.each([["warehouse"], ["marketing"]] as [StaffMe["roles"][number]][])("is not there for %s, who may not see customers", async (role) => {
+    it.each([["warehouse"], ["marketing"]] as [string][])("is not there for %s, who may not see customers", async (role) => {
       serve(order({ customerId: "c-1" }));
       wrapper = await mountView("o-1", [role]);
 
@@ -286,24 +300,38 @@ describe("OrderDetailView", () => {
     });
   });
 
-  it("puts the side column before the main one in the source, so that Tab starts there", async () => {
+  it("puts the main column of three quarters before the side one, as Paces does, so that Tab starts there", async () => {
     serve(order());
     wrapper = await mountView();
 
     const side = wrapper.get("[data-testid=order-side]").element;
     const main = wrapper.get("[data-testid=order-main]").element;
-    expect(side.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(side.parentElement!.className).toContain("xl:grid-cols-");
-    expect(main.querySelector("h2")?.textContent).toBe("Pozycje");
+    expect(main.compareDocumentPosition(side) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(main.parentElement!.className).toContain("lg:grid-cols-4");
+    expect(main.className).toContain("lg:col-span-3");
+    expect(main.querySelector("h2")?.textContent?.trim()).toBe("Pozycje");
   });
 
-  it("has the cards Akcje, Klient, Adres dostawy, Dane do faktury and Płatność in the side column and Pozycje, Historia, Płatności and Faktury in the main one", async () => {
+  it("has the header of the order: the moment of placement, the badges of the payment and the status, and the operations", async () => {
+    serve(order());
+    wrapper = await mountView();
+
+    const summary = wrapper.get("[data-testid=order-summary]");
+    expect(summary.get("[data-testid=placed-at]").text()).toMatch(/^05\.11\.2026\s*13:30$/);
+    expect(summary.get("[data-testid=payment-state]").text()).toBe("Opłacone");
+    expect(summary.get("[data-testid=status]").text()).toBe("Opłacone");
+    const actions = summary.get("[data-testid=actions]");
+    expect(actions.attributes("role")).toBe("group");
+    expect(actions.attributes("aria-label")).toBe("Akcje");
+  });
+
+  it("has the cards Klient, Adres dostawy, Dane do faktury, Płatność and Faktury in the side column and Pozycje, Kompletacja, Historia and Płatności in the main one", async () => {
     serve(order());
     wrapper = await mountView();
 
     const names = (id: string) => wrapper!.get(`[data-testid=${id}]`).findAll("h2").map((element) => element.text());
-    expect(names("order-side")).toEqual(["Akcje", "Klient", "Adres dostawy", "Dane do faktury", "Płatność"]);
-    expect(names("order-main")).toEqual(["Pozycje", "Kompletacja", "Historia", "Płatności", "Faktury"]);
+    expect(names("order-side")).toEqual(["Klient", "Adres dostawy", "Dane do faktury", "Płatność", "Faktury"]);
+    expect(names("order-main")).toEqual(["Pozycje", "Kompletacja", "Historia", "Płatności"]);
   });
 
   it("shows the contact with a mailto link and a link to the other orders of the customer", async () => {
@@ -419,8 +447,8 @@ describe("OrderDetailView", () => {
     function discounted(): BackofficeOrder {
       return order({
         lines: [
-          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, regularUnitGross: 24999 }, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
-          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
+          { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, amountOff: null, regularUnitGross: 24999 }, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 2 },
+          { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null, restockedQuantity: null, returnedQuantity: null, returnableQuantity: 1 },
         ],
         discount: { code: "MINUS50", kind: "amount", value: 5000, amountGross: 5000 },
         totals: { net: 30486, vat: 7012, gross: 37498, currency: "PLN" },
@@ -456,18 +484,18 @@ describe("OrderDetailView", () => {
       serve(discounted());
       wrapper = await mountView();
 
-      expect(text("discount-line")).toBe("Kod MINUS50: −50,00 zł");
+      expect(text("discount-line")).toBe("Kod MINUS50 −50,00 zł");
       expect(text("totals")).toContain("304,86 zł");
       expect(text("totals")).toContain("70,12 zł");
       expect(text("total-gross")).toBe("374,98 zł");
-      expect(wrapper.get("[data-testid=totals]").text()).toContain("Brutto po rabacie");
+      expect(wrapper.get("[data-testid=totals]").text()).toContain("Razem brutto po rabacie");
     });
 
     it("shows the code of a percent code the same way", async () => {
       serve(order({ discount: { code: "WITAJ10", kind: "percent", value: 10, amountGross: 4250 } }));
       wrapper = await mountView();
 
-      expect(text("discount-line")).toBe("Kod WITAJ10: −42,50 zł");
+      expect(text("discount-line")).toBe("Kod WITAJ10 −42,50 zł");
     });
 
     it("shows a line without a discount share as a dash", async () => {
@@ -490,13 +518,45 @@ describe("OrderDetailView", () => {
       expect(wrapper.find("[data-testid=discount-line]").exists()).toBe(false);
       expect(wrapper.text()).toContain("Wartość brutto");
       expect(wrapper.text()).not.toContain("Wartość przed rabatem");
-      expect(text("totals")).toContain("Brutto");
+      expect(text("totals")).toContain("Razem brutto");
       expect(text("totals")).not.toContain("po rabacie");
+    });
+
+    it("shows the amount off of a line promotion when it has no percent", async () => {
+      const data = order();
+      data.lines[0] = { ...data.lines[0]!, promotion: { name: "Kwotowa", percentOff: null, amountOff: 1500, regularUnitGross: 21000 } };
+      serve(data);
+      wrapper = await mountView();
+
+      expect(cell(0, "line-promotion")).toBe("Promocja „Kwotowa”: −15,00 zł od ceny katalogowej 210,00 zł");
+    });
+
+    it("shows the cart promotion and the free delivery apart from the code, and the discount columns without a code", async () => {
+      serve(order({
+        lines: [{ ...order().lines[0]!, grossBeforeDiscount: 39998, discountGross: 4000, lineGross: 35998 }],
+        cartPromotion: { name: "Rabat od 300 zł", kind: "amount", value: 4000, amountGross: 4000 },
+        freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+        delivery: { methodName: "Kurier standardowy", gross: 0 },
+      }));
+      wrapper = await mountView();
+
+      expect(text("cart-promotion-line")).toBe("Promocja koszykowa „Rabat od 300 zł” (40,00 zł) −40,00 zł");
+      expect(text("free-delivery-line")).toBe("Darmowa dostawa: promocja „Darmowa dostawa od 200 zł”");
+      expect(wrapper.find("[data-testid=discount-line]").exists()).toBe(false);
+      expect(wrapper.text()).toContain("Wartość po rabacie");
+      expect(cell(0, "line-discount")).toBe("−40,00 zł");
+    });
+
+    it("shows a percent cart promotion with its percent", async () => {
+      serve(order({ cartPromotion: { name: "Rabat 10%", kind: "percent", value: 10, amountGross: 4000 } }));
+      wrapper = await mountView();
+
+      expect(text("cart-promotion-line")).toBe("Promocja koszykowa „Rabat 10%” (10%) −40,00 zł");
     });
 
     it("shows the promotion copy of a line also when there is no code", async () => {
       const data = order();
-      data.lines[0] = { ...data.lines[0]!, promotion: { name: "Wiosna", percentOff: 5, regularUnitGross: 21000 } };
+      data.lines[0] = { ...data.lines[0]!, promotion: { name: "Wiosna", percentOff: 5, amountOff: null, regularUnitGross: 21000 } };
       serve(data);
       wrapper = await mountView();
 
@@ -588,6 +648,20 @@ describe("OrderDetailView", () => {
 
       expect(text("complete-refund")).toBe("Oznacz zwrot jako wykonany");
     });
+
+    it("links „Edytuj dane” to the form of the details only when the API says the staff member may correct them", async () => {
+      serve(order({ allowedTransitions: [], canEditDetails: true }));
+      wrapper = await mountView();
+
+      const link = wrapper.get("[data-testid=edit-details]");
+      expect(link.text()).toBe("Edytuj dane");
+      expect(link.attributes("href")).toBe("/orders/o-1/edit");
+      wrapper.unmount();
+
+      serve(order({ canEditDetails: false }));
+      wrapper = await mountView();
+      expect(wrapper.find("[data-testid=edit-details]").exists()).toBe(false);
+    });
   });
 
   describe("the delivery and the shipment", () => {
@@ -615,14 +689,14 @@ describe("OrderDetailView", () => {
       serve(order({ delivery: { methodName: "Kurier standardowy", gross: 1999 }, totals: { net: 34144, vat: 7853, gross: 41997, currency: "PLN" } }));
       wrapper = await mountView();
 
-      expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy): 19,99 zł");
+      expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy) 19,99 zł");
       expect(text("total-gross")).toBe("419,97 zł");
     });
 
     it("shows a free delivery as 0,00 zł and nothing for an order placed without a method", async () => {
       serve(order({ delivery: { methodName: "Kurier standardowy", gross: 0 } }));
       wrapper = await mountView();
-      expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy): 0,00 zł");
+      expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy) 0,00 zł");
       wrapper.unmount();
 
       serve(order());
@@ -721,7 +795,7 @@ describe("OrderDetailView", () => {
         body: { transition: "ship", version: 2, note: null, trackingNumber: "JJD0002-4455", picking: PICKING, lines: null },
       });
       expect(text("tracking-number")).toBe("JJD0002-4455");
-      expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy): 19,99 zł");
+      expect(text("delivery-line")).toBe("Dostawa (Kurier standardowy) 19,99 zł");
     });
 
     it("submits the number with Enter in its field", async () => {
@@ -1057,7 +1131,7 @@ describe("OrderDetailView", () => {
       expect(document.activeElement).toBe(dialog("change-note").element);
     });
 
-    it("completes the refund with the version of the view, with a toast, and the focus on „Historia” when the card is gone", async () => {
+    it("completes the refund with the version of the view, with a toast, and the focus on the H1 when the button is gone", async () => {
       serve(order({ status: "cancelled", version: 3, allowedTransitions: [], canCompleteRefund: true, refund: refundOf() }));
       wrapper = await mountView();
       mocks.post.mockResolvedValue({ data: order({ status: "cancelled", version: 4, allowedTransitions: [], canCompleteRefund: false, refund: refundOf({ completedAt: "2026-11-10T08:00:00+00:00" }) }), response: { status: 200 } });
@@ -1069,10 +1143,10 @@ describe("OrderDetailView", () => {
       expect(mocks.post).toHaveBeenCalledWith(REFUND_COMPLETION, { params: { path: { orderId: "o-1" } }, body: { returnId: null, version: 3, note: null } });
       expect(wrapper.find("[data-testid=complete-refund]").exists()).toBe(false);
       expect(successToast).toHaveBeenCalledWith("Zwrot oznaczony jako wykonany.");
-      expect(document.activeElement).toBe(heading("Historia"));
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
     });
 
-    it("puts the focus on the heading „Akcje” after a change that leaves an action", async () => {
+    it("puts the focus on the H1 of the order after a change that leaves an action", async () => {
       serve(order());
       wrapper = await mountView();
       mocks.post.mockResolvedValue({ data: order({ status: "shipped", version: 3, allowedTransitions: ["deliver"] }), response: { status: 200 } });
@@ -1081,11 +1155,12 @@ describe("OrderDetailView", () => {
       await dialog("change-submit").trigger("click");
       await flushPromises();
 
-      expect(document.activeElement).toBe(heading("Akcje"));
-      expect(heading("Akcje")!.getAttribute("tabindex")).toBe("-1");
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
+      expect(wrapper.get("h1").attributes("tabindex")).toBe("-1");
+      expect(wrapper.findAll("[data-testid=actions] button").map((button) => button.text())).toEqual(["Oznacz jako dostarczone"]);
     });
 
-    it("puts the focus on the heading „Historia” when the change leaves no action", async () => {
+    it("puts the focus on the H1 of the order when the change leaves no action, and the group of operations goes away", async () => {
       serve(order({ allowedTransitions: ["cancel"] }));
       wrapper = await mountView();
       mocks.post.mockResolvedValue({ data: order({ status: "cancelled", version: 3, allowedTransitions: [], canCompleteRefund: false }), response: { status: 200 } });
@@ -1095,8 +1170,8 @@ describe("OrderDetailView", () => {
       await dialog("change-submit").trigger("click");
       await flushPromises();
 
-      expect(heading("Akcje")).toBeUndefined();
-      expect(document.activeElement).toBe(heading("Historia"));
+      expect(wrapper.find("[data-testid=actions]").exists()).toBe(false);
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
     });
 
     it("closes the dialog on a 409, reloads the order, and shows the conflict with the focus on it", async () => {
@@ -1155,6 +1230,37 @@ describe("OrderDetailView", () => {
 
   // docs/features/admin-screens/spec.md, „Okna zamówienia w trakcie zapisu”: while a change is sent, the window it was
   // sent from stays open and takes no input.
+  // Minimal sets of custom roles (docs/features/staff-rbac/spec.md, „Panel”): the card asks only what the permissions
+  // allow and keeps the data of the order, without links to screens the staff member may not open.
+  describe("with a minimal set of permissions", () => {
+    const asked = () => mocks.get.mock.calls.map(([path]) => path);
+
+    it("shows orders.view alone the order with its requests and lines, without the plan and links to other modules", async () => {
+      serve(order({
+        allowedTransitions: [],
+        returnRequests: [{ id: "q-1", number: "R-100001/1", kind: "withdrawal", reason: null, status: "submitted", submittedAt: "2026-11-12T10:00:00+00:00", lines: [{ variantId: "v-1", quantity: 1 }] }],
+      }));
+      wrapper = await mountView("o-1", staffCan("orders.view"));
+
+      expect(asked()).not.toContain(PICKING_PLAN);
+      expect(asked()).not.toContain(WAREHOUSES);
+      expect(asked()).not.toContain(INVOICES);
+      expect(wrapper.find("[data-testid=picking-plan]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=line-name]").attributes("href")).toBeUndefined();
+      expect(wrapper.get("[data-testid=line-name]").text()).toBe("Buty szosowe Tarvik Asfalt 200");
+      expect(wrapper.find("[data-testid=order-return-request-link]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=order-return-request-number]").text()).toBe("R-100001/1");
+    });
+
+    it("lets orders.fulfil with what it requires read the plan and offer the shipment", async () => {
+      serve(order());
+      wrapper = await mountView("o-1", staffCan("orders.view", "orders.fulfil", "inventory.stock.view"));
+
+      expect(asked()).toContain(PICKING_PLAN);
+      expect(wrapper.get("[data-testid=action-ship]").attributes("disabled")).toBeUndefined();
+    });
+  });
+
   describe("the picking plan", () => {
     it("shows, for a paid order, the warehouses each line is taken from", async () => {
       serve(order());
@@ -1631,6 +1737,7 @@ describe("OrderDetailView", () => {
       currency: "PLN",
       ksefStatus: "accepted",
       correctedInvoiceId: null,
+      returnSequence: null,
       ...overrides,
     });
     const invoiceReads = () => mocks.get.mock.calls.filter(([path]) => path === INVOICES).length;
@@ -1639,7 +1746,7 @@ describe("OrderDetailView", () => {
       invoicesAnswer = async () => ({ data: { items: [] }, response: { status: 200 } });
     });
 
-    it.each([["admin"], ["support"]] as StaffMe["roles"][])("lists the documents of the order for %s, each leading to its card", async (role) => {
+    it.each([["admin"], ["support"]] as string[][])("lists the documents of the order for %s, each leading to its card", async (role) => {
       invoicesAnswer = async () => ({ data: { items: [invoiceDocument(), invoiceDocument({ invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/1/12/2026", totalGross: -2500, ksefStatus: "queued" })] }, response: { status: 200 } });
       serve(order());
       wrapper = await mountView("o-1", [role]);
@@ -1652,7 +1759,7 @@ describe("OrderDetailView", () => {
       expect(rows[1]!.text()).toContain("KSeF: W kolejce");
     });
 
-    it.each([["warehouse"], ["marketing"]] as StaffMe["roles"][])("is not there for %s, and the documents are not read", async (role) => {
+    it.each([["warehouse"], ["marketing"]] as string[][])("is not there for %s, and the documents are not read", async (role) => {
       serve(order());
       wrapper = await mountView("o-1", [role]);
 
@@ -1745,6 +1852,70 @@ describe("OrderDetailView", () => {
     });
   });
 
+  describe("the effects in the window of a change of the status", () => {
+    async function openCancel() {
+      await wrapper!.get("[data-testid=action-cancel]").trigger("click");
+      await flushPromises();
+    }
+
+    it("lists what the API says the cancellation does: the refund with its due date, the email, the stock", async () => {
+      serve(order());
+      wrapper = await mountView();
+
+      await openCancel();
+
+      const effects = dialog("transition-effects").text().replace(/\s+/g, " ");
+      expect(effects).toContain("Zwrot pieniędzy: 399,98 zł");
+      expect(effects).toContain("termin do");
+      expect(effects).toContain("Klient dostanie e-mail");
+      expect(effects).toContain("Rezerwacja wróci na stan");
+      expect(effects).not.toContain("faktura");
+      expect(page().find("[data-testid=change-dialog] [data-testid=cancel-payment-warning]").exists()).toBe(false);
+    });
+
+    it("shows the effects of the chosen change only, and says when the customer gets no email", async () => {
+      serve(order({ transitionEffects: [{ transition: "ship", refund: null, customerNotified: false, stockReleased: false, invoiceIssued: true, invoiceCorrected: false }, { transition: "cancel", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: false }] }));
+      wrapper = await mountView();
+
+      await wrapper.get("[data-testid=action-ship]").trigger("click");
+      await flushPromises();
+
+      expect(dialog("effect-email").text()).toBe("Klient nie dostanie e-maila");
+      expect(dialog("effect-invoice").text()).toBe("Zostanie wystawiona faktura");
+      expect(page().find("[data-testid=change-dialog] [data-testid=effect-refund]").exists()).toBe(false);
+    });
+  });
+
+  describe("the lines of the order", () => {
+    it("shows the thumbnail, the link to the product and the SKU, and a placeholder without an image", async () => {
+      const [first, second] = order().lines;
+      serve(
+        order({
+          lines: [
+            { ...first!, sku: "TAR-ASF-200", image: { alt: "Buty szosowe", variants: { webp: [{ width: 96, url: "https://img.example/buty-96.webp" }] } } },
+            { ...second!, sku: null, image: null },
+          ],
+        }),
+      );
+      wrapper = await mountView();
+
+      const rows = wrapper.findAll("[data-testid=line-row]");
+      expect(rows[0]!.get("[data-testid=line-image]").attributes("alt")).toBe("Buty szosowe");
+      expect(rows[0]!.get("[data-testid=line-name]").attributes("href")).toBe("/products/p-v-1");
+      expect(rows[0]!.get("[data-testid=line-sku]").text()).toBe("SKU: TAR-ASF-200");
+      expect(rows[1]!.find("[data-testid=line-image]").exists()).toBe(false);
+      expect(rows[1]!.find("[data-testid=line-image-placeholder]").exists()).toBe(true);
+      expect(rows[1]!.find("[data-testid=line-sku]").exists()).toBe(false);
+    });
+
+    it("shows the payment state next to the status of the order", async () => {
+      serve(order({ paymentState: "refund_pending" }));
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=payment-state]").text()).toBe("Zwrot do wykonania");
+    });
+  });
+
   describe("the restock of a returned order", () => {
     // An order with one return (2 pairs and a bottle) whose goods wait for the restock.
     const returned = (overrides: Partial<BackofficeOrder> = {}) =>
@@ -1763,8 +1934,8 @@ describe("OrderDetailView", () => {
         canRestockReturn: false,
         returns: [restockedReturn()],
         lines: [
-          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 0 },
-          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
+          { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 0 },
+          { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
         ],
       });
     const quantities = () => page().findAll("[data-testid=change-dialog] [data-testid=restock-quantity]");
@@ -1825,8 +1996,9 @@ describe("OrderDetailView", () => {
     it("offers the restock of a return only when the API allows it and the return is not restocked, also as the only action", async () => {
       serve(returned());
       wrapper = await mountView();
-      expect(text("restock-return-1")).toBe("Zwrot 1: przyjmij towar na stan");
-      expect(heading("Akcje")).toBeDefined();
+      expect(label("restock-return-1")).toBe("Przyjmij towar na stan: zwrot 1");
+      // The action is in the row of the return, so the card of the actions is not there for it alone.
+      expect(wrapper.find("[data-testid=actions]").exists()).toBe(false);
       wrapper.unmount();
 
       serve(returned({ canRestockReturn: false }));
@@ -1885,8 +2057,8 @@ describe("OrderDetailView", () => {
       expect(entry.get("[data-testid=history-actor]").text()).toBe("anna");
       expect(entry.get("[data-testid=history-note]").text()).toBe("Jedna para zniszczona");
       expect(entry.findAll("[data-testid=history-restock-line]").map((line) => line.text())).toEqual(["Buty szosowe Tarvik Asfalt 200 (czarne, 42): 1 z 2", "Bidon: 0 z 1"]);
-      // The button is gone with the card „Akcje”, so the focus goes to „Historia”.
-      expect(document.activeElement).toBe(heading("Historia"));
+      // The button is gone with the group of operations, so the focus goes to the H1 of the order.
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
     });
 
     it("sends no note when it is blank", async () => {
@@ -1996,7 +2168,7 @@ describe("OrderDetailView", () => {
     beforeEach(() => {
       returnAnswer = { data: order({ status: "returned", version: 4, allowedTransitions: [], returns: [returnOf({ refund: refundOf({ amount: 19999 }) })] }), response: { status: 200 } };
       mocks.post.mockImplementation(async (path: string, options: { body: { lines: { variantId: string; quantity: number }[] } }) =>
-        path === RETURN_QUOTE ? { data: { amount: quoteOf(options.body.lines), currency: "PLN" }, response: { status: 200 } } : returnAnswer,
+        path === RETURN_QUOTE ? { data: { amount: quoteOf(options.body.lines), currency: "PLN", dueAt: "2026-11-12T12:40:00+00:00", customerNotified: true }, response: { status: 200 } } : returnAnswer,
       );
     });
 
@@ -2004,6 +2176,17 @@ describe("OrderDetailView", () => {
       await wrapper!.get("[data-testid=action-return]").trigger("click");
       await settle();
     }
+
+    it("says under the refund when it is due, and the email and the invoice correction once, in the effects", async () => {
+      serve(shipped({ transitionEffects: [{ transition: "return", refund: null, customerNotified: true, stockReleased: false, invoiceIssued: false, invoiceCorrected: true }] }));
+      wrapper = await mountView();
+
+      await openReturn();
+
+      expect(dialog("return-quote-due").text()).toMatch(/^Termin zwrotu: /);
+      expect(dialog("effect-invoice-correction").text()).toBe("Zostanie wystawiona korekta faktury");
+      expect(page().get("[data-testid=change-dialog]").text().match(/Klient dostanie e-mail/g)).toHaveLength(1);
+    });
 
     it("starts from every piece of every line, with the focus on the first, and shows the refund the API quotes", async () => {
       serve(shipped());
@@ -2016,7 +2199,7 @@ describe("OrderDetailView", () => {
       expect(page().findAll("[data-testid=change-dialog] [data-testid=return-label]").map((label) => label.text())).toEqual(["Buty szosowe Tarvik Asfalt 200 (czarne, 42)", "Bidon"]);
       expect(document.activeElement).toBe(quantities()[0]!.element);
       expect(mocks.post).toHaveBeenCalledWith(RETURN_QUOTE, { params: { path: { orderId: "o-1" } }, body: { lines: [{ variantId: "v-1", quantity: 2 }, { variantId: "v-2", quantity: 1 }] } });
-      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toBe("Kwota zwrotu: 444,97 zł");
+      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toContain("Kwota zwrotu: 444,97 zł");
       expect(dialog("return-quote").attributes("aria-live")).toBe("polite");
       expect(dialog("return-delivery-note").text()).toBe("Koszt dostawy wraca tylko przy zwrocie wszystkich sztuk.");
     });
@@ -2046,7 +2229,7 @@ describe("OrderDetailView", () => {
       const quotes = mocks.post.mock.calls.filter(([path]) => path === RETURN_QUOTE);
       expect(quotes).toHaveLength(2);
       expect(quotes[1]![1].body.lines).toEqual([{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }]);
-      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toBe("Kwota zwrotu: 199,99 zł");
+      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toContain("Kwota zwrotu: 199,99 zł");
     });
 
     it("asks nothing for pieces out of range and says so at the field", async () => {
@@ -2096,7 +2279,7 @@ describe("OrderDetailView", () => {
       await settle(350);
 
       expect(dialog("change-note-error").text()).toBe("Podaj notatkę.");
-      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toBe("Kwota zwrotu: 224,99 zł");
+      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toContain("Kwota zwrotu: 224,99 zł");
     });
 
     it("still says to correct the pieces when a return is not sent for pieces out of range typed just before", async () => {
@@ -2138,8 +2321,8 @@ describe("OrderDetailView", () => {
           status: "returned",
           allowedTransitions: [],
           lines: [
-            { variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 1 },
-            { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 0, returnableQuantity: 1 },
+            { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 1 },
+            { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 0, returnableQuantity: 1 },
           ],
           returns: [returnOf({ lines: [{ variantId: "v-1", quantity: 1, restockedQuantity: null }] })],
           canRestockReturn: true,
@@ -2160,8 +2343,8 @@ describe("OrderDetailView", () => {
       serve(
         shipped({
           lines: [
-            { variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 1 },
-            { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 0 },
+            { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 1 },
+            { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null, returnedQuantity: 1, returnableQuantity: 0 },
           ],
         }),
       );
@@ -2198,12 +2381,12 @@ describe("OrderDetailView", () => {
       const items = wrapper.findAll("[data-testid=order-return]");
       expect(items.map((item) => item.get("[data-testid=order-return-title]").text())).toEqual(["Zwrot 1", "Zwrot 2"]);
       expect(items[0]!.findAll("[data-testid=order-return-line]").map((line) => line.text())).toEqual(["Buty szosowe Tarvik Asfalt 200 (czarne, 42): 2 szt.", "Bidon: 1 szt."]);
-      expect(items[0]!.get("[data-testid=order-return-refund-state]").text()).toMatch(/^Wykonany 12\.11\.2026.*, celina$/);
-      expect(items[0]!.get("[data-testid=order-return-restock]").text()).toBe("Czeka na przyjęcie na stan");
+      expect(items[0]!.get("[data-testid=order-return-refund-state]").text()).toMatch(/^Wykonany\s*12\.11\.2026.*, celina$/);
+      expect(items[0]!.get("[data-testid=order-return-restock]").text()).toBe("Czeka na przyjęcie");
       expect(items[1]!.get("[data-testid=order-return-refund-amount]").text().replace(/\s/g, " ")).toBe("25,00 zł");
-      expect(items[1]!.get("[data-testid=order-return-refund-state]").text()).toBe("Do wykonania");
       expect(items[1]!.get("[data-testid=order-return-refund-overdue]").text()).toBe("Po terminie");
-      expect(items[1]!.get("[data-testid=order-return-restock]").text()).toMatch(/^Przyjęty na stan 13\.11\.2026.*, marek$/);
+      expect(items[1]!.get("[data-testid=order-return-refund-due]").text()).toMatch(/^\d\d\.\d\d\.\d{4}/);
+      expect(items[1]!.get("[data-testid=order-return-restock]").text()).toMatch(/^Przyjęty na stan\s*13\.11\.2026.*, marek$/);
       expect(text("order-returns-payment-id")).toBe(PAYMENT_ID);
     });
 
@@ -2218,11 +2401,27 @@ describe("OrderDetailView", () => {
       serve(delivered({ returns: two(), canCompleteRefund: true, canRestockReturn: true }));
       wrapper = await mountView();
 
-      expect(text("complete-return-refund-2")).toBe("Zwrot 2: oznacz zwrot pieniędzy jako wykonany");
+      expect(label("complete-return-refund-2")).toBe("Oznacz zwrot pieniędzy jako wykonany: zwrot 2");
       expect(wrapper.find("[data-testid=complete-return-refund-1]").exists()).toBe(false);
       expect(wrapper.find("[data-testid=complete-refund]").exists()).toBe(false);
-      expect(text("restock-return-1")).toBe("Zwrot 1: przyjmij towar na stan");
+      expect(label("restock-return-1")).toBe("Przyjmij towar na stan: zwrot 1");
       expect(wrapper.find("[data-testid=restock-return-2]").exists()).toBe(false);
+    });
+
+    it("leads from a return to its request and to its correction, read once with the documents of „Faktury”", async () => {
+      const correction = { invoiceId: "i-2", kind: "correction", correctionKind: "return", number: "KOR/1/12/2026", issuedAt: "2026-11-12T10:15:00+00:00", totalGross: -19999, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: "i-1", returnSequence: 1 } as const;
+      invoicesAnswer = async () => ({ data: { items: [correction] }, response: { status: 200 } });
+      const [first, second] = two();
+      serve(delivered({ returns: [{ ...first!, requestId: "rq-1" }, second!] }));
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=order-return-request-1]").attributes("href")).toBe("/return-requests/rq-1");
+      expect(label("order-return-correction-1")).toBe("Zobacz korektę KOR/1/12/2026: zwrot 1");
+      expect(wrapper.get("[data-testid=order-return-correction-1]").attributes("href")).toBe("/invoices/i-2");
+      expect(wrapper.find("[data-testid=order-return-request-2]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=order-return-correction-2]").exists()).toBe(false);
+      expect(mocks.get.mock.calls.filter(([path]) => path === INVOICES)).toHaveLength(1);
+      invoicesAnswer = async () => ({ data: { items: [] }, response: { status: 200 } });
     });
 
     it("has no refund or restock actions when the API does not allow them", async () => {

@@ -1,7 +1,8 @@
 #!/bin/sh
 # The smoke test: the chart with the profile `ci` on an empty k3d cluster, with the production images built here and imported
 # into the cluster (never pushed). Install the revision r1, wait until every version Job completed and every Deployment and
-# StatefulSet is ready, run the basic HTTP checks of smoke/checks.py through the ingress; then upgrade to the revision r2 (the
+# StatefulSet is ready, run the basic HTTP checks of smoke/checks.py through the ingress and the network checks of smoke/network.py
+# (blocked flows, make close and make open); then upgrade to the revision r2 (the
 # same images under a new tag: the version Jobs run again) and the same wait and checks. The cluster and the images are deleted
 # on every exit.
 #
@@ -42,8 +43,8 @@ KUBE_NETWORK="k3d-$cluster"
 mkdir -p "$TOOLS_CACHE"
 work="$(mktemp -d "$TOOLS_CACHE/kube-XXXXXX")"
 KUBECONFIG="$work/config"
-# The images built here: the production stage of each application and Elasticsearch with its plugin.
-apps="api store admin elasticsearch"
+# The images built here: the production stage of each application, Elasticsearch with its plugin and Keycloak with the login themes.
+apps="api store admin elasticsearch keycloak"
 
 cleanup() {
   status=$?
@@ -65,9 +66,13 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-kc() { kubectl -n "$namespace" "$@"; }
 # The basic HTTP checks of smoke/checks.py inside the cluster (python in the pod smoke-tools).
 checks() { kc exec -i smoke-tools -- python -I - < "$here/../smoke/checks.py"; }
+# network <blocked|closed|open>: the network checks of smoke/network.py (the policies enforced, make close and make open).
+network() { kc exec -i smoke-tools -- python -I - "$1" < "$here/../smoke/network.py"; }
+# kc (kubectl in $namespace), close_shop and open_shop.
+# shellcheck source=shop-closed.sh
+. "$here/shop-closed.sh"
 
 build_images() {
   for app in api store admin; do
@@ -76,6 +81,8 @@ build_images() {
   done
   echo "smoke: docker build elasticsearch (infra/elasticsearch)"
   docker build -q -t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch" >/dev/null
+  echo "smoke: docker build keycloak (infra/keycloak)"
+  docker build -q -t "$registry/keycloak:r1" "$TOOLS_REPO/infra/keycloak" >/dev/null
 }
 
 # import_images <revision>: the images of that revision into the node, checked there before any helm upgrade uses them
@@ -100,23 +107,8 @@ dump_state() {
   kc get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 25 >&2 || true
 }
 
-# Fails at once on what cannot recover: a job out of attempts, a container that keeps crashing, an image that is not there.
-check_failures() {
-  failed="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Failed")].status}{"\n"}{end}' | awk '$2 == "True" {print $1}')"
-  if [ -n "$failed" ]; then
-    echo "smoke: failed jobs: $failed" >&2
-    dump_state
-    return 1
-  fi
-  broken="$(kc get pods -o jsonpath='{range .items[*]}{.metadata.name}{range .status.initContainerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{range .status.containerStatuses[*]}{" "}{.state.waiting.reason}:{.restartCount}{end}{"\n"}{end}' \
-    | awk '{ for (i = 2; i <= NF; i++) { split($i, p, ":"); if ((p[1] == "CrashLoopBackOff" && p[2] >= 3) || p[1] == "ErrImageNeverPull" || p[1] == "InvalidImageName") { print $1 ": " p[1]; break } } }')"
-  if [ -n "$broken" ]; then
-    echo "smoke: pods that cannot start:" >&2
-    echo "$broken" >&2
-    dump_state
-    return 1
-  fi
-}
+# Fails at once on what cannot recover (tools.sh, cluster_failures).
+check_failures() { cluster_failures smoke "$namespace" || { dump_state; return 1; }; }
 
 # The StatefulSets whose rolling update has not ended, one line each (nothing when every one is rolled out): the controller has seen
 # the last spec, every replica runs the update revision (currentRevision = updateRevision) and is ready.
@@ -163,15 +155,6 @@ wait_ready() {
   done
 }
 
-# k3s installs Traefik and its CRDs (the Middleware of the chart) in the background after the node is ready.
-wait_for_traefik() {
-  deadline=$(( $(date +%s) + 300 ))
-  until kubectl get crd middlewares.traefik.io >/dev/null 2>&1; do
-    if [ "$(date +%s)" -ge "$deadline" ]; then echo "smoke: the CRDs of Traefik were not installed in 300 s" >&2; return 1; fi
-    sleep 3
-  done
-  kubectl wait --for=condition=established crd/middlewares.traefik.io --timeout=120s >/dev/null
-}
 
 # The pod the checks run in: python with the standard library only.
 create_tools_pod() {
@@ -180,7 +163,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: smoke-tools
-  # The label lets it through the NetworkPolicies elasticsearch-clients and mailpit-clients of the chart.
+  # The label gives it its rows of network-policies.yaml: Elasticsearch, Mailpit and Traefik, nothing else.
   labels:
     app.kubernetes.io/name: smoke-tools
 spec:
@@ -212,12 +195,21 @@ k3d kubeconfig get "$cluster" | sed -E "s#server: https://[^:]+:[0-9]+#server: h
 import_images r1
 
 log "install r1"
-wait_for_traefik
+wait_for_traefik smoke
 install r1
 create_tools_pod
 wait_ready "install r1"
 kc wait --for=condition=Ready pod/smoke-tools --timeout=180s >/dev/null
 checks
+
+log "network: the policies refuse what the table does not allow; make close and make open"
+network blocked
+# As make close does (scripts/close.sh): Traefik restarted, so that no open connection to a backend outlives the switch.
+close_shop
+kubectl -n kube-system delete pods -l app.kubernetes.io/name=traefik --wait=true >/dev/null
+network closed
+open_shop
+network open
 
 log "upgrade r2: the same code, a new revision"
 for app in $apps; do docker tag "$registry/$app:r1" "$registry/$app:r2"; done

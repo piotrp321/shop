@@ -9,7 +9,9 @@
 #      language: added or replaced, the others kept);
 #   3. in the realm shop, on every run: the account console deletes the account (CUSTOMER-ACCOUNT), so the required
 #      action delete_account is enabled and the role delete-account of the client account is in the default roles
-#      (partialImport sets neither in an existing realm; the realm file has them for a new one);
+#      (partialImport sets neither in an existing realm; the realm file has them for a new one); the client shop-accounts
+#      (the account check of the API, docs/features/cluster-isolation/spec.md, D4) has its service account (partialImport does
+#      not create the user of a client in an existing realm) with the one role view-users of realm-management;
 #   4. in the realm backoffice, on every run, the TOTP of the panel (docs/features/admin-totp/spec.md, "Job"): the roles
 #      of the service account of backoffice-api; the login flow $FLOW built when it is missing or incomplete (partialImport
 #      does not import flows), with the requirement of its TOTP form taken over from the pinned flow of an older shape;
@@ -25,7 +27,7 @@
 # are never arguments of a command and never printed: the bodies go to kcadm on its standard input (-f -) and the password in KC_CLI_PASSWORD.
 #
 # Environment: KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD, STORE_CLIENT_SECRET,
-# BACKOFFICE_API_CLIENT_SECRET, PANEL_TEST_PASSWORD (the password of a test account of the panel the job
+# BACKOFFICE_API_CLIENT_SECRET, KEYCLOAK_ACCOUNTS_CLIENT_SECRET, PANEL_TEST_PASSWORD (the password of a test account of the panel the job
 # creates), and SMTP_USER and SMTP_PASSWORD when the realms send through Brevo; KCADM, REALMS_DIR and
 # KEYCLOAK_URL default to the job's.
 set -eu
@@ -60,7 +62,7 @@ json_escape() {
 # be created with the placeholder as its secret.
 with_secrets() {
   text="$(cat "$1")"
-  for variable in STORE_CLIENT_SECRET BACKOFFICE_API_CLIENT_SECRET PANEL_TEST_PASSWORD SMTP_USER SMTP_PASSWORD; do
+  for variable in STORE_CLIENT_SECRET BACKOFFICE_API_CLIENT_SECRET KEYCLOAK_ACCOUNTS_CLIENT_SECRET PANEL_TEST_PASSWORD SMTP_USER SMTP_PASSWORD; do
     placeholder="\${$variable}"
     case "$text" in *"$placeholder"*) ;; *) continue ;; esac
     eval "value=\${$variable:-}"
@@ -180,6 +182,20 @@ build_flow() {
   printf '{"alias":"%s","config":{"skipOtpRole":"%s","defaultOtpOutcome":"force"}}' "$config_alias" "$exempt" \
     | kcb create "authentication/executions/$otp/config" -f -
   echo "keycloak-config: realm backoffice: the flow $flow built, its TOTP form $1"
+}
+
+# The service account of the client shop-accounts of the realm shop (its secret is set with the other clients, from the file, on the
+# standard input): the user service-account-shop-accounts must exist, which partialImport does not guarantee in an existing realm
+# (the client is added without it), and has the one role view-users. A missing user is made by switching the service accounts of the
+# client off and on; the role is given by name, so a repeated run changes nothing.
+shop_accounts() {
+  accounts_id="$("$kcadm" get clients -r shop -q clientId=shop-accounts --fields id --format csv --noquotes)"
+  if [ -z "$("$kcadm" get users -r shop -q username=service-account-shop-accounts -q exact=true --fields id --format csv --noquotes)" ]; then
+    "$kcadm" update "clients/$accounts_id" -r shop --merge -s serviceAccountsEnabled=false
+    "$kcadm" update "clients/$accounts_id" -r shop --merge -s serviceAccountsEnabled=true
+  fi
+  "$kcadm" add-roles -r shop --uusername service-account-shop-accounts --cclientid realm-management --rolename view-users
+  echo "keycloak-config: realm shop: the service account of shop-accounts has view-users"
 }
 
 backoffice_totp() {
@@ -322,8 +338,10 @@ backoffice_reset() {
 # some of these logins, and an account with one of these logins must be in it, or nothing changes. A missing one is created
 # from its file: in the group, with the e-mail and the name of the realm file (without them Keycloak asks for them after
 # the password), enabled as keycloak.testAccountsEnabled says, with the password PANEL_TEST_PASSWORD; an existing one keeps
-# its state and its password (make test-accounts switches them during a window of measurement). Every run gives each its
-# role of the panel and totp-exempt, which only adds a role the account lacks.
+# its state and its password (make test-accounts switches them during a window of measurement). Every run gives each
+# totp-exempt and test-admin the role admin of the superadministrator, which only adds a role the account lacks; the
+# other test accounts get their roles of the panel in the database of the shop (backoffice:seed-demo,
+# docs/features/staff-rbac/spec.md).
 test_group=panel-test-accounts
 
 backoffice_test_accounts() {
@@ -359,9 +377,13 @@ backoffice_test_accounts() {
     echo "keycloak-config: realm backoffice: the test account $account created"
   done
   for account in $test_accounts; do
-    kcb add-roles --uusername "$account" --rolename "${account#test-}" --rolename "$exempt" < /dev/null
+    if [ "$account" = test-admin ]; then
+      kcb add-roles --uusername "$account" --rolename admin --rolename "$exempt" < /dev/null
+    else
+      kcb add-roles --uusername "$account" --rolename "$exempt" < /dev/null
+    fi
   done
-  echo "keycloak-config: realm backoffice: the test accounts have their roles and $exempt"
+  echo "keycloak-config: realm backoffice: the test accounts have $exempt, test-admin also admin"
 }
 
 KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" "$kcadm" config credentials --server "$server" --realm master \
@@ -408,6 +430,7 @@ for realm in shop backoffice; do
     "$kcadm" update authentication/required-actions/delete_account -r "$realm" --merge -s enabled=true
     "$kcadm" add-roles -r "$realm" --rname "default-roles-$realm" --cclientid account --rolename delete-account
     echo "keycloak-config: realm $realm: the deletion of the account in the account console is enabled"
+    shop_accounts
   fi
   if [ "$realm" = backoffice ]; then
     backoffice_totp

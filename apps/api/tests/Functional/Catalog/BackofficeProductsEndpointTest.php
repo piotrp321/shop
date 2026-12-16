@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
 use App\Shared\Domain\Exception\TryAgainLater;
@@ -11,6 +12,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Integration\Catalog\Search\FailingBackofficeProductSource;
 use App\Tests\Support\ProductListFallback;
 use App\Tests\Support\Search\FaultingHttpClient;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -30,6 +32,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class BackofficeProductsEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use ProductAdminEndpointTestTrait;
 
     private const string UNKNOWN_ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -39,7 +42,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -49,7 +52,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testEveryStaffMemberReadsTheListTheViewAndTheTaxClasses(array $roles): void
     {
         $view = $this->createProduct();
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->api('GET', '/api/v1/admin/products', token: $token);
         self::assertResponseStatusCodeSame(200);
@@ -120,20 +123,39 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame(['value' => 1, 'capped' => false], $body['total']);
         self::assertTrue($body['degraded']);
         $this->assertKeysMatchSchema($body, 'ProductListResponse');
+        // The page of the database is enriched as the one of the index: a product without prices and reviews.
+        $item = self::list($body['items'])[0];
+        self::assertSame([null, false, null, null], [$item['price'], $item['purchasable'], $item['rating'], $item['publishedAt']]);
+        $this->assertKeysMatchSchema($item, 'ProductListItemResponse');
+    }
+
+    public function testWhileTheIndexFailsTheFiltersOfTheOfferAndTheSortByPriceAreUnavailableWithRetryAfter(): void
+    {
+        $this->createProduct(['name' => 'Bidon 1']);
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
+
+        foreach (['availability=available', 'priceMin=100', 'brand=Halny', 'sort=-price'] as $query) {
+            $body = $this->api('GET', '/api/v1/admin/products?'.$query);
+
+            self::assertResponseStatusCodeSame(503, $query);
+            self::assertResponseHeaderSame('Retry-After', '5', $query);
+            self::assertSame('Filtry dostępności, ceny i marki oraz sortowanie po cenie są chwilowo niedostępne. Spróbuj ponownie za chwilę albo wyczyść te filtry.', $body['detail'], $query);
+        }
     }
 
     public function testTheDegradationOfOneListIsNotTheStateOfTheNext(): void
     {
-        $this->createProduct(['name' => 'Bidon 1']);
+        $product = $this->createProduct(['name' => 'Bidon 1']);
         $http = ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
         self::assertTrue($this->api('GET', '/api/v1/admin/products')['degraded']);
 
-        // The cluster is back (and has nothing indexed in the tests): an answering index is no degradation.
+        // The cluster is back: an answering index is no degradation. The page is the index's, which never got the product
+        // of the database (other suites may have left their own products in the index of the tests).
         $http->fault = null;
         $body = $this->api('GET', '/api/v1/admin/products?perPage=25');
 
         self::assertFalse($body['degraded']);
-        self::assertSame([], $body['items']);
+        self::assertNotContains($product['id'], array_column(self::list($body['items']), 'id'));
     }
 
     public function testWhenTheIndexFailsAndTheTwoPlacesOfTheFallbackAreTakenTheListIsUnavailableWithRetryAfter(): void
@@ -198,7 +220,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testTheFirstPageHoldsTheTotalOfTheMatchingProductsAndLaterPagesNone(): void
     {
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         foreach (['Bidon A', 'Bidon B', 'Bidon C'] as $name) {
             $this->createProduct(['name' => $name]);
         }
@@ -226,7 +248,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testImagesNoneListsExactlyTheProductsWithoutImagesAndCombinesWithSearchCategoryAndStatus(): void
     {
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         $this->createProduct(['name' => 'Bidon z fotką']);
         $this->publish($this->createProduct(['name' => 'Bidon opublikowany']));
         $this->createProduct(['name' => 'Bidon bez zdjęć', 'images' => []]);
@@ -295,6 +317,32 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame($fallback, $body['degraded']);
     }
 
+    /**
+     * docs/features/stock-transfers/spec.md, A6: the exact SKU of a variant, by the rule of the SKU (so `bid-0042` finds
+     * BID-0042), finds its product, also when the term is the code of another product too (both are found); a part of it
+     * does not.
+     */
+    #[DataProvider('sources')]
+    public function testTheTermFindsTheProductOfAVariantWithThatSku(bool $fallback): void
+    {
+        $view = $this->createProduct(['name' => 'Bidon 1']);
+        $other = $this->createProduct(['name' => 'Kubek']);
+        $this->createProduct(['name' => 'Talerz']);
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        \assert($connection instanceof Connection);
+        $connection->executeStatement("UPDATE catalog_product_variant SET sku = 'BID-0042' WHERE id = (SELECT id FROM catalog_product_variant WHERE product_id = ? ORDER BY position LIMIT 1)", [$view['id']]);
+        $connection->executeStatement("UPDATE catalog_product SET code = 'BID-0042' WHERE id = ?", [$other['id']]);
+        if ($fallback) {
+            ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
+        }
+
+        $found = $this->api('GET', '/api/v1/admin/products?q=bid-0042');
+        $part = $this->api('GET', '/api/v1/admin/products?q=BID-004');
+
+        self::assertEqualsCanonicalizing(['Bidon 1', 'Kubek'], array_column(self::list($found['items']), 'name'));
+        self::assertSame([], self::list($part['items']));
+    }
+
     #[DataProvider('sources')]
     public function testTheTermFindsAProductStoredWithoutACodeByTheCodeOfItsId(bool $fallback): void
     {
@@ -315,7 +363,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testTheListFiltersByCategoryGivenInUpperCase(): void
     {
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         $this->createProduct(['name' => 'Bidon 1']);
         $this->createProduct(['name' => 'Bidon obcy', 'mainCategoryId' => $other->id()->toString()]);
 
@@ -334,7 +382,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     public function testTheViewHoldsEverythingTheFormNeeds(): void
     {
         $extra = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($extra);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($extra);
         $created = $this->createProduct(['additionalCategoryIds' => [$extra->id()->toString()]]);
 
         $view = $this->api('GET', '/api/v1/admin/products/'.self::string($created['id']));
@@ -351,6 +399,8 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertSame([$extra->id()->toString()], $view['additionalCategoryIds']);
         self::assertSame('standard', $view['taxClass']);
         self::assertSame(['Rozmiar'], $view['variantAxes']);
+        // Without prices nothing can be bought: the preview says what the list says.
+        self::assertSame([null, false, null], [$view['price'], $view['purchasable'], $view['rating']]);
         $images = self::list($view['images']);
         self::assertCount(1, $images);
         self::assertSame('Buty z boku', $images[0]['alt']);

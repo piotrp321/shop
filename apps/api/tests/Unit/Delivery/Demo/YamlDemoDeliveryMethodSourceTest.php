@@ -24,7 +24,7 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
         }
     }
 
-    public function testTheRealFileHasTheTwoCouriersOfTheSpecification(): void
+    public function testTheRealFileHasFourActiveMethodsAndAnInactiveOne(): void
     {
         $methods = new YamlDemoDeliveryMethodSource(\dirname(__DIR__, 4).'/fixtures/delivery-methods.yaml')->load()->methods();
 
@@ -32,6 +32,9 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
             [
                 new DemoDeliveryMethod('Kurier standardowy', 'Dostawa w 2–3 dni robocze', 1999, 29_900, 10, 'https://tracking.example.com/{numer}'),
                 new DemoDeliveryMethod('Kurier ekspresowy', 'Dostawa następnego dnia roboczego', 3999, 99_900, 20, null),
+                new DemoDeliveryMethod('Kurier ekspresowy – dostawa w dniu zamówienia', 'Zamówienia złożone do 12:00 dostarczamy tego samego dnia', 4999, null, 25, 'https://tracking.example.com/{numer}'),
+                new DemoDeliveryMethod('Odbiór w punkcie', 'Odbiór w wybranym punkcie w 2–3 dni robocze', 999, 19_900, 30, 'https://tracking.example.com/{numer}', 'pickup_point'),
+                new DemoDeliveryMethod('Kurier – dostawa w sobotę', 'Dostawa w najbliższą sobotę', 2499, 49_900, 40, 'https://tracking.example.com/{numer}', active: false),
             ],
             $methods,
         );
@@ -51,7 +54,8 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
         yield 'empty' => ['', 'must be a list'];
         yield 'a mapping' => ["name: Kurier\n", 'must be a list'];
         yield 'a list of texts' => ["- Kurier\n", 'must be a list'];
-        yield 'an unknown key' => ["- name: Kurier\n  priceGross: 1\n  position: 1\n  active: false\n", 'unknown key "active"'];
+        yield 'an unknown key' => ["- name: Kurier\n  priceGross: 1\n  position: 1\n  enabled: false\n", 'unknown key "enabled"'];
+        yield 'active in a text' => ["- name: Kurier\n  priceGross: 1\n  position: 1\n  active: \"no\"\n", 'active of the demo delivery method "Kurier" must be true or false'];
         yield 'no name' => ["- priceGross: 1\n  position: 1\n", 'needs a text name'];
         yield 'a name that is a number' => ["- name: 12\n  priceGross: 1\n  position: 1\n", 'needs a text name'];
         yield 'no price' => ["- name: Kurier\n  position: 1\n", 'priceGross of the demo delivery method "Kurier" must be an integer'];
@@ -62,7 +66,7 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
         yield 'an http template' => ["- name: Kurier\n  priceGross: 1\n  position: 1\n  trackingUrlTemplate: \"http://x.pl/{numer}\"\n", 'is invalid at trackingUrlTemplate'];
         yield 'a name repeated in another case' => ["- name: Kurier\n  priceGross: 1\n  position: 1\n- name: KURIER\n  priceGross: 1\n  position: 2\n", 'listed twice'];
         yield 'an empty list' => ['[]', 'must be a list'];
-        yield 'twenty methods are enough' => [self::many(21), 'at most 20'];
+        yield 'twenty active methods are enough' => [self::many(21), 'at most 20 active'];
     }
 
     #[DataProvider('brokenFiles')]
@@ -79,6 +83,11 @@ final class YamlDemoDeliveryMethodSourceTest extends TestCase
     public function testTwentyMethodsAreAccepted(): void
     {
         self::assertCount(20, $this->load(self::many(20))->methods());
+    }
+
+    public function testAnInactiveMethodDoesNotCountToTheTwentyActive(): void
+    {
+        self::assertCount(21, $this->load(self::many(20)."- name: Wyłączona\n  priceGross: 1\n  position: 1\n  active: false\n")->methods());
     }
 
     public function testAMissingFileIsRefused(): void

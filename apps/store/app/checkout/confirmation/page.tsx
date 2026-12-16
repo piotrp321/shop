@@ -9,7 +9,7 @@ import { CONFIRMATION_COOKIE, type OrderConfirmation, readOrderConfirmation } fr
 import { listPaymentProviders, type PaymentProvider } from "@/checkout/payment-api";
 import { readPaymentStatus } from "@/checkout/payment-bff";
 import { PaymentConfirmation, type StatusView } from "@/checkout/PaymentConfirmation";
-import { ScreenMain } from "@/components/ScreenLayout";
+import { Panel, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { Button } from "@/components/ui/button";
 
 // A personal page: nothing in it belongs in a search index.
@@ -57,11 +57,18 @@ export default async function OrderConfirmationPage() {
 
   if (confirmation === null) {
     return (
-      <ScreenMain className="items-start gap-4">
-        <p className="text-lg">Nie znaleźliśmy informacji o zamówieniu.</p>
-        <Button asChild variant="link" className="px-0 underline">
-          <Link href="/">Wróć do sklepu</Link>
-        </Button>
+      <ScreenMain>
+        <ScreenHead crumbs={[{ name: "Potwierdzenie zamówienia" }]}>
+          <ScreenTitle>Zamówienie</ScreenTitle>
+        </ScreenHead>
+        <ScreenBody>
+          <Panel className="flex flex-col items-start gap-4">
+            <p className="text-lg">Nie znaleźliśmy informacji o zamówieniu.</p>
+            <Button asChild variant="outline">
+              <Link href="/">Wróć do sklepu</Link>
+            </Button>
+          </Panel>
+        </ScreenBody>
       </ScreenMain>
     );
   }

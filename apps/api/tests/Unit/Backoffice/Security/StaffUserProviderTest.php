@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Backoffice\Security;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
+use App\Backoffice\Application\Security\StaffPermissionSet;
+use App\Backoffice\Application\Security\StaffPermissionsSource;
 use App\Backoffice\Infrastructure\Security\StaffUser;
 use App\Backoffice\Infrastructure\Security\StaffUserProvider;
+use App\Tests\Support\Security\RecordingStaffPermissionsSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
@@ -17,52 +22,50 @@ final class StaffUserProviderTest extends TestCase
 {
     private const string SUB = 'f05dcc92-3f9f-41ba-a905-5325ece4a239';
 
-    public function testBuildsTheStaffMemberFromTheClaims(): void
+    public function testTheSuperadministratorHasEveryPermissionWithoutAQuery(): void
     {
-        $user = $this->load(['preferred_username' => 'admin', 'realm_access' => ['roles' => ['admin', 'offline_access', 'uma_authorization']]]);
+        $source = $this->source(new StaffPermissionSet([], [PermissionCatalog::ORDERS_VIEW]));
+        $user = $this->load(['preferred_username' => 'admin', 'realm_access' => ['roles' => ['admin', 'offline_access']]], $source);
 
         self::assertTrue((new \ReflectionClass($user))->implementsInterface(AuthenticatedStaffMember::class));
         self::assertSame(self::SUB, $user->id());
         self::assertSame(self::SUB, $user->getUserIdentifier());
         self::assertSame('admin', $user->username());
-        self::assertSame(['admin'], $user->staffRoles());
+        self::assertTrue($user->isSuperAdmin());
+        self::assertSame(PermissionCatalog::all(), $user->permissions());
         self::assertSame(['ROLE_STAFF'], $user->getRoles());
+        self::assertSame([], $source->asked);
+    }
+
+    public function testAnotherMemberHasThePermissionsAndRolesOfTheSource(): void
+    {
+        $source = $this->source(new StaffPermissionSet([DefaultStaffRoles::WAREHOUSE => 'Magazyn'], [PermissionCatalog::ORDERS_VIEW, PermissionCatalog::ORDERS_FULFIL]));
+        $user = $this->load(['preferred_username' => 'marek', 'realm_access' => ['roles' => ['Admin', 'support', 'offline_access']]], $source);
+
+        self::assertFalse($user->isSuperAdmin());
+        self::assertSame([PermissionCatalog::ORDERS_VIEW, PermissionCatalog::ORDERS_FULFIL], $user->permissions());
+        self::assertSame([DefaultStaffRoles::WAREHOUSE => 'Magazyn'], $user->roles());
+        self::assertSame(['ROLE_STAFF'], $user->getRoles());
+        self::assertSame([self::SUB], $source->asked);
     }
 
     /**
-     * @return iterable<string, array{mixed, list<string>, list<string>}> realm roles, staff roles, security roles
+     * @return iterable<string, array{mixed}>
      */
-    public static function roleClaims(): iterable
+    public static function noSuperadministrator(): iterable
     {
-        yield 'every known role, in a fixed order' => [['marketing', 'warehouse', 'support', 'admin'], ['admin', 'support', 'warehouse', 'marketing'], ['ROLE_STAFF']];
-        yield 'unknown roles dropped' => [['default-roles-backoffice', 'support', 'superuser'], ['support'], ['ROLE_STAFF']];
-        yield 'duplicates removed' => [['support', 'support'], ['support'], ['ROLE_STAFF']];
-        yield 'case matters' => [['Admin', 'ROLE_ADMIN'], [], []];
-        yield 'only roles that are not staff roles' => [['offline_access', 'uma_authorization', 'ROLE_STAFF'], [], []];
-        yield 'no roles' => [[], [], []];
-        yield 'roles not a list' => ['admin', [], []];
-        yield 'non-string roles ignored' => [[['admin'], 1, null, 'warehouse'], ['warehouse'], ['ROLE_STAFF']];
-        yield 'only non-string roles' => [[['admin'], 1, null], [], []];
+        yield 'no realm access' => [null];
+        yield 'roles not a list' => [['roles' => 'admin']];
+        yield 'admin nested' => [['roles' => [['admin']]]];
     }
 
-    /**
-     * @param list<string> $expected
-     * @param list<string> $securityRoles
-     */
-    #[DataProvider('roleClaims')]
-    public function testKeepsOnlyTheKnownStaffRolesAndGrantsRoleStaffOnlyWithOne(mixed $roles, array $expected, array $securityRoles): void
+    #[DataProvider('noSuperadministrator')]
+    public function testWithoutPermissionsAndTheRealmRoleThereIsNoRoleStaff(mixed $realmAccess): void
     {
-        $user = $this->load(['preferred_username' => 'support', 'realm_access' => ['roles' => $roles]]);
+        $claims = ['preferred_username' => 'nowy', ...(null === $realmAccess ? [] : ['realm_access' => $realmAccess])];
+        $user = $this->load($claims, $this->source(StaffPermissionSet::none()));
 
-        self::assertSame($expected, $user->staffRoles());
-        self::assertSame($securityRoles, $user->getRoles());
-    }
-
-    public function testMissingRealmAccessGivesNoStaffRolesAndNoRoleStaff(): void
-    {
-        $user = $this->load(['preferred_username' => 'support']);
-
-        self::assertSame([], $user->staffRoles());
+        self::assertFalse($user->isSuperAdmin());
         self::assertSame([], $user->getRoles());
     }
 
@@ -92,12 +95,12 @@ final class StaffUserProviderTest extends TestCase
     {
         $this->expectException(UserNotFoundException::class);
 
-        (new StaffUserProvider())->loadUserByIdentifier('', ['preferred_username' => 'admin']);
+        $this->provider()->loadUserByIdentifier('', ['preferred_username' => 'admin']);
     }
 
     public function testSupportsOnlyStaffUsers(): void
     {
-        $provider = new StaffUserProvider();
+        $provider = $this->provider();
 
         self::assertTrue($provider->supportsClass(StaffUser::class));
         self::assertFalse($provider->supportsClass(InMemoryUser::class));
@@ -108,8 +111,18 @@ final class StaffUserProviderTest extends TestCase
     /**
      * @param array<string, mixed> $claims
      */
-    private function load(array $claims): StaffUser
+    private function load(array $claims, ?StaffPermissionsSource $source = null): StaffUser
     {
-        return (new StaffUserProvider())->loadUserByIdentifier(self::SUB, ['sub' => self::SUB, ...$claims]);
+        return $this->provider($source)->loadUserByIdentifier(self::SUB, ['sub' => self::SUB, ...$claims]);
+    }
+
+    private function provider(?StaffPermissionsSource $source = null): StaffUserProvider
+    {
+        return new StaffUserProvider($source ?? $this->source(StaffPermissionSet::none()));
+    }
+
+    private function source(StaffPermissionSet $set): RecordingStaffPermissionsSource
+    {
+        return new RecordingStaffPermissionsSource($set);
     }
 }

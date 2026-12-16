@@ -1,21 +1,23 @@
 # ADMIN-DESIGN: profesjonalny wygląd panelu, powłoka i standardy list i formularzy
 
 Panel `apps/admin` ma wygląd narzędzia marki Worf według wzorca wyglądu wybranego przez właściciela, zbudowany na Tailwind CSS 4
-i shadcn-vue (ten sam rodzaj komponentów co sklep), spełnia WCAG 2.2 AA i ma jeden standard powłoki, listy, formularza
+i shadcn-vue (ten sam rodzaj komponentów co sklep) i ma jeden standard powłoki, listy, formularza
 i okna potwierdzenia. Opisuje fundament, powłokę, standardy oraz pulpit, „Stan systemu” i produkty na nich; ceny, stany, promocje, kody
 rabatowe i zamówienia na tych standardach opisuje `docs/features/admin-screens/spec.md`. Standardy z tej specyfikacji
 obowiązują w całym panelu. Panel pokazuje
 wyłącznie dane, które API już zwraca (API i wygenerowany klient się nie zmieniły). Funkcje wymagające API
 (KPI sprzedaży, liczniki, kategorie, klienci, akcje masowe, wyszukiwarka globalna) są w ADMIN-FEATURES (#461).
 
-Issues: #460, #250, #251, #346
+Issues: #460, #250, #251
 Zakres: `apps/admin`, `infra/docker-compose.yml`, `infra/k8s/charts/shop/templates/admin.yaml`, `infra/k8s/smoke/checks.py`, `infra/k8s/tests/test_workloads.py`, `e2e/support/catalog-admin.ts`, `e2e/support/panel-orders.ts`, `e2e/support/staff-login.ts`, `e2e/support/price-change.ts`, `e2e/support/promotions.ts`, `e2e/support/discount-codes.ts`, `e2e/tests/staff-dashboard.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/tests/order-management.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/promotions.spec.ts`, `e2e/tests/discount-codes.spec.ts`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/dashboard-data-freshness/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/order-management/spec.md`, `.claude/skills/ui/SKILL.md`
 
 ## Cel i zakres
 
-Cel: pracownik sklepu ma panel, który wygląda jak spójne, profesjonalne narzędzie Worf i spełnia WCAG 2.2 AA,
-a standardy listy, formularza i okien są gotowe dla wszystkich ekranów. Kryterium: axe (reguły WCAG 2.0–2.2
-A i AA) nie zgłasza naruszeń na ekranach panelu przy 1280 i 768 px.
+Cel: pracownik sklepu ma panel, który wygląda jak szablon Paces (skórka Minimal) i jest spójnym narzędziem Worf,
+a standardy listy, formularza i okien są gotowe dla wszystkich ekranów. Panel nie musi spełniać WCAG
+(`docs/adr/ui-reference-templates.md`): zachowuje obsługę klawiatury, etykiety kontrolek i widoczny fokus, a kolory
+i kontrast bierze z wzorca. Kryterium: axe (reguły WCAG 2.0–2.2 A i AA bez `color-contrast`) nie zgłasza naruszeń na
+ekranach panelu przy 1280 i 768 px.
 
 W zakresie: fundament (pakiety, tokeny, krój, reguły ESLint, komponenty bazowe), powłoka panelu (wspólna dla
 wszystkich ekranów), pulpit, nowy ekran „Stan systemu”, produkty (lista, nowy produkt, edycja ze zdjęciami
@@ -23,68 +25,88 @@ i wariantami), ekran problemu z logowaniem (`App.vue`) i powrotu z logowania (`A
 formularza i okien. Ekrany cen, stanów, promocji, kodów rabatowych i zamówień stoją na tych standardach
 (`docs/features/admin-screens/spec.md`).
 
-Użytkownicy i uprawnienia bez zmian: role `admin`, `support`, `warehouse`, `marketing` z `GET /api/v1/admin/me`; panel
+Użytkownicy i uprawnienia: klucze uprawnień z `GET /api/v1/admin/me` (`docs/features/staff-rbac/spec.md`); panel
 tylko ukrywa elementy, uprawnienia egzekwuje API. Wszystkie liczby (ceny, sumy, liczniki, statusy, poziomy) liczy API.
 
 ## Wzorzec wyglądu
 
-Wzorcem jest wybrany 2026-12-06 przez właściciela styl płaskiego panelu z ciemnym granatowym sidebarem: białe karty
-bez cienia na chłodnym jasnoszarym tle, szary pasek tytułu strony, granatowe linki i przyciski, pomarańcz tylko w znaku
-Worf. Wzorzec nie jest w repo; ta specyfikacja opisuje go słowami i tokenami i jest jedynym źródłem wymagań. Nie
-kopiujemy kodu, stylów, ikon ani grafik żadnego cudzego szablonu: komponenty są nasze (shadcn-vue), z wartości
-z tabeli tokenów.
+Wzorcem jest szablon Paces, skórka Minimal, w wariancie jasnym z ciemnym sidebarem i w wariancie ciemnym
+(`docs/adr/ui-reference-templates.md`). Wartości pochodzą z CSS i computed styles wzorca przy 1440 px. Nie kopiujemy
+kodu, stylów, ikon ani grafik szablonu: komponenty są nasze (shadcn-vue), z wartości z tabeli tokenów.
 
 Układ ekranu przy szerokości od 1024 px:
 
-- **Sidebar** po lewej, 244 px, ciemny granat, na całą wysokość. U góry (pas 64 px) znak Worf: słowo „Worf” (jasne,
-  700, ok. 27 px, ciasne odstępy liter) poprzedzone znakiem logo (trzy rosnące słupki ze skośnymi szczytami, 28 px
-  wysokości; na sidebarze biało-błękitny, na jasnym tle niebiesko-granatowy, jak favicon `public/favicon.svg`), a po
+- **Sidebar** po lewej, 244 px, ciemny granat, na całą wysokość. U góry (pas 64 px, odstęp 24 px od lewej) znak
+  Worf: słowo „Worf” (jasne, 700, 26 px, ciasne odstępy liter) poprzedzone znakiem logo (trzy rosnące słupki ze
+  skośnymi szczytami, 22 px wysokości; na sidebarze biało-błękitny, na jasnym tle niebiesko-granatowy, jak favicon `public/favicon.svg`), a po
   prawej okrągły przycisk zwijania (kółko z obwódką, z kropką w środku, gdy sidebar jest rozwinięty na stałe). Pod znakiem
-  menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, odstęp
-  10 px, etykieta 14 px 500, odstęp 8/12 px; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze
-  granatowe tło i jasny tekst, pod kursorem jaśnieje tekst. Podpozycje 14 px 400 są wcięte (drugi i trzeci poziom),
-  bez tła; bieżąca ma jasny tekst 500.
+  menu z wcięciem 10 px, w grupach z nagłówkami sekcji (wielkie litery, 9,8 px, 700, rozstrzelenie 0,1 em, odstęp
+  8/14 px, kolor pozycji). Pozycje co 5 px; pozycja: ikona Lucide 18 px, odstęp 10 px, etykieta 14 px 500 o wysokości
+  linii 1,25, odstęp 8/12 px, promień 5 px (wysokość 34 px); bieżąca pozycja najwyższego poziomu i rozwinięta grupa mają
+  jaśniejsze granatowe tło i jasny tekst, pod kursorem tekst jaśnieje (`sidebar-hover`). Strzałka grupy 14 px.
+  Podpozycje 14 px 400 z odstępem 7/10 px, wcięte o 30 px, bez tła; bieżąca ma jaśniejszy tekst 500 (`sidebar-hover`).
+  Katalog nie ma trzeciego poziomu: „Produkty” to jedna pozycja, a dodanie produktu jest przyciskiem listy.
 - **Sidebar zwinięty** (przycisk zwijania; wybór zapamiętany w przeglądarce, `localStorage`): pas 75 px z samymi
   ikonami (o 15% większymi), bez nagłówków sekcji, etykiet, strzałek i podpozycji; zamiast znaku sam znak logo (słupki). Kursor
   albo fokus klawiatury w sidebarze rozwija go na pełną szerokość nad treścią (treść się nie przesuwa), więc każda
   pozycja i przycisk zwijania są dostępne myszą i klawiaturą. Ponowne kliknięcie przycisku przypina sidebar
   rozwinięty.
-- **Topbar** w kolorze tła aplikacji (`background`), 64 px, płaski (bez cienia i bez linii), od lewej: okrągły
-  granatowy przycisk „Menu” z ikoną (tylko poniżej 1024 px), wyszukiwarka (zaokrąglone pole 37 px, 230 px szerokości,
-  ikona lupy, jaśniejsze tło `search`, ramka `input-border`), po prawej ikona „Sklep” (ikona 22 px jak przyciski
-  ikon topbaru, otwiera sklep w nowej karcie), pionowa linia i konto pracownika: kółko 32 px z inicjałami, nazwa
-  użytkownika 13 px 500 i polska rola 12 px pod spodem, strzałka w dół. Menu konta: mały nagłówek „Witaj ponownie!”,
-  pozycja „Wyloguj” z ikoną. Bez elementów demonstracyjnych wzorca (mega menu, aplikacje, motyw, powiadomienia,
-  pełny ekran, język, ustawienia wyglądu).
-- **Nagłówek strony** w treści: szary pasek z promieniem 10 px, w nim tytuł H1 (16 px, 700) po lewej i okruszki po
-  prawej (`Pulpit › Katalog › Produkty`, bieżąca pozycja bez linku).
+- **Topbar** (`topbar`: w jasnym motywie kolor tła aplikacji, w ciemnym `#252630`), 65 px, przyklejony; na górze
+  strony płaski, po przewinięciu z cienkim cieniem `shadow-topbar` (0 1px 2px). Od lewej: okrągły granatowy przycisk
+  „Menu” z ikoną (tylko poniżej 1024 px), wyszukiwarka (zaokrąglone pole 37 px, 230 px szerokości, ikona lupy 18 px
+  w kolorze `topbar-item` z przezroczystością 50%, tło `search`, ramka `search-border` bez zmiany pod kursorem,
+  placeholder w kolorze `topbar-item` 50%, fokus klawiatury przyciemnia ramkę jak w polach formularza). Po prawej, co
+  10 px, okrągłe przyciski 32 px z ikoną 22 px w kolorze `topbar-item` (granat `interface` pod kursorem): powiadomienia
+  (dzwonek z czerwonym licznikiem, menu według `docs/features/staff-profile/spec.md`), motyw (ikona
+  bieżącego wyboru: słońce, księżyc albo słońce z księżycem; menu „Jasny”, „Ciemny”, „Systemowy” z ikonami, wybrana
+  pozycja na tle `accent`), pełny ekran (od 768 px, tylko gdy przeglądarka go obsługuje; ikona zmienia się na
+  „zmniejsz”, `aria-pressed`) i „Sklep” (otwiera sklep w nowej karcie). Dalej pionowa linia 18 px i konto pracownika
+  (odstęp 12 px): awatar 32 px (własne zdjęcie albo domyślna sylwetka), imię i nazwisko (bez niego login) 13 px 500
+  i polska rola 13 px pod spodem, strzałka 14 px, wszystko w kolorze `topbar-item`. Menu konta: nagłówek „Witaj
+  ponownie!” (13 px 500), „Profil” (500) z ikoną, linia, „Wyloguj” (500) z ikoną. Menu wyskakujące mają promień 10 px, ramkę `input-border`, cień `shadow-md` (0 1px 4px), odstęp 4 px;
+  pozycje 14 px z odstępem 6/15 px, promień 5 px, ikona 16 px, tło `accent` pod kursorem i przy fokusie. Bez
+  elementów demonstracyjnych wzorca (mega menu, aplikacje, wiadomości, język, ustawienia wyglądu).
+- **Nagłówek strony** w treści: szary pasek (w ciemnym motywie bez tła, jak we wzorcu) z promieniem 10 px i odstępem 8/12 px, w nim tytuł H1 (16 px, 700,
+  kolor tekstu `foreground`) po lewej i okruszki po prawej (`Pulpit › Katalog › Produkty`): 14 px 400 w kolorze
+  `foreground`, linki granatowe pod kursorem, separator: strzałka w prawo 14 px, odstęp 5 px, bieżąca pozycja bez
+  linku w kolorze `muted-foreground`.
 - **Treść** na jasnoszarym tle, marginesy 16 px, odstęp 12 px między kartami i kolumnami (jedna wartość na całym
   panelu); elementy w białych kartach z promieniem 10 px, bez cienia i bez obramowania. Nagłówek karty: tytuł 16 px
   600, opcjonalny opis 13 px wyciszony pod nim i akcje karty po prawej, odstęp 20 px w poziomie i 15 px w pionie,
   przerywana jasna linia pod nagłówkiem; treść karty z odstępem 20 px. Karta listy: pasek narzędzi u góry (oddzielony
   przerywaną linią), tabela, stopka z zakresem i pagerem.
 - **Pasek narzędzi listy** w jednym rzędzie od 1024 px; na węższym ekranie zawija się, a poniżej 768 px każda
-  kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu): wyszukiwarka z ikoną lupy, filtry jako
+  kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu); lista produktów (wariant `paces`): w pierwszym rzędzie wyszukiwarka i akcje, pod nimi na całą szerokość „Filtruj:” z filtrami, „Sortuj” i rozmiarem strony, a poniżej 768 px filtry w dwóch kolumnach: wyszukiwarka z ikoną lupy, filtry jako
   listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
   „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
   wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
-- **Pager**: kwadratowe przyciski 30 px z jasną ramką (poprzednia, następna) i bieżący numer strony w kwadracie
-  wypełnionym granatem.
+- **Pager**: kwadratowe przyciski 30 px z promieniem 10 px i ramką `input-border` (poprzednia, następna) i bieżący
+  numer strony (14 px, 400) w kwadracie wypełnionym granatem.
 - **Kafel KPI**: tytuł (16 px, 600) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
   kółku 46 px, liczba (26 px, 700, cyfry tabelaryczne), opcjonalna etykieta zmiany (pastelowa: zielona wzrost,
   czerwona spadek) i stopka: kolorowa kropka 10 px, etykieta i wartość.
-- **Tabela**: nagłówki wielkimi literami (12 px, 700, lekko rozstrzelone) na bardzo jasnym tle, wiersze 14 px
-  z poziomymi liniami (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), podświetlenie wiersza
-  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa 14 px 500 (kolor `heading`) z drugą linią 13 px pod spodem,
-  status jako pastelowa etykieta (12 px 500), akcje jako kwadratowe przyciski 30 px z ikoną i jasną ramką; pusta
-  wartość komórki to „—”.
+- **Tabela** (`DataTable`, jak tabela zamówień wzorca z `thead-sm`): nagłówki wielkimi literami (11 px, 700, bez
+  rozstrzelenia, odstęp 8 px, 18 px przy krawędziach karty) na tle `table-head`, wiersze 14 px z poziomymi liniami
+  (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), wiersz pod kursorem na tle
+  `table-row-hover`, miniatura 42 px z promieniem 8 px, nazwa 14 px 500 (kolor `heading`) z drugą linią 13 px pod
+  spodem, data w dwóch wierszach (`DateTimeCell`: dzień, pod nim godzina w `small` 0,85 em, 11,9 px, kolor
+  `muted-foreground`), status jako pastelowa etykieta, akcje jako kwadratowe przyciski 30 px z ikoną i ramką
+  `input-border` co 5 px; pusta wartość komórki to „—”.
+- **Etykieta statusu** (`Badge`, `.badge` wzorca): 0,75 em otaczającego tekstu (10,5 px w komórce 14 px), 500,
+  odstęp 0,15/0,5 em, promień 10 px, bez ramki (ramkę ma tylko wariant `outline`).
 - **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
-- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 37 px, promień 8 px, etykieta
+- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 37 px, promień 10 px, etykieta
   500, ikona i etykieta. Pozostałe przyciski: ten sam granat dla akcji interfejsu (np. „Zapisz” w oknie), obrysowany
-  jasną ramką (drugorzędny; identyfikuje go etykieta), czerwony (niszczący). Pola tekstowe i listy wyboru mają tę samą
-  wysokość 37 px.
+  ramką pól (drugorzędny; ramka ciemnieje pod kursorem), czerwony (niszczący, ciemniejszy pod kursorem).
+- **Pola formularza** (pole tekstowe, lista wyboru, pole wielowierszowe) jak `form-input` wzorca: 37 px (pole
+  wielowierszowe od 64 px), promień 10 px, białe tło (`card`), ramka 1 px `input-border`, tekst 14 px, odstęp 12 px
+  w poziomie, placeholder `muted-foreground`; pod kursorem i przy fokusie ramka ciemnieje (`input-border-hover`), bez
+  pierścienia. Pole tylko do odczytu ma tło `muted`.
 - **Formularz**: krótkie pola (np. kod, ilość, daty, e-mail i telefon) po dwa w rzędzie od 768 px, długie (nazwa,
   opis) na całą szerokość; etykieta 14 px 500 z odstępem 8 px nad polem.
+- **Motyw ciemny** (wybór w topbarze, zapamiętany w przeglądarce, `localStorage` `worf-admin-theme`; „Systemowy” idzie
+  za ustawieniem systemu): klasa `dark` na `<html>` podmienia tokeny na wartości Paces Dark (tabela niżej); układ
+  i komponenty są te same. Strony logowania Keycloaka są zawsze jasne.
 - **Pusty stan**: wyśrodkowany w karcie, ikona w pastelowym kółku, tekst i przycisk główny listy, gdy rola może
   tworzyć.
 
@@ -149,61 +171,65 @@ Test reguł (`tests/lint/color-rules.test.ts`) sprawdza identyfikator reguły i 
 obejścia (wielkie litery, `rgba`, `oklch`, `color-mix`, kolor nazwany, `style` statyczny), importów dawnej biblioteki
 i tego, że reguły obejmują dowolny plik `src/` (także `src/main.ts`).
 
-Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z nich. Wartości pochodzą ze wzorca wyglądu; tam, gdzie
-wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). Kontrast liczony wzorem WCAG 2.x.
+Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z nich. Wartości pochodzą z Paces Minimal
+(jasny) i Paces Dark (ciemny, `.dark`), bez poprawek kontrastu. Token bez wartości ciemnej ma w obu motywach tę samą.
 
-| Token semantyczny | Wartość | Użycie | Kontrast | Uwagi |
-|---|---|---|---|---|
-| `background` | `#f1f1f5` | tło aplikacji i stopki | — | |
-| `card` | `#ffffff` | karty, okna | — | |
-| `search` | `#f7f8fd` | tło pola wyszukiwania w topbarze | `muted-foreground` na nim ≥ 4,5:1 | |
-| `page-title` | `#e9e9ef` | pasek tytułu strony (H1 i okruszki) | — | |
-| `table-head` | `#f9fafc` | tło nagłówka tabeli | — | |
-| `separator` | `#eceef2` | linie wierszy i kart (dekoracja) | — | |
-| `foreground` | `#4c4c5c` | tekst | 7,5:1 na tle, 8,4:1 na bieli | |
-| `heading` | `#313a46` | tytuły, liczby KPI | 11,5:1 na bieli, 9,5:1 na `page-title` | |
-| `muted-foreground` | `#5f6674` | tekst drugorzędny, podpowiedzi, placeholder, okruszki | 5,1:1 na tle, 5,8:1 na bieli, 4,8:1 na `page-title` | wzorzec ma jaśniejszy szary, poniżej 4,5:1 na pasku tytułu |
-| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli, 3,1:1 na `search` | najjaśniejszy odcień 3:1 na tłach pól; jasne obramowanie wzorca ma ok. 1,3:1 (WCAG 1.4.11) |
-| `interface` | `#4557a3` | linki, zaznaczenie, aktywna strona pagera, przyciski główne i akcji interfejsu, fokus | 6,7:1 na bieli, 5,5:1 na `page-title` | |
-| `interface-hover` | `#34417a` | stan najechania | 9,6:1 na bieli | |
-| `interface-soft` | `#e8eaf5` | tła pastelowe granatowe | `interface` na nim 5,6:1 | |
-| `interface-foreground` | `#ffffff` | tekst przycisków głównych i akcji interfejsu | 6,7:1 na `interface`, 9,6:1 na `interface-hover` | |
-| `primary`, `primary-hover`, `primary-foreground` | = `interface`, `interface-hover`, `interface-foreground` | przycisk główny | jak wyżej | |
-| `brand` | `#f68c36` | fokus w sidebarze | 5,7:1 na `sidebar`, 5,0:1 na `sidebar-accent` | tylko grafika, nie tekst na jasnym tle |
-| `logo`, `logo-shade` | `#2453c4`, `#142038` | znak logo na jasnym tle | ≥ 3:1 na `card` i `background` (test tokenów) | tylko grafika |
-| `logo-inverse`, `logo-inverse-shade` | `#ffffff`, `#9db4f0` | znak logo w sidebarze | ≥ 3:1 na `sidebar` (test tokenów) | tylko grafika |
-| `destructive` | `#c0283d` | przycisk niszczący, tekst niskiego stanu i błędów | 5,8:1 na bieli | |
-| `destructive-foreground` | `#ffffff` | tekst przycisku niszczącego | 5,8:1 na `destructive` | |
-| `sidebar` | `#1b2e4a` | tło sidebaru | — | |
-| `sidebar-accent` | `#243754` | tło bieżącej pozycji i rozwiniętej grupy | — | |
-| `sidebar-foreground` | `#94a3b8` | pozycje menu | 5,3:1 na `sidebar`, 4,7:1 na `sidebar-accent` | szarość pozycji wzorca ma 4,47:1 |
-| `sidebar-section` | `#94a3b8` | nagłówki sekcji menu | 5,3:1 | |
-| `sidebar-active` | `#ced6df` | bieżąca pozycja, najechanie, słowo znaku | 9,3:1 na `sidebar`, 8,2:1 na `sidebar-accent` | |
-| `status-success` | `#0f7a55` na `#dcf5ee` | „Opublikowany”, „Dostępny”, „Wysłane”, „Aktywna” | 4,7:1 | |
-| `status-warning` | `#8f5a0a` na `#fdf1dc` | „Szkic”, „Ostatnie sztuki”, „Czeka na płatność”, „Zaplanowana” | 5,2:1 | |
-| `status-danger` | `#b4233a` na `#fde4e7` | „Niedostępny”, „Anulowane”, „Po terminie”, błędy | 5,4:1 | |
-| `status-info` | `#34417a` na `#e8eaf5` | „Opłacone”, „Dostarczone” | 8,0:1 | |
-| `status-neutral` | `#4c4c5c` na `#eef0f4` | „Zakończona”, „Wyłączony”, „Zwrócone” | 7,4:1 | |
-| `focus-ring` | 2 px `interface`, odsunięcie 2 px | fokus na jasnym tle | 6,7:1 na bieli, 5,5:1 na `page-title` | wzorzec nie pokazuje fokusu |
-| `focus-ring-dark` | 2 px `brand` | fokus w sidebarze | 5,7:1 na `sidebar` | `interface` na `sidebar` ma 2,1:1 |
-| `kpi-*` | pary pastelowe: granatowa `#4557a3`/`#e8eaf5`, fioletowa `#6d4fd8`/`#ece9fd`, zielona `#11875f`/`#dcf5ee`, turkusowa `#1f86b3`/`#e0f3fa`, bursztynowa `#b7791f`/`#fdf1dc` | ikony kafli KPI i kropki stopki | ≥ 3:1 | ikony ozdobne (`aria-hidden`), znaczenie niesie tekst |
+| Token semantyczny | Jasny | Ciemny | Użycie |
+|---|---|---|---|
+| `background` | `#f1f1f5` | `#17181e` | tło aplikacji i stopki |
+| `card`, `popover` | `#ffffff` | `#1b1c22` | karty, okna, menu wyskakujące, tło pól |
+| `topbar` | = `background` | `#252630` | tło topbaru |
+| `topbar-item` | `#6c757d` | `#adb5bf` | ikony, wyszukiwarka i konto w topbarze |
+| `search`, `search-border` | `#f7f8fd`, `#e8e9ef` | `#2d2e3c`, `#2d2e3c` | pole wyszukiwania w topbarze |
+| `page-title` | `#e9e9ef` | przezroczysty | pasek tytułu strony (H1 i okruszki); w ciemnym motywie Paces nie ma tła paska |
+| `table-head` | `#eef2f7` 25% | `#252630` 25% | tło nagłówka tabeli listy (`bg-light/25` wzorca) |
+| `table-row-hover` | `#eef2f7` 45% | `#252630` 45% | wiersz tabeli listy pod kursorem (`table-hover` wzorca) |
+| `muted` | `#f9fafc` | `#272832` | nagłówki pozostałych tabel, pole tylko do odczytu, tło miniatury |
+| `accent` | `#f6f7fb` | `#272832` | pozycja menu wyskakującego pod kursorem i wybrana, podświetlenie kafla |
+| `separator` | `#eceef2` | `#293036` | linie wierszy i kart |
+| `foreground` | `#4c4c5c` | `#aab8c5` | tekst, H1, okruszki |
+| `heading` | `#313a46` | `#dce0fb` | tytuły kart, nazwy w wierszach, liczby KPI |
+| `muted-foreground` | `#9ba6b7` | `#8391a2` | tekst drugorzędny, podpowiedzi, placeholder, bieżąca pozycja okruszków |
+| `input-border`, `input-border-hover` | `#e7e9eb`, `#a1a9b1` | `#293036`, `#a1a9b1` | ramka pól, przycisków obrysowanych i menu; ramka pod kursorem i przy fokusie |
+| `interface` (`primary`) | `#4557a3` | — | linki, przyciski główne i akcji interfejsu, aktywna strona pagera |
+| `interface-hover` | `#34417a` | — | stan najechania |
+| `interface-soft` | `#e8eaf5` | granat 20% | tła pastelowe granatowe, domyślny awatar |
+| `interface-foreground` | `#ffffff` | — | tekst przycisków głównych |
+| `brand` | `#f68c36` | — | pomarańcz znaku Worf |
+| `logo`, `logo-shade` | `#2453c4`, `#142038` | `#ffffff`, `#9db4f0` | znak logo na tle aplikacji |
+| `logo-inverse`, `logo-inverse-shade` | `#ffffff`, `#9db4f0` | — | znak logo w sidebarze |
+| `destructive`, `destructive-hover` | `#e5513e`, `#ac3d2f` | — | przycisk niszczący |
+| `sidebar`, `sidebar-accent` | `#1b2e4a`, `#243754` | `#1e1f27`, `#22232c` | tło sidebaru; bieżąca pozycja i rozwinięta grupa |
+| `sidebar-foreground`, `sidebar-section` | `#8495ab` | — | pozycje i nagłówki sekcji menu |
+| `sidebar-hover` | `#bccee4` | — | pozycja pod kursorem, bieżąca podpozycja |
+| `sidebar-active` | `#ced6df` | — | bieżąca pozycja najwyższego poziomu, słowo znaku |
+| `status-success` | `#8abe9f` na 15% | — | „Opublikowany”, „Dostępny”, „Wysłane”, „Aktywna” |
+| `status-warning` | `#ffaa40` na 15% | — | „Szkic”, „Ostatnie sztuki”, „Czeka na płatność”, „Zaplanowana” |
+| `status-danger` | `#e5513e` na 15% | — | „Niedostępny”, „Anulowane”, „Po terminie”, błędy |
+| `status-info` | `#4557a3` na 15% | — | „Opłacone”, „Dostarczone” |
+| `status-neutral` | `#6c757d` na `#eef2f7` | `#adb5bf` na `#272832` | „Zakończona”, „Wyłączony”, „Zwrócone” |
+| `rating`, `rating-muted` | `#ffaa40`, `#cfd8eb` | — | gwiazdki ocen i ilustracja podsumowania ocen |
+| `tree-folder`, `tree-leaf`, `tree-guide` | `#f8ac59`, `#587581`, `#9ba6b7` | — | drzewo kategorii: folder, liść, kropkowane linie poziomów (skórka jsTree wzorca) |
+| `focus-ring` | 2 px granat 40%, odsunięcie 1 px | — | fokus klawiatury elementów bez własnego stanu fokusu |
+| `kpi-*` | pary pastelowe: granatowa, fioletowa, zielona, turkusowa, bursztynowa | tło 15% koloru ikony | ikony kafli KPI i kropki stopki |
+| `shadow-md`, `shadow-topbar` | `0 1px 4px` szarość 15%, `0 1px 2px` szarość 15% | — | menu i listy wyskakujące; topbar po przewinięciu |
 
 Komponenty shadcn-vue używają własnych nazw zmiennych; `tokens.css` mapuje je na tokeny semantyczne z tabeli:
 `--background`, `--foreground`, `--card`, `--card-foreground` i `--popover`, `--popover-foreground` (= `card`,
 `foreground`), `--primary`, `--primary-foreground`, `--secondary` (= `background`) i `--secondary-foreground`
-(= `foreground`), `--muted` (= `table-head`), `--muted-foreground`, `--accent` (= `interface-soft`),
-`--accent-foreground` (= `interface-hover`), `--sidebar-primary` (= `brand`), `--destructive`, `--destructive-foreground`, `--border` (= `separator`),
+(= `foreground`), `--muted` (= `table-head`), `--muted-foreground`, `--accent`,
+`--accent-foreground` (= `foreground`), `--sidebar-primary` (= `brand`), `--destructive`, `--destructive-foreground`, `--border` (= `separator`),
 `--input` (= `input-border`), `--ring` (= `interface`), `--sidebar-*` (= tokeny sidebaru) oraz `--overlay` (czerń
 o przezroczystości 50% dla tła okien, zamiast `bg-black/50`, którego po `--color-*: initial` nie ma). Kopiowane
 komponenty używają wyłącznie tych nazw; klasy palety Tailwinda w ich kodzie są zastąpione tokenami.
 
-Kształt i odstępy: promień 8 px kontrolek, 10 px kart, okien i paska tytułu, 4 px etykiet statusu; karty i topbar
-bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px; odstęp między kartami 12 px;
-kontrolki 37 px (małe 30 px). Ramka 3:1 (`input-border`) jest tylko tam, gdzie wymaga jej WCAG 1.4.11: pola
-tekstowe, listy wyboru i pola zaznaczenia, których bez ramki nie widać. Pozostałe ramki są jasne jak we wzorcu
-(`separator`): przyciski obrysowane i akcje wierszy (identyfikuje je etykieta albo ikona), pager, karty i tabele. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
-Wyjątek: H1 z `tabindex="-1"` w `<main>`, na który powłoka i formularze przenoszą fokus programowo, nie pokazuje
-pierścienia (to cel skryptu, nie element kolejności Tab).
+Kształt i odstępy: promień 10 px kontrolek, kart, okien, menu, paska tytułu i etykiet statusu, 5 px pozycji menu, 4 px
+pól zaznaczenia; karty bez cienia (cień mają elementy wyskakujące i topbar po przewinięciu); siatka 4 px; odstęp
+między kartami 12 px; kontrolki 37 px (małe 30 px). Fokus klawiatury jest widoczny na każdym elemencie interaktywnym:
+pola ciemniejszą ramką jak we wzorcu, pozycje menu wyskakujących tłem `accent`, pozycje sidebaru tłem i jasnym tekstem
+jak rozwinięta grupa, pozostałe elementy pierścieniem `focus-ring` (`:focus-visible`). Wyjątek: H1 z `tabindex="-1"`
+w `<main>`, na który powłoka i formularze przenoszą fokus programowo, nie pokazuje pierścienia (to cel skryptu, nie
+element kolejności Tab).
 
 Typografia: Hanken Grotesk z plików WOFF2 w `apps/admin/src/assets/fonts/` (podzbiory `latin` i `latin-ext`, wagi
 400–700, `font-display: swap`), stos zapasowy `system-ui, sans-serif`; krój i kolor tekstu `foreground` `body` ustawia
@@ -211,18 +237,13 @@ warstwa `base` w `tokens.css` (reguła poza warstwami wygrywałaby z Tailwindem)
 (`https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700`, pliki `fonts.gstatic.com` dla podzbiorów
 `latin` i `latin-ext`); `THIRD_PARTY_NOTICES.md` zapisuje adres, wersję kroju z adresu pliku (`v12`), licencję i sumy
 SHA-256 plików (sprawdza je `tests/fonts.test.ts`). Korzeń 16 px; tekst interfejsu 14 px, drugie linie i podpowiedzi
-13 px, nagłówki tabel i sekcji menu 12 px, H1 16 px 700, tytuł karty 16 px 600. Wagi: 400 tekst, 500 etykiety pól,
+13 px, nagłówki tabel 11 px, etykiety statusu 0,75 em i `small` 0,85 em otaczającego tekstu, nagłówki sekcji menu 9,8 px, H1 16 px 700, tytuł karty 16 px 600. Wagi: 400 tekst, 500 etykiety pól,
 nazwy w wierszach, przyciski, pozycje menu i etykiety statusu, 600 tytuły kart, 700 H1, liczby KPI i nagłówki tabel.
 Liczby w tabelach i kaflach mają
 `tabular-nums`, a w kolumnach tabel są wyrównane do prawej. Hanken Grotesk z Google Fonts nie ma cechy `tnum`, ale
 każda cyfra 0–9 ma tę samą szerokość (560 jednostek, więc „111” i „888” są równej szerokości), dlatego kolumny
 liczbowe używają tego kroju z `tabular-nums`, bez stosu systemowego. Polskie znaki (ą, ę, ł, ś, ź, ż, ć, ń) są
 w podzbiorze `latin-ext`, „ó” w `latin`.
-
-Test Vitest `tests/tokens.test.ts` czyta `tokens.css` i sprawdza kontrast każdej pary z tabeli (tekst ≥ 4,5:1,
-elementy interfejsu i fokus ≥ 3:1), więc zmiana tokenu, która psuje kontrast, nie przejdzie `make test`.
-
-Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się go dodać bez zmian w widokach.
 
 ## Powłoka
 
@@ -232,32 +253,33 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   | Sekcja | Pozycja | Podpozycje | Role |
   |---|---|---|---|
   | Główne | Pulpit (`/`) | — | wszyscy |
-  | Sklep | Katalog | Produkty (Lista produktów `/products`, Dodaj produkt `/products/new`), Ceny `/prices`, Stany magazynowe `/inventory` | wszyscy; „Dodaj produkt” tylko `admin` i `marketing` |
-  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty do wykonania `/orders?refund=pending` i Zwroty płatności `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty), Faktury `/invoices` (`admin`, `support`) | `admin`, `support`, `warehouse` |
-  | Sklep | Klienci `/customers` | — | `admin`, `support` |
-  | Sklep | Dostawa `/delivery` | — | `admin` |
-  | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | wszyscy |
-  | System | Stan systemu `/system` | — | `admin` |
+  | Sklep | Katalog | Produkty `/products`, Kategorie `/categories`, Opinie `/reviews` | wszyscy (Produkty i Kategorie: `catalog.products.view`, Opinie: `catalog.reviews.moderate`) |
+  | Sklep | Magazyn | Magazyny `/warehouses`, Stany magazynowe `/inventory`, Przesunięcia `/stock-transfers` | `inventory.stock.view` |
+  | Sklep | Zamówienia | Lista zamówień `/orders` (`orders.view`), Zwroty pieniędzy `/orders?refund=pending` i Wpłaty do zwrotu `/payment-refunds` (`finance.refunds.manage`), Faktury `/invoices` (`finance.invoices.view`) | każda z tych pozycji ma własne uprawnienie, grupa jest widoczna, gdy widać którąś z nich |
+  | Sklep | Klienci `/customers` | — | `customers.view` |
+  | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | `marketing.promotions.manage`, `marketing.discount_codes.manage` |
+  | System | Stan systemu `/system` | — | `system.status.view` |
+  | System | Metody dostawy `/delivery` (po „Ustawieniach sklepu”) | — | `system.delivery_methods.view` |
 
-  Grupa (Katalog, Zamówienia, Produkty) to przycisk z `aria-expanded` i strzałką; grupa z bieżącą trasą jest rozwinięta
+  Grupa (Katalog, Magazyn, Zamówienia, Raporty, Treści) to przycisk z `aria-expanded` i strzałką; grupa z bieżącą trasą jest rozwinięta
   przy wejściu i przy każdej zmianie trasy (zamyka ją tylko jej przycisk). Bieżąca pozycja ma `aria-current="page"` i tylko ona jest wyróżniona: „Pulpit” jest aktywny wyłącznie
-  na `/` (#251 F15). Formularze i szczegóły podświetlają pozycję listy (`/products/:id` → „Lista produktów”,
-  `/orders/:id` → „Lista zamówień”, `/promotions/:id` → „Promocje”, `/customers/:id` → „Klienci”, `/invoices/:id` → „Faktury”, `/delivery/new` i `/delivery/:id` → „Dostawa”); `/orders?refund=pending` podświetla „Zwroty do
+  na `/` (#251 F15). Formularze i szczegóły podświetlają pozycję listy (`/products/:id` i `/products/new` → „Produkty”,
+  `/orders/:id` → „Lista zamówień”, `/promotions/:id` → „Promocje”, `/customers/:id` → „Klienci”, `/invoices/:id` → „Faktury”, `/delivery/new` i `/delivery/:id` → „Metody dostawy”); `/orders?refund=pending` podświetla „Zwroty do
   wykonania”, a nie „Lista zamówień” (rola bez tej pozycji ma podświetloną „Listę zamówień”). Pozycje do czasu wczytania `/me` wymagające roli są ukryte.
 - **Sidebar zwijany** (od 1024 px): przycisk zwijania (`aria-pressed`, nazwa „Zwiń menu”) przełącza między
   sidebarem rozwiniętym na stałe a zwiniętym do ikon; stan w `localStorage` (`admin.sidebar`), domyślnie rozwinięty.
   W zwiniętym ikona pozycji ma nazwę dostępną z etykiety (etykieta jest ukryta tylko wizualnie), a kursor albo fokus
   w sidebarze rozwija go nad treścią. Bez automatycznego zwijania przy szerokości okna: wybór należy do pracownika.
-- **Topbar**: na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj produktu…”
+- **Topbar** (wygląd: „Wzorzec wyglądu”): na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj…” (nazwa dostępna „Szukaj produktu”; poniżej 640 px bez ikony „Sklep”, który jest też w stopce)
   (`role="search"`, `searchbox` z etykietą). Enter z frazą, która po przycięciu ma 2–100 znaków (punkty kodowe, jak
   liczy API i lista produktów), przechodzi do `/products?q=` z tą frazą. Fraza pusta nic nie robi. Fraza krótsza niż
   2 znaki albo dłuższa niż 100 nie nawiguje: pod polem pojawia się „Wpisz od 2 do 100 znaków.” (połączona z polem
   przez `aria-describedby`, ogłaszana `role="status"`), a fokus zostaje w polu, więc nie ma pozornego wyszukiwania (znaki sterujące i separatory wierszy w frazie liczą się jak
   spacje); link „Sklep” do adresu sklepu w nowej karcie (`rel="noopener"`, nazwa dostępna „Sklep (otwiera
-  się w nowej karcie)”); konto: inicjały z `username`, `username`, polskie etykiety ról po przecinku (`admin` →
-  Administrator, `support` → Obsługa klienta, `warehouse` → Magazyn, `marketing` → Marketing) i menu konta (Reka
-  `DropdownMenu`) z „Wyloguj”. Przycisk konta ma nazwę dostępną z własnej treści („Konto: login role”, WCAG 2.5.3), a
-  poniżej 640 px login i role są tylko wizualnie ukryte. Menu konta jest niemodalne (modalne ukrywa resztę strony
+  się w nowej karcie)”); konto: awatar, imię i nazwisko (bez niego `username`), pierwsza rola Shop pracownika i „+N” (superadministrator: „Superadministrator”; `docs/features/staff-rbac/spec.md`, D11) i menu konta (Reka
+  `DropdownMenu`) z „Profil” i „Wyloguj”; przycisk „Motyw” (menu z wyborem jednej z trzech pozycji, `menuitemradio`) i „Pełny
+  ekran” (Fullscreen API przez `useFullscreen`). Przycisk konta ma nazwę dostępną z własnej treści („Konto: login
+  role”), a poniżej 1024 px login i role są tylko wizualnie ukryte. Menu konta jest niemodalne (modalne ukrywa resztę strony
   przez `aria-hidden` mimo fokusowalnych elementów: axe `aria-hidden-focus`). Bez wczytanego pracownika „Konto”
   i „Wyloguj” też są.
 - **Adres sklepu**: czwarty klucz konfiguracji `VITE_STORE_URL`, czytany przez `readUrl` jak trzy pozostałe: `env.d.ts`,
@@ -283,12 +305,10 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   wybór pozycji zamyka szufladę, a powiększenie okna do 1024 px albo więcej też. Wyjątek: pozycja, która zmieniła
   stronę, daje fokus na H1 nowej strony zamiast powrotu na „Menu” (pozycja, która zostaje na tej samej ścieżce, np.
   z innym filtrem listy, oddaje fokus „Menu”).
-- **Strażniki tras**: `/orders` i `/orders/:id` tylko dla `admin`, `support`, `warehouse`; `/system` tylko dla
-  `admin`. Bez roli (po wczytaniu `/me`, jak `beforeEnter` dla `/products/new`) router przekierowuje na pulpit
+- **Strażniki tras**: `/orders` i `/orders/:id` tylko z `orders.view`; `/system` tylko z `system.status.view`. Bez uprawnienia (po wczytaniu `/me`, jak `beforeEnter` dla `/products/new`) router przekierowuje na pulpit
   z `history.state.denied = true`, a pulpit pokazuje komunikat „Nie masz dostępu do tej strony.” (`role="alert"`);
   przeładowanie pulpitu go nie powtarza. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a layout pokazuje
-  dzisiejszy błąd wczytania pracownika (`staff-error`); dostęp i tak sprawdza API (403 widoku). `/prices` nie dostaje
-  strażnika: API pozwala czytać ceny każdemu pracownikowi z rolą personelu, a zmianę ceny ukrywa już widok (tylko `admin`).
+  dzisiejszy błąd wczytania pracownika (`staff-error`); dostęp i tak sprawdza API (403 widoku).
 - **Konto bez roli personelu** (`/me` z pustą listą ról; API odpowiada mu tylko na `/me`): na każdej trasie, także po
   wejściu z linku, `<main>` zamiast widoku pokazuje H1 „Brak dostępu do panelu” i komunikat „Twoje konto nie ma roli
   w panelu. Skontaktuj się z administratorem.” (`role="alert"`). Menu w sidebarze, szuflada i przycisk „Menu” znikają;
@@ -300,9 +320,17 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   z marginesem 16 px), więc nie zasłaniają przyklejonego do dołu paska zapisu ani topbaru. Błędy nie idą
   do toastu: zostają przy miejscu, którego dotyczą (`role="alert"`).
 - **Ekrany poza layoutem**: problem z logowaniem (`App.vue`) i powrót z logowania (`AuthCallbackView`) dostają wygląd
-  karty na tle aplikacji ze znakiem Worf, komunikatem i przyciskiem „Zaloguj ponownie”. Strony logowania Keycloaka
-  (logowanie, przypomnienie hasła, nowe hasło, kod jednorazowy) mają ten sam wygląd karty z motywu `worf-panel`
-  (`docs/features/admin-totp/spec.md`, T16).
+  karty na tle aplikacji ze znakiem Worf, komunikatem i przyciskiem „Zaloguj ponownie”.
+- **Strony logowania Keycloaka** (motyw `worf-panel`, `docs/features/admin-totp/spec.md`, T16) odtwarzają
+  `auth-card-sign-in` i `auth-card-reset-pass` Paces: karta z formularzem po lewej (znak Worf, nagłówek z podtytułem,
+  pola z ikoną przed polem, przycisk 43 px) i zdjęciem z gradientem po prawej, na jasnym tle z dekoracją, stopka
+  „© rok Worf”, favicon panelu. Motyw zmienia tylko warstwę prezentacji: `template.ftl` i `field.ftl` są kopiami
+  oryginałów `keycloak.v2` ze zmienionym znacznikiem, a formularze, pola ukryte, skrypty, identyfikatory i nazwy pól
+  zostają; pozostałe strony (kod jednorazowy, konfiguracja TOTP, komunikaty) używają oryginalnych szablonów z CSS
+  motywu. Zdjęcie i ikony z licencją w `apps/admin/THIRD_PARTY_NOTICES.md`. Odstępstwa: poniżej 576 px odstęp strony
+  16 px i karty 24 px (wzorzec ma 50 px i zostawia za mało miejsca na formularz); widoczny fokus klawiatury przycisku
+  i linków (wzorzec go nie ma); przycisk pokazywania hasła zostaje; dekoracja tła jest własnym rysunkiem w kolorach
+  Worf.
 - Bezczynność i wylogowanie (`useIdleLogout`, 15 min) bez zmian.
 
 ## Standard listy
@@ -341,12 +369,18 @@ do adresu trafia dopiero zastosowana fraza.
   albo wyszukiwanie jest ustawione (kolejność nie jest filtrem), `Select` „Sortuj” (listy produktów, cen, stanów
   i zamówień), wybór liczby wierszy i przycisk główny listy (np. „Dodaj produkt”) po prawej. Opcja kolejności
   niedozwolona przy bieżących filtrach jest wyłączona z opisem powodu przy opcji i w tekście statusu pod polem.
+  Lista, której ekran wzorca ma w pasku menu rozwijane (opinie: „Eksportuj ▾”, menu statusu), używa `ListMenuButton`
+  (przycisk drugorzędny z ikoną, tekstem i strzałką, menu pod nim); `CsvExportButton` z `menu` jest takim menu.
+  Poniżej 640 px `ListToolbar` pokazuje wyszukiwarkę, przycisk główny i przycisk „Filtry” (liczba ustawionych
+  filtrów, `aria-expanded`), który rozwija pod paskiem filtry, sort i liczbę wierszy; ustawiony filtr nie zwija ich
+  sam. Od 640 px pasek jest jak wyżej. Zwijanie ma wyłącznie `ListToolbar`, więc działa na każdej liście.
 - **Stan w adresie URL**: wyszukiwanie (`q`), filtry (np. `category`, `status`, `refund`), kolejność (`sort`, klucz
   API) i rozmiar strony (`perPage`) są w query stringu (`router.replace`, bez nowego wpisu historii przy każdym znaku); wartość domyślna (`perPage` 25) nie
   trafia do adresu, a do żądania API tylko wtedy, gdy to nie 25 (domyślne API). Pozycja w stronicowaniu (kursor)
-  nie trafia do adresu: przeładowanie wraca na pierwszą stronę, bo stos kursorów jest tylko w pamięci.
+  nie trafia do adresu: trzyma ją pamięć list w karcie przeglądarki („Powrót do listy”), więc przeładowanie wraca na
+  pierwszą stronę.
   - `useListUrlState` obserwuje `route.query`: zmiana z zewnątrz przy zamontowanym widoku (pozycja menu
-    „Zwroty do wykonania” na `/orders`, wyszukiwarka topbaru na `/products`, link „Do obsługi”, Wstecz i Dalej
+    „Zwroty pieniędzy” na `/orders`, wyszukiwarka topbaru na `/products`, link „Do obsługi”, Wstecz i Dalej
     przeglądarki) ustawia filtry, porzuca kursory i zaczyna od pierwszej strony; własny zapis listy przez
     `router.replace` nie wysyła drugiego żądania.
   - Walidacja parametrów przed pierwszym żądaniem: nieznana wartość `status`, `refund`, `sort` albo `perPage` jest pomijana
@@ -356,15 +390,48 @@ do adresu trafia dopiero zastosowana fraza.
     filtruje.
   - E-mail w `q` listy zamówień trafia do adresu, historii przeglądarki i logów dostępu nginx panelu (API i tak dostaje
     `q` w query). Świadomie przyjęte, do uwzględnienia przy RODO (#119).
+- **Powrót do listy** (`src/composables/listMemory.ts`, jedno miejsce dla wszystkich list): powrót do listy pokazuje
+  ją taką, jaką pracownik zostawił: tę samą stronę, wyszukiwanie i filtry, kolejność, rozmiar strony i przewinięcie
+  okna. Pamięć list jest w pamięci karty przeglądarki (bez `localStorage` i `sessionStorage`), po jednym wpisie na
+  listę (nazwa trasy); przeładowanie i nowa karta zaczynają od adresu i pierwszej strony.
+  - Trasa listy ma `meta.list` (wszystkie listy panelu, także bez stronicowania: drzewo kategorii, treści, metody
+    dostawy, magazyny, parametry filtrowalne, oraz karta klienta z listą jego zamówień).
+  - Wstecz i Dalej przeglądarki: adres wpisu historii niesie parametry listy (`useListUrlState`), a strona i
+    przewinięcie wracają z pamięci, gdy zapytanie jest to samo co przy wyjściu. Wpis historii z innymi parametrami
+    otwiera się na pierwszej stronie i bez przewijania.
+  - Nawigacja panelu do listy z innego ekranu (okruszki, linki, pozycja menu) bez żadnego parametru listy jest
+    powrotem: dostaje zapamiętane parametry przekierowaniem strażnika routera (adres je pokazuje, jak po Wstecz; tylko
+    pod tą samą ścieżką, więc karta innego klienta zaczyna od nowa), a potem stronę i przewinięcie. Link z własnymi
+    parametrami listy (zadanie pulpitu, „Zwroty pieniędzy”, wyszukiwarka topbaru) nie jest powrotem: otwiera
+    dokładnie je, od pierwszej strony i bez przewijania, także gdy są takie same jak przy wyjściu. Pozycja menu
+    wskazująca otwartą listę dalej zdejmuje jej filtry.
+  - `useCursorPager` z opcją `memory` (dają ją `useListUrlState().pager` i karta klienta) zapisuje każdą pokazaną
+    stronę: stos kursorów z zapytaniem i licznik `total` pierwszej strony. Lista otwarta powrotem z tym samym
+    zapytaniem prosi od razu o tę stronę kursorem API (jedno żądanie, bez przechodzenia przez wcześniejsze strony)
+    i pokazuje zapamiętany licznik. Odrzucony kursor (400 API) daje pierwszą stronę i usuwa wpis, więc pracownik nie
+    utyka na nieważnym kursorze. Każdy inny błąd tej strony (sieć, brak odpowiedzi, 5xx, 403) lista pokazuje jak błąd
+    zwykłej strony, a wpis zostaje: „Spróbuj ponownie” i następny powrót proszą o tę samą stronę z jej licznikiem. Status
+    HTTP odmowy podaje pagerowi wynik `fetchPage` (`status`). Zapytanie wybrane na ekranie, także po nieudanym, zaczyna od
+    pierwszej strony. Wybór wariantów w formularzach (`PromotionVariantPicker`, `StockTransferVariantPicker`) nie ma
+    `memory`.
+  - Przewinięcie okna jest zapisywane dla listy na ekranie, gdy żadna nawigacja nie trwa (przeglądarka przesuwa okno na
+    starcie Wstecz, a następny ekran przy fokusie nagłówka). Lista wraca do niego po pokazaniu wierszy (`DataTable`,
+    drzewo kategorii), raz na powrót, tylko pod tym samym adresem; zmiana adresu przez listę przed pokazaniem wierszy
+    (filtr po nieudanym żądaniu) je anuluje. Fokus po zmianie strony zostaje według
+    „Dostępność” (H1).
+  - Testy: `tests/listMemory.test.ts` (mechanizm raz: Wstecz, okruszki i menu, link z parametrami, także takimi
+    samymi, starszy wpis historii, filtr po powrocie, odrzucony kursor, chwilowa awaria i brak odpowiedzi, filtr po
+    nieudanym powrocie, inna ścieżka, przeładowanie); pager bez `memory` w `tests/useCursorPager.test.ts`; przekazanie
+    statusu przez listę raz, w `tests/useOrderList.test.ts`.
 - **Pozycje menu a stan listy**: wybór pozycji menu to zwykła nawigacja routera. Listy zapisują filtry do adresu, więc
   adres zawsze je odzwierciedla, a pozycja, której cel jest równy bieżącej lokalizacji, nic nie zmienia (router
-  odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty do wykonania” na otwartej liście zamówień zmienia adres,
+  odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty pieniędzy” na otwartej liście zamówień zmienia adres,
   więc lista przełącza się bez przeładowania. Klik z Ctrl, Cmd, Shift, Alt albo środkowym przyciskiem zostaje
   przeglądarce (nowa karta) i nie zamyka szuflady. Lista rozpoznaje „swój” widok po nazwie trasy, nie po ścieżce.
 - **Rozmiar strony** (każda z sześciu list): 10, 25 albo 50 (`perPage`
-  istniejące w API, maksimum 100). Domyślnie 25; na Cenach i Stanach domyślnie 10, bo tam strona liczy produkty,
+  istniejące w API, maksimum 100). Domyślnie 25; na Stanach domyślnie 10, bo tam strona liczy produkty,
   a każdy ma wiersz na wariant. Zmiana rozmiaru wraca na pierwszą stronę. Wybór wariantów w formularzu promocji (`PromotionVariantPicker`) składa listę z `fetchPricePage` i `priceRows` przez
-  `useCursorPager` (bez `usePriceList`): 25 produktów na stronę, bez wyboru rozmiaru i bez stanu w adresie.
+  `useCursorPager`: 25 produktów na stronę, bez wyboru rozmiaru i bez stanu w adresie.
 - **Stopka**: „Pokazano X–Y” (`role="status"`, numer pierwszego i ostatniego wiersza strony liczony z numeru strony,
   rozmiaru i liczby elementów odpowiedzi; na Cenach i Stanach liczy produkty: „Pokazano produkty X–Y z N”) i pager
   z przyciskami „Poprzednia strona” / „Następna strona” (ikony ze strzałkami, nazwy dostępne) oraz numerem bieżącej
@@ -389,7 +456,7 @@ do adresu trafia dopiero zastosowana fraza.
   Fokus po nieudanym ponowieniu zostaje na „Spróbuj ponownie”; gdy ten znika (403), przechodzi na komunikat błędu
   (`tabindex="-1"`), tabelę albo pusty stan, nigdy na `body` (#337). Lista produktów w razie 403 mówi „Nie masz dostępu
   do produktów.” i nie ma ponowienia.
-- **Lista czytana z bazy** (Produkty, Ceny, Stany, wybór wariantów promocji): gdy API odpowiada `degraded: true`
+- **Lista czytana z bazy** (Produkty, Stany, wybór wariantów promocji): gdy API odpowiada `degraded: true`
   (indeks wyszukiwania nie mógł odpowiedzieć, lista idzie z bazy), nad tabelą jest komunikat „Wyszukiwarka jest chwilowo
   niedostępna…” w regionie `role="status"` `aria-live="polite"`, który jest w stronie zawsze, a zmienia się tylko jego
   tekst (`DegradedNotice`). Lista działa, więc to nie błąd.
@@ -509,7 +576,7 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
   nieznany wynik.
 - **Nowy obiekt.** „Odblokuj formularz” (albo koniec żądania błędem sieci lub 5xx) zostawia szkic z komunikatem „Nie
   wiemy, czy <obiekt> został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym
-  zapisem.” i linkiem do listy (nowa karta). Kolejny zapis z 409 pola unikalnego, `promotion-overlap`, `sku-taken` albo
+  zapisem.” i linkiem do listy (nowa karta). Kolejny zapis z 409 pola unikalnego, `sku-taken` albo
   422 zajętego SKU dostaje dopisek „Możliwe, że utworzył go Twój wcześniejszy zapis.”.
 - **„Odrzuć” paska zapisu** przywraca stan bazowy, a wiedza o serwerze zostaje: nieznany wynik bez zdania o zmianach
   („Nie wiemy, czy zapis się powiódł.”), wynik „Sprawdź stan”, a po 409 jego kontekst (dla wersji „Na serwerze jest inna
@@ -528,7 +595,7 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
 
 ## Pulpit i Stan systemu
 
-Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog` i `queues`) i, dla ról z dostępem do zamówień,
+Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog`, `queues` i `sales`; bez stanu systemu) i, dla pracowników z `orders.view`,
 z `GET /api/v1/admin/orders?perPage=5`. Świeżość danych opisuje
 `docs/features/dashboard-data-freshness/spec.md`: „Odśwież”, odświeżanie co 30 s wstrzymane w ukrytej karcie,
 „Dane z 01.11.2026, 14:03:12” (pełna data i godzina w czasie polskim przez `formatDateTime`, `FreshnessBar`) i komunikat
@@ -544,10 +611,10 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
     i opis „Liczba produktów będzie dostępna po aktualizacji statystyk bazy.”; stopka „Bez zdjęć” z kolejki
     `queues.productsWithoutImages` (tylko gdy rola ją widzi);
   - „Kategorie”: `categoryCount`, link do `/categories` (ekran kategorii dodaje ADMIN-FEATURES);
-  - „Bez zdjęć”: kolejka `queues.productsWithoutImages` (`admin`, `marketing`; dla pozostałych ról kafla nie ma), link do
+  - „Bez zdjęć”: kolejka `queues.productsWithoutImages` (`catalog.products.manage`; bez uprawnienia kafla nie ma), link do
     `/products?images=none`; stopka „Uzupełnij zdjęcia w formularzu produktu” tylko przy liczbie większej od zera.
   Liczba kolejki to `BoundedCount` (do 1000): „1000+” przy `capped`.
-  Kafle sprzedaży (tylko `admin`, przy `sales` różnym od `null`): „Sprzedaż dziś”, „Sprzedaż 7 dni”, „Sprzedaż 30 dni”
+  Kafle sprzedaży (tylko z `reports.sales.view`, przy `sales` różnym od `null`): „Sprzedaż dziś”, „Sprzedaż 7 dni”, „Sprzedaż 30 dni”
   z przychodem, stopką „Zamówienia: N” i „śr. <kwota>” oraz trendem „+12,5% vs wczoraj” / „vs poprzednie 7 dni” /
   „vs poprzednie 30 dni” (zielony przy wzroście, czerwony przy spadku, „brak danych do porównania” bez okresu
   porównawczego); „Dziś” z opisem „Od północy do pełnej godziny, wg godzin zegara.”, a między 0:00 a 1:00 „—” z opisem
@@ -555,18 +622,19 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
 - **„Do obsługi”** (karta z listą linków z liczbami kolejek): każdy wiersz to ikona w pastelowym kółku, etykieta, opis,
   liczba kolejki (`todo-count`, „1000+” przy `capped`, „0” zostaje) i strzałka; wiersz bez kolejki (promocje, kody) nie ma
   liczby; widoczny według ról, a po wczytaniu pulpitu tylko gdy API dało jego kolejkę (nie `null`):
-  - „Opłacone do wysłania” → `/orders?status=paid` (`admin`, `support`, `warehouse`);
-  - „Czekają na płatność” → `/orders?status=new` (`admin`, `support`);
-  - „Zwroty do wykonania” → `/orders?refund=pending` (`admin`, `support`);
-  - „Zwroty po terminie” → `/orders?refund=overdue` (`admin`, `support`);
-  - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`admin`, `warehouse`);
-  - „Niski stan” → `/inventory?level=low_stock` (`admin`, `warehouse`);
-  - „Produkty bez zdjęć” → `/products?images=none` (`admin`, `marketing`);
-  - „Aktywne promocje” → `/promotions?status=active` (`admin`, `marketing`);
-  - „Kody rabatowe” → `/discount-codes?status=active` (`admin`, `marketing`).
-  Każda rola widzi co najmniej jeden wiersz, a rola z kilku widzi każdy raz. Do czasu wczytania `/me` karty nie ma;
+  - „Opłacone do wysłania” → `/orders?status=paid` (`orders.view`);
+  - „Czekają na płatność” → `/orders?status=new` (`orders.pending_payments.view`);
+  - „Zwroty pieniędzy” → `/orders?refund=pending` (`finance.refunds.manage`);
+  - „Zwroty po terminie” → `/orders?refund=overdue` (`finance.refunds.manage`);
+  - „Odrzucone w KSeF” → `/invoices?ksefStatus=rejected` (`finance.invoices.manage`);
+  - „Stany magazynowe” (warianty bez stanu) → `/inventory?level=out_of_stock` (`inventory.stock.change`);
+  - „Niski stan” → `/inventory?level=low_stock` (`inventory.stock.change`);
+  - „Produkty bez zdjęć” → `/products?images=none` (`catalog.products.manage`);
+  - „Aktywne promocje” → `/promotions?status=active` (`marketing.promotions.manage`);
+  - „Kody rabatowe” → `/discount-codes?status=active` (`marketing.discount_codes.manage`).
+  Pracownik widzi wiersz każdego swojego uprawnienia, każdy raz. Do czasu wczytania `/me` karty nie ma;
   do czasu wczytania pulpitu (i po błędzie jego pobrania) wiersze ról pokazują się bez liczb.
-- **„Ostatnie zamówienia”** (role `admin`, `support`, `warehouse`): tabela pięciu najnowszych i link „Wszystkie zamówienia →”.
+- **„Ostatnie zamówienia”** (z `orders.view`): tabela pięciu najnowszych i link „Wszystkie zamówienia →”.
   Kolumny: numer (link), klient, pozycje (`itemCount`), kwota, status. Data zamówienia jest drugą linią komórki
   „Klient”. „Pozycje” są kolumną tylko w karcie szerokiej na co najmniej 40 rem (container query na szerokości karty,
   nie okna: karta ma 2/3 albo całą szerokość pulpitu), węższa pokazuje liczbę pozycji jako trzecią linię komórki
@@ -576,33 +644,34 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   nieudane odświeżenie zostawia pokazane zamówienia i podaje czas ich pobrania).
 - Komunikat „Nie masz dostępu do tej strony.” po przekierowaniu ze strażnika (sekcja „Powłoka”).
 
-**Stan systemu** (`/system`, H1 „Stan systemu”, tylko `admin`, pozycja menu w sekcji System): dzisiejsza zawartość
-sekcji „Stan systemu” w nowym wyglądzie i po polsku (okruszki „Pulpit › Stan systemu”): usługi z polską nazwą (np.
-„Baza danych (PostgreSQL)”, `labels.ts`; nieznana nazwa zostaje jak z API), etykietą „Działa” / „Nie działa”
-(status-success / status-danger) i opóźnieniem, „Zdarzenia czekające na wysłanie” zamiast „Outbox”, tabela kolejek
-(nazwa techniczna jak z API, wiadomości, konsumenci) w przewijanym regionie `role="region"`, porównanie indeksu
-wyszukiwarki z katalogiem (liczba produktów to szacunek bazy, indeks jest „w zgodzie” w granicach 1% szacunku; bez szacunku ekran mówi „Nie można porównać: brak statystyk bazy.”). Zachowanie świeżości z
-`docs/features/dashboard-data-freshness/spec.md` działa na tym ekranie tak samo jak na pulpicie (odświeżanie co 30 s wstrzymane
-w ukrytej karcie, „Dane z 01.11.2026, 14:03:12” (pełna data i godzina polska przez `formatDateTime`), komunikat z czasem
-pokazanych danych), a tekst „Dane z …” ma kontrast `muted-foreground` (#346). Rola inna niż `admin` dostaje z API
-`system: null`, a ekran jest dla niej zablokowany strażnikiem; gdy `/me` się nie wczytał, ekran mówi „Brak danych
-o stanie systemu. Ten ekran jest dla administratorów.”.
+**Stan systemu** (`/system`, H1 „Stan systemu”, uprawnienie `system.status.view`, pozycja menu w sekcji System, tylko do odczytu): dane
+z własnego `GET /api/v1/admin/system` (bez danych sprzedażowych; pulpit nie uruchamia sond). Okruszki „Pulpit › Stan
+systemu”: wersja aplikacji (7 znaków rewizji z `release`, tylko gdy build ją ustawił), usługi z polską nazwą (np. „Baza
+danych (PostgreSQL)”, `labels.ts`; nieznana nazwa zostaje jak z API), etykietą „Działa” / „Nie działa” (status-success /
+status-danger) i opóźnieniem, sekcja „Wiadomości” (kolejki w bazie, w tym „Zdarzenia do wysłania”; jedyne miejsce, które
+pokazuje outbox) i tabela kolejek brokera (nazwa techniczna jak z API i liczba wiadomości, bez kolumny konsumentów:
+worker odbiera przez `basic.get`, więc RabbitMQ zawsze podaje 0) w przewijanym regionie `role="region"`. Brak
+odpowiedzi API zarządzania brokera to „Brak danych o kolejkach”, nie stan prawidłowy. Dane są pobierane przy wejściu
+i po „Odśwież”, bez odpytywania co 30 s i bez nakładających się żądań; `FreshnessBar` pokazuje „Dane z 01.11.2026,
+14:03:12” (czas polski przez `formatDateTime`), a nieudane odświeżenie zostawia dane i podaje ich czas. Pracownik bez
+`system.status.view` dostaje z API 403, a ekran jest dla niego zablokowany strażnikiem. Ekran niczego nie zmienia: bez ponawiania
+wiadomości, restartów, czyszczenia cache i przebudowy indeksu (diagnostyka techniczna: Grafana, Prometheus, Loki).
 
 ## Produkty
 
 - **Lista** (`/products`, H1 „Produkty”): wyszukiwanie, filtr kategorii (Combobox z drzewa, niżej), filtr statusu
-  (Select „Status”: Wszystkie, Szkice, Opublikowane), przycisk główny „Dodaj produkt” (`admin`, `marketing`). Kolumny:
+  (Select „Status”: Wszystkie, Szkice, Opublikowane), przycisk główny „Dodaj produkt” (`catalog.products.manage`). Kolumny:
   Produkt (miniatura 42 px albo szary placeholder tej samej wielkości z ikoną zdjęcia, nazwa jako link do formularza dla
-  każdej roli, pod nią slug adresu wyliczony z nazwy), Kategoria (nazwa głównej), Warianty (`variantCount`), Status (etykieta), Ostatnia zmiana
-  (data, pod nią godzina z sekundami), Akcje („Edytuj” tylko dla `admin` i `marketing`, bo pozostałe role mają formularz
-  tylko do odczytu, i „Podgląd w sklepie” dla opublikowanego, dla każdej roli: `<VITE_STORE_URL>/p<publicId>-<slug>` w nowej
+  każdego pracownika, pod nią slug adresu wyliczony z nazwy), Kategoria (nazwa głównej), Warianty (`variantCount`), Status (etykieta), Ostatnia zmiana
+  (data, pod nią godzina z sekundami), Akcje („Edytuj” tylko z `catalog.products.manage`, bo pozostali mają formularz
+  tylko do odczytu, i „Podgląd w sklepie” dla opublikowanego, dla każdego pracownika: `<VITE_STORE_URL>/p<publicId>-<slug>` w nowej
   karcie). Poniżej 1024 px ukryta Kategoria, poniżej 900 px także Ostatnia zmiana. Po „Wyczyść filtry” fokus trafia
   na pole wyszukiwania.
 - **Combobox kategorii** (`CategoryCombobox`: lista i formularz produktu, ceny i stany): pole z listą wyboru (Reka `Combobox`, rola `combobox` z nazwą z etykiety), opcje to kategorie z drzewa
   `useCategoryTree` w kolejności drzewa, każda z wcięciem według poziomu i pełną ścieżką w nazwie dostępnej
   („Turystyka › Biwak › Namioty”); wpisywanie filtruje po nazwie i ścieżce. Tryb wielokrotny (kategorie dodatkowe
   w formularzu) pokazuje wybrane jako etykiety z przyciskiem „Usuń: Namioty”. Brak nienazwanych przycisków (#250 F13).
-  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś do…” zostaje w oknie). Pole ma
+  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś…” zostaje w oknie). Pole ma
   `aria-activedescendant` tylko przy otwartej liście z podświetloną opcją, nigdy z identyfikatorem elementu spoza DOM.
   Filtr listy (`deselectable`, tryb pojedynczy) nie ma przycisku czyszczenia: wybraną kategorię zdejmuje ponowny wybór
   tej samej albo „Wyczyść filtry”.
@@ -625,10 +694,46 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   („Usunąć wariant czarny / 42?”) i polskim „Zamknij” (#251 F12); nowy, niezapisany wiersz znika bez pytania. Po
   usunięciu wiersza albo osi fokus trafia na nagłówek „Warianty”.
 
+## Kategorie
+
+Ekran `/categories` (działanie: `docs/features/admin-features/spec.md`, „Ekran „Kategorie””) łączy trzy ekrany wzorca:
+ramę, pasek narzędzi, kolumny i przyciski akcji listy kategorii (`apps-ecommerce-categories`), węzeł drzewa ze skórki
+jsTree (`plugins-tree-view`: kropkowane linie poziomów, trójkąt rozwijania, folder wypełniony i otwarty, dokument dla
+liścia, zaznaczenie i cel „do środka” na tle `interface`/15 z promieniem 4 px, menu kontekstowe) i uchwyt przeciągania
+(`plugins-sortable`, 16 px, kursor przesuwania, najechanie w kolorze `interface`). Okna dodania, edycji i przeniesienia
+mają układ „Add New Category” (48 rem, nagłówek nad przerywaną linią, pola po dwa w rzędzie, stopka nad linią).
+
+Odstępstwo (funkcja, zaakceptowane przez właściciela 2026-12-13, D3 planu drzewa): zamiast trójkątnego znacznika jsTree
+linia 2 px w kolorze `interface` z kółkiem na początku, zaczynająca się na wcięciu poziomu docelowego, bo przy
+przenoszeniu na wyższy poziom trójkąt nie pokazuje, na którym poziomie kategoria wyląduje.
+
 ## Ekrany cen, stanów, promocji, kodów i zamówień
 
-Ceny i Stany magazynowe, promocje i kody rabatowe oraz zamówienia (lista i szczegóły z osią czasu) stoją na standardach
+Stany magazynowe, promocje i kody rabatowe oraz zamówienia (lista i szczegóły z osią czasu) stoją na standardach
 z tego dokumentu; ich wygląd i zachowanie opisuje `docs/features/admin-screens/spec.md`.
+
+Zamówienia odtwarzają ekrany Paces `apps-ecommerce-orders` i `apps-ecommerce-order-details` (działanie:
+`docs/features/order-management/spec.md`, „Panel”): kafle kolejek jak `OrderStatisticWidget` (siatka do pięciu
+kolumn), lista ze zwartymi filtrami z ikoną, szczegóły w siatce 3 + 1 z kartą podsumowania (nagłówek z datą, stanami
+i przyciskami, tabela z obramowaniem i wierszami sum jak w „Order Summary”) i historią jak „Shipping Activity”.
+Odstępstwa (funkcja):
+
+- H1 zostaje „Zamówienie numer” jak na pozostałych ekranach szczegółów, więc nagłówek karty nie powtarza numeru;
+  fokus po operacji wraca na H1, bo przyciski stoją w nagłówku karty i znikają z przejściem.
+- Brak kolumny zaznaczania, akcji edycji i usuwania oraz awatara klienta (panel nie ma zaznaczania, zamówienia się nie
+  edytuje ani nie usuwa); zamiast metody płatności kolumna i filtr „Dostawa” (wartość operacyjna dla magazynu).
+- Wiersze sum pokazują tylko to, co liczy API (netto, VAT, brutto, rabaty, dostawa), bez „Sub Total” i podatku
+  w procentach; ostatni wiersz to „Razem brutto”.
+- „Faktury” są w kolumnie bocznej, a „Płatności” i „Kompletacja” w głównej, bo Paces ich nie ma.
+- „Płatność” na liście zawiera też „Zwroty pieniędzy” i „Zwroty po terminie” (zamiast przełączników), a filtr
+  „Data” ma okresy i „Własny zakres” z polami „Od” i „Do”.
+
+Klienci odtwarzają tabelę klientów Paces (`apps-ecommerce-customers`: awatar z inicjałami w kolorze, e-mail, telefon,
+daty, liczby, akcja „Zobacz”) i karty szczegółów zamówienia: „Klient” jak „Customer Details” (awatar 44 px, data
+pierwszego zamówienia w miejscu „Since”, lista kontaktu z ikonami w okręgach), „Zapisane adresy” jak „Shipping Address” (znaczek „Domyślny” jak „Primary
+Address”), „Dane do faktury” jak „Billing Details”, „Podsumowanie” jak siatka „Basic Information” profilu pracownika.
+Odstępstwa (funkcja): bez kafli KPI, zaznaczania, edycji i usuwania (panel klientów tylko czyta); filtr listy
+faktur i zgłoszeń po kliencie pokazuje znacznik z linkiem do karty i przyciskiem zdjęcia filtru (`CustomerFilterMarker`).
 
 ## Responsywność
 
@@ -647,7 +752,7 @@ z tego dokumentu; ich wygląd i zachowanie opisuje `docs/features/admin-screens/
 
 ## Dostępność
 
-WCAG 2.2 AA dla całego panelu: kontrasty z tokenów (test Vitest), widoczny fokus, link „Przejdź do treści”, nazwy
+Panel nie musi spełniać WCAG; zachowuje: widoczny fokus, link „Przejdź do treści”, nazwy
 dostępne każdej kontrolki (także ikon, comboboxów i przycisków rozwijania), kolejność fokusu zgodna z układem (wyjątek: w formularzach produktu, promocji i kodu rabatowego oraz na szczegółach
 zamówienia i karcie klienta kolumna boczna stoi w DOM przed główną, więc Tab zaczyna od niej), fokus nigdy nie spada na `body` po akcji (zmiana strony: powłoka przenosi go na H1 nowej strony,
 sekcja „Powłoka”; zamknięcie okna, błąd, usunięcie elementu), cele kliknięcia co
@@ -665,25 +770,25 @@ Migracja nie usunęła żadnej funkcji ani informacji panelu. Funkcje, które ma
 | filtry statusu (produkty, promocje, kody) | Select z wartościami: Wszystkie i statusy |
 | opuszczenie formularza z niezapisanymi zmianami, usunięcie wariantu | okna strażnika zmian i `ConfirmDialog` (produkt, promocje, kody) |
 | wynik zapisu, publikacji i wycofania | toast i fokus według „Standardu formularza” (produkt, promocje, kody, ceny, stany, zamówienia) |
-| wejście przez rolę bez dostępu na `/orders` | strażnik trasy i komunikat na pulpicie (403 widoku zostaje jako zabezpieczenie) |
-| role i wylogowanie w topbarze | polskie nazwy ról i „Wyloguj” w menu konta |
+| wejście pracownika bez `orders.view` na `/orders` | strażnik trasy i komunikat na pulpicie (403 widoku zostaje jako zabezpieczenie) |
+| role i wylogowanie w topbarze | nazwy ról Shop i „Wyloguj” w menu konta |
 | teksty pustych list | teksty ze „Standardu listy” (wszystkie listy) |
 | kolumny tabel przy każdej szerokości | kolumny niższego priorytetu jako linie komórki głównej na wąskim ekranie (wszystkie listy) |
 
 Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma test, który ją wykonuje):
 
-- **Powłoka**: menu według ról (ukrywanie do wczytania `/me`), nazwa i role pracownika, wylogowanie, wylogowanie po
+- **Powłoka**: menu według uprawnień (ukrywanie do wczytania `/me`), nazwa i role pracownika, wylogowanie, wylogowanie po
   15 min bezczynności, błąd wczytania pracownika, problem z logowaniem z „Zaloguj ponownie”.
-- **Pulpit i Stan systemu**: liczniki katalogu (szacunkowa liczba produktów, kategorie, bez zdjęć z ostrzeżeniem), kafle sprzedaży z porównaniem (tylko `admin`), kolejki „Do obsługi” z liczbami, usługi ze stanem
+- **Pulpit i Stan systemu**: liczniki katalogu (szacunkowa liczba produktów, kategorie, bez zdjęć z ostrzeżeniem), kafle sprzedaży z porównaniem (tylko z `reports.sales.view`), kolejki „Do obsługi” z liczbami, usługi ze stanem
   i opóźnieniem, zdarzenia outboxu, kolejki (nazwa, wiadomości, konsumenci), porównanie indeksu, „Odśwież”,
   odświeżanie co 30 s z pauzą w ukrytej karcie, „Dane z …”, błąd z czasem danych.
 - **Produkty**: wyszukiwanie od 2 znaków, filtr kategorii (z podkategoriami) i statusu, stronicowanie, miniatury, link
-  do edycji, „Dodaj produkt” według roli; formularz: nazwa, krótki opis, kategoria główna i dodatkowe, klasa podatkowa, zdjęcia (wysyłanie wielu po kolei
+  do edycji, „Dodaj produkt” według uprawnienia `catalog.products.manage`; formularz: nazwa, krótki opis, kategoria główna i dodatkowe, klasa podatkowa, zdjęcia (wysyłanie wielu po kolei
   ze statusem i ponowieniem, limit 10, alt, usunięcie, błędy 422 zdjęć), warianty (osie 0–2, zmiana nazwy,
   przestawianie, usuwanie, wiersze 1–100, blokada osi po publikacji z wyjaśnieniem, błędy sekcji), zapis, publikacja,
   wycofanie, obsługa 409 i 422, tryb tylko do odczytu, ignorowanie odpowiedzi po opuszczeniu.
-- **Ceny**: wyszukiwanie, filtr kategorii, stronicowanie, wiersz na wariant, brutto, netto, VAT i stawka, zmiana ceny
-  (`admin`) z obsługą wersji, 409 i blokady promocją, historia ceny z „Pokaż więcej” i źródłem zmiany.
+- **Ceny**: zmiana ceny (`pricing.prices.change`) z obsługą wersji, 409 i blokady promocją oraz historia ceny z „Pokaż więcej”
+  i źródłem zmiany w karcie „Ceny i stany” formularza produktu; eksport cen „Eksportuj ceny” na liście produktów.
 - **Stany**: wyszukiwanie, filtr kategorii, stronicowanie, fizyczny, zarezerwowany i dostępny stan, poziom, wariant bez
   rekordu („—”), przyjęcie z kluczem idempotencji, korekta z powodem i notatką, obsługa 409 i 422, historia z „Pokaż
   więcej” i ponowieniem kolejnej strony.
@@ -693,7 +798,7 @@ Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma te
 - **Kody rabatowe**: lista z filtrem statusu i wyszukiwaniem po początku kodu (limit 32 znaków z komunikatem),
   kolumny kodu, rabatu, minimum, okresu, użyć i statusu, formularz z regułami pól (`termsLocked`, `limitLocked`),
   kwoty w złotych, obsługa 409 i 422.
-- **Zamówienia**: lista z filtrem statusu, przełącznikiem zwrotów (kwota, termin, „Po terminie”), wyszukiwaniem po
+- **Zamówienia**: lista z filtrami statusu, płatności (z wyborem zwrotów: kwota, termin, „Po terminie”), dostawy i daty, wyszukiwaniem po
   Enterze i stronicowaniem; szczegóły: kontakt, adres, pozycje z promocją i rabatem z kodu, sumy, daty statusów,
   termin płatności dla `new`, powód anulowania, historia z aktorem i notatką, zwrot (kwota, termin, wykonanie,
   płatność do zwrotu), przejścia z `allowedTransitions` z notatką (wymaganą przy anulowaniu i zwrocie), wykonanie
@@ -711,7 +816,7 @@ elementach, więc jedna zmiana poprawia wszystkie widoki:
 | 1 | odstępy (`AppLayout`, siatki widoków) | 12 px między kartami i kolumnami |
 | 1 | `Card`, `FormSection` | nagłówek z przerywaną linią, opis i akcje karty, treść 20 px |
 | 1 | wagi kroju (`tokens.css`) | według „Tokeny i typografia”: nazwy, etykiety i przyciski 500 |
-| 1 | `Button`, `Input`, `SelectTrigger` | 37 px; przyciski obrysowane z jasną ramką |
+| 1 | `Button`, `Input`, `SelectTrigger` | 37 px; przyciski obrysowane z ramką pól |
 | 1 | `RowActions` | 30 px, jasna ramka |
 | 1 | `ListToolbar` i paski list | jeden rząd, nazwa filtra w liście wyboru |
 | 2 | `ListPager` | kwadraty 30 px, bieżąca strona wypełniona |
@@ -737,7 +842,6 @@ otwarte z komentarzem, czego brakuje; właściciel sprawdza tę tabelę przed me
 |---|---|---|---|
 | #250 | F8 fokus po zdjęciach, F11 kontrast przycisków, F13 nazwy rozwijania kategorii, F14 ogłaszanie błędu uploadu, F16 fokus po wyniku akcji | Produkty, Standard formularza | testy komponentów F8, F14, F16; E2E: axe na `/products` i formularzu bez `color-contrast` i bez nienazwanych przycisków |
 | #251 | F9 nagłówek błędu produktu, F10 stare wiersze po błędzie, F12 okno usunięcia wariantu, F15 aktywny „Dashboard” | Produkty, Standard listy, Powłoka | testy komponentów F9, F10, F12; F15 `AppMenu.test.ts` |
-| #346 | kontrast „Dane z …” | Pulpit, Stan systemu | E2E: kontrast tekstu „Dane z …” ≥ 4,5:1 i axe bez `color-contrast` |
 
 Zgłoszenia #135, #260, #261, #272, #273, #304, #336, #337, #343, #393, #446, #507 i #508 zamyka ADMIN-SCREENS (#462),
 których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę weryfikacji.
@@ -768,8 +872,8 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 1. Pakiety interfejsu w `apps/admin/package.json` to dokładnie te z tabeli „Biblioteka komponentów”, a ich licencje
    (MIT, ISC albo Apache-2.0) i wersje są w ADR `docs/adr/admin-ui-library.md`; pakietów dawnej biblioteki nie ma
    w `package.json` i żaden plik `src/` ich nie importuje (blokuje to `no-restricted-imports`).
-2. `tests/tokens.test.ts` sprawdza kontrast każdej pary z tabeli tokenów i przechodzi; zmiana `muted-foreground` na
-   `#6b7280` albo `input-border` na `#dfe2e8` sprawia, że test nie przechodzi.
+2. Tokeny mają wartości z tabeli „Tokeny i typografia”; klasa `dark` na `<html>` (wybór „Ciemny” w topbarze,
+   zapamiętany po przeładowaniu) daje wartości z kolumny „Ciemny”.
 3. ESLint zgłasza błąd dla `bg-[#fff]`, `text-[rgb(0,0,0)]`, `border-[color:red]` i `bg-[oklch(0.5_0.1_50)]`
    w klasie szablonu `.vue` i w łańcuchu w `<script>`/`.ts`, dla `bg-red-500` (nieznana klasa), dla statycznego
    `style="color: red"` i dla bloku `<style>` w dowolnym pliku `.vue` i dla koloru w dowolnym pliku `src/` (także `src/main.ts`); nie zgłasza go
@@ -779,7 +883,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
    `font-display: swap`),
    a `apps/admin/THIRD_PARTY_NOTICES.md` ma wpis licencji OFL z adresem źródła, wersją i SHA-256 plików.
 5. Test E2E `e2e/tests/admin-design.spec.ts` uruchamia axe z regułami `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`,
-   `wcag22aa` przy 1280 i 768 px na ekranach: Pulpit, lista produktów, formularz produktu (także z oknem niezapisanych
+   `wcag22aa` bez `color-contrast` przy 1280 i 768 px na ekranach: Pulpit, lista produktów, formularz produktu (także z oknem niezapisanych
    zmian), otwarta szuflada menu i menu konta, i nie dostaje żadnego naruszenia.
 6. Pierwszy Tab na każdej stronie panelu trafia na „Przejdź do treści”, a Enter
    przenosi fokus do `<main>`; na `/orders/<id>` tylko „Lista zamówień” ma `aria-current="page"`, a „Pulpit” nie jest
@@ -812,15 +916,15 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
     że zapis jest ogłoszony w regionie `aria-live`.
 16. Pulpit: „Odśwież”, „Dane z …” i odświeżanie co 30 s wstrzymane w ukrytej karcie działają (testy
     `dashboard-data-freshness` przechodzą dla pulpitu i dla `/system`); kafel „Produkty” jest linkiem do `/products`;
-    „Do obsługi” pokazuje wiersze według ról z sekcji pulpitu (test komponentu dla każdej roli); „Ostatnie zamówienia”
-    pokazuje do 5 zamówień z `itemCount` dla ról z dostępem i nie wysyła `GET /orders` dla `marketing`.
-17. `/system` dla `admin` pokazuje usługi z „Działa”/„Nie działa” i „Zdarzenia czekające na wysłanie”; kryteria
-    świeżości z `dashboard-data-freshness` przechodzą na tym ekranie; `marketing` wchodzący na `/system` albo
+    „Do obsługi” pokazuje wiersze według uprawnień z sekcji pulpitu (test komponentu dla każdego uprawnienia); „Ostatnie zamówienia”
+    pokazuje do 5 zamówień z `itemCount` pracownikom z `orders.view` i nie wysyła `GET /orders` pracownikowi bez niego.
+17. `/system` dla pracownika z `system.status.view` pokazuje usługi z „Działa”/„Nie działa” i „Zdarzenia czekające na wysłanie”; kryteria
+    świeżości z `dashboard-data-freshness` przechodzą na tym ekranie; pracownik bez `system.status.view` albo `orders.view` wchodzący na `/system` albo
     `/orders` ląduje na pulpicie z komunikatem „Nie masz dostępu do tej strony.”, który nie wraca po przeładowaniu.
-18. Topbar: Enter w „Szukaj produktu…” z „buty” przechodzi do `/products?q=buty` (także gdy lista produktów jest
+18. Topbar: Enter w polu „Szukaj produktu” z „buty” przechodzi do `/products?q=buty` (także gdy lista produktów jest
     już otwarta: lista pokazuje wyniki dla „buty” od pierwszej strony); Enter z „b”, z samymi spacjami albo ze 101
     znakami nie zmienia trasy, a fraza „b” i 101 znaków pokazują „Wpisz od 2 do 100 znaków.”; link „Sklep” ma adres
-    z `VITE_STORE_URL` i otwiera nową kartę; role są po polsku. `docker/40-admin-config.sh` bez `VITE_STORE_URL`
+    z `VITE_STORE_URL` i otwiera nową kartę; topbar pokazuje nazwy ról Shop. `docker/40-admin-config.sh` bez `VITE_STORE_URL`
     kończy start błędem z nazwą zmiennej, także dla pustej wartości i białego znaku, a z czterema zmiennymi zapisuje
     `config.js` z czterema kluczami (test `infra/k8s/tests/test_admin_config.py` uruchamia skrypt w `sh`
     z katalogiem wyjścia w katalogu tymczasowym; biegnie w `make -C infra/k8s check`); `test_workloads.py` i test
@@ -874,7 +978,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 
 Podjęte przez właściciela 2026-11-12: dwa epiki (ten bez API, potem ADMIN-FEATURES); panel używa Tailwind
 CSS 4 i shadcn-vue (Reka UI, Lucide); ciemny sidebar z grupami i zagnieżdżonym menu, okruszki,
-pastelowe kafle KPI z kropką w stopce, WCAG 2.2 AA. Wzorzec wyglądu wybrany 2026-12-06 (sekcja „Wzorzec wyglądu”):
+pastelowe kafle KPI z kropką w stopce. Wzorzec wyglądu wybrany 2026-12-06 (sekcja „Wzorzec wyglądu”):
 płaskie białe karty bez cienia, granatowy sidebar, szary pasek tytułu strony, granatowe linki i przyciski główne
 z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 
@@ -884,7 +988,7 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D3. Migracja nie usuwa żadnej istniejącej funkcji (sekcja „Zachowane funkcje”). Elementy wzorca bez danych albo
   funkcji w API nie są pokazywane w tym epiku: powiadomienia, liczniki w menu,
   KPI i wykres sprzedaży, „Najczęściej kupowane”, kolumny SKU, Stan, Cena i Zamówienia na liście produktów,
-  przełącznik siatka/lista, filtr zakresu cen, menu „Nowy”, pełny ekran, ustawienia, szybkie akcje, pozycje Klienci,
+  przełącznik siatka/lista, filtr zakresu cen, menu „Nowy”, ustawienia, szybkie akcje, pozycje Klienci,
   Kategorie, Raporty i Dziennik zmian; zaznaczanie list.
 - D4. Lista produktów nie ma rzędu kafli KPI; kafle są tylko na pulpicie.
 - D5. Pole wyszukiwania w topbarze szuka produktów (przejście do listy z frazą 2–100 znaków; krótsza nie nawiguje
@@ -892,13 +996,13 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D6. Nowa zmienna `VITE_STORE_URL` (compose i chart) dla linku „Sklep” i akcji „Podgląd w sklepie”.
 - D7. Telefon: lista i szczegóły zamówienia zaprojektowane pod telefon, okna mieszczą się na ekranie,
   a każdy ekran spełnia reflow przy 320 px (WCAG 1.4.10) z dostępem do wszystkich informacji i funkcji.
-- D8. Zawartość pulpitu: kafle katalogu, kafle sprzedaży (tylko `admin`), „Do obsługi” jako linki według ról, „Ostatnie zamówienia”; „Stan systemu” na
-  `/system` tylko dla `admin`.
-- D9. Rozmiary strony 10/25/50, domyślnie 25 (Ceny i Stany: 10 produktów); filtry w adresie, pozycja stronicowania nie.
-- D10. Strażniki tras `/orders` i `/system`; `/prices` bez strażnika, bo API daje ceny każdemu pracownikowi z rolą personelu.
+- D8. Zawartość pulpitu: kafle katalogu, kafle sprzedaży (tylko z `reports.sales.view`), „Do obsługi” jako linki według uprawnień, „Ostatnie zamówienia”; „Stan systemu” na
+  `/system` tylko z `system.status.view`.
+- D9. Rozmiary strony 10/25/50, domyślnie 25 (Stany: 10 produktów); filtry w adresie, pozycja stronicowania nie.
+- D10. Strażniki tras `/orders` i `/system`.
 - D11. Zgłoszenia z opisu epiku są zamykane w całości (także #250, #260, #304, #337 i #393, w opisie „częściowo”);
   każde zamyka dopiero pozytywny wynik jego weryfikacji (sekcja „Zgłoszenia zamykane przez epik”). Ten epik zamyka
-  #250, #251 i #346, pozostałe zamyka ADMIN-SCREENS.
+  #250 i #251, pozostałe zamyka ADMIN-SCREENS.
 - D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: skill `qa` i agent `verifier` przy 1280, 768 i 375 px (także
   wizualnie i przejściem klawiaturą), zrzuty ekranu każdego ekranu do przeglądu, ręczne sprawdzenie klawiaturą przez
   właściciela przy odbiorze.
@@ -907,12 +1011,9 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 - D14. Podział na dwie części (2026-11-12): ten dokument (fundament, powłoka, pulpit, „Stan systemu”, produkty,
   standardy) i ekrany cen, stanów, promocji, kodów i zamówień (`docs/features/admin-screens/spec.md`).
 - D15. Wzorzec wyglądu jest nadrzędny (2026-12-10): panel odtwarza jego wygląd; odstępstwo tylko wtedy, gdy wymaga go
-  dostępność (WCAG 2.2 AA) albo rzeczywista potrzeba funkcjonalna panelu, i każde jest opisane w tej specyfikacji
-  z powodem. Bez własnych wariantów stylistycznych. Wynikające z tego ustalenia z audytu (sekcja „Dopasowanie
-  wyglądu do wzorca”): topbar w kolorze tła; ramki możliwie jasne, 3:1 tylko na polach tekstowych, listach wyboru
-  i polach zaznaczenia (WCAG 1.4.11; ramka wzorca ma ok. 1,3:1), reszta ramek jasna jak we wzorcu; filtr listy pokazuje
-  swoją nazwę w polu wyboru („Status: Wszystkie”), bo pole bez widocznej etykiety po wyborze wartości nie mówi, co
-  filtruje (WCAG 3.3.2). Szary topbar i jednorzędowy pasek filtrów zaakceptowane; na telefonie pasek zostaje
+  rzeczywista potrzeba funkcjonalna panelu albo obsługa klawiatury, etykiety i widoczny fokus, i każde jest opisane
+  w tej specyfikacji z powodem. Bez własnych wariantów stylistycznych. Filtr listy pokazuje swoją nazwę w polu wyboru
+  („Status: Wszystkie”), bo pole bez widocznej etykiety po wyborze wartości nie mówi, co filtruje. Szary topbar i jednorzędowy pasek filtrów zaakceptowane; na telefonie pasek zostaje
   responsywny (sekcja „Wzorzec wyglądu”). Sidebar zwijany do ikon i topbar przeprojektowany jak we wzorcu, bez jego
   funkcji demonstracyjnych; na telefonie sidebar jest wysuwaną szufladą.
 
@@ -920,7 +1021,7 @@ z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 
 Każda zmiana API i klienta TS (liczniki wyników, kolejki z liczbami, filtr „bez zdjęć”,
 filtr poziomu stanu, klienci, kategorie, akcje masowe, eksport, wyszukiwarka globalna Ctrl+K, dziennik zmian,
-wyszukiwanie częściowe zamówień): ADMIN-FEATURES (#461). Tryb ciemny. Wygląd
+wyszukiwanie częściowe zamówień): ADMIN-FEATURES (#461). Wygląd
 strony logowania Keycloaka. Ostrzeżenie przed wylogowaniem po bezczynności. Cena i stan w formularzu produktu
 (ADMIN-FEATURES). Pełna wersja na telefon poza listą i szczegółami zamówienia.
 
@@ -933,3 +1034,10 @@ strony logowania Keycloaka. Ostrzeżenie przed wylogowaniem po bezczynności. Ce
   w `tests/setup/jsdom-mocks.ts`.
 - **Agent UX** przegląda panel przy 1280, 768 i 375 px; nie zastąpi oceny wyglądu i ręcznego przejścia klawiaturą
   przez właściciela na żywym stosie, dlatego odbiór ma oba kroki.
+- D16. Przegląd wyglądu 2026-12-13 (epik ADMIN-SHELL): panel nie musi spełniać WCAG, więc kolory, ramki i kontrast
+  są z Paces bez poprawek; zostają klawiatura, etykiety i widoczny fokus wyglądem zgodny z Paces. Topbar dostaje
+  wybór motywu (Jasny, Ciemny, Systemowy), pełny ekran i cień po przewinięciu; motyw ciemny to Paces Dark. Ekran Cen
+  (`/prices`) jest usunięty: zmiana ceny jest w formularzu produktu, eksport cen to „Eksportuj ceny” na liście
+  produktów (wszystkie filtry listy), import cen w „Importach”; endpointy cen zostają. Katalog ma jedną pozycję
+  „Produkty”, a dodanie produktu jest przyciskiem listy. Strony logowania Keycloaka zmieniają tylko warstwę
+  prezentacji.

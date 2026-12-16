@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Port\SearchIndexMaintenance;
-use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -114,9 +114,7 @@ final class SearchRefreshIntervalConfigurationTest extends KernelTestCase
 
     private function refreshInterval(string $index): ?string
     {
-        $url = $_SERVER['ELASTICSEARCH_URL'] ?? getenv('ELASTICSEARCH_URL');
-        \assert(\is_string($url));
-        $response = new ElasticsearchClientFactory($url, 1.0)->create(5.0)->indices()->getSettings(['index' => $index]);
+        $response = EnvElasticsearchFactory::create()->create(5.0)->indices()->getSettings(['index' => $index]);
         \assert($response instanceof Elasticsearch);
         $settings = $response->asArray();
         \assert(\is_array($settings[$index]) && \is_array($settings[$index]['settings']) && \is_array($settings[$index]['settings']['index']));

@@ -1,10 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEARCH_DEBOUNCE_MS } from "@/promotions/usePromotionList";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import PromotionsView from "@/views/PromotionsView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -19,7 +21,16 @@ function item(name: string, overrides: Partial<PromotionListItem> = {}): Promoti
   return {
     id: `id-${name}`,
     name,
-    percentOff: 20,
+    type: "catalog",
+    benefitKind: "percent",
+    benefitValue: 20,
+    categoryId: null,
+    categoryName: null,
+    minimumOrderGross: null,
+    combinesWithCatalog: true,
+    combinesWithCart: true,
+    combinesWithCode: true,
+    combinesWithFreeDelivery: true,
     startsAt: "2026-11-10T23:00:00+00:00",
     endsAt: "2026-11-20T23:00:00+00:00",
     status: "planned",
@@ -39,10 +50,10 @@ function queries(): Record<string, unknown>[] {
   return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-async function mountView(roles: StaffMe["roles"] = ["admin"], path = "/promotions") {
+async function mountView(roles: string[] = ["admin"], path = "/promotions") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -87,10 +98,10 @@ describe("PromotionsView", () => {
     expect(crumbs.get("[aria-current=page]").text()).toBe("Promocje");
   });
 
-  it("shows a row per promotion with the percent, the Polish times, the status and the variant count", async () => {
+  it("shows a row per promotion with the type, the benefit, the Polish times, the status and the scope", async () => {
     serve({
       "": {
-        items: [item("Jesień w górach", { status: "active", variantCount: 12 }), item("Wiosna", { status: "ended", percentOff: 5 })],
+        items: [item("Jesień w górach", { status: "active", variantCount: 12 }), item("Wiosna", { status: "ended", benefitValue: 5 })],
         next: null,
       },
     });
@@ -101,24 +112,39 @@ describe("PromotionsView", () => {
     const first = rows[0]!;
     expect(first.get("[data-testid=promotion-link]").text()).toBe("Jesień w górach");
     expect(first.get("[data-testid=promotion-link]").attributes("href")).toBe(`/promotions/${encodeURIComponent("id-Jesień w górach")}`);
-    expect(first.get("[data-testid=promotion-percent]").text()).toBe("20%");
-    expect(first.get("[data-testid=promotion-starts]").text()).toBe("11.11.2026, 00:00:00");
-    expect(first.get("[data-testid=promotion-ends]").text()).toBe("21.11.2026, 00:00:00");
+    expect(first.get("[data-testid=promotion-type]").text()).toBe("Katalogowa");
+    expect(first.get("[data-testid=promotion-benefit]").text()).toBe("20%");
+    expect(first.get("[data-testid=promotion-starts]").text()).toBe("11.11.202600:00");
+    expect(first.get("[data-testid=promotion-ends]").text()).toBe("21.11.202600:00");
     expect(first.get("[data-testid=promotion-status]").text()).toBe("Aktywna");
-    expect(first.get("[data-testid=variant-count]").text()).toBe("12");
+    expect(first.get("[data-testid=promotion-scope]").text()).toBe("Warianty: 12");
     expect(rows[1]!.get("[data-testid=promotion-status]").text()).toBe("Zakończona");
-    expect(rows[1]!.get("[data-testid=promotion-percent]").text()).toBe("5%");
+    expect(rows[1]!.get("[data-testid=promotion-benefit]").text()).toBe("5%");
   });
 
-  it("has the columns Nazwa, Obniżka, Początek, Koniec, Status, Warianty and Akcje, and the start and the end as lines of the cell Nazwa below 1024 px", async () => {
+  it("has the columns Nazwa, Rodzaj, Obniżka, Zasięg, Początek, Koniec, Status and Akcje, and the start and the end as lines of the cell Nazwa below 1024 px", async () => {
     serve({ "": { items: [item("A")], next: null } });
     wrapper = await mountView();
 
     const headers = wrapper.findAll("th[scope=col]").map((header) => header.text());
-    expect(headers).toEqual(["Nazwa", "Obniżka", "Początek", "Koniec", "Status", "Warianty", "Akcje"]);
+    expect(headers).toEqual(["Nazwa", "Rodzaj", "Obniżka", "Zasięg", "Początek", "Koniec", "Status", "Akcje"]);
     const row = wrapper.get("[data-testid=promotion-row]");
-    expect(row.get("[data-testid=line-starts]").text()).toBe("Początek: 11.11.2026, 00:00:00");
-    expect(row.get("[data-testid=line-ends]").text()).toBe("Koniec: 21.11.2026, 00:00:00");
+    expect(row.get("[data-testid=line-starts]").text()).toBe("Początek: 11.11.2026, 00:00");
+    expect(row.get("[data-testid=line-ends]").text()).toBe("Koniec: 21.11.2026, 00:00");
+  });
+
+  it.each([
+    ["an amount of a catalog promotion", { benefitKind: "amount", benefitValue: 1550 }, "15,50 zł", "Warianty: 3"],
+    ["a category", { categoryId: "c-1", categoryName: "Namioty" }, "20%", "Kategoria: Namioty"],
+    ["a category that no longer exists", { categoryId: "c-1", categoryName: null }, "20%", "Kategoria (usunięta)"],
+    ["a cart discount with a minimum", { type: "cart", benefitKind: "percent", benefitValue: 10, minimumOrderGross: 30000, variantCount: 0 }, "10%", "od 300,00 zł"],
+    ["a free delivery", { type: "cart", benefitKind: "free_delivery", benefitValue: null, minimumOrderGross: 20000, variantCount: 0 }, "Darmowa dostawa", "od 200,00 zł"],
+  ] as const)("shows %s: the benefit and the scope as the API describes them", async (_name, overrides, benefit, scope) => {
+    serve({ "": { items: [item("A", overrides as Partial<PromotionListItem>)], next: null } });
+    wrapper = await mountView();
+
+    expect(wrapper.get("[data-testid=promotion-benefit]").text().replace(/\s/g, " ")).toBe(benefit);
+    expect(wrapper.get("[data-testid=promotion-scope]").text().replace(/\s/g, " ")).toBe(scope);
   });
 
   it.each([
@@ -153,11 +179,28 @@ describe("PromotionsView", () => {
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions");
   });
 
-  it("has no search: the API cannot search promotions", async () => {
+  it("searches by a part of the name after a pause in typing and writes it to the address", async () => {
     serve({ "": { items: [item("A")], next: null } });
     wrapper = await mountView();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const search = wrapper.get("[data-testid=search]");
+    expect(search.attributes("aria-label")).toBe("Szukaj po nazwie");
+    expect(search.attributes("maxlength")).toBe("100");
 
-    expect(wrapper.find("[data-testid=search]").exists()).toBe(false);
+    await search.setValue("zim");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    expect(queries().at(-1)).toEqual({ q: "zim" });
+    expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions?q=zim");
+  });
+
+  it("filters by type with the Select „Rodzaj” and writes it to the address", async () => {
+    serve({ "": { items: [item("A")], next: null } });
+    wrapper = await mountView(["admin"], "/promotions?type=cart");
+
+    expect(queries()).toEqual([{ type: "cart" }]);
+    expect(wrapper.get("[data-testid=type-filter]").text()).toBe("Rodzaj: Koszykowe");
   });
 
   describe("the state in the address", () => {
@@ -192,7 +235,7 @@ describe("PromotionsView", () => {
       expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Aktywne");
     });
 
-    it("clears the filter and the page size with „Wyczyść filtry”, and puts the focus in the filter", async () => {
+    it("clears the filter and the page size with „Wyczyść filtry”, and puts the focus in the search", async () => {
       serve({ "": { items: [item("A")], next: null } });
       wrapper = await mountView(["admin"], "/promotions?status=active&perPage=10");
       mocks.get.mockClear();
@@ -203,7 +246,7 @@ describe("PromotionsView", () => {
       expect(queries()).toEqual([{}]);
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/promotions");
       expect(wrapper.find("[data-testid=clear-filters]").exists()).toBe(false);
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=status-filter]").element);
+      expect(document.activeElement).toBe(wrapper.get("[data-testid=search]").element);
     });
   });
 
@@ -282,7 +325,7 @@ describe("PromotionsView", () => {
   });
 
   describe("roles", () => {
-    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as StaffMe["roles"][][])(
+    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as string[][][])(
       "offers adding a promotion and editing a row to the roles %j",
       async (roles) => {
         serve({ "": { items: [item("A")], next: null } });
@@ -296,7 +339,7 @@ describe("PromotionsView", () => {
       },
     );
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as StaffMe["roles"][][])(
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as string[][][])(
       "does not offer adding or editing to the roles %j, who still see the list and open a promotion by its link",
       async (roles) => {
         serve({ "": { items: [item("A")], next: null } });
@@ -322,7 +365,7 @@ describe("PromotionsView", () => {
       expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as string[][][])("is not there for %j", async (roles) => {
       serve({ "": { items: [item("A")], next: null } });
       wrapper = await mountView(roles);
 

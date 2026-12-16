@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Ordering\Persistence;
 use App\Ordering\Application\Port\BackofficeOrderFilter;
 use App\Ordering\Application\Query\BackofficeOrderSort;
 use App\Ordering\Domain\OrderStatus;
+use App\Ordering\Domain\PaymentState;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeOrderReader;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
 use App\Tests\Support\RecordingConnection;
@@ -94,6 +95,76 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
     }
 
     /**
+     * @return iterable<string, array{PaymentState, BackofficeOrderSort, string}>
+     */
+    public static function paymentFirstPages(): iterable
+    {
+        yield 'awaiting payment, newest first' => [PaymentState::Awaiting, BackofficeOrderSort::PlacedDescending, 'ordering_order_payment_state_placed_idx'];
+        yield 'refund pending, oldest first' => [PaymentState::RefundPending, BackofficeOrderSort::PlacedAscending, 'ordering_order_payment_state_placed_idx'];
+        yield 'awaiting payment, highest amount first' => [PaymentState::Awaiting, BackofficeOrderSort::TotalDescending, 'ordering_order_payment_state_total_idx'];
+    }
+
+    /**
+     * The paid orders are most of the table and the partial indexes leave them out: the other states are a few percent.
+     */
+    #[DataProvider('paymentFirstPages')]
+    public function testTheFirstPageOfAPaymentStateOtherThanPaidIsServedByItsPartialIndexWithoutASort(PaymentState $state, BackofficeOrderSort $sort, string $index): void
+    {
+        $recording = RecordingConnection::like($this->connection);
+        $reader = new DbalBackofficeOrderReader($recording, new BoundedCounter($recording));
+
+        $reader->page(new BackofficeOrderFilter(null, false, null, null, $sort, paymentState: $state), null, 26);
+        $plan = $recording->planOfTheLastQuery($this->connection);
+
+        self::assertStringContainsString($index, $plan);
+        self::assertStringNotContainsString('Sort', $plan);
+        self::assertStringNotContainsString('Seq Scan', $plan);
+    }
+
+    /**
+     * A status that the payment state rarely or never has (delivered and awaiting) is not found by reading every order
+     * of the state: the first page and the count go straight to the orders of both.
+     */
+    public function testTheFirstPageAndTheCountOfAStatusWithAPaymentStateAreServedByTheirPartialIndex(): void
+    {
+        $recording = RecordingConnection::like($this->connection);
+        $reader = new DbalBackofficeOrderReader($recording, new BoundedCounter($recording));
+        $filter = new BackofficeOrderFilter(OrderStatus::Delivered, false, null, null, BackofficeOrderSort::PlacedDescending, paymentState: PaymentState::Awaiting);
+
+        $reader->page($filter, null, 26);
+        $page = $recording->planOfTheLastQuery($this->connection);
+        $reader->count($filter);
+        $count = $recording->planOfTheLastQuery($this->connection);
+
+        self::assertStringNotContainsString('Sort', $page);
+        foreach ([$page, $count] as $plan) {
+            self::assertStringContainsString('ordering_order_payment_state_status_placed_idx', $plan);
+            self::assertStringNotContainsString('Seq Scan', $plan);
+        }
+    }
+
+    /**
+     * A method without orders (a new one) is not read through the whole table: the first page and the count.
+     */
+    public function testTheFirstPageAndTheCountOfARareDeliveryMethodAreServedByItsIndex(): void
+    {
+        $recording = RecordingConnection::like($this->connection);
+        $reader = new DbalBackofficeOrderReader($recording, new BoundedCounter($recording));
+        $filter = new BackofficeOrderFilter(null, false, null, null, BackofficeOrderSort::PlacedDescending, deliveryMethodId: '0192f0c4-7c1a-7c4e-9a6e-0000000000c1');
+
+        $reader->page($filter, null, 26);
+        $page = $recording->planOfTheLastQuery($this->connection);
+        $reader->count($filter);
+        $count = $recording->planOfTheLastQuery($this->connection);
+
+        foreach ([$page, $count] as $plan) {
+            self::assertStringContainsString('ordering_order_delivery_method_placed_idx', $plan);
+            self::assertStringNotContainsString('Seq Scan', $plan);
+        }
+        self::assertStringNotContainsString('Sort', $page);
+    }
+
+    /**
      * Paid and new orders in fifties (2 % each, as in a shop the orders leave these statuses quickly), the rest delivered,
      * and a returned order with a refund for every thousandth: every other of them is completed (a completed refund is not in the summary of the pending ones).
      */
@@ -104,7 +175,7 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
                     total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline,
-                    paid_at, payment_id, shipped_at, delivered_at, returned_at, pending_refund_amount, pending_refund_due_at, version
+                    paid_at, payment_id, shipped_at, delivered_at, returned_at, pending_refund_amount, pending_refund_due_at, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-'||(100000 + n), s.status, 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43),
                        substr(md5('e'||n), 1, 12)||'@example.com', 'Jan Kowalski',
@@ -118,6 +189,7 @@ final class DbalBackofficeOrderReaderPlanTest extends KernelTestCase
                        CASE WHEN s.status = 'returned' THEN timestamptz '2026-01-01 03:00:00+00' + n * interval '5 minutes' END,
                        CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN 1000 END,
                        CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN timestamptz '2026-01-01 00:00:00+00' + (n / 1000) * interval '1 day' END,
+                       CASE WHEN s.status = 'returned' AND n % 2000 <> 5 THEN 'refund_pending' WHEN s.status = 'returned' THEN 'refunded' WHEN s.status = 'new' THEN 'awaiting' ELSE 'paid' END,
                        1
                 FROM generate_series(1, :orders) AS n
                 CROSS JOIN LATERAL (SELECT CASE WHEN n % 1000 = 5 THEN 'returned' WHEN n % 50 = 0 THEN 'paid' WHEN n % 50 = 1 THEN 'new' ELSE 'delivered' END AS status) s

@@ -1,17 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type AccountResult, type CustomerOrderList, type CustomerOrderListItem, loadCustomerOrders } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
-import { ScreenMain } from "@/components/ScreenLayout";
-import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
-import { BILLING_DETAILS_PATH } from "./BillingDetailsPage";
+import { Panel } from "@/components/ScreenLayout";
+import { ACCOUNT_TITLE_ID, AccountTitle, LoadFailedAlert } from "./AccountScreen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { navigateTo } from "@/checkout/navigate";
-import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_LABELS } from "./order-format";
+import { HISTORY_PATH, formatOrderMoment, LOAD_FAILED, loginHref, ORDER_STATUS_BADGES, ORDER_STATUS_LABELS } from "./order-format";
 import { OrderPaymentNote } from "./OrderPaymentNote";
 import { SignedOut } from "./SignedOut";
 
@@ -23,6 +22,11 @@ type State = {
   more: "idle" | "loading" | "failed";
   signedOut: boolean;
 };
+
+/** The head and the cells of the table as the template's `.shop-table`; below `md` each row is a card of labelled lines. */
+const HEAD = "border-b border-border px-3 pb-3.5 text-label font-semibold tracking-[0.08em] whitespace-nowrap text-muted-foreground uppercase first:pl-0 last:pr-0 last:text-right";
+const CELL =
+  "px-3 py-[1.125rem] align-middle tabular-nums first:pl-0 last:pr-0 last:text-right max-md:flex max-md:items-center max-md:justify-between max-md:gap-4 max-md:px-0 max-md:py-[0.3125rem] max-md:text-right max-md:before:text-xs max-md:before:text-muted-foreground max-md:before:content-[attr(data-title)]";
 
 const INITIAL: State = { phase: "loading", items: [], nextCursor: null, more: "idle", signedOut: false };
 
@@ -49,6 +53,9 @@ export function OrdersPage() {
   const [attempt, setAttempt] = useState(0);
   // A click while a next page is loading asks for nothing more.
   const busy = useRef(false);
+  // The first order of a next page and what asked for it, for the focus once the page is in.
+  const pendingFocus = useRef<{ index: number; trigger: HTMLElement | null } | null>(null);
+  const table = useRef<HTMLTableElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -65,14 +72,22 @@ export function OrdersPage() {
     setAttempt((current) => current + 1);
   }
 
-  async function showMore(cursor: string) {
+  /**
+   * Loads the next page. Once it is in, the focus goes to the link of its first order (#262) if it is still on what asked
+   * for the page (the button, or the retry that the answer removed): before the paint (#879), so never on the body.
+   */
+  async function showMore(cursor: string, trigger: HTMLElement | null) {
     if (busy.current) return;
     busy.current = true;
+    const retry = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setState((current) => ({ ...current, more: "loading" }));
     const result = await loadCustomerOrders(cursor);
     busy.current = false;
     if (result.status === "ok") {
-      setState((current) => ({ ...current, items: [...current.items, ...result.data.items], nextCursor: result.data.nextCursor, more: "idle" }));
+      setState((current) => {
+        pendingFocus.current = { index: current.items.length, trigger: trigger ?? retry };
+        return { ...current, items: [...current.items, ...result.data.items], nextCursor: result.data.nextCursor, more: "idle" };
+      });
     } else if (result.status === "unauthorized") {
       navigateTo(loginHref(HISTORY_PATH));
       setState((current) => ({ ...current, more: "idle", signedOut: true }));
@@ -81,59 +96,103 @@ export function OrdersPage() {
     }
   }
 
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    pendingFocus.current = null;
+    const active = document.activeElement;
+    if (active === target.trigger || active === document.body || active === null) {
+      table.current?.querySelectorAll<HTMLElement>("[data-order-link]")[target.index]?.focus();
+    }
+  }, [state.items]);
+
   return (
-    <ScreenMain>
-      <AccountTitle>Moje zamówienia</AccountTitle>
+    <>
+      <AccountTitle meta="Od najnowszego">Moje zamówienia</AccountTitle>
       {state.phase === "loading" && !state.signedOut ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {state.signedOut ? <SignedOut returnTo={HISTORY_PATH} /> : null}
       {state.phase === "failed" && !state.signedOut ? (
         <LoadFailedAlert message={LOAD_FAILED} onRetry={retryFirst} />
       ) : null}
-      {state.phase === "ready" && state.items.length === 0 ? <p className="text-lg">Nie masz jeszcze zamówień.</p> : null}
+      {state.phase === "ready" && state.items.length === 0 ? (
+        <Panel>
+          <p className="text-lg">Nie masz jeszcze zamówień.</p>
+        </Panel>
+      ) : null}
       {state.items.length > 0 ? (
-        <ul className="flex flex-col gap-3">
-          {state.items.map((order) => (
-            <li key={order.orderId}>
-              <Card>
-                <CardContent className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link href={`${HISTORY_PATH}/${encodeURIComponent(order.orderId)}`} className="font-semibold text-link underline underline-offset-4">
-                      {order.number}
-                    </Link>
-                    <Badge variant="outline">{ORDER_STATUS_LABELS[order.status]}</Badge>
-                  </div>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-muted-foreground">
-                    <span>{formatOrderMoment(order.placedAt)}</span>
-                    <span>{order.itemCount} szt.</span>
-                    <span className="font-semibold text-foreground">{formatPrice(order.totalGross, order.currency)}</span>
-                  </div>
-                  <OrderPaymentNote status={order.status} paymentDeadline={order.paymentDeadline} paymentDeadlinePassed={order.paymentDeadlinePassed} />
-                </CardContent>
-              </Card>
-            </li>
-          ))}
-        </ul>
+        <Panel>
+          {/*
+            Below md the rows are cards (display: block); the explicit roles keep the table for screen readers there, and
+            the label of each cell (data-title) stands in for the hidden head.
+          */}
+          <table ref={table} role="table" aria-labelledby={ACCOUNT_TITLE_ID} className="w-full border-collapse text-left text-ui">
+            <thead role="rowgroup" className="max-md:hidden">
+              <tr role="row">
+                {["Zamówienie", "Data", "Status", "Kwota"].map((head) => (
+                  <th key={head} role="columnheader" scope="col" className={HEAD}>
+                    {head}
+                  </th>
+                ))}
+                <th role="columnheader" scope="col" className={HEAD}>
+                  <span className="sr-only">Szczegóły</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {state.items.map((order) => {
+                const href = `${HISTORY_PATH}/${encodeURIComponent(order.orderId)}`;
+                return (
+                  <tr key={order.orderId} role="row" className="border-b border-border max-md:block max-md:py-3.5">
+                    <td role="cell" data-title="Zamówienie" className={CELL}>
+                      <Link href={href} data-order-link className="font-semibold hover:text-primary">
+                        {order.number}
+                      </Link>
+                    </td>
+                    <td role="cell" data-title="Data" className={CELL}>
+                      {formatOrderMoment(order.placedAt)}
+                    </td>
+                    <td role="cell" data-title="Status" className={CELL}>
+                      <span className="inline-flex flex-col items-end gap-1 md:items-start">
+                        <Badge variant={ORDER_STATUS_BADGES[order.status]}>{ORDER_STATUS_LABELS[order.status]}</Badge>
+                        <OrderPaymentNote status={order.status} paymentDeadline={order.paymentDeadline} paymentDeadlinePassed={order.paymentDeadlinePassed} />
+                      </span>
+                    </td>
+                    <td role="cell" data-title="Kwota" className={CELL}>
+                      <span className="flex flex-col">
+                        <strong className="font-semibold">{formatPrice(order.totalGross, order.currency)}</strong>{" "}
+                        <span className="text-sm text-muted-foreground">{order.itemCount} szt.</span>
+                      </span>
+                    </td>
+                    <td role="cell" className={cn(CELL, "max-md:justify-end max-md:pt-2.5")}>
+                      <Button asChild variant="dark" size="sm">
+                        <Link href={href} aria-label={`Szczegóły zamówienia ${order.number}`}>
+                          Szczegóły
+                        </Link>
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {state.more === "failed" ? (
+            <div className="mt-6">
+              <LoadFailedAlert message={LOAD_FAILED} onRetry={() => void showMore(state.nextCursor ?? "", null)} />
+            </div>
+          ) : null}
+          {state.nextCursor !== null && state.more !== "failed" ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-6"
+              aria-disabled={state.more === "loading" || undefined}
+              onClick={(event) => void showMore(state.nextCursor ?? "", event.currentTarget)}
+            >
+              Pokaż więcej
+            </Button>
+          ) : null}
+        </Panel>
       ) : null}
-      {state.phase === "ready" && state.more === "failed" ? (
-        <LoadFailedAlert message={LOAD_FAILED} onRetry={() => void showMore(state.nextCursor ?? "")} />
-      ) : null}
-      {state.phase === "ready" && state.nextCursor !== null && state.more !== "failed" ? (
-        <Button type="button" variant="outline" className="self-start" disabled={state.more === "loading"} onClick={() => void showMore(state.nextCursor ?? "")}>
-          Pokaż więcej
-        </Button>
-      ) : null}
-      {state.signedOut ? null : (
-        <Link href={BILLING_DETAILS_PATH} className="self-start text-link underline underline-offset-4">
-          Dane do faktury
-        </Link>
-      )}
-      {state.signedOut ? null : (
-        // A full load: /auth/account sends the browser on to the account console of Keycloak.
-        <Button asChild variant="link" className="self-start px-0 underline">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
-          <a href="/auth/account">Dane konta i usunięcie konta</a>
-        </Button>
-      )}
-    </ScreenMain>
+    </>
   );
 }

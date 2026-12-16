@@ -14,12 +14,15 @@ use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Domain\CartContentChanged;
 use App\Ordering\Domain\CartEmpty;
 use App\Ordering\Domain\CartNotOrderable;
+use App\Ordering\Domain\CartPromotionCopy;
+use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\DeliveryMethodUnavailable;
 use App\Ordering\Domain\DiscountCodeRejected;
 use App\Ordering\Domain\GuestOrderTooLarge;
 use App\Ordering\Domain\IdempotencyKeyReused;
 use App\Ordering\Domain\InsufficientStockForOrder;
 use App\Ordering\Domain\InvalidOrderInput;
+use App\Ordering\Domain\Money;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderDiscountKind;
 use App\Ordering\Domain\OrderTotalChanged;
@@ -29,6 +32,7 @@ use App\Tests\Unit\Ordering\CartGone;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryCustomerSummaries;
 use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
+use App\Tests\Unit\Ordering\InMemoryOrderAddressBook;
 use App\Tests\Unit\Ordering\InMemoryOrderCart;
 use App\Tests\Unit\Ordering\InMemoryOrderCatalog;
 use App\Tests\Unit\Ordering\InMemoryOrderDeliveryQuotes;
@@ -97,6 +101,7 @@ final class PlaceOrderHandlerTest extends TestCase
     private InMemoryCustomerSummaries $customers;
     private InMemoryUnpaidOrderClaims $claims;
     private InMemoryOrderDeliveryQuotes $deliveries;
+    private InMemoryOrderAddressBook $addressBook;
 
     protected function setUp(): void
     {
@@ -110,7 +115,7 @@ final class PlaceOrderHandlerTest extends TestCase
             ->reject('LATO15', self::INVALID, 'Ten kod jest nieprawidłowy albo nieaktywny.');
         $this->redemptions = new InMemoryDiscountCodeRedemptions($this->journal);
         $this->catalog = new InMemoryOrderCatalog($this->journal)
-            ->variant(self::SHOES, self::SHOES_PRODUCT, 'Buty Asfalt', 'czarne, 42')
+            ->variant(self::SHOES, self::SHOES_PRODUCT, 'Buty Asfalt', 'czarne, 42', 'BUTY-ASF-42')
             ->variant(self::CAP, self::CAP_PRODUCT, 'Czapka Szczyt', '')
             ->variant(self::MAP, self::MAP_PRODUCT, 'Mapa Gorce', '');
         $this->stock = new InMemoryStockReservations($this->journal)->stock(self::SHOES, 5)->stock(self::CAP, 5)->stock(self::MAP, 5);
@@ -121,10 +126,11 @@ final class PlaceOrderHandlerTest extends TestCase
         $this->clock = new FixedOrderingClock(new \DateTimeImmutable('2026-11-05 12:00:00+00:00'));
         $this->customers = new InMemoryCustomerSummaries();
         $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
+        $this->addressBook = new InMemoryOrderAddressBook();
         $this->deliveries = new InMemoryOrderDeliveryQuotes($this->journal)
-            ->method(self::DELIVERY, 'Kurier standardowy', 0)
-            ->method(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::FREE_FROM, self::TEMPLATE)
-            ->method(self::OTHER_DELIVERY, 'Kurier wieczorny', 0);
+            ->define(self::DELIVERY, 'Kurier standardowy', 0)
+            ->define(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::FREE_FROM, self::TEMPLATE)
+            ->define(self::OTHER_DELIVERY, 'Kurier wieczorny', 0);
         $this->carts->put(self::guest(), [self::SHOES => 2, self::CAP => 1]);
     }
 
@@ -139,10 +145,10 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertSame('jan@example.com', $view->email);
         self::assertSame('Jan Kowalski', $view->fullName);
         self::assertSame('+48600100200', $view->phone);
-        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress->street, $view->shippingAddress->postalCode, $view->shippingAddress->city, $view->shippingAddress->country]);
+        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress?->street, $view->shippingAddress?->postalCode, $view->shippingAddress?->city, $view->shippingAddress?->country]);
         self::assertEquals([
-            new OrderLineView(self::SHOES, 'Buty Asfalt', 'czarne, 42', 2, 36_900, 73_800, 0, 73_800, null),
-            new OrderLineView(self::CAP, 'Czapka Szczyt', '', 1, 2_000, 2_000, 0, 2_000, null),
+            new OrderLineView(self::SHOES, 'Buty Asfalt', 'czarne, 42', 2, 36_900, 73_800, 0, 73_800, null, self::SHOES_PRODUCT, 'BUTY-ASF-42'),
+            new OrderLineView(self::CAP, 'Czapka Szczyt', '', 1, 2_000, 2_000, 0, 2_000, null, self::CAP_PRODUCT, null),
         ], $view->lines);
         self::assertSame([61_852, 13_948, self::TOTAL, 'PLN'], [$view->totals->net, $view->totals->vat, $view->totals->gross, $view->totals->currency]);
         self::assertEquals($this->clock->now, $view->placedAt);
@@ -229,7 +235,7 @@ final class PlaceOrderHandlerTest extends TestCase
         // Replay check, cart lock, replay check under the lock, the limit of unpaid orders under its locks (address,
         // then identity), copies, the delivery (a free one: no split of its cost), number, cart cleared, reservation,
         // then the order, its claim, its event and its expiry last.
-        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery', 'number', 'clear', 'reserve', 'add', 'claim', 'publish', 'schedule'], $this->journal->calls);
+        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog', 'number', 'clear', 'reserve', 'add', 'claim', 'publish', 'schedule'], $this->journal->calls);
     }
 
     public function testAnAppliedCodeGivesAnOrderWithTheCopyOfTheDiscountTheLineDiscountsOfTheQuoteAndAUsage(): void
@@ -267,7 +273,7 @@ final class PlaceOrderHandlerTest extends TestCase
 
         // Cart, address, identity, then code, then stock (decisions D7 and D8 of ABUSE-LIMITS); a rejected usage takes
         // no number of the order.
-        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery', 'redeem', 'number', 'clear', 'reserve', 'add', 'claim', 'publish', 'schedule'], $this->journal->calls);
+        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog', 'redeem', 'number', 'clear', 'reserve', 'add', 'claim', 'publish', 'schedule'], $this->journal->calls);
     }
 
     public function testALinePromotionIsCopiedToTheOrder(): void
@@ -279,6 +285,34 @@ final class PlaceOrderHandlerTest extends TestCase
 
         self::assertSame($promotion, $this->onlyOrder()->lines()[0]->promotion());
         self::assertNull($this->onlyOrder()->lines()[1]->promotion());
+    }
+
+    public function testACartDiscountAndAFreeDeliveryOfTheQuoteAreCopiedToTheOrder(): void
+    {
+        $discount = CartPromotionCopy::of('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6e10', 'Koszyk -10%', 'percent', 10, Money::of(self::DISCOUNT, Currency::PLN));
+        $free = CartPromotionCopy::of('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6e11', 'Darmowa dostawa', 'free_delivery', null, null);
+        $this->prices->cartPromotion($discount, $free);
+        $this->deliveries->define(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, 1_000_000);
+
+        $placed = $this->place(self::command(expectedTotalGross: self::TOTAL - self::DISCOUNT, deliveryMethodId: self::PAID_DELIVERY));
+
+        $order = $this->onlyOrder();
+        self::assertSame($discount, $order->cartPromotion());
+        self::assertSame($free, $order->freeDelivery());
+        self::assertNull($order->discount());
+        self::assertSame(0, $placed->order->delivery?->gross);
+        self::assertSame(self::TOTAL - self::DISCOUNT, $placed->order->totals->gross);
+        self::assertSame(self::DISCOUNT, $order->lines()[0]->discount()->amount() + $order->lines()[1]->discount()->amount());
+        self::assertSame(['Koszyk -10%', 'percent', 10, self::DISCOUNT], [$placed->order->cartPromotion?->name, $placed->order->cartPromotion?->kind, $placed->order->cartPromotion?->value, $placed->order->cartPromotion?->amountGross]);
+        self::assertSame('free_delivery', $placed->order->freeDelivery?->kind);
+    }
+
+    public function testAnOrderWithoutCartPromotionsKeepsNoCopyOfThem(): void
+    {
+        $this->place(self::command());
+
+        self::assertNull($this->onlyOrder()->cartPromotion());
+        self::assertNull($this->onlyOrder()->freeDelivery());
     }
 
     public function testACodeRejectedInTheQuoteIsRefusedWithItsTypeBeforeTheTotalIsCompared(): void
@@ -293,7 +327,7 @@ final class PlaceOrderHandlerTest extends TestCase
                 self::assertSame(self::INVALID, $rejected->problemType());
                 self::assertSame('Ten kod jest nieprawidłowy albo nieaktywny.', $rejected->getMessage());
             }
-            self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog'], $this->journal->calls, 'no usage, number, clear or reservation');
+            self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog'], $this->journal->calls, 'no usage, number, clear or reservation');
             self::assertSame([], $this->orders->all());
             self::assertSame([], $this->redemptions->redeemed);
             self::assertSame([self::SHOES => 2, self::CAP => 1], $this->carts->lines(self::guest()));
@@ -305,7 +339,7 @@ final class PlaceOrderHandlerTest extends TestCase
         $this->redemptions->redeemFailure = DiscountCodeRejected::of(self::USED_UP, 'Ten kod został już wykorzystany.', null);
 
         $this->assertRefused(DiscountCodeRejected::class, 'Ten kod został już wykorzystany.', self::command(expectedTotalGross: self::TOTAL - self::DISCOUNT, discountCode: 'WITAJ10'));
-        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery', 'redeem'], $this->journal->calls, 'no number, clear or reservation');
+        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog', 'redeem'], $this->journal->calls, 'no number, clear or reservation');
         self::assertSame([], $this->stock->reservations);
         self::assertSame([], $this->events->published);
         self::assertSame([], $this->expiry->scheduled);
@@ -759,7 +793,7 @@ final class PlaceOrderHandlerTest extends TestCase
             $this->setUp();
 
             $this->assertRefused(OrderTotalChanged::class, 'Kwota zamówienia się zmieniła. Sprawdź podsumowanie.', self::command(expectedTotalGross: $expected));
-            self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery'], $this->journal->calls, 'no number, no clear, no reservation');
+            self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog'], $this->journal->calls, 'no number, no clear, no reservation');
             self::assertSame([self::SHOES => 2, self::CAP => 1], $this->carts->lines(self::guest()));
         }
     }
@@ -782,7 +816,7 @@ final class PlaceOrderHandlerTest extends TestCase
         $this->assertRefused(InsufficientStockForOrder::class, 'Nie mamy już tylu sztuk części produktów. Sprawdź koszyk.', self::command());
         self::assertSame([], $this->stock->reservations);
         self::assertSame([], $this->events->published);
-        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery', 'number', 'clear', 'reserve'], $this->journal->calls, 'the bus transaction rolls back the cleared cart');
+        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog', 'number', 'clear', 'reserve'], $this->journal->calls, 'the bus transaction rolls back the cleared cart');
     }
 
     public function testARepeatedRequestGivesTheSameOrderWithoutTheCartLockOrAnyChange(): void
@@ -900,7 +934,8 @@ final class PlaceOrderHandlerTest extends TestCase
     {
         $placed = $this->place(self::command(expectedTotalGross: self::TOTAL + self::COST, deliveryMethodId: self::PAID_DELIVERY));
 
-        self::assertSame([[self::PAID_DELIVERY, self::TOTAL]], $this->deliveries->asked, 'quoted for the goods of the order');
+        self::assertSame([self::PAID_DELIVERY], $this->deliveries->asked);
+        self::assertSame(self::PAID_DELIVERY, $this->prices->askedDeliveries[0]?->methodId, 'the quote prices the chosen method');
         self::assertSame([[self::COST, [2300 => 73_800, 800 => 2_000]]], $this->prices->askedShares, 'the cost over the gross of the lines by rate');
         $delivery = $this->onlyOrder()->delivery();
         self::assertNotNull($delivery);
@@ -910,24 +945,23 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertNotNull($placed->order->delivery);
         self::assertSame(['Kurier ekspresowy', self::COST], [$placed->order->delivery->methodName, $placed->order->delivery->gross]);
         self::assertSame(self::TOTAL + self::COST, $placed->order->totals->gross);
-        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery', 'delivery-shares', 'number', 'clear', 'reserve', 'add', 'claim', 'publish', 'schedule'], $this->journal->calls);
+        self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery', 'prices', 'catalog', 'delivery-shares', 'number', 'clear', 'reserve', 'add', 'claim', 'publish', 'schedule'], $this->journal->calls);
     }
 
-    public function testTheDeliveryIsQuotedForTheGoodsAfterTheDiscountCodeSoACodeCanTakeTheFreeDeliveryAway(): void
+    public function testACodeDoesNotTakeTheFreeDeliveryAway(): void
     {
-        $this->deliveries->method(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::TOTAL);
+        // The threshold is read against the goods before the code (R12): the goods are at the threshold.
+        $this->deliveries->define(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::TOTAL);
 
-        $this->assertRefused(OrderTotalChanged::class, 'Kwota zamówienia się zmieniła. Sprawdź podsumowanie.', self::command(expectedTotalGross: self::TOTAL - self::DISCOUNT, discountCode: 'WITAJ10', deliveryMethodId: self::PAID_DELIVERY));
-        $placed = $this->place(self::command(expectedTotalGross: self::TOTAL - self::DISCOUNT + self::COST, key: 'key-2', discountCode: 'WITAJ10', deliveryMethodId: self::PAID_DELIVERY));
+        $placed = $this->place(self::command(expectedTotalGross: self::TOTAL - self::DISCOUNT, discountCode: 'WITAJ10', deliveryMethodId: self::PAID_DELIVERY));
 
-        self::assertSame([self::PAID_DELIVERY, self::TOTAL - self::DISCOUNT], end($this->deliveries->asked));
-        self::assertSame(self::COST, $placed->order->delivery?->gross);
-        self::assertSame(self::TOTAL - self::DISCOUNT + self::COST, $placed->order->totals->gross);
+        self::assertSame(0, $placed->order->delivery?->gross);
+        self::assertSame(self::TOTAL - self::DISCOUNT, $placed->order->totals->gross);
     }
 
     public function testADeliveryFreeFromTheThresholdHasNoSharesAndCostsNothing(): void
     {
-        $this->deliveries->method(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::TOTAL);
+        $this->deliveries->define(self::PAID_DELIVERY, 'Kurier ekspresowy', self::COST, self::TOTAL);
 
         $placed = $this->place(self::command(deliveryMethodId: self::PAID_DELIVERY));
 
@@ -937,7 +971,7 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertSame(self::TOTAL, $placed->order->totals->gross);
     }
 
-    public function testAnUnknownOrDisabledMethodIsRefusedAfterTheCodeAndBeforeTheTotalWithoutAnyChange(): void
+    public function testAnUnknownOrDisabledMethodIsRefusedBeforeThePricesWithoutAnyChange(): void
     {
         foreach ([self::UNKNOWN_DELIVERY, self::PAID_DELIVERY] as $method) {
             $this->setUp();
@@ -945,7 +979,7 @@ final class PlaceOrderHandlerTest extends TestCase
 
             $this->assertRefused(DeliveryMethodUnavailable::class, self::UNAVAILABLE, self::command(expectedTotalGross: 1, discountCode: 'WITAJ10', deliveryMethodId: $method));
 
-            self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'prices', 'catalog', 'delivery'], $this->journal->calls, 'no usage, number, clear or reservation');
+            self::assertSame(['find', 'lock', 'find', 'lock-unpaid', 'count-address', 'count-identity', 'delivery'], $this->journal->calls, 'no usage, number, clear or reservation');
             self::assertSame([], $this->redemptions->redeemed);
             self::assertSame([], $this->stock->reservations);
             self::assertSame([self::SHOES => 2, self::CAP => 1], $this->carts->lines(self::guest()));
@@ -954,9 +988,9 @@ final class PlaceOrderHandlerTest extends TestCase
         self::assertSame('tag:piotrp321.github.io,2026:shop/problems/delivery-method-unavailable', new DeliveryMethodUnavailable()->problemType());
     }
 
-    public function testARejectedCodeIsRefusedBeforeAnUnknownMethod(): void
+    public function testAnUnknownMethodIsRefusedBeforeTheCodeIsQuoted(): void
     {
-        $this->assertRefused(DiscountCodeRejected::class, 'Ten kod jest nieprawidłowy albo nieaktywny.', self::command(discountCode: 'LATO15', deliveryMethodId: self::UNKNOWN_DELIVERY));
+        $this->assertRefused(DeliveryMethodUnavailable::class, self::UNAVAILABLE, self::command(discountCode: 'LATO15', deliveryMethodId: self::UNKNOWN_DELIVERY));
     }
 
     public function testATotalWithoutTheCostOfTheDeliveryIsRefused(): void
@@ -1043,7 +1077,7 @@ final class PlaceOrderHandlerTest extends TestCase
 
     private function place(PlaceOrder $command): PlacedOrder
     {
-        $handler = new PlaceOrderHandler($this->orders, $this->carts, $this->prices, $this->redemptions, $this->catalog, $this->stock, $this->numbers, $this->expiry, $this->events, $this->clock, $this->customers, new UnpaidOrderLimit($this->claims, $this->claims, $this->clock, self::PER_ADDRESS, self::PER_IDENTITY), $this->deliveries);
+        $handler = new PlaceOrderHandler($this->orders, $this->carts, $this->prices, $this->redemptions, $this->catalog, $this->stock, $this->numbers, $this->expiry, $this->events, $this->clock, $this->customers, new UnpaidOrderLimit($this->claims, $this->claims, $this->clock, self::PER_ADDRESS, self::PER_IDENTITY), $this->deliveries, $this->addressBook);
 
         return $handler($command);
     }

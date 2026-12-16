@@ -101,7 +101,7 @@ export type SavedProduct = { id: string; publicId: number; slug: string };
  * `/p<publicId>-<slug>`, `productHref` in `support/product-path.ts`).
  */
 export async function createDraftInPanel(page: Page, product: NewProduct): Promise<SavedProduct> {
-  await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");
+  await openMenuItem(page, "Produkty", "Katalog");
   await page.getByTestId("add-product").click();
   await expect(page.getByRole("heading", { level: 1, name: "Nowy produkt" })).toBeVisible();
 
@@ -121,10 +121,10 @@ export async function createDraftInPanel(page: Page, product: NewProduct): Promi
   const created = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/admin/products");
   await page.getByTestId("save").click();
   await expect(page.getByTestId("product-status")).toHaveText("Szkic");
-  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}\/edit$/);
   await expect(page.getByTestId("form-error"), "saving the draft was rejected").toHaveCount(0);
   const body = (await (await created).json()) as { publicId: number; slug: string };
-  return { id: new URL(page.url()).pathname.split("/").pop() ?? "", publicId: body.publicId, slug: body.slug };
+  return { id: new URL(page.url()).pathname.split("/").at(-2) ?? "", publicId: body.publicId, slug: body.slug };
 }
 
 /** Publishes the draft open in the form; resolves when the panel shows it as published. */
@@ -174,7 +174,7 @@ export async function chooseWarehouse(dialog: Locator, label: string): Promise<v
 }
 
 export async function receiveStockInPanel(page: Page, productName: string, variantLabel: string, quantity: number): Promise<void> {
-  await openMenuItem(page, "Stany magazynowe", "Katalog");
+  await openMenuItem(page, "Stany magazynowe", "Magazyn");
   await page.getByRole("searchbox", { name: "Szukaj po nazwie produktu" }).fill(productName);
   // The row of each product shows its name: the product as the only name means the (debounced) search is applied.
   await expect(page.getByTestId("product-row").getByTestId("name"), "the search narrows the list to the product").toHaveText([productName]);

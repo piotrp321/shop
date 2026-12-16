@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Command\AcceptReturnRequest;
 use App\Ordering\Application\Command\RejectReturnRequest;
 use App\Ordering\Application\View\BackofficeReturnRequestView;
@@ -25,7 +26,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * A staff member accepts a request (a return of the order through the existing registration of returns: the refund to
  * do, the correction of the invoice, the restock later) or rejects it with a reason (docs/features/post-sale/spec.md).
- * The checks run in the order of the other commands of the panel: the token (401), the role (403, before the body),
+ * The checks run in the order of the other commands of the panel: the token (401), the permission (403, before the body),
  * the body (400, 415, 422), the request (404), its version and status (409), then the pieces (422). Every response is
  * `private, no-store` (PrivateResponseCacheSubscriber).
  */
@@ -47,7 +48,7 @@ final class ReturnRequestDecisionController
         summary: 'Accept a return or complaint request',
         description: 'Registers a return of the order with the pieces accepted (all the pieces requested, or fewer) and the note, as the registration of a return '
             .'from the panel does: its refund to do, the correction of the invoice and the restock later. The request is accepted with the return. '
-            .'Administrators and support. Send the `version` of the request you saw.',
+            .'Requires the `returns.decide` permission. Send the `version` of the request you saw.',
         tags: ['Ordering'],
         parameters: [
             new OA\Parameter(name: 'requestId', in: 'path', required: true, description: 'Request id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -57,7 +58,7 @@ final class ReturnRequestDecisionController
             new OA\Response(response: 200, description: 'The request as saved.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeReturnRequest')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in support (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `returns.decide` permission (problem details).'),
             new ProblemResponse(404, 'No such request, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, self::CONFLICT, 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -65,7 +66,7 @@ final class ReturnRequestDecisionController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::DECIDE_RETURN_REQUEST)]
+    #[IsGranted(PermissionCatalog::RETURNS_DECIDE)]
     public function accept(
         string $requestId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,
@@ -89,7 +90,7 @@ final class ReturnRequestDecisionController
     #[OA\Post(
         operationId: 'rejectReturnRequest',
         summary: 'Reject a return or complaint request',
-        description: 'Rejects the request with the reason, which the customer gets by email. The order does not change. Administrators and support. '
+        description: 'Rejects the request with the reason, which the customer gets by email. The order does not change. Requires the `returns.decide` permission. '
             .'Send the `version` of the request you saw.',
         tags: ['Ordering'],
         parameters: [
@@ -100,7 +101,7 @@ final class ReturnRequestDecisionController
             new OA\Response(response: 200, description: 'The request as saved.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeReturnRequest')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in support (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `returns.decide` permission (problem details).'),
             new ProblemResponse(404, 'No such request, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, self::CONFLICT, 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -108,7 +109,7 @@ final class ReturnRequestDecisionController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::DECIDE_RETURN_REQUEST)]
+    #[IsGranted(PermissionCatalog::RETURNS_DECIDE)]
     public function reject(
         string $requestId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

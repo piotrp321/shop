@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\ProductListFallback;
 use App\Tests\Support\Search\FaultingHttpClient;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -29,6 +32,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ListStockEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait {
         setUp as private setUpClient;
     }
@@ -50,6 +54,7 @@ final class ListStockEndpointTest extends WebTestCase
         $gel = $this->saveProduct('Żel malinowy');
         $gelVariant = $gel->variants()->toList()[0]->id()->toString();
         StockFixture::stock($this->connection, 10, 4, 3, '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01');
+        $this->connection->executeStatement("UPDATE catalog_product_variant SET sku = 'KAJ-ZIEL' WHERE id = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02'");
 
         $body = $this->get('');
 
@@ -58,12 +63,12 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertNull($body['next']);
         $items = $this->items($body);
         self::assertCount(2, $items);
-        self::assertSame(['productId' => $kayak->id()->toString(), 'name' => 'Kajak'], array_diff_key($items[0], ['variants' => 1]));
+        self::assertSame(['productId' => $kayak->id()->toString(), 'name' => 'Kajak', 'image' => null], array_diff_key($items[0], ['variants' => 1]));
         $variants = $items[0]['variants'];
         self::assertIsArray($variants);
         self::assertIsArray($variants[1]);
         self::assertSame(
-            [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'label' => 'zielony', 'stock' => null, 'matchesLevel' => false], ['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'label' => 'pomarańczowy', 'matchesLevel' => false]],
+            [['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02', 'sku' => 'KAJ-ZIEL', 'label' => 'zielony', 'stock' => null, 'matchesLevel' => false, 'inTransit' => 0, 'warehouse' => null], ['variantId' => '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01', 'sku' => '', 'label' => 'pomarańczowy', 'matchesLevel' => false, 'inTransit' => 0, 'warehouse' => null]],
             [$variants[0], array_diff_key($variants[1], ['stock' => 1])],
         );
         $stock = $variants[1]['stock'];
@@ -72,7 +77,7 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertUtcTimestamp($stock);
         self::assertNotSame($gel->id()->toString(), $gelVariant);
         self::assertSame(
-            ['productId' => $gel->id()->toString(), 'name' => 'Żel malinowy', 'variants' => [['variantId' => $gelVariant, 'label' => '', 'stock' => null, 'matchesLevel' => false]]],
+            ['productId' => $gel->id()->toString(), 'name' => 'Żel malinowy', 'variants' => [['variantId' => $gelVariant, 'sku' => '', 'label' => '', 'stock' => null, 'matchesLevel' => false, 'inTransit' => 0, 'warehouse' => null]], 'image' => null],
             $items[1],
         );
         $this->assertKeysMatchSchema($body, 'StockListResponse');
@@ -525,7 +530,7 @@ final class ListStockEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -536,7 +541,7 @@ final class ListStockEndpointTest extends WebTestCase
     {
         $this->saveProduct('Buty');
 
-        $this->get('', TestTokenFactory::staff($roles));
+        $this->get('', self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
     }
@@ -562,7 +567,7 @@ final class ListStockEndpointTest extends WebTestCase
     private function saveCategory(): Category
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
 
         return $category;
     }

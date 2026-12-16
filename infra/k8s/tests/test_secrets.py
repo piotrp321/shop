@@ -10,21 +10,24 @@ SECRET = "shop-secrets"
 API = {
     "SHOP_DB_PASSWORD", "RABBITMQ_DEFAULT_PASS", "GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY", "IMGPROXY_KEY", "IMGPROXY_SALT",
     "VARNISH_PURGE_SECRET", "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
-    "PAYMENT_DEMO_CARD_WEBHOOK_SECRET", "REDIS_PASSWORD",
+    "PAYMENT_DEMO_CARD_WEBHOOK_SECRET", "REDIS_PASSWORD", "ELASTICSEARCH_PASSWORD",
 }
-# The step of the accounts of the generator and the command invoicing:forget-deleted-accounts of the CronJob order-expiry log in to
-# Keycloak as its administrator.
+# The step of the accounts of the generator logs in to Keycloak as its administrator; the CronJob order-expiry (the commands
+# forget-deleted-accounts) asks the realm shop with the client shop-accounts, whose only role is view-users.
 DEMO_DATA = API | {"KC_BOOTSTRAP_ADMIN_PASSWORD"}
+ORDER_EXPIRY = API | {"KEYCLOAK_ACCOUNTS_CLIENT_SECRET"}
 GARAGE_KEYS = {"GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY"}
 STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "REDIS_PASSWORD"}
 KEYS = {
     ("postgres", "postgres"): {"POSTGRES_PASSWORD", "SHOP_DB_PASSWORD", "KEYCLOAK_DB_PASSWORD", "EXPORTER_DB_PASSWORD"},
     ("migrate", "postgres-setup"): {"POSTGRES_PASSWORD", "EXPORTER_DB_PASSWORD"},
+    ("migrate", "wait-for-elasticsearch"): {"ELASTICSEARCH_PASSWORD"},
     ("rabbitmq", "rabbitmq"): {"RABBITMQ_DEFAULT_PASS"},
     # Redis takes connections only with its password (security audit 2026-12-02, H3): the server.
     ("redis", "redis"): {"REDIS_PASSWORD"},
     ("keycloak", "keycloak"): {"KEYCLOAK_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD"},
-    ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET", "BACKOFFICE_API_CLIENT_SECRET", "PANEL_TEST_PASSWORD"},
+    ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET", "BACKOFFICE_API_CLIENT_SECRET", "PANEL_TEST_PASSWORD", "KEYCLOAK_ACCOUNTS_CLIENT_SECRET"},
+    ("elasticsearch", "elasticsearch"): {"ELASTIC_PASSWORD", "ELASTICSEARCH_PASSWORD", "ELASTICSEARCH_EXPORTER_PASSWORD"},
     # Only the Deployment api manages the staff accounts in Keycloak (docs/features/admin-totp/spec.md): not the workers,
     # CronJobs or the profiler of the same image.
     ("api", "api"): API | {"BACKOFFICE_API_CLIENT_SECRET"},
@@ -36,7 +39,7 @@ KEYS = {
     ("store-checkout", "store-checkout"): STORE,
     ("varnish", "varnish"): {"VARNISH_PURGE_SECRET"},
     ("demo-data", "demo-data"): DEMO_DATA,
-    ("order-expiry", "order-expiry"): DEMO_DATA,
+    ("order-expiry", "order-expiry"): ORDER_EXPIRY,
 }
 
 
@@ -85,6 +88,16 @@ class SecretsTest(unittest.TestCase):
                     self.assertEqual([], [s for s in container.get("envFrom", []) if "secretRef" in s], where)
                     self.assertEqual(expected_keys(workload, container), secret_keys(container), where)
 
+    def test_only_keycloak_its_config_and_the_generator_read_the_admin_password(self):
+        """The administrator of the realm master (D4 of docs/features/cluster-isolation): no other pod, in particular not order-expiry."""
+        readers = set()
+        for workload in of_kind("ci", *WORKLOADS):
+            spec = pod_spec(workload)
+            for container in spec["containers"] + spec.get("initContainers", []):
+                if "KC_BOOTSTRAP_ADMIN_PASSWORD" in secret_keys(container):
+                    readers.add((logical(workload), container["name"]))
+        self.assertEqual({("keycloak", "keycloak"), ("keycloak-config", "keycloak-config"), ("demo-data", "demo-data")}, readers)
+
     def test_a_container_that_reads_a_key_it_does_not_use_is_found(self):
         workload = by_logical("ci", "Deployment")["store"]
         store = copy.deepcopy(containers(workload)[0])
@@ -95,7 +108,7 @@ class SecretsTest(unittest.TestCase):
         keys = set(init_env_keys())
         for container, expected in KEYS.items():
             self.assertLessEqual(expected, keys, container)
-        self.assertLessEqual(API | DEMO_DATA, keys)
+        self.assertLessEqual(API | DEMO_DATA | ORDER_EXPIRY, keys)
 
     def test_ci_secret_values_are_plain_and_not_empty(self):
         for secret in of_kind("ci", "Secret"):

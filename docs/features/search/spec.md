@@ -26,10 +26,9 @@ i `StockLevelChanged`, Varnishu przed odczytami katalogu (`API_CATALOG_URL`), ta
 
 Poza zakresem:
 - docelowy wygląd listingu i menu (wygląd sklepu: `docs/features/store-design/spec.md`);
-- podpowiedzi przy wpisywaniu (autocomplete), „czy chodziło ci o”, historia wyszukiwań, wyszukiwanie po kodach;
-- fasety i filtry marki oraz parametrów produktu: odłożone, bo każdy wariant zmierzony na 10 mln produktów podnosił
-  koszt każdego listingu w Elasticsearchu („Marka i parametry: odłożone”); marka jest w nazwie produktu i działa
-  w wyszukiwaniu;
+- „czy chodziło ci o”, historia wyszukiwań, wyszukiwanie po kodach;
+- fasety i filtry marki oraz parametrów, podpowiedzi przy wpisywaniu i produkty podobne opisuje
+  `docs/features/search-completeness/spec.md`;
 - sortowanie po popularności (brak danych);
 - `sitemap.xml`, `robots.txt`, JSON-LD `ItemList` listingu;
 - edycja kategorii i przekierowania po zmianie sluga kategorii (kategorie powstają tylko w danych demo; CATALOG-ADMIN #95);
@@ -54,7 +53,7 @@ Poza zakresem:
 | A2 | Polska analiza tekstu przez oficjalną wtyczkę Elasticsearch `analysis-stempel`: własny obraz `infra/elasticsearch/Dockerfile` (`FROM` oficjalnego obrazu + instalacja wtyczki). |
 | A3 | Kategoria dostaje slug w domenie Catalog (`CategorySlug`, unikalny wśród rodzeństwa); ścieżkę slugów liczy odczyt drzewa, bez kolumny w bazie. Nazwa osi wariantu nie może zawierać `:` (reguła `VariantAxes`, potrzebna formatowi filtra). |
 | M1 | Model R: warunki i fasety liczone z pól produktu (tokeny), `nested` jednego poziomu tylko tam, gdzie cena musi należeć do tego samego wariantu co opcja. Równoważność z warunkiem „ten sam wariant” (S2) wynika z dwóch reguł domeny: wariant ma najwyżej 2 osie (`VariantAxes::MAX_AXES`), a krotki opcji wariantów jednego produktu są unikalne (`ProductVariants`, `DuplicateVariantValues`). Budowa dokumentu odrzuca produkt, który ich nie spełnia (`SearchIndexError`), zamiast liczyć go błędnie. |
-| M2 | Listing to jedno żądanie `_msearch`: wyniki strony oraz grupy agregacji pogrupowane według zestawu warunków (każda grupa `size: 0` z warunkami w `query`), zakres cen bez warunków opcji dwoma wyszukiwaniami „top 1”. Listing z frazą to strona i jedno wyszukiwanie faset `size: 0` z grupami jako agregacjami (jedno żądanie); fraza bez dokładnego trafienia daje drugie takie żądanie z literówkami („Zapytanie”). Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (jak dziś: 503 albo 500), nigdy częściowe fasety. Odpowiedź `GET /api/v1/products` i sklep bez zmian. |
+| M2 | Listing to dwa żądania API pobierane przez sklep równolegle (`docs/features/search-completeness/spec.md`, D1): strona (`GET /api/v1/products`: jedno `_msearch` z wyszukiwaniem strony i wyszukiwaniem liczby wyników `size: 0`) i fasety (`GET /api/v1/product-facets`: jedno `_msearch` z grupami agregacji pogrupowanymi według zestawu warunków, każda grupa `size: 0` z warunkami w `query`, i zakresem cen bez warunków opcji dwoma wyszukiwaniami „top 1”; z frazą jedno wyszukiwanie faset `size: 0` z grupami jako agregacjami). Fraza bez dokładnego trafienia daje w każdym z nich drugie takie żądanie z literówkami („Zapytanie”), tą samą regułą. Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (503 albo 500), nigdy częściowe fasety. |
 | M3 | Indeks ma zawsze 1 shard: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej; uzasadnienie i warunki zmiany w „Ryzyka i ograniczenia”). Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
@@ -99,7 +98,10 @@ make seed: catalog → pricing → ordering → inventory → catalog:reindex �
 
 ### Dokument
 
-Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `dynamic: strict`):
+Pola dokumentu istotne dla obecnych zapytań (`ProductIndexDefinition`, `dynamic: strict`). Wszystkie pola dokumentu
+w wersji 6, także `brand`, `attrs`, `suggest` i `typo` dla #1213, opisuje `docs/features/es-index/spec.md`, „Dokument”.
+Z `_source` są wykluczone pola, których odczyt dokumentu nie używa: klucze sortu, tokeny i ceny do filtra (indeks
+przebudowuje się zawsze z bazy):
 
 | Pole | Typ | Treść |
 |---|---|---|
@@ -107,18 +109,18 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 | `category_names` | `text` z `polish_text`, podpole `folded` | nazwy kategorii produktu i ich przodków |
 | `short_description` | `text` z `polish_text`, podpole `folded` | krótki opis |
 | `variants` | `nested` (jeden poziom) | jeden obiekt na wariant: `gross` (`long`, brak przy braku ceny), `purchasable` (`boolean`), `options` (`keyword`, pary `<oś>␟<wartość>`, separator U+001F), `axes` (`keyword`, `index: false`, osie wariantu). Czytane tylko przez warunki i agregacje, w których cena musi należeć do tego samego wariantu co opcja, i przez fasetę osi z kilkoma wartościami jednej osi |
-| `facets` | `keyword` | tokeny produktu do warunków i faset jednym przejściem: `#<id>` każdej kategorii z `category_ancestor_ids`, `@<oś>` każdej osi wariantów, `<oś>␟<wartość>` każdej opcji wariantów, `$`, gdy produkt ma wariant możliwy do kupienia |
-| `buy_facets` | `keyword` | to samo z samych wariantów możliwych do kupienia (bez `$`); pusta lista bez takiego wariantu |
-| `pair_any`, `pair_buy` | `keyword` | dla wariantu z opcjami x i y (dwie osie) tokeny `x␞y`, `y␞x`, `x␞@<oś y>`, `y␞@<oś x>` (separator U+001E); `pair_buy` tylko z wariantów możliwych do kupienia |
+| `facets` | `keyword`, poza `_source` | tokeny produktu do warunków i faset jednym przejściem: `#<id>` każdej kategorii z `category_ancestor_ids`, `@<oś>` każdej osi wariantów, `<oś>␟<wartość>` każdej opcji wariantów, `$`, gdy produkt ma wariant możliwy do kupienia |
+| `buy_facets` | `keyword`, poza `_source` | to samo z samych wariantów możliwych do kupienia (bez `$`); pusta lista bez takiego wariantu |
+| `pair_any`, `pair_buy` | `keyword`, poza `_source` | dla wariantu z opcjami x i y (dwie osie) tokeny `x␞y`, `y␞x`, `x␞@<oś y>`, `y␞@<oś x>` (separator U+001E); `pair_buy` tylko z wariantów możliwych do kupienia |
 | `purchasable` | `boolean` | produkt ma wariant możliwy do kupienia |
-| `buy_prices` | `long`, bez `doc_values` | różne ceny wariantów możliwych do kupienia; tylko filtr zakresu ceny |
+| `buy_prices` | `long`, bez `doc_values`, poza `_source` | różne ceny wariantów możliwych do kupienia; tylko filtr zakresu ceny |
 | `from_gross` | `long` | cena „od” (najniższa cena wariantów możliwych do kupienia); brak, gdy produkt nie ma takiego wariantu |
 | `max_gross` | `long` | najwyższa cena wariantów możliwych do kupienia; brak jak wyżej |
 | `sort_path` | `keyword`, nieindeksowane (`index: false`) | identyfikatory ścieżki głównej kategorii od korzenia połączone `/`; klucz sortowania indeksu (M3) |
 | `status` | `keyword` | `published` albo `draft`; każde zapytanie sklepu dopasowuje tylko `published` |
 | `published_at` | `long` (mikrosekundy) | chwila pierwszej publikacji (`catalog_product.first_published_at`); sortowanie „Najnowsze”; brak, gdy produkt nigdy nie był opublikowany |
 | `id_hi`, `id_lo` | `long` (`index: false`, doc values, wykluczone z `_source`) | 16 bajtów `id` jako dwie liczby ze znakiem z odwróconym bitem znaku, więc kolejność par jest kolejnością `id`: klucz remisu sortowania listingu (porównanie dwóch liczb zamiast tekstu UUID) |
-| `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (`index: false`, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, tylko doc values: wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
+| `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (indeksowane, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
 
 Pozostałe pola (`id`, `version`, `public_id`, `main_category_id`, `category_ids`, `category_ancestor_ids` z filtrem
 kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
@@ -130,8 +132,8 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   U+001E i U+001F), więc separatory są jednoznaczne; `#`, `@`, `$` i znaki wyrażeń regularnych w nazwach osi
   i wartościach są dozwolone, a zapytania z prefiksem (`include` w `terms`) ucieczkują każdy znak poza literą i cyfrą.
 - Budowa dokumentu kończy się `SearchIndexError` z identyfikatorem produktu (przebudowa kończy się błędem, alias
-  zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś lub wartość
-  zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
+  zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś, wartość albo
+  parametr z listy parametrów filtrowalnych zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
 
 - Analizator `polish_text`: tokenizer standardowy, `lowercase`, `polish_stem` (wtyczka `analysis-stempel`, A2),
   `asciifolding`. Podpola `folded`: tokenizer standardowy, `lowercase`, `asciifolding` (bez stemmera):
@@ -368,7 +370,8 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 
 ### Fasety
 
-Odpowiedź `ProductPage` ma pole `facets`, liczone w tym samym `_msearch` co wyniki (M2). Każda faseta widzi status,
+Fasety zwraca `GET /api/v1/product-facets` (`ProductFacets`, M2; marka i parametry:
+`docs/features/search-completeness/spec.md`). Każda faseta widzi status,
 frazę i kategorię oraz warunek wariantu bez swojego warunku. Faseta z tym samym zestawem warunków należy do jednej
 grupy, czyli jednego wyszukiwania `size: 0` z tymi warunkami w `query` (z frazą: agregacji `filter` z tymi warunkami
 w jednym wyszukiwaniu faset). Wyszukiwania faset nie zależą od strony ani
@@ -441,46 +444,8 @@ i `product-<id>` produktów strony). Varnish trzyma odpowiedź listy po pełnym 
   TTL: najpóźniej 60 s plus czas reindeksacji; bez tagu list czyszczonego po zapisie w ES;
 - `catalog` (pełne unieważnienie po `make seed`) obejmuje wszystkie listy.
 
-OpenAPI (`openapi.json`) opisuje parametry, `facets` i błędy; klient sklepu jest z niego wygenerowany. Test
+OpenAPI (`openapi.json`) opisuje parametry, fasety i błędy; klient sklepu jest z niego wygenerowany. Test
 funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
-
-#### Marka i parametry: odłożone
-
-Fasety i filtry marki i parametrów produktu (#1213) nie weszły: właściciel nie przyjmuje regresji wydajności
-istniejących listingów w Elasticsearchu, a oba zmierzone warianty ją dają. Pomiar szczebla 2 skilla `perf` na
-lokalnym stosie `perf-server` (9 800 130 opublikowanych z 10 mln produktów profilu `server`, 1 shard, 28 segmentów,
-ES z limitem 16 CPU i stertą 2 GB), pętla zamknięta 4 równoległych listingów po 15 s, każdy listing to całe `_msearch`
-API (strona, grupy faset, zakres cen); zimny cache = request cache wyczyszczony przed przebiegiem, ciepły = bez
-czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez innych pomiarów. CPU ES na listing w ms
-(`_nodes/stats`) i p50 w ms, zimny cache:
-
-| Listing | develop | A: tokeny w `facets` | B: pola `brand`, `parameters` |
-|---|---|---|---|
-| cały katalog | 642 / 345 | 2194 / 1214 | 1429 / 684 |
-| kategoria 2,0 mln | 138 / 79 | 449 / 241 | 293 / 149 |
-| kategoria 685 tys. | 83 / 43 | 187 / 116 | 129 / 67 |
-| kategoria 101 tys. | 17 / 9 | 35 / 20 | 29 / 15 |
-| fraza „kurtka” | 35 / 19 | 74 / 43 | 58 / 32 |
-
-- A: marka i parametry jako dodatkowe tokeny istniejącego pola `facets` (jedna agregacja, więcej termów): każdy listing
-  2,2–3,5 raza droższy, bo agregacja `terms` liczy wszystkie tokeny pola. B: osobne pola i osobne agregacje: +50–120%.
-  Przy ciepłym cache wszystkie warianty są podobne (cały katalog 44–48 ms CPU), ale pierwszy listing po każdym
-  odświeżeniu indeksu liczy od nowa.
-- Wariant wdrożony (sama fraza z `polish_stop` i pole `published_at`) wobec kopii indeksu develop zbudowanej tym samym
-  sposobem: każdy listing w ±5% przy obu stanach cache; „buty do biegania” ma +14% CPU przy zimnym cache przy 44%
-  więcej trafień (zamierzony skutek), przy ciepłym tyle samo. Sortowanie „Najnowsze” kosztuje tyle co po nazwie.
-- Jak robią to inni: fasetami są tylko atrybuty oznaczone jako filtrowalne (Magento „Use in Layered Navigation”,
-  https://experienceleague.adobe.com/en/docs/commerce-admin/catalog/catalog/navigation/navigation-layered; Algolia
-  `attributesForFaceting`, https://www.algolia.com/doc/api-reference/api-parameters/attributesForFaceting/), z małą
-  liczbą wartości (`maxValuesPerFacet`, https://www.algolia.com/doc/api-reference/api-parameters/maxValuesPerFacet/);
-  Shopware pozwala pobrać fasety osobnym żądaniem (`no-aggregations`/`only-aggregations`,
-  https://developer.shopware.com/frontends/frontends-recipes/catalog/listing.html). Przybliżone liczby
-  (`random_sampler`, https://www.elastic.co/docs/reference/aggregations/search-aggregations-random-sampler-aggregation)
-  są w ES w technical preview, a `eager_global_ordinals`
-  (https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/eager-global-ordinals) przenosi koszt na każde
-  odświeżenie; oba odrzucone.
-- Dalszy kierunek (#1227): faseta tylko dla kilku parametrów oznaczonych jako filtrowalne w typie
-  produktu i jej pomiar tą samą metodą.
 
 ## Sklep (`apps/store`)
 
@@ -490,7 +455,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   `/szukaj/<fraza>` (wyniki wyszukiwania, `app/szukaj/[phrase]/[[...page]]`): jeden komponent listingu, HTML
   w cache Varnisha (S4, „Cache HTML listingów”), odczyty przez `API_CATALOG_URL`.
 - Kolejność odczytów: drzewo kategorii (jeden odczyt na żądanie, `React.cache`, wspólny dla layoutu z mega menu,
-  `generateMetadata` i strony), potem `GET /api/v1/products` (na kategorii z id kategorii z drzewa; na `/` równolegle
+  `generateMetadata` i strony), potem równolegle `GET /api/v1/products` i `GET /api/v1/product-facets` (na kategorii z id kategorii z drzewa; na `/` równolegle
   z drzewem), potem oferty (`GET /api/v1/product-offers`). Jedno wejście to jedno żądanie na endpoint.
 - Odczyty listingu nie trafiają do data cache Next.js (`cache: "no-store"`); pod renderem listę cache'uje Varnish
   (tagi API: `docs/features/product-page/spec.md`).
@@ -755,7 +720,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   ponawia wiadomość bez `failed`. Próba współbieżna: zapisy pojedyncze w pętli równolegle z kilkoma przebudowami
   małego indeksu, po każdej każdy zapisany produkt ma w aktywnym indeksie swoją ostatnią wersję; `setup` przy innym skrócie definicji ostrzega i kończy się kodem 0.
 - Funkcjonalne API: `GET /api/v1/products` z każdym parametrem (adres w formacie klienta) i błędami 400 (każdy
-  niepoprawny parametr, `relevance` bez `q`), `facets` w odpowiedzi, nagłówki `Cache-Control` i `xkey`; `GET /api/v1/categories`
+  niepoprawny parametr, `relevance` bez `q`), `GET /api/v1/product-facets`, nagłówki `Cache-Control` i `xkey`; `GET /api/v1/categories`
   i `GET /api/v1/admin/categories` ze `slug` i `path`; `breadcrumb` z `path` w szczegółach produktu.
 - Vitest: parametry URL ↔ zapytanie API (złote → grosze, wartości niecyfrowe bez zmian, numer strony w ścieżce), metadane i `noindex`/kanoniczne dla każdej kombinacji, `BreadcrumbList`, rozwiązywanie ścieżki
   kategorii i `kategoria`, przekierowania starych adresów, odmiana „produkt”, panel filtrów (pola wyboru nawigują od razu,

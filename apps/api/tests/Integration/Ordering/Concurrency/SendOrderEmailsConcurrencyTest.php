@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Concurrency;
 
 use App\Kernel;
+use App\Ordering\Application\AccessLinkText;
 use App\Ordering\Application\OrderCancelledByStaffText;
 use App\Ordering\Application\OrderCancelledText;
 use App\Ordering\Application\OrderShippedText;
@@ -109,7 +110,7 @@ final class SendOrderEmailsConcurrencyTest extends KernelTestCase
             \assert(\is_string($from));
             $other = $flags.'/'.(1 - $index);
             $container->set(SymfonyOrderStatusMailer::class, new WaitingOrderStatusMailer(
-                new SymfonyOrderStatusMailer($mailer, new PaymentReceivedText(), new OrderCancelledText(), new OrderCancelledByStaffText(), new OrderShippedText(), new ReturnReceivedText(), new ReturnRequestText(), new OrderStatusLink('http://localhost:3000'), $from),
+                new SymfonyOrderStatusMailer($mailer, new PaymentReceivedText(), new OrderCancelledText(), new OrderCancelledByStaffText(), new OrderShippedText(), new ReturnReceivedText(), new ReturnRequestText(), new AccessLinkText(), new OrderStatusLink('http://localhost:3000'), $from),
                 static fn (): bool => is_file($other),
                 self::OVERLAP_TIMEOUT_SECONDS,
             ));

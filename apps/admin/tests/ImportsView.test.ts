@@ -1,11 +1,14 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
+import ListSelect from "@/components/list/ListSelect.vue";
 import type { ImportJob } from "@/csv/csvImport";
 import { POLL_INTERVAL_MS } from "@/csv/useExportList";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { formatDateTime } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
 import ImportsView from "@/views/ImportsView.vue";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn() }));
@@ -54,7 +57,7 @@ const page = () => new DOMWrapper(document.body);
 const flat = (value: string) => value.replace(/\s+/g, " ").trim();
 const confirmButton = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => flat(button.textContent ?? "") === name)!;
 
-async function mountView(roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(roles: string[] = ["admin"], path = "/imports") {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -63,13 +66,13 @@ async function mountView(roles: StaffMe["roles"] = ["admin"]) {
       { path: "/imports", name: "imports", component: empty },
     ],
   });
-  await router.push("/imports");
+  await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(ImportsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
-  return wrapper;
+  return Object.assign(wrapper, { router });
 }
 
 describe("ImportsView", () => {
@@ -98,13 +101,68 @@ describe("ImportsView", () => {
 
     expect(wrapper.get("h1").text()).toBe("Importy");
     const rows = wrapper.findAll("[data-testid=import-row]");
-    expect(rows.map((row) => row.get("[data-testid=import-type]").text())).toEqual(["Ceny", "Ceny", "Ceny"]);
+    expect(rows.map((row) => row.get("[data-testid=import-row-type]").text())).toEqual(["Ceny", "Ceny", "Ceny"]);
     expect(rows.map((row) => row.get("[data-testid=import-status]").text())).toEqual(["Do zatwierdzenia", "Walidacja", "Nieudany"]);
     expect(rows[1]!.get("[data-testid=import-progress]").text()).toBe("40%");
     expect(rows[2]!.get("[data-testid=import-error]").text()).toBe("Nie udało się odczytać pliku.");
     const counts = (row: number) => ["rows", "valid", "invalid"].map((key) => rows[row]!.get(`[data-testid=import-${key}]`).text().replace(/\s/g, " "));
     expect(counts(0)).toEqual(["1 250", "1 247", "3"]);
     expect(counts(1)).toEqual(["—", "—", "—"]);
+  });
+
+  it("shows the file name and, for a finished job, what the run saved apart from the validation", async () => {
+    serve([
+      job("i-1", { status: "completed_with_errors", appliedRows: 1200, failedRows: 47, approvedByName: "Jan Kowalski", finishedAt: "2026-12-07T14:45:00+00:00" }),
+      job("i-2", { status: "completed", appliedRows: 1247, approvedByName: null }),
+      job("i-3"),
+    ]);
+    wrapper = await mountView();
+    vi.useFakeTimers();
+
+    const rows = wrapper.findAll("[data-testid=import-row]");
+    expect(rows[0]!.get("[data-testid=import-file-name]").text()).toBe("ceny.csv");
+    expect(flat(rows[0]!.get("[data-testid=import-result]").text())).toBe("Zapisano 1 200 · błędne 47");
+    expect(rows[0]!.get("[data-testid=import-approval]").text()).toBe(`zatwierdził Jan Kowalski · zakończono ${formatDateTime("2026-12-07T14:45:00+00:00")}`);
+    expect(flat(rows[1]!.get("[data-testid=import-result]").text())).toBe("Zapisano 1 247");
+    expect(rows[1]!.find("[data-testid=import-approval]").exists()).toBe(false);
+    expect(rows[2]!.find("[data-testid=import-result]").exists()).toBe(false);
+    // The validation counts stay as they were.
+    expect(rows[0]!.get("[data-testid=import-invalid]").text()).toBe("3");
+  });
+
+  describe("type and status filters", () => {
+    const calls = () => mocks.get.mock.calls.map((call) => (call[1] as { params: { query: unknown } }).params.query);
+    const pick = (testid: string, value: string) =>
+      wrapper!
+        .findAllComponents(ListSelect)
+        .find((select) => select.props("testid") === testid)!
+        .getComponent({ name: "Select" })
+        .vm.$emit("update:modelValue", value);
+
+    it("are read from the address, sent to the API, and an unknown value is dropped", async () => {
+      serve([job("i-1")]);
+      wrapper = await mountView(["admin"], "/imports?type=stock&status=completed_with_errors");
+      expect(calls()).toEqual([{ type: "stock", status: "completed_with_errors" }]);
+      expect(wrapper.get("[data-testid=import-type-filter]").text()).toBe("Stany magazynowe");
+      expect(wrapper.get("[data-testid=import-status-filter]").text()).toBe("Zakończony z błędami");
+
+      pick("import-status-filter", "__all__");
+      await flushPromises();
+      expect(calls().at(-1)).toEqual({ type: "stock" });
+      expect(wrapper.router.currentRoute.value.query).toEqual({ type: "stock" });
+
+      wrapper.unmount();
+      mocks.get.mockClear();
+      serve([]);
+      wrapper = await mountView(["admin"], "/imports?type=customers&status=nope");
+      expect(calls()).toEqual([{}]);
+    });
+
+    it("say there are no results for the filters instead of the onboarding text", async () => {
+      serve([]);
+      wrapper = await mountView(["admin"], "/imports?status=failed");
+      expect(wrapper.get("[data-testid=empty]").text()).toContain("Brak wyników dla wybranych filtrów.");
+    });
   });
 
   it("offers approve, report and cancel awaiting the approval, cancel while working, report and delete when finished", async () => {

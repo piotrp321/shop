@@ -4,8 +4,11 @@ import { cn } from "@/lib/utils";
 import { productHref } from "./catalog-href";
 import { AvailabilityLabel } from "./availability-label";
 import { formatPrice } from "./format-price";
+import { formatCount, ratingLabel } from "@/reviews/format";
+import { RatingStars } from "@/reviews/RatingStars";
 import { ProductPhoto } from "./ProductPhoto";
 import { hasOmnibus, PromotionNotice, SaleBadge } from "./PromotionNotice";
+import { WishlistButton } from "@/wishlist/WishlistButton";
 import { TileOffer, type TileOfferData } from "./TileOffer";
 
 type ProductListItem = components["schemas"]["ProductListItem"];
@@ -45,11 +48,16 @@ export function ProductTile({
           the same link for the pointer, while the keyboard and screen readers meet it once. No prefetch: a listing
           would otherwise ask the server for every product page in view. */}
       <div className="relative">
-        {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
-        <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
-          <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply transition-transform duration-1200 [@media(hover:hover)]:group-hover/tile:scale-104", unavailable && "opacity-60 grayscale")} />
-          {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
-          {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
+        {/* The photo frame is the box of the heart (`.product-card-actions` of the template). */}
+        <div className="relative">
+          {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
+          <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-product">
+            <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("mix-blend-multiply transition-transform duration-1200 [@media(hover:hover)]:group-hover/tile:scale-104", unavailable && "opacity-60 grayscale")} />
+            {/* The badge of the „od” price; a chosen variant has its own price and badge, so it hides this one. */}
+            {onSale && <SaleBadge className="absolute top-3.5 left-3.5 group-has-[[data-variant-chosen]]/tile:hidden" />}
+          </div>
+          {/* Over the link of the tile (its pseudo-element), so the heart is a button of its own and the photo stays a link. */}
+          <WishlistButton productId={product.id} name={product.name} placement="tile" />
         </div>
         {/* Two lines at least, so the cards of a row line up their prices. */}
         <Heading className="min-h-15 px-3 pt-4 text-ui font-medium">
@@ -59,6 +67,14 @@ export function ProductTile({
         </Heading>
       </div>
       <div className="flex flex-1 flex-col gap-1.5 px-3 pt-1.5">
+        {/* The rating of the template between the name and the price; a line high in every tile, so the prices line up. */}
+        <div className="flex h-4 items-center gap-1 text-xs leading-none text-soft-foreground">
+          {product.rating && (
+            <span data-testid="tile-rating" role="img" aria-label={`${ratingLabel(product.rating.average)}. Opinie: ${formatCount(product.rating.count)}`} className="inline-flex items-center gap-1">
+              <RatingStars rating={product.rating.average} />({formatCount(product.rating.count)})
+            </span>
+          )}
+        </div>
         {offer === undefined ? (
           <p data-testid="price" className="text-sm text-muted-foreground">
             Cena niedostępna

@@ -24,7 +24,7 @@ final readonly class OrderView
         public string $email,
         public string $fullName,
         public string $phone,
-        public ShippingAddressView $shippingAddress,
+        public ?ShippingAddressView $shippingAddress,
         public array $lines,
         public ?OrderDiscountView $discount,
         public ?OrderDeliveryView $delivery,
@@ -33,6 +33,9 @@ final readonly class OrderView
         public \DateTimeImmutable $placedAt,
         public \DateTimeImmutable $paymentDeadline,
         public ?string $accessToken,
+        public ?OrderPickupPointView $pickupPoint = null,
+        public ?OrderCartPromotionView $cartPromotion = null,
+        public ?OrderCartPromotionView $freeDelivery = null,
     ) {
     }
 
@@ -52,7 +55,7 @@ final readonly class OrderView
             $contact->email()->toString(),
             $contact->fullName(),
             $contact->phone(),
-            new ShippingAddressView($address->street(), $address->postalCode(), $address->city(), $address->country()),
+            null === $address ? null : new ShippingAddressView($address->street(), $address->postalCode(), $address->city(), $address->country()),
             array_map(
                 static fn (OrderLine $line): OrderLineView => new OrderLineView(
                     $line->variantId()->toString(),
@@ -63,7 +66,9 @@ final readonly class OrderView
                     $line->grossBeforeDiscount()->amount(),
                     $line->discount()->amount(),
                     $line->lineGross()->amount(),
-                    null === $line->promotion() ? null : new OrderLinePromotionView($line->promotion()->name(), $line->promotion()->percentOff(), $line->promotion()->regularUnitGross()->amount()),
+                    null === $line->promotion() ? null : new OrderLinePromotionView($line->promotion()->name(), $line->promotion()->percentOff(), $line->promotion()->regularUnitGross()->amount(), $line->promotion()->amountOff()),
+                    $line->productId()->toString(),
+                    $line->sku(),
                 ),
                 $order->lines(),
             ),
@@ -74,6 +79,9 @@ final readonly class OrderView
             $order->placedAt(),
             $order->paymentDeadline(),
             $order->accessToken()?->toString(),
+            null === $order->pickupPoint() ? null : OrderPickupPointView::of($order->pickupPoint()),
+            OrderCartPromotionView::of($order->cartPromotion()),
+            OrderCartPromotionView::of($order->freeDelivery()),
         );
     }
 }

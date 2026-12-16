@@ -66,20 +66,23 @@ final readonly class DbalPaymentRefunds
             ),
             $parameters,
         );
-        $numbers = $this->orderNumbers->numbersOf(array_map(static fn (array $row): OrderId => OrderId::fromString(PaymentRows::text($row, 'order_id')), $rows));
+        $orders = $this->orderNumbers->ordersOf(array_map(static fn (array $row): OrderId => OrderId::fromString(PaymentRows::text($row, 'order_id')), $rows));
 
-        return array_map(static function (array $row) use ($numbers): PaymentRefundView {
+        return array_map(static function (array $row) use ($orders): PaymentRefundView {
             $orderId = PaymentRows::text($row, 'order_id');
+            $order = $orders[$orderId] ?? null;
 
             return new PaymentRefundView(
                 PaymentRows::text($row, 'id'),
                 $orderId,
-                $numbers[$orderId] ?? null,
+                $order?->number,
                 PaymentRows::text($row, 'provider'),
                 PaymentRows::integer($row, 'amount'),
                 PaymentRows::text($row, 'currency'),
                 PaymentRows::moment($row, 'executed_at') ?? throw new \LogicException('A payment to refund succeeded.'),
                 PaymentRows::refund($row) ?? throw new \LogicException('A refund of the list is required.'),
+                $order?->buyerName,
+                $order?->buyerEmail,
             );
         }, $rows);
     }

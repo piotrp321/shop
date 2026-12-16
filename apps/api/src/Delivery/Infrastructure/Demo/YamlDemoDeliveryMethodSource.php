@@ -13,12 +13,14 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * The demo delivery methods from apps/api/fixtures/delivery-methods.yaml: a list of mappings with `name`,
- * `description` (optional), `priceGross`, `freeFromGross` (optional), `position` and `trackingUrlTemplate` (optional).
+ * `description` (optional), `priceGross`, `freeFromGross` (optional), `position`, `trackingUrlTemplate` (optional), `kind`
+ * (optional, `courier` by default) and `active` (optional, true by default). `orderShare` belongs to the generator of
+ * the orders (DemoData) and is not read here.
  */
 final readonly class YamlDemoDeliveryMethodSource implements DemoDeliveryMethodSource
 {
-    private const string SHAPE = 'The demo delivery methods file must be a list of methods, each a mapping of name, description, priceGross, freeFromGross, position and trackingUrlTemplate.';
-    private const array KEYS = ['name', 'description', 'priceGross', 'freeFromGross', 'position', 'trackingUrlTemplate'];
+    private const string SHAPE = 'The demo delivery methods file must be a list of methods, each a mapping of name, description, priceGross, freeFromGross, position, trackingUrlTemplate, kind and active.';
+    private const array KEYS = ['name', 'description', 'priceGross', 'freeFromGross', 'position', 'trackingUrlTemplate', 'kind', 'active', 'orderShare'];
 
     public function __construct(
         #[Autowire('%kernel.project_dir%/fixtures/delivery-methods.yaml')]
@@ -63,6 +65,8 @@ final readonly class YamlDemoDeliveryMethodSource implements DemoDeliveryMethodS
                 \array_key_exists('freeFromGross', $entry) ? self::integer($entry, 'freeFromGross', $name) : null,
                 self::integer($entry, 'position', $name),
                 self::optionalText($entry, 'trackingUrlTemplate', $name),
+                self::optionalText($entry, 'kind', $name) ?? 'courier',
+                self::flag($entry, 'active', $name),
             );
         }
 
@@ -77,6 +81,19 @@ final readonly class YamlDemoDeliveryMethodSource implements DemoDeliveryMethodS
         $value = $entry[$key] ?? null;
         if (!\is_int($value)) {
             throw new \InvalidArgumentException(\sprintf('The %s of the demo delivery method "%s" must be an integer.', $key, $name));
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $entry
+     */
+    private static function flag(array $entry, string $key, string $name): bool
+    {
+        $value = $entry[$key] ?? true;
+        if (!\is_bool($value)) {
+            throw new \InvalidArgumentException(\sprintf('The %s of the demo delivery method "%s" must be true or false.', $key, $name));
         }
 
         return $value;

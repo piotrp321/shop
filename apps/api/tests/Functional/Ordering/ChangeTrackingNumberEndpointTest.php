@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
@@ -34,7 +35,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
      */
     public static function shippers(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -74,7 +75,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
         $orderId = $this->shippedOrder();
         $this->connection->executeStatement("UPDATE ordering_order SET delivery_tracking_url_template = 'https://tracking.example.com/t?n={numer}' WHERE id = ?", [$orderId]);
 
-        $order = $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => 3], self::staff(['warehouse']));
+        $order = $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => 3], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertSame(['carrier' => 'Kurier testowy bez kosztu', 'trackingNumber' => 'AB-12', 'trackingUrl' => 'https://tracking.example.com/t?n=AB-12'], $order['shipment']);
     }
@@ -85,9 +86,9 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
         $messages = $this->scalarInt('SELECT count(*) FROM messenger_messages');
         $history = $this->scalarInt('SELECT count(*) FROM ordering_order_status_change WHERE order_id = ?', [$orderId]);
 
-        $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => 3], self::staff(['warehouse']));
+        $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => 3], self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(200);
-        $this->change($orderId, ['trackingNumber' => null, 'version' => 4], self::staff(['warehouse']));
+        $this->change($orderId, ['trackingNumber' => null, 'version' => 4], self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(200);
 
         self::assertSame($messages, $this->scalarInt('SELECT count(*) FROM messenger_messages'), 'no event, no message of any queue');
@@ -107,7 +108,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder('AB-12');
 
-        $order = $this->change($orderId, ['trackingNumber' => $value, 'version' => 3], self::staff(['warehouse']));
+        $order = $this->change($orderId, ['trackingNumber' => $value, 'version' => 3], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertNull($order['shipment']);
@@ -128,7 +129,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder('AB-12');
 
-        $problem = $this->change($orderId, ['trackingNumber' => $value, 'version' => 3], self::staff(['admin']));
+        $problem = $this->change($orderId, ['trackingNumber' => $value, 'version' => 3], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['trackingNumber'], $this->violationPaths(422, $problem));
         self::assertIsArray($problem['violations']);
@@ -142,7 +143,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder();
 
-        $order = $this->change($orderId, ['trackingNumber' => str_repeat('Z9-', 13).'Z', 'version' => 3], self::staff(['admin']));
+        $order = $this->change($orderId, ['trackingNumber' => str_repeat('Z9-', 13).'Z', 'version' => 3], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertIsArray($order['shipment']);
@@ -163,7 +164,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         [$orderId, $version] = $this->orderIn($state);
 
-        $this->assertConflict(self::CONFLICT_PREFIX.'tracking-number-not-changeable', self::NOT_CHANGEABLE, $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => $version], self::staff(['admin'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'tracking-number-not-changeable', self::NOT_CHANGEABLE, $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => $version], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
 
         self::assertSame([null, $version], [$this->storedNumber($orderId), $this->storedVersion($orderId)]);
     }
@@ -173,7 +174,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
      */
     public static function others(): iterable
     {
-        yield 'support' => [['support']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -206,7 +207,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     #[DataProvider('unknownOrders')]
     public function testAnUnknownOrderIsA404BeforeAnyConflict(string $orderId): void
     {
-        $this->assertProblem(404, $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => 99], self::staff(['admin'])));
+        $this->assertProblem(404, $this->change($orderId, ['trackingNumber' => 'AB-12', 'version' => 99], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     public function testAnotherNotationOfTheOrderIdChangesTheSameOrder(): void
@@ -214,7 +215,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
         $orderId = $this->shippedOrder();
 
         foreach (InputValues::equivalentUuidForms($orderId) as [$notation]) {
-            $order = $this->change($notation, ['trackingNumber' => 'AB-12', 'version' => $this->storedVersion($orderId)], self::staff(['warehouse']));
+            $order = $this->change($notation, ['trackingNumber' => 'AB-12', 'version' => $this->storedVersion($orderId)], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
             self::assertResponseStatusCodeSame(200);
             self::assertSame($orderId, $order['orderId']);
@@ -235,7 +236,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder('AB-12');
 
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->change($orderId, ['trackingNumber' => 'XY-1', 'version' => $version], self::staff(['admin'])));
+        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->change($orderId, ['trackingNumber' => 'XY-1', 'version' => $version], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
 
         self::assertSame(['AB-12', 3], [$this->storedNumber($orderId), $this->storedVersion($orderId)]);
     }
@@ -259,7 +260,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder('JJ-1');
 
-        self::assertSame([$path], $this->violationPaths(422, $this->change($orderId, $body, self::staff(['admin']))));
+        self::assertSame([$path], $this->violationPaths(422, $this->change($orderId, $body, self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
 
         self::assertSame(['JJ-1', 3], [$this->storedNumber($orderId), $this->storedVersion($orderId)]);
     }
@@ -280,7 +281,7 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder('JJ-1');
 
-        $problem = $this->change($orderId, self::bodyWithout(['trackingNumber' => 'AB-12', 'version' => 3], $omitted), self::staff(['admin']));
+        $problem = $this->change($orderId, self::bodyWithout(['trackingNumber' => 'AB-12', 'version' => 3], $omitted), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -291,8 +292,8 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     {
         $orderId = $this->shippedOrder();
 
-        $this->assertProblem(400, $this->change($orderId, '{"trackingNumber": "AB-1"', self::staff(['admin'])));
-        $this->assertProblem(415, $this->change($orderId, 'trackingNumber=AB-1', self::staff(['admin']), 'text/plain'));
+        $this->assertProblem(400, $this->change($orderId, '{"trackingNumber": "AB-1"', self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        $this->assertProblem(415, $this->change($orderId, 'trackingNumber=AB-1', self::staff([DefaultStaffRoles::ADMINISTRATOR]), 'text/plain'));
     }
 
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void

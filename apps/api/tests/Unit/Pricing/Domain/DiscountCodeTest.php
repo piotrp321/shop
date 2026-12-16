@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Domain;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeActor;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
@@ -42,6 +44,7 @@ final class DiscountCodeTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable('2026-11-11T00:00:00+01:00'), null),
             UsageLimit::of(100),
             true,
+            Combinations::defaultsFor(DiscountType::Code),
             $actor,
             self::now(),
         );
@@ -72,6 +75,7 @@ final class DiscountCodeTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable('2026-09-01T00:00:00Z'), new \DateTimeImmutable('2026-10-01T00:00:00Z')),
             null,
             false,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             self::now(),
         );
@@ -104,6 +108,7 @@ final class DiscountCodeTest extends TestCase
                 ValidityPeriod::of(new \DateTimeImmutable(self::STARTED), null),
                 null,
                 true,
+                Combinations::defaultsFor(DiscountType::Code),
                 null,
                 self::now(),
             );
@@ -278,6 +283,7 @@ final class DiscountCodeTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable('2026-11-16T00:00:00Z'), new \DateTimeImmutable('2026-11-30T00:00:00Z')),
             UsageLimit::of(10),
             false,
+            Combinations::defaultsFor(DiscountType::Code),
             0,
             $actor,
             self::now(),
@@ -300,7 +306,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, '2026-11-15T00:00:00Z', null, null);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:00Z'), null), UsageLimit::of(5), true, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:00Z'), null), UsageLimit::of(5), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
 
         self::assertSame(DiscountCodeStatus::Active, $code->status(self::now()));
         self::assertSame(5, $code->usageLimit()?->value());
@@ -310,7 +316,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, '2026-11-15T00:00:00Z', null, null, enabled: false);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 20), MinimumOrder::of(100), ValidityPeriod::of(new \DateTimeImmutable('2026-11-16T00:00:00Z'), null), UsageLimit::of(3), true, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 20), MinimumOrder::of(100), ValidityPeriod::of(new \DateTimeImmutable('2026-11-16T00:00:00Z'), null), UsageLimit::of(3), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
 
         self::assertSame(20, $code->value()->value());
         self::assertSame(3, $code->usageLimit()?->value());
@@ -321,7 +327,7 @@ final class DiscountCodeTest extends TestCase
         $code = $this->percentCode(10, null, '2026-11-15T00:00:00Z', null, null);
 
         $this->expectExceptionObject(InvalidDiscountCode::minimumNotAboveAmount());
-        $code->revise(DiscountValue::of(DiscountKind::Amount, 2000), MinimumOrder::of(2000), $code->period(), null, true, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Amount, 2000), MinimumOrder::of(2000), $code->period(), null, true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
     }
 
     /**
@@ -346,6 +352,7 @@ final class DiscountCodeTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable($startsAt), new \DateTimeImmutable('2026-12-31T00:00:00Z')),
             UsageLimit::of(4),
             false,
+            Combinations::defaultsFor(DiscountType::Code),
             4,
             null,
             self::now(),
@@ -361,7 +368,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, self::STARTED, self::LATER, 10);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable(self::STARTED), null), null, true, 7, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable(self::STARTED), null), null, true, Combinations::defaultsFor(DiscountType::Code), 7, null, self::now());
 
         self::assertNull($code->usageLimit());
         self::assertNull($code->period()->endsAt());
@@ -371,7 +378,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z', null, enabled: false);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), null, true, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), null, true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
 
         self::assertTrue($code->isEnabled());
         self::assertSame(DiscountCodeStatus::Expired, $code->status(self::now()));
@@ -384,12 +391,12 @@ final class DiscountCodeTest extends TestCase
     {
         $period = static fn (?string $endsAt = self::LATER): ValidityPeriod => ValidityPeriod::of(new \DateTimeImmutable(self::STARTED), null === $endsAt ? null : new \DateTimeImmutable($endsAt));
 
-        yield 'another percent' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 11), MinimumOrder::of(5000), $period(), UsageLimit::of(10), true, 0, null, self::now())];
-        yield 'another kind' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Amount, 1000), MinimumOrder::of(5000), $period(), UsageLimit::of(10), true, 0, null, self::now())];
-        yield 'another minimum' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), MinimumOrder::of(5001), $period(), UsageLimit::of(10), true, 0, null, self::now())];
-        yield 'no minimum' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $period(), UsageLimit::of(10), true, 0, null, self::now())];
-        yield 'another start' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), MinimumOrder::of(5000), ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:01Z'), new \DateTimeImmutable(self::LATER)), UsageLimit::of(10), true, 0, null, self::now())];
-        yield 'a start in the future' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), MinimumOrder::of(5000), ValidityPeriod::of(new \DateTimeImmutable('2026-11-15T00:00:00Z'), new \DateTimeImmutable(self::LATER)), UsageLimit::of(10), true, 0, null, self::now())];
+        yield 'another percent' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 11), MinimumOrder::of(5000), $period(), UsageLimit::of(10), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now())];
+        yield 'another kind' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Amount, 1000), MinimumOrder::of(5000), $period(), UsageLimit::of(10), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now())];
+        yield 'another minimum' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), MinimumOrder::of(5001), $period(), UsageLimit::of(10), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now())];
+        yield 'no minimum' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $period(), UsageLimit::of(10), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now())];
+        yield 'another start' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), MinimumOrder::of(5000), ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:01Z'), new \DateTimeImmutable(self::LATER)), UsageLimit::of(10), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now())];
+        yield 'a start in the future' => [static fn (DiscountCode $code) => $code->revise(DiscountValue::of(DiscountKind::Percent, 10), MinimumOrder::of(5000), ValidityPeriod::of(new \DateTimeImmutable('2026-11-15T00:00:00Z'), new \DateTimeImmutable(self::LATER)), UsageLimit::of(10), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now())];
     }
 
     /**
@@ -415,7 +422,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, self::STARTED, null, null);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T01:00:00.900000+01:00'), null), null, false, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T01:00:00.900000+01:00'), null), null, false, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
 
         self::assertFalse($code->isEnabled());
     }
@@ -426,7 +433,7 @@ final class DiscountCodeTest extends TestCase
         $code = $this->percentCode(10, null, $startsAt, $endsAt, null);
 
         $this->expectException(DiscountCodeNotEditable::class);
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), UsageLimit::of(1_000_000), true, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), UsageLimit::of(1_000_000), true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
     }
 
     public function testALimitBelowTheActiveUsesIsRefusedWithTheirNumber(): void
@@ -434,7 +441,7 @@ final class DiscountCodeTest extends TestCase
         $code = $this->percentCode(10, null, self::STARTED, null, 10);
 
         try {
-            $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), UsageLimit::of(6), true, 7, null, self::now());
+            $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), UsageLimit::of(6), true, Combinations::defaultsFor(DiscountType::Code), 7, null, self::now());
             self::fail('The limit must be refused.');
         } catch (InvalidDiscountCode $refused) {
             self::assertSame(InvalidDiscountCode::USAGE_LIMIT, $refused->field);
@@ -447,7 +454,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, self::STARTED, null, 10);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), UsageLimit::of(7), true, 7, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, $code->period(), UsageLimit::of(7), true, Combinations::defaultsFor(DiscountType::Code), 7, null, self::now());
 
         self::assertSame(7, $code->usageLimit()?->value());
     }
@@ -470,7 +477,7 @@ final class DiscountCodeTest extends TestCase
         $code = $this->percentCode(10, null, $storedStart, $storedEnd, null);
 
         try {
-            $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable($newStart), new \DateTimeImmutable($newEnd)), null, true, 0, null, self::now());
+            $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable($newStart), new \DateTimeImmutable($newEnd)), null, true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
             self::fail('The end must be refused.');
         } catch (InvalidDiscountCode $refused) {
             self::assertSame(InvalidDiscountCode::ENDS_AT, $refused->field);
@@ -483,7 +490,7 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, self::STARTED, self::LATER, null);
 
-        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable(self::STARTED), new \DateTimeImmutable('2026-11-10T12:00:01Z')), null, true, 0, null, self::now());
+        $code->revise(DiscountValue::of(DiscountKind::Percent, 10), null, ValidityPeriod::of(new \DateTimeImmutable(self::STARTED), new \DateTimeImmutable('2026-11-10T12:00:01Z')), null, true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
 
         self::assertSame(DiscountCodeStatus::Active, $code->status(self::now()));
     }
@@ -492,8 +499,8 @@ final class DiscountCodeTest extends TestCase
     {
         $code = $this->percentCode(10, null, self::STARTED, null, null);
 
-        $code->revise($code->value(), null, $code->period(), null, true, 0, null, self::now());
-        $code->revise($code->value(), null, $code->period(), null, true, 0, null, self::now());
+        $code->revise($code->value(), null, $code->period(), null, true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
+        $code->revise($code->value(), null, $code->period(), null, true, Combinations::defaultsFor(DiscountType::Code), 0, null, self::now());
 
         self::assertSame(3, $code->version());
     }
@@ -513,6 +520,7 @@ final class DiscountCodeTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt)),
             null === $limit ? null : UsageLimit::of($limit),
             $enabled,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         );
@@ -528,6 +536,7 @@ final class DiscountCodeTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt)),
             null === $limit ? null : UsageLimit::of($limit),
             true,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         );

@@ -79,11 +79,11 @@ Tytuł T jest wpisem projektu w `apps/api/translations`.
 | `page` | `GET /products` | `abc`, `1.5`, pusty, `[]` → T; `0`, `-1` → „Ta wartość powinna być dodatnia.” |
 | `perPage` | `GET /products` (max 48), `GET /me/orders` (50), `GET /admin/products`, `GET /admin/stock`, `GET /admin/orders`, `GET /admin/prices`, `GET /admin/variants/{variantId}/stock-history`, `GET /admin/variants/{variantId}/price-history` (100) | `abc`, `[]` (na `GET /products` także `1.5`) → T; `0`, max+1 → zakres(max) |
 | `perPage`, `status`, `after` | `GET /admin/promotions` | `[]` (dla `perPage` także `abc`) → T; pozostałe przypadki mają własne polskie komunikaty |
-| `option` | `GET /products` | `option[]=x` → „Podaj opcje jako powtórzony klucz option, nie option[].”; bez dwukropka → „Opcja musi mieć postać oś:wartość.”; niepoprawny UTF-8 → „Opcja zawiera niedozwolone znaki.”; oś ponad 30 albo wartość ponad 40 znaków → „Oś opcji ma od 1 do 30 znaków, a wartość od 1 do 40.”; 51 opcji → „Można podać najwyżej 50 opcji.”; opcje 6 osi → „Można podać opcje najwyżej 5 różnych osi.” |
+| `option` | `GET /products` | `option[]=x` → „Podaj opcje jako powtórzony klucz option, nie option[].”; bez dwukropka → „Opcja musi mieć postać oś:wartość.”; niepoprawny UTF-8 albo znak sterujący → „Opcja zawiera niedozwolone znaki.”; oś albo wartość z samych białych znaków, oś ponad 30 albo wartość ponad 40 znaków → „Oś opcji ma od 1 do 30 znaków, a wartość od 1 do 40.”; 51 opcji → „Można podać najwyżej 50 opcji.”; opcje 6 osi → „Można podać opcje najwyżej 5 różnych osi.” |
 | `status` | `GET /admin/products` | `[]` → T; nieznany → „Status produktu musi być jednym z: draft, published.” |
 | `status` | `GET /admin/orders` | `[]` → T; nieznany → „Status zamówienia jest nieprawidłowy.” |
 | `after` | `GET /me/orders`, `GET /admin/products`, `GET /admin/stock`, `GET /admin/orders`, `GET /admin/prices`, `GET /admin/variants/{variantId}/stock-history`, `GET /admin/variants/{variantId}/price-history` | `[]` → T; pusty → krótka(1); 2049 znaków → długa(2048); niepoprawny UTF-8 → znaki; `abc` → „Kursor stronicowania jest nieprawidłowy.” |
-| `productId` | `GET /product-offers` | brak parametru → przy `productId` „Ten zbiór powinien zawierać 1 lub więcej elementów.”; pusty element → przy `productId[0]` pusta; `abc` → przy `productId[0]` UUID |
+| `productId` | `GET /product-offers`, `GET /product-tiles` | brak parametru → przy `productId` „Ten zbiór powinien zawierać 1 lub więcej elementów.”; pusty element → przy `productId[0]` pusta; `abc` → przy `productId[0]` UUID |
 | `version` | `DELETE /admin/promotions/{id}` | `version[]=x` → naruszenie `version` „Wersja musi być dodatnią liczbą całkowitą.” |
 | `productId` | `GET /admin/stock`, `GET /admin/prices` | nil UUID → jedno naruszenie „Identyfikator produktu musi być poprawnym UUID.” |
 
@@ -95,6 +95,7 @@ Tytuł T jest wpisem projektu w `apps/api/translations`.
 | `path` | `GET /categories/redirect` | „Adres kategorii to od 1 do 4 slugów rozdzielonych ukośnikiem.” |
 | `withCounts` | `GET /admin/categories` | „Parametr withCounts przyjmuje tylko wartość true.” |
 | `version` | `DELETE /admin/categories/{id}` | „Wersja musi być dodatnią liczbą całkowitą.” |
+| `version` | `DELETE /admin/content/banners/{id}`, `DELETE /admin/content/home-sections/{id}` | „Wersja musi być dodatnią liczbą całkowitą.” |
 | `sort` | `GET /admin/products`, `GET /admin/stock`, `GET /admin/prices` | „Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.” |
 | `images` | `GET /admin/products` | „Filtr zdjęć może mieć tylko wartość none.” |
 | `level` | `GET /admin/stock` | „Poziom stanu musi być jednym z: out_of_stock, low_stock.” |
@@ -480,6 +481,7 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 | `trackingNumber` | `POST /admin/orders/{orderId}/status-changes`, `PUT /admin/orders/{orderId}/tracking-number` | format z własnym przycinaniem (`order-management`) |
 | `trackingUrlTemplate` | `POST /admin/delivery-methods`, `PUT /admin/delivery-methods/{id}` | format z własnym przycinaniem (`delivery`) |
 | `discountCode` (treść zamówienia) | `POST /orders`, `POST /me/orders` | tekst pusty to złożenie bez kodu, a zły kod jest odrzuceniem kodu, nie błędem wejścia |
+| `q` (numer zgłoszenia albo zamówienia) | `GET /admin/return-requests` | zamknięty format, nigdy fragment: pełny numer zamówienia (`R-100001`) albo zgłoszenia (`R-100001/1`); T1 na wartości, jak przyszła, potem T2, potem format (`post-sale`, R8) |
 | `q` (fraza listy faktur) | `GET /admin/invoices` | zamknięty format, nigdy fragment: pełny numer dokumentu, numer zamówienia albo NIP; T1 na wartości, jak przyszła, potem T2, potem format (`invoicing`, F14) |
 | `type` (typ eksportu) | `POST /admin/exports` | zamknięta lista wartości z rejestru typów eksportu (`csv-transfer`) |
 | `filters.*` (filtry eksportu) | `POST /admin/exports` | parametry listy siatki, sprawdzane regułami tej listy (`csv-transfer`, P1) |

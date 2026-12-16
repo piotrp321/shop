@@ -251,6 +251,47 @@ final class StockItem
         }
     }
 
+    /**
+     * The units a transfer can take out of the warehouse: those on its shelf, but no more than are available, so the
+     * stock keeps every reserved unit (docs/features/stock-transfers/spec.md, T2).
+     */
+    public function transferableFrom(WarehouseId $warehouse): int
+    {
+        return max(0, min($this->physicalIn($warehouse), $this->available()));
+    }
+
+    /**
+     * Takes units of a transfer out of the warehouse: they leave the physical stock until the transfer is received or
+     * cancelled.
+     *
+     * @throws StockShortage when the warehouse cannot give the quantity (see transferableFrom()); nothing changes
+     */
+    public function transferOut(WarehouseId $warehouse, int $quantity, string $reference, StockChangeOrigin $origin): void
+    {
+        self::requirePositive($quantity);
+        if ($this->transferableFrom($warehouse) < $quantity) {
+            throw new StockShortage($this->id, $quantity, $this->transferableFrom($warehouse));
+        }
+
+        $this->record(StockMovementType::TransferOut, -$quantity, 0, null, StockNote::none(), $reference, $origin, $warehouse);
+    }
+
+    /**
+     * Puts units of a transfer on the shelf of the warehouse: the destination, or the source of a cancelled transfer.
+     *
+     * @throws PhysicalStockLimitExceeded when physical would exceed 1 000 000; nothing changes
+     */
+    public function transferIn(WarehouseId $warehouse, int $quantity, string $reference, StockChangeOrigin $origin): void
+    {
+        self::requirePositive($quantity);
+        $this->requireWarehouses();
+        if ($this->physical + $quantity > self::MAX_PHYSICAL) {
+            throw new PhysicalStockLimitExceeded();
+        }
+
+        $this->record(StockMovementType::TransferIn, $quantity, 0, null, StockNote::none(), $reference, $origin, $warehouse);
+    }
+
     public function available(): int
     {
         return $this->physical - $this->reserved;

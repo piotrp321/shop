@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Pricing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
+use App\Pricing\Infrastructure\SystemClock;
 use App\Pricing\UI\Http\Promotion\PromotionBodyRules;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Unit\Pricing\FixedPricingClock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,9 +41,9 @@ use Zenstruck\Foundry\Test\Factories;
 final class PromotionsEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use RequiredKeyViolationsTrait;
 
-    private const string TYPE_OVERLAP = 'tag:piotrp321.github.io,2026:shop/problems/promotion-overlap';
     private const string TYPE_NOT_EDITABLE = 'tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable';
     private const string UNKNOWN = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c7000';
 
@@ -59,7 +67,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function writers(): iterable
     {
-        yield 'marketing' => ['marketing'];
+        yield 'marketing' => [DefaultStaffRoles::MARKETING];
     }
 
     #[DataProvider('writers')]
@@ -70,12 +78,12 @@ final class PromotionsEndpointTest extends WebTestCase
         // The expected moments are the ones sent: computed again after the request, they move on when it ends in
         // the next second.
         $body = $this->body([$a, $b]);
-        $promotion = $this->send('POST', '/api/v1/admin/promotions', $body, TestTokenFactory::staff([$role], ['preferred_username' => 'ola.'.$role]));
+        $promotion = $this->send('POST', '/api/v1/admin/promotions', $body, self::staffWithRoles([$role], ['preferred_username' => 'ola.'.$role]));
 
         self::assertResponseStatusCodeSame(201);
         self::assertIsString($promotion['id']);
         self::assertSame('/api/v1/admin/promotions/'.$promotion['id'], $this->client->getResponse()->headers->get('Location'));
-        self::assertSame(['Jesień', 20, 'planned', 2, 1, 'ola.'.$role], [$promotion['name'], $promotion['percentOff'], $promotion['status'], $promotion['variantCount'], $promotion['version'], $promotion['updatedByName']]);
+        self::assertSame(['Jesień', 20, 'planned', 2, 1, 'ola.'.$role], [$promotion['name'], $promotion['benefitValue'], $promotion['status'], $promotion['variantCount'], $promotion['version'], $promotion['updatedByName']]);
         self::assertSame($body['startsAt'], $promotion['startsAt']);
         self::assertSame($body['endsAt'], $promotion['endsAt']);
         self::assertIsArray($promotion['variants']);
@@ -107,7 +115,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function readersAndOthers(): iterable
     {
-        yield 'support' => [['support']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -117,7 +125,7 @@ final class PromotionsEndpointTest extends WebTestCase
     public function testOtherStaffMayNeitherReadNorChangePromotionsAndAreAskedBeforeTheBody(array $roles): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->request('GET', '/api/v1/admin/promotions', null, $token);
         $this->assertProblem(403);
@@ -139,7 +147,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function managers(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -149,7 +157,7 @@ final class PromotionsEndpointTest extends WebTestCase
     public function testAdminAndMarketingReadPromotions(array $roles): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $list = $this->send('GET', '/api/v1/admin/promotions', null, $token);
         self::assertResponseStatusCodeSame(200);
@@ -331,8 +339,18 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         yield 'an empty name' => [['name' => '  '], 'name'];
         yield 'a name of 101 characters' => [['name' => str_repeat('a', 101)], 'name'];
-        yield 'a percent of 0' => [['percentOff' => 0], 'percentOff'];
-        yield 'a percent of 20.0' => ['{"name": "Jesień", "percentOff": 20.0, "startsAt": null, "endsAt": "2099-01-01T00:00:00Z", "variantIds": ["'.self::UNKNOWN.'"]}', 'percentOff'];
+        yield 'a percent of 0' => [['benefitValue' => 0], 'benefitValue'];
+        yield 'a percent of 91' => [['benefitValue' => 91], 'benefitValue'];
+        yield 'a percent without a value' => [['benefitValue' => null], 'benefitValue'];
+        yield 'an amount of 0' => [['benefitKind' => 'amount', 'benefitValue' => 0], 'benefitValue'];
+        yield 'a free delivery of a catalog promotion' => [['benefitKind' => 'free_delivery', 'benefitValue' => null], 'benefitKind'];
+        yield 'a cart promotion with a list of variants' => [['type' => 'cart', 'minimumOrderGross' => 10000], 'variantIds'];
+        yield 'a cart promotion without a minimum' => [['type' => 'cart', 'variantIds' => []], 'minimumOrderGross'];
+        yield 'a catalog promotion with a minimum' => [['minimumOrderGross' => 10000], 'minimumOrderGross'];
+        yield 'a catalog promotion of a category and of variants' => [['categoryId' => self::UNKNOWN], 'variantIds'];
+        yield 'a catalog promotion of neither' => [['variantIds' => []], 'variantIds'];
+        yield 'a category that is no UUID' => [['variantIds' => [], 'categoryId' => 'shoes'], 'categoryId'];
+        yield 'a percent of 20.0' => ['{"name": "Jesień", "type": "catalog", "benefitKind": "percent", "benefitValue": 20.0, "startsAt": null, "endsAt": "2099-01-01T00:00:00Z", "variantIds": ["'.self::UNKNOWN.'"], "categoryId": null, "minimumOrderGross": null, "combinesWithCatalog": false, "combinesWithCart": true, "combinesWithCode": true, "combinesWithFreeDelivery": true}', 'benefitValue'];
         yield 'a start without a time zone' => [['startsAt' => '2030-01-01T10:00:00'], 'startsAt'];
         yield 'a start that is a date only' => [['startsAt' => '2030-01-01'], 'startsAt'];
         yield 'an impossible start' => [['startsAt' => '2030-02-31T10:00:00Z'], 'startsAt'];
@@ -344,7 +362,7 @@ final class PromotionsEndpointTest extends WebTestCase
         yield 'no variants' => [['variantIds' => []], 'variantIds'];
         yield 'variants as an object' => [['variantIds' => ['a' => '$a']], 'variantIds'];
         // An object with the keys "0" … "n" decodes to the same array as a list (#903).
-        yield 'variants as an object with the keys of a list' => ['{"name": "Jesień", "percentOff": 20, "startsAt": null, "endsAt": "2099-01-01T00:00:00Z", "variantIds": {"0": "'.self::UNKNOWN.'"}}', 'variantIds'];
+        yield 'variants as an object with the keys of a list' => ['{"name": "Jesień", "type": "catalog", "benefitKind": "percent", "benefitValue": 20, "startsAt": null, "endsAt": "2099-01-01T00:00:00Z", "variantIds": {"0": "'.self::UNKNOWN.'"}, "categoryId": null, "minimumOrderGross": null, "combinesWithCatalog": false, "combinesWithCart": true, "combinesWithCode": true, "combinesWithFreeDelivery": true}', 'variantIds'];
         yield 'a variant twice' => [['variantIds' => ['$a', '$a']], 'variantIds'];
         yield 'a variant id that is no UUID' => [['variantIds' => ['$a', 'shoes']], 'variantIds[1]'];
         foreach (InputValues::uuidsOutsideTheVersions() as $name => [$uuid]) {
@@ -363,7 +381,7 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $a = $this->pricedVariant(5999);
         if (\is_string($change)) {
-            $this->request('POST', '/api/v1/admin/promotions', $change, TestTokenFactory::staff(['marketing']));
+            $this->request('POST', '/api/v1/admin/promotions', $change, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         } else {
             $this->send('POST', '/api/v1/admin/promotions', $this->resolve([...$this->body([$a]), ...$change], $a));
         }
@@ -427,21 +445,104 @@ final class PromotionsEndpointTest extends WebTestCase
         );
     }
 
-    public function testAnOverlappingPromotionOnACommonVariantIsAConflictListingTheVariants(): void
+    public function testPromotionsOfACommonVariantMayOverlap(): void
     {
         [$a, $b, $c] = [$this->pricedVariant(5999), $this->pricedVariant(100), $this->pricedVariant(200)];
         $this->storedPromotion('+5 days', '+20 days', [$b, $c]);
 
         $this->send('POST', '/api/v1/admin/promotions', $this->body([$a, $c, $b]));
 
-        $problem = $this->assertProblem(409);
-        self::assertSame(self::TYPE_OVERLAP, $problem['type']);
-        self::assertSame('Część wariantów jest już w innej promocji w tym okresie.', $problem['detail']);
-        $expected = [$b, $c];
-        sort($expected);
-        self::assertSame($expected, $problem['conflictingVariantIds']);
-        $this->assertKeysWithinSchema($problem, 'PricingConflictProblem');
-        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion'));
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(2, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion'));
+    }
+
+    public function testAnAmountPromotionPassesOverAVariantAtOrBelowItsAmount(): void
+    {
+        [$cheap, $dear] = [$this->pricedVariant(1000), $this->pricedVariant(5999)];
+
+        $promotion = $this->send('POST', '/api/v1/admin/promotions', [...$this->body([$cheap, $dear]), 'benefitKind' => 'amount', 'benefitValue' => 1000]);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['amount', 1000], [$promotion['benefitKind'], $promotion['benefitValue']]);
+        self::assertIsArray($promotion['variants']);
+        // The variant at the amount is passed over (R2): it stays at its catalog price.
+        self::assertSame([null, 4999], array_column($promotion['variants'], 'promotionalGross'));
+    }
+
+    public function testAPromotionOfACategoryIsPlannedWithItsNameAndNoVariants(): void
+    {
+        $category = CategoryFactory::createOne(['name' => 'Buty górskie']);
+        new DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($category);
+        $categoryId = $category->id()->toString();
+
+        $promotion = $this->send('POST', '/api/v1/admin/promotions', [...$this->body([]), 'categoryId' => $categoryId]);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['catalog', $categoryId, 'Buty górskie', 0], [$promotion['type'], $promotion['categoryId'], $promotion['categoryName'], $promotion['variantCount']]);
+        $this->assertKeysMatchSchema($promotion, 'PromotionResponse');
+        self::assertSame($categoryId, $this->connection->fetchOne('SELECT category_id FROM pricing_promotion WHERE id = ?', [$promotion['id']]));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion_variant'));
+    }
+
+    public function testAPromotionOfAnUnknownCategoryIsRefusedAtItsField(): void
+    {
+        $this->send('POST', '/api/v1/admin/promotions', [...$this->body([]), 'categoryId' => self::UNKNOWN]);
+
+        $problem = $this->assertProblem(422);
+        self::assertSame([['categoryId', 'Wybrana kategoria nie istnieje.']], self::pathsWithTitles($problem['violations']));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function cartPromotions(): iterable
+    {
+        yield 'a percent' => [['benefitKind' => 'percent', 'benefitValue' => 10]];
+        yield 'an amount' => [['benefitKind' => 'amount', 'benefitValue' => 5000]];
+        yield 'a free delivery' => [['benefitKind' => 'free_delivery', 'benefitValue' => null]];
+    }
+
+    /**
+     * @param array<string, mixed> $benefit
+     */
+    #[DataProvider('cartPromotions')]
+    public function testACartPromotionIsPlannedWithItsMinimumAndFlags(array $benefit): void
+    {
+        $promotion = $this->send('POST', '/api/v1/admin/promotions', [...$this->body([]), ...$benefit, 'type' => 'cart', 'minimumOrderGross' => 20000, 'combinesWithCart' => false, 'combinesWithCode' => false]);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['cart', 20000, 0, null], [$promotion['type'], $promotion['minimumOrderGross'], $promotion['variantCount'], $promotion['categoryId']]);
+        self::assertSame([$benefit['benefitKind'], $benefit['benefitValue']], [$promotion['benefitKind'], $promotion['benefitValue']]);
+        self::assertSame([false, false], [$promotion['combinesWithCart'], $promotion['combinesWithCode']]);
+        $this->assertKeysMatchSchema($promotion, 'PromotionResponse');
+        self::assertSame('cart', $this->connection->fetchOne('SELECT type FROM pricing_promotion WHERE id = ?', [$promotion['id']]));
+    }
+
+    public function testACartAmountMustStayBelowItsMinimum(): void
+    {
+        $this->send('POST', '/api/v1/admin/promotions', [...$this->body([]), 'type' => 'cart', 'benefitKind' => 'amount', 'benefitValue' => 5000, 'minimumOrderGross' => 5000]);
+
+        $problem = $this->assertProblem(422);
+        self::assertIsArray($problem['violations']);
+        self::assertSame(['minimumOrderGross'], array_column($problem['violations'], 'propertyPath'));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion'));
+    }
+
+    public function testACartPromotionIsListedAndRevisedWithoutTheKindChanging(): void
+    {
+        $id = $this->send('POST', '/api/v1/admin/promotions', [...$this->body([]), 'type' => 'cart', 'minimumOrderGross' => 20000])['id'];
+        self::assertIsString($id);
+
+        $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$this->pricedVariant(5999)]), 'type' => 'catalog', 'version' => 1]);
+
+        $problem = $this->assertProblem(422);
+        self::assertIsArray($problem['violations']);
+        self::assertSame(['type'], array_column($problem['violations'], 'propertyPath'));
+        self::assertSame(['Rodzaju promocji nie można zmienić.'], array_column($problem['violations'], 'title'));
+        $list = $this->send('GET', '/api/v1/admin/promotions');
+        self::assertIsArray($list['items']);
+        self::assertSame(['cart'], array_column($list['items'], 'type'));
     }
 
     public function testARevisedPlannedPromotionChangesEverything(): void
@@ -449,10 +550,10 @@ final class PromotionsEndpointTest extends WebTestCase
         [$a, $b] = [$this->pricedVariant(5999), $this->pricedVariant(10000)];
         $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
 
-        $promotion = $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$b]), 'name' => 'Zima', 'percentOff' => 50, 'version' => 1], TestTokenFactory::staff(['admin'], ['preferred_username' => 'bartek']));
+        $promotion = $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$b]), 'name' => 'Zima', 'benefitValue' => 50, 'version' => 1], TestTokenFactory::staff(['admin'], ['preferred_username' => 'bartek']));
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['Zima', 50, 2, 'bartek'], [$promotion['name'], $promotion['percentOff'], $promotion['version'], $promotion['updatedByName']]);
+        self::assertSame(['Zima', 50, 2, 'bartek'], [$promotion['name'], $promotion['benefitValue'], $promotion['version'], $promotion['updatedByName']]);
         self::assertIsArray($promotion['variants']);
         self::assertSame([$b], array_column($promotion['variants'], 'variantId'));
         self::assertSame([5000], array_column($promotion['variants'], 'promotionalGross'));
@@ -463,24 +564,27 @@ final class PromotionsEndpointTest extends WebTestCase
     public function testAnActivePromotionChangesItsNameAndEndAndEndsNow(): void
     {
         $a = $this->pricedVariant(5999);
-        $id = $this->storedPromotion('-1 day', '+5 days', [$a]);
-        $startsAt = $this->send('GET', '/api/v1/admin/promotions/'.$id)['startsAt'];
+        $startsAt = $this->at('-1 day');
+        $id = $this->storedPromotion($startsAt, '+5 days', [$a]);
+        // One moment for the write and the status of the response: "end now" ends at the next whole second, so a status
+        // read in that next second would rightly be ended (#967). The clock is set before the request builds the handlers.
+        $now = new \DateTimeImmutable();
+        self::getContainer()->set(SystemClock::class, new FixedPricingClock('@'.$now->format('U.u')));
 
-        $promotion = $this->send('PUT', '/api/v1/admin/promotions/'.$id, ['name' => 'Krótsza', 'percentOff' => 20, 'startsAt' => $startsAt, 'endsAt' => $this->at('now'), 'variantIds' => [$a], 'version' => 1]);
+        $promotion = $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$a]), 'name' => 'Krótsza', 'startsAt' => $startsAt, 'endsAt' => $this->at('@'.$now->getTimestamp()), 'version' => 1]);
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['Krótsza', 'active', 2], [$promotion['name'], $promotion['status'], $promotion['version']]);
-        self::assertIsString($promotion['endsAt']);
-        self::assertLessThanOrEqual(new \DateTimeImmutable('+2 seconds'), new \DateTimeImmutable($promotion['endsAt']));
+        self::assertSame($this->at('@'.($now->getTimestamp() + 1)), $promotion['endsAt']);
     }
 
-    public function testAnActivePromotionRefusesAnotherPercent(): void
+    public function testAnActivePromotionRefusesAnotherBenefitValue(): void
     {
         $a = $this->pricedVariant(5999);
         $id = $this->storedPromotion('-1 day', '+5 days', [$a]);
         $startsAt = $this->send('GET', '/api/v1/admin/promotions/'.$id)['startsAt'];
 
-        $this->send('PUT', '/api/v1/admin/promotions/'.$id, ['name' => 'Jesień', 'percentOff' => 30, 'startsAt' => $startsAt, 'endsAt' => $this->at('+5 days'), 'variantIds' => [$a], 'version' => 1]);
+        $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$a]), 'benefitValue' => 30, 'startsAt' => $startsAt, 'endsAt' => $this->at('+5 days'), 'version' => 1]);
 
         $problem = $this->assertProblem(409);
         self::assertSame(self::TYPE_NOT_EDITABLE, $problem['type']);
@@ -500,7 +604,7 @@ final class PromotionsEndpointTest extends WebTestCase
         self::assertSame(1, $this->connection->fetchOne('SELECT version FROM pricing_promotion WHERE id = ?', [$id]));
     }
 
-    public function testAMovedEndOverlappingAnotherPromotionIsAConflict(): void
+    public function testAnEndMovedOverAnotherPromotionOfTheSameVariantIsAllowed(): void
     {
         $a = $this->pricedVariant(5999);
         $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
@@ -508,9 +612,7 @@ final class PromotionsEndpointTest extends WebTestCase
 
         $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$a]), 'endsAt' => $this->at('+6 days'), 'version' => 1]);
 
-        $problem = $this->assertProblem(409);
-        self::assertSame(self::TYPE_OVERLAP, $problem['type']);
-        self::assertSame([$a], $problem['conflictingVariantIds']);
+        self::assertResponseStatusCodeSame(200);
     }
 
     public function testAPromotionEndingInTheLastSecondOfTheYear9999IsPlannedAndListed(): void
@@ -529,7 +631,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function omittedPlanKeys(): iterable
     {
-        return self::omittedKeys(['name', 'percentOff', 'startsAt', 'endsAt', 'variantIds']);
+        return self::omittedKeys(['name', 'type', 'benefitKind', 'benefitValue', 'startsAt', 'endsAt', 'variantIds', 'categoryId', 'minimumOrderGross', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithCode', 'combinesWithFreeDelivery']);
     }
 
     /**
@@ -542,7 +644,7 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $a = $this->pricedVariant(5999);
 
-        $problem = $this->request('POST', '/api/v1/admin/promotions', json_encode(self::bodyWithout($this->body([$a]), $omitted), \JSON_THROW_ON_ERROR), TestTokenFactory::staff(['marketing']));
+        $problem = $this->request('POST', '/api/v1/admin/promotions', json_encode(self::bodyWithout($this->body([$a]), $omitted), \JSON_THROW_ON_ERROR), self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         self::assertSame(422, $problem['status'] ?? null);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -554,7 +656,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     public static function omittedReviseKeys(): iterable
     {
-        return self::omittedKeys(['name', 'percentOff', 'startsAt', 'endsAt', 'variantIds', 'version']);
+        return self::omittedKeys(['name', 'type', 'benefitKind', 'benefitValue', 'startsAt', 'endsAt', 'variantIds', 'categoryId', 'minimumOrderGross', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithCode', 'combinesWithFreeDelivery', 'version']);
     }
 
     /**
@@ -566,7 +668,7 @@ final class PromotionsEndpointTest extends WebTestCase
         $a = $this->pricedVariant(5999);
         $id = $this->storedPromotion('+1 day', '+5 days', [$a]);
 
-        $problem = $this->request('PUT', '/api/v1/admin/promotions/'.$id, json_encode(self::bodyWithout([...$this->body([$a]), 'version' => 1], $omitted), \JSON_THROW_ON_ERROR), TestTokenFactory::staff(['marketing']));
+        $problem = $this->request('PUT', '/api/v1/admin/promotions/'.$id, json_encode(self::bodyWithout([...$this->body([$a]), 'version' => 1], $omitted), \JSON_THROW_ON_ERROR), self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         self::assertSame(422, $problem['status'] ?? null);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -583,14 +685,21 @@ final class PromotionsEndpointTest extends WebTestCase
         yield 'null name' => [['name' => null], [['name', 'Nazwa promocji jest wymagana.']]];
         yield 'name a number' => [['name' => 5], [['name', 'Nazwa promocji musi być tekstem.']]];
         yield 'name an array' => [['name' => ['a']], [['name', 'Nazwa promocji musi być tekstem.']]];
-        yield 'null percent' => [['percentOff' => null], [['percentOff', 'Rabat jest wymagany.']]];
-        yield 'percent in a string' => [['percentOff' => '20'], [['percentOff', 'Rabat musi być liczbą całkowitą.']]];
-        yield 'percent a fraction' => [['percentOff' => 20.5], [['percentOff', 'Rabat musi być liczbą całkowitą.']]];
+        yield 'null type' => [['type' => null], [['type', 'Rodzaj promocji jest wymagany.']]];
+        yield 'an unknown type' => [['type' => 'bundle'], [['type', 'Rodzaj promocji musi być katalogowy albo koszykowy.']]];
+        yield 'null benefit kind' => [['benefitKind' => null], [['benefitKind', 'Rodzaj obniżki jest wymagany.']]];
+        yield 'an unknown benefit kind' => [['benefitKind' => 'gift'], [['benefitKind', 'Rodzaj obniżki musi być procentowy, kwotowy albo darmową dostawą.']]];
+        yield 'value in a string' => [['benefitValue' => '20'], [['benefitValue', 'Wartość obniżki musi być liczbą całkowitą.']]];
+        yield 'value a fraction' => [['benefitValue' => 20.5], [['benefitValue', 'Wartość obniżki musi być liczbą całkowitą.']]];
+        yield 'minimum a fraction' => [['minimumOrderGross' => 100.5], [['minimumOrderGross', 'Minimalna wartość zamówienia musi być liczbą całkowitą.']]];
+        yield 'a category that is no UUID' => [['categoryId' => 'x'], [['categoryId', PromotionBodyRules::CATEGORY_ID]]];
+        yield 'null flag' => [['combinesWithCode' => null], [['combinesWithCode', PromotionBodyRules::FLAG]]];
+        yield 'a flag in a string' => [['combinesWithCart' => 'true'], [['combinesWithCart', PromotionBodyRules::FLAG]]];
         yield 'null end' => [['endsAt' => null], [['endsAt', $moment]]];
         yield 'end a number' => [['endsAt' => 5], [['endsAt', $moment]]];
         yield 'null variants' => [['variantIds' => null], [['variantIds', $list]]];
         yield 'variants a string' => [['variantIds' => 'x'], [['variantIds', $list]]];
-        yield 'name and percent wrong' => [['name' => null, 'percentOff' => 'x'], [['name', 'Nazwa promocji jest wymagana.'], ['percentOff', 'Rabat musi być liczbą całkowitą.']]];
+        yield 'name and value wrong' => [['name' => null, 'benefitValue' => 'x'], [['name', 'Nazwa promocji jest wymagana.'], ['benefitValue', 'Wartość obniżki musi być liczbą całkowitą.']]];
     }
 
     /**
@@ -654,7 +763,7 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
 
-        $this->request('DELETE', '/api/v1/admin/promotions/'.$id.'?version=1', null, TestTokenFactory::staff(['marketing']));
+        $this->request('DELETE', '/api/v1/admin/promotions/'.$id.'?version=1', null, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         self::assertResponseStatusCodeSame(204);
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion WHERE id = ?', [$id]));
@@ -715,7 +824,12 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     private function body(array $variantIds): array
     {
-        return ['name' => 'Jesień', 'percentOff' => 20, 'startsAt' => $this->at('+1 day'), 'endsAt' => $this->at('+10 days'), 'variantIds' => $variantIds];
+        return [
+            'name' => 'Jesień', 'type' => 'catalog', 'benefitKind' => 'percent', 'benefitValue' => 20,
+            'startsAt' => $this->at('+1 day'), 'endsAt' => $this->at('+10 days'), 'variantIds' => $variantIds,
+            'categoryId' => null, 'minimumOrderGross' => null,
+            'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithCode' => true, 'combinesWithFreeDelivery' => true,
+        ];
     }
 
     /**
@@ -758,8 +872,18 @@ final class PromotionsEndpointTest extends WebTestCase
     {
         $id = Uuid::v7()->toRfc4122();
         new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
-            PromotionId::fromString($id), 'Jesień', PercentOff::of(20), new \DateTimeImmutable($this->at($startsAt)), new \DateTimeImmutable($this->at($endsAt)),
-            array_map(VariantId::fromString(...), $variants), null, new \DateTimeImmutable('-30 days'),
+            PromotionId::fromString($id),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable($this->at($startsAt)),
+            new \DateTimeImmutable($this->at($endsAt)),
+            array_map(VariantId::fromString(...), $variants),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
         ));
         $this->entityManager->clear();
 
@@ -769,7 +893,7 @@ final class PromotionsEndpointTest extends WebTestCase
     private function variant(): string
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($category);
         $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => TaxClassCode::Standard]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
@@ -802,7 +926,7 @@ final class PromotionsEndpointTest extends WebTestCase
      */
     private function send(string $method, string $path, ?array $body = null, ?string $token = null): array
     {
-        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? TestTokenFactory::staff(['marketing']));
+        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? self::staffWithRoles([DefaultStaffRoles::MARKETING]));
     }
 
     /**

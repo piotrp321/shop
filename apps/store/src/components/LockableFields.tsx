@@ -9,6 +9,11 @@ import { Label } from "@/components/ui/label";
 export const BLOCKED_FIELD = "aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground";
 export const BLOCKED_CHOICE = "cursor-not-allowed text-muted-foreground";
 
+/** A radio as the template's `form-radio-card`: a bordered card, tinted with a ring while checked. */
+export const RADIO_CARD =
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-md border-[1.5px] border-border px-[1.125rem] py-4 text-ui font-normal transition-colors hover:border-chip-border hover:bg-soft has-checked:border-primary has-checked:bg-chip has-checked:ring-4 has-checked:ring-primary/10";
+export const RADIO = "size-[1.125rem] shrink-0 accent-primary";
+
 /** The keys that change the choice of a radio of a group: the arrows move it, Space chooses the focused one. */
 const CHOICE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
 
@@ -26,6 +31,19 @@ export function blockedRadio(locked: boolean) {
       if (CHOICE_KEYS.has(event.key)) event.preventDefault();
     },
   } as const;
+}
+
+/**
+ * What a link out of a screen gets while the order of that screen is on its way (docs/features/kasa-fixes/spec.md, K2):
+ * `aria-disabled` and no navigation, so the customer stays to see the result. The link keeps its focus and its place.
+ */
+export function blockedLink(locked: boolean): { "aria-disabled"?: true; className?: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void } {
+  if (!locked) return {};
+  return {
+    "aria-disabled": true,
+    className: "cursor-not-allowed",
+    onClick: (event) => event.preventDefault(),
+  };
 }
 
 /** A labelled text field with its error, read-only with `aria-disabled` while the form is locked. */

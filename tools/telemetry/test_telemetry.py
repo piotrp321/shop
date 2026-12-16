@@ -34,10 +34,12 @@ INVALID_ENDPOINTS = ('http://localhost.evil:4318', 'http://127.0.0.1.nip.io:4318
                      'http://127.0.0.1:4318/v1', 'http://127.0.0.1', '')
 
 
-def cli(*args, cwd=None, home=None):
-    """(exit code, stdout, stderr) of telemetry.py with HOME in `home` (a temporary directory by default)."""
+def cli(*args, cwd=None, home=None, env=None):
+    """(exit code, stdout, stderr) of telemetry.py with HOME in `home` (a temporary directory by default) and the
+    extra environment variables `env`."""
     with tempfile.TemporaryDirectory() as fallback:
         run_env = {'PATH': os.environ.get('PATH', ''), 'HOME': home or fallback, 'TMPDIR': tempfile.gettempdir()}
+        run_env.update(env or {})
         result = subprocess.run([sys.executable, TELEMETRY] + list(args), capture_output=True, text=True,
                                 env=run_env, cwd=cwd, timeout=120)
     return result.returncode, result.stdout, result.stderr
@@ -256,24 +258,26 @@ class SessionTest(unittest.TestCase):
         entry = {'type': 'assistant', 'timestamp': stamp, 'message': {'id': mid, 'model': model, 'usage': usage}}
         return dict(entry, gitBranch=branch) if branch else entry
 
-    def test_worktree_name_without_the_hash_is_the_epic(self):
-        self.assertEqual(telemetry.worktree_epic('invoicing-admin-panel-b8c8a1'), 'invoicing-admin-panel')
-        self.assertEqual(telemetry.worktree_epic('plain'), 'plain')
+    def test_only_an_epic_branch_gives_an_epic(self):
+        cases = (('epic/wishlist', 'wishlist'), ('epic/csv-transfer.2', 'csv-transfer.2'),
+                 ('claude/wishlist-a1b2c3', None), ('fix/x', None), ('sync/2026-12-10', None), ('docs/x', None),
+                 ('dependabot/npm/x', None), ('main', None), ('develop', None), ('promote/2026-12-10', None),
+                 ('HEAD', None), ('epic/', None), ('epic/bad name', None), ('epic/a/b', None), ('epic/x\n', None),
+                 ('', None), (None, None), (5, None))
+        for branch, epic in cases:
+            with self.subTest(branch=branch):
+                self.assertEqual(telemetry.branch_epic(branch), epic)
 
-    def test_working_branch_is_the_epic_and_trunk_branches_are_not(self):
-        self.assertEqual(telemetry.branch_epic('claude/storefront-cache-702bcc'), 'storefront-cache')
-        self.assertEqual(telemetry.branch_epic('epic/storefront-urls'), 'storefront-urls')
-        for branch in ('main', 'develop', 'HEAD', 'promote/2026-12-09', 'epic/', None):
-            self.assertIsNone(telemetry.branch_epic(branch), branch)
-
-    def test_summary_has_the_last_working_branch_and_the_time_without_long_gaps(self):
+    def test_summary_has_the_last_epic_branch_and_the_time_without_long_gaps(self):
         path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-09T10:00:00.000Z', 'claude/first-aaaaaa'),
                                      self.message('b', 'm', 1, '2026-12-09T10:10:00.000Z', 'epic/second'),
                                      self.message('c', 'm', 1, '2026-12-09T12:00:00.000Z', 'develop')],
                                sub=[self.message('d', 'n', 1, '2026-12-09T12:04:00.000Z', 'epic/of-the-subagent')])
         summary = telemetry.summarize(path)
-        self.assertEqual(summary['branch'], 'epic/second')
+        self.assertEqual(summary['branch'], 'epic/second')   # claude/* and develop are no epic branches
         self.assertEqual(summary['active_seconds'], 600 + 240)   # the gap of 110 minutes is a wait
+        other = self.transcript('q', [self.message('a', 'm', 1, branch='claude/x-aaaaaa')], session='2123abcd-0123-4abc-8def-0123456789ab')
+        self.assertIsNone(telemetry.summarize(other)['branch'])
 
     def test_summary_counts_a_streamed_message_once_and_separates_subagents(self):
         path = self.transcript('p', [self.message('a', 'm', 5), self.message('a', 'm', 5, '2026-12-09T10:00:05.000Z'),
@@ -284,109 +288,126 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(summary['tokens']['n']['subagent']['output'], 3)
         self.assertEqual((summary['first'], summary['last']), ('2026-12-09T10:00:00.000Z', '2026-12-09T11:00:00.000Z'))
 
-    def test_backfill_assigns_worktree_epic_keeps_an_explicit_one_and_skips_old_transcripts(self):
-        path = self.transcript('-x-shop--claude-worktrees-csv-transfer-aaaaaa', [self.message('a', 'm', 1)])
+    def state_file(self, session=None):
+        with open(os.path.join(self.home.name, 'state', 'sessions', (session or self.ID) + '.json')) as handle:
+            return json.load(handle)
+
+    def test_backfill_takes_the_epic_from_the_branch_and_skips_old_transcripts(self):
+        path = self.transcript('-x-shop--claude-worktrees-csv-transfer-aaaaaa',
+                               [self.message('a', 'm', 1, branch='epic/csv-transfer')])
         self.assertEqual(telemetry.backfill(), 1)
+        self.assertEqual(self.state_file()['epic'], 'csv-transfer')
         target = os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')
-        with open(target) as handle:
-            self.assertEqual(json.load(handle)['epic'], 'csv-transfer')
-        telemetry.write_session(self.ID, 'manual', telemetry.summarize(path))
-        os.utime(path, (time.time() + 5, time.time() + 5))   # the transcript changed: refreshed, epic kept
-        self.assertEqual(telemetry.backfill(), 1)
-        with open(target) as handle:
-            self.assertEqual(json.load(handle)['epic'], 'manual')
         os.utime(target, (time.time() + 10, time.time() + 10))
+        self.assertEqual(telemetry.backfill(), 0)   # the file is newer than its transcript
         old = self.transcript('-x-shop', [self.message('a', 'm', 1)], session='1123abcd-0123-4abc-8def-0123456789ab')
         os.utime(old, (1, 1))
         self.assertEqual(telemetry.backfill(), 0)
-        with open(target, 'w') as handle:   # a file of the earlier format, newer than its transcript
-            json.dump({'session_id': self.ID, 'epic': 'manual', 'transcript': {'first': None, 'last': None}}, handle)
+        with open(target, 'w') as handle:   # a file without active time, newer than its transcript
+            json.dump({'session_id': self.ID, 'epic': 'csv-transfer', 'transcript': {'first': None, 'last': None}}, handle)
         os.utime(target, (time.time() + 10, time.time() + 10))
         self.assertEqual(telemetry.backfill(), 1)
-        with open(target) as handle:
-            self.assertEqual(json.load(handle)['transcript']['active_seconds'], 0)
+        self.assertEqual(self.state_file()['transcript']['active_seconds'], 0)
 
-    def test_backfill_takes_the_branch_of_the_transcript_before_the_name_of_a_foreign_worktree(self):
-        self.transcript('-x-shop--claude-worktrees-other-task-aaaaaa', [self.message('a', 'm', 1, branch='epic/real-epic')])
-        telemetry.backfill()
-        with open(os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')) as handle:
-            self.assertEqual(json.load(handle)['epic'], 'real-epic')
+    def test_backfill_gives_no_epic_for_a_branch_that_is_not_an_epic_branch_or_a_worktree_name(self):
+        self.transcript('-x-shop--claude-worktrees-other-task-aaaaaa', [self.message('a', 'm', 1, branch='claude/other-task-aaaaaa')])
+        self.assertEqual(telemetry.backfill(), 1)
+        self.assertIsNone(self.state_file()['epic'])
 
-    def test_backfill_gives_no_epic_to_a_session_of_another_project_and_keeps_a_written_one(self):
-        path = self.transcript('-x-other--claude-worktrees-task-aaaaaa', [self.message('a', 'm', 1, branch='task/CART-4')])
+    def test_backfill_replaces_a_stored_epic_that_the_rule_no_longer_gives(self):
+        path = self.transcript('-x-shop', [self.message('a', 'm', 1, branch='claude/task-aaaaaa')])
+        telemetry.write_session(self.ID, 'manual', telemetry.summarize(path))
+        os.utime(path, (time.time() + 5, time.time() + 5))   # the transcript changed: the file is refreshed
         self.assertEqual(telemetry.backfill(), 1)
-        target = os.path.join(self.home.name, 'state', 'sessions', self.ID + '.json')
-        with open(target) as handle:
-            self.assertIsNone(json.load(handle)['epic'])
-        telemetry.write_session(self.ID, 'written', telemetry.summarize(path))
-        os.utime(path, (time.time() + 5, time.time() + 5))   # refreshed by a run that takes the session for foreign
+        self.assertIsNone(self.state_file()['epic'])
+
+    def test_backfill_gives_no_epic_to_a_session_of_another_project(self):
+        self.transcript('-x-other', [self.message('a', 'm', 1, branch='epic/not-ours')])
         self.assertEqual(telemetry.backfill(), 1)
-        with open(target) as handle:
-            self.assertEqual(json.load(handle)['epic'], 'written')
+        self.assertIsNone(self.state_file()['epic'])
 
     def test_writes_leave_no_temporary_files(self):
         path = self.transcript('p', [self.message('a', 'm', 1)])
         telemetry.write_session(self.ID, 'e', telemetry.summarize(path))
         self.assertEqual(os.listdir(os.path.join(self.home.name, 'state', 'sessions')), [self.ID + '.json'])
 
-    def grafana(self, tokens_main, tokens_sub=None, last_sample=1.7e9 + 3600):
-        def handler(method, path, body):
-            query = urllib.parse.unquote(path)
-            labels = {}
-            if 'timestamp(' in query:
-                result = [{'metric': {}, 'value': [1, str(last_sample)]}]
-            elif 'ash_session_epic' in query:
-                result = [{'metric': {'epic': 'e'}, 'value': [1, '1']}]
-            elif 'token_usage' in query:
-                result = [{'metric': {'model': 'm', 'query_source': 'main'}, 'value': [1, str(tokens_main)]}]
-                if tokens_sub:
-                    result.append({'metric': {'model': 'm', 'query_source': 'subagent'}, 'value': [1, str(tokens_sub)]})
-            elif 'cost_usage' in query:
-                result = [{'metric': {'model': 'm', 'effort': 'high'}, 'value': [1, '2.5']}]
-            else:
-                result = []
-            return 200, json.dumps({'status': 'success', 'data': {'result': result}}).encode()
 
-        server = FakeServer(handler)
-        self.addCleanup(server.close)
-        return server.url
+class SessionCliTest(unittest.TestCase):
+    """`session` as a subprocess: HOME and the state directory in a temporary directory, no stack."""
+    ID = SessionTest.ID
 
-    def summary(self):
-        return {'first': '2023-11-14T22:13:20.000Z', 'last': '2023-11-14T23:13:20.000Z', 'active_seconds': 1200,
-                'branch': None, 'messages': 2,
-                'tokens': {'m': {'main': {'input': 10, 'output': 10, 'cache_read': 70, 'cache_write': 10}}}}
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        self.state = os.path.join(self.home.name, 'state')
 
-    def verdicts(self, url):
-        return {name: verdict for name, verdict, _ in telemetry.check_session(url, self.ID, self.summary(), 'e')}
+    def transcript(self, project, branch, session=None):
+        directory = os.path.join(self.home.name, '.claude', 'projects', project)
+        os.makedirs(directory, exist_ok=True)
+        entry = SessionTest.message('a', 'm', 3, branch=branch)
+        with open(os.path.join(directory, (session or self.ID) + '.jsonl'), 'w') as handle:
+            handle.write(json.dumps(entry) + '\n')
 
-    def test_matching_telemetry_passes_and_unverifiable_values_are_only_informational(self):
-        verdicts = self.verdicts(self.grafana(100))
-        self.assertEqual(verdicts['tokeny: main'], 'ok')
-        self.assertEqual(verdicts['aktualność'], 'ok')
-        self.assertEqual(verdicts['epik'], 'ok')
-        self.assertEqual(verdicts['model i wartość'], 'info')
-        self.assertEqual(verdicts['czas'], 'info')
+    def run_session(self, *args, session=True):
+        env = {'SHOP_METRICS_STATE': self.state}
+        if session:
+            env['CLAUDE_CODE_SESSION_ID'] = self.ID
+        return cli('session', *args, home=self.home.name, env=env)
 
-    def test_a_model_without_tokens_needs_no_value(self):
-        summary = self.summary()
-        summary['tokens']['<synthetic>'] = {'main': {'input': 0, 'output': 0, 'cache_read': 0, 'cache_write': 0}}
-        verdicts = {name: verdict for name, verdict, _ in telemetry.check_session(self.grafana(100), self.ID, summary, 'e')}
-        self.assertEqual(verdicts['model i wartość'], 'info')
+    def written(self):
+        with open(os.path.join(self.state, 'sessions', self.ID + '.json')) as handle:
+            return json.load(handle)
 
-    def test_tokens_that_differ_from_the_transcript_fail(self):
-        self.assertEqual(self.verdicts(self.grafana(60))['tokeny: main'], 'fail')
-        self.assertEqual(self.verdicts(self.grafana(0))['tokeny: main'], 'fail')
+    def test_a_session_on_an_epic_branch_has_the_epic_and_one_line_on_stdout(self):
+        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        code, out, err = self.run_session()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out, 'telemetry: sesja 0123abcd, epik wishlist; uzupełniono pliki 0 sesji\n')
+        self.assertEqual(self.written()['epic'], 'wishlist')
+        self.assertEqual(self.written()['transcript']['tokens']['m']['main']['output'], 3)
 
-    def test_telemetry_that_ends_long_before_the_last_message_fails(self):
-        self.assertEqual(self.verdicts(self.grafana(100, last_sample=1.7e9))['aktualność'], 'fail')
+    def test_a_session_without_an_epic_branch_has_a_null_epic_and_exit_0(self):
+        self.transcript(telemetry.repo_project(), 'claude/wishlist-a1b2c3')
+        code, out, err = self.run_session()
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(out.strip().splitlines()), 1, out)
+        self.assertIn('bez epiku', out)
+        self.assertIsNone(self.written()['epic'])
 
-    def test_subagent_telemetry_without_transcript_calls_is_not_a_failure(self):
-        self.assertEqual(self.verdicts(self.grafana(100))['tokeny: subagent'], 'info')
+    def test_the_backfill_count_is_in_the_line(self):
+        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        self.transcript(telemetry.repo_project(), 'epic/other', session='1123abcd-0123-4abc-8def-0123456789ab')
+        code, out, err = self.run_session()
+        self.assertEqual(code, 0, err)
+        self.assertIn('uzupełniono pliki 1 sesji', out)
 
-    def test_session_id_comes_from_the_environment_not_from_a_guess(self):
-        code, out, err = cli('session', '--epic', 'x', '--timeout', '1')
-        self.assertEqual(code, 1)
+    def test_no_session_id_is_exit_1_with_one_line_on_stderr_and_no_file(self):
+        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        code, out, err = self.run_session(session=False)
+        self.assertEqual((code, out), (1, ''))
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
         self.assertIn('CLAUDE_CODE_SESSION_ID', err)
+        self.assertFalse(os.path.exists(os.path.join(self.state, 'sessions')))
+
+    def test_no_transcript_is_exit_1_with_one_line_on_stderr_and_no_file(self):
+        code, out, err = self.run_session()
+        self.assertEqual((code, out), (1, ''))
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertIn(self.ID, err)
+        self.assertFalse(os.path.exists(os.path.join(self.state, 'sessions')))
+
+    def test_session_option_replaces_the_environment(self):
+        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        code, out, err = self.run_session('--session', self.ID, session=False)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.written()['epic'], 'wishlist')
+
+    def test_removed_options_are_usage_errors(self):
+        for args in (('--epic', 'x'), ('--grafana', 'http://127.0.0.1:3030'), ('--timeout', '5')):
+            with self.subTest(args=args):
+                code, out, err = self.run_session(*args)
+                self.assertEqual((code, out), (2, ''))
+                self.assertIn('unrecognized arguments', err)
 
 
 class CheckCliTest(unittest.TestCase):

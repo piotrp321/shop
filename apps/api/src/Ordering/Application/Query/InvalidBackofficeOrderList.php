@@ -17,6 +17,11 @@ final class InvalidBackofficeOrderList extends \DomainException implements Inval
         return new self('The pending refunds have their own order, so they take no sort.');
     }
 
+    public static function totalWithDeliveryMethod(): self
+    {
+        return new self('Sorting by the amount cannot be combined with the delivery method.');
+    }
+
     public static function totalWithSearch(): self
     {
         return new self('Sorting by the amount cannot be combined with the search.');
@@ -54,6 +59,11 @@ final class InvalidBackofficeOrderList extends \DomainException implements Inval
 
     public static function customerWithOtherFilters(): self
     {
-        return new self('The orders of a customer take the status filter only: no search, sort, range of days or refunds.');
+        return new self('The orders of a customer take the status filter only: no search, sort, range of days, refunds, payment or delivery method.');
+    }
+
+    public static function paymentWithPendingRefunds(): self
+    {
+        return new self('The pending refunds are a payment state of their own, so they take no payment filter.');
     }
 }

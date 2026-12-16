@@ -21,7 +21,7 @@ function serveTwoPages() {
     const page = options.params.query.page ?? 1;
     const items =
       page === 1
-        ? [staffAccount({ id: "a", username: "admin", roles: ["admin"] }), ...Array.from({ length: 9 }, (_, i) => staffAccount({ id: `b${i}`, username: `staff-${i}` }))]
+        ? [staffAccount({ id: "a", username: "admin", superAdmin: true, roles: [] }), ...Array.from({ length: 9 }, (_, i) => staffAccount({ id: `b${i}`, username: `staff-${i}` }))]
         : [staffAccount({ id: "c", username: "panel-test-support", totpExempt: true, testAccount: true, totpConfigured: false })];
     return answer({ items, total: 11, page, perPage: 10 });
   });
@@ -67,7 +67,7 @@ describe("StaffView", () => {
     const first = rows()[0]!;
     expect(first.get("[data-testid=username]").attributes("href")).toBe("/staff/a");
     expect(first.get("[data-testid=full-name]").text()).toBe("Anna Nowak");
-    expect(first.get("[data-testid=roles]").text()).toBe("Administrator");
+    expect(first.get("[data-testid=roles]").text()).toBe("Superadministrator");
     expect(first.get("[data-testid=badge-totp]").text()).toBe("TOTP skonfigurowane");
     expect(first.find("[data-testid=badge-exempt]").exists()).toBe(false);
   });

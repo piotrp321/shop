@@ -95,8 +95,11 @@ const orderView = (overrides: Partial<components["schemas"]["OrderView"]> = {}):
   fullName: "Anna Nowak",
   phone: "+48600100200",
   shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+  pickupPoint: null,
   lines: [{ variantId: VARIANT_ID, productName: "Produkt 1", variantLabel: "", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998 }],
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: { methodName: "Kurier standardowy", gross: 0 },
   shipment: null,
   totals: { net: 32519, vat: 7479, gross: 39998, currency: "PLN" },
@@ -194,6 +197,8 @@ describe("POST /api/checkout as a guest", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ type: `${PROBLEMS}cart-empty`, detail: "Koszyk jest pusty." });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    // A refusal is a problem by its media type, which tells it from a page of a proxy in the browser (K14).
+    expect(response.headers.get("content-type")).toBe("application/problem+json");
     expect(orderCalls()).toEqual([]);
   });
 
@@ -212,6 +217,7 @@ describe("POST /api/checkout as a guest", () => {
 
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ number: "R-100001", redirectUrl: REDIRECT_URL });
+    expect(response.headers.get("content-type")).toBe("application/json");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(orderCalls()).toEqual([
       { method: "POST", path: GUEST_ORDERS, authorization: null, idempotencyKey: KEY, body: { cartId: GUEST_CART_ID, ...GUEST_ORDER } },

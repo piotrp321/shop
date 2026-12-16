@@ -1,9 +1,8 @@
 {{- /*
 The diagnostic API (docs/features/performance-program/plan.md, "Proces"): the image profiler of the same revision (the code of
 api with the Symfony Profiler and SPX, APP_ENV=profiler) on the databases and services of the shop, for single requests that
-someone profiles on demand. It serves no traffic of the shop: no Service, no Ingress, and the NetworkPolicy below lets no pod in
-while the shop is open (the policy shop-closed of a closed shop lets every pod of the namespace in, and the node is let in always),
-so the API, the Symfony Profiler and SPX answer only the pod itself, /health aside (DIAGNOSTIC_FROM in Caddy, the address check of
+someone profiles on demand. It serves no traffic of the shop: no Service, no Ingress, and no row of network-policies.yaml lets a pod
+in (the node is let in always), so the API, the Symfony Profiler and SPX answer only the pod itself, /health aside (DIAGNOSTIC_FROM in Caddy, the address check of
 SPX): the way in is kubectl port-forward (make -C infra/k8s profiler-forward), which arrives as 127.0.0.1. No replicas by
 default: make -C infra/k8s profiler ON=1 starts one and ON=0 stops it. Rendered only with the digest of the image profiler
 (image.digests.profiler), which only a deployment with the input profiler builds (.github/workflows/deploy.yml): the next ordinary
@@ -51,6 +50,7 @@ volumeMounts:
       mountPath: /var/profiler
   resources:
     {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 4 }}
+    {{- include "shop.containerSecurity" . | nindent 2 }}
 {{- end }}
 {{- if .Values.image.digests.profiler }}
 apiVersion: v1
@@ -70,22 +70,7 @@ spec:
     requests:
       storage: {{ .Values.storage.profiler }}
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: api-profiler-no-ingress
-  labels:
-    {{- include "shop.labels" (dict "root" . "name" "api-profiler") | nindent 4 }}
-  annotations:
-    {{- include "shop.wave" "1" | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels:
-      {{- include "shop.selector" (dict "root" . "name" "api-profiler") | nindent 6 }}
-  policyTypes: ["Ingress"]
-  ingress: []
----
-{{ include "shop.deployment" (dict "root" . "name" "api-profiler" "resources" "apiProfiler" "replicas" "0" "recreate" true "wave" "1"
+{{ include "shop.deployment" (dict "root" . "name" "api-profiler" "user" "api" "resources" "apiProfiler" "replicas" "0" "recreate" true "wave" "1"
   "image" (include "shop.appImage" (dict "root" . "app" "profiler"))
   "initContainers" (include "shop.apiProfiler.init" .)
   "container" (include "shop.apiProfiler.container" .)

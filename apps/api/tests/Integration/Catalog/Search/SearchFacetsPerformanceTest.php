@@ -11,6 +11,8 @@ use App\Catalog\Infrastructure\Search\ProductSearchQuery;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * A measurement, not a check: the `took` of the multi search of a listing (the page and the facet searches) on a
@@ -66,7 +68,8 @@ final class SearchFacetsPerformanceTest extends TestCase
             $took = [];
             // The first multi search of the listing, every search without the request cache.
             $body = [];
-            foreach ((new ProductSearchQuery($one))->searches(0, 24) as $search) {
+            $query = new ProductSearchQuery($one);
+            foreach ([...$query->pageSearches(0, 24), ...$query->facetSearches()] as [, $search]) {
                 $body[] = ['request_cache' => false];
                 $body[] = $search;
             }
@@ -92,17 +95,19 @@ final class SearchFacetsPerformanceTest extends TestCase
      */
     private static function catalog(int $count, int $axesPerProduct): array
     {
-        mt_srand(20_261_107);
+        // An own engine, not the global one (mt_srand): code outside the test that draws from the global generator
+        // meanwhile would change the set. The same sequence as mt_srand() and mt_rand().
+        $random = new Randomizer(new Mt19937(20_261_107));
         $axes = ['Kolor', 'Rozmiar', 'Materiał', 'Długość', 'Waga', 'Pojemność', 'Wzór', 'Sezon', 'Płeć', 'Marka'];
-        $value = static fn (string $axis): string => \sprintf('%s %02d', $axis, (int) floor(45 * (mt_rand() / mt_getrandmax()) ** 2.5) + 1);
+        $value = static fn (string $axis): string => \sprintf('%s %02d', $axis, (int) floor(45 * ($random->nextInt() / mt_getrandmax()) ** 2.5) + 1);
 
         $products = [];
         for ($p = 0; $p < $count; ++$p) {
-            shuffle($axes);
+            $axes = $random->shuffleArray($axes);
             $own = \array_slice($axes, 0, $axesPerProduct);
             $variants = [];
             $tuples = [];
-            for ($v = mt_rand(4, 6); $v > 0; --$v) {
+            for ($v = $random->getInt(4, 6); $v > 0; --$v) {
                 $options = [];
                 foreach ($own as $axis) {
                     $options[$axis] = $value($axis);
@@ -111,8 +116,8 @@ final class SearchFacetsPerformanceTest extends TestCase
                     continue;
                 }
                 $tuples[json_encode($options, \JSON_THROW_ON_ERROR)] = true;
-                $priced = mt_rand(1, 10) > 1;
-                $variants[] = FacetFixtures::variant($options, $priced ? mt_rand(50, 300) * 100 : null, $priced && mt_rand(1, 10) <= 6);
+                $priced = $random->getInt(1, 10) > 1;
+                $variants[] = FacetFixtures::variant($options, $priced ? $random->getInt(50, 300) * 100 : null, $priced && $random->getInt(1, 10) <= 6);
             }
             $products[] = FacetFixtures::product(\sprintf('f%05d', $p), $variants);
         }

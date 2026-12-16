@@ -20,7 +20,7 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
 2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu OVH, łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
    odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
-3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`) i nadawcę poczty (`mailer.from`,
+3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`, host sklepu `global.storeSubdomain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
    **użytkownik**. Merge do `main` uruchamia wdrożenie (`deploy.yml`, sekcja 7); job `deploy` działa w środowisku
    `production` (1.3), a bez sekretu `DEPLOY_KEY` tego środowiska kończy się z ostrzeżeniem (nic nie publikuje).
@@ -29,10 +29,15 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 
-1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu pakiety `shop/api`, `shop/store`, `shop/admin`,
-   `shop/elasticsearch` (i `shop/profiler`, jeśli powstał) ustaw na **publiczne** (Packages → pakiet → Package settings →
-   Change visibility), żeby k3s pobierało je bez `imagePullSecret`. Nie włączaj retencji ani czyszczenia wersji pakietów:
-   obrazy z digestami, do których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji.
+1. Widoczność pakietów GHCR (pakiet powstaje przy pierwszym pushu obrazu i jest prywatny, a k3s pobiera obrazy bez
+   `imagePullSecret`): pierwsze wdrożenie uruchom (`gh workflow run deploy.yml --ref main`), a gdy job `images` wypchnie obrazy,
+   **od razu** ustaw pakiety `shop/api`, `shop/store`, `shop/admin`, `shop/elasticsearch`, `shop/keycloak` (i `shop/profiler`,
+   jeśli powstał) na **publiczne** (Packages → pakiet → Package settings → Change visibility); GitHub nie udostępnia tego
+   w API. Do tego czasu pody z nowymi obrazami czekają w `ImagePullBackOff` i ruszają same po zmianie widoczności, a job `deploy`
+   czeka na gotową rewizję do 35 minut. Publiczność jest zgodna z licencjami: repozytorium jest publiczne, a zasoby motywów
+   Keycloaka to fonty SIL OFL i zdjęcie z `THIRD_PARTY_NOTICES.md` aplikacji (`apps/admin`, `apps/store`). Nie włączaj retencji
+   ani czyszczenia wersji pakietów: obrazy z digestami, do których odwołują się snapshoty `deploy-images`, są potrzebne do
+   cofnięcia wersji.
 2. Rulesety (każdy plik osobno; oba obejmują `deploy-images`):
 
    ```sh
@@ -158,7 +163,8 @@ w tym samym PR.
 
 Wszystko **użytkownik**.
 
-1. DNS: rekordy `<domena>`, `admin`, `api`, `auth`, `img`, `files` na adres serwera, **proxy włączone**. SSL/TLS: tryb **Full (strict)**.
+1. DNS: rekordy `store` (host sklepu, `global.storeSubdomain`), `admin`, `api`, `auth`, `img`, `files` na adres serwera,
+   **proxy włączone**; sama `<domena>` nie wskazuje na klaster (klaster jej nie obsługuje). SSL/TLS: tryb **Full (strict)**.
    Reguła cache dla całego hosta `img.<domena>`. Reguła **Bypass cache** dla całego hosta `files.<domena>` (pliki CSV panelu
    pod podpisanymi adresami, `docs/features/csv-transfer/spec.md`, S1, S4).
 2. Cloudflare Access (opcjonalny, domyślnie wyłączony): aplikacja dla `admin.<domena>` z polityką Allow dla listy
@@ -204,7 +210,7 @@ Wszystko **użytkownik**.
 
    ```sh
    # Z pominięciem Cloudflare każdy host odmawia (403 z ipAllowList albo odrzucone połączenie, kod 000).
-   for url in <domena>/ api.<domena>/health admin.<domena>/ auth.<domena>/realms/shop/ img.<domena>/; do
+   for url in store.<domena>/ api.<domena>/health admin.<domena>/ auth.<domena>/realms/shop/ img.<domena>/; do
      host="${url%%/*}"
      curl -sk -o /dev/null -w "$url %{http_code}\n" --resolve "$host:443:<IP>" "https://$url"
    done
@@ -227,8 +233,8 @@ Wszystko **użytkownik**.
 
 | Sprawdzenie | Kto | Oczekiwany wynik |
 |---|---|---|
-| Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve <domena>:443:<IP> https://<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
-| `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…” i linkiem „Zaloguj się” (przy `customerAccounts: true`), nagłówek `X-Robots-Tag: noindex, nofollow` |
+| Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve store.<domena>:443:<IP> https://store.<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
+| `https://store.<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…” i linkiem „Zaloguj się” (przy `customerAccounts: true`), nagłówek `X-Robots-Tag: noindex, nofollow` |
 | `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access |
 | E-mail z `create-admin` | użytkownik | dotarł (SPF/DKIM/DMARC bez ostrzeżeń), link działa |
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
@@ -311,7 +317,7 @@ Wszystko **użytkownik**.
   **zgody użytkownika**.
 - **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie,
   zamykania porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
-  `ordering:anonymize-expired`, `invoicing:anonymize-expired` i `invoicing:forget-deleted-accounts`, zawsze wszystkie)
+  `ordering:anonymize-expired`, `invoicing:anonymize-expired`, `invoicing:forget-deleted-accounts` i `customer:forget-deleted-accounts`, zawsze wszystkie)
   kończy się błędem; ostatnie pyta Keycloaka o konta klientów, więc jego niedostępność też daje ten alert. **Agent** czyta
   log nieudanego Joba (`status`, sekcja „logs of the failed jobs”; dłuższą historię ma Grafana Cloud): wskazuje
   identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca
@@ -410,18 +416,25 @@ Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i od
 Aplikacje Argo CD `prometheus-crds` (fala −3) i `monitoring` (fala 1, po `shop`) stawiają CRD Prometheusa oraz Grafana Alloy
 (chart `k8s-monitoring`), który wysyła do Grafana Cloud logi podów wszystkich przestrzeni, zdarzenia klastra i metryki z listy
 dozwolonych (`docs/features/deploy-ops/spec.md`, O5 i O7). Logi są maskowane w Alloy przed wysłaniem, a Mailpit nie jest zbierany.
-Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli `exporter` Postgresa) z przestrzeni `shop`;
-Alloy Operator działa w przestrzeni `monitoring` z jedną Role w tej przestrzeni (`docs/adr/observability.md`). Jedyna stała NetworkPolicy, `api-profiler-no-ingress`,
-nie wpuszcza żadnego poda do `api-profiler` (tymczasowa `shop-closed` wpuszcza pody przestrzeni `shop`), a Redis (sesje
-klientów) i Elasticsearch działają bez uwierzytelnienia: każdy pod klastra sięga do nich po sieci (ryzyko opisane
-w `docs/adr/observability.md`).
+Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli `exporter` Postgresa, hasła eksporterów
+Redisa i Elasticsearcha) z przestrzeni `shop`; Alloy Operator działa w przestrzeni `monitoring` z jedną Role w tej
+przestrzeni (`docs/adr/observability.md`). Każdy pod przestrzeni `shop` ma domyślną odmowę ruchu przychodzącego
+i wychodzącego; dozwolone przepływy to wiersze jednej tabeli w `network-policies.yaml`
+(`docs/features/cluster-isolation/spec.md`, „Sieć klastra”), w tym Alloy do portów eksporterów. Redis ma hasło, a
+Elasticsearch przyjmuje tylko żądania kont `shop` (API i workery, ręczne `curl` w podzie
+z `$ELASTICSEARCH_PASSWORD`) i `exporter` (Alloy, sonda), bez TLS.
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
-`OrderExpiryFailed` (nieudany Job `order-expiry`; grupa `shop-orders`), `NodeDiskFull` (ponad 85% przez 10 minut),
-`ClusterSilent` (brak metryk klastra przez 15 minut) i `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy
-albo usunięty przez 10 minut; grupa `shop-cluster`). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
+`OrderExpiryFailed` (nieudany Job `order-expiry`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
+(ponad 5% odpowiedzi 5xx API przez 5 minut przy ruchu klientów co najmniej 0,2 żądania na sekundę, bez sond kubeleta; grupa `shop-orders`), `NodeDiskFull`
+(ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo
+StatefulSet w `shop` niegotowy albo usunięty przez 10 minut) i `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut;
+grupa `shop-cluster`). Opis i powody: `docs/features/ops-guards/spec.md`. Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
 cel `grafana-alerting`) jako reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi
 także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertmanager Grafany. Alerty z treści logów nie istnieją.
+Log dostępu Caddy API (JSON, bez nagłówków `Authorization`, `Cookie`, `Order-Access-Token`, `Set-Cookie` i bez query stringu)
+trafia do Grafana Cloud tylko dla odpowiedzi ≥ 400; pozostałe linie Alloy odrzuca (lokalnie `make logs` pokazuje wszystkie).
+Postgres loguje zapytania dłuższe niż 500 ms bez wartości parametrów; literały w ich tekście maskuje Alloy.
 
 1. **użytkownik** – zakłada konto Grafana Cloud (darmowy plan) ze stosem w regionie UE i retencją logów 14 dni oraz jeden token
    access policy dla metryk i logów z zakresami `metrics:write` i `logs:write`. W Grafanie stosu (Administration → Users and
@@ -448,8 +461,8 @@ także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertm
 6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu
    zawęża listę metryk w manifeście.
 7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny
-   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` ma `severity: warning`, reszta `critical`.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać cztery reguły grup `shop-orders` i `shop-cluster`
+   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` i `RedisMemoryHigh` mają `severity: warning`, reszta `critical`.
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać siedem reguł grup `shop-orders` i `shop-cluster`
    w folderze `agent/shop/shop-alerts/…`, oznaczone jako provisioned (źródło: `PrometheusRule` `shop-alerts`; zmiana reguły
    to zmiana chartu, nie edycja w UI). Brak reguł po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401
    przy złym tokenie konta serwisowego). Agent widzi stronę alertu: w Alertmanagerze Grafany (Alerting → Groups) alert ma
@@ -460,6 +473,11 @@ także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertm
    (Alerting → Silences): dopasowanie `alertname=~"WorkloadNotReady"` (przy wyłączeniu całego serwera także `ClusterSilent`),
    na czas prac z zapasem. Po pracach sprawdza, że wyciszenie wygasło, albo je usuwa. Brak CRD `PrometheusRule`
    (aplikacja `prometheus-crds` niezsynchronizowana) kończy synchronizację `shop` błędem, a nie cichym brakiem reguł.
+10. **użytkownik** – po uruchomieniu serwera w Grafana Cloud (Testing & synthetics → Synthetics) zakłada dwa sprawdzenia HTTP
+    co 5 minut z jednej lokalizacji w UE: strona główna sklepu (`https://<domena sklepu>/`) i `https://<domena API>/health` (oczekiwane 200)
+    oraz alert każdego z nich po dwóch kolejnych nieudanych próbach, z domyślnym punktem kontaktowym (krok 7). Sprawdzenia
+    widzą serwer z zewnątrz: alarmują też wtedy, gdy klaster działa, a Cloudflare, DNS albo ingress nie
+    (`docs/features/ops-guards/spec.md`, D18). Konfiguracja jest tylko w Grafana Cloud, nie w repo.
 
 Aktualizacja chartu `k8s-monitoring` to osobna zmiana: nowa wersja w `argocd/apps/monitoring.yaml`, sha256 archiwum w
 `infra/k8s/scripts/monitoring-render.sh` oraz tag i digest obrazu Alloy z chartu w `infra/k8s/scripts/tools.sh` (i tag w
@@ -503,13 +521,15 @@ obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`,
    zdarzenia do końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia
    w jego ustawieniach, poza repozytorium.
 
-Gdy klaster dostanie NetworkPolicy dla ruchu wychodzącego, trzeba dopuścić ruch do `*.ingest.de.sentry.io`.
+Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie 443 (pody API i sklepu).
 
 ## 11. Pomiar obciążenia na k3d i dane demo w skali
 
 Pomiar `make -C infra/k8s load` działa na jednorazowym klastrze k3d na komputerze użytkownika, nie na serwerze
 (`docs/features/hardening/spec.md`, „Testy obciążeniowe”; dane: `docs/features/demo-data/spec.md`, „k3d”). Opcje, pliki
-wyniku i kody wyjścia: komentarz celu w `Makefile` i nagłówek `scripts/load.sh`. Dane w skali na serwerze generują
+wyniku: komentarz celu w `Makefile` i nagłówek `scripts/load.sh`. Kody wyjścia (pełna lista przyczyn w nagłówku
+skryptu): 0 pomiar wykonany, 2 środowisko nie nadaje się do pomiaru (przed pomiarem, z komunikatem), 1 inny błąd (k6,
+build, uśpienie hosta w trakcie przebiegu), 130 po Ctrl-C, 143 po TERM. Dane w skali na serwerze generują
 osobne cele `generate`, `open` i `close` (niżej).
 
 Profile `prod`, `ci` i `load` chartu mają zawieszony CronJob `demo-data` (`suspend: true`), który sam nigdy się nie
@@ -546,9 +566,10 @@ na czas przebiegu.
 ### Generowanie danych na serwerze (`generate`, `open` i `close`)
 
 `make -C infra/k8s generate` zastępuje dane sklepu na serwerze danymi profilu `medium` albo `server` (generator
-`docs/features/demo-data/spec.md`) albo seedem. Nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`.
-Zamyka go `make -C infra/k8s close`, otwiera `make -C infra/k8s open`; oba zmieniają tylko regułę, sprawdzają ją sondą
-i nie mają warunków wstępnych. Weryfikacja danych to osobny krok, a jej wynik jest raportem. Odzyskiwanie po awarii jest
+`docs/features/demo-data/spec.md`) albo seedem. Nie zamyka ani nie otwiera sklepu i nie rusza polityki `public-entry`.
+Zamyka go `make -C infra/k8s close`, otwiera `make -C infra/k8s open`; oba przełączają tylko selektor polityki
+`public-entry`, sprawdzają go sondą i nie mają warunków wstępnych. Weryfikacja danych to osobny krok, a jej wynik jest
+raportem. Odzyskiwanie po awarii jest
 ręczne. Opis rozwiązania i ochron: `docs/features/demo-scale/spec.md`; zmienne i kody wyjścia: nagłówki
 `scripts/generate.sh`, `scripts/open.sh` i `scripts/close.sh`.
 
@@ -573,10 +594,10 @@ zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym 
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset, jest
    mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB, `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie
    pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu., ale w trakcie przebiegu miejsca nikt nie pilnuje.
-5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://worf.pl/` przez Cloudflare (502,
+5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://store.worf.pl/` przez Cloudflare (502,
    503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”). **Uwaga:** odpowiedź 403 z wyzwania Cloudflare (Bot Fight Mode,
    reguła WAF) dla curla operatora wygląda jak otwarty sklep: zamknięcia sonda nigdy nie potwierdzi, a `close` kończy się
-   po `GENERATE_CLOSE_WAIT` kodem 1 z regułą założoną. Przed uruchomieniem sprawdź `curl -sSI https://worf.pl/`
+   po `GENERATE_CLOSE_WAIT` kodem 1 z regułą założoną. Przed uruchomieniem sprawdź `curl -sSI https://store.worf.pl/`
    i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla adresu operatora ustawia
    w Cloudflare **użytkownik**.
 6. Stan kopii: klaster nie robi kopii; dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia
@@ -606,18 +627,20 @@ make -C infra/k8s generate PROFILE=medium
 - `close` i `open` (po zwykłym poleceniu użytkownika):
 
   ```sh
-  make -C infra/k8s close GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
-  make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
+  make -C infra/k8s close GENERATE_PROBE_URL='https://api.worf.pl/ https://store.worf.pl/'
+  make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://store.worf.pl/'
   ```
 
-  `close` zakłada regułę `shop-closed` i usuwa pody Traefika w `kube-system` (reguła nie przerywa połączeń, które już
-  trzyma): sklep i API odpowiadają 502, a `admin.`, `auth.` i `img.` działają. `open` usuwa regułę.
+  `close` ustawia w polityce `public-entry` selektor niepasujący do żadnego poda (`shop/closed: "true"`) i restartuje
+  pody Traefika w `kube-system` (polityka nie przerywa połączeń, które już trzyma): sklep i API odpowiadają 502, a `admin.`,
+  `auth.` i `img.` działają. `open` przywraca selektor z adnotacji `shop/open-selector` polityki. Oba usuwają też starą
+  politykę `shop-closed`, jeśli została.
   `GENERATE_CLOSE_WAIT` 120 s i `GENERATE_OPEN_WAIT` 300 s to czasy, w których sonda ma podać „zamknięty” i „otwarty”.
 
 **Kody wyjścia.** `generate`: `0` Job zakończony; `1` odmowa bez zmian albo błąd (komunikat mówi, który krok się nie
 udał i czy dane są nietknięte); `2` złe argumenty albo środowisko (`PROFILE`, zmienna czasu, brak pliku puli zdjęć albo
-zmiennej odczytu, `diskPeakGb`). `open` i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo
-założyć, albo sonda bez „otwarty” albo „zamknięty” w limicie (ponowne wywołanie kończy sprawdzenie); `2` złe argumenty.
+zmiennej odczytu, `diskPeakGb`). `open` i `close`: `0` sklep otwarty albo zamknięty; `1` polityki nie dało się
+przełączyć, albo sonda bez „otwarty” albo „zamknięty” w limicie (ponowne wywołanie kończy sprawdzenie); `2` złe argumenty.
 Job generatora kończy się kodem `64` (odmowa bez zmian), `74` (brak katalogu roboczego przed startem) albo `75` (TERM zatrzymał generator: dane niepełne); inny kod to kod generatora.
 
 **Po nieudanym albo przerwanym przebiegu.** `make status`. Job `demo-data-run` nadal aktywny: czekać (zbieranie

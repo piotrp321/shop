@@ -9,12 +9,16 @@ use App\Pricing\Application\Command\PromotionBoundaryReachedHandler;
 use App\Pricing\Application\Command\PromotionPriceEvents;
 use App\Pricing\Application\Command\RefreshPromotionProducts;
 use App\Pricing\Application\Command\RefreshPromotionProductsHandler;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionPriceChangeSource;
 use App\Pricing\Domain\Promotion\PromotionPricesChanged;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryPromotionRepository;
@@ -214,8 +218,18 @@ final class PromotionBoundaryHandlersTest extends TestCase
     private function store(array $variants): void
     {
         $this->promotions->store(Promotion::plan(
-            PromotionId::fromString(self::ID), 'Jesień', PercentOff::of(20), new \DateTimeImmutable(self::STARTS_AT), new \DateTimeImmutable(self::ENDS_AT),
-            array_map(VariantId::fromString(...), $variants), null, new \DateTimeImmutable('2026-10-01T00:00:00Z'),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable(self::STARTS_AT),
+            new \DateTimeImmutable(self::ENDS_AT),
+            array_map(VariantId::fromString(...), $variants),
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         ));
     }
 }

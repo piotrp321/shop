@@ -9,7 +9,8 @@ import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
 import { CatalogListing } from "@/catalog/CatalogListing";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
 import { invalidFilterExit, isRefined, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
-import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
+import { loadSimilarForRequest } from "@/catalog/load-catalog";
+import { type ListingResult, loadListingForRequest } from "@/catalog/load-listing";
 import { loadProductForRequest, type ProductResult } from "@/catalog/load-product";
 import { buildCategoryMetadata } from "@/catalog/page-metadata";
 import { buildBreadcrumbJsonLd, buildProductJsonLd, serializeJsonLd } from "@/catalog/product-json-ld";
@@ -30,7 +31,7 @@ type Found =
       category: CategoryNode;
       state: ListingState;
       page: number | undefined;
-      listing: Exclude<CatalogResult, { kind: "unknown-category" }>;
+      listing: Exclude<ListingResult, { kind: "unknown-category" }>;
     };
 
 /**
@@ -65,7 +66,7 @@ async function read(segments: string[], query: SearchParams): Promise<Found | nu
   }
   const state = readListingState(query, "list", { page });
   const apiQuery = toApiQuery(state, category.id);
-  const listing = apiQuery === null ? ({ kind: "invalid-filter" } as const) : await loadCatalogForRequest(apiQuery);
+  const listing = apiQuery === null ? ({ kind: "invalid-filter" } as const) : await loadListingForRequest(apiQuery);
   if (listing.kind === "unknown-category") return null;
   if (listing.kind === "ok" && isPastLastPage(page, listing.products.pageCount)) return null;
   return { kind: "category", chain, category, state, page, listing };
@@ -88,23 +89,25 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[..
 
 export default async function CatalogPage({ params, searchParams }: PageProps<"/[...path]">) {
   // The tree of the header, read strictly: a page without the menu must fail, not be kept by Varnish.
-  const [found, tree] = await Promise.all([read((await params).path, (await searchParams) as SearchParams), loadCategoryTreeForRequest()]);
+  const [found] = await Promise.all([read((await params).path, (await searchParams) as SearchParams), loadCategoryTreeForRequest()]);
   if (found === null) notFound();
   if (found.kind === "redirect") permanentRedirect(found.href);
   const storeUrl = readStoreUrl();
 
   if (found.kind === "product") {
-    const { details, offer } = found.product;
+    const { details, offer, reviews } = found.product;
+    // The shelf of similar products is optional: its failed read gives the page without it (see loadSimilar).
+    const similar = await loadSimilarForRequest(details.id);
     return (
       <>
-        <ProductDetailsView details={details} offer={offer} />
+        <ProductDetailsView details={details} offer={offer} reviews={reviews} similar={similar} />
         {[buildProductJsonLd(details, offer, storeUrl), buildBreadcrumbJsonLd(details, storeUrl)].map((data) => (
           <script key={data["@type"]} type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }} />
         ))}
       </>
     );
   }
-  if (found.kind === "home") return <HomeListing home={found.home} tree={tree} />;
+  if (found.kind === "home") return <HomeListing home={found.home} />;
 
   const { chain, category, state, listing } = found;
   if (listing.kind === "invalid-filter") {

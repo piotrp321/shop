@@ -5,6 +5,7 @@ export const ROOT_CATEGORY = "__root__";
 
 <script setup lang="ts">
 import { Check, ChevronDown, X } from "lucide-vue-next";
+import type { Component } from "vue";
 import { ComboboxInput } from "reka-ui";
 import { computed, nextTick, ref, useId } from "vue";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/combobox";
 import { Label } from "@/components/ui/label";
 import type { CategoryTreeNode } from "@/composables/useCategoryTree";
+import { foldText } from "@/lib/fold";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,6 +46,8 @@ const props = withDefaults(
      * prefix inside the field („Kategoria: ”), like the selects of a toolbar (WCAG 2.5.3: the visible text is a part of the name).
      */
     inlineLabel?: boolean;
+    /** With `inlineLabel`: an icon instead of the text prefix (the field then names itself by its placeholder). */
+    icon?: Component;
     multiple?: boolean;
     modelValue?: string | string[] | null;
     placeholder?: string;
@@ -66,6 +70,7 @@ const props = withDefaults(
   {
     hideLabel: false,
     inlineLabel: false,
+    icon: undefined,
     multiple: false,
     modelValue: null,
     placeholder: "Szukaj kategorii",
@@ -104,12 +109,11 @@ const options = computed<CategoryOption[]>(() => {
 });
 
 const searchTerm = ref("");
-const fold = (text: string) => text.normalize("NFC").trim().toLocaleLowerCase("pl");
 
 // The path contains the name, so matching the path covers both.
 const visibleOptions = computed(() => {
-  const term = fold(searchTerm.value);
-  return term === "" ? options.value : options.value.filter((option) => fold(option.path).includes(term));
+  const term = foldText(searchTerm.value);
+  return term === "" ? options.value : options.value.filter((option) => foldText(option.path).includes(term));
 });
 
 const nameById = computed(() => new Map(options.value.map((option) => [option.id, option.name])));
@@ -218,8 +222,14 @@ async function remove(id: string) {
             </button>
           </Badge>
         </template>
+        <component
+          :is="icon"
+          v-if="inlineLabel && icon"
+          class="size-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
         <span
-          v-if="inlineLabel"
+          v-else-if="inlineLabel"
           class="shrink-0 text-sm text-muted-foreground"
           aria-hidden="true"
         >{{ label }}:</span>
@@ -230,7 +240,7 @@ async function remove(id: string) {
           :aria-describedby="describedBy"
           :placeholder="placeholder"
           :display-value="(value: unknown) => (multiple ? '' : (nameById.get(String(value)) ?? ''))"
-          class="min-w-24 flex-1 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
+          class="min-w-16 flex-1 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
           autocomplete="off"
           v-bind="activeDescendantWhenClosed"
           @input="onInput"

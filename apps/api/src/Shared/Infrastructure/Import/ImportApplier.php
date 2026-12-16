@@ -21,7 +21,7 @@ interface ImportApplier
     /** The `type` of the job in the API, e.g. `prices`. */
     public function type(): string;
 
-    /** The voter attribute the staff member needs, at the creation of the job and at every later request (U1, U3). */
+    /** The permission of PermissionCatalog the staff member needs, at the creation of the job and at every later request (U1, U3). */
     public function attribute(): string;
 
     /** The start of the name of the template and of the report of errors, in Polish, e.g. `ceny`. */

@@ -4,7 +4,7 @@ import {
   buildAuthorizationUrl,
   buildEndSessionUrl,
   calculatePKCECodeChallenge,
-  type Configuration,
+  Configuration,
   customFetch,
   type CustomFetch,
   discovery,
@@ -13,6 +13,7 @@ import {
   randomPKCECodeVerifier,
   randomState,
   refreshTokenGrant,
+  tokenRevocation,
   ResponseBodyError,
   type TokenEndpointResponse,
 } from "openid-client";
@@ -28,6 +29,8 @@ export interface OidcClient {
   exchangeCode(callbackQuery: URLSearchParams, checks: LoginChecks): Promise<{ sub: string; tokens: TokenSet }>;
   /** Throws {@link RefreshRejectedError} when Keycloak refuses the refresh token. */
   refresh(refreshToken: string): Promise<TokenSet>;
+  /** Revokes the refresh token at Keycloak's internal revocation endpoint, which ends its session of the client. */
+  revoke(refreshToken: string): Promise<void>;
   /** RP-initiated logout at Keycloak's (public) end_session endpoint. */
   endSessionUrl(idToken: string): URL;
 }
@@ -64,8 +67,34 @@ function toTokenSet(response: TokenEndpointResponse & { claims(): Record<string,
   };
 }
 
+/**
+ * The configuration with the internal revocation endpoint: Keycloak names the public one in the discovery even over the
+ * internal URL (only the token, JWKS, introspection and userinfo endpoints follow the request), and the store server
+ * does not reach Keycloak at its public address in every deployment.
+ */
+function withInternalRevocation(configuration: Configuration, config: AuthConfig): Configuration {
+  const revocation = new Configuration(
+    {
+      issuer: configuration.serverMetadata().issuer,
+      revocation_endpoint: `${config.keycloakInternalUrl}/realms/${REALM}/protocol/openid-connect/revoke`,
+    },
+    CLIENT_ID,
+    config.clientSecret,
+  );
+  revocation.timeout = configuration.timeout;
+  const fetcher = configuration[customFetch];
+  if (fetcher) {
+    revocation[customFetch] = fetcher;
+  }
+  if (new URL(config.keycloakInternalUrl).protocol === "http:") {
+    allowInsecureRequests(revocation);
+  }
+  return revocation;
+}
+
 export function createOidcClient(configuration: Configuration, config: AuthConfig): OidcClient {
   const redirectUri = `${config.storeUrl}/auth/callback`;
+  const revocation = withInternalRevocation(configuration, config);
 
   return {
     async startLogin() {
@@ -109,6 +138,10 @@ export function createOidcClient(configuration: Configuration, config: AuthConfi
         }
         throw error;
       }
+    },
+
+    async revoke(refreshToken) {
+      await tokenRevocation(revocation, refreshToken, { token_type_hint: "refresh_token" });
     },
 
     endSessionUrl(idToken) {

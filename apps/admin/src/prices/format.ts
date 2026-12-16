@@ -14,6 +14,18 @@ export function formatMoney(amount: number, currency: string): string {
   return formatter.format(amount / 100);
 }
 
+/**
+ * Shows the price range of a product from the API (both ends in grosze): „199,00 zł”, or „199,00–249,00 zł” when the
+ * ends differ (`Intl` writes the currency once).
+ */
+export function formatMoneyRange(from: number, to: number, currency: string): string {
+  if (from === to) {
+    return formatMoney(from, currency);
+  }
+  formatMoney(0, currency);
+  return moneyFormatters.get(currency)!.formatRange(from / 100, to / 100);
+}
+
 /** Shows a VAT rate from the API, given in basis points (2300 is 23%). */
 export function formatRate(basisPoints: number): string {
   return rateFormatter.format(basisPoints / 10000);
@@ -35,6 +47,27 @@ const dateTimeFormatter = new Intl.DateTimeFormat("pl-PL", {
 export function formatDateTime(moment: string): string {
   const date = new Date(moment);
   return Number.isNaN(date.getTime()) ? moment : dateTimeFormatter.format(date);
+}
+
+const dateFormatter = new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric" });
+const timeFormatter = new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** The day of a moment from the API in Polish time, for a cell that shows the day and the time on two lines. */
+export function formatDate(moment: string): string {
+  const date = new Date(moment);
+  return Number.isNaN(date.getTime()) ? moment : dateFormatter.format(date);
+}
+
+/** The hour and the minute of a moment from the API in Polish time; empty for a value that is not a moment. */
+export function formatTime(moment: string): string {
+  const date = new Date(moment);
+  return Number.isNaN(date.getTime()) ? "" : timeFormatter.format(date);
+}
+
+/** A moment as one line without the seconds („11.11.2026, 00:00”), for a text that holds a period. */
+export function formatMinute(moment: string): string {
+  const time = formatTime(moment);
+  return time === "" ? moment : `${formatDate(moment)}, ${time}`;
 }
 
 const sourceLabels: Record<string, string> = {

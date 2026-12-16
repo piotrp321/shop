@@ -84,11 +84,11 @@ final class ClientIpTest extends TestCase
      */
     public static function ipv6Addresses(): iterable
     {
-        yield 'full' => ['2001:0db8:abcd:0012:0001:0002:0003:0004', '2001:db8:abcd:12::/64'];
-        yield 'compressed, upper case' => ['2001:DB8:ABCD:12::1', '2001:db8:abcd:12::/64'];
-        yield 'another host of the same /64' => ['2001:db8:abcd:12:ffff:ffff:ffff:ffff', '2001:db8:abcd:12::/64'];
-        yield 'another /64' => ['2001:db8:abcd:13::1', '2001:db8:abcd:13::/64'];
-        yield 'loopback' => ['::1', '::/64'];
+        yield 'full' => ['2001:0db8:abcd:0012:0001:0002:0003:0004', '2001:db8:abcd::/56'];
+        yield 'compressed, upper case' => ['2001:DB8:ABCD:12::1', '2001:db8:abcd::/56'];
+        yield 'another /64 of the same /56' => ['2001:db8:abcd:ff:ffff:ffff:ffff:ffff', '2001:db8:abcd::/56'];
+        yield 'another /56' => ['2001:db8:abcd:100::1', '2001:db8:abcd:100::/56'];
+        yield 'loopback' => ['::1', '::/56'];
     }
 
     #[DataProvider('ipv6Addresses')]

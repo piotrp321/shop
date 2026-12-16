@@ -28,7 +28,7 @@ done
 rev=0123456789abcdef0123456789abcdef01234567
 # The digests of the images built by us, which the profile prod requires.
 digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-digests="--set image.digests.api=$digest --set image.digests.store=$digest --set image.digests.admin=$digest --set image.digests.elasticsearch=$digest --set image.digests.profiler=$digest"
+digests="--set image.digests.api=$digest --set image.digests.store=$digest --set image.digests.admin=$digest --set image.digests.elasticsearch=$digest --set image.digests.keycloak=$digest --set image.digests.profiler=$digest"
 work="$TOOLS_CACHE/render-$$"
 mkdir -p "$TOOLS_CACHE"
 rm -rf "$work"
@@ -211,11 +211,11 @@ do_images() {
   step "images values file (scripts/images-values.sh): the prod render with it, and without a digest or with a wrong one"
   digest_of() { printf 'sha256:%064d' 0 | tr 0 "$1"; }
   mkdir -p "$work"
-  DIGEST_API="$(digest_of 1)" DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" DIGEST_PROFILER="$(digest_of 5)" \
+  DIGEST_API="$(digest_of 1)" DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" DIGEST_KEYCLOAK="$(digest_of 6)" DIGEST_PROFILER="$(digest_of 5)" \
     sh "$here/images-values.sh" "$rev" "$work/values-images.yaml"
   sh "$here/verify-images.sh" "$work/values-images.yaml" "$rev"
   # The generator refuses what the chart would refuse, and the chart refuses a file that lacks an image.
-  if DIGEST_API=latest DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" DIGEST_PROFILER="$(digest_of 5)" \
+  if DIGEST_API=latest DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" DIGEST_KEYCLOAK="$(digest_of 6)" DIGEST_PROFILER="$(digest_of 5)" \
     sh "$here/images-values.sh" "$rev" "$work/bad.yaml" 2> /dev/null || [ -e "$work/bad.yaml" ]; then
     echo "images: the generator accepted a digest that is a tag" >&2
     return 1
@@ -243,20 +243,36 @@ do_images() {
   echo "ok: verify-images.sh refuses a missing file"
 }
 
+# kubeconform reads the schemas from schemas/ (scripts/fetch-schemas.sh downloads and pins them) and has no network (tools.sh): a
+# download that fails cannot turn this step red, and a kind without a schema is an error (no -ignore-missing-schemas).
+kubeconform_strict() {
+  kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" \
+    -schema-location 'schemas/kubernetes/{{.NormalizedKubernetesVersion}}-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json' \
+    -schema-location 'schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' "$@"
+}
+
 do_kubeconform() {
-  step "kubeconform (Kubernetes $KUBERNETES_VERSION)"
+  step "kubeconform (Kubernetes $KUBERNETES_VERSION, schemas of infra/k8s/schemas)"
   for case_name in prod ci load argocd monitoring; do
-    # The CRDs of Traefik (Middleware), of Argo CD (Application), of the Helm controller of k3s (HelmChart) and of Alloy (kind Alloy of
-    # the render of the application monitoring) are validated against the schemas of the CRDs catalog, pinned to a commit.
-    if ! output="$(kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" \
-      -schema-location default \
-      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c86448cbf1a840ca62d119259864863897c8748a/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-      "/cache/render-$$/$case_name.yaml" 2>&1)"; then
+    if ! output="$(kubeconform_strict "/cache/render-$$/$case_name.yaml" 2>&1)"; then
       echo "$output" | sed "s/^/$case_name: /" >&2
       return 1
     fi
     echo "$output" | sed "s/^/$case_name: /"
   done
+  # The errors that must stay errors: a kind with no schema in the repository, and a field the schema does not know.
+  printf 'apiVersion: v1\nkind: NonexistentTestResource\nmetadata:\n  name: x\n' > "$work/no-schema.yaml"
+  if output="$(kubeconform_strict "/cache/render-$$/no-schema.yaml" 2>&1)" || ! echo "$output" | grep -q 'could not find schema'; then
+    echo "kubeconform: a kind without a schema is not an error: $output" >&2
+    return 1
+  fi
+  echo "ok: a kind without a schema in schemas/ fails"
+  printf 'apiVersion: v1\nkind: Service\nmetadata:\n  name: x\nspec:\n  unknownField: 1\n' > "$work/unknown-field.yaml"
+  if output="$(kubeconform_strict "/cache/render-$$/unknown-field.yaml" 2>&1)" || ! echo "$output" | grep -q 'additional properties'; then
+    echo "kubeconform: an unknown field is not an error: $output" >&2
+    return 1
+  fi
+  echo "ok: an unknown field fails (strict)"
 }
 
 do_shellcheck() {

@@ -1,4 +1,4 @@
-// The marketing photos of the home page: the one place that says which source file becomes which crops and widths.
+// The photos of the departments of the home page: the one place that says which source file becomes which crops and widths.
 // Plain data without imports of files (`scripts/marketing-images.mjs` reads it with Node, which strips the types):
 // the script turns it into the WebP files in `src/home/images/` and `images.generated.ts`.
 
@@ -15,7 +15,7 @@ export type MarketingCrop = {
   position: readonly [number, number];
   /** Output widths in pixels, ascending. A width wider than the crop would enlarge the source, so the script refuses it. */
   widths: readonly number[];
-  /** WebP quality (0-100) when the photo needs less than `WEBP_QUALITY` to fit the budgets (a detailed hero). */
+  /** WebP quality (0-100) when the photo needs less than `WEBP_QUALITY` to fit the budgets. */
   quality?: number;
   /** The largest size of the file of each width in kilobytes (1 KB = 1024 bytes); the script refuses a larger file. */
   budgetKb: Readonly<Record<number, number>>;
@@ -42,14 +42,6 @@ const TILE: Omit<MarketingCrop, "position"> = {
 };
 
 export const MARKETING_IMAGES: readonly MarketingImage[] = [
-  {
-    id: "hero",
-    source: "hikers-trail-toward-peaks-chile.jpg",
-    alt: "Turyści z plecakami idący szlakiem w stronę szczytów",
-    crops: {
-      portrait: { aspect: [4, 5], position: [72, 40], quality: 55, widths: [480, 640, 828], budgetKb: { 480: 55, 640: 85, 828: 120 } },
-    },
-  },
   { id: "dept-bieganie", source: "runner-road-fitz-roy.jpg", alt: "", crops: { tile: { ...TILE, position: [48, 50] } } },
   { id: "dept-rower", source: "cyclist-mountain-road-romania.jpg", alt: "", crops: { tile: { ...TILE, position: [85, 50] } } },
   { id: "dept-turystyka", source: "hiker-yellow-backpack-meadow.jpg", alt: "", crops: { tile: { ...TILE, position: [50, 50] } } },

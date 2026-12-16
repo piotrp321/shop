@@ -11,6 +11,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductSearchSource;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\StatementCounter;
@@ -37,7 +38,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $entityManager = $container->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->connection = $entityManager->getConnection();
-        $this->categories = new DoctrineCategoryRepository($entityManager);
+        $this->categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->products = new DoctrineProductRepository($entityManager);
     }
 
@@ -338,7 +339,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         }
     }
 
-    public function testIssuesExactlyOneStatementPerPageRegardlessOfCategoryCount(): void
+    public function testIssuesTheSameStatementsPerPageRegardlessOfCategoryCount(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -357,8 +358,8 @@ final class DbalProductSearchSourceTest extends KernelTestCase
             $after = [] === $page ? null : $page[array_key_last($page)]->id;
         } while (null !== $after);
 
-        // Pages of 2, 2, 1 products and the final empty page.
-        self::assertSame([1, 1, 1, 1], $perPage);
+        // Pages of 2, 2, 1 products (the products and the list of filterable parameters) and the final empty page.
+        self::assertSame([2, 2, 2, 1], $perPage);
     }
 
     public function testFindReadsTheSameSnapshotAsThePageWithoutItsNeighbours(): void
@@ -405,7 +406,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $this->source->find('abc');
     }
 
-    public function testFindIssuesOneStatement(): void
+    public function testFindIssuesTheStatementOfTheProductAndTheOneOfTheFilterableParameters(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -414,7 +415,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $before = $counter->count();
         $this->source->find($id);
 
-        self::assertSame(1, $counter->count() - $before);
+        self::assertSame(2, $counter->count() - $before);
     }
 
     public function testFindManyReadsTheSameSnapshotsAsThePageInIdOrder(): void
@@ -461,7 +462,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $this->source->findMany([$id, "abc') OR (1=1"]);
     }
 
-    public function testFindManyIssuesOneStatement(): void
+    public function testFindManyIssuesTheStatementOfTheProductsAndTheOneOfTheFilterableParameters(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -470,7 +471,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $before = $counter->count();
         $this->source->findMany($ids);
 
-        self::assertSame(1, $counter->count() - $before);
+        self::assertSame(2, $counter->count() - $before);
     }
 
     public function testIdsAfterPagesThroughTheSameIdsAsThePage(): void

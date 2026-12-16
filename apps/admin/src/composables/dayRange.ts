@@ -1,4 +1,6 @@
+import { useIntervalFn, useNow } from "@vueuse/core";
 import { computed, type Ref, ref } from "vue";
+import { presetRange, warsawToday } from "@/reports/salesRange";
 
 /** The first and the last day the API takes in a range of days of a list. */
 export const FIRST_DAY = "2000-01-01";
@@ -54,4 +56,51 @@ export function useDayRangeFields(applied: () => { from: string | null; to: stri
   }
 
   return { fromField, toField, fromDay, toDay, rangeError, dayBounds, sync };
+}
+
+/** The ranges of the select „Data” of a list: days counted from today on the Polish clock; „custom” shows the fields „Od” and „Do”. */
+export const DAY_PRESETS = [
+  { value: "today", label: "Dziś" },
+  { value: "7d", label: "Ostatnie 7 dni" },
+  { value: "30d", label: "Ostatnie 30 dni" },
+  { value: "year", label: "Ten rok" },
+] as const;
+export type DayPreset = (typeof DAY_PRESETS)[number]["value"] | "custom" | "all";
+
+/**
+ * The select „Data” over the fields of a range (`useDayRangeFields`): the preset whose days the address has, an own range
+ * or every day. A preset sets its days in the fields and `apply` applies them, „all” drops them, „custom” keeps them and
+ * shows the fields; `customRange` is reset by the list when the address has no days any more.
+ */
+export function useDayPreset(days: ReturnType<typeof useDayRangeFields>, applied: () => { from: string | null; to: string | null }, apply: () => void) {
+  // „Własny zakres” chosen while no day is set yet: the fields show before a day is in the address.
+  const customRange = ref(false);
+  // The clock, read again every minute: after midnight the days of „Dziś” are yesterday and the select says so.
+  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) });
+
+  const dayPreset = computed<DayPreset>(() => {
+    const { from, to } = applied();
+    if (from === null && to === null) {
+      return customRange.value ? "custom" : "all";
+    }
+    const today = warsawToday(now.value);
+    const preset = DAY_PRESETS.find(({ value }) => {
+      const range = presetRange(value, today);
+      return range.from === from && range.to === to;
+    });
+    return customRange.value || preset === undefined ? "custom" : preset.value;
+  });
+
+  function selectDayPreset(selected: DayPreset): void {
+    customRange.value = selected === "custom";
+    if (selected === "custom") {
+      return;
+    }
+    const range = selected === "all" ? { from: null, to: null } : presetRange(selected, warsawToday());
+    days.fromField.value = range.from ?? "";
+    days.toField.value = range.to ?? "";
+    apply();
+  }
+
+  return { customRange, dayPreset, selectDayPreset };
 }

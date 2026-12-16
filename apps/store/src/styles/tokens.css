@@ -50,11 +50,15 @@
   /* The amber of the sale badge. */
   --palette-amber: oklch(0.767 0.138 80.9);
   --palette-on-amber: oklch(0.256 0 0);
+  /* The stars of a rating (the template's #d97706, 3.2:1 on white, enough for a graphic). */
+  --palette-star: #d97706;
 
   /* States: the text tones are darker than the template's #16a34a and amber to keep 4.5:1. */
   --palette-red: #c81e1e;
   --palette-green-text: oklch(0.5 0.13 150);
   --palette-amber-text: oklch(0.52 0.12 62);
+  --palette-red-tint: #fef2f2;
+  --palette-green-tint: #f0fdf4;
 
   /* The hero card of the home page: a cool grey with a radial light, as the template. */
   --palette-hero: oklch(0.945 0.009 258.6);
@@ -98,6 +102,9 @@
   --chip-foreground: var(--palette-blue-700);
   --success: var(--palette-green-text);
   --warning: var(--palette-amber-text);
+  --star: var(--palette-star);
+  --destructive-tint: var(--palette-red-tint);
+  --success-tint: var(--palette-green-tint);
   /* The ink surfaces: the chosen variant, the counter of the gallery, the enlargement. */
   --inverse: var(--palette-ink);
   --inverse-foreground: var(--palette-white);
@@ -128,6 +135,11 @@
   --shadow-close-value: 0 4px 12px oklch(from var(--palette-ink) l c h / 0.08);
   --shadow-sticky-value: 0 6px 16px -12px oklch(from var(--palette-ink) l c h / 0.12);
   --shadow-button-value: 0 10px 22px -10px color-mix(in srgb, var(--palette-blue) 75%, transparent);
+  /* A modal of the template (`.modal-content`) and the dimming under it (`.modal::backdrop`, ink at 55%, blurred). */
+  --shadow-modal-value:
+    0 0 0 1px oklch(from var(--palette-ink) l c h / 0.06), 0 2px 6px oklch(from var(--palette-ink) l c h / 0.05),
+    0 32px 64px -12px oklch(from var(--palette-ink) l c h / 0.3);
+  --backdrop: oklch(from var(--palette-ink) l c h / 0.55);
 }
 
 @media (min-width: 48rem) {
@@ -176,6 +188,10 @@
   --color-chip-foreground: var(--chip-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-star: var(--star);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-success-tint: var(--success-tint);
+  --color-backdrop: var(--backdrop);
   --color-inverse: var(--inverse);
   --color-inverse-hover: var(--inverse-hover);
   --color-inverse-foreground: var(--inverse-foreground);
@@ -204,6 +220,9 @@
   --spacing-gutter: var(--gutter);
   /* The padding of a white panel of the template (the texts of the product, the information pages). */
   --spacing-panel: clamp(1.25rem, 0.5rem + 2.4vw, 3rem);
+  --spacing-shelf: clamp(1.25rem, 0.5rem + 2vw, 2.25rem);
+  /* The widest layout of the template (the 5-card rail of a shelf starts here); between `xl` (80rem) and `2xl` (96rem). */
+  --breakpoint-wide: 90rem;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
@@ -225,12 +244,27 @@
   --shadow-drawer: var(--shadow-drawer-value);
   --shadow-sticky: var(--shadow-sticky-value);
   --shadow-close: var(--shadow-close-value);
+  --shadow-modal: var(--shadow-modal-value);
   /* The motion of the template: one easing, 250 ms for colours of links and fields, 500 ms for buttons and panels. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-fade-in: fade-in 300ms var(--ease-out);
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+  /* The fill of the progress of an order (`.track-progress:after`). */
+  --animate-track-fill: track-fill 1.4s var(--ease-out) 0.4s both;
+  @keyframes track-fill {
+    from {
+      scale: 0 1;
+    }
+  }
+  /* The progress of the hero carousel's active dash (`.carousel-dashes` of the template); 6500 ms is the delay of its autoplay. */
+  --animate-hero-dash: hero-dash 6500ms linear both;
+  @keyframes hero-dash {
+    from {
+      scale: 0 1;
     }
   }
   --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
@@ -296,6 +330,17 @@
   }
 }
 
+/* The columns of the header from `lg` (SiteHeader): the sides of `container-page` (gutter included) with its content
+   between them, as the brand, the search and the account with the cart. The sides take what the container leaves
+   beyond its maximum width, so the content lines up with `container-page`. */
+@utility grid-page {
+  --page-side: max(var(--gutter), (100% - 64rem) / 2 + var(--gutter));
+  @media (min-width: 80rem) {
+    --page-side: max(var(--gutter), (100% - clamp(1600px, 91.7vw, 1760px)) / 2 + var(--gutter));
+  }
+  grid-template-columns: var(--page-side) auto minmax(0, 1fr) auto var(--page-side);
+}
+
 /* The entrance of the template (`data-anim="fade-up"`): a block rises 32 px as it enters the view. Tied to the scroll
    (no script): a block already in view is shown at once, and without support or with reduced motion it is simply
    there. No fade: a scroll that stops mid-entrance would leave the text half transparent. */
@@ -309,6 +354,11 @@
   }
 }
 
+/* An animation that stands still (the progress of the carousel while the pointer or the focus is in it). */
+@utility anim-paused {
+  animation-play-state: paused;
+}
+
 @keyframes fade-up {
   from {
     translate: 0 32px;
@@ -320,6 +370,38 @@
 @utility scrim-below {
   box-shadow: var(--shadow-pop-value), 0 0 0 100vmax var(--scrim);
   clip-path: inset(0 -100vmax -100vmax);
+}
+
+/* A long list of filter values, the template's `.filter-scroll`: 12.25rem high, the scrollbar thin in the border colour,
+   the bottom edge faded; the margin and the padding leave room for the focus ring and the bar. */
+@utility filter-scroll {
+  max-height: 12.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+  margin: -0.25rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  mask-image: linear-gradient(#000 calc(100% - 1.75rem), #00000040);
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 9999px;
+  }
+}
+
+/* The stars of a rating, the template's `.product-rating`: five stars of a mask over a bar filled to `--rating` of 5 in
+   the amber of the stars, the rest in the border colour; 1 em high, so the font size sets the size. */
+@utility rating-stars {
+  display: inline-block;
+  flex: none;
+  width: 5.5em;
+  height: 1em;
+  background: linear-gradient(90deg, var(--color-star) calc(var(--rating, 0) / 5 * 100%), var(--color-border) 0);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M10 1.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L1.4 7.5l6-.8z'/%3E%3C/svg%3E")
+    0 0 / 1.1em 1em repeat-x;
 }
 
 @layer base {

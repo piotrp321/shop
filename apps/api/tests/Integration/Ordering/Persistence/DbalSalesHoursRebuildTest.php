@@ -35,6 +35,7 @@ final class DbalSalesHoursRebuildTest extends KernelTestCase
         $this->connection = $connection;
         $this->sales = new DbalSalesHours($connection);
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
         self::assertSame(0, OrderingFixture::count($connection, 'SELECT COUNT(*) FROM ordering_order WHERE paid_at IS NOT NULL'), 'shop_test has no paid orders of its own');
     }
 
@@ -49,24 +50,58 @@ final class DbalSalesHoursRebuildTest extends KernelTestCase
         // Paid in earlier hours, added as MarkOrderPaid adds them: on the hour, a second before the next, a day apart.
         foreach (['2026-11-14 12:00:00', '2026-11-14 12:59:59', '2026-11-14 13:00:00', '2026-11-13 08:30:00', '2026-11-13 08:31:00'] as $paidAt) {
             $orderId = OrderingFixture::order($this->connection, paid: true, paidAt: $paidAt.'+00:00');
-            $this->sales->add(OrderId::fromString($orderId), new \DateTimeImmutable($paidAt.'+00:00'), self::GROSS);
+            $this->sales->add(OrderId::fromString($orderId));
         }
+        // A cancellation with its refund completed in one of these hours.
+        $this->connection->executeStatement(
+            "UPDATE ordering_order SET status = 'cancelled', cancelled_at = paid_at, cancellation_reason = 'staff', refund_amount = total_gross, refund_due_at = paid_at, refund_completed_at = '2026-11-14 12:30:00+00', refund_completed_by_staff_id = 'kc-staff', refund_completed_by_username = 'anna' WHERE id = ?",
+            [$orderId],
+        );
+        $this->sales->addRefund(OrderId::fromString($orderId), null);
         $written = $this->rows();
+        $days = $this->productDays();
         self::assertSame(25, array_sum(array_column($written, 'order_count')));
+        self::assertSame(1_000, array_sum(array_column($written, 'refund_net')));
+        self::assertSame(25, array_sum(array_column($days, 'quantity')));
 
         // What a rebuild must undo: an hour without orders, a row too high, a row of a shard without orders.
         $this->connection->executeStatement("INSERT INTO ordering_sales_hour VALUES ('2026-11-10 05:00:00+00', 4, 3, 999)");
         $this->connection->executeStatement("UPDATE ordering_sales_hour SET order_count = order_count + 5, gross = gross + 7 WHERE hour_start = '2026-11-14 12:00:00+00'");
         $this->connection->executeStatement("INSERT INTO ordering_sales_hour SELECT '2026-11-13 08:00:00+00', s, 1, 1 FROM generate_series(0, 15) s ON CONFLICT DO NOTHING");
+        // And of the products: a day without payments, a row too high, a product not sold that day.
+        $this->connection->executeStatement("INSERT INTO ordering_sales_product_day VALUES ('2026-11-10', gen_random_uuid(), 1, 1, 1)");
+        $this->connection->executeStatement("UPDATE ordering_sales_product_day SET quantity = quantity + 1 WHERE day = '2026-11-14'");
+        $this->connection->executeStatement("INSERT INTO ordering_sales_product_day VALUES ('2026-11-13', gen_random_uuid(), 1, 1, 1)");
 
         $summary = new SalesRebuild($this->sales)->run(static function (): void {});
 
         self::assertSame($written, $this->rows());
-        self::assertSame(\sprintf('sales: 5 hours rebuilt, 25 orders, %d grosze', 25 * self::GROSS), $summary, 'the current hour, 12:00, 13:00, 8:00 and the stale 5:00');
+        self::assertSame($days, $this->productDays());
+        self::assertSame(
+            \sprintf('sales: 5 hours rebuilt, 25 orders, %d grosze; 4 days of products, 25 rows', 25 * self::GROSS),
+            $summary,
+            'the current hour, 12:00, 13:00, 8:00 and the stale 5:00; today, 14, 13 and the stale 10 November',
+        );
 
         new SalesRebuild($this->sales)->run(static function (): void {});
 
         self::assertSame($written, $this->rows(), 'a second run changes nothing');
+        self::assertSame($days, $this->productDays());
+    }
+
+    public function testARefundOfTheDeliveryOnlyWritesNoRowAsTheRebuildWouldNot(): void
+    {
+        $orderId = OrderingFixture::order($this->connection, paid: true, paidAt: '2026-11-14 12:00:00+00:00', deliveryGross: 1_599);
+        $this->sales->add(OrderId::fromString($orderId));
+        // The refund of the cancellation is the delivery alone: no goods are refunded.
+        $this->connection->executeStatement(
+            "UPDATE ordering_order SET status = 'cancelled', cancelled_at = paid_at, cancellation_reason = 'staff', refund_amount = delivery_gross, refund_due_at = paid_at, refund_completed_at = '2026-11-14 16:10:00+00', refund_completed_by_staff_id = 'kc-staff', refund_completed_by_username = 'anna' WHERE id = ?",
+            [$orderId],
+        );
+
+        $this->sales->addRefund(OrderId::fromString($orderId), null);
+
+        self::assertSame(0, OrderingFixture::count($this->connection, "SELECT COUNT(*) FROM ordering_sales_hour WHERE hour_start = '2026-11-14 16:00:00+00'"));
     }
 
     public function testTheRebuildOfAnHourCountsItsOrdersByTheShardOfTheirIdAndRemovesTheRowsWithout(): void
@@ -113,6 +148,14 @@ final class DbalSalesHoursRebuildTest extends KernelTestCase
      */
     private function rows(): array
     {
-        return $this->connection->fetchAllAssociative("SELECT to_char(hour_start AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS hour_start, shard, order_count, gross FROM ordering_sales_hour ORDER BY hour_start, shard");
+        return $this->connection->fetchAllAssociative("SELECT to_char(hour_start AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS hour_start, shard, order_count, quantity, net, gross, refund_net, refund_gross FROM ordering_sales_hour ORDER BY hour_start, shard");
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function productDays(): array
+    {
+        return $this->connection->fetchAllAssociative('SELECT CAST(day AS text) AS day, CAST(product_id AS text) AS product_id, quantity, net, gross FROM ordering_sales_product_day ORDER BY day, product_id');
     }
 }

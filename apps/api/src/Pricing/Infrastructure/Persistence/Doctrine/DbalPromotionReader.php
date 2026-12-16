@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Pricing\Infrastructure\Persistence\Doctrine;
 
 use App\Pricing\Application\Port\ListedPromotion;
+use App\Pricing\Application\Port\PromotionFilter;
 use App\Pricing\Application\Port\PromotionReader;
 use App\Pricing\Application\Query\PromotionCursor;
+use App\Pricing\Application\Query\PromotionTermsView;
 use App\Pricing\Domain\Promotion\PromotionStatus;
 use App\Shared\Domain\BoundedCount;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
@@ -15,7 +17,8 @@ use Doctrine\DBAL\ParameterType;
 
 /**
  * The list of promotions straight from the tables, along the index (starts_at DESC, id) with a keyset cursor; the
- * status is a condition on the period at now. The variants are counted per promotion of the page. The export reads by
+ * status is a condition on the period at now, the type a comparison and the name a case-insensitive part of it (a
+ * scan of the promotions, of which a shop has hundreds, so no index). The variants are counted per promotion of the page. The export reads by
  * the primary key, only the promotions created at or before the start of the job.
  */
 final readonly class DbalPromotionReader implements PromotionReader
@@ -26,9 +29,9 @@ final readonly class DbalPromotionReader implements PromotionReader
     {
     }
 
-    public function page(?PromotionStatus $status, \DateTimeImmutable $now, ?PromotionCursor $after, int $limit): array
+    public function page(PromotionFilter $filter, \DateTimeImmutable $now, ?PromotionCursor $after, int $limit): array
     {
-        [$conditions, $parameters] = self::filter($status, $now);
+        [$conditions, $parameters] = self::filter($filter, $now);
         $parameters['limit'] = $limit;
         if (null !== $after) {
             $conditions[] = '(p.starts_at < CAST(:afterStartsAt AS timestamptz) OR (p.starts_at = CAST(:afterStartsAt AS timestamptz) AND p.id > CAST(:afterId AS uuid)))';
@@ -39,9 +42,9 @@ final readonly class DbalPromotionReader implements PromotionReader
         return $this->rows($conditions, $parameters, 'p.starts_at DESC, p.id');
     }
 
-    public function exportPage(?PromotionStatus $status, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
+    public function exportPage(PromotionFilter $filter, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
     {
-        [$conditions, $parameters] = self::filter($status, $startedAt);
+        [$conditions, $parameters] = self::filter($filter, $startedAt);
         $conditions[] = 'p.created_at <= CAST(:startedAt AS timestamptz)';
         $parameters['startedAt'] = $startedAt->format(self::MOMENT);
         $parameters['limit'] = $limit;
@@ -53,9 +56,9 @@ final readonly class DbalPromotionReader implements PromotionReader
         return $this->rows($conditions, $parameters, 'p.id');
     }
 
-    public function count(?PromotionStatus $status, \DateTimeImmutable $now): BoundedCount
+    public function count(PromotionFilter $filter, \DateTimeImmutable $now): BoundedCount
     {
-        [$conditions, $parameters] = self::filter($status, $now);
+        [$conditions, $parameters] = self::filter($filter, $now);
 
         return $this->counter->count('pricing_promotion p', $conditions, $parameters);
     }
@@ -71,7 +74,8 @@ final readonly class DbalPromotionReader implements PromotionReader
     private function rows(array $conditions, array $parameters, string $order): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT p.id, p.name, p.percent_off, p.starts_at, p.ends_at, p.version, '
+            'SELECT p.id, p.name, p.type, p.benefit_kind, p.benefit_value, p.category_id, p.minimum_order_gross, '
+            .'p.combines_with_catalog, p.combines_with_cart, p.combines_with_code, p.combines_with_free_delivery, p.starts_at, p.ends_at, p.version, '
             .'(SELECT count(*) FROM pricing_promotion_variant pv WHERE pv.promotion_id = p.id) AS variant_count '
             .'FROM pricing_promotion p'
             .([] === $conditions ? '' : ' WHERE '.implode(' AND ', $conditions))
@@ -82,13 +86,26 @@ final readonly class DbalPromotionReader implements PromotionReader
 
         return array_map(static function (array $row): ListedPromotion {
             \assert(\is_string($row['id']) && \is_string($row['name']) && \is_string($row['starts_at']) && \is_string($row['ends_at']));
-            \assert(\is_int($row['percent_off']) && \is_int($row['version']) && \is_int($row['variant_count']));
+            \assert(\is_string($row['type']) && \is_string($row['benefit_kind']) && (null === $row['benefit_value'] || \is_int($row['benefit_value'])));
+            \assert((null === $row['category_id'] || \is_string($row['category_id'])) && (null === $row['minimum_order_gross'] || \is_int($row['minimum_order_gross'])));
+            \assert(\is_int($row['version']) && \is_int($row['variant_count']));
             $utc = new \DateTimeZone('UTC');
 
             return new ListedPromotion(
                 $row['id'],
                 $row['name'],
-                $row['percent_off'],
+                new PromotionTermsView(
+                    $row['type'],
+                    $row['benefit_kind'],
+                    $row['benefit_value'],
+                    $row['category_id'],
+                    null,
+                    $row['minimum_order_gross'],
+                    true === $row['combines_with_catalog'],
+                    true === $row['combines_with_cart'],
+                    true === $row['combines_with_code'],
+                    true === $row['combines_with_free_delivery'],
+                ),
                 new \DateTimeImmutable($row['starts_at'])->setTimezone($utc),
                 new \DateTimeImmutable($row['ends_at'])->setTimezone($utc),
                 $row['variant_count'],
@@ -98,23 +115,32 @@ final readonly class DbalPromotionReader implements PromotionReader
     }
 
     /**
-     * The condition of the status at now, the same for a page and for the count, without the cursor.
+     * The conditions of the filter at now, the same for a page and for the count, without the cursor.
      *
      * @return array{list<string>, array<string, mixed>} the conditions and the values they bind
      */
-    private static function filter(?PromotionStatus $status, \DateTimeImmutable $now): array
+    private static function filter(PromotionFilter $filter, \DateTimeImmutable $now): array
     {
-        if (null === $status) {
-            return [[], []];
-        }
-
-        return [
-            [match ($status) {
+        $conditions = [];
+        $parameters = [];
+        if (null !== $filter->status) {
+            $conditions[] = match ($filter->status) {
                 PromotionStatus::Planned => 'p.starts_at > CAST(:now AS timestamptz)',
                 PromotionStatus::Active => 'p.starts_at <= CAST(:now AS timestamptz) AND p.ends_at > CAST(:now AS timestamptz)',
                 PromotionStatus::Ended => 'p.ends_at <= CAST(:now AS timestamptz)',
-            }],
-            ['now' => $now->format(self::MOMENT)],
-        ];
+            };
+            $parameters['now'] = $now->format(self::MOMENT);
+        }
+        if (null !== $filter->type) {
+            $conditions[] = 'p.type = :type';
+            $parameters['type'] = $filter->type;
+        }
+        if (null !== $filter->name) {
+            $conditions[] = 'p.name ILIKE :name';
+            // `%`, `_` and the escape character `\` (PostgreSQL's default) match themselves.
+            $parameters['name'] = '%'.strtr($filter->name, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']).'%';
+        }
+
+        return [$conditions, $parameters];
     }
 }

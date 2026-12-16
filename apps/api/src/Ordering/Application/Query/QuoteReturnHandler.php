@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Query;
 
 use App\Ordering\Application\Command\ReturnLine;
+use App\Ordering\Application\Port\Clock;
 use App\Ordering\Domain\InvalidReturnQuantities;
+use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
@@ -20,8 +22,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class QuoteReturnHandler
 {
-    public function __construct(private OrderRepository $orders)
-    {
+    public function __construct(
+        private OrderRepository $orders,
+        private Clock $clock,
+    ) {
     }
 
     /**
@@ -36,8 +40,9 @@ final readonly class QuoteReturnHandler
         } catch (\InvalidArgumentException) {
             throw new OrderNotFound();
         }
-        $refund = $this->orders->get($id)->returnRefund(ReturnLine::quantities($query->lines));
+        $order = $this->orders->get($id);
+        $refund = $order->returnRefund(ReturnLine::quantities($query->lines));
 
-        return new ReturnQuote($refund->amount(), $refund->currency()->value);
+        return new ReturnQuote($refund->amount(), $refund->currency()->value, Order::refundDueAt($this->clock->now()), !$order->contact()->isAnonymized());
     }
 }

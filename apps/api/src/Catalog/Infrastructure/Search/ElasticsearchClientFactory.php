@@ -21,12 +21,23 @@ use Symfony\Component\HttpClient\Psr18Client;
 final readonly class ElasticsearchClientFactory
 {
     /**
-     * @param bool $persistentConnections whether the clients share the persistent connections of the PHP thread (for an
-     *                                    HTTP request only: a command or a worker keeps its clients, and a forked process
-     *                                    would share the parent's sockets)
+     * @param bool    $persistentConnections whether the clients share the persistent connections of the PHP thread (for an
+     *                                       HTTP request only: a command or a worker keeps its clients, and a forked process
+     *                                       would share the parent's sockets)
+     * @param ?string $username              the user of the security of Elasticsearch; the HTTP client sends the credentials as the
+     *                                       Authorization header, never in the URI of a request (it reaches messages and logs)
      */
-    public function __construct(private string $url, private float $connectTimeout, private bool $persistentConnections = false)
-    {
+    public function __construct(
+        private string $url,
+        private float $connectTimeout,
+        private bool $persistentConnections = false,
+        private ?string $username = null,
+        #[\SensitiveParameter]
+        private ?string $password = null,
+    ) {
+        if (('' === (string) $username) !== ('' === (string) $password)) {
+            throw new \LogicException('ELASTICSEARCH_USERNAME and ELASTICSEARCH_PASSWORD are set together or not at all.');
+        }
     }
 
     /**
@@ -52,7 +63,7 @@ final readonly class ElasticsearchClientFactory
             // a client built anew for each HTTP request otherwise opens a connection per request, and their
             // TIME_WAIT sockets exhaust the ephemeral ports towards Elasticsearch at a few hundred listings a second.
             'extra' => ['use_persistent_connections' => $this->persistentConnections],
-        ]));
+        ] + ('' === (string) $this->username ? [] : ['auth_basic' => [(string) $this->username, (string) $this->password]])));
     }
 
     public function createWith(ClientInterface $httpClient): Client
@@ -66,6 +77,7 @@ final readonly class ElasticsearchClientFactory
             }
         });
 
+        // No setBasicAuthentication: the transport would put the credentials in the URI of each request.
         $client = ClientBuilder::create()
             ->setHosts([$this->url])
             ->setHttpClient($httpClient)

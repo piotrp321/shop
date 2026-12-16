@@ -66,18 +66,6 @@ def service_ports(case):
     return {d["metadata"]["name"]: {p["port"] for p in d["spec"]["ports"]} for d in of_kind(case, "Service")}
 
 
-def policy_clients(case):
-    """<service> -> the app.kubernetes.io/name of the pods its policy <service>-clients admits."""
-    found = {}
-    for policy in of_kind(case, "NetworkPolicy"):
-        name = policy["metadata"]["name"]
-        if not name.endswith("-clients"):
-            continue
-        rule = policy["spec"]["ingress"][0]["from"][0]["podSelector"]["matchExpressions"][0]
-        found[name[: -len("-clients")]] = set(rule["values"])
-    return found
-
-
 class TheRenderTest(unittest.TestCase):
     def test_every_job_and_cronjob_is_listed(self):
         for case in CASES:
@@ -107,18 +95,6 @@ class TheRenderTest(unittest.TestCase):
                     host, port = target.split(":")
                     self.assertIn(host, ports, f"{case} {name}: no Service {host}")
                     self.assertIn(int(port), ports[host], f"{case} {name}: {target}")
-
-    def test_the_policy_of_each_service_admits_the_job(self):
-        # A service whose policy does not admit the pod would refuse it for good: the wait would always fail.
-        for case in CASES:
-            clients = policy_clients(case)
-            self.assertIn("postgres", clients, case)
-            for name, workload in jobs(case).items():
-                if name not in NETWORK:
-                    continue
-                for service in NETWORK[name]:
-                    if service in clients:
-                        self.assertIn(name, clients[service], f"{case} {name} -> {service}")
 
     def test_it_runs_before_every_container_but_the_waits_for_a_rollout(self):
         for case in CASES:

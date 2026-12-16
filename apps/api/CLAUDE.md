@@ -10,7 +10,8 @@ Z katalogu głównego: `make -C apps/api <cel>`.
 - `audit` – `composer audit --locked --no-dev --abandoned=report`: każde ogłoszenie bezpieczeństwa dla pakietu
   produkcyjnego kończy cel błędem (ogłoszenia nie mają wagi), pakiety porzucone są tylko wypisywane; błąd narzędzia
   i brak sieci to też błąd. Wyjątek to wyłącznie wpis `config.audit.ignore` w `composer.json` z identyfikatorem
-  ogłoszenia i powodem; zwykle zależność się aktualizuje (`composer update <pakiet>`).
+  ogłoszenia i powodem (test `ComposerAuditConfigTest` w `check` zakazuje kluczy `config.policy` i innych kluczy
+  `config.audit` niż `ignore`, bo wyłączają audyt albo robią z braku sieci wynik „czysto”); zwykle zależność się aktualizuje (`composer update <pakiet>`).
 - `test` – wszystkie, `test-unit` – jednostkowe (bez Postgresa, Elasticsearch, RabbitMQ); argumenty w `PHPUNIT_ARGS`.
   CI uruchamia suity `unit`, `integration`, `functional` w macierzy `checks-part` w `ci.yml`: nowa suita wymaga
   nowej części. Suity `demo-data*` biegną tylko na żądanie (`demo-data.yml`); standardowe CI uruchamia grupę
@@ -72,11 +73,21 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   (gościa, potem klienta).
 - Pricing: `RedeemDiscountCode` (tylko zagnieżdżona w `PlaceOrder`) zapisuje rekordem, bo odrzucenie ma wycofać całą
   transakcję; kod z limitem pod `FOR NO KEY UPDATE`.
-- DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu), eksport i import CSV (lease
+- DBAL zamiast rekordów: Catalog (drzewo kategorii, przebiegi przebudowy indeksu, lista parametrów filtrowalnych:
+  nazwy bez reguł agregatu, `ON CONFLICT DO NOTHING` po kluczu nazwy, zmiany z panelu pod `LOCK TABLE`,
+  `docs/features/search-completeness/spec.md`), eksport i import CSV (lease
   `claim_token`, przesunięcie importu w transakcji skutku jednostki, `ON CONFLICT` kluczy i błędów; spec E7, I11, I12), Ordering (sprzedaż
-  godzinowa, klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`),
-  `payment_webhook_event`, znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
-  zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń).
+  godzinowa i dzienna produktów; ranking raportu sprzedaży czyta też `catalog_product` i `catalog_category`, bo
+  kategoria ma być bieżąca, a ranking sumuje wszystkie produkty okresu: `docs/features/sales-reports/spec.md`; klienci panelu, retencja danych osobowych, numer zamówienia `nextval`), Invoicing (`DbalBillingProfiles`), Delivery
+  (`DbalPickupPoints`: wyszukiwanie punktów odbioru i ich zasiew),
+  `payment_webhook_event`, role i dostęp pracowników (Backoffice: `DbalStaffAccessStore`, `DbalStaffPermissionsSource`,
+  `DbalStaffAccessReset`; odczyt uprawnień to jedno zapytanie na żądanie bez hydratacji, zapisy szereguje blokada
+  doradcza, bo zmiana roli zmienia uprawnienia wszystkich jej członków; `docs/features/staff-rbac/spec.md`), profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
+  z `ON CONFLICT DO NOTHING`, znacznik przeczytania z migawką `pg_current_snapshot()`; `docs/features/staff-profile/spec.md`), znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
+  zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
+  `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
+  `UPDATE … - 1`; zmiana bez odczytu i wersji,
+  więc równoległe moderacje opinii jednego produktu nie gubią zmian ani nie kończą się konfliktem; `docs/features/reviews/spec.md`).
 
 Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persistence`.
 
@@ -85,7 +96,7 @@ Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persist
 - `PlaceOrder` to jedna transakcja `command.bus`: Cart, Pricing i Inventory przez porty Ordering jako zagnieżdżony
   dispatch (savepoint). Handler nigdy nie łapie wyjątku zagnieżdżonej komendy, żeby pisać dalej; zamówienie zapisuje
   się na końcu. Kolejność blokad: wiersz koszyka, blokada adresu, tożsamości, wiersz kodu rabatowego (tylko z limitem),
-  wiersze stanów rosnąco po `variant_id`. Odcisk żądania złożenia nie zmienia się dla istniejących żądań.
+  wiersze stanów rosnąco po `variant_id`, blokada książki adresów klienta (tylko z `saveAddress`). Odcisk żądania złożenia nie zmienia się dla istniejących żądań.
 - Payment (jedyny zależny od Ordering) sięga do Ordering tylko przez własne porty (Deptrac: tylko
   `Payment_Infrastructure → Ordering_Application`). Nieodwracalne wywołanie dostawcy płatności następuje po
   wszystkich sprawdzeniach, które mogą odrzucić żądanie, pod tą samą blokadą, albo ma kompensację.
@@ -140,9 +151,11 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   i metody dostawy (`#[ExistingDeliveryMethod]`).
 - Autoryzacja: JWT z Keycloak, sprawdzany wystawca. `/api/v1/admin/...` tylko realm `backoffice` (`Staff`), reszta
   tylko realm `shop` (`Customer`); bez wspólnej klasy `User`. Token konta demo: `e2e/support/kc_login.py`.
-- Uprawnienia w voterach. Role pracownika z `StaffUser::STAFF_ROLES`; `access_control` wymaga `ROLE_STAFF` na każdej
-  trasie `/api/v1/admin` poza `GET`/`HEAD /api/v1/admin/me` (`AdminRouteAccessTest`). Ograniczenie ról trasy tylko
-  w voterze modułu; kontroler pyta `isGranted`. Klient: tylko własne dane (właściciel = `sub` z tokena, nigdy
+- Uprawnienia pracownika to klucze `PermissionCatalog` (`docs/features/staff-rbac/spec.md`), czytane raz na żądanie;
+  superadministrator to rola realmu `admin` i ma wszystkie. Trasa panelu ma `#[IsGranted(PermissionCatalog::…)]`
+  (`PermissionVoter`, tylko bez podmiotu) i wpis na zamkniętej liście `AdminRouteAccessTest`; `access_control` wymaga
+  `ROLE_STAFF` (choć jedno uprawnienie) poza `GET`/`HEAD /api/v1/admin/me`. Voter modułu tylko dla sprawdzenia
+  zależnego od obiektu albo stanu (`OrderVoter`: przejście zamówienia). Klient: tylko własne dane (właściciel = `sub` z tokena, nigdy
   parametr); cudzy i nieznany zasób to ten sam 404; tokeny porównuje `hash_equals`. Zmiany z panelu zapisują `sub`.
 - Błędy RFC 9457. Wyjątek z typem do rozróżniania maszynowego implementuje `TypedProblem` (stała `TYPE`, format
   `tag:piotrp321.github.io,2026:shop/problems/<przyczyna>`); nowy typ dopisz do `enum` schematu konfliktu swojego
@@ -196,7 +209,8 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   przerabiamy. Wykonanie wzorców (migracja nietransakcyjna z `CONCURRENTLY` odporna na ponowienie Joba `migrate`,
   CHECK `NOT VALID` z późniejszym `VALIDATE`) z wzorami w repo: skill `persistence`.
 - Listy panelu (`docs/features/admin-features/spec.md`): kursor keyset niosący klucz sortu, `sort` z zamkniętą listą
-  kluczy. Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
+  kluczy. Nowy filtr listy wchodzi w tym samym PR do jej eksportu CSV i stosuje go to samo zapytanie
+  (`docs/features/csv-transfer/spec.md`, E1; pilnuje `ExportDefinitionsCompletenessTest`). Nowy klucz sortu = nowy indeks w migracji nietransakcyjnej, `#[ORM\Index]` w rekordzie i test planu
   pierwszej strony bez węzła `Sort` (skill `persistence`). Licznik to `BoundedCounter`, wołany tylko na pierwszej
   stronie z następną. Liczba produktów nigdy nie jest `count(*)` (szacunek `pg_class.reltuples`).
 - Limity czasu bazy ustawia middleware DBAL `Shared\Infrastructure\Persistence\Timeout`. Nowy endpoint o koszcie

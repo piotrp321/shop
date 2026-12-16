@@ -12,6 +12,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use PHPUnit\Framework\TestCase;
 
 final class ProductBatchIndexerTest extends TestCase
@@ -57,7 +58,7 @@ final class ProductBatchIndexerTest extends TestCase
 
     private function indexer(FakeSearchIndexMaintenance $maintenance): ProductBatchIndexer
     {
-        return new ProductBatchIndexer($maintenance, new ProductDocumentBuilder(), new InMemoryProductOfferFacts());
+        return new ProductBatchIndexer($maintenance, new ProductDocumentBuilder(), new InMemoryProductOfferFacts(), new InMemoryProductRatings());
     }
 
     /**

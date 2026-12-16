@@ -24,6 +24,7 @@ final readonly class ReadProductSnapshotHandler
             $query->withoutImages,
             $query->cursor,
             $query->limit,
+            $query->offer,
         );
     }
 }

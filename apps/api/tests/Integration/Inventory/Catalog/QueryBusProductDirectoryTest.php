@@ -8,6 +8,7 @@ use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\Port\CategoryNotFound;
 use App\Inventory\Application\Port\DirectoryProduct;
 use App\Inventory\Application\Port\DirectoryVariant;
@@ -120,7 +121,7 @@ final class QueryBusProductDirectoryTest extends KernelTestCase
     private function saveCategory(): Category
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
 
         return $category;
     }

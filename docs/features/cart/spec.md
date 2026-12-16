@@ -9,7 +9,7 @@ usuwa pozycje i widzi sumy policzone przez API. Koszyk przeżywa odświeżenie i
 gościa łączy się z koszykiem klienta, a klient widzi ten sam koszyk na każdym urządzeniu.
 
 Cena wariantu w koszyku i w ofercie listy to cena skuteczna z Pricing (w aktywnej promocji cena promocyjna,
-`docs/features/promotions/spec.md`); koszyk nie oznacza promocji. Ceny i sumy linii możliwych do kupienia pochodzą
+`docs/features/promotions/spec.md`); koszyk nie oznacza promocji katalogowych, a pokazuje rabat koszykowy i darmową dostawę z promocji koszykowych. Ceny i sumy linii możliwych do kupienia pochodzą
 z jednej wyceny Pricing (`QuoteBasket`, ta sama co przy złożeniu zamówienia), a odczyt koszyka przyjmuje kod rabatowy
 do podglądu w kasie (`docs/features/discount-codes/spec.md`); kod nie jest zapisywany w koszyku. Poza zakresem:
 rezerwacja stanu (robi ją złożenie zamówienia w Ordering), płatności, strona produktu, panel administracyjny. Odczyt
@@ -28,7 +28,7 @@ koszyka pokazuje też koszt dostawy, próg darmowej dostawy i opcje (metody dost
 | 5 | Koszyk gościa z pozycjami wygasa po 30 dniach od ostatniej zmiany, koszyk gościa bez pozycji (nowy albo po usunięciu ostatniej pozycji) po 1 dniu, koszyk klienta po 180 dniach. Wygasły koszyk zachowuje się jak pusty, fizycznie usuwa go `cart:purge-expired`. |
 | 6 | Pozycje nigdy nie znikają same. Pozycja bez ceny, niedostępna, z ilością większą niż dostępna albo z wariantem usuniętym z katalogu ma etykietę i przycisk „Usuń”. Suma obejmuje tylko pozycje możliwe do kupienia. |
 | 7 | Dostępność ogranicza ilość przy dodaniu i zwiększeniu ilości, bez rezerwacji i bez ujawniania liczby sztuk. Wiąże dopiero rezerwacja przy złożeniu zamówienia (Ordering). |
-| 8 | Sumy: wartość brutto przed kodem, rabat kodu, brutto do zapłaty i liczba sztuk, bez VAT. Licznik sztuk w nagłówku. |
+| 8 | Sumy: wartość brutto przed rabatami, rabat koszykowy i rabat kodu, brutto do zapłaty i liczba sztuk, bez VAT. Licznik sztuk w nagłówku. |
 | 9 | Koszyk pokazuje zawsze cenę aktualną, bez informacji o zmianie ceny. Cenę zamraża zamówienie. |
 | 10 | Po wylogowaniu przeglądarka pokazuje pusty koszyk gościa; koszyk klienta zostaje na koncie. |
 
@@ -38,9 +38,9 @@ koszyka pokazuje też koszt dostawy, próg darmowej dostawy i opcje (metody dost
 |---|---|
 | Cart | koszyki, pozycje, limity, scalanie, wygasanie, widok koszyka z sumami, oferta produktów listy (warianty możliwe do kupienia, cena „od”, poziom produktu) |
 | Catalog | `GetVariantSummaries` (produkt, nazwa produktu, etykieta wariantu i zdjęcie produktu dla linii koszyka), `ListProductVariants` (osie i warianty produktów listy dla oferty) |
-| Pricing | `GetCurrentPrices` (autorytatywna cena aktualna wariantu: kupowalność i oferta listy), `QuoteBasket` (wycena linii możliwych do kupienia z kodem rabatowym) |
+| Pricing | `GetCurrentPrices` (autorytatywna cena aktualna wariantu: kupowalność i oferta listy), `QuoteBasket` (wycena linii możliwych do kupienia z promocjami koszykowymi, kodem rabatowym i kosztem metod dostawy) |
 | Inventory | `GetStockLevels` (dostępna liczba sztuk wariantu i jej poziom, tylko w procesie API) |
-| Delivery | `QuoteDelivery` (aktywne metody dostawy z kosztem dla wartości towarów po rabatach, progiem darmowej dostawy i brakującą kwotą) |
+| Delivery | `QuoteDelivery` (aktywne metody dostawy z ceną i progiem darmowej dostawy; koszt dla koszyka liczy wycena Pricing) |
 | Customer | `AuthenticatedCustomer::id()` (`sub` z tokena realmu `shop`) |
 | Ordering | składa zamówienie z koszyka: blokuje go i czyta jego linie (`LockCartForOrder`), po złożeniu opróżnia (`ClearCartAfterOrder`) |
 | Sklep | BFF koszyka i wyświetlanie wartości z API; żadnych obliczeń |
@@ -162,22 +162,28 @@ Stan linii, w kolejności priorytetu:
 - `unitPrice`: dla `purchasable` cena skuteczna jednostkowa z wyceny, dla pozostałych cena brutto z `CartPrices` (gdy
   jest). `lineTotal` = wartość linii przed kodem z wyceny (`grossBeforeDiscount`, cena jednostkowa × ilość) tylko dla
   `purchasable`; widok nie pokazuje rabatu linii, więc linie i wiersz kodu sumują się do `totals.gross`.
-- `totals` z wyceny: `subtotalGross` (suma `lineTotal`), `discountGross` (rabat kodu, 0 bez kodu), `gross` (do
+- `cartPromotion {name, kind: percent|amount, value, amountGross} | null` (zastosowany rabat koszykowy) i `freeDelivery
+  {name, kind: free_delivery, value: null, amountGross: null} | null` (promocja darmowej dostawy, którą wygrała
+  kombinacja); `null` bez wyceny.
+- `totals` z wyceny: `subtotalGross` (suma `lineTotal`), `discountGross` (rabat koszykowy plus rabat kodu, 0 bez nich), `gross` (do
   zapłaty, `subtotalGross − discountGross`), `currency = PLN`. Bez linii `purchasable` (pusty koszyk albo same
   wykluczone) nie ma wyceny: sumy 0 i `discount = null`, także gdy przyszedł kod. Koszyk z liniami wykluczonymi
   i kupowalnymi dostaje wycenę kodu z linii kupowalnych.
 - `totals.itemCount` = suma ilości wszystkich linii (licznik w nagłówku).
 - `delivery` (`docs/features/delivery/spec.md`, W4): `null`, gdy nie ma wyceny (żadnej linii `purchasable`); inaczej
-  `{fromGross, missingToFreeGross, options}` z portu `CartDelivery` (adapter `QueryBusCartDelivery`, zapytanie Delivery
-  `QuoteDelivery`) policzone od `totals.gross`, czyli od wartości towarów po promocjach i po kodzie z odczytu: kod,
-  który obniża towary poniżej progu darmowej dostawy, przywraca koszt i brakującą kwotę, a sam koszt dostawy nigdy
-  nie jest obniżany. Każda opcja ma `methodId`, `name`, `description`, `costGross`, `freeFromGross`,
-  `missingToFreeGross` i `totalGross` = `totals.gross` + `costGross` (liczy API); szablonu linku śledzenia widok nie
-  ma. Bez aktywnych metod `options` jest puste, a `fromGross` i `missingToFreeGross` to `null`. `totalGross` służy do
+  `{fromGross, missingToFreeGross, options}`: metody z portu `CartDelivery` (adapter `QueryBusCartDelivery`, zapytanie
+  Delivery `QuoteDelivery`: cena i próg) z kosztem i brakującą kwotą z wyceny Pricing (R12, R13). Próg liczy się od
+  wartości towarów po promocjach katalogowych, przed rabatem koszykowym i kodem, więc kod ani rabat koszykowy nie
+  odbierają darmowej dostawy; promocja darmowej dostawy zeruje koszt metod z progiem. Każda opcja ma `methodId`, `name`, `description`, `costGross`, `freeFromGross`,
+  `missingToFreeGross`, `totalGross` oraz `cartPromotion`, `codeDiscountGross` i `freeDelivery` (liczy API); szablonu
+  linku śledzenia widok nie ma. Sumy, linie i rabaty widoku to kombinacja wygrywająca z najtańszą metodą (przed wyborem,
+  R13); opcja niesie kombinację wygrywającą z samą tą metodą, czyli to, co policzy złożenie zamówienia z nią:
+  `totalGross` to kwota do zapłaty z tą metodą (zwykle `totals.gross` + `costGross`), `codeDiscountGross` to null, gdy
+  kod z tą metodą nie działa. Kasa pokazuje rabaty i darmową dostawę wybranej opcji. Bez aktywnych metod `options` jest puste, a `fromGross` i `missingToFreeGross` to `null`. `totalGross` służy do
   wyświetlenia; złożenie zamówienia sprawdza sumę ponownie wobec `expectedTotalGross`. Komendy odpowiadają widokiem
   z `delivery` jak odczyt bez kodu.
 - `discount`: kod odczytu zastosowany `{status: applied, code, amountGross, kind, value}` albo odrzucony `{status:
-  rejected, code, reason, detail, minimumOrderGross | null}` (`reason`: `invalid`, `used_up`, `below_minimum`; `detail`
+  rejected, code, reason, detail, minimumOrderGross | null}` (`reason`: `invalid`, `used_up`, `below_minimum`, `not_combinable`, `no_eligible_items`; `detail`
   po polsku z Pricing, ten sam co w 409 złożenia), `null` bez kodu. Komendy (dodanie, zmiana, usunięcie, scalenie)
   odpowiadają widokiem bez kodu.
 - `hasExcludedLines` = istnieje linia inna niż `purchasable`.
@@ -209,7 +215,7 @@ zakupu i porty do Catalog, Pricing i Inventory.
   gross|null, regularGross|null, promotion: {endsAt, lowestPriorGross|null}|null, level, purchasable}]}`, warianty
   w kolejności pozycji. `gross` to cena skuteczna (w promocji promocyjna), `regularGross` cena katalogowa brutto, oba
   tylko z aktualnej ceny; `promotion` to promocja aktywna wariantu (`endsAt` w UTC, RFC 3339, okres prawostronnie
-  otwarty), `lowestPriorGross` jej cena Omnibus z Pricing (`null`: wariant bez ceny przed startem promocji). Produkt
+  otwarty), `lowestPriorGross` jej cena Omnibus z Pricing; `promotion` jest `null`, gdy cena skuteczna nie jest niższa od Omnibusa albo Omnibusa nie ma (R8, `docs/features/promotions/spec.md`). Produkt
   nieznany Catalogowi: `variantAxes: []`, `variants: []`. Liczba sztuk nigdy nie jest zwracana.
 
 ## Persystencja i transakcje
@@ -243,7 +249,7 @@ Zapis i odczyt:
   `command.bus` (`doctrine_transaction`). Linie są zapisywane w miejscu po wariancie, więc usunięcie i ponowne dodanie
   wariantu w jednej zmianie nie trafia na unikalny indeks.
 - Odczyty (`GetCart`, `GetCartSummary`) czytają przez połączenie (DBAL, `DbalCartReader`: jedno zapytanie z
-  `LEFT JOIN` linii), bez blokady i bez transakcji, jak `DoctrineProductPriceRepository::findMany`.
+  `LEFT JOIN` linii), bez blokady i bez transakcji, jak `DoctrineVariantPriceRepository::findMany`.
 
 Blokady i jawne wyjątki od zasad (zapisywane też w `apps/api/CLAUDE.md`):
 - **Blokada wiersza koszyka.** Każda komenda zmieniająca koszyk zaczyna od blokady jego wiersza:
@@ -340,8 +346,8 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 | `ProductCatalog::summaries(variantIds)` → `VariantSummary {variantId, productId, name, label, image}` | `QueryBusProductCatalog` | Catalog `GetVariantSummaries` |
 | `ProductCatalog::variantsOf(productIds)` → `ProductVariants {productId, variantAxes, variants: [{variantId, label}]}` | `QueryBusProductCatalog` | Catalog `ListProductVariants` |
 | `CartPrices::current(variantIds, withLowestPriorPrice = false)` → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
-| `CartQuote::quote(lines {variantId, quantity}, discountCode)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount}` (1–50 linii `purchasable`) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
-| `CartDelivery::quote(goodsGross)` → `CartDeliveryQuote {fromGross, missingToFreeGross, options: [CartDeliveryOption {methodId, name, description, costGross, freeFromGross, missingToFreeGross}]}` (bez szablonu linku śledzenia) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
+| `CartQuote::quote(lines {variantId, quantity}, discountCode, methods)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie)}` (1–50 linii `purchasable`) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
+| `CartDelivery::methods()` → `list<CartDeliveryOption {methodId, name, description, kind, priceGross, freeFromGross}>` (aktywne metody po pozycji, bez szablonu linku śledzenia; koszt liczy `CartQuote`) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
 | `StockAvailability::of(variantIds)` → `VariantAvailability {variantId, available, level}` | `QueryBusStockAvailability` | Inventory `GetStockLevels` |
 | `CartReader::find(id)`, `findForCustomer(customerId)` | `DbalCartReader` | odczyt DBAL |
 | `ExpiredCarts::purgeBatch(now, limit)` | `DbalExpiredCarts` | usunięcie partii DBAL |
@@ -438,9 +444,12 @@ wystawcy tokenu: 503):
   totals: { subtotalGross: int, discountGross: int, gross: int, currency: "PLN", itemCount: int },
   hasExcludedLines: bool,
   discount: { status: "applied", code: string, amountGross: int, kind: "percent" | "amount", value: int }
-          | { status: "rejected", code: string, reason: "invalid" | "used_up" | "below_minimum", detail: string,
+          | { status: "rejected", code: string, reason: "invalid" | "used_up" | "below_minimum" | "not_combinable" | "no_eligible_items",
+              detail: string,
               minimumOrderGross: int | null }
           | null,
+  cartPromotion: { name: string, kind: "percent" | "amount", value: int, amountGross: int } | null,
+  freeDelivery: { name: string, kind: "free_delivery", value: null, amountGross: null } | null,
   delivery: {
     fromGross: int | null, missingToFreeGross: int | null,
     options: [{ methodId: uuid, name: string, description: string, costGross: int, freeFromGross: int | null,
@@ -575,7 +584,8 @@ zwracana.
   |---|---|
   | Zapis ilości pozycji jest w drodze | Tylko pole tej pozycji jest do odczytu (`aria-disabled`, `readOnly`, fokus zostaje); pola innych pozycji są edytowalne. „Usuń” tej pozycji działa: usunięcie wykonuje się po zapisie, także nieudanym. |
   | Ilość pozycji czeka na wysłanie | Pole pokazuje wpisaną wartość i jest edytowalne. Zmiana wpisu porzuca wartość czekającą; nowa idzie po zatwierdzeniu (opuszczenie pola, Enter, aktywacja „Przejdź do kasy”). |
-  | Usunięcie zlecone (w drodze albo czeka) | Pole ilości i „Usuń” pozycji mają `aria-disabled` (bez `disabled`, fokus zostaje); kolejna aktywacja „Usuń” nie wysyła żądania. |
+  | Usunięcie zlecone (w drodze albo czeka) | Pole ilości i „Usuń” pozycji mają `aria-disabled` (bez `disabled`, fokus zostaje); kolejna aktywacja „Usuń” nie wysyła żądania. Do odpowiedzi „Usuń” wszystkich pozycji ma `aria-disabled` i nic nie zleca. |
+  | Wiersze się przesunęły (zmieniła się liczba pozycji) | Naciśnięcie myszą, która od przesunięcia nie ruszyła się o 4 px, nie uruchamia „Usuń”: celowało w pozycję, która odjechała (#887, `src/cart/pointer-release.ts`). Klawiatura, dotyk i mysz po ruchu działają. |
   | Odpowiedź operacji innej pozycji | Nie nadpisuje pola, które ma niezatwierdzony wpis albo wartość czekającą; pole bez wpisu pokazuje ilość z odpowiedzi. Pole z wpisem wraca do ilości z odpowiedzi tylko po odpowiedzi na własną operację. |
   | Błąd operacji (5xx, sieć, 409, 429, 404 pozycji, która jest w koszyku) | Komunikat przy pozycji (teksty z tabeli niżej), zostaje na czas następnej operacji tej pozycji i znika dopiero po jej udanej odpowiedzi (przy kolejnym błędzie dostaje jego tekst), żeby wiersz nie zmienił wysokości w chwili jej startu, który wypada na naciśnięciu kontrolki niżej. Odpowiedź, która przychodzi, gdy wskaźnik jest wciśnięty (od `pointerdown` do `pointerup`), jest stosowana po jego zwolnieniu (najwyżej po ok. 1 s): zmiana widoku, komunikat pozycji, region statusu i fokus, także wiersze dostawy w podsumowaniu i usunięta pozycja, więc nic nie przesuwa kontrolki przed kliknięciem. Operacja trwa do zastosowania odpowiedzi, więc kliknięcie „Przejdź do kasy” przy zwolnieniu czeka na nią jak na każdą operację w drodze. Pole wraca do ostatniej potwierdzonej ilości; to nie jest pewny stan serwera, bo wynik zapisu może być nieznany. Akcje czekające innych pozycji wykonują się dalej. |
   | Sesja wygasła (401 operacji albo ponownego odczytu koszyka po 404) | Akcje czekające są porzucane bez wysłania. Strona pokazuje widok wygasłej sesji: sam komunikat z linkiem logowania, bez listy pozycji i bez „Przejdź do kasy”. Fokus na `<body>` albo na elemencie koszyka, który znika z widokiem (pole ilości, „Usuń”, link „Przejdź do kasy”, także innej pozycji), idzie na nagłówek „Koszyk”; fokus poza koszykiem (np. w nagłówku sklepu) zostaje tam. |
@@ -603,18 +613,8 @@ zwracana.
   pozycjach nie do kupienia, na nagłówek „Koszyk”; fokus przeniesiony na inną kontrolkę zostaje tam.
 
   Granica ochrony: kasa otwarta tym linkiem w tej samej karcie otwiera się dopiero po zakończeniu wszystkich zmian
-  zleconych na tej stronie koszyka (niezatwierdzony wpis, operacja w drodze, akcje czekające). Zamówienie powstaje
-  tylko wtedy, gdy koszyk na serwerze ma w chwili złożenia te same pozycje i ilości co podsumowanie pokazane w kasie
-  i ta sama jest kwota do zapłaty, a kupujący jest ten sam (gość albo to samo konto), także gdy kasę otwarto inną drogą (nowa karta albo okno, menu kontekstowe, adres
-  wpisany ręcznie, wstecz i dalej) albo koszyk zmieniono w innej karcie, przeglądarce lub na innym urządzeniu po
-  wczytaniu kasy; inaczej 409 i kasa pokazuje, co się zmieniło (`docs/features/cart-order-consistency/spec.md`,
-  „Granica ochrony zamówienia”). Poza gwarancją: zmiana zlecona w innej karcie, która nie dotarła do serwera przed
-  zamówieniem (zapisy koszyka i zamówienie nie mają wspólnej kolejności między kartami: `queueWrite` obejmuje zapisy
-  koszyka, nie `placeOrder`), więc zamówienie jest zgodne z kasą, a spóźniony zapis trafia w opróżniony koszyk (zmiana
-  ilości: 404, usunięcie: 200 bez zmian, dodanie: nowa pozycja w koszyku); dwie zmiany cen, które się znoszą przy tej
-  samej kwocie i tych samych ilościach; przeładowanie albo zamknięcie karty w trakcie zapisu (akcje jeszcze niewysłane
-  przepadają). Kasa czyta koszyk z serwera przy każdym wejściu, więc pokazuje stan faktyczny, także po nieudanym
-  zapisie.
+  zleconych na tej stronie koszyka (niezatwierdzony wpis, operacja w drodze, akcje czekające). Gwarancja zamówienia
+  i jej wyłączenia: `docs/features/checkout/spec.md`, „Granica ochrony zamówienia”.
 
 - Region statusu: jeden element `role="status"` (`data-testid="cart-status"`) jest ostatnim elementem ekranu (pojawienie się i zniknięcie
   jego tekstu, także przy naciśnięciu myszą, które zatwierdza pole ilości i zaczyna operację, nie przesuwa kontrolki, którą
@@ -622,7 +622,8 @@ zwracana.
   tekst, a tekst nie występuje w DOM nigdzie indziej. Mówi: „Wczytywanie koszyka…” (pierwsze wczytanie i ponowienie),
   „Usunięto z koszyka: <nazwa pozycji>.” (nazwa z etykietą wariantu tak, jak w etykiecie pola ilości: „Buty, czarne, 42”;
   pozycja bez nazwy: „Usunięto pozycję z koszyka.”), „Pozycja została już usunięta” (404 linii, której nie ma
-  w koszyku) i „Zapisujemy zmiany w koszyku…” (na czas zamiaru przejścia do kasy, który czyści wcześniejszy tekst). Tekst zostaje do startu następnej operacji, którą zlecił klient po zakończeniu poprzednich: ta go czyści,
+  w koszyku), „Koszyk zmienił się w międzyczasie i jest teraz pusty.” (zamiast poprzedniego, gdy koszyk odczytany
+  ponownie jest pusty, np. po zamówieniu z innej karty) i „Zapisujemy zmiany w koszyku…” (na czas zamiaru przejścia do kasy, który czyści wcześniejszy tekst). Tekst zostaje do startu następnej operacji, którą zlecił klient po zakończeniu poprzednich: ta go czyści,
   więc taki sam tekst po kolejnej operacji jest ogłaszany ponownie. Operacja, która czekała na inną (wysłana z kolejki akcji
   czekających), czyści tekst tylko wtedy, gdy zastępuje go własnym, więc „Pozycja została już usunięta” zostaje do końca
   następnej akcji. Nazwę usuniętej pozycji i następną pozycję strona czyta z ostatniego widoku, nie z widoku sprzed
@@ -650,7 +651,7 @@ zwracana.
 | 404 linii przy zmianie albo usunięciu | strona wczytuje koszyk ponownie i rozstrzyga po nim (404 nie dowodzi, że linii nie ma: zmiana ilości linii `unavailable_product` też dostaje 404). Linii nie ma w koszyku: „Pozycja została już usunięta” w regionie statusu. Linia jest w koszyku: przy linii `detail` z 404 (dla `unavailable_product` „Produkt nie jest już dostępny.”), a bez `detail` „Nie udało się zapisać zmian. Spróbuj ponownie.”; pole ilości pokazuje ilość z wczytanego koszyka, „Usuń” zostaje. Wczytanie dało 401: widok wygasłej sesji (jak przy 401); wczytanie nie udało się inaczej: „Nie udało się zapisać zmian. Spróbuj ponownie.” przy linii, a pole ilości pokazuje ilość z ostatniego widoku |
 | 429 przy dodaniu, zmianie ilości albo usunięciu | „Zbyt wiele zmian koszyka. Spróbuj ponownie za kilka minut.” (`role="alert"`) przy kafelku albo linii; linia pokazuje poprzednią ilość z ostatniego widoku |
 | 429 podglądu kodu w kasie | „Zbyt wiele prób sprawdzenia kodu. Spróbuj ponownie za kilka minut.” przy polu kodu; kasa czyta koszyk bez kodu, formularz zostaje |
-| 403, 422, 503, 5xx, błąd sieci | „Nie udało się zapisać zmian. Spróbuj ponownie.” (bez automatycznego ponowienia) |
+| 403, 422, 503, 5xx, błąd sieci, 20 s bez odpowiedzi (`BROWSER_TIMEOUT_MS`) | przy dodaniu: „Nie udało się zapisać zmian. Spróbuj ponownie.”. W koszyku zapis mógł się wykonać, więc strona go nie ponawia, tylko wczytuje koszyk: zmiana widoczna w odczycie (ilość jak wysłana, usunięta pozycja nieobecna) liczy się jako zapisana; pozycji nie ma: „Pozycja została już usunięta”; koszyk pusty: „Koszyk zmienił się w międzyczasie i jest teraz pusty.” (także gdy usunięcie bez odpowiedzi jest w odczycie wykonane: wynik nie jest przypisywany operacji); inaczej „Nie udało się zapisać zmian. Spróbuj ponownie.” przy linii i ilość z odczytu (401 i nieudany odczyt jak przy 404). Po terminie żądania BFF (15 s od przyjścia, `docs/features/checkout/spec.md`) żadne wywołanie API się nie zaczyna; zapis, który API już przyjęło, może skończyć się po odczycie (odczyt startuje zaraz po 503 BFF), więc koszyk bywa przejściowo nieaktualny i pokazuje zapis z następną odpowiedzią. Zamówienie składa tylko listę z podsumowania (`expectedLines`) |
 | 401 (sesja wygasła), także przy wczytaniu `/cart` | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem „Zaloguj się” (`/auth/login?returnTo=…`); na stronie koszyka sam komunikat, bez listy pozycji i bez „Przejdź do kasy” |
 | błąd wczytania koszyka | „Nie udało się wczytać koszyka” (`role="alert"`) i przycisk „Spróbuj ponownie” (w trakcie ponowienia: patrz „Fokus” i „Spróbuj ponownie” wyżej) |
 | `hasExcludedLines` | przy sumie: „Część produktów nie jest wliczona”; „Przejdź do kasy” nieaktywny z tekstem „Usuń albo popraw oznaczone pozycje, żeby złożyć zamówienie.” |

@@ -8,7 +8,7 @@ import { subscribeToCartChanges } from "./events";
 vi.mock("@/api/client", () => ({ addCartItem: vi.fn() }));
 
 const PRODUCT = "00000000-0000-4000-8000-000000000001";
-const cartWith = (itemCount: number) => ({ id: "c", lines: [], totals: { subtotalGross: 0, discountGross: 0, gross: 0, currency: "PLN" as const, itemCount }, hasExcludedLines: false, discount: null, delivery: null });
+const cartWith = (itemCount: number) => ({ id: "c", lines: [], totals: { subtotalGross: 0, discountGross: 0, gross: 0, currency: "PLN" as const, itemCount }, hasExcludedLines: false, discount: null, cartPromotion: null, freeDelivery: null, delivery: null });
 
 const counts: number[] = [];
 let unsubscribe: () => void;
@@ -111,7 +111,7 @@ describe("AddToCartButton", () => {
     fireEvent.click(button());
 
     if (status === "failed") {
-      expect(await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeTruthy();
+      expect(await screen.findByText("Nie udało się potwierdzić dodania do koszyka. Sprawdź koszyk, zanim spróbujesz ponownie.")).toBeTruthy();
     } else {
       expect(await screen.findByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
       expect(screen.getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe(

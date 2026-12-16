@@ -29,10 +29,10 @@ jednego czynnika.
   5xx (API, Elasticsearch, sklep) i nie było starej kopii; przyczyna w logu sklepu (`catalog_degraded`) i API. Rozjazd indeksu z bazą: `catalog:reindex`.
 - **Wolno.** SPX i zapytania: skill `perf`.
 - **CI czerwone.** `.github/scripts/ci-wait.sh <sha>` wypisuje czerwone joby, log: `gh run view <run> --log-failed`.
-  Kod 3 skryptu to brak przebiegu, zwykle konflikt PR z bazą. Zakres liczy `scope.sh`, więc część jobów bywa celowo
+  Kod 5 skryptu to konflikt PR z bazą (rozwiąż na tej samej gałęzi i wypchnij), kod 3 brak przebiegu z innego powodu. Zakres liczy `scope.sh`, więc część jobów bywa celowo
   pominięta. Czerwony `e2e shard 2` może pochodzić z `make ci-after-e2e` (`grep -n CI_AFTER_E2E make/*.mk`, log mówi
   „ci-after-e2e: failed: …”). Czerwony kandydat `promote/*` naprawia się przez PR do `develop` i nowego kandydata
-  (`docs/features/ci/spec.md`). Test zielony po ponowieniu to zgłoszenie `flaky`, nie nieszkodliwość.
+  (`docs/features/ci/spec.md`). Test zielony po ponowieniu na tym samym commicie to zgłoszenie `flaky`, nie nieszkodliwość; bez tego dowodu to regresja.
 - **Serwer demo.** Wdrożoną rewizję podaje `release` z `https://api.<domena>/health`. Potem
   `make -C infra/k8s status HOST=…`, `kubectl -n shop get pods` i ekran „Stan systemu” panelu (`failed`). Dłuższe logi: Grafana Cloud, Explore (`namespace="shop"`).
   Błędy: Sentry, środowisko `demo` (trace'y domyślnie wyłączone: `sentry.tracesSampleRate` w
@@ -54,8 +54,8 @@ jednego czynnika.
   (`apps/api/CLAUDE.md`, „Wiadomości”).
 - **Wiadomości nie ma w `failed`, a nic się nie dzieje.** Może się jeszcze ponawiać albo czekać za długą kolejką
   wcześniejszego transportu tego samego workera (skill `messaging`). Kolejka stoi bez `failed`: nie działa worker.
-- **Logowanie pracownika w Playwrighcie pada co drugi raz.** Kod TOTP jest jednorazowy w oknie 30 s. Konto demo
-  zablokowane po błędnych logowaniach (brute force): na własnym stosie `make keycloak-reset`, `make seed` Keycloaka nie resetuje.
+- **Logowanie pracownika w Playwrighcie pada co drugi raz.** Kod TOTP jest jednorazowy w oknie 30 s. Keycloak nie
+  blokuje kont; na serwerze 429 z ingressu to limit 30 żądań logowania na minutę na adres IP.
 - **Test liczy szacunek zamiast liczby albo odczyt trwa minuty.** Planer bez `ANALYZE` po wycofanych transakcjach.
   `make -C apps/api test` czyści `TEST_TABLES`, `phpunit` wołany wprost nie.
 - **PHPUnit przekracza `memory_limit` późno.** Kernel kompiluje się w procesie testów po usunięciu cache; cel `test`

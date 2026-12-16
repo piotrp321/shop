@@ -22,11 +22,11 @@ final readonly class QueryBusOrderQueues implements OrderQueues
     {
     }
 
-    public function counts(bool $paidToShip, bool $awaitingPayment, bool $refunds): OrderQueueCounts
+    public function counts(bool $paidToShip, bool $awaitingPayment, bool $refunds, bool $returnRequests = false): OrderQueueCounts
     {
         /** @var OrderQueuesView $view */
-        $view = self::ask($this->queryBus, new GetOrderQueues($paidToShip, $awaitingPayment, $refunds, $refunds));
+        $view = self::ask($this->queryBus, new GetOrderQueues($paidToShip, $awaitingPayment, $refunds, $refunds, $returnRequests));
 
-        return new OrderQueueCounts($view->paidToShip, $view->awaitingPayment, $view->pendingRefunds, $view->overdueRefunds);
+        return new OrderQueueCounts($view->paidToShip, $view->awaitingPayment, $view->pendingRefunds, $view->overdueRefunds, $view->returnRequests, $view->overdueComplaints);
     }
 }

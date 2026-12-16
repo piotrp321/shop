@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Payment;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Payment\Domain\PaymentRefundNotPending;
 use App\Tests\Functional\Ordering\BackofficeOrderEndpointTestTrait;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
@@ -42,7 +43,7 @@ final class PaymentRefundsEndpointTest extends WebTestCase
     {
         $paymentId = $this->paymentToRefund();
 
-        $list = $this->getJson('/api/v1/admin/payment-refunds', self::staff(['support']));
+        $list = $this->getJson('/api/v1/admin/payment-refunds', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
         self::assertMatchesSchema('PaymentRefundList', $list);
@@ -52,8 +53,11 @@ final class PaymentRefundsEndpointTest extends WebTestCase
             static fn (mixed $item): array => [self::at($item, 'paymentId'), self::at($item, 'orderId'), self::at($item, 'orderNumber'), self::at($item, 'refund', 'reason'), self::at($item, 'refund', 'completion')],
             $list['items'],
         ));
+        $customer = self::at($list['items'][0], 'customer');
+        self::assertIsArray($customer);
+        self::assertSame($this->connection->fetchNumeric('SELECT full_name, email FROM ordering_order WHERE id = ?', [$this->orderId]), [$customer['name'], $customer['email']]);
 
-        $completion = $this->complete($paymentId, ['note' => ' Przelew zwrotny 2026-12-06 '], self::staff(['support'], 'ola'));
+        $completion = $this->complete($paymentId, ['note' => ' Przelew zwrotny 2026-12-06 '], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'ola'));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -66,8 +70,8 @@ final class PaymentRefundsEndpointTest extends WebTestCase
             [$paymentId],
         ));
 
-        self::assertSame([], $this->getJson('/api/v1/admin/payment-refunds', self::staff(['admin']))['items']);
-        $done = $this->getJson('/api/v1/admin/payment-refunds?state=completed', self::staff(['admin']));
+        self::assertSame([], $this->getJson('/api/v1/admin/payment-refunds', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['items']);
+        $done = $this->getJson('/api/v1/admin/payment-refunds?state=completed', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertMatchesSchema('PaymentRefundList', $done);
         self::assertIsArray($done['items']);
         self::assertCount(1, $done['items']);
@@ -78,7 +82,7 @@ final class PaymentRefundsEndpointTest extends WebTestCase
     {
         $paymentId = $this->paymentToRefund();
 
-        $completion = $this->complete(strtoupper($paymentId), ['note' => "\u{A0} "], self::staff(['admin']));
+        $completion = $this->complete(strtoupper($paymentId), ['note' => "\u{A0} "], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame([$paymentId, null], [$completion['paymentId'], $completion['note']]);
@@ -87,21 +91,21 @@ final class PaymentRefundsEndpointTest extends WebTestCase
     public function testASecondCompletionAndAPaymentWithoutARefundAreConflictsThatChangeNothing(): void
     {
         $paymentId = $this->paymentToRefund();
-        $this->complete($paymentId, ['note' => 'Pierwszy'], self::staff(['support'], 'ola'));
+        $this->complete($paymentId, ['note' => 'Pierwszy'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'ola'));
         self::assertResponseStatusCodeSame(200);
 
-        $this->assertRefundConflict($this->complete($paymentId, ['note' => 'Drugi'], self::staff(['admin'], 'piotr')));
+        $this->assertRefundConflict($this->complete($paymentId, ['note' => 'Drugi'], self::staff([DefaultStaffRoles::ADMINISTRATOR], 'piotr')));
         self::assertSame(['ola', 'Pierwszy'], $this->connection->fetchNumeric('SELECT refund_completed_by_username, refund_note FROM payment_payment WHERE id = ?', [$paymentId]));
 
         $paid = StoredPaymentFixture::payment($this->connection, $this->orderId);
-        $this->assertRefundConflict($this->complete($paid, ['note' => null], self::staff(['admin'])));
+        $this->assertRefundConflict($this->complete($paid, ['note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
         self::assertSame([null, null], $this->connection->fetchNumeric('SELECT refund_required_reason, refund_completed_at FROM payment_payment WHERE id = ?', [$paid]));
     }
 
     public function testAnUnknownPaymentAndAnIdThatIsNoUuidAre404(): void
     {
-        $this->assertProblem(404, $this->complete(Uuid::v7()->toRfc4122(), ['note' => null], self::staff(['admin'])));
-        $this->assertProblem(404, $this->complete('R-700101', ['note' => null], self::staff(['admin'])));
+        $this->assertProblem(404, $this->complete(Uuid::v7()->toRfc4122(), ['note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        $this->assertProblem(404, $this->complete('R-700101', ['note' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     /**
@@ -109,9 +113,9 @@ final class PaymentRefundsEndpointTest extends WebTestCase
      */
     public static function roles(): iterable
     {
-        yield 'admin' => [['admin'], 200, 200];
-        yield 'warehouse' => [['warehouse'], 403, 200];
-        yield 'marketing' => [['marketing'], 403, 403];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], 200, 200];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], 403, 200];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], 403, 403];
     }
 
     /**
@@ -137,7 +141,7 @@ final class PaymentRefundsEndpointTest extends WebTestCase
     {
         $paymentId = $this->paymentToRefund();
 
-        $problem = $this->complete($paymentId, '{}', self::staff(['admin']));
+        $problem = $this->complete($paymentId, '{}', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt(['note'], $problem['violations'] ?? null);
@@ -149,7 +153,7 @@ final class PaymentRefundsEndpointTest extends WebTestCase
         $failed = StoredPaymentFixture::payment($this->connection, $this->orderId, 'failed', '-3 hours');
         $paymentId = $this->paymentToRefund();
 
-        $payments = $this->getJson('/api/v1/admin/orders/'.strtoupper($this->orderId).'/payments', self::staff(['warehouse']));
+        $payments = $this->getJson('/api/v1/admin/orders/'.strtoupper($this->orderId).'/payments', self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -159,8 +163,8 @@ final class PaymentRefundsEndpointTest extends WebTestCase
             static fn (mixed $payment): array => [self::at($payment, 'paymentId'), self::at($payment, 'status'), null === self::at($payment, 'refund') ? null : self::at($payment, 'refund', 'reason')],
             $payments['items'],
         ));
-        self::assertSame(['items' => []], $this->getJson('/api/v1/admin/orders/'.Uuid::v7()->toRfc4122().'/payments', self::staff(['admin'])));
-        $this->getJson('/api/v1/admin/orders/R-700101/payments', self::staff(['admin']));
+        self::assertSame(['items' => []], $this->getJson('/api/v1/admin/orders/'.Uuid::v7()->toRfc4122().'/payments', self::staff([DefaultStaffRoles::ADMINISTRATOR])));
+        $this->getJson('/api/v1/admin/orders/R-700101/payments', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(404);
     }
 

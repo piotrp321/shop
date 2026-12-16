@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Search;
 
 use App\Catalog\Application\Port\BackofficeProductSource;
+use App\Catalog\Application\Query\BackofficeOfferFilter;
 use App\Catalog\Application\Query\FallbackUsed;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
@@ -52,30 +53,30 @@ final class IndexFirstBackofficeProductSource implements BackofficeProductSource
     ) {
     }
 
-    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
+    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): array
     {
         if (!$this->used->isMarked()) {
             try {
-                return $this->searchSlots->run(fn (): array => $this->index->page($term, $category, $status, $after, $sort, $limit, $withoutImages));
+                return $this->searchSlots->run(fn (): array => $this->index->page($term, $category, $status, $after, $sort, $limit, $withoutImages, $offer));
             } catch (SearchUnavailable|SearchIndexError|SearchIndexOutdated|NoFreeSlot $failure) {
                 $this->fallBack($failure);
             }
         }
 
-        return $this->slots->run(fn (): array => $this->database->page($term, $category, $status, $after, $sort, $limit, $withoutImages));
+        return $this->slots->run(fn (): array => $this->database->page($term, $category, $status, $after, $sort, $limit, $withoutImages, $offer));
     }
 
-    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000): BoundedCount
+    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000, BackofficeOfferFilter $offer = new BackofficeOfferFilter()): BoundedCount
     {
         if (!$this->used->isMarked()) {
             try {
-                return $this->searchSlots->run(fn (): BoundedCount => $this->index->count($term, $category, $status, $withoutImages, $limit));
+                return $this->searchSlots->run(fn (): BoundedCount => $this->index->count($term, $category, $status, $withoutImages, $limit, $offer));
             } catch (SearchUnavailable|SearchIndexError|SearchIndexOutdated|NoFreeSlot $failure) {
                 $this->fallBack($failure);
             }
         }
 
-        return $this->slots->run(fn (): BoundedCount => $this->database->count($term, $category, $status, $withoutImages, $limit));
+        return $this->slots->run(fn (): BoundedCount => $this->database->count($term, $category, $status, $withoutImages, $limit, $offer));
     }
 
     public function summaries(array $ids): array

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\DemoData;
 use App\DemoData\Identity\DemoUuid;
 use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\DiscountCodeSpec;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use PHPUnit\Framework\TestCase;
@@ -90,5 +91,18 @@ final class DiscountCodePlanTest extends TestCase
     {
         self::assertEquals(self::codes(), self::codes());
         self::assertNotEquals(array_map(static fn (DiscountCodeSpec $code): string => $code->id, self::codes()), array_map(static fn (DiscountCodeSpec $code): string => $code->id, self::codes('b3a7d1f0-3c64-4e8b-9a52-1d7e0c5f6a49')));
+    }
+
+    public function testCombinationFlagsVaryAndNoCodeCombinesWithAnotherCode(): void
+    {
+        $variants = [];
+        foreach (self::codes() as $code) {
+            self::assertFalse($code->combinations->code);
+            self::assertSame(DiscountType::Code, $code->combinations->own());
+            $variants[(int) $code->combinations->catalog.(int) $code->combinations->cart.(int) $code->combinations->freeDelivery] = true;
+        }
+
+        self::assertGreaterThanOrEqual(4, \count($variants));
+        self::assertArrayHasKey('101', $variants, 'The defaults: catalog and free delivery yes, cart no.');
     }
 }

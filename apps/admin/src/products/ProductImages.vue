@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { utf16MaxLength } from "@/lib/textLimit";
-import { ArrowDown, ArrowUp, RefreshCw, Trash2, Upload, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, CloudUpload, RefreshCw, Trash2, X } from "lucide-vue-next";
 import { nextTick, ref } from "vue";
 import FormSection from "@/components/FormSection.vue";
 import { Alert } from "@/components/ui/alert";
@@ -12,7 +12,7 @@ import { focusAfterAction } from "@/lib/focus";
 import { thumbnailSources } from "./thumbnail";
 import { type FormImage, MAX_IMAGES, type UploadEntry, type UploadStatus } from "./useImageUpload";
 
-defineProps<{
+const props = defineProps<{
   images: FormImage[];
   entries: UploadEntry[];
   canAddMore: boolean;
@@ -55,6 +55,14 @@ function chosen(event: Event): void {
   }
 }
 
+// Files dropped on the box go the same way as the chosen ones (nothing when the limit is reached).
+function dropped(event: DragEvent): void {
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (props.canAddMore && files.length > 0) {
+    emit("add", files);
+  }
+}
+
 /** The button that adds files, or the heading of the card when it cannot take the focus (the limit is reached). */
 function afterRemoval(target: HTMLElement | null | undefined): void {
   const add = addButton.value?.$el as HTMLElement | undefined;
@@ -81,6 +89,7 @@ async function dismiss(index: number, id: number): Promise<void> {
   <FormSection
     ref="section"
     title="Zdjęcia"
+    description="Zdjęcia produktu pokazywane w sklepie."
   >
     <p class="text-sm text-muted-foreground">
       Pierwsze zdjęcie jest główne. Najwyżej {{ MAX_IMAGES }} zdjęć.
@@ -108,21 +117,39 @@ async function dismiss(index: number, id: number): Promise<void> {
         aria-hidden="true"
         @change="chosen"
       >
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <!-- The dropzone of the product screen of Paces: a dashed box with the icon, the call, the hint and the button. -->
+      <div
+        data-testid="dropzone"
+        class="flex flex-col items-center rounded-lg border-2 border-dashed border-border p-5 text-center"
+        @dragover.prevent
+        @drop.prevent="dropped"
+      >
+        <span class="mb-5 flex size-11 items-center justify-center rounded-full bg-status-info-soft text-status-info">
+          <CloudUpload
+            class="size-6"
+            aria-hidden="true"
+          />
+        </span>
+        <p class="mb-2.5 text-lg text-foreground">
+          Upuść zdjęcia tutaj.
+        </p>
+        <p class="mb-5 text-muted-foreground italic">
+          Możesz też wybrać je z dysku przyciskiem poniżej.
+        </p>
         <Button
           ref="addButton"
           type="button"
           variant="outline"
+          size="sm"
           data-testid="add-images"
           :disabled="!canAddMore"
           @click="input?.click()"
         >
-          <Upload aria-hidden="true" />
           Dodaj zdjęcia
         </Button>
         <p
           v-if="!canAddMore"
-          class="text-sm text-muted-foreground"
+          class="mt-3 text-sm text-muted-foreground"
         >
           Osiągnięto limit {{ MAX_IMAGES }} zdjęć.
         </p>

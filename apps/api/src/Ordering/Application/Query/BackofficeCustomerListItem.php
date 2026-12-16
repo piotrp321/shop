@@ -13,9 +13,11 @@ final readonly class BackofficeCustomerListItem
         public string $customerId,
         public string $email,
         public string $fullName,
+        public string $phone,
         public int $orderCount,
         public int $paidGross,
         public string $currency,
+        public \DateTimeImmutable $firstOrderAt,
         public \DateTimeImmutable $lastOrderAt,
     ) {
     }

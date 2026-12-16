@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Pinned: Node 24.22.3 (npm 11.19.1) on Alpine, by the digest of the multi-arch index of the tag
-# (`docker buildx imagetools inspect node:24.22.3-alpine`, line "Digest"); change the tag and the digest together.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
+# Pinned: Node 26.15.0 (npm 11.21.3) on Alpine, by the digest of the multi-arch index of the tag
+# (`docker buildx imagetools inspect node:26.15.0-alpine`, line "Digest"); change the tag and the digest together.
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS node
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -37,6 +37,8 @@ ARG NEXT_DEPLOYMENT_ID=
 ARG SENTRY_UPLOAD=false
 ARG SENTRY_ORG=
 ARG SENTRY_PROJECT=
+# The release of the uploaded maps: the revision, equal to SENTRY_RELEASE of the running image (docs/features/sentry/spec.md, D10).
+ARG SENTRY_RELEASE=
 # The store has no public/ directory yet; the runtime stage copies it.
 RUN --mount=type=secret,id=sentry_auth_token \
     mkdir -p public \

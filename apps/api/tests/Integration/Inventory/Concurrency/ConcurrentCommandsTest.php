@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Concurrency;
 
+use App\Ordering\Application\Command\MarkOrderPaidResult;
 use App\Tests\Integration\Inventory\IndependentConnections;
 use App\Tests\Support\Concurrency\ExceedTimeLimit;
 use App\Tests\Support\Concurrency\KillOwnProcess;
@@ -29,6 +30,14 @@ final class ConcurrentCommandsTest extends KernelTestCase
             self::assertSame('internal secret', $outcome->message);
             self::assertNull($outcome->result);
         }
+    }
+
+    public function testAnEnumResultReachesTheParentAsItsCaseName(): void
+    {
+        $outcomes = ConcurrentCommands::run($this->independentConnection(), [static fn (): MarkOrderPaidResult => MarkOrderPaidResult::OrderCancelled]);
+
+        self::assertSame(Outcome::SUCCESS, $outcomes[0]->kind, (string) $outcomes[0]->message);
+        self::assertSame(['case' => 'OrderCancelled'], $outcomes[0]->result);
     }
 
     public function testAParticipantDyingWithoutAnOutcomeFailsTheRun(): void

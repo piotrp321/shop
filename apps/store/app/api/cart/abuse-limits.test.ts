@@ -254,6 +254,22 @@ describe("the limit of the JSON body (16 KiB)", () => {
       await expectTooLarge(await route.send(stream(JSON.stringify({ ...route.fields, pad: "ł".repeat(LIMIT / 2) }))));
     });
 
+    it("answers 422 for a body that is not UTF-8, without calling the API", async () => {
+      const bytes = encoder.encode(JSON.stringify({ ...route.fields, pad: "a_b" }));
+      bytes[bytes.indexOf(0x5f)] = 0xff;
+      const response = await route.send(new ReadableStream<Uint8Array>({ start: (controller) => (controller.enqueue(bytes), controller.close()) }));
+
+      expect(response.status).toBe(422);
+      expect(setup.calls).toEqual([]);
+    });
+
+    it("answers 422 for a lone surrogate in a string, without calling the API", async () => {
+      const response = await route.send(JSON.stringify({ ...route.fields, pad: "a\ud800b" }));
+
+      expect(response.status).toBe(422);
+      expect(setup.calls).toEqual([]);
+    });
+
     it("takes a body of exactly the limit", async () => {
       apiWorks();
       const response = await route.send(stream(jsonOf(LIMIT, route.fields)));

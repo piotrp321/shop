@@ -11,6 +11,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Storefront\FlushListingPurges;
 use App\Catalog\Infrastructure\Storefront\FlushListingPurgesHandler;
 use App\Catalog\Infrastructure\Storefront\ListingPurges;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Tests\Factory\CategoryFactory;
@@ -47,7 +48,7 @@ final class StorefrontListingInvalidationTest extends KernelTestCase
 
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->shoes = CategoryFactory::createOne(['slug' => 'buty']);
         $this->running = CategoryFactory::createOne(['slug' => 'biegowe', 'parent' => $this->shoes]);
         $this->winter = CategoryFactory::createOne(['slug' => 'zima']);

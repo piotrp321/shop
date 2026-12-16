@@ -12,5 +12,5 @@ readinessProbe:
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "mailpit" "ports" (list (dict "name" "smtp" "port" 1025) (dict "name" "http" "port" 8025))) }}
 ---
-{{ include "shop.deployment" (dict "root" . "name" "mailpit" "wave" "-1" "image" .Values.images.mailpit
+{{ include "shop.deployment" (dict "root" . "name" "mailpit" "user" "mailpit" "wave" "-1" "image" .Values.images.mailpit
   "container" (include "shop.mailpit.container" .)) }}

@@ -8,7 +8,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * A run of the reindexing of a category subtree: the last product id of the batches done, the number of the batch
+ * A run of the reindexing of a category subtree or of the products with a parameter (exactly one of the two, the check
+ * `catalog_category_reindex_scope` of the migration): the last product id of the batches done, the number of the batch
  * it expects next, and when it finished. Only defines the schema: DbalCategoryReindexRuns reads, locks and writes the
  * rows by DBAL. No foreign key to the category: a run of a deleted (empty) category finds no products and finishes.
  */
@@ -29,8 +30,14 @@ class CategoryReindexRunRecord
         #[ORM\Id]
         #[ORM\Column(type: Types::GUID)]
         public readonly string $id,
-        #[ORM\Column(type: Types::GUID)]
-        public readonly string $categoryId,
+        #[ORM\Column(type: Types::GUID, nullable: true)]
+        public readonly ?string $categoryId,
+        /** The comparison key of the parameter (ProductParameter::keyOfName()). */
+        #[ORM\Column(type: Types::TEXT, nullable: true)]
+        public readonly ?string $parameterKey = null,
+        /** A price refresh of the subtree of category_id: its products go to `indexing` in batches (R9). */
+        #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+        public readonly bool $priceRefresh = false,
     ) {
     }
 }

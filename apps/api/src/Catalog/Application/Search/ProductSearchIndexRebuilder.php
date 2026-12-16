@@ -6,6 +6,7 @@ namespace App\Catalog\Application\Search;
 
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ProductOfferFacts;
+use App\Catalog\Application\Port\ProductRatingSource;
 use App\Catalog\Application\Port\ProductSearchSource;
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\Catalog\Application\Port\SearchIndexRebuildLock;
@@ -31,9 +32,10 @@ final readonly class ProductSearchIndexRebuilder
         ProductDocumentBuilder $builder,
         ProductOfferFacts $offers,
         private Clock $clock,
+        ProductRatingSource $ratings,
         private LoggerInterface $logger = new NullLogger(),
     ) {
-        $this->batches = new ProductBatchIndexer($maintenance, $builder, $offers);
+        $this->batches = new ProductBatchIndexer($maintenance, $builder, $offers, $ratings);
         $this->switch = new SearchIndexSwitch($maintenance);
     }
 

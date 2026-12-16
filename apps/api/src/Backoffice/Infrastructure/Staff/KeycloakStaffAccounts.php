@@ -9,13 +9,14 @@ use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
 use App\Backoffice\Application\Staff\StaffAccountPage;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffPerson;
 use App\Backoffice\Infrastructure\Security\StaffUser;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * The staff accounts in the realm backoffice of Keycloak (docs/features/admin-totp/spec.md, "API"). The state of TOTP is
- * the field `totp` of the full representation of an account; the staff roles and the exemption come from the effective
+ * the field `totp` of the full representation of an account; the superadministrator and the exemption come from the effective
  * realm roles (the Job keycloak-config keeps totp-exempt out of composite roles and groups, so effective is direct);
  * a test account is a member of the group panel-test-accounts. The ids of Keycloak are UUIDs: any other id is an
  * unknown account, never a part of a path.
@@ -67,6 +68,47 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
         ], self::notFound(...));
 
         return self::account(self::staffUser($user), self::list($roles), $this->testAccountIds());
+    }
+
+    public function directory(): array
+    {
+        $people = [];
+        $first = 0;
+        do {
+            $users = self::list($this->api->call('GET', '/users', ['query' => ['briefRepresentation' => 'true', 'first' => $first, 'max' => self::PAGE]]));
+            foreach ($users as $user) {
+                $username = self::text($user['username'] ?? null);
+                if (null === $username || str_starts_with($username, 'service-account-')) {
+                    continue;
+                }
+                $people[] = new StaffPerson(
+                    self::id($user),
+                    $username,
+                    self::text($user['firstName'] ?? null),
+                    self::text($user['lastName'] ?? null),
+                    self::text($user['email'] ?? null),
+                    true === ($user['enabled'] ?? null),
+                );
+            }
+            $first += self::PAGE;
+        } while (self::PAGE === \count($users));
+
+        return $people;
+    }
+
+    public function superAdminIds(): array
+    {
+        $ids = [];
+        $first = 0;
+        do {
+            $users = self::list($this->api->call('GET', '/roles/'.StaffUser::SUPER_ADMIN_REALM_ROLE.'/users', ['query' => ['briefRepresentation' => 'true', 'first' => $first, 'max' => self::PAGE]]));
+            foreach ($users as $user) {
+                $ids[] = self::id($user);
+            }
+            $first += self::PAGE;
+        } while (self::PAGE === \count($users));
+
+        return $ids;
     }
 
     public function grantTotpExemption(string $id): void
@@ -205,7 +247,7 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
             self::text($user['lastName'] ?? null),
             self::text($user['email'] ?? null),
             true === ($user['enabled'] ?? null),
-            array_values(array_intersect(StaffUser::STAFF_ROLES, $names)),
+            \in_array(StaffUser::SUPER_ADMIN_REALM_ROLE, $names, true),
             true === ($user['totp'] ?? null),
             \in_array(self::EXEMPT_ROLE, $names, true),
             \in_array($id, $testAccounts, true),

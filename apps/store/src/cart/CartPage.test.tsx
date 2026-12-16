@@ -9,6 +9,14 @@ import { CartPage } from "./CartPage";
 import { actionsFinished } from "./cart-actions";
 import { subscribeToCartChanges } from "./events";
 
+// The lines of the cart: the list of the lines, not the path or the checkout steps of the page head.
+const queryCartLines = () => {
+  const list = screen.queryByRole("list", { name: "Pozycje koszyka" });
+  return list === null ? [] : within(list).queryAllByRole("listitem");
+};
+const cartLines = () => within(screen.getByRole("list", { name: "Pozycje koszyka" })).getAllByRole("listitem");
+const cartLine = () => within(screen.getByRole("list", { name: "Pozycje koszyka" })).getByRole("listitem");
+
 vi.mock("@/api/client", () => ({ loadCart: vi.fn(), changeCartItemQuantity: vi.fn(), removeCartItem: vi.fn() }));
 // The navigation to the checkout after the changes are saved; jsdom cannot navigate.
 vi.mock("@/checkout/navigate", () => ({ navigateTo: vi.fn() }));
@@ -43,6 +51,8 @@ const view = (lines: Line[], totals: Partial<CartView["totals"]> = {}, hasExclud
   },
   hasExcludedLines,
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery,
 });
 
@@ -52,7 +62,7 @@ const delivery = (fromGross: number | null, missingToFreeGross: number | null = 
   options:
     fromGross === null
       ? []
-      : [{ methodId: "00000000-0000-4000-8000-0000000000d1", name: "Kurier", description: "", costGross: fromGross, freeFromGross: null, missingToFreeGross, totalGross: 1000 + fromGross }],
+      : [{ kind: "courier", methodId: "00000000-0000-4000-8000-0000000000d1", name: "Kurier", description: "", costGross: fromGross, freeFromGross: null, missingToFreeGross, totalGross: 1000 + fromGross, cartPromotion: null, codeDiscountGross: null, freeDelivery: null }],
 });
 
 const ok = (data: CartView) => ({ status: "ok" as const, data });
@@ -111,6 +121,29 @@ const setQuantity = (name: string, value: string) => {
   fireEvent.blur(qty(name));
 };
 
+describe("CartPage promotions", () => {
+  const base = (): CartView => view([line("v1", "Buty", 2)], { gross: 1700, subtotalGross: 2000, discountGross: 300 }, false, delivery(0));
+
+  it("shows the cart promotion line and the free delivery promotion as the API gave them", async () => {
+    await renderWith({
+      ...base(),
+      cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+      freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+    });
+
+    expect(screen.getByTestId("cart-promotion").textContent).toMatch(/^−30,00/);
+    expect(screen.getByText("Rabat od 300 zł")).toBeTruthy();
+    expect(screen.getByTestId("cart-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+  });
+
+  it("shows neither without them", async () => {
+    await renderWith(base());
+
+    expect(screen.queryByTestId("cart-promotion")).toBeNull();
+    expect(screen.queryByTestId("cart-free-delivery")).toBeNull();
+  });
+});
+
 describe("CartPage loading", () => {
   it("says it is loading in the status region until the cart arrives", async () => {
     vi.mocked(loadCart).mockReturnValue(new Promise(() => {}));
@@ -164,7 +197,7 @@ describe("CartPage content", () => {
   it("shows a purchasable line with the values of the API and the totals", async () => {
     await renderWith(view([line(A, "Produkt A", 2, { lineTotal: { gross: 2000, currency: "PLN" } })], { gross: 2000, itemCount: 2 }));
 
-    const row = screen.getByRole("listitem");
+    const row = cartLine();
     expect(within(row).getByText("Produkt A")).toBeTruthy();
     expect(within(row).getByTestId("unit-price").textContent).toBe(price(1000));
     expect(within(row).getByTestId("line-total").textContent).toBe(price(2000));
@@ -202,7 +235,7 @@ describe("CartPage content", () => {
   ] as const)("labels a %s line and keeps its Usuń button", async (state, label, overrides) => {
     await renderWith(view([line(A, "Produkt A", 2, { state, ...overrides })], { gross: 0 }, true));
 
-    const row = screen.getByRole("listitem");
+    const row = cartLine();
     expect(within(row).getByText(label)).toBeTruthy();
     expect(within(row).getByText("Produkt A")).toBeTruthy();
     expect(within(row).queryByTestId("line-total")).toBeNull();
@@ -219,7 +252,7 @@ describe("CartPage content", () => {
   it("shows an unavailable product without name and photo, with the label and Usuń", async () => {
     await renderWith(view([line(A, "x", 1, { product: null, state: "unavailable_product", unitPrice: null, lineTotal: null })], {}, true));
 
-    const row = screen.getByRole("listitem");
+    const row = cartLine();
     expect(within(row).getByText("Produkt nie jest już dostępny")).toBeTruthy();
     expect(within(row).queryByRole("img")).toBeNull();
     expect(within(row).getByRole("button", { name: /Usuń/ })).toBeTruthy();
@@ -230,7 +263,7 @@ describe("CartPage content", () => {
     await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1, { state: "out_of_stock", lineTotal: null })], { gross: 1000 }, true));
 
     expect(screen.getByText("Część produktów nie jest wliczona")).toBeTruthy();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(cartLines()).toHaveLength(2);
   });
 });
 
@@ -267,7 +300,7 @@ describe("CartPage delivery", () => {
 
     expect(screen.queryByTestId("cart-delivery-from")).toBeNull();
     expect(screen.queryByTestId("cart-delivery-missing")).toBeNull();
-    expect(screen.queryByText(/dostaw/i)).toBeNull();
+    expect(within(screen.getByTestId("cart-delivery")).queryByText(/dostaw/i)).toBeNull();
   });
 
   it("announces a change of the rows in a polite live region that is there before the change", async () => {
@@ -514,7 +547,7 @@ describe("CartPage changing the quantity", () => {
       expect(screen.queryByText("Pozycja została już usunięta")).toBeNull();
       expect(quantityField().value).toBe("1");
       expect(quantityField().disabled).toBe(false);
-      expect(within(screen.getByRole("listitem")).getByRole("button", { name: /Usuń/ })).toBeTruthy();
+      expect(within(cartLine()).getByRole("button", { name: /Usuń/ })).toBeTruthy();
       expect(loadCart).toHaveBeenCalledTimes(2);
     });
 
@@ -566,7 +599,7 @@ describe("CartPage changing the quantity", () => {
       expect(screen.getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe("/auth/login?returnTo=%2Fcart");
       expect(screen.queryByText("Pozycja została już usunięta")).toBeNull();
       // The view of an expired session: the message alone, without the lines and the way to the checkout.
-      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(queryCartLines()).toHaveLength(0);
       expect(screen.queryByRole("spinbutton")).toBeNull();
       expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Przejdź do kasy" })).toBeNull();
@@ -594,7 +627,7 @@ describe("CartPage changing the quantity", () => {
 
     expect(await screen.findByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe("/auth/login?returnTo=%2Fcart");
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(queryCartLines()).toHaveLength(0);
     expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
     expect(screen.getAllByText(/Twoja sesja wygasła/)).toHaveLength(1);
@@ -606,7 +639,7 @@ describe("CartPage removing a line", () => {
     await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1)], { gross: 2000, itemCount: 2 }));
     vi.mocked(removeCartItem).mockResolvedValue(ok(view([line(B, "Produkt B", 1)], { gross: 1000, itemCount: 1 })));
 
-    fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button", { name: /Usuń/ }));
+    fireEvent.click(within(cartLines()[0]).getByRole("button", { name: /Usuń/ }));
 
     await vi.waitFor(() => expect(screen.queryByText("Produkt A")).toBeNull());
     expect(removeCartItem).toHaveBeenCalledExactlyOnceWith(A);
@@ -623,7 +656,7 @@ describe("CartPage removing a line", () => {
     expect(announced).toEqual([0]);
   });
 
-  it("keeps the line and shows the general message when removing fails", async () => {
+  it("reads the cart again without sending the removal again and keeps the line it still has, with the general message (K1)", async () => {
     await renderWith(view([line(A, "Produkt A", 1)], { gross: 1000, itemCount: 1 }));
     vi.mocked(removeCartItem).mockResolvedValue({ status: "failed" });
 
@@ -631,7 +664,55 @@ describe("CartPage removing a line", () => {
 
     expect(await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeTruthy();
     expect(screen.getByText("Produkt A")).toBeTruthy();
-    expect(announced).toEqual([]);
+    expect(loadCart).toHaveBeenCalledTimes(2);
+    expect(removeCartItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts a removal without an answer as done when the cart read again has no line any more (K1)", async () => {
+    await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1)], { gross: 2000, itemCount: 2 }));
+    vi.mocked(removeCartItem).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([line(B, "Produkt B", 1)], { gross: 1000, itemCount: 1 })));
+
+    fireEvent.click(screen.getByRole("button", { name: "Usuń: Produkt A" }));
+
+    expect(await screen.findByText("Usunięto z koszyka: Produkt A.")).toBeTruthy();
+    expect(screen.queryByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeNull();
+    expect(removeCartItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("says neutrally that the cart is empty when a removal without an answer finds an empty cart, without giving it to the removal (K11)", async () => {
+    await renderWith(view([line(A, "Produkt A", 1)], { gross: 1000, itemCount: 1 }));
+    vi.mocked(removeCartItem).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([])));
+
+    fireEvent.click(screen.getByRole("button", { name: "Usuń: Produkt A" }));
+
+    await vi.waitFor(() => expect(statusRegion().textContent).toBe("Koszyk zmienił się w międzyczasie i jest teraz pusty."));
+    expect(screen.queryByText("Usunięto z koszyka: Produkt A.")).toBeNull();
+    expect(removeCartItem).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CartPage with a write the BFF gave up on that lands later (K1)", () => {
+  it("shows the cart read before the write landed, sends nothing again, and shows the landed quantity with the next answer", async () => {
+    await renderWith(view([line(A, "Produkt A", 2), line(B, "Produkt B", 1)], { gross: 3000, itemCount: 3 }));
+    // The BFF answered 503 after its 15 s; the write is still finishing in the API when the cart is read again.
+    vi.mocked(changeCartItemQuantity).mockResolvedValue({ status: "failed" });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([line(A, "Produkt A", 2), line(B, "Produkt B", 1)], { gross: 3000, itemCount: 3 })));
+
+    setQuantity("Produkt A", "4");
+
+    expect(await screen.findByText("Nie udało się zapisać zmian. Spróbuj ponownie.")).toBeTruthy();
+    expect(qty("Produkt A").value).toBe("2");
+    expect(changeCartItemQuantity).toHaveBeenCalledTimes(1);
+
+    // The write landed after that read: the next answer of the cart has it, and the page shows it.
+    vi.mocked(removeCartItem).mockResolvedValue(ok(view([line(A, "Produkt A", 4)], { gross: 4000, itemCount: 4 })));
+    fireEvent.click(screen.getByRole("button", { name: "Usuń: Produkt B" }));
+
+    await vi.waitFor(() => expect(screen.queryByText("Produkt B")).toBeNull());
+    expect(qty("Produkt A").value).toBe("4");
+    expect(changeCartItemQuantity).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -796,6 +877,20 @@ describe("CartPage actions during a save", () => {
     expect(deletes()).toEqual([]);
   });
 
+  it("drops a waiting quantity when a step brings the line back to its quantity", async () => {
+    await renderWith(cart(1, 2));
+    hold();
+
+    setQuantity("Produkt A", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Zwiększ ilość: Produkt B" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zmniejsz ilość: Produkt B" }));
+    expect(qty("Produkt B").value).toBe("2");
+    await answer(0, ok(cart(3, 2)));
+
+    expect(patches()).toEqual([[A, 3]]);
+    expect(qty("Produkt B").value).toBe("2");
+  });
+
   it("keeps an uncommitted entry and a waiting quantity when the answer for another line brings a new quantity of them", async () => {
     await renderWith(view([line(A, "Produkt A", 1), line(B, "Produkt B", 1), line(PRODUCT, "Produkt C", 1)]));
     hold();
@@ -831,7 +926,7 @@ describe("CartPage actions during a save", () => {
   });
 
   describe("the message of a line during the next operation of that line (S1)", () => {
-    const lineAlert = () => within(screen.getAllByRole("listitem")[0]).queryByRole("alert");
+    const lineAlert = () => within(cartLines()[0]).queryByRole("alert");
 
     it("stays while the next operation of the line is on its way and goes after its success", async () => {
       await renderWith(cart(1, 1));
@@ -867,8 +962,69 @@ describe("CartPage actions during a save", () => {
     });
   });
 
+  describe("the next Usuń after a removal (K3, #887)", () => {
+    const C = "00000000-0000-4000-8000-00000000000c";
+    const three = view([line(A, "Produkt A", 1), line(B, "Produkt B", 1), line(C, "Produkt C", 1)]);
+    const withoutA = view([line(B, "Produkt B", 1), line(C, "Produkt C", 1)]);
+    /** A mouse click as the browser sends it: the press (with where the mouse is), then the click (`detail` 1). */
+    const mouseClick = (button: HTMLElement) => {
+      fireEvent.pointerDown(button, { pointerType: "mouse" });
+      fireEvent.pointerUp(button, { pointerType: "mouse" });
+      fireEvent.click(button, { detail: 1 });
+    };
+    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+    it("keeps every Usuń inactive until the removal on its way is answered, and does not send the second one", async () => {
+      await renderWith(three);
+      hold();
+
+      fireEvent.click(removeButton("Produkt A"));
+      expect(removeButton("Produkt B").getAttribute("aria-disabled")).toBe("true");
+      fireEvent.click(removeButton("Produkt B"));
+      await answer(0, ok(withoutA));
+
+      expect(removeButton("Produkt B").getAttribute("aria-disabled")).toBeNull();
+      expect(deletes()).toEqual([[A]]);
+    });
+
+    it("ignores a press of a mouse that rested while the rows moved, the row below being another line", async () => {
+      await renderWith(three);
+      vi.mocked(removeCartItem).mockResolvedValue(ok(withoutA));
+      fireEvent.pointerMove(document.body, { pointerType: "mouse", clientX: 100, clientY: 200 });
+
+      fireEvent.click(removeButton("Produkt A"));
+      await settle();
+      expect(screen.queryByText("Produkt A")).toBeNull();
+      // The mouse aimed at the Usuń of B before the answer; Usuń of C is under it now.
+      mouseClick(removeButton("Produkt C"));
+      await settle();
+      expect(deletes()).toEqual([[A]]);
+
+      // Moved to it, the mouse aims at the rows as they are.
+      fireEvent.pointerMove(document.body, { pointerType: "mouse", clientX: 100, clientY: 260 });
+      mouseClick(removeButton("Produkt C"));
+      await settle();
+      expect(deletes()).toEqual([[A], [C]]);
+    });
+
+    it("takes Usuń of the keyboard and a tap right after the rows moved", async () => {
+      await renderWith(three);
+      vi.mocked(removeCartItem).mockResolvedValueOnce(ok(withoutA)).mockResolvedValueOnce(ok(view([line(C, "Produkt C", 1)])));
+      fireEvent.click(removeButton("Produkt A"));
+      await settle();
+
+      fireEvent.click(removeButton("Produkt B"), { detail: 0 });
+      await settle();
+      fireEvent.pointerDown(removeButton("Produkt C"), { pointerType: "touch" });
+      fireEvent.click(removeButton("Produkt C"), { detail: 1 });
+      await settle();
+
+      expect(deletes()).toEqual([[A], [B], [C]]);
+    });
+  });
+
   describe("an answer that comes while a pointer is pressed (S1)", () => {
-    const lineAlert = () => within(screen.getAllByRole("listitem")[0]).queryByRole("alert");
+    const lineAlert = () => within(cartLines()[0]).queryByRole("alert");
     const itemCount = () => screen.getByTestId("cart-item-count").textContent;
     const press = () => fireEvent.pointerDown(document.body);
     const release = async () => {
@@ -988,7 +1144,7 @@ describe("CartPage actions during a save", () => {
       await answer(1, ok(cart(1, null)));
 
       expect(screen.queryByText("Produkt B")).toBeNull();
-      const rowA = screen.getByRole("listitem");
+      const rowA = cartLine();
       expect(within(rowA).getByRole("alert").textContent).toBe("Nie udało się zapisać zmian. Spróbuj ponownie.");
       expect(qty("Produkt A").value).toBe("1");
       expect(patches()).toEqual([[A, 3]]);
@@ -1022,7 +1178,7 @@ describe("CartPage actions during a save", () => {
       await answer(0, failure);
       await answer(1, ok(cart(1, 2)));
 
-      expect(within(screen.getAllByRole("listitem")[0]).getByRole("alert").textContent).toBe(message);
+      expect(within(cartLines()[0]).getByRole("alert").textContent).toBe(message);
       expect(qty("Produkt A").value).toBe("1");
       expect(qty("Produkt B").value).toBe("2");
       expect(patches()).toEqual([
@@ -1047,7 +1203,7 @@ describe("CartPage actions during a save", () => {
       await act(async () => {});
 
       expect(screen.getByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
-      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(queryCartLines()).toHaveLength(0);
       expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Przejdź do kasy" })).toBeNull();
       expect(patches()).toEqual([[A, 3]]);
@@ -1066,7 +1222,7 @@ describe("CartPage actions during a save", () => {
     await act(async () => {});
 
     expect(screen.getByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(queryCartLines()).toHaveLength(0);
     expect(deletes()).toEqual([]);
   });
 
@@ -1296,6 +1452,18 @@ describe("CartPage status region", () => {
     expect(statusRegion().textContent).toBe("Usunięto z koszyka: Produkt B.");
   });
 
+  it("says neutrally that the cart changed and is empty when a change gets a 404 and the reloaded cart is empty (K11)", async () => {
+    await renderWith(view([line(A, "Produkt A", 2)], { gross: 2000, itemCount: 2 }));
+    vi.mocked(changeCartItemQuantity).mockResolvedValue({ status: "not_found", detail: "Tej pozycji nie ma w koszyku." });
+    vi.mocked(loadCart).mockResolvedValue(ok(view([], { gross: 0, itemCount: 0 })));
+
+    setQuantity("Produkt A", "3");
+
+    await vi.waitFor(() => expect(statusRegion().textContent).toBe("Koszyk zmienił się w międzyczasie i jest teraz pusty."));
+    expect(screen.queryByText("Pozycja została już usunięta")).toBeNull();
+    expect(loadCart).toHaveBeenCalledTimes(2);
+  });
+
   it("says the line is gone when its removal gets a 404 and the reloaded cart does not have it", async () => {
     await renderWith(threeLines());
     vi.mocked(removeCartItem).mockResolvedValue({ status: "not_found" });
@@ -1328,9 +1496,8 @@ describe("CartPage status region", () => {
 });
 
 describe("CartPage focus after removing a line (criterion 12)", () => {
-  // The focus moves in an effect, a task after the commit that takes the row out of the page: a check that polls for the
-  // row (vi.waitFor) can run between the two on a busy machine and find the focus on the body (#869). The operations
-  // are given and answered inside act, which ends only after the renders and the effects of every answer.
+  // The focus moves in a layout effect, in the commit that takes the row out of the page (#879). The operations are given
+  // and answered inside act, which ends only after the renders and the effects of every answer.
   const untilAnswered = (start: () => void) =>
     act(async () => {
       start();
@@ -1350,6 +1517,32 @@ describe("CartPage focus after removing a line (criterion 12)", () => {
     await removeAndWait("Produkt A", without("Produkt A"));
 
     expect(document.activeElement).toBe(removeOf("Produkt B"));
+  });
+
+  it("never leaves the focus on the body between the commit that removes the row and the move (#879)", async () => {
+    await renderWith(threeLines());
+    hold();
+    removeOf("Produkt A").focus();
+    fireEvent.click(removeOf("Produkt A"));
+    // Outside act, as in a browser: React commits the answer in a task of its scheduler and runs passive effects in a
+    // later one. A mutation observer runs in a microtask right after the commit, before any task a key press could take.
+    const actEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+    const seen: (Element | null)[] = [];
+    const observer = new MutationObserver(() => seen.push(document.activeElement));
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      held[0].answered = true;
+      held[0].resolve(ok(without("Produkt A")));
+      await vi.waitFor(() => expect(screen.queryByText("Produkt A")).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(removeOf("Produkt B")));
+    } finally {
+      observer.disconnect();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+    }
+
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((element) => element === document.body || element === null)).toEqual([]);
   });
 
   it("goes to Usuń of the previous line after the last line of the list is removed", async () => {
@@ -1811,7 +2004,7 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
 
     expect(navigations).toBe(0);
     expect(notSavedAlert()).not.toBeNull();
-    expect(within(screen.getAllByRole("listitem")[0]).getByRole("alert").textContent).toBe(message);
+    expect(within(cartLines()[0]).getByRole("alert").textContent).toBe(message);
     expect(qty("Produkt A").value).toBe("1");
     expect(document.activeElement).toBe(checkoutLink());
     expect(checkoutLink().hasAttribute("aria-disabled")).toBe(false);
@@ -1855,7 +2048,7 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
     await act(async () => {});
 
     expect(screen.getByText(/Twoja sesja wygasła\. Zaloguj się ponownie\./)).toBeTruthy();
-    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(queryCartLines()).toHaveLength(0);
     expect(screen.queryByRole("link", { name: "Przejdź do kasy" })).toBeNull();
     expect(navigations).toBe(0);
     expect(deletes()).toEqual([]);

@@ -22,6 +22,21 @@ final class CatalogTextRows
         yield from self::categoryName();
         yield from self::productTexts();
         yield from self::phrases();
+        yield from self::filterableParameterName();
+    }
+
+    /**
+     * @return iterable<TextRow>
+     */
+    private static function filterableParameterName(): iterable
+    {
+        $name = 'Nazwa parametru musi mieć od 1 do 60 znaków, bez znaków sterujących i dwukropka.';
+
+        yield TextRow::required('POST /api/v1/admin/filterable-parameters', InputCase::STAFF, InputContractFixtures::NONE, 'name', 'Materiał', ['name' => 'Materiał'],
+            empty: $name,
+            forbidden: $name,
+            wrongType: 'Nazwa parametru musi być tekstem.',
+            stored: TextRow::column('SELECT name FROM catalog_filterable_parameter ORDER BY name_key LIMIT 1', []));
     }
 
     /**
@@ -133,5 +148,10 @@ final class CatalogTextRows
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'id', count: 'total');
         yield TextRow::phrase('GET '.self::PRODUCTS, InputCase::STAFF, 'indexedProduct', 'namiot', $tooShort, $forbidden,
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'id', count: 'total');
+        // The facets have no items: the phrase finds the category of the product among the categories counted.
+        yield TextRow::phrase('GET /api/v1/product-facets', null, 'indexedProduct', 'namiot', $tooShort, $forbidden,
+            phrase: '{productName}', record: '{categoryId}', items: 'categories', id: 'id', count: 'availableCount');
+        yield TextRow::phrase('GET /api/v1/search-suggestions', null, 'indexedProduct', 'namiot', $tooShort, $forbidden,
+            phrase: '{productName}', record: '{productId}', items: 'products', id: 'id', count: null);
     }
 }

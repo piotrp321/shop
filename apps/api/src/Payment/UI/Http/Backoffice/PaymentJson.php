@@ -32,6 +32,7 @@ final class PaymentJson
                 'currency' => $item->currency,
                 'executedAt' => self::moment($item->executedAt),
                 'refund' => self::refund($item->refund),
+                'customer' => null === $item->buyerName || null === $item->buyerEmail ? null : ['name' => $item->buyerName, 'email' => $item->buyerEmail],
             ], $page->items),
             'nextCursor' => $page->nextCursor,
             'total' => BoundedCountResponse::ofNullable($page->total),

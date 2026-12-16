@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderPersonalData;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -61,6 +62,32 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950', 'Warszawa'], $this->personal($demo), 'a demo order keeps them');
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950', 'Warszawa'], $this->personal($atTheBoundary), 'placed at the boundary: not older');
         self::assertSame(0, new DbalOrderPersonalData($this->connection)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 100), 'a second run finds nothing');
+    }
+
+    /**
+     * docs/features/order-edit/spec.md, E6: a correction of the details keeps which fields changed, by whom and when,
+     * and loses their values with the order; the corrections of a demo order keep them.
+     */
+    public function testTheCorrectionsOfTheDetailsLoseTheirValuesAndKeepTheirFields(): void
+    {
+        $old = OrderingFixture::order($this->connection, placedAt: '2026-11-01 10:00:00+00:00');
+        $demo = OrderingFixture::order($this->connection, placedAt: '2026-01-01 10:00:00+00:00');
+        $this->connection->executeStatement('UPDATE ordering_order SET demo = true WHERE id = ?', [$demo]);
+        $changes = '[{"field": "email", "before": "jan@example.com", "after": "anna@example.com"}, {"field": "city", "before": "Warszawa", "after": "Kraków"}]';
+        foreach ([$old, $demo] as $orderId) {
+            foreach ([1, 2] as $position) {
+                $this->connection->executeStatement("INSERT INTO ordering_order_details_change (order_id, position, occurred_at, staff_id, staff_username, changes) VALUES (?, ?, '2026-11-02 10:00:00+00', 'kc-1', 'anna', ?)", [$orderId, $position, $changes]);
+            }
+        }
+
+        self::assertSame(1, new DbalOrderPersonalData($this->connection)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 100));
+
+        $masked = [['field' => 'email', 'before' => null, 'after' => null], ['field' => 'city', 'before' => null, 'after' => null]];
+        $rows = $this->connection->fetchAllNumeric('SELECT position, staff_username, changes FROM ordering_order_details_change WHERE order_id = ? ORDER BY position', [$old]);
+        self::assertEquals([[1, 'anna', $masked], [2, 'anna', $masked]], array_map(static fn (array $row): array => [$row[0], $row[1], json_decode(\is_string($row[2]) ? $row[2] : '', true)], $rows));
+        foreach ($this->connection->fetchFirstColumn('SELECT changes FROM ordering_order_details_change WHERE order_id = ?', [$demo]) as $kept) {
+            self::assertEquals(json_decode($changes, true), json_decode(\is_string($kept) ? $kept : '', true), 'a demo order keeps them (JSONB orders the keys)');
+        }
     }
 
     public function testTheCopyOfTheCustomerGoesOnlyWithItsNewestOrder(): void
@@ -129,16 +156,16 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, cancelled_at, cancellation_reason, version, demo
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, cancelled_at, cancellation_reason, version, demo, payment_state
                 )
                 SELECT gen_random_uuid(), 'R-'||n, 'cancelled', 'guest', substr(md5('t'||n)||md5('u'||n), 1, 43), substr(md5('e'||n), 1, 12)||'@example.com', 'Jan Kowalski',
                        '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000, 'plan-'||n, repeat('a', 64),
                        timestamptz '2025-01-01 00:00:00+00' + n * interval '5 minutes', timestamptz '2025-01-01 00:30:00+00' + n * interval '5 minutes',
-                       timestamptz '2025-01-01 00:35:00+00' + n * interval '5 minutes', 'payment_timeout', 1, n <= 100000
+                       timestamptz '2025-01-01 00:35:00+00' + n * interval '5 minutes', 'payment_timeout', 1, n <= 100000, 'unpaid'
                 FROM generate_series(1, 100003) AS n
                 SQL,
         );
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
         $recording = RecordingConnection::like($this->connection);
 
         $anonymized = new DbalOrderPersonalData($recording)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 500);

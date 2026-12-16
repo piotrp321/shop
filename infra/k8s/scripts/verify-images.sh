@@ -1,7 +1,7 @@
 #!/bin/sh
 # Renders the chart exactly as Argo CD will (the values of the prod profile and the images values file, nothing else:
 # no --set) and checks that every image built by us in the render is
-# <registry>/<app>:<sha>@<digest> with the digest from the file, and that no image of the registry is left out or comes
+# <registry>/<app>:<sha>@<digest> (keycloak: <registry>/keycloak@<digest>) with the digest from the file, and that no image of the registry is left out or comes
 # from elsewhere. The deployment workflow runs it before it publishes a version; `make check` runs it on a generated file.
 #
 # Usage: verify-images.sh <images values file> <commit sha>
@@ -40,12 +40,13 @@ fi
 
 # The digests as the file has them (the first match of each key under digests).
 digest_of() { sed -n "s/^    $1: \(sha256:[0-9a-f]\{64\}\)\$/\1/p" "$file" | head -n 1; }
-for app in api store admin elasticsearch profiler; do
+for app in api store admin elasticsearch keycloak profiler; do
   digest="$(digest_of "$app")"
   # The profiler is built only on request (deploy.yml, input profiler).
   [ -n "$digest" ] || [ "$app" = profiler ] || { echo "verify-images: no digest of $app in $file" >&2; exit 1; }
   [ -n "$digest" ] || continue
-  printf '%s/%s:%s@%s\n' "$registry" "$app" "$sha" "$digest"
+  # Keycloak is referenced by the digest alone (templates/_helpers.tpl, shop.appImage).
+  if [ "$app" = keycloak ]; then printf '%s/%s@%s\n' "$registry" "$app" "$digest"; else printf '%s/%s:%s@%s\n' "$registry" "$app" "$sha" "$digest"; fi
 done | sort > "$dir/expected"
 
 # Every reference to the registry of the render, whatever field it is in (container, initContainer, image volume).

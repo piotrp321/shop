@@ -11,7 +11,7 @@ liczony jako suma magazynów. Magazyny, stan fizyczny w każdym z nich, plan pob
 i zatwierdzenie z kluczem idempotencji przez port aplikacyjny dla Ordering, poziom dostępności w sklepie.
 Sprzedaż ponad stan jest niemożliwa także przy równoległych operacjach.
 
-Poza zakresem: lokalizacje w magazynie i przesunięcia między magazynami. Nie powstają endpointy ani ekrany rezerwacji: port jest testowany na poziomie aplikacji.
+Poza zakresem: lokalizacje w magazynie. Przesunięcia między magazynami: `docs/features/stock-transfers/spec.md`. Nie powstają endpointy ani ekrany rezerwacji: port jest testowany na poziomie aplikacji.
 
 ## Bounded contexty i zależności
 
@@ -24,8 +24,7 @@ Poza zakresem: lokalizacje w magazynie i przesunięcia między magazynami. Nie p
 
 - `Inventory_Infrastructure → Catalog_Application`: adaptery portów Inventory wołają zapytania Catalog przez
   `query.bus`, jak `Pricing\Infrastructure\Catalog\QueryBusProductDirectory`.
-- `Inventory_Infrastructure → Backoffice_Application` (`StockVoter`) i `Inventory_UI → Backoffice_Application`
-  (aktor operacji): wyłącznie kontrakt `AuthenticatedStaffMember`. `Inventory_Domain` i `Inventory_Application`
+- `Inventory_UI → Backoffice_Application` (aktor operacji): wyłącznie kontrakt `AuthenticatedStaffMember`. `Inventory_Domain` i `Inventory_Application`
   nie zależą od Backoffice.
 - `QueryBusVariantStockFacts` (`Inventory_Infrastructure`) to adapter portu Catalog `VariantStockFacts`: Inventory
   `GetStockLevels` na `query.bus`, odczyt bez blokady; wariant ze stanem fizycznym > 0 albo zarezerwowanym > 0 jest
@@ -311,11 +310,20 @@ z tokenem realmu `shop`: 401):
 
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
-| `GET /api/v1/admin/stock?q&category&sort&level&productId&after&perPage` | pracownik z rolą personelu | `200 {items: [{productId, name, variants: [{variantId, label, stock: {physical, reserved, available, level, version, updatedAt} \| null, matchesLevel}]}], next, total}` (warianty w kolejności pozycji, `perPage` liczy produkty); `level` (`out_of_stock` albo `low_stock`, opis niżej); `productId` (opis niżej); `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); 400 złe parametry (także klucz spoza listy i kursor innego sortu); 404 nieznana kategoria |
-| `POST /api/v1/admin/variants/{variantId}/stock/receipts`, nagłówek `Idempotency-Key`, body `{warehouseId, quantity: int, note: string \| null}` | `admin`, `warehouse` | 201 stan po przyjęciu (`{variantId, physical, reserved, available, level, version, updatedAt, warehouse}`, S2 w `docs/features/warehouses/spec.md`); 200 powtórzenie z tym samym kluczem i treścią (stan bieżący); 400 brak lub zły klucz; 403; 404 nieznany wariant; 409 klucz użyty z inną treścią; 422 ilość, limit 1 000 000, notatka |
-| `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{warehouseId, physical: int, version: int \| null, reason: string, note: string \| null}` (`physical`: stan policzony w magazynie) | `admin`, `warehouse` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji (`stock-modified`) albo poniżej zarezerwowanego (`correction-below-reserved`), schemat `StockCorrectionConflictProblem`; 422 zakres, powód, brak notatki przy `other` |
-| `GET /api/v1/admin/variants/{variantId}/stock-history?after&perPage` | pracownik z rolą personelu | `200 {items: [{occurredAt, type, physicalDelta, reservedDelta, physicalAfter, reservedAfter, reason, note, reference, source, actorName, warehouse}], next}`; 400 zły kursor lub parametr; 404 nieznany wariant |
+| `GET /api/v1/admin/stock?q&category&sort&level&productId&warehouseId&after&perPage` | `inventory.stock.view` | `200 {items: [{productId, name, image: {alt, variants} \| null, variants: [{variantId, label, sku, stock: {physical, reserved, available, level, version, updatedAt} \| null, matchesLevel, inTransit, warehouse: {physical, level} \| null}]}], next, total}` (warianty w kolejności pozycji, `perPage` liczy produkty; `image`: miniatura pierwszego zdjęcia produktu); `level` (`out_of_stock` albo `low_stock`, opis niżej); `productId` (opis niżej); `warehouseId` (zakres magazynu, opis niżej; z `level` to 400, nieznany magazyn 404); `sort` `name` (domyślny), `-name`, `-updatedAt`, `updatedAt` (kolejność produktów jak w Catalog, kursor z kluczem sortu); 400 złe parametry (także klucz spoza listy i kursor innego sortu); 404 nieznana kategoria |
+| `POST /api/v1/admin/variants/{variantId}/stock/receipts`, nagłówek `Idempotency-Key`, body `{warehouseId, quantity: int, note: string \| null}` | `inventory.stock.change` | 201 stan po przyjęciu (`{variantId, physical, reserved, available, level, version, updatedAt, warehouse}`, S2 w `docs/features/warehouses/spec.md`); 200 powtórzenie z tym samym kluczem i treścią (stan bieżący); 400 brak lub zły klucz; 403; 404 nieznany wariant; 409 klucz użyty z inną treścią; 422 ilość, limit 1 000 000, notatka |
+| `POST /api/v1/admin/variants/{variantId}/stock/corrections`, body `{warehouseId, physical: int, version: int \| null, reason: string, note: string \| null}` (`physical`: stan policzony w magazynie) | `inventory.stock.change` | 200 stan (ta sama wartość: bez zmiany wersji i bez wpisu); 403; 404 nieznany wariant; 409 konflikt wersji (`stock-modified`) albo poniżej zarezerwowanego (`correction-below-reserved`), schemat `StockCorrectionConflictProblem`; 422 zakres, powód, brak notatki przy `other` |
+| `GET /api/v1/admin/variants/{variantId}/stock-history?after&perPage` | `inventory.stock.view` | `200 {items: [{occurredAt, type, physicalDelta, reservedDelta, physicalAfter, reservedAfter, reason, note, reference, source, actorName, warehouse}], next}`; 400 zły kursor lub parametr; 404 nieznany wariant |
 
+- „W drodze” (`inTransit`): sztuki wariantu na pozycjach przesunięć w statusie `in_transit`
+  (`docs/features/stock-transfers/spec.md`), w zakresie magazynu tylko przesunięć do niego; nie są dostępne do
+  sprzedaży. Jedno zapytanie na stronę (`StockTransferReader::inTransitOf`: `SUM ... GROUP BY variant_id` po indeksie
+  `inventory_stock_transfer_line_variant_idx`).
+- Zakres magazynu `warehouseId`: rezerwacje są na poziomie wariantu, więc w zakresie magazynu `warehouse` podaje
+  tylko stan fizyczny w tym magazynie i jego poziom (`AvailabilityLevel` z liczby fizycznej; wariant bez wiersza
+  w magazynie ma 0), a `stock` zostaje stanem wariantu. Wiersze magazynów wariantów strony czyta jedno zapytanie po
+  kluczu głównym (`WarehouseDirectory::unitsOf`), a magazyn wybiera PHP: warunek po magazynie skłaniał planer do
+  skanu całego magazynu. Bez zakresu `warehouse` to `null`.
 - Filtr poziomu `level=out_of_stock|low_stock` (kolejki pulpitu, `docs/features/admin-features/spec.md`): odpowiada
   produktami z co najmniej jednym wariantem na tym poziomie, każdy z wszystkimi swoimi wariantami; pasujące warianty
   (stan zapisany i `level` równy filtrowi) mają `matchesLevel: true`, pozostałe i wszystkie wiersze listy bez `level`
@@ -342,8 +350,8 @@ z tokenem realmu `shop`: 401):
   wyklucza `q`, `category`, `level`, `sort` i `after` (400 z naruszeniem przy każdym z tych pól, „Filtr produktu nie
   łączy się z wyszukiwaniem, kategorią, poziomem, sortowaniem ani kursorem.”); `productId`, który nie jest UUID-em, to
   400 przy `productId`.
-- Uprawnienie `MANAGE_STOCK` sprawdza `StockVoter` w `Inventory_Infrastructure` na podstawie ról
-  `AuthenticatedStaffMember`. `support` i `marketing` dostają 403.
+- Zapisy wymagają uprawnienia `inventory.stock.change` (`#[IsGranted]` z kluczem `PermissionCatalog`, `PermissionVoter`);
+  bez niego 403.
 - Aktor (`sub` i nazwa) pochodzi z tokena, nigdy z treści żądania.
 - Uprawnienie jest sprawdzane przed treścią i wariantem. Identyfikator, który nie jest UUID: 404; treść, która nie
   jest poprawnym JSON-em: 400; treść inna niż JSON: 415. Typy ścisłe, bez rzutowania (liczba w napisie, ułamek: 422).
@@ -363,22 +371,28 @@ z tokenem realmu `shop`: 401):
 ## Panel (`apps/admin`)
 
 - Pozycja menu „Stany magazynowe” i trasa `/inventory`.
-- Lista (H1 „Stany magazynowe”, okruszki „Pulpit › Katalog › Stany magazynowe”, standard listy panelu:
-  `docs/features/admin-design/spec.md`): wyszukiwanie po nazwie produktu (od 2 do 100 znaków po przycięciu regułą tekstu, bez znaków sterujących, z opóźnieniem), filtr
-  kategorii `CategoryCombobox` (z podkategoriami), `Select` „Sortuj” produktów („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio
+- Lista (H1 „Stany magazynowe”, okruszki „Pulpit › Magazyn › Stany magazynowe”, standard listy panelu:
+  `docs/features/admin-design/spec.md`, układ Product Stocks z Paces): wyszukiwanie po nazwie produktu albo dokładnym SKU (od 2 do 100 znaków po przycięciu regułą tekstu, bez znaków sterujących, z opóźnieniem), filtr
+  kategorii `CategoryCombobox` (z podkategoriami), filtr „Magazyn” (wszystkie albo jeden; wybór magazynu zeruje poziom
+  i blokuje jego filtr z podpowiedzią, wybór poziomu zeruje magazyn), `Select` „Sortuj” produktów („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio
   zmienione”, „Najdawniej zmienione”; nazwa jest w wierszu grupy, więc nagłówki kolumn nie mają `aria-sort`), rozmiar
   strony 10, 25 albo 50 produktów (domyślnie 10; do API idzie zawsze) i „Wyczyść filtry”. Wyszukiwanie, kategoria,
-  kolejność i rozmiar strony są w adresie (`q`, `category`, `sort`, `perPage`; domyślne `name` i 10 nie są zapisywane,
+  magazyn, kolejność i rozmiar strony są w adresie (`q`, `category`, `warehouse`, `sort`, `perPage`; domyślne `name` i 10 nie są zapisywane,
   a `sort` do API idzie tylko, gdy to nie `name`). Stronicowanie „następna/poprzednia” po kursorach, strona to produkty, a „Pokazano produkty X–Y” liczy
-  produkty niezależnie od liczby wariantów. Lista jest pogrupowana po produkcie: wiersz produktu (nazwa pogrubiona) bez
-  akcji, a pod nim wiersz na wariant z etykietą wariantu („Wariant domyślny” dla pustej). Kolumny: wariant, fizycznie,
-  zarezerwowane, dostępne, poziom (etykieta `Badge`: Dostępny, Ostatnie sztuki, Niedostępny), akcje. Wariant bez rekordu
+  produkty niezależnie od liczby wariantów. Lista jest pogrupowana po produkcie: wiersz produktu (miniatura 42 px i nazwa pogrubiona) bez
+  akcji, a pod nim wiersz na wariant z etykietą wariantu („Wariant domyślny” dla pustej) i linią „SKU: …”. Kolumny: wariant, fizycznie,
+  zarezerwowane, dostępne, w drodze (od 1024 px), poziom (etykieta `Badge`: Dostępny, Ostatnie sztuki, Niedostępny), akcje.
+  W zakresie magazynu: wariant, fizycznie (w magazynie), w drodze (do magazynu), „Stan fizyczny” (Na stanie, Niski stan,
+  Brak), akcje; zarezerwowane i dostępne są ukryte, bo rezerwacje nie należą do magazynu. Zapis stanu w zakresie
+  magazynu odświeża stronę. Zmiana zakresu magazynu pokazuje stan ładowania tabeli zamiast wierszy poprzedniego zakresu. Eksport CSV z listy
+  ma jej filtry, także magazyn: plik ma wtedy wiersze tylko tego magazynu (`docs/features/csv-transfer/spec.md`). Filtr magazynu ma stan błędu wczytania z „Spróbuj ponownie”; wartość
+  `warehouse` w adresie, która nie jest UUID, nie zawęża listy. Wariant bez rekordu
   stanu: „—” w liczbach i w komórce poziomu, bez etykiety poziomu. Poniżej 1024 px zarezerwowane jest linią komórki wariantu.
   Błąd przy zmianie zapytania ukrywa tabelę i pager do udanego ponowienia; 403 nie ma ponowienia. Stan zapisany z odpowiedzi
   API jest nakładką nad stroną z listy, więc odświeżenie, także spóźnione, nie przywraca starego stanu.
 - „Przyjęcie”, „Korekta” i „Historia” to przyciski ikon wiersza wariantu z nazwą dostępną „Przyjęcie: <produkt> / <wariant>”;
   okna (`Dialog`) pokazują nazwę produktu z etykietą wariantu i mieszczą się w 375 px.
-- „Przyjęcie” i „Korekta” tylko dla ról `admin` i `warehouse` (role z `/api/v1/admin/me`; API sprawdza niezależnie).
+- „Przyjęcie” i „Korekta” tylko z `inventory.stock.change` (uprawnienia z `/api/v1/admin/me`; API sprawdza niezależnie).
   Fokus trafia w pierwsze pole po otwarciu okna (także klawiaturą), po błędzie w pole z błędem albo na komunikat okna, a po
   zapisie okno się zamyka, pojawia się toast i fokus wraca na przycisk wiersza.
   - Przyjęcie: magazyn (combobox, P2 w `docs/features/warehouses/spec.md`), ilość całkowita i notatka; przycisk „Przyjmij”; toast „Przyjęto N szt.: <produkt> / <wariant>”. Klucz (UUID)
@@ -397,7 +411,7 @@ z tokenem realmu `shop`: 401):
 
 | Sytuacja | Wynik |
 |---|---|
-| Przyjęcie lub korekta przez `support` albo `marketing` | 403; w panelu brak przycisków |
+| Przyjęcie lub korekta bez uprawnienia `inventory.stock.change` | 403; w panelu brak przycisków |
 | Ponowione przyjęcie z tym samym kluczem i treścią | 200, stan zwiększony raz |
 | Ten sam klucz przyjęcia z inną treścią lub dla innego wariantu | 409 |
 | Przyjęcie, korekta lub historia nieznanego wariantu (także identyfikator produktu) | 404 |
@@ -422,7 +436,7 @@ z tokenem realmu `shop`: 401):
 4. Rezerwacja jest „wszystko albo nic”, nie wygasa i jest idempotentna po kluczu; ponowienie zwraca aktualny status
    bez zmiany stanów. Zwolnienie i zatwierdzenie są idempotentne, niedozwolone przejścia dają 409.
 5. Każda zmiana stanu tworzy w tej samej transakcji wpis historii ze stanem po operacji, źródłem i aktorem.
-6. Przyjęcia i korekty wykonują tylko `admin` i `warehouse`; stany i historię widzi każdy pracownik z rolą personelu.
+6. Przyjęcia i korekty wymagają `inventory.stock.change`; stany i historię widzi pracownik z `inventory.stock.view`.
 7. Sklep pokazuje poziom dostępności (próg „Ostatnie sztuki” 1–5 w API), nigdy liczby sztuk.
 8. Kryteria współbieżności C1–C6 przechodzą na prawdziwym PostgreSQL w CI.
 9. Po `make seed` każdy wariant demo ma rekord stanu z `product_id`; po zdarzeniu Catalog i po
@@ -467,8 +481,8 @@ w 5 rundach; po każdej rundzie niezmiennik: `reserved` = suma linii aktywnych r
   stronach, migracja na danych sprzed zmiany (stan, linia rezerwacji, wpis historii i klucz przyjęcia wskazują
   wariant domyślny), seed i reset (także wariant bez wzorca). Testy poza migracją używają wariantów o `id` różnym
   od `id` produktu.
-- Funkcjonalne API: każdy endpoint z przypadkami 200/201, 400, 401 (bez tokena i z tokenem `shop`), 403 (`support`,
-  `marketing` przy POST), 404, 409, 415, 422.
+- Funkcjonalne API: każdy endpoint z przypadkami 200/201, 400, 401 (bez tokena i z tokenem `shop`), 403 (pracownik bez
+  `inventory.stock.change` przy POST), 404, 409, 415, 422.
 - Vitest (kafelek z ofertą i etykiety poziomów opisuje `docs/features/cart/spec.md`): panel – widok
   stanów, dialogi przyjęcia (ponowne użycie klucza) i korekty (notatka przy „Inne”), 403, 409, 422, historia.
 - E2E: pracownik `warehouse` przyjmuje towar dla wariantu produktu demo ze stanem 0 (wiersz po nazwie produktu

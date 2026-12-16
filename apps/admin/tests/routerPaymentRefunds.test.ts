@@ -1,17 +1,18 @@
 import { createPinia, setActivePinia } from "pinia";
+import { staffWith } from "./staffAccess";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
 import { createAppRouter } from "@/router";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
-function setup(roles: StaffMe["roles"] | null) {
+function setup(roles: string[] | null) {
   setActivePinia(createPinia());
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const userManager = {
     getUser: vi.fn().mockResolvedValue({ expired: false }),
@@ -26,7 +27,7 @@ describe("payment refunds route guard", () => {
     mocks.get.mockReset();
   });
 
-  it.each([[["admin"]], [["support"]], [["marketing", "support"]]] as [StaffMe["roles"]][])("lets %j open /payment-refunds", async (roles) => {
+  it.each([[["admin"]], [["support"]], [["marketing", "support"]]] as [string[]][])("lets %j open /payment-refunds", async (roles) => {
     const { router, history } = setup(roles);
 
     await router.push("/payment-refunds?state=completed");
@@ -36,7 +37,7 @@ describe("payment refunds route guard", () => {
     expect(history.state.denied).toBeUndefined();
   });
 
-  it.each([[["marketing"]], [["warehouse"]], [[]]] as [StaffMe["roles"]][])("sends %j to the dashboard, marked as denied", async (roles) => {
+  it.each([[["marketing"]], [["warehouse"]], [[]]] as [string[]][])("sends %j to the dashboard, marked as denied", async (roles) => {
     const { router, history } = setup(roles);
 
     await router.push("/payment-refunds");
@@ -47,7 +48,7 @@ describe("payment refunds route guard", () => {
 
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
     const { router, history } = setup(null);
-    mocks.get.mockResolvedValue({ data: { id: "u1", username: "anna", roles: ["warehouse"] }, response: { status: 200 } });
+    mocks.get.mockResolvedValue({ data: staffWith(["warehouse"]), response: { status: 200 } });
 
     await router.push("/payment-refunds");
 

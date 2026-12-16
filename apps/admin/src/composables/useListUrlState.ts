@@ -1,5 +1,6 @@
 import { computed, ref, watch } from "vue";
 import { type LocationQuery, type LocationQueryRaw, useRoute, useRouter } from "vue-router";
+import { rememberParams } from "./listMemory";
 
 /**
  * One parameter of the address of a list: the search (`q`), a filter (`category`, `status`, `refund`) or the page size
@@ -46,7 +47,8 @@ function rawOf(value: LocationQuery[string] | undefined): string | null {
  * The search, the filters and the page size of a list live in its address (docs/features/admin-design/spec.md,
  * „Standard listy”): read once on entering, written with `router.replace` (no new history entry per change) and watched,
  * so that a change from outside (the menu, the search of the topbar, Back and Forward) sets them again. The position in
- * the paging is not in the address.
+ * the paging is not in the address: the pager keeps it in the memory of the lists (`listMemory`), with the parameters
+ * of the address that this composable hands there on every change, for a return to the list.
  *
  * `query` is the one reactive query of the list: pass it to `useCursorPager`, which asks once for every distinct value,
  * from the first page. A value of the address that is not valid is skipped and the address corrected. `address` holds
@@ -59,6 +61,7 @@ export function useListUrlState<S extends ListSchema>(schema: S) {
   const router = useRouter();
   // The view is mounted while the route already is the next one: only an address of its own route is read.
   const routeName = route.name;
+  const routePath = route.path;
   const keys = Object.keys(schema) as (keyof S & string)[];
 
   function rawsOf(address: LocationQuery): Raws<S> {
@@ -187,5 +190,21 @@ export function useListUrlState<S extends ListSchema>(schema: S) {
   // Corrects the address of an entry that had a value that is skipped.
   write(true);
 
-  return { query, address, ready, set, clear };
+  // The memory of the lists gets the parameters the list shows, for a return of the panel to it (`listMemory`).
+  const memory = typeof routeName === "string" ? routeName : null;
+  if (memory !== null) {
+    watch(
+      query,
+      (values) => {
+        const raws = serialize(values);
+        rememberParams(memory, routePath, keys, Object.fromEntries(keys.filter((key) => raws[key] !== null).map((key) => [key, raws[key]!])));
+      },
+      { immediate: true },
+    );
+  }
+
+  /** The options of `useCursorPager` for this list: it waits for `ready` and keeps its page in the memory of the lists. */
+  const pager = { ready, memory };
+
+  return { query, address, ready, set, clear, pager };
 }

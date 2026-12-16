@@ -58,6 +58,23 @@ describe("POST /auth/logout", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  it("revokes the refresh token of the session at Keycloak, so the session there ends without the browser", async () => {
+    const id = await setup.deps.sessions.create(sessionData({ refreshToken: "refresh-7" }));
+    await logout({ cookie: signedSessionCookie(id) });
+
+    expect(setup.oidc.revoke).toHaveBeenCalledWith("refresh-7");
+  });
+
+  it("still deletes the session and sends the browser to end_session when the revocation fails", async () => {
+    const id = await setup.deps.sessions.create(sessionData());
+    vi.mocked(setup.oidc.revoke).mockRejectedValue(new Error("fetch failed"));
+    const response = await logout({ cookie: signedSessionCookie(id) });
+
+    expect(response.headers.get("location")).toContain("/protocol/openid-connect/logout");
+    expect(setup.sessions.has(id)).toBe(false);
+    expect(clearedSessionCookie(response)).toBeDefined();
+  });
+
   it("deletes the order confirmation cookie too, because it holds the e-mail address of the customer", async () => {
     const id = await setup.deps.sessions.create(sessionData());
     const response = await logout({ cookie: `${signedSessionCookie(id)}; ${CONFIRMATION_COOKIE}=signed-confirmation` });

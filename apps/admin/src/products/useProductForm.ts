@@ -151,8 +151,9 @@ function toBody(form: ProductFormData) {
 }
 
 /**
- * The request the API would store of the draft, for the comparison of „Sprawdź stan” only: the brand, the description, the
- * parameters and the codes of the variants go through the normalization of the API (T1–T3 and the capitals of the SKU,
+ * The request the API would store of the draft, for the comparison of „Sprawdź stan” only: every text of the form (the name,
+ * the short description, the brand, the description, the parameters, the texts of the images, the axes and values of the
+ * variants and their codes) goes through the normalization of the API (T1–T3 and the capitals of the SKU,
  * `contentText.ts`), because the API trims them and the server then has them without their edges; null when a text has a
  * character T1 forbids (the API stores no such text, so no state of the server is this draft). The other fields stay as they
  * are and are compared strictly. What the form sends and what makes it
@@ -160,16 +161,30 @@ function toBody(form: ProductFormData) {
  */
 function comparableRequestOf(form: ProductFormData): ProductBody | null {
   const request = toBody(form);
+  const name = normalizeContentText(form.name);
+  const shortDescription = normalizeContentText(form.shortDescription, "paragraphs");
   const brand = normalizeContentText(form.brand);
   const description = normalizeContentText(form.description, "paragraphs");
   const parameters: ParameterRow[] = [];
   for (const parameter of form.parameters) {
-    const name = normalizeContentText(parameter.name);
+    const parameterName = normalizeContentText(parameter.name);
     const value = normalizeContentText(parameter.value);
-    if (name === null || value === null) {
+    if (parameterName === null || value === null) {
       return null;
     }
-    parameters.push({ name, value });
+    parameters.push({ name: parameterName, value });
+  }
+  const images: ProductBody["images"] = [];
+  for (const image of request.images) {
+    const alt = normalizeContentText(image.alt);
+    if (alt === null) {
+      return null;
+    }
+    images.push({ ...image, alt });
+  }
+  const variantAxes = request.variantAxes.map((axis) => normalizeContentText(axis));
+  if (variantAxes.includes(null)) {
+    return null;
   }
   const code = normalizeSku(form.code);
   if (code === null) {
@@ -179,12 +194,16 @@ function comparableRequestOf(form: ProductFormData): ProductBody | null {
   for (const variant of request.variants) {
     const sku = normalizeSku(variant.sku);
     const ean = normalizeEan(variant.ean);
-    if (sku === null || ean === null) {
+    const values = variant.values.map((value) => normalizeContentText(value));
+    if (sku === null || ean === null || values.includes(null)) {
       return null;
     }
-    variants.push({ ...variant, sku, ean });
+    variants.push({ ...variant, values: values as string[], sku, ean });
   }
-  return brand === null || description === null ? null : { ...request, code, brand, description, parameters, variants };
+  if (name === null || shortDescription === null || brand === null || description === null) {
+    return null;
+  }
+  return { ...request, code, name, shortDescription, brand, description, parameters, images, variantAxes: variantAxes as string[], variants };
 }
 
 /** The toast after the first save: a product without a price is unavailable in the shop (the price is set on the card „Ceny i stany”). */

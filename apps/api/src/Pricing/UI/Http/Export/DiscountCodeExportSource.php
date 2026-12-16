@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Query\DiscountCodeExportPage;
 use App\Pricing\Application\Query\DiscountCodeView;
 use App\Pricing\Application\Query\ExportDiscountCodes;
 use App\Pricing\Domain\DiscountCode\DiscountCodeStatus;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
-use App\Pricing\UI\Http\DiscountCode\DiscountCodeAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -51,7 +51,7 @@ final class DiscountCodeExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return DiscountCodeAttributes::EXPORT_DISCOUNT_CODES;
+        return PermissionCatalog::MARKETING_DISCOUNT_CODES_EXPORT;
     }
 
     public function fileName(): string

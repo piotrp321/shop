@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Application\Query\GetOrderNumbers;
+use App\Ordering\Application\Query\OrderReference;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -27,7 +28,11 @@ final class GetOrderNumbersHandlerTest extends KernelTestCase
 
         $numbers = $this->ask(new GetOrderNumbers([$second, Uuid::v7()->toRfc4122(), 'not-a-uuid', $first, strtoupper($first)]));
 
-        self::assertSame([$second => '700002', $first => '700001'], $numbers);
+        self::assertIsArray($numbers);
+        /** @var array<string, OrderReference> $numbers */
+        self::assertSame([$second, $first], array_keys($numbers));
+        self::assertSame(['700002', '700001'], array_map(static fn (OrderReference $order): string => $order->number, array_values($numbers)));
+        self::assertNotSame('', $numbers[$first]->buyerEmail);
     }
 
     public function testNoIdsAreNoNumbers(): void

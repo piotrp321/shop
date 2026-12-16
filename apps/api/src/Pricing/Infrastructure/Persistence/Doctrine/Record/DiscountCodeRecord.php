@@ -50,6 +50,15 @@ class DiscountCodeRecord
     #[ORM\Column]
     public bool $enabled;
 
+    #[ORM\Column]
+    public bool $combinesWithCatalog;
+
+    #[ORM\Column]
+    public bool $combinesWithCart;
+
+    #[ORM\Column]
+    public bool $combinesWithFreeDelivery;
+
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;
 

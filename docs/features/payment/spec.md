@@ -404,9 +404,8 @@ Payment prowadzi własne zwroty, osobno od Ordering (#586 pkt 2, #221): Ordering
 `refund_required_reason` (zapłacono po anulowaniu, po terminie, drugi raz). Trzeciego rejestru nie ma. Zwrot wykonuje
 pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
 
-- Role (`PaymentVoter` w `Payment_Infrastructure`, na rolach `AuthenticatedStaffMember` z Backoffice, jak
-  `DeliveryVoter`): `MANAGE_PAYMENT_REFUNDS` (lista i wykonanie) `admin`, `support`; `VIEW_ORDER_PAYMENTS`
-  (płatności w szczegółach zamówienia) `admin`, `support`, `warehouse` (jak `VIEW_ORDERS`).
+- Uprawnienia (`#[IsGranted]` z kluczem `PermissionCatalog`): `finance.refunds.manage` (lista i wykonanie zwrotu
+  płatności); płatności w szczegółach zamówienia wymagają `orders.view`.
 - `ListPaymentRefunds(state: pending|completed, after, perPage ≤ 100)`: kursor po `(refund_required_at, id)` rosnąco
   dla `pending` i `(refund_completed_at, id)` malejąco dla `completed`, na częściowych indeksach; licznik
   `BoundedCount` tylko na pierwszej stronie. Wiersz: `paymentId`, `orderId`, `orderNumber`, `provider`, `amount`,
@@ -423,32 +422,32 @@ pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
 - `ListOrderPayments(orderId)`: płatności zamówienia (najwyżej 100, indeks `(order_id, created_at)`), od najnowszej:
   `paymentId`, `provider`, `status`, `amount`, `createdAt`, `executedAt`, `refund {reason, requiredAt, completion}
   | null`.
-- Kolejka „Zwroty płatności” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
-  `MANAGE_PAYMENT_REFUNDS`) przez port Backoffice `PaymentRefundQueue` (`Backoffice_Application`) z adapterem
+- Kolejka „Wpłaty do zwrotu” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
+  `finance.refunds.manage`) przez port Backoffice `PaymentRefundQueue` (`Backoffice_Application`) z adapterem
   `DbalPaymentRefundQueue` w `Payment_Infrastructure` (wzorzec kolejek A1 `docs/features/admin-features/spec.md`, ale
   z adapterem po stronie Payment, żeby żaden context nie zależał od Payment).
 
 | Endpoint | Uprawnienie | Sukces | Błędy |
 |---|---|---|---|
-| `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundList` | 400 (kursor, `state`, `perPage`), 401, 403 |
-| `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundCompletion` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
-| `GET /api/v1/admin/orders/{orderId}/payments` | `VIEW_ORDER_PAYMENTS` | 200 `OrderPayments` (pusta lista także dla nieznanego zamówienia) | 401, 403, 404 (`orderId` spoza UUID: wymaganie trasy) |
+| `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `finance.refunds.manage` | 200 `PaymentRefundList` | 400 (kursor, `state`, `perPage`), 401, 403 |
+| `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `finance.refunds.manage` | 200 `PaymentRefundCompletion` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
+| `GET /api/v1/admin/orders/{orderId}/payments` | `orders.view` | 200 `OrderPayments` (pusta lista także dla nieznanego zamówienia) | 401, 403, 404 (`orderId` spoza UUID: wymaganie trasy) |
 
 Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Application` (`AuthenticatedStaffMember`,
-port kolejki pulpitu), jak UI i votery innych contextów. Żaden context, także Backoffice i Ordering, nie zależy od
+port kolejki pulpitu), jak UI innych contextów. Żaden context, także Backoffice i Ordering, nie zależy od
 Payment.
 
-Panel: ekran „Zwroty płatności” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
-„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, dostawca, kwota, powód, od kiedy; po wykonaniu kto, kiedy,
-notatka) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
+Panel: ekran „Wpłaty do zwrotu” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
+„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, początkiem identyfikatora płatności i dostawcą, klient,
+powód, kwota, od kiedy, stan; po wykonaniu kto, kiedy, notatka; poniżej 640 px karty) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
 `order_cancelled` „Zapłacono po anulowaniu”, `paid_after_deadline` „Zapłacono po terminie”, `duplicate` „Podwójna
-płatność”. Wiersz „Zwroty płatności do wykonania” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę
+płatność”. Wiersz „Wpłaty do zwrotu” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę
 „Płatności” (dostawca, status, kwota, daty, oznaczenie zwrotu i jego wykonanie) ze stanami ładowania, pustym
 i błędu.
 
 Kryteria: płatność potwierdzona po anulowaniu (także po anulowaniu nieopłaconego zamówienia przez pracownika)
-pojawia się w „Do wykonania” i w płatnościach zamówienia; `support` oznacza ją jako wykonaną, drugi raz 409;
-`warehouse` widzi płatności zamówienia, a listy zwrotów nie (403); płatność bez oznaczenia 409; kolejka pulpitu
+pojawia się w „Do wykonania” i w płatnościach zamówienia; pracownik z `finance.refunds.manage` oznacza ją jako wykonaną, drugi raz 409;
+pracownik tylko z `orders.view` widzi płatności zamówienia, a listy zwrotów nie (403); płatność bez oznaczenia 409; kolejka pulpitu
 liczy oczekujące.
 
 ## Shared: marker `Unavailable`

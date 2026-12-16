@@ -31,6 +31,7 @@ final class SalesFromPaymentsTest extends KernelTestCase
         $this->connection = $connection;
         $this->bus = $bus;
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
     }
 
     public function testAPaidOrderIsAddedOnceAndTheSamePaymentAgainOrAnotherPaymentAddNothing(): void

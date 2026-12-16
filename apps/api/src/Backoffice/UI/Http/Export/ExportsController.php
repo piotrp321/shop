@@ -11,6 +11,7 @@ use App\Backoffice\Application\Export\ExportDetails;
 use App\Backoffice\Application\Export\ExportJob;
 use App\Backoffice\Application\Export\ExportList;
 use App\Backoffice\Application\Export\ExportNotFound;
+use App\Backoffice\Application\Export\ExportStatus;
 use App\Backoffice\Application\Export\GetExport;
 use App\Backoffice\Application\Export\InvalidExportFilters;
 use App\Backoffice\Application\Export\InvalidExportListCursor;
@@ -45,7 +46,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * The asynchronous CSV exports of the panel's grids (docs/features/csv-transfer/spec.md, E1, E9, E10, R3, U3): a staff
  * member starts a job, follows it in the tab of the transfers, downloads its file by a signed address, cancels or
  * deletes it. Every endpoint checks the permission of the job's type at the moment of the request and the ownership
- * (the author or an administrator); a job the staff member may not see is a 404. Every response is `private,
+ * (the author, or any job with `system.transfers.view_all`); a job the staff member may not see is a 404. Every response is `private,
  * no-store` (PrivateResponseCacheSubscriber).
  */
 final class ExportsController
@@ -119,13 +120,15 @@ final class ExportsController
     #[OA\Get(
         operationId: 'listExports',
         summary: 'CSV export jobs',
-        description: 'A page of the export jobs, the newest first: the staff member\'s own, and an administrator\'s every staff member\'s, '
+        description: 'A page of the export jobs, the newest first: the staff member\'s own, and with `system.transfers.view_all` every staff member\'s, '
             .'only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.',
         tags: ['Transfers'],
         parameters: [
             new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: ExportListQuery::MAX_CURSOR_LENGTH)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ExportListQuery::MAX_PER_PAGE, default: ExportListQuery::DEFAULT_PER_PAGE)),
-            new OA\Parameter(name: 'author', in: 'query', required: false, description: 'An administrator\'s `mine` lists only their own jobs; `all` (the default) everyone\'s. Other staff members see only their own either way.', schema: new OA\Schema(type: 'string', enum: [ExportListQuery::MINE, ExportListQuery::ALL], default: ExportListQuery::ALL)),
+            new OA\Parameter(name: 'author', in: 'query', required: false, description: 'With `system.transfers.view_all`, `mine` lists only their own jobs; `all` (the default) everyone\'s. Other staff members see only their own either way.', schema: new OA\Schema(type: 'string', enum: [ExportListQuery::MINE, ExportListQuery::ALL], default: ExportListQuery::ALL)),
+            new OA\Parameter(name: 'type', in: 'query', required: false, description: 'Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list.', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the jobs in this status.', schema: new OA\Schema(type: 'string', enum: ['pending', 'running', 'completed', 'failed', 'cancelled'])),
         ],
         responses: [
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: ExportListResponse::class))),
@@ -141,10 +144,11 @@ final class ExportsController
     ): JsonResponse {
         try {
             $list = $this->ask(new ListExports(
-                $this->access->isAdmin($staffMember) && !$query->onlyMine() ? null : $staffMember->id(),
-                $this->access->exportTypes(),
+                $this->access->seesAllAuthors() && !$query->onlyMine() ? null : $staffMember->id(),
+                $query->types($this->access->knownTypes(), $this->access->exportTypes()),
                 $query->after,
                 $query->perPage,
+                $query->status(array_column(ExportStatus::cases(), 'value')),
             ));
         } catch (InvalidExportListCursor) {
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(ExportListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
@@ -159,7 +163,7 @@ final class ExportsController
     #[OA\Get(
         operationId: 'getExport',
         summary: 'A CSV export job',
-        description: 'The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.',
+        description: 'The job, and with `system.transfers.view_all` the downloads of its file (the audit). Its author or a staff member with `system.transfers.view_all`, with the export permission of its grid.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -172,8 +176,8 @@ final class ExportsController
     #[IsGranted('ROLE_STAFF')]
     public function show(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        // The audit of the downloads is the administrator's (S5).
-        return new JsonResponse(ExportDetailsResponse::of($this->visible($id, $staffMember), $this->access->isAdmin($staffMember)));
+        // The audit of the downloads needs system.transfers.view_all (S5).
+        return new JsonResponse(ExportDetailsResponse::of($this->visible($id, $staffMember), $this->access->seesAllAuthors()));
     }
 
     #[Route('/api/v1/admin/exports/{id}/cancel', name: 'backoffice_cancel_export', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -181,7 +185,7 @@ final class ExportsController
     #[OA\Post(
         operationId: 'cancelExport',
         summary: 'Cancel a CSV export job',
-        description: 'Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or an administrator.',
+        description: 'Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.view_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -206,8 +210,8 @@ final class ExportsController
     #[OA\Post(
         operationId: 'downloadExport',
         summary: 'A signed address of the file of a CSV export',
-        description: 'Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or an '
-            .'administrator, with the export permission of its grid. Only for a completed job.',
+        description: 'Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or a staff member '
+            .'with `system.transfers.view_all`, with the export permission of its grid. Only for a completed job.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -233,7 +237,7 @@ final class ExportsController
     #[OA\Delete(
         operationId: 'deleteExport',
         summary: 'Delete a CSV export job',
-        description: 'Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or an administrator.',
+        description: 'Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [

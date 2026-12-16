@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\DemoData\Accounts;
 
 use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\StaffPlan;
+use App\DemoData\Identity\StaffProfile;
 use App\DemoData\Random\Prng;
 
 /**
@@ -26,11 +27,31 @@ final readonly class AccountGenerator
     private const int MAX_BUILDING = 120;
     private const int MAX_FLAT = 80;
     private const float FLAT_SHARE = 0.5;
+    /**
+     * The share of the customers with two or three addresses (spec: "Klienci"), the others have one. A customer with one
+     * order, or whose orders all fall on one address, saves one, so about 15% of the address books hold more.
+     */
+    private const float MORE_ADDRESSES_SHARE = 0.35;
+
+    private StaffUsernames $staffLogins;
+    private StaffPlan $plan;
 
     public function __construct(
         private string $namespace,
         private PersonDictionaries $people,
     ) {
+        $this->staffLogins = new StaffUsernames();
+        $this->plan = new StaffPlan($namespace);
+    }
+
+    public function plan(): StaffPlan
+    {
+        return $this->plan;
+    }
+
+    public function staffProfile(int $number): StaffProfile
+    {
+        return $this->plan->of(self::checked($number));
     }
 
     public function fingerprint(): string
@@ -45,7 +66,7 @@ final readonly class AccountGenerator
 
     public function staffId(int $number): string
     {
-        return DemoUuid::v5($this->namespace, 'staff:'.$this->fingerprint().':'.self::checked($number));
+        return DemoUuid::v5($this->namespace, 'staff:'.$this->people->staffFingerprint().':'.self::checked($number));
     }
 
     /**
@@ -56,17 +77,32 @@ final readonly class AccountGenerator
         $person = $this->person('customer', $number);
         $email = $person->email((string) $number);
 
-        return new GeneratedAccount($this->customerId($number), $number, $email, $email, $person->firstName, $person->lastName, null, $person);
+        return new GeneratedAccount($this->customerId($number), $number, $email, $email, $person->firstName, $person->lastName, false, $person);
     }
 
     /**
-     * A staff member of the realm backoffice: the username `<first>.<last>.<n>`, no e-mail address, the role of the number.
+     * A staff member of the realm backoffice: the username `<first letter>.<last>` (the number of the occurrence after it
+     * from the second one), no e-mail address, no realm role, enabled as the plan says. The access is the assignments
+     * of the plan (StaffPlan), not of Keycloak.
      */
     public function staff(int $number): GeneratedAccount
     {
         $person = $this->person('staff', $number);
 
-        return new GeneratedAccount($this->staffId($number), $number, $person->login.'.'.$number, null, $person->firstName, $person->lastName, StaffRoles::roleOf($number), $person);
+        return new GeneratedAccount($this->staffId($number), $number, $this->staffUsername($number), null, $person->firstName, $person->lastName, $this->plan->of($number)->active, $person);
+    }
+
+    /**
+     * The usernames are unique among the staff: the first holder of `a.kowalski` keeps it, the next ones get `a.kowalski2`,
+     * `a.kowalski3` (a surname has no digits, so a suffix never meets another login). Computed in the order of the numbers.
+     */
+    private function staffUsername(int $number): string
+    {
+        return $this->staffLogins->usernameOf($number, function (int $n): string {
+            $person = $this->person('staff', $n);
+
+            return substr(Transliteration::login($person->firstName), 0, 1).'.'.Transliteration::login($person->lastName);
+        });
     }
 
     /**
@@ -82,13 +118,7 @@ final readonly class AccountGenerator
         $domain = $prng->pick(self::EMAIL_DOMAINS);
         $phone = '+48'.$prng->pick(self::MOBILE_PREFIXES).str_pad((string) $prng->int(0, 9_999_999), 7, '0', \STR_PAD_LEFT);
 
-        $city = $this->people->cities()[$this->people->cityWeights()->pickIndex($prng)];
-        $postalCode = $prng->pick($city['postalCodes']);
-        $street = $prng->pick($this->people->streets());
-        // Low building numbers are the likelier ones; about half of the addresses have a flat.
-        $building = min($prng->int(1, self::MAX_BUILDING), $prng->int(1, self::MAX_BUILDING));
-        $flat = $prng->int(1, self::MAX_FLAT);
-        $address = $street.' '.$building.($prng->chance(self::FLAT_SHARE) ? '/'.$flat : '');
+        [$address, $postalCode, $city] = $this->address($prng);
 
         return new Person(
             $firstName,
@@ -99,8 +129,47 @@ final readonly class AccountGenerator
             $phone,
             $address,
             $postalCode,
-            $city['name'],
+            $city,
         );
+    }
+
+    /**
+     * The addresses a customer ships to, a pure function of the seed and the number: the address of its person first,
+     * and for about 35% of the customers one or two more, each drawn from a stream of its own (`address:customer:<k>`).
+     * `$person` is the person of that number when the caller has already drawn it.
+     *
+     * @return non-empty-list<array{street: string, postalCode: string, city: string}>
+     */
+    public function customerAddresses(int $number, ?Person $person = null): array
+    {
+        $person ??= $this->person('customer', $number);
+        $addresses = [['street' => $person->street, 'postalCode' => $person->postalCode, 'city' => $person->city]];
+        $prng = Prng::forPart($this->namespace, 'addresses:customer', $number);
+        $count = $prng->chance(self::MORE_ADDRESSES_SHARE) ? $prng->int(2, 3) : 1;
+        for ($k = 1; $k < $count; ++$k) {
+            [$street, $postalCode, $city] = $this->address(Prng::forPart($this->namespace, 'address:customer:'.$k, $number));
+            $addresses[] = ['street' => $street, 'postalCode' => $postalCode, 'city' => $city];
+        }
+
+        return $addresses;
+    }
+
+    /**
+     * An address in Poland: the street with the number, a postal code of the city, the city.
+     *
+     * @return array{string, string, string}
+     */
+    private function address(Prng $prng): array
+    {
+        $city = $this->people->cities()[$this->people->cityWeights()->pickIndex($prng)];
+        $postalCode = $prng->pick($city['postalCodes']);
+        $street = $prng->pick($this->people->streets());
+        // Low building numbers are the likelier ones; about half of the addresses have a flat.
+        $building = min($prng->int(1, self::MAX_BUILDING), $prng->int(1, self::MAX_BUILDING));
+        $flat = $prng->int(1, self::MAX_FLAT);
+        $address = $street.' '.$building.($prng->chance(self::FLAT_SHARE) ? '/'.$flat : '');
+
+        return [$address, $postalCode, $city['name']];
     }
 
     private static function checked(int $number): int

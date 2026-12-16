@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { blockedLink } from "@/components/LockableFields";
+import { cn } from "@/lib/utils";
 
 /** A step of the path; the one without `href` is the current page (shown as text). */
 export type BreadcrumbItem = { name: string; href?: string };
 
-/** The path of the page as the template: 14/1.4 in the soft text, „›” in the muted text between the steps, the page in ink. */
-export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
+/** The path of the page as the template (`locked`: its links are blocked, `blockedLink`): 14/1.4 in the soft text, „›” in the muted text between the steps, the page in ink. */
+export function Breadcrumbs({ items, locked = false }: { items: BreadcrumbItem[]; locked?: boolean }) {
+  const blocked = blockedLink(locked);
   return (
     <nav aria-label="Ścieżka">
       <ol className="flex flex-wrap items-center gap-x-[0.35rem] text-sm leading-[1.4] text-soft-foreground">
@@ -16,7 +19,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
                 {item.name}
               </span>
             ) : (
-              <Link href={item.href} prefetch={false} className="wrap-anywhere hover:text-primary hover:underline">
+              <Link href={item.href} prefetch={false} {...blocked} className={cn("wrap-anywhere hover:text-primary hover:underline", blocked.className)}>
                 {item.name}
               </Link>
             )}

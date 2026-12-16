@@ -9,7 +9,6 @@ use App\Catalog\Application\Query\GetCatalogStatisticsHandler;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresProductTableStatistics;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
-use App\Tests\Support\InMemory\FixedCountProductIndexer;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
@@ -81,7 +80,6 @@ final class PostgresProductTableStatisticsTest extends KernelTestCase
         $handler = new GetCatalogStatisticsHandler(
             new DbalBackofficeProductSource($this->recording, new BoundedCounter($this->recording)),
             new InMemoryCategoryRepository(),
-            new FixedCountProductIndexer([50]),
             $this->statistics,
         );
 

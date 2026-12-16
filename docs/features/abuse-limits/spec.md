@@ -20,7 +20,7 @@ PRODUCT-PAGE, SENTRY: przepływy, które ograniczamy. Obraz API ma FrankenPHP 1.
 
 Po epiku, przy wartościach produkcyjnych:
 
-- jeden adres klienta (IPv4 albo prefiks /64 IPv6) trzyma najwyżej 5 nieopłaconych zamówień gościa (liczonych do ich
+- jeden adres klienta (IPv4 albo prefiks /56 IPv6) trzyma najwyżej 5 nieopłaconych zamówień gościa (liczonych do ich
   wygaszenia, 35 min) po najwyżej 10 pozycji, czyli najwyżej 50 wariantów naraz (dziś ok. 23 zamówienia × 50 pozycji
   × 99 sztuk, cały katalog demo z jednego adresu); zablokowanie ok. 1000 wariantów demo wymaga co najmniej 20
   adresów, a przy stanach powyżej 10 sztuk proporcjonalnie więcej;
@@ -115,7 +115,7 @@ Wartości i zachowania w tabeli są decyzjami użytkownika.
 | D7 | **Roszczenie nieopłaconego zamówienia.** Klucze limitu zapisuje osobna tabela Ordering (np. `ordering_unpaid_order_claim`: `order_id` PK i FK, klucz adresu, klucz tożsamości `email:<klucz>` albo `customer:<sub>`, `expires_at` = wygaszenie), przez rekord ORM, nie agregat `Order`. `PlaceOrder` zapisuje wiersz razem z zamówieniem; `markPaid` i anulowanie (`ExpireUnpaidOrder`) usuwają go w tej samej transakcji (port Ordering). Licznik bierze wiersze z `expires_at > now`. Surowy adres istnieje tylko do opłacenia albo wygaszenia (najwyżej 35 min); żadne API ani panel go nie zwraca. Adres nie wchodzi do odcisku żądania (`RequestFingerprint`), więc powtórzenie z innej sieci działa. Zamówienia `new` sprzed wdrożenia nie mają wiersza i nie liczą się (wygasną w 35 min); bez migracji danych. |
 | D8 | **Szeregowanie limitu nieopłaconych zamówień.** `PlaceOrder` po sprawdzeniu wielkości (D5) bierze blokady doradcze transakcji (`pg_advisory_xact_lock`) na klucz adresu, potem na klucz tożsamości, i dopiero pod nimi liczy roszczenia. Jawny wyjątek DBAL od zasady „persystencja przez rekordy ORM”, jak `PostgresPromotionWriteLock` w Pricing: DBAL służy tylko do blokady, liczenie i zapis idą przez repozytorium. Kolejność blokad złożenia: koszyk, adres, tożsamość, kod rabatowy, stany. Powtórzenie złożenia (ten sam klucz i odcisk) wraca przed limitem i nigdy w niego nie trafia. |
 | D9 | **Równoległe rozpoczęcia płatności (SA-03 p. 2).** `StartPayment` po sprawdzeniu dostępu i powtórzenia próbuje wziąć blokadę doradczą transakcji na zamówienie (`pg_try_advisory_xact_lock`, bez czekania); gdy jej nie dostanie, od razu kończy się istniejącym 409 `PaymentInProgress` („Płatność za to zamówienie jest w toku. Spróbuj za chwilę.”). Po wzięciu blokady powtórzenie sprawdza się jeszcze raz (rozpoczęcie z tym samym kluczem mogło zatwierdzić się między pierwszym sprawdzeniem a blokadą), żeby nie anulować u operatora sesji zatwierdzonej płatności. Kontrakt API bez zmian. Jawny wyjątek DBAL w Payment, jak w D8. |
-| D10 | **Treść żądania (SA-12, #413 SR-3).** API (Caddy, działa też w compose): najwyżej 1 MiB; wyjątek tylko `POST` na dokładnej ścieżce `/api/v1/admin/product-images` (ścieżka jak wysłana, z rozróżnieniem wielkości liter): 71 MiB, czyli powyżej `post_max_size` 70 MiB, więc za duże zdjęcie nadal daje dzisiejsze 422 z kontrolera (z nagłówkami CORS panelu); nagłówki w 10 s, treść w 60 s (FrankenPHP ≥ 1.13.5, GHSA-j45x-h238-h4xx). Przekroczenie 1 MiB: 413 problem JSON z polskim `detail` z Caddy (`handle_errors`), a przy treści chunked 413 `text/plain` z FrankenPHP; żaden klient przeglądarkowy nie wysyła takich treści, więc 413 nie potrzebuje CORS. BFF sklepu: treść JSON najwyżej 16 KiB sprawdzana przed odczytem i w trakcie. Ingress (tylko chart): middleware Traefika `buffering` na hoście `api.` (1 MiB; osobna ścieżka uploadu 71 MiB) i na ścieżce `/api/` hosta sklepu (1 MiB), więc wolna treść nie dochodzi do wątków API; strony HTML i RSC sklepu bez buforowania (E4). |
+| D10 | **Treść żądania (SA-12, #413 SR-3).** API (Caddy, działa też w compose): najwyżej 1 MiB; wyjątek tylko `POST` na dokładnych ścieżkach uploadu `/api/v1/admin/product-images` i `/api/v1/admin/profile/avatar` (ścieżka jak wysłana, z rozróżnieniem wielkości liter): 71 MiB, czyli powyżej `post_max_size` 70 MiB, więc za duży plik nadal daje 422 z kontrolera (z nagłówkami CORS panelu); nagłówki w 10 s, treść w 60 s (FrankenPHP ≥ 1.13.5, GHSA-j45x-h238-h4xx). Przekroczenie 1 MiB: 413 problem JSON z polskim `detail` z Caddy (`handle_errors`), a przy treści chunked 413 `text/plain` z FrankenPHP; żaden klient przeglądarkowy nie wysyła takich treści, więc 413 nie potrzebuje CORS. BFF sklepu: treść JSON najwyżej 16 KiB sprawdzana przed odczytem i w trakcie. Ingress (tylko chart): middleware Traefika `buffering` na hoście `api.` (1 MiB; osobne ścieżki uploadu 71 MiB) i na ścieżce `/api/` hosta sklepu (1 MiB), więc wolna treść nie dochodzi do wątków API; strony HTML i RSC sklepu bez buforowania (E4). |
 | D11 | **Polityka haseł Keycloaka (B6, SA-08):** oba realmy `length(12) and maxLength(128) and notUsername and notEmail`, `backoffice` dodatkowo `passwordHistory(5)`; bez listy zakazanych haseł (poza zakresem). Plik realmu ma `passwordPolicy`; chart kopiuje ją z pliku do `<realm>.settings.json`, więc Job `keycloak-config` ustawia ją przy każdym uruchomieniu także w istniejącym realmie. Istniejące hasła działają do następnej zmiany hasła. Compose importuje realm tylko przy pustym wolumenie Keycloaka: lokalny stos sprzed zmiany wymaga `make down` z usunięciem wolumenów. |
 | D13 | **Błędny token bez zdarzenia Sentry i bez zrzutu logów (SA-18):** logi weryfikacji tokenu dostępu trafiają do kanału Monologa `security`, który pomija handler `sentry` i który nie uruchamia zrzutu `fingers_crossed` w `prod` (osobny handler JSON od `warning`, jak kanał `cache`). |
 | D14 | **Sklep przekazuje adres klienta w każdym wywołaniu API koszyka** (`forwardingClientIp`, jak kasa i płatność), bo L2 i L3 liczą po adresie. Bez tego w `prod` wszystkie koszyki dzieliłyby jeden limit adresu sklepu. |
@@ -143,9 +143,9 @@ Limity L2, L3 i L6 liczą po adresie z `ClientIp`, jak limity HARDENING (D2 i D3
   strefa z nadpisanym nagłówkiem `Host` albo Worker) może nieść `CF-Connecting-IP` wybrany przez nadawcę; weryfikacja
   z #179 objęła tylko strefę sklepu. Gdyby mógł, jedna maszyna miałaby dowolną liczbę kluczy limitów L2, L3 i L6.
   Zamyka to sprawdzanie strefy na originie („Poza zakresem”). Wywołujący z wnętrza klastra może podać dowolny adres
-  (HARDENING D2). Atakujący z wieloma prawdziwymi adresami ma tyle kluczy, ile adresów IPv4 albo prefiksów /64.
+  (HARDENING D2). Atakujący z wieloma prawdziwymi adresami ma tyle kluczy, ile adresów IPv4 albo prefiksów /56.
 - **Wspólny adres.** Osoby za jednym adresem (NAT firmy albo uczelni, CGNAT operatora komórkowego) dzielą limity;
-  w IPv6 urządzenie albo sieć domowa ma zwykle własny prefiks /64.
+  w IPv6 urządzenie albo sieć domowa ma zwykle własny prefiks /56 (identity-hardening D14).
 
 | Limit na adres | Kiedy trafia w niego uczciwy klient | Skutek |
 |---|---|---|
@@ -227,7 +227,7 @@ Odczyty koszyka (bez kodu) i trasy klienta bez limitu. D15 dla pustego koszyka g
 1. (wartości `when@test`) Żądanie ponad limit zakładania to 429 z `Retry-After`; inny adres przechodzi.
 2. Zmiany koszyka ponad limit to 429; `POST`, `PUT` i `DELETE` liczą się do jednego licznika.
 3. Próby obejścia: inny koszyk tego samego adresu (limit zmian jest na adres, nie na koszyk); adres IPv6 z tego samego
-   /64; `CF-Connecting-IP` podany przy pustym `CLIENT_IP_HEADER` (ignorowany); nagłówek z dwoma adresami albo
+   /56; `CF-Connecting-IP` podany przy pustym `CLIENT_IP_HEADER` (ignorowany); nagłówek z dwoma adresami albo
    śmieciem (adres połączenia); wielkość liter identyfikatora koszyka w ścieżce; żądanie odrzucone walidacją (422)
    też zużywa limit.
 4. 429 nie zakłada koszyka ani nie zmienia linii.
@@ -257,7 +257,7 @@ limiterów tras (`RateLimitSubscriber`), nie kontrolera. Treść odpowiedzi podg
 1. (`when@test`) Podgląd z kodem ponad limit to 429 przed wyceną; odczyt bez kodu z tego adresu nadal 200.
 2. Próby obejścia, każda zużywa ten sam licznik: inny koszyk gościa; przełączanie tras gościa i klienta (`/me/cart`)
    z jednego adresu; kod małymi literami, z odstępami ASCII i NBSP na brzegach, ten sam kod powtórzony;
-   `discountCode` jako tablica albo za długi (400); adres z tego samego /64; podrobiony `CF-Connecting-IP` jak w L2.
+   `discountCode` jako tablica albo za długi (400); adres z tego samego /56; podrobiony `CF-Connecting-IP` jak w L2.
 3. `?discountCode=` nie zużywa limitu i daje koszyk bez kodu jak dziś.
 4. Równoległa seria podglądów nie przekracza limitu (L1).
 
@@ -412,7 +412,7 @@ hosta sklepu; każda nowa reguła ma te same middleware co jej host, w tym `ipal
    innych tras mają limit 1 MB.
 3. Compose: treść wysyłana wolniej niż limit kończy się zamknięciem połączenia najpóźniej po 60 s, a `/health` odpowiada
    najpóźniej po tym czasie.
-4. Render chartu (`infra/k8s/tests`): ingress `api` ma `buffering` 1 MiB, a jego ścieżka uploadu 71 MiB; ścieżka
+4. Render chartu (`infra/k8s/tests`): ingress `api` ma `buffering` 1 MiB, a jego ścieżki uploadu 71 MiB; ścieżka
    `/api/` hosta sklepu ma `buffering` 1 MiB, a reszta hosta sklepu, `admin`, `auth` i `img` go nie mają. Każdy
    Ingress i każda jego reguła w renderze `prod`, także nowe, ma `ipallowlist`.
 5. Test dymny k3d (`infra/k8s/smoke/checks.py`): treść 2 MiB do `/api/checkout` sklepu i do `/api/v1/orders` przez
@@ -534,7 +534,7 @@ przeczy nowemu zachowaniu:
 
 ## Ryzyka i ograniczenia
 
-- Limity na adres nie zatrzymują atakującego z wieloma adresami; IPv6 liczy się prefiksem /64, a pula /48 daje 65 536
+- Limity na adres nie zatrzymują atakującego z wieloma adresami; IPv6 liczy się prefiksem /56, a pula /48 daje 256
   kluczy. Następny krok to CAPTCHA w kasie gościa albo reguły Cloudflare (poza zakresem).
 - Klienci za wspólnym NAT dzielą limity adresu (L2, L3, L6), jak limit złożenia z HARDENING; skutki: „Adres klienta”.
 - Kod rabatowy słownikowy da się odgadnąć mimo limitu (niecała godzina z jednego adresu dla słownika 80 haseł);

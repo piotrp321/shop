@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +30,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class CategoryManagementEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
     private const string SPORT = '00000000-0000-4000-8000-000000000001';
     private const string RUN = '00000000-0000-4000-8000-000000000002';
@@ -51,8 +55,8 @@ final class CategoryManagementEndpointTest extends WebTestCase
      */
     public static function rolesWithoutTheRight(): iterable
     {
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
         yield 'no staff role' => [[]];
     }
 
@@ -63,7 +67,7 @@ final class CategoryManagementEndpointTest extends WebTestCase
     public function testOtherStaffMayNotChangeTheTreeAndAreAskedBeforeTheBody(array $roles): void
     {
         $this->sportTree();
-        $token = TestTokenFactory::staff($roles);
+        $token = self::staffWithRoles($roles);
 
         $this->request('POST', '/api/v1/admin/categories', '{"garbage"', $token);
         $this->assertProblem(403);
@@ -82,8 +86,8 @@ final class CategoryManagementEndpointTest extends WebTestCase
      */
     public static function managers(): iterable
     {
-        yield 'admin' => ['admin'];
-        yield 'marketing' => ['marketing'];
+        yield 'admin' => [DefaultStaffRoles::ADMINISTRATOR];
+        yield 'marketing' => [DefaultStaffRoles::MARKETING];
     }
 
     #[DataProvider('managers')]
@@ -291,17 +295,17 @@ final class CategoryManagementEndpointTest extends WebTestCase
         $this->product($shoes);
         $this->product($run, [$shoes], ProductStatus::Draft);
 
-        $this->request('DELETE', '/api/v1/admin/categories/'.self::SHOES.'?version=1', null, TestTokenFactory::staff(['marketing']));
+        $this->request('DELETE', '/api/v1/admin/categories/'.self::SHOES.'?version=1', null, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         $problem = $this->assertProblem(409);
         self::assertSame(self::PREFIX.'category-not-empty', $problem['type']);
         self::assertSame('Przenieś produkty do innej kategorii, zanim usuniesz tę.', $problem['detail']);
         self::assertSame(['value' => 0, 'capped' => false], $problem['subcategoryCount']);
         self::assertSame(['value' => 2, 'capped' => false], $problem['productCount']);
 
-        $this->request('DELETE', '/api/v1/admin/categories/'.self::RUN.'?version=1', null, TestTokenFactory::staff(['marketing']));
+        $this->request('DELETE', '/api/v1/admin/categories/'.self::RUN.'?version=1', null, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         self::assertSame(['value' => 1, 'capped' => false], $this->assertProblem(409)['subcategoryCount']);
 
-        $this->request('DELETE', '/api/v1/admin/categories/'.self::TOURISM.'?version=1', null, TestTokenFactory::staff(['marketing']));
+        $this->request('DELETE', '/api/v1/admin/categories/'.self::TOURISM.'?version=1', null, self::staffWithRoles([DefaultStaffRoles::MARKETING]));
         self::assertResponseStatusCodeSame(204);
         $this->assertNotStored();
         self::assertSame(3, $this->connection->fetchOne('SELECT count(*) FROM catalog_category'));
@@ -343,7 +347,7 @@ final class CategoryManagementEndpointTest extends WebTestCase
         self::assertSame(2, $plain[0]['version']);
         self::assertSame(1, $plain[1]['version']);
 
-        $this->request('GET', '/api/v1/admin/categories?withCounts=true', null, TestTokenFactory::staff(['warehouse']));
+        $this->request('GET', '/api/v1/admin/categories?withCounts=true', null, self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]));
         self::assertResponseStatusCodeSame(200);
         $counted = $this->decode();
         self::assertIsArray($counted[0]);
@@ -399,7 +403,7 @@ final class CategoryManagementEndpointTest extends WebTestCase
 
     private function save(Category $category): Category
     {
-        new DoctrineCategoryRepository($this->entityManager())->save($category);
+        new DoctrineCategoryRepository($this->entityManager(), new SystemClock())->save($category);
 
         return $category;
     }
@@ -430,7 +434,7 @@ final class CategoryManagementEndpointTest extends WebTestCase
      */
     private function tree(): array
     {
-        $this->request('GET', '/api/v1/admin/categories', null, TestTokenFactory::staff(['support']));
+        $this->request('GET', '/api/v1/admin/categories', null, self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertResponseStatusCodeSame(200);
         /** @var list<array<string, mixed>> $tree */
         $tree = $this->decode();
@@ -456,9 +460,9 @@ final class CategoryManagementEndpointTest extends WebTestCase
      *
      * @return array<mixed>
      */
-    private function send(string $method, string $path, array $body, string $role = 'admin'): array
+    private function send(string $method, string $path, array $body, string $role = DefaultStaffRoles::ADMINISTRATOR): array
     {
-        return $this->request($method, $path, json_encode($body, \JSON_THROW_ON_ERROR), TestTokenFactory::staff([$role]));
+        return $this->request($method, $path, json_encode($body, \JSON_THROW_ON_ERROR), self::staffWithRoles([$role]));
     }
 
     /**

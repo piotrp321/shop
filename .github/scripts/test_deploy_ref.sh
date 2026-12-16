@@ -38,11 +38,11 @@ c3="$(commit three)"
 # values <sha> <letter> <file>: the file the generator writes for the commit, with digests made of the letter.
 values() {
   digest="sha256:$(printf '%064d' 0 | tr 0 "$2")"
-  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" sh "$generator" "$1" "$3"
+  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" DIGEST_KEYCLOAK="$digest" sh "$generator" "$1" "$3"
 }
 values_profiler() {
   digest="sha256:$(printf '%064d' 0 | tr 0 e)"
-  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" DIGEST_PROFILER="$digest" sh "$generator" "$1" "$2"
+  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" DIGEST_KEYCLOAK="$digest" DIGEST_PROFILER="$digest" sh "$generator" "$1" "$2"
 }
 values "$c1" a "$tmp/v1.yaml"
 values "$c3" b "$tmp/v3.yaml"
@@ -91,8 +91,8 @@ if [ "$(git -C "$tmp/remote.git" rev-parse "$snap1^{tree}")" = "$(expected_tree 
   ok "the tree of the snapshot is the tree of the commit plus values-images.yaml"; else
   fail "tree" "the tree of the snapshot differs"; fi
 message="$(git -C "$tmp/remote.git" log -1 --format=%B "$snap1")"
-if printf '%s' "$message" | grep -qF "source: $c1" && [ "$(printf '%s' "$message" | grep -c 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')" -eq 4 ]; then
-  ok "the message has the source commit and the four digests"; else
+if printf '%s' "$message" | grep -qF "source: $c1" && [ "$(printf '%s' "$message" | grep -c 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')" -eq 5 ]; then
+  ok "the message has the source commit and the five digests"; else
   fail "message" "$message"; fi
 [ -n "$(git -C "$tmp/remote.git" log -1 --format=%an "$snap1")" ] && ok "the snapshot has an author although none is configured" || fail "author" "empty"
 

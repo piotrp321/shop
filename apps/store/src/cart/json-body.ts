@@ -4,7 +4,10 @@ export const BODY_TOO_LARGE = "Treść żądania jest za duża.";
 /** The limit of a JSON body of the cart, checkout and payment routes. */
 export const MAX_JSON_BODY_BYTES = 16 * 1024;
 
-/** `text` is the body as UTF-8; `unreadable` is a body that could not be read to its end (the connection broke). */
+/**
+ * `text` is the body as UTF-8; `unreadable` is a body that could not be read to its end (the connection broke) or that
+ * is not UTF-8 (a replacement character would reach the API as text the customer never wrote).
+ */
 export type BodyText = { kind: "text"; text: string } | { kind: "too_large" } | { kind: "unreadable" };
 
 /**
@@ -43,5 +46,9 @@ export async function readBodyText(request: Request, maxBytes: number): Promise<
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { kind: "text", text: new TextDecoder().decode(bytes) };
+  try {
+    return { kind: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { kind: "unreadable" };
+  }
 }

@@ -11,6 +11,16 @@ export const ORDER_STATUS_LABELS: Record<CustomerOrderStatus, string> = {
   returned: "Zwrócone",
 };
 
+/** The pill of each status in the list of orders, as the statuses of the template account. */
+export const ORDER_STATUS_BADGES = {
+  new: "fade-primary",
+  paid: "fade-primary",
+  shipped: "fade-primary",
+  delivered: "fade-success",
+  cancelled: "fade-dark",
+  returned: "fade-dark",
+} as const satisfies Record<CustomerOrderStatus, string>;
+
 const warsawDate = new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", day: "numeric", month: "long", year: "numeric" });
 
 /**

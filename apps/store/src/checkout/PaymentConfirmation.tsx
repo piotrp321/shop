@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getPaymentStatus, type PaymentStatusReadResult, type PaymentStatusView, startPayment } from "@/api/client";
 import { SessionExpired } from "@/cart/messages";
 import { formatPrice } from "@/catalog/format-price";
-import { ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { BLOCKED_CHOICE, blockedRadio, RADIO, RADIO_CARD } from "@/components/LockableFields";
+import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { ArrowLeft, Lock } from "lucide-react";
 import { formatDeadlineTime } from "./format-time";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
@@ -100,6 +103,8 @@ export function PaymentConfirmation({
   const attempt = useRef<{ provider: string; key: string } | null>(null);
   // Only the newest read may change the page.
   const newestRead = useRef(0);
+  // A payment being started: a second activation before the page renders `busy` sends nothing.
+  const paying = useRef(false);
 
   const awaited = isAwaited(view);
 
@@ -139,18 +144,18 @@ export function PaymentConfirmation({
     };
   }, [awaited, windowOpen, windowId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
   }, [attention]);
 
   // The refresh by itself never moves the focus, except off an element that it removed: that goes to the heading.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (polled && !polled.active.isConnected && document.activeElement === document.body) document.getElementById(HEADING_ID)?.focus();
   }, [polled]);
 
   // After a check on request the focus was where the customer left it (on the button, or lost with it): it stays on the
   // button when that is still on the screen, and goes to the heading when it is not.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (checked > 0) (checkRef.current ?? document.getElementById(HEADING_ID))?.focus();
   }, [checked]);
 
@@ -183,8 +188,13 @@ export function PaymentConfirmation({
     if (keepsFocus) setChecked((count) => count + 1);
   }
 
-  async function pay() {
-    if (busy) return;
+  /**
+   * Starts the payment. The button keeps the focus while the request runs (`aria-disabled`, #861); after the answer the
+   * focus goes to what tells it only when it is still on the button or was lost with it (F2): a customer who moved on
+   * keeps the focus where it is.
+   */
+  async function pay(trigger: HTMLElement) {
+    if (busy || paying.current) return;
     if (provider === null) {
       setProviderError(CHOOSE_PROVIDER);
       focus(firstProviderId);
@@ -192,6 +202,7 @@ export function PaymentConfirmation({
     }
     const key = attempt.current?.provider === provider ? attempt.current.key : crypto.randomUUID();
     attempt.current = { provider, key };
+    paying.current = true;
     setBusy(true);
     setMessage(null);
     setProviderError(null);
@@ -262,8 +273,10 @@ export function PaymentConfirmation({
         setMessage(START_FAILED);
         break;
     }
+    paying.current = false;
     setBusy(false);
-    focus(attentionTarget);
+    const active = document.activeElement;
+    if (active === trigger || active === document.body || active === null) focus(attentionTarget);
   }
 
   const status = view.kind === "ok" ? view.status : null;
@@ -280,10 +293,11 @@ export function PaymentConfirmation({
       busy={busy}
       label={label}
       onChange={(code) => {
+        if (busy) return;
         setProvider(code);
         setProviderError(null);
       }}
-      onPay={() => void pay()}
+      onPay={(trigger) => void pay(trigger)}
     />
   );
   const checkButton = (
@@ -301,99 +315,131 @@ export function PaymentConfirmation({
   );
 
   return (
-    <ScreenMain className="items-start gap-4">
-      <ScreenTitle id={HEADING_ID} tabIndex={-1}>
-        {closed ? "Zamówienie" : "Dziękujemy za zamówienie"}
-      </ScreenTitle>
-      {showsFacts ? (
-        <>
-          <p>
-            Numer zamówienia: <strong data-testid="order-number">{status?.orderNumber ?? order.number}</strong>
-          </p>
-          <p>
-            Kwota brutto: <strong data-testid="order-total">{formatPrice(total.gross, total.currency)}</strong>
-          </p>
-          <p>Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim w każdej chwili. Wysłaliśmy go też e-mailem.</p>
-          {/* A full load: the status page reads the token of the fragment when it starts. */}
-          <Button asChild variant="link" className="-mt-2 px-0 underline">
-            <a href={statusHref}>Status zamówienia</a>
-          </Button>
-        </>
-      ) : null}
-      {message ? (
-        <Alert id={MESSAGE_ID} variant="destructive" tabIndex={-1}>
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
-      ) : null}
+    <ScreenMain>
+      <ScreenHead crumbs={[{ name: "Potwierdzenie zamówienia" }]} step={closed ? undefined : 3}>
+        <ScreenTitle id={HEADING_ID} tabIndex={-1}>
+          {closed ? "Zamówienie" : "Dziękujemy za zamówienie"}
+        </ScreenTitle>
+      </ScreenHead>
+      <ScreenBody className="flex flex-col gap-6">
+        {showsFacts ? (
+          // The template's order overview: the facts of the order in one card, two columns on a phone.
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border shadow-card md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+            <OverviewFact label="Numer zamówienia">
+              <span data-testid="order-number">{status?.orderNumber ?? order.number}</span>
+            </OverviewFact>
+            <OverviewFact label="Kwota brutto">
+              <span data-testid="order-total">{formatPrice(total.gross, total.currency)}</span>
+            </OverviewFact>
+            <OverviewFact label="E-mail" className="max-md:col-span-2">
+              {order.email}
+            </OverviewFact>
+          </dl>
+        ) : null}
+        <div className="grid items-start gap-6 lg:grid-cols-12 lg:gap-8">
+          <Panel as="section" aria-labelledby="payment-title" className="flex min-w-0 flex-col items-start gap-4 lg:col-span-7">
+            <PanelTitle id="payment-title">Płatność</PanelTitle>
+            {message ? (
+              <Alert id={MESSAGE_ID} variant="destructive" tabIndex={-1}>
+                <AlertDescription>{message}</AlertDescription>
+              </Alert>
+            ) : null}
 
-      {view.kind === "failed" ? (
-        <div className="flex flex-col items-start gap-3">
-          {/* Gone while the check runs, back after a failed one; the button and its focus stay. */}
-          {busy ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>{READ_FAILED}</AlertDescription>
-            </Alert>
-          )}
-          {checkButton}
-        </div>
-      ) : null}
-      {view.kind === "unauthorized" ? (
-        <Alert id={MESSAGE_ID} variant="destructive" tabIndex={-1}>
-          <AlertDescription>
-            <SessionExpired returnTo={CONFIRMATION_PATH} />
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {view.kind === "not_found" ? (
-        <Alert id={MESSAGE_ID} variant="destructive" tabIndex={-1}>
-          <AlertDescription>{NOT_FOUND}</AlertDescription>
-        </Alert>
-      ) : null}
+            {view.kind === "failed" ? (
+              <div className="flex flex-col items-start gap-3">
+                {/* Gone while the check runs, back after a failed one; the button and its focus stay. */}
+                {busy ? null : (
+                  <Alert variant="destructive">
+                    <AlertDescription>{READ_FAILED}</AlertDescription>
+                  </Alert>
+                )}
+                {checkButton}
+              </div>
+            ) : null}
+            {view.kind === "unauthorized" ? (
+              <Alert id={MESSAGE_ID} variant="destructive" tabIndex={-1}>
+                <AlertDescription>
+                  <SessionExpired returnTo={CONFIRMATION_PATH} />
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            {view.kind === "not_found" ? (
+              <Alert id={MESSAGE_ID} variant="destructive" tabIndex={-1}>
+                <AlertDescription>{NOT_FOUND}</AlertDescription>
+              </Alert>
+            ) : null}
 
-      {/* The one region of the status sentences: present from the first render, empty when there is no status. The
-          negative margin takes back the gap of the empty one. */}
-      <div role="status" data-testid="payment-status" className="flex flex-col items-start gap-4 empty:-mb-4">
-        {status && phase === "paid" ? <p>Płatność przyjęta. Potwierdzenie wysłaliśmy na adres {order.email}.</p> : null}
-        {status && phase === "cancelled" ? <p>Zamówienie zostało anulowane.</p> : null}
-        {status && phase === "pending" ? (
-          <>
-            <p>Opłać do {formatDeadlineTime(status.paymentDeadline)}</p>
-            <p>Czekamy na potwierdzenie płatności…</p>
-            {windowOpen ? null : <p>Nie mamy jeszcze potwierdzenia płatności.</p>}
-          </>
-        ) : null}
-        {status && phase === "after_deadline" ? (
-          <p>Minął termin płatności. Jeśli zapłaciłeś, czekamy na potwierdzenie; w przeciwnym razie zamówienie zostanie anulowane.</p>
-        ) : null}
-        {status && phase === "retry" ? (
-          <>
-            <p>Opłać do {formatDeadlineTime(status.paymentDeadline)}</p>
-            {status.latestPayment?.status === "failed" ? <p>Płatność nie powiodła się.</p> : null}
-          </>
-        ) : null}
-      </div>
-      {status && phase === "pending" ? (
-        <>
-          {status.latestPayment?.resumeUrl ? (
-            <Button asChild variant="link" className="px-0 underline">
-              <a href={status.latestPayment.resumeUrl}>Wróć do płatności</a>
-            </Button>
-          ) : null}
-          {windowOpen ? null : (
-            <div className="flex flex-col items-start gap-3">
-              {checkButton}
-              {payForm("Zapłać innym sposobem")}
+            {/* The one region of the status sentences: present from the first render, empty when there is no status. The
+                negative margin takes back the gap of the empty one. */}
+            <div role="status" data-testid="payment-status" className="flex flex-col items-start gap-2 text-ui empty:-mb-4">
+              {status && phase === "paid" ? <p>Płatność przyjęta. Potwierdzenie wysłaliśmy na adres {order.email}.</p> : null}
+              {status && phase === "cancelled" ? <p>Zamówienie zostało anulowane.</p> : null}
+              {status && phase === "pending" ? (
+                <>
+                  <p className="font-semibold">Opłać do {formatDeadlineTime(status.paymentDeadline)}</p>
+                  <p>Czekamy na potwierdzenie płatności…</p>
+                  {windowOpen ? null : <p>Nie mamy jeszcze potwierdzenia płatności.</p>}
+                </>
+              ) : null}
+              {status && phase === "after_deadline" ? (
+                <p>Minął termin płatności. Jeśli zapłaciłeś, czekamy na potwierdzenie; w przeciwnym razie zamówienie zostanie anulowane.</p>
+              ) : null}
+              {status && phase === "retry" ? (
+                <>
+                  <p className="font-semibold">Opłać do {formatDeadlineTime(status.paymentDeadline)}</p>
+                  {status.latestPayment?.status === "failed" ? <p className="text-destructive">Płatność nie powiodła się.</p> : null}
+                </>
+              ) : null}
             </div>
-          )}
-        </>
-      ) : null}
-      {status && phase === "after_deadline" && !windowOpen ? checkButton : null}
-      {status && phase === "retry" ? payForm("Zapłać") : null}
-
-      <Button asChild variant="link" className="px-0 underline">
-        <Link href="/">Wróć do sklepu</Link>
-      </Button>
+            {status && phase === "pending" ? (
+              <>
+                {status.latestPayment?.resumeUrl ? (
+                  <Button asChild variant="link" className="px-0 underline">
+                    <a href={status.latestPayment.resumeUrl}>Wróć do płatności</a>
+                  </Button>
+                ) : null}
+                {windowOpen ? null : (
+                  <div className="flex w-full flex-col items-start gap-4">
+                    {checkButton}
+                    {payForm("Zapłać innym sposobem")}
+                  </div>
+                )}
+              </>
+            ) : null}
+            {status && phase === "after_deadline" && !windowOpen ? checkButton : null}
+            {status && phase === "retry" ? payForm("Zapłać") : null}
+          </Panel>
+          <Panel as="aside" aria-labelledby="payment-next-title" className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+            <PanelTitle id="payment-next-title">Co dalej</PanelTitle>
+            {showsFacts ? (
+              <>
+                <p className="text-ui text-muted-foreground">Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim w każdej chwili. Wysłaliśmy go też e-mailem.</p>
+                {/* A full load: the status page reads the token of the fragment when it starts. */}
+                <Button asChild className="self-start">
+                  <a href={statusHref}>Status zamówienia</a>
+                </Button>
+              </>
+            ) : null}
+            <Button asChild variant="outline" className="self-start">
+              <Link href="/">
+                <ArrowLeft aria-hidden strokeWidth={1.75} />
+                Wróć do sklepu
+              </Link>
+            </Button>
+          </Panel>
+        </div>
+      </ScreenBody>
     </ScreenMain>
+  );
+}
+
+/** A fact of the order overview: the small uppercase label over the value (`.order-overview`). */
+function OverviewFact({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("min-w-0 bg-card px-5 py-[1.125rem]", className)}>
+      <dt className="text-[0.6875rem] font-semibold tracking-[0.1em] text-muted-foreground uppercase">{label}</dt>
+      <dd className="mt-1.5 font-semibold tabular-nums wrap-anywhere">{children}</dd>
+    </div>
   );
 }
 
@@ -412,7 +458,7 @@ function PayForm({
   busy: boolean;
   label: string;
   onChange: (code: string) => void;
-  onPay: () => void;
+  onPay: (trigger: HTMLElement) => void;
 }) {
   if (providers === null || providers.length === 0) {
     return (
@@ -422,20 +468,20 @@ function PayForm({
     );
   }
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div className="flex w-full flex-col gap-4">
       <div
         role="radiogroup"
         aria-labelledby="payment-provider-label"
         aria-required="true"
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? PROVIDER_ERROR_ID : undefined}
-        className="flex flex-col gap-1"
+        className="flex flex-col gap-2.5"
       >
-        <span id="payment-provider-label" className="mb-1 text-ui font-semibold">
+        <span id="payment-provider-label" className="text-ui font-semibold">
           Sposób płatności
         </span>
         {providers.map(({ code, name }) => (
-          <Label key={code} htmlFor={`${PROVIDER_PREFIX}${code}`} className="min-h-11 gap-3 text-ui font-normal">
+          <Label key={code} htmlFor={`${PROVIDER_PREFIX}${code}`} className={cn(RADIO_CARD, busy && BLOCKED_CHOICE)}>
             <input
               id={`${PROVIDER_PREFIX}${code}`}
               type="radio"
@@ -443,9 +489,10 @@ function PayForm({
               value={code}
               checked={value === code}
               onChange={() => onChange(code)}
-              className="size-5 accent-foreground"
+              {...blockedRadio(busy)}
+              className={RADIO}
             />
-            {name}
+            <span className="flex-1 font-semibold">{name}</span>
           </Label>
         ))}
         {error ? (
@@ -454,7 +501,9 @@ function PayForm({
           </p>
         ) : null}
       </div>
-      <Button type="button" disabled={busy} onClick={onPay}>
+      {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus for the time of the request (#861). */}
+      <Button type="button" size="lg" className="w-full" aria-disabled={busy || undefined} onClick={(event) => onPay(event.currentTarget)}>
+        <Lock aria-hidden strokeWidth={1.75} />
         {label}
       </Button>
     </div>

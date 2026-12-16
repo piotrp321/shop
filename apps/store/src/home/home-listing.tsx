@@ -4,18 +4,19 @@ import { isPastLastPage } from "@/catalog/catalog-href";
 import { CatalogListing } from "@/catalog/CatalogListing";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
 import { defaultSort, invalidFilterExit, isRefined, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
-import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
+import { type ListingResult, loadListingForRequest } from "@/catalog/load-listing";
 import { buildCatalogMetadata } from "@/catalog/page-metadata";
 import { serializeJsonLd } from "@/catalog/product-json-ld";
 import { buildHomeJsonLd } from "@/seo/home-json-ld";
 import { readStoreUrl } from "@/seo/store-url";
-import { HomeIntro } from "./HomeIntro";
+import { type HomeIntroData, loadHomeIntro } from "./home-data";
+import { hasIntro, HomeIntro } from "./HomeIntro";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
 
 /** The list of all products on `/` (`page` absent) or `/<page>`: a listing, an invalid filter, or `null` (404). */
 export type Home =
-  | { kind: "ok"; listing: Extract<CatalogResult, { kind: "ok" }>; state: ListingState; page: number | undefined }
+  | { kind: "ok"; listing: Extract<ListingResult, { kind: "ok" }>; state: ListingState; page: number | undefined }
   | { kind: "invalid-filter"; state: ListingState; page: number | undefined };
 
 /**
@@ -27,7 +28,7 @@ export async function readHome(query: SearchParams, page?: number): Promise<Home
   const state = readListingState(query, "list", { page });
   const apiQuery = toApiQuery(state);
   if (apiQuery === null) return { kind: "invalid-filter", state, page };
-  const listing = await loadCatalogForRequest(apiQuery);
+  const listing = await loadListingForRequest(apiQuery);
   if (listing.kind !== "ok") return { kind: "invalid-filter", state, page };
   return isPastLastPage(page, listing.products.pageCount) ? null : { kind: "ok", listing, state, page };
 }
@@ -37,7 +38,7 @@ export function homeMetadata(home: Home): Metadata {
 }
 
 /**
- * The default state of the listing, the one that gets the hero and the department tiles: the first page, no filter and
+ * The default state of the listing, the one that gets the hero, the department tiles and the sections: the first page, no filter and
  * the default sort (`sort` absent or `nazwa`, which a filter form without JavaScript always sends). `isRefined` (noindex,
  * canonical) is not used as it is: it counts every `sort`.
  */
@@ -46,11 +47,26 @@ function isDefaultState(state: ListingState): boolean {
   return !isRefined(withoutDefaultSort) && state.page === undefined;
 }
 
-export function HomeListing({ home, tree }: { home: Home; tree: CategoryNode[] }) {
+/** Whether a query is the default state of `/` that gets the content, decided before the listing is read (so both reads can start together). */
+export function isDefaultQuery(query: SearchParams): boolean {
+  const state = readListingState(query, "list", {});
+  return toApiQuery(state) !== null && isDefaultState(state);
+}
+
+/**
+ * The content above the listing (the banners, the featured departments, the product sections) in the default state of
+ * a listing that has results; `null` in any other state, so those pages do not read the content. A failed read throws.
+ */
+export async function readHomeIntro(home: Home, tree: CategoryNode[]): Promise<HomeIntroData | null> {
+  return home.kind === "ok" && isDefaultState(home.state) ? loadHomeIntro(tree) : null;
+}
+
+export function HomeListing({ home, introData }: { home: Home; introData?: HomeIntroData | null }) {
   if (home.kind === "invalid-filter") {
     return <InvalidFilter exit={invalidFilterExit("/", home.state)} />;
   }
-  const intro = isDefaultState(home.state) ? <HomeIntro categories={tree} /> : undefined;
+  // Without anything to show the listing is the page and keeps its h1.
+  const intro = introData != null && hasIntro(introData) ? <HomeIntro {...introData} /> : undefined;
   // The structured data of the store belongs to the listing (with results or an empty one), not to the error page above.
   return (
     <>

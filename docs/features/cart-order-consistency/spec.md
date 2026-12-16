@@ -20,7 +20,7 @@ Nazwy przebiegów używane w tej specyfikacji i w testach E2E (`e2e/tests/cart-o
 | # | Przebieg |
 |---|---|
 | R1 | Kasa wczytana z dwoma wariantami w tej samej cenie; druga karta zamienia ich ilości (ta sama kwota); pierwsza karta wysyła zamówienie. |
-| R2 | Kasa wczytana z 1 szt.; druga karta zmienia ilość na 3; pierwsza karta wysyła zamówienie. |
+| R2 | Kasa wczytana z 1 szt.; druga karta zmienia ilość na 2 (poniżej progu promocji koszykowej demo); pierwsza karta wysyła zamówienie. |
 | R3 | Zmiana ilości na stronie koszyka jest w drodze; druga karta otwiera kasę i wysyła zamówienie; potem zapis dociera. |
 | R4 | Kasa gościa wczytana i wypełniona; druga karta loguje klienta; pierwsza karta wysyła zamówienie. |
 | R5 | Kasa konta A; druga karta przelogowuje na konto B z tymi samymi pozycjami i kwotą; pierwsza karta wysyła zamówienie. |
@@ -218,16 +218,7 @@ adresu i znacznika drugiego konta.
 
 ## Granica ochrony zamówienia
 
-Gwarancja: zamówienie powstaje tylko wtedy, gdy koszyk na serwerze ma w chwili złożenia te same pozycje i ilości, co
-podsumowanie pokazane w kasie, ta sama jest kwota do zapłaty i ten sam kupujący (gość albo to samo konto). Obejmuje każdą drogę
-otwarcia kasy (link, nowa karta, wstecz i dalej) i zmianę z innej karty, przeglądarki albo urządzenia.
-
-Poza gwarancją:
-
-- Zmiana zlecona w innej karcie, która nie dotarła do serwera przed zamówieniem (R3): zamówienie jest zgodne z kasą,
-  a spóźniony zapis trafia w opróżniony koszyk (zmiana ilości: 404, usunięcie: 200 bez zmian, dodanie: nowa pozycja w koszyku).
-- Dwie zmiany cen, które się znoszą przy tej samej kwocie i tych samych ilościach.
-- Przeładowanie albo zamknięcie karty koszyka w trakcie zapisu: akcje jeszcze niewysłane przepadają (bez zmian).
+Opis gwarancji i jej wyłączeń: `docs/features/checkout/spec.md`, „Granica ochrony zamówienia”.
 
 ## Testy
 
@@ -241,7 +232,8 @@ Poza gwarancją:
 - **Funkcjonalne:** wiersz dla każdego naruszenia z tabeli Z1 na obu endpointach (`OrderRequestViolationCases`;
   zestaw `InputContract` obejmuje tylko parametry zapytania i nagłówki, nie treść żądania), 409 `cart-changed` dla gościa i klienta, dopasowanie bez względu na wielkość liter
   i kolejność.
-- **Współbieżność** (`PlaceOrderConcurrencyTest`, osobne procesy, 5 rund, kontrole po rundzie jak O1–O7):
+- **Współbieżność** (`PlaceOrderConcurrencyTest`, osobne procesy; O5, O8–O10 i O12 w obu wymuszonych kolejnościach
+  blokady koszyka, O11 w 5 rundach; kontrole po przebiegu jak O1–O7, `docs/features/checkout/spec.md`):
 
   | ID | Scenariusz | Oczekiwany wynik |
   |---|---|---|
@@ -249,10 +241,10 @@ Poza gwarancją:
   | O9 | złożenie równolegle z dodaniem innego wariantu | albo zamówienie z liniami z listy i koszyk z samą nową linią, albo `CartContentChanged` i koszyk z obiema; nigdy zamówienie z dodaną linią ani utracona linia |
   | O10 | złożenie koszyka z dwiema liniami równolegle z usunięciem jednej | albo zamówienie z obiema i pusty koszyk (usunięcie brakującej linii kończy się bez zmian), albo `CartContentChanged` i koszyk z jedną linią |
   | O11 | dwa złożenia z różnymi kluczami z jednego koszyka: lista aktualna i lista nieaktualna | dokładnie jedno zamówienie, z listą aktualną; nieaktualne dostaje `CartContentChanged` albo `CartEmpty` |
-  | O5 (zmiana) | złożenie klienta równolegle ze scaleniem koszyka gościa; rundy nieparzyste z listą sprzed scalenia, parzyste z listą po scaleniu | zamówienie dokładnie z listy żądania albo `CartContentChanged` i wszystkie linie w koszyku; żadna linia nie ginie, brak zakleszczeń |
+  | O5 (zmiana) | złożenie klienta równolegle ze scaleniem koszyka gościa, w każdej kolejności z listą sprzed scalenia i z listą po scaleniu | zamówienie dokładnie z listy żądania albo `CartContentChanged` i wszystkie linie w koszyku; żadna linia nie ginie, brak zakleszczeń |
   | O12 | dwa warianty w tej samej cenie, złożenie z listą A × 2, B × 1 równolegle ze zmianą ilości na A × 1, B × 2 (ta sama kwota) | albo zamówienie dokładnie z listy i `CartLineNotFound` zmian, albo `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
 
-  Po każdej rundzie dodatkowo: linie każdego zamówienia testu są równe `expectedLines` żądania, które je złożyło.
+  Po każdym przebiegu dodatkowo: linie każdego zamówienia testu są równe `expectedLines` żądania, które je złożyło.
 
 ### Sklep (Vitest)
 
@@ -277,8 +269,8 @@ Poza gwarancją:
 
 - R1: zamówienie nie powstaje, komunikat wymienia obie pozycje, podsumowanie ma nowe ilości; drugie kliknięcie składa
   zamówienie, a e-mail ma ilości z nowego podsumowania.
-- R2: w chwili pojawienia się komunikatu podsumowanie pokazuje już 3 szt. i nową kwotę; komunikat ma „było 1 szt.,
-  jest 3 szt.”, „Do zapłaty: było …, jest …” i link do koszyka. Także przy 375 px z dotykiem, bez przewijania poziomego.
+- R2: w chwili pojawienia się komunikatu podsumowanie pokazuje już 2 szt. i nową kwotę; komunikat ma „było 1 szt.,
+  jest 2 szt.”, „Do zapłaty: było …, jest …” i link do koszyka. Także przy 375 px z dotykiem, bez przewijania poziomego.
 - R3 (granica): zamówienie zgodne z kasą, spóźniony zapis nie zmienia zamówienia.
 - R4: logowanie w drugiej karcie → brak zamówienia, komunikat z adresem konta, formularz bez pola e-mail z zachowanymi
   danymi; drugie kliknięcie składa zamówienie konta.

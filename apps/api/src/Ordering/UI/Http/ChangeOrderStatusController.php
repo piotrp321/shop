@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\InvalidReturnQuantities;
@@ -26,8 +27,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * A staff member changes the status of an order. The checks run in the order of the specification: the token (401),
- * seeing orders (403, the attribute, before the body), the body (400, 415, 422), the role for the transition of the
- * body (403), the order (404), then its version and status (409). Every response is `private, no-store`
+ * seeing orders (403, the attribute, before the body), the body (400, 415, 422), the permission of the transition of
+ * the body (403), the order (404), then its version and status (409). Every response is `private, no-store`
  * (PrivateResponseCacheSubscriber).
  */
 final class ChangeOrderStatusController
@@ -52,8 +53,8 @@ final class ChangeOrderStatusController
             .'released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is '
             .'due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is '
             .'the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back '
-            .'(`return-quote` gives it beforehand). Administrators and the warehouse ship and deliver, administrators and support cancel '
-            .'and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: '
+            .'(`return-quote` gives it beforehand). Requires `orders.view` and the permission of the transition: `orders.fulfil` to ship '
+            .'and deliver, `orders.cancel` to cancel, `orders.return` to register a return. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: '
             .'an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The '
             .'history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, '
             .'if there is one), a cancellation and a return.',
@@ -66,7 +67,7 @@ final class ChangeOrderStatusController
             new OA\Response(response: 200, description: 'The order as saved.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrder')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see orders, or may not make this change (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `orders.view` permission, or the permission of the transition: `orders.fulfil` to ship or deliver, `orders.cancel` to cancel, `orders.return` to register a return (problem details).'),
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The order changed since the given version, its status does not allow the change, or the picking plan of a shipment no longer fits the stock (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -74,7 +75,7 @@ final class ChangeOrderStatusController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::VIEW_ORDERS)]
+    #[IsGranted(PermissionCatalog::ORDERS_VIEW)]
     public function __invoke(
         string $orderId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

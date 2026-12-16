@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Application\Port\ProductSearch;
 use App\Catalog\Application\Search\ProductSearchCriteria;
+use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchResult;
 use App\Catalog\Application\Search\SearchUnavailable;
@@ -44,6 +45,21 @@ final class ProductListOverloadTest extends WebTestCase
             public function search(ProductSearchCriteria $criteria): SearchResult
             {
                 return $this->test->searched();
+            }
+
+            public function facets(ProductSearchCriteria $criteria): SearchFacets
+            {
+                throw new \LogicException('Not used.');
+            }
+
+            public function suggest(string $phrase, int $limit): array
+            {
+                throw new \LogicException('Not used.');
+            }
+
+            public function similar(string $productId, int $limit): array
+            {
+                throw new \LogicException('Not used.');
             }
         });
     }

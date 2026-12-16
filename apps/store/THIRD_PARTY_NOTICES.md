@@ -2,7 +2,7 @@
 
 ## Marketing photos of the home page
 
-The WebP files in `src/home/images/` (the hero and the department tiles) are crops of the demo photos in
+The WebP files in `src/home/images/` (the department tiles) are crops of the demo photos in
 `apps/api/fixtures/images/`, made by `scripts/marketing-images.mjs`. The photos come from Unsplash (Unsplash License);
 the source of each file, its author and its licence are in `apps/api/fixtures/images/CREDITS.md`. The sources used are
 listed in `src/home/marketing-images.ts`.
@@ -17,6 +17,9 @@ loaded by `next/font/local`); nothing is fetched from a font host. The files com
 |---|---|---|
 | `src/styles/fonts/inter-latin-opsz-wght.woff2` | `latin` | Basic Latin and punctuation (including „ó”) |
 | `src/styles/fonts/inter-latin-ext-opsz-wght.woff2` | `latin-ext` | Polish letters „ąćęłńśźż” and other Latin Extended |
+
+The login theme of Keycloak (`infra/keycloak/themes/worf-store/login/resources/fonts/`) carries byte-identical copies of the
+same two files.
 
 Licence: SIL Open Font License 1.1, full text below.
 

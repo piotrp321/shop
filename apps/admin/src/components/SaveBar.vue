@@ -25,8 +25,23 @@ const props = withDefaults(
     saveDisabled?: boolean;
     /** The id of the element that says why „Zapisz” is off (e.g. „Promocja kończy się”); it describes the button. */
     saveDescribedBy?: string;
+    /** The labels and the looks of the two buttons; a form of the pattern „Add Product” of Paces says „Odrzuć zmiany” (red) and „Zapisz szkic” (grey). */
+    discardLabel?: string;
+    saveLabel?: string;
+    discardVariant?: "outline" | "destructive";
+    saveVariant?: "default" | "secondary";
   }>(),
-  { creating: false, newLabel: "Nowy obiekt", busy: false, saveDisabled: false, saveDescribedBy: undefined },
+  {
+    creating: false,
+    newLabel: "Nowy obiekt",
+    busy: false,
+    saveDisabled: false,
+    saveDescribedBy: undefined,
+    discardLabel: "Odrzuć",
+    saveLabel: "Zapisz",
+    discardVariant: "outline",
+    saveVariant: "default",
+  },
 );
 const emit = defineEmits<{ save: []; discard: []; cancel: [] }>();
 
@@ -74,15 +89,16 @@ onBeforeUnmount(() => {
       <Button
         v-else
         type="button"
-        variant="outline"
+        :variant="discardVariant"
         data-testid="discard"
         :disabled="busy || saveDisabled"
         @click="$emit('discard')"
       >
-        Odrzuć
+        {{ discardLabel }}
       </Button>
       <Button
         type="button"
+        :variant="saveVariant"
         data-testid="save"
         :aria-busy="busy"
         :aria-describedby="saveDescribedBy"
@@ -99,7 +115,7 @@ onBeforeUnmount(() => {
           v-else
           aria-hidden="true"
         />
-        Zapisz
+        {{ saveLabel }}
       </Button>
     </div>
   </section>

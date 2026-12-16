@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Inventory\Demo;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\Demo\DemoStockSeeder;
 use App\Inventory\Application\StockRecords\StockRecordSync;
 use App\Inventory\Domain\Warehouse\Warehouse;
@@ -183,7 +184,7 @@ final class SeedDemoStockTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $attributes = ['mainCategory' => $category, 'name' => $name];
         if ([] !== $colours) {
             $attributes += ['variantAxes' => ['Kolor'], 'variants' => array_map(static fn (string $colour): array => ['id' => (string) Uuid::v4(), 'values' => [$colour]], $colours)];

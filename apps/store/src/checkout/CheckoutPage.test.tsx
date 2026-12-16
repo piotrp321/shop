@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeToSession } from "@/account/session-events";
-import { type CartView, loadAccountSession, loadBillingDetails, loadCart, type PlaceOrderResult, placeOrder } from "@/api/client";
+import { type CartView, loadAccountSession, loadAddresses, loadBillingDetails, loadCart, type PickupPoint, type PlaceOrderResult, placeOrder, searchPickupPoints } from "@/api/client";
 import { runActions } from "@/cart/cart-actions";
 import { subscribeToCartChanges } from "@/cart/events";
 import { formatPrice } from "@/catalog/format-price";
@@ -11,7 +11,14 @@ import { CheckoutPage } from "./CheckoutPage";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
 
-vi.mock("@/api/client", () => ({ loadCart: vi.fn(), loadAccountSession: vi.fn(), loadBillingDetails: vi.fn(), placeOrder: vi.fn() }));
+vi.mock("@/api/client", () => ({
+  loadCart: vi.fn(),
+  loadAccountSession: vi.fn(),
+  loadBillingDetails: vi.fn(),
+  loadAddresses: vi.fn(),
+  searchPickupPoints: vi.fn(),
+  placeOrder: vi.fn(),
+}));
 vi.mock("./navigate", () => ({ navigateTo: vi.fn() }));
 // The switches are read by the provider of the layout, which is not rendered here; a test sets what it says.
 vi.mock("@/components/SiteSwitches", () => ({ useSiteSwitches: vi.fn() }));
@@ -43,6 +50,7 @@ const EXPRESS = "00000000-0000-4000-8000-0000000000d2";
 
 /** A delivery option of the API; its `totalGross` is the API's, the page never adds it up. */
 const option = (methodId: string, name: string, costGross: number, totalGross: number, overrides: Partial<DeliveryOption> = {}): DeliveryOption => ({
+  kind: "courier",
   methodId,
   name,
   description: "Dostawa w 2–3 dni robocze",
@@ -50,6 +58,9 @@ const option = (methodId: string, name: string, costGross: number, totalGross: n
   freeFromGross: null,
   missingToFreeGross: null,
   totalGross,
+  cartPromotion: null,
+  codeDiscountGross: null,
+  freeDelivery: null,
   ...overrides,
 });
 
@@ -57,6 +68,18 @@ const delivery = (options: DeliveryOption[]): NonNullable<CartView["delivery"]> 
   fromGross: options.length === 0 ? null : Math.min(...options.map((o) => o.costGross)),
   missingToFreeGross: null,
   options,
+});
+
+/**
+ * The view as the API gives it when no method changes the combination of the cart promotions and the code (R13): every
+ * option carries the cart discount, the code and the free delivery of the cart.
+ */
+const asQuoted = (view: CartView): CartView => ({
+  ...view,
+  delivery: view.delivery && {
+    ...view.delivery,
+    options: view.delivery.options.map((o) => ({ ...o, cartPromotion: view.cartPromotion, codeDiscountGross: view.discount?.status === "applied" ? view.discount.amountGross : null, freeDelivery: view.freeDelivery })),
+  },
 });
 
 /**
@@ -69,6 +92,8 @@ const cart = (gross = 39998, lines: Line[] = [line(A, "Buty trailowe", "czarne, 
   totals: { subtotalGross: gross, discountGross: 0, gross, currency: "PLN", itemCount: lines.reduce((sum, l) => sum + l.quantity, 0) },
   hasExcludedLines,
   discount: null,
+  cartPromotion: null,
+  freeDelivery: null,
   delivery: lines.some((l) => l.state === "purchasable") ? delivery([option(STANDARD, "Kurier standardowy", 0, gross)]) : null,
 });
 
@@ -91,6 +116,9 @@ beforeEach(() => {
   vi.mocked(loadAccountSession).mockReset();
   vi.mocked(loadBillingDetails).mockReset();
   vi.mocked(loadBillingDetails).mockResolvedValue({ status: "not_found" });
+  vi.mocked(loadAddresses).mockReset();
+  vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [] } });
+  vi.mocked(searchPickupPoints).mockReset();
   vi.mocked(placeOrder).mockReset();
   vi.mocked(navigateTo).mockReset();
   vi.mocked(useSiteSwitches).mockReset();
@@ -725,11 +753,11 @@ describe("CheckoutPage placing the order", () => {
   it.each<[string, string | undefined, string]>([
     ["with a detail", "Coś poszło nie tak.", "Coś poszło nie tak."],
     ["without a detail", undefined, SUBMIT_FAILED],
-  ])("on a 409 of an unknown type %s shows the text with a link back to the cart and keeps the key; it does not order again by itself", async (_name, detail, shown) => {
+  ])("on a 409 the cart has to fix (insufficient stock) %s shows the text with a link back to the cart and keeps the key; it does not order again by itself", async (_name, detail, shown) => {
     await renderCheckout();
     fillGuestForm();
     const used = key(keys);
-    await submit({ status: "conflict", reason: "unknown", detail });
+    await submit({ status: "conflict", reason: "insufficient_stock", detail });
     await act(async () => {});
 
     const alert = screen.getByRole("alert");
@@ -752,7 +780,7 @@ describe("CheckoutPage placing the order", () => {
     expect(within(alert).getByRole("link", { name: "Wróć do sklepu" }).getAttribute("href")).toBe("/");
   });
 
-  it("on a 401 says the session expired, with a login that comes back to the checkout", async () => {
+  it("on a 401 says the session expired, with a login that comes back to the checkout, instead of the form (#902)", async () => {
     await renderCheckout(cart(), JAN);
     fillContact();
     await submit({ status: "unauthorized" });
@@ -760,6 +788,8 @@ describe("CheckoutPage placing the order", () => {
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("Twoja sesja wygasła. Zaloguj się ponownie.");
     expect(within(alert).getByRole("link", { name: "Zaloguj się" }).getAttribute("href")).toBe("/auth/login?returnTo=%2Fcheckout");
+    expect(screen.queryByRole("button", { name: "Zamawiam z obowiązkiem zapłaty" })).toBeNull();
+    expect(screen.queryByTestId("account-email")).toBeNull();
   });
 
   it("on a 429 says there were too many attempts, keeps the form and orders with the same key on the next click", async () => {
@@ -932,7 +962,9 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
   it.each<[string, PlaceOrderResult, string]>([
     ["an empty cart", { status: "conflict", reason: "cart_empty", detail: "Koszyk jest pusty." }, "Koszyk jest pusty."],
     ["a 422", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] }, "Nieprawidłowe dane."],
-  ])("keeps the attempt on %s too, which the BFF can give itself, and shows the answer next to it", async (_name, result, text) => {
+    ["insufficient stock", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }, "Brak wystarczającej liczby sztuk."],
+    ["a changed total", { status: "conflict", reason: "total_changed", detail: "Kwota się zmieniła." }, "Kwota się zmieniła."],
+  ])("keeps the attempt on %s, which does not prove the first request placed nothing, and shows the answer next to it (K12)", async (_name, result, text) => {
     await guestUncertain();
     await clickInMessage("Spróbuj ponownie", result);
     await act(async () => {});
@@ -942,6 +974,50 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
     expect(message().textContent).toContain(UNCERTAIN_RESULT);
     expect(document.activeElement).toBe(message());
     expect(inMessage("Zacznij od nowa")).toBeTruthy();
+  });
+
+
+  it("changes neither the delivery method nor the code after an uncertain result; the retry sends the request kept (K13)", async () => {
+    await renderCheckout({ ...cart(), delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 39998), option(EXPRESS, "Kurier ekspresowy", 1999, 41997)]) });
+    fillGuestForm();
+    const sent = key(keys);
+    await submit({ status: "failed" });
+    const reads = vi.mocked(loadCart).mock.calls.length;
+
+    fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+    fireEvent.change(field("Kod rabatowy"), { target: { value: "LATO15" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Zastosuj" }));
+    });
+
+    expect(deliveryRadio("Kurier standardowy").checked).toBe(true);
+    expect(vi.mocked(loadCart).mock.calls.length).toBe(reads);
+    await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
+    expect(vi.mocked(placeOrder).mock.calls).toEqual([
+      [GUEST_INPUT, sent],
+      [GUEST_INPUT, sent],
+    ]);
+  });
+
+  it("keeps a field as it was after two uncertain results; only a start again lets it change, with a new key (K13)", async () => {
+    const sent = await guestUncertain();
+    await clickInMessage("Spróbuj ponownie", { status: "failed" });
+
+    type("Telefon", "600 100 201");
+    expect(field("Telefon").value).toBe(GUEST_INPUT.phone);
+    await clickInMessage("Spróbuj ponownie", { status: "failed" });
+    expect(vi.mocked(placeOrder).mock.calls).toEqual([
+      [GUEST_INPUT, sent],
+      [GUEST_INPUT, sent],
+      [GUEST_INPUT, sent],
+    ]);
+
+    await clickInMessage("Zacznij od nowa");
+    type("Telefon", "600 100 201");
+    await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+    const [input, used] = vi.mocked(placeOrder).mock.calls[3];
+    expect(input).toEqual({ ...GUEST_INPUT, phone: "600 100 201" });
+    expect(used).not.toBe(sent);
   });
 
   it("on a 409 of a reused key, which proves an order with the key exists, says the attempt placed it and orders anew only with a new key", async () => {
@@ -995,6 +1071,54 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(submitButton().getAttribute("aria-disabled")).toBe("true");
     });
 
+    it.each<[string, PlaceOrderResult]>([
+      ["a refusal", { status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." }],
+      ["the order", { status: "ok", number: "R-100001", redirectUrl: null }],
+    ])("ignores %s that comes to a page already gone: the attempt kept stays for the next page, which nothing changes or leaves (K12)", async (_name, late) => {
+      sessionStorage.clear();
+      await renderCheckout();
+      fillGuestForm();
+      const sent = key(keys);
+      let answer: (result: PlaceOrderResult) => void = () => {};
+      vi.mocked(placeOrder).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      cleanup();
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      await act(async () => answer(late));
+
+      expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+      expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("keeps the request before it is sent: a reload while it is on its way shows it as uncertain, and a refusal of its own forgets it", async () => {
+      sessionStorage.clear();
+      await renderCheckout();
+      fillGuestForm();
+      const sent = key(keys);
+      vi.mocked(placeOrder).mockReturnValueOnce(new Promise(() => {}));
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+
+      cleanup();
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
+      expect(vi.mocked(placeOrder).mock.calls.map(([, used]) => used)).toEqual([sent, sent]);
+      expect(stored()).toBeNull();
+
+      cleanup();
+      await renderCheckout();
+      fillGuestForm();
+      await submit({ status: "conflict", reason: "insufficient_stock", detail: "Brak wystarczającej liczby sztuk." });
+      expect(stored()).toBeNull();
+    });
+
     it("retries the request kept with its key", async () => {
       await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
       await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
@@ -1006,11 +1130,11 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
 
     it("reads the summary with the code of the request kept, and shows the code", async () => {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ key: SAVED_KEY, input: { ...SAVED, discountCode: "witaj10" } }));
-      const discounted: CartView = {
+      const discounted: CartView = asQuoted({
         ...cart(35998),
         totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
         discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-      };
+      });
       await renderCheckout(discounted, null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
 
       expect(loadCart).toHaveBeenCalledWith("witaj10");
@@ -1215,11 +1339,15 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
     expect(second[0]).toMatchObject({ expectedTotalGross: 59997, expectedLines: [{ variantId: A, quantity: 3 }] });
   });
 
-  it("says only that nothing was ordered when the read finds the summary that was shown", async () => {
+  it("says that nothing was ordered and that nothing differs now when the read finds the summary that was shown (#902)", async () => {
     const release = await refuseHeld("cart_changed");
     await release({ status: "ok", data: cart() });
 
-    expect(Array.from(alert().querySelectorAll("p"), (node) => node.textContent)).toEqual([FIRST.cart_changed, `${LAST} Przejdź do koszyka`]);
+    expect(Array.from(alert().querySelectorAll("p"), (node) => node.textContent)).toEqual([
+      FIRST.cart_changed,
+      "Teraz koszyk i kwoty są takie same jak w podsumowaniu, które widziałeś.",
+      `${LAST} Przejdź do koszyka`,
+    ]);
     expect(items()).toEqual([]);
     expect(alert().querySelector("ul")).toBeNull();
   });
@@ -1259,11 +1387,11 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
 
   it("shows the code rejected after the change at its field, and the lost discount in the list", async () => {
     await renderCheckout();
-    const discounted: CartView = {
+    const discounted: CartView = asQuoted({
       ...cart(35998),
       totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
       discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-    };
+    });
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: discounted });
     fireEvent.change(codeField(), { target: { value: "witaj10" } });
     await act(async () => {
@@ -1295,7 +1423,7 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
     const release = await refuseHeld("total_changed", twoMethods);
     await release({ status: "ok", data: { ...cart(), delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 1999, 41997)]) } });
 
-    expect(items()).toEqual(["Dostawa „Kurier standardowy” nie jest już dostępna. Wybierz sposób dostawy."]);
+    expect(items()).toEqual(["Dostawa „Kurier standardowy”: nie jest już dostępna. Wybierz sposób dostawy."]);
     expect(deliveryRadio("Kurier ekspresowy").checked).toBe(false);
     expect(screen.getByTestId("checkout-total").textContent).toBe("Wybierz sposób dostawy");
   });
@@ -1336,7 +1464,7 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
         ...view,
         totals: { ...view.totals, discountGross: 4000, gross: view.totals.gross - 4000 },
         discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-        delivery: view.delivery && { ...view.delivery, options: view.delivery.options.map((o) => ({ ...o, totalGross: o.totalGross - 4000 })) },
+        delivery: view.delivery && { ...view.delivery, options: view.delivery.options.map((o) => ({ ...o, totalGross: o.totalGross - 4000, codeDiscountGross: 4000 })) },
       });
       vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: discounted(cart()) });
       fireEvent.change(codeField(), { target: { value: "witaj10" } });
@@ -1579,11 +1707,11 @@ describe("CheckoutPage after a 409 of a changed buyer", () => {
 
   it("reads the cart with the applied code", async () => {
     await renderCheckout();
-    const discounted: CartView = {
+    const discounted: CartView = asQuoted({
       ...cart(35998),
       totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
       discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
-    };
+    });
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: discounted });
     fireEvent.change(field("Kod rabatowy"), { target: { value: "witaj10" } });
     await act(async () => {
@@ -1744,6 +1872,25 @@ describe("CheckoutPage while the order is being placed", () => {
     }
   });
 
+  it("blocks the links out of the checkout while the request runs, so the customer sees its result (K2)", async () => {
+    const answer = await placeHeld();
+    const links = [
+      screen.getByRole("link", { name: "Zaloguj się" }),
+      screen.getByRole("link", { name: "Edytuj koszyk" }),
+      within(screen.getByRole("navigation", { name: "Ścieżka" })).getByRole("link", { name: "Koszyk" }),
+      within(screen.getByRole("navigation", { name: "Etapy zamówienia" })).getByRole("link", { name: /Koszyk/ }),
+    ];
+
+    for (const link of links) {
+      expect(link.getAttribute("aria-disabled")).toBe("true");
+      expect(fireEvent.click(link)).toBe(false);
+    }
+    await answer({ status: "rate_limited" });
+    for (const link of links) {
+      expect(link.getAttribute("aria-disabled")).toBeNull();
+    }
+  });
+
   it("keeps the delivery method and the provider as they were: a click, the arrows and Space change nothing", async () => {
     await placeHeld();
 
@@ -1897,8 +2044,63 @@ describe("CheckoutPage while the order is being placed", () => {
     const CHOOSE_PROVIDER = "Wybierz sposób płatności.";
     const providerGroup = () => screen.getByRole("radiogroup", { name: "Sposób płatności" });
 
+    /** Every field of a guest, with no choice of the delivery or the payment. */
+    const typeFields = () => {
+      type("E-mail", "anna.nowak@example.com");
+      type("Imię i nazwisko", "Anna Nowak");
+      type("Telefon", "600 100 200");
+      type("Ulica i numer", "ul. Długa 5/3");
+      type("Kod pocztowy", "00-950");
+      type("Miejscowość", "Warszawa");
+    };
+
+    it("with an empty form marks every empty field and both choices at once, with the focus on the first field; nothing is ordered", async () => {
+      await renderCheckout(twoMethods(), null, undefined, false);
+      type("Telefon", "   ");
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      expect(placeOrder).not.toHaveBeenCalled();
+      const messages: [string, string][] = [
+        ["E-mail", "Adres e-mail jest wymagany."],
+        ["Imię i nazwisko", "Imię i nazwisko są wymagane."],
+        ["Telefon", "Numer telefonu jest wymagany."],
+        ["Ulica i numer", "Ulica i numer są wymagane."],
+        ["Kod pocztowy", "Kod pocztowy jest wymagany."],
+        ["Miejscowość", "Miejscowość jest wymagana."],
+      ];
+      for (const [label, message] of messages) {
+        expect(field(label).getAttribute("aria-invalid")).toBe("true");
+        expect(document.getElementById(field(label).getAttribute("aria-describedby") ?? "")?.textContent).toBe(message);
+      }
+      expect(within(deliveryGroup()).getByText(CHOOSE_DELIVERY)).toBeTruthy();
+      expect(within(providerGroup()).getByText(CHOOSE_PROVIDER)).toBeTruthy();
+      expect(document.activeElement).toBe(field("E-mail"));
+    });
+
+    it("marks only the empty fields of a signed-in customer, who has no e-mail field, with the focus on the first of them", async () => {
+      await renderCheckout(twoMethods(), { name: "Anna", email: "anna@example.com", buyer: "b" });
+      type("Imię i nazwisko", "Anna Nowak");
+      type("Telefon", "600 100 200");
+      type("Ulica i numer", "");
+      type("Kod pocztowy", "00-950");
+      type("Miejscowość", "Warszawa");
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+
+      expect(placeOrder).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText("E-mail")).toBeNull();
+      const invalid = Array.from(document.querySelectorAll("main input[aria-invalid=true]"), (input) => input.id);
+      expect(invalid).toEqual(["checkout-street"]);
+      expect(document.activeElement).toBe(field("Ulica i numer"));
+      expect(within(providerGroup()).getByText(CHOOSE_PROVIDER)).toBeTruthy();
+    });
+
     it("shows both messages with one click, marks both groups and puts the focus on the first method; nothing is ordered", async () => {
       await renderCheckout(twoMethods(), null, undefined, false);
+      typeFields();
       await act(async () => {
         fireEvent.click(submitButton());
       });
@@ -1915,6 +2117,7 @@ describe("CheckoutPage while the order is being placed", () => {
 
     it("with only the provider missing asks for it alone, with the focus on its first option", async () => {
       await renderCheckout(twoMethods());
+      typeFields();
       await act(async () => {
         fireEvent.click(submitButton());
       });
@@ -2037,6 +2240,108 @@ describe("CheckoutPage delivery method", () => {
     expect(second[0]).toMatchObject({ deliveryMethodId: EXPRESS, expectedTotalGross: 39998 });
   });
 
+  describe("when the summary cannot be read after a 409 of an unavailable method (K8)", () => {
+    const STALE = "Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.";
+    const refreshButton = () => screen.getByRole("button", { name: "Odśwież podsumowanie" });
+    const withoutStandard = (): CartView => ({ ...twoMethods(), delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 0, 39998)]) });
+
+    async function refuseUnread() {
+      await renderCheckout(twoMethods(), null, undefined, false);
+      fillGuestForm();
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      vi.mocked(loadCart).mockResolvedValueOnce({ status: "failed" });
+      await submit({ status: "conflict", reason: "delivery_method_unavailable", detail: UNAVAILABLE });
+    }
+
+    async function refresh(read: Awaited<ReturnType<typeof loadCart>>) {
+      vi.mocked(loadCart).mockResolvedValueOnce(read);
+      await act(async () => {
+        fireEvent.click(refreshButton());
+      });
+    }
+
+    it("says the summary may be out of date and blocks the order till it is read: a click orders nothing and goes to the refresh", async () => {
+      await refuseUnread();
+
+      expect(screen.getByText(STALE)).toBeTruthy();
+      expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(refreshButton());
+    });
+
+    it("keeps the order blocked when the refresh fails too, and says so where the customer pressed", async () => {
+      await refuseUnread();
+      await refresh({ status: "failed" });
+
+      expect(screen.getByText(STALE)).toBeTruthy();
+      expect(screen.getByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.").getAttribute("role")).toBe("status");
+      expect(submitButton().getAttribute("aria-disabled")).toBe("true");
+
+      // A second failure empties the status while it reads and sets the text again, so a screen reader says it again.
+      let answer: (read: Awaited<ReturnType<typeof loadCart>>) => void = () => {};
+      vi.mocked(loadCart).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        fireEvent.click(refreshButton());
+      });
+      expect(screen.queryByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.")).toBeNull();
+      await act(async () => answer({ status: "failed" }));
+      expect(screen.getByText("Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.")).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(submitButton());
+      });
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+    });
+
+    it("after a refresh that finds another summary tells the changes, and orders what was read only on the next click, with a new key", async () => {
+      await refuseUnread();
+      await refresh({ status: "ok", data: withoutStandard() });
+
+      expect(screen.queryByText(STALE)).toBeNull();
+      expect(screen.getByRole("alert").textContent).toContain("Podsumowanie zmieniło się od ostatniego odczytu. Nie złożyliśmy zamówienia.");
+      expect(placeOrder).toHaveBeenCalledTimes(1);
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+      const [first, second] = vi.mocked(placeOrder).mock.calls;
+      expect(second[0]).toMatchObject({ deliveryMethodId: EXPRESS, expectedTotalGross: 39998 });
+      expect(second[1]).not.toBe(first[1]);
+    });
+
+    it("after a refresh that finds the same summary says it is current and puts the focus on the order button", async () => {
+      await refuseUnread();
+      await refresh({ status: "ok", data: twoMethods() });
+
+      expect(screen.queryByText(STALE)).toBeNull();
+      expect(within(summary()).getByTestId("checkout-summary-status").textContent).toBe("Podsumowanie jest aktualne.");
+      expect(document.activeElement).toBe(submitButton());
+      expect(submitButton().getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("unblocks the order with a code applied in the stale checkout: the summary read with it is the one ordered (K13)", async () => {
+      await refuseUnread();
+      const withCode: CartView = asQuoted({
+        ...withoutStandard(),
+        totals: { subtotalGross: 39998, discountGross: 4000, gross: 35998, currency: "PLN", itemCount: 2 },
+        discount: { status: "applied", code: "WITAJ10", amountGross: 4000, kind: "percent", value: 10 },
+        delivery: delivery([option(EXPRESS, "Kurier ekspresowy", 0, 35998)]),
+      });
+      vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: withCode });
+      fireEvent.change(screen.getByLabelText("Kod rabatowy"), { target: { value: "witaj10" } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Zastosuj" }));
+      });
+
+      expect(screen.queryByText(STALE)).toBeNull();
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+      const [first, second] = vi.mocked(placeOrder).mock.calls;
+      expect(second[0]).toMatchObject({ discountCode: "witaj10", deliveryMethodId: EXPRESS, expectedTotalGross: 35998 });
+      expect(second[1]).not.toBe(first[1]);
+    });
+  });
+
   it("shows a 422 at the delivery method (a checkout from before the delivery) in the message above the form", async () => {
     await renderCheckout();
     fillGuestForm();
@@ -2067,15 +2372,16 @@ describe("CheckoutPage delivery states", () => {
     ]),
   });
   /** The same cart after a code that takes 250,00 zł off: the goods are below the threshold, the delivery is paid. */
-  const below = (): CartView => ({
-    ...cart(25000, [line(A, "Buty trailowe", "czarne, 42", 1, 50000)]),
-    totals: { subtotalGross: 50000, discountGross: 25000, gross: 25000, currency: "PLN", itemCount: 1 },
-    discount: { status: "applied", code: "POL50", amountGross: 25000, kind: "percent", value: 50 },
-    delivery: delivery([
-      option(STANDARD, "Kurier standardowy", 1999, 26999, { freeFromGross: 30000, missingToFreeGross: 5000 }),
-      option(EXPRESS, "Kurier ekspresowy", 3999, 28999, { description: "Dostawa następnego dnia roboczego" }),
-    ]),
-  });
+  const below = (): CartView =>
+    asQuoted({
+      ...cart(25000, [line(A, "Buty trailowe", "czarne, 42", 1, 50000)]),
+      totals: { subtotalGross: 50000, discountGross: 25000, gross: 25000, currency: "PLN", itemCount: 1 },
+      discount: { status: "applied", code: "POL50", amountGross: 25000, kind: "percent", value: 50 },
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 1999, 26999, { freeFromGross: 30000, missingToFreeGross: 5000 }),
+        option(EXPRESS, "Kurier ekspresowy", 3999, 28999, { description: "Dostawa następnego dnia roboczego" }),
+      ]),
+    });
 
   async function applyCode(view: CartView) {
     vi.mocked(loadCart).mockResolvedValueOnce({ status: "ok", data: view });
@@ -2318,6 +2624,11 @@ describe("CheckoutPage discount code", () => {
     ["used_up", "Ten kod został już wykorzystany.", null],
     ["below_minimum", "Ten kod działa przy zamówieniu od 300,00 zł.", 30000],
   ] as const;
+  // Rejected only in the summary: the API still places the order without the code, so there is no 409 for them.
+  const SOFT_REJECTIONS = [
+    ["not_combinable", "Ten kod nie łączy się z rabatem koszyka, który jest korzystniejszy."],
+    ["no_eligible_items", "Ten kod nie obejmuje produktów z promocją w koszyku."],
+  ] as const;
 
   const applied = (code: string, amountGross: number): NonNullable<CartView["discount"]> => ({
     status: "applied",
@@ -2326,7 +2637,7 @@ describe("CheckoutPage discount code", () => {
     kind: "percent",
     value: 10,
   });
-  const rejected = (code: string, reason: "invalid" | "used_up" | "below_minimum", detail: string, minimumOrderGross: number | null) => ({
+  const rejected = (code: string, reason: NonNullable<CartView["discount"]> extends infer D ? D extends { status: "rejected"; reason: infer R } ? R : never : never, detail: string, minimumOrderGross: number | null) => ({
     status: "rejected" as const,
     code,
     reason,
@@ -2334,12 +2645,13 @@ describe("CheckoutPage discount code", () => {
     minimumOrderGross,
   });
   /** The cart of the API with a code: the lines as they are, the totals after the discount. */
-  const discounted = (code: string, subtotal: number, amount: number): CartView => ({
-    ...cart(subtotal - amount),
-    totals: { subtotalGross: subtotal, discountGross: amount, gross: subtotal - amount, currency: "PLN", itemCount: 2 },
-    discount: applied(code, amount),
-  });
-  const withRejection = (reason: "invalid" | "used_up" | "below_minimum", detail: string, minimum: number | null): CartView => ({
+  const discounted = (code: string, subtotal: number, amount: number): CartView =>
+    asQuoted({
+      ...cart(subtotal - amount),
+      totals: { subtotalGross: subtotal, discountGross: amount, gross: subtotal - amount, currency: "PLN", itemCount: 2 },
+      discount: applied(code, amount),
+    });
+  const withRejection = (reason: NonNullable<CartView["discount"]> extends infer D ? D extends { status: "rejected"; reason: infer R } ? R : never : never, detail: string, minimum: number | null): CartView => ({
     ...cart(),
     discount: rejected("LATO15", reason, detail, minimum),
   });
@@ -2462,6 +2774,131 @@ describe("CheckoutPage discount code", () => {
     expect(total()).toBe(price(39998));
   });
 
+  it.each(SOFT_REJECTIONS)("shows the detail of a code rejected as %s at the field and keeps the summary without a discount", async (reason, detail) => {
+    await renderCheckout();
+    await applyOk("lato15", withRejection(reason, detail, null));
+
+    expect(screen.getByRole("alert").textContent).toBe(detail);
+    expect(screen.queryByTestId("checkout-discount")).toBeNull();
+    expect(total()).toBe(price(39998));
+  });
+
+  it("shows the cart promotion as its own line before the code and the free delivery promotion on the delivery line, as the API gave them", async () => {
+    const view: CartView = asQuoted({
+      ...discounted("WITAJ10", 39998, 4000),
+      cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+      freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+      delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 35998, { freeFromGross: 20000 })]),
+    });
+    await renderCheckout(view);
+
+    const promotion = screen.getByTestId("checkout-cart-promotion");
+    expect(promotion.textContent).toBe(`Rabat od 300 zł−${price(3000)}`);
+    expect(promotion.compareDocumentPosition(screen.getByTestId("checkout-discount")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+    expect(screen.getByTestId("checkout-delivery").textContent).toBe("Darmowa");
+  });
+
+  it("shows the cart discount, the code and the free delivery of the chosen option, which the API priced with that method (R13)", async () => {
+    const promotion = { name: "Rabat od 300 zł", kind: "percent" as const, value: 10, amountGross: 3000 };
+    const free = { name: "Darmowa dostawa", kind: "free_delivery" as const, value: null, amountGross: null };
+    const view: CartView = {
+      ...discounted("WITAJ10", 39998, 4000),
+      cartPromotion: promotion,
+      delivery: delivery([
+        option(STANDARD, "Paczkomat", 900, 33898, { cartPromotion: promotion, codeDiscountGross: 4000 }),
+        option(EXPRESS, "Kurier ekspresowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+      ]),
+    };
+    await renderCheckout(view);
+
+    fireEvent.click(screen.getByRole("radio", { name: /Kurier ekspresowy/ }));
+
+    expect(screen.queryByTestId("checkout-cart-promotion")).toBeNull();
+    expect(screen.queryByTestId("checkout-discount")).toBeNull();
+    expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa");
+    expect(total()).toBe(price(39998));
+
+    fireEvent.click(screen.getByRole("radio", { name: /Paczkomat/ }));
+
+    expect(screen.getByTestId("checkout-cart-promotion").textContent).toBe(`Rabat od 300 zł−${price(3000)}`);
+    expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+    expect(total()).toBe(price(33898));
+  });
+
+  describe("a valid code that wins with one method and loses with another (R13)", () => {
+    const free = { name: "Darmowa dostawa", kind: "free_delivery" as const, value: null, amountGross: null };
+    const NOT_COMBINABLE = "Ten kod nie łączy się z rabatem koszyka, który jest korzystniejszy.";
+    /** The free delivery wins with the cheapest method (STANDARD), the code with EXPRESS: the cart is priced without it. */
+    const losesWithCheapest: CartView = {
+      ...cart(),
+      freeDelivery: free,
+      discount: rejected("WITAJ10", "not_combinable", NOT_COMBINABLE, null),
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+        option(EXPRESS, "Kurier ekspresowy", 2000, 37998, { codeDiscountGross: 4000 }),
+      ]),
+    };
+    /** The code wins with the cheapest method (STANDARD), the free delivery with EXPRESS. */
+    const winsWithCheapest: CartView = {
+      ...discounted("WITAJ10", 39998, 4000),
+      delivery: delivery([
+        option(STANDARD, "Kurier standardowy", 900, 36898, { codeDiscountGross: 4000 }),
+        option(EXPRESS, "Kurier ekspresowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free }),
+      ]),
+    };
+
+    it("keeps the code, shows it with the method that uses it and orders with it and the total of that method", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", losesWithCheapest);
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(removeButton()).toBeTruthy();
+      // Announced as the summary says it, not as a discount taken off.
+      expect(screen.getByTestId("checkout-code-status").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      expect(screen.queryByTestId("checkout-discount")).toBeNull();
+      expect(screen.getByTestId("checkout-code-unused").textContent).toBe("Kod WITAJ10 nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez niego.");
+      expect(total()).toBe(price(39998));
+
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+      expect(screen.queryByTestId("checkout-code-unused")).toBeNull();
+      expect(total()).toBe(price(37998));
+
+      fillGuestForm();
+      await submit({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
+      expect(vi.mocked(placeOrder).mock.calls[0][0]).toEqual({ ...GUEST_INPUT, deliveryMethodId: EXPRESS, expectedTotalGross: 37998, discountCode: "witaj10" });
+    });
+
+    it("keeps the code applied when the chosen method prices better without it, and orders with the total of that method", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", winsWithCheapest);
+
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+      expect(screen.queryByTestId("checkout-discount")).toBeNull();
+      expect(screen.getByTestId("checkout-code-unused")).toBeTruthy();
+      expect(screen.getByTestId("checkout-free-delivery").textContent).toBe("Darmowa dostawa");
+      expect(total()).toBe(price(39998));
+
+      fireEvent.click(deliveryRadio("Kurier standardowy"));
+      expect(screen.getByTestId("checkout-discount").textContent).toBe(`Kod WITAJ10: −${price(4000)}`);
+      fireEvent.click(deliveryRadio("Kurier ekspresowy"));
+
+      fillGuestForm();
+      await submit({ status: "ok", number: "R-100001", redirectUrl: REDIRECT_URL });
+      expect(vi.mocked(placeOrder).mock.calls[0][0]).toEqual({ ...GUEST_INPUT, deliveryMethodId: EXPRESS, expectedTotalGross: 39998, discountCode: "witaj10" });
+    });
+
+    it("rejects at the field a valid code that no method uses", async () => {
+      await renderCheckout();
+      await applyOk("witaj10", { ...losesWithCheapest, delivery: delivery([option(STANDARD, "Kurier standardowy", 0, 39998, { freeFromGross: 50000, freeDelivery: free })]) });
+
+      expect(screen.getByRole("alert").textContent).toBe(NOT_COMBINABLE);
+      expect(screen.queryByTestId("checkout-code-unused")).toBeNull();
+    });
+  });
+
   it("shows the text of the limit of code checks at the field after a 429, reads the summary without the code and keeps the form", async () => {
     await renderCheckout();
     await apply("lato15", { status: "rate_limited" });
@@ -2516,7 +2953,7 @@ describe("CheckoutPage discount code", () => {
     });
 
     expect(screen.getByTestId("checkout-discount")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć podsumowania. Spróbuj ponownie.");
+    expect(screen.getByRole("alert").textContent).toBe("Nie udało się odświeżyć podsumowania: kwoty mogą być nieaktualne. Naciśnij „Usuń kod”, aby spróbować ponownie.");
     expect(total()).toBe(price(35998));
   });
 
@@ -2840,17 +3277,17 @@ describe("CheckoutPage other details for the invoice", () => {
       expect(wanted().checked).toBe(false);
     });
 
-    it("do not overwrite what the customer typed before they came", async () => {
+    it("are not mixed with what the customer types before they came: the form takes nothing till then", async () => {
       let answer!: (result: Awaited<ReturnType<typeof loadBillingDetails>>) => void;
       vi.mocked(loadBillingDetails).mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await renderCheckout(cart(), JAN);
 
       fireEvent.click(wanted());
-      typeBilling("Nazwa firmy", "Moja firma");
+      expect(wanted().checked).toBe(false);
       await act(async () => answer({ status: "ok", data: REMEMBERED }));
 
-      expect((within(group()).getByRole("radio", { name: "Firma" }) as HTMLInputElement).checked).toBe(true);
-      expect(billingField("Nazwa firmy").value).toBe("Moja firma");
+      expect(wanted().checked).toBe(true);
+      expect(billingField("Imię i nazwisko").value).toBe("Jan Kowalski");
     });
   });
 
@@ -2958,5 +3395,252 @@ describe("CheckoutPage other details for the invoice", () => {
 
     expect(document.getElementById("checkout-failure")).toBeNull();
     expect(wanted().checked).toBe(false);
+  });
+});
+
+describe("CheckoutPage delivery to a saved address or a pickup point", () => {
+  const PICKUP = "00000000-0000-4000-8000-0000000000d3";
+  const POINT: PickupPoint = { id: "00000000-0000-4000-8000-0000000000e1", code: "WAW-001", name: "Punkt Centrum", street: "ul. Prosta 1", postalCode: "00-001", city: "Warszawa", openingHours: "pn–pt 8–20" };
+  const withPickup = (): CartView => ({
+    ...cart(),
+    delivery: delivery([option(STANDARD, "Kurier", 0, 39998), option(PICKUP, "Odbiór w punkcie", 0, 39998, { kind: "pickup_point" })]),
+  });
+  const SAVED = { id: "00000000-0000-4000-8000-0000000000a1", fullName: "Jan Kowalski", phone: "600 300 400", street: "ul. Zielna 2", postalCode: "90-001", city: "Łódź", country: "PL", isDefault: true };
+
+  async function choosePoint() {
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "ok", items: [POINT] });
+    fireEvent.change(field("Punkt odbioru: kod pocztowy albo miejscowość"), { target: { value: "Warsz" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Punkt Centrum/ }));
+  }
+
+  it("fills the default saved address of a customer and sends it without saving it again", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    choose("Szybki przelew (demo)");
+
+    expect(field("Ulica i numer").value).toBe("ul. Zielna 2");
+    expect(screen.getByRole("option", { name: "ul. Zielna 2, Łódź" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Zapisz adres na koncie" })).toBeNull();
+    await submit({ status: "failed" });
+
+    const [input] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toMatchObject({ fullName: "Jan Kowalski", phone: "600 300 400", street: "ul. Zielna 2", postalCode: "90-001", city: "Łódź" });
+    expect(input).not.toHaveProperty("saveAddress");
+  });
+
+  it("keeps the fields read-only while the saved data of the account is read, also when the read fails", async () => {
+    let answer: (result: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
+    vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderCheckout(cart(), JAN);
+
+    expect(field("Telefon").readOnly).toBe(true);
+    // A choice marked aria-disabled still gets the click: the form ignores it.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }));
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Zapisz adres na koncie" }).checked).toBe(false);
+    // Enter in a field submits the form past the button.
+    await act(async () => {
+      fireEvent.submit(field("Telefon").closest("form")!);
+    });
+    expect(screen.queryByText("Wybierz sposób płatności.")).toBeNull();
+    await act(async () => answer({ status: "failed" }));
+    expect(field("Telefon").readOnly).toBe(false);
+  });
+
+  it("asks to save the address only when the box is checked", async () => {
+    await renderCheckout(cart(), JAN);
+    fillContact();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }));
+    await submit({ status: "failed" });
+
+    expect(vi.mocked(placeOrder).mock.calls[0][0]).toMatchObject({ saveAddress: true, street: "ul. Długa 5/3" });
+  });
+
+  it("offers a guest no saving of the address", async () => {
+    await renderCheckout();
+
+    expect(screen.queryByRole("checkbox", { name: "Zapisz adres na koncie" })).toBeNull();
+  });
+
+  it("sends the chosen pickup point instead of the address, with the details for the invoice filled from the form", async () => {
+    await renderCheckout(withPickup(), null, undefined, false);
+    type("E-mail", "anna.nowak@example.com");
+    type("Imię i nazwisko", "Anna Nowak");
+    type("Telefon", "600 100 200");
+    type("Ulica i numer", "ul. Długa 5/3");
+    type("Kod pocztowy", "00-950");
+    type("Miejscowość", "Warszawa");
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    choose("Szybki przelew (demo)");
+
+    expect(screen.queryByLabelText("Ulica i numer", { selector: "#checkout-street" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Inne dane do faktury" })).toBeNull();
+    await choosePoint();
+    expect(screen.getByTestId("checkout-pickup-chosen").textContent).toContain("Punkt Centrum");
+    await submit({ status: "failed" });
+
+    const [input] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toMatchObject({
+      pickupPointId: POINT.id,
+      deliveryMethodId: PICKUP,
+      billingDetails: { type: "person", name: "Anna Nowak", street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa" },
+    });
+    expect(input).not.toHaveProperty("street");
+  });
+
+  describe("the details for the invoice a pickup point fills", () => {
+    const REMEMBERED = { type: "company", name: "Firma Jana", nip: "5260250274", street: "ul. Firmowa 1", postalCode: "90-002", city: "Łódź", country: "PL" } as const;
+    const onlyPickup = (): CartView => ({ ...cart(), delivery: delivery([option(PICKUP, "Odbiór w punkcie", 0, 39998, { kind: "pickup_point" })]) });
+
+    async function sent() {
+      choose("Szybki przelew (demo)");
+      await choosePoint();
+      await submit({ status: "failed" });
+      return vi.mocked(placeOrder).mock.calls[0][0];
+    }
+
+    it("stay when the point is chosen after they came", async () => {
+      vi.mocked(loadBillingDetails).mockResolvedValue({ status: "ok", data: REMEMBERED });
+      await renderCheckout(withPickup(), JAN, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ billingDetails: { type: "company", name: "Firma Jana", nip: "5260250274", city: "Łódź" } });
+    });
+
+    it("take the name typed after the point was chosen", async () => {
+      await renderCheckout(withPickup(), null, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      type("E-mail", "anna.nowak@example.com");
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-fullName" }), { target: { value: "Anna Nowak" } });
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ billingDetails: { type: "person", name: "Anna Nowak" } });
+    });
+
+    it("are filled when the pickup point is the only method, chosen for the customer", async () => {
+      await renderCheckout(onlyPickup(), JAN, undefined, false);
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ deliveryMethodId: PICKUP, billingDetails: { type: "person", name: "Jan Kowalski" } });
+    });
+
+    it("keep what the customer changed in them", async () => {
+      await renderCheckout(withPickup(), null, undefined, false);
+      fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-billing-name" }), { target: { value: "Anna Faktura" } });
+      type("E-mail", "anna.nowak@example.com");
+      fireEvent.change(screen.getByLabelText("Imię i nazwisko", { selector: "#checkout-fullName" }), { target: { value: "Anna Nowak" } });
+      type("Telefon", "600 100 200");
+
+      expect(await sent()).toMatchObject({ fullName: "Anna Nowak", billingDetails: { name: "Anna Faktura" } });
+    });
+  });
+
+  it("offers saving the address again once the form differs from the saved one", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    type("Ulica i numer", "ul. Zielna 4");
+
+    expect((screen.getByRole("checkbox", { name: "Zapisz adres na koncie" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("folds the found points into the chosen one, with „Zmień punkt” opening the search again", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    await choosePoint();
+
+    expect(screen.queryByRole("list", { name: "Znalezione punkty odbioru" })).toBeNull();
+    expect(screen.queryByLabelText("Punkt odbioru: kod pocztowy albo miejscowość")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("checkout-pickup-chosen"));
+    fireEvent.click(screen.getByRole("button", { name: "Zmień punkt" }));
+
+    expect(document.activeElement).toBe(field("Punkt odbioru: kod pocztowy albo miejscowość"));
+    expect(within(screen.getByRole("list", { name: "Znalezione punkty odbioru" })).getByRole("button", { name: /^Punkt Centrum \(WAW-001\)/ })).toBeTruthy();
+    expect(screen.getByTestId("checkout-pickup-chosen").textContent).toContain("Punkt Centrum");
+  });
+
+  it("does not repeat the code of a point whose name carries it", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "ok", items: [{ ...POINT, name: "Punkt w kiosku WAW-001" }] });
+    fireEvent.change(field("Punkt odbioru: kod pocztowy albo miejscowość"), { target: { value: "Warsz" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
+    });
+
+    expect(screen.getByRole("button", { name: /^Punkt w kiosku WAW-001 ul\./ })).toBeTruthy();
+  });
+
+  it("stops an order to a pickup point without a chosen point at the search", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    type("Telefon", "600 100 200");
+    choose("Szybki przelew (demo)");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(screen.getByText("Wybierz punkt odbioru.")).toBeTruthy();
+    expect(document.activeElement).toBe(field("Punkt odbioru: kod pocztowy albo miejscowość"));
+  });
+
+  it("sends no details for the invoice after going back from a pickup point to a courier", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fillContact();
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    fireEvent.click(deliveryRadio("Kurier"));
+    await submit({ status: "failed" });
+
+    expect(vi.mocked(placeOrder).mock.calls[0][0]).not.toHaveProperty("billingDetails");
+  });
+
+  it("moves the focus to the first blank field of the contact before the search of a point", async () => {
+    await renderCheckout(withPickup(), JAN, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    choose("Szybki przelew (demo)");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("Telefon"));
+  });
+
+  it("clears the address of a saved one for another address", async () => {
+    vi.mocked(loadAddresses).mockResolvedValue({ status: "ok", data: { items: [SAVED] } });
+    await renderCheckout(cart(), JAN);
+    fireEvent.change(field("Zapisany adres"), { target: { value: "" } });
+
+    expect(field("Ulica i numer").value).toBe("");
+    expect(field("Telefon").value).toBe("600 300 400");
+    expect(document.activeElement).toBe(field("Ulica i numer"));
+  });
+
+  it("does not mix a contact typed before the addresses came with the saved address: the form takes nothing till then", async () => {
+    let answer: (value: Awaited<ReturnType<typeof loadAddresses>>) => void = () => {};
+    vi.mocked(loadAddresses).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderCheckout(cart(), JAN);
+    type("Telefon", "600 999 999");
+    await act(async () => {
+      answer({ status: "ok", data: { items: [SAVED] } });
+    });
+
+    expect(field("Telefon").value).toBe("600 300 400");
+    expect(field("Ulica i numer").value).toBe("ul. Zielna 2");
+  });
+
+  it("shows the message of a search the API refuses", async () => {
+    await renderCheckout(withPickup(), null, undefined, false);
+    fireEvent.click(deliveryRadio("Odbiór w punkcie"));
+    vi.mocked(searchPickupPoints).mockResolvedValue({ status: "invalid", message: "Wpisz co najmniej 2 znaki." });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Szukaj punktów odbioru" }));
+    });
+
+    expect(screen.getByText("Wpisz co najmniej 2 znaki.")).toBeTruthy();
   });
 });

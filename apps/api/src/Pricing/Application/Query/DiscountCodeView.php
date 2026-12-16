@@ -28,6 +28,9 @@ final readonly class DiscountCodeView
         public bool $enabled,
         public DiscountCodeStatus $status,
         public int $version,
+        public bool $combinesWithCatalog,
+        public bool $combinesWithCart,
+        public bool $combinesWithFreeDelivery,
     ) {
     }
 }

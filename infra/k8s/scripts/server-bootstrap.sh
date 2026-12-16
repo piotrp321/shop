@@ -13,7 +13,7 @@
 # controller's differs, the script stops before it applies the root application).
 #
 # Before any change it checks: root, Ubuntu 26.04, the k3s version, the payload. Then: packages, automatic security
-# updates, vm.max_map_count, the firewall (ufw: SSH and the API of k3s), journald, k3s (with the kubelet config: image and log retention), Argo CD (the Helm controller of k3s installs
+# updates, vm.max_map_count, the AppArmor profile of the runc of k3s, the firewall (ufw: SSH and the API of k3s), journald, k3s (with the kubelet config: image and log retention), Argo CD (the Helm controller of k3s installs
 # the pinned chart), the key of Sealed Secrets (from the backup, when given), the Sealed Secrets controller (the same
 # Application the root adopts later), the certificate of the controller written to /var/lib/shop-bootstrap/ for
 # bootstrap.sh to copy to the repository, and the root application of Argo CD.
@@ -127,6 +127,26 @@ EOF2
 if [ "$(sysctl -n vm.max_map_count)" != 262144 ]; then
   sysctl -w vm.max_map_count=262144
 fi
+
+# ---------------------------------------------------------------------------------------------------------------
+log "AppArmor: a profile for the runc of k3s"
+# ---------------------------------------------------------------------------------------------------------------
+# The kernel of Ubuntu 26.04 stacks the profile of a container on the label of the runtime that starts it. Ubuntu gives
+# its own runc an unconfined profile with a name (/etc/apparmor.d/runc), so its containers run as cri-containerd.apparmor.d;
+# the runc of k3s is outside /usr/bin, stays "unconfined", and its containers run as cri-containerd.apparmor.d//&unconfined.
+# That profile then denies signals and ptrace between the processes of one container: gosu (Postgres, RabbitMQ) hangs and
+# Elasticsearch does not start. The same profile as Ubuntu's, for the path of the runc of k3s (k3s-io/k3s#13625,
+# containerd/containerd#12886). Before k3s: the containers it starts get the right label from the start; containers
+# started before this profile keep the old label until they are recreated.
+write_if_different /etc/apparmor.d/k3s-runc 644 << 'EOF5'
+abi <abi/5.0>,
+include <tunables/global>
+
+profile k3s-runc /var/lib/rancher/k3s/data/*/bin/runc flags=(unconfined) {
+  userns,
+}
+EOF5
+apparmor_parser -r /etc/apparmor.d/k3s-runc
 
 # ---------------------------------------------------------------------------------------------------------------
 log "firewall: SSH and the API of k3s (ufw)"

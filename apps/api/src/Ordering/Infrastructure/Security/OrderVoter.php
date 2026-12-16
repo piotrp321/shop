@@ -5,51 +5,33 @@ declare(strict_types=1);
 namespace App\Ordering\Infrastructure\Security;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
+use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\StaffTransition;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * The only place of the rule of the roles for orders (P6 of docs/features/order-management/spec.md): an administrator,
- * support and the warehouse see orders (the orders awaiting payment only an administrator and support, who follow up on them); an administrator and the warehouse ship and deliver; an administrator and
- * support cancel, register returns and complete refunds; an administrator and the warehouse also add or correct the
- * tracking number of a shipped order (P18 of docs/features/delivery/spec.md) and put the goods of a return back on
- * the stock (P4 of docs/features/order-management/spec.md); only an administrator sees the sales (P2 of
- * docs/features/admin-features/spec.md), an administrator and support the customers (P11) and export the order list (X2 of docs/features/admin-tools/spec.md); an administrator, support and the warehouse see the return and complaint requests, an administrator and support decide and export them (D10 of docs/features/post-sale/spec.md); marketing has no access. A status change is decided for its
- * transition (the subject, a StaffTransition); without one the voter abstains, which denies. Decided on the staff
- * roles of the backoffice token, through the security contract of Backoffice.
+ * A status change of an order by a staff member, decided for its transition (the subject, a StaffTransition):
+ * shipping and delivering need `orders.fulfil`, cancelling `orders.cancel`, a return `orders.return`
+ * (docs/features/staff-rbac/spec.md, "Wymuszanie w API"). Without a transition the voter abstains, which denies;
+ * PermissionVoter abstains on a subject, so no other permission grants a transition. The correction of the details of
+ * an order (the subject, a BackofficeOrderView) needs `orders.edit` and an order whose details may be changed now
+ * (docs/features/order-edit/spec.md, E3); the endpoint asks the permission alone, and the order answers with a 409.
+ * Everything else about orders is a permission of the catalog without a subject.
  *
- * @extends Voter<string, StaffTransition|null>
+ * @extends Voter<string, StaffTransition|BackofficeOrderView>
  */
 final class OrderVoter extends Voter
 {
-    public const string VIEW_ORDERS = 'VIEW_ORDERS';
     public const string CHANGE_ORDER_STATUS = 'CHANGE_ORDER_STATUS';
-    public const string COMPLETE_REFUND = 'COMPLETE_REFUND';
-    public const string CHANGE_TRACKING_NUMBER = 'CHANGE_TRACKING_NUMBER';
-    public const string RESTOCK_RETURN = 'RESTOCK_RETURN';
-    public const string VIEW_PENDING_PAYMENTS = 'VIEW_PENDING_PAYMENTS';
-    public const string VIEW_SALES = 'VIEW_SALES';
-    public const string VIEW_CUSTOMERS = 'VIEW_CUSTOMERS';
-    public const string EXPORT_ORDERS = 'EXPORT_ORDERS';
-    public const string EXPORT_CUSTOMERS = 'EXPORT_CUSTOMERS';
-    public const string EXPORT_RETURN_REQUESTS = 'EXPORT_RETURN_REQUESTS';
-    public const string VIEW_RETURN_REQUESTS = 'VIEW_RETURN_REQUESTS';
-    public const string DECIDE_RETURN_REQUEST = 'DECIDE_RETURN_REQUEST';
-
-    private const array VIEWERS = ['admin', 'support', 'warehouse'];
-    private const array SHIPPERS = ['admin', 'warehouse'];
-    private const array CUSTOMER_SERVICE = ['admin', 'support'];
-    private const array SALES_VIEWERS = ['admin'];
+    public const string EDIT_ORDER_DETAILS = 'EDIT_ORDER_DETAILS';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return match ($attribute) {
-            self::VIEW_ORDERS, self::COMPLETE_REFUND, self::CHANGE_TRACKING_NUMBER, self::RESTOCK_RETURN, self::VIEW_PENDING_PAYMENTS, self::VIEW_SALES, self::VIEW_CUSTOMERS, self::EXPORT_ORDERS, self::EXPORT_CUSTOMERS, self::EXPORT_RETURN_REQUESTS, self::VIEW_RETURN_REQUESTS, self::DECIDE_RETURN_REQUEST => null === $subject,
-            self::CHANGE_ORDER_STATUS => $subject instanceof StaffTransition,
-            default => false,
-        };
+        return (self::CHANGE_ORDER_STATUS === $attribute && $subject instanceof StaffTransition)
+            || (self::EDIT_ORDER_DETAILS === $attribute && $subject instanceof BackofficeOrderView);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -59,19 +41,14 @@ final class OrderVoter extends Voter
             return false;
         }
 
-        $roles = match ($attribute) {
-            self::VIEW_ORDERS, self::VIEW_RETURN_REQUESTS => self::VIEWERS,
-            self::CHANGE_TRACKING_NUMBER, self::RESTOCK_RETURN => self::SHIPPERS,
-            self::COMPLETE_REFUND, self::VIEW_PENDING_PAYMENTS, self::VIEW_CUSTOMERS, self::EXPORT_ORDERS, self::EXPORT_CUSTOMERS, self::EXPORT_RETURN_REQUESTS, self::DECIDE_RETURN_REQUEST => self::CUSTOMER_SERVICE,
-            self::VIEW_SALES => self::SALES_VIEWERS,
-            self::CHANGE_ORDER_STATUS => match ($subject) {
-                StaffTransition::Ship, StaffTransition::Deliver => self::SHIPPERS,
-                StaffTransition::Cancel, StaffTransition::Return => self::CUSTOMER_SERVICE,
-                default => [],
-            },
-            default => [],
-        };
+        if ($subject instanceof BackofficeOrderView) {
+            return $subject->detailsChangeable && $user->hasPermission(PermissionCatalog::ORDERS_EDIT);
+        }
 
-        return [] !== array_intersect($roles, $user->staffRoles());
+        return $user->hasPermission(match ($subject) {
+            StaffTransition::Ship, StaffTransition::Deliver => PermissionCatalog::ORDERS_FULFIL,
+            StaffTransition::Cancel => PermissionCatalog::ORDERS_CANCEL,
+            StaffTransition::Return => PermissionCatalog::ORDERS_RETURN,
+        });
     }
 }

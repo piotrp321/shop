@@ -1,9 +1,9 @@
 import { createPinia, setActivePinia } from "pinia";
+import { staffCan, staffWith } from "./staffAccess";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
-import { canManageDelivery } from "@/auth/permissions";
 import { createAppRouter } from "@/router";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -11,10 +11,10 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
 const PATHS = ["/delivery", "/delivery/new", "/delivery/0192f0c4"];
 
-function setup(roles: StaffMe["roles"] | null) {
+function setup(roles: string[] | null) {
   setActivePinia(createPinia());
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const userManager = {
     getUser: vi.fn().mockResolvedValue({ expired: false }),
@@ -23,17 +23,6 @@ function setup(roles: StaffMe["roles"] | null) {
   const history = createMemoryHistory();
   return { router: createAppRouter(userManager, history), history, userManager };
 }
-
-describe("canManageDelivery", () => {
-  it("is true only for the role admin, also among other roles", () => {
-    expect(canManageDelivery({ id: "1", username: "a", roles: ["admin"] })).toBe(true);
-    expect(canManageDelivery({ id: "1", username: "a", roles: ["marketing", "admin"] })).toBe(true);
-    for (const roles of [["marketing"], ["support"], ["warehouse"], ["support", "warehouse"], []] as StaffMe["roles"][]) {
-      expect(canManageDelivery({ id: "1", username: "a", roles })).toBe(false);
-    }
-    expect(canManageDelivery(null)).toBe(false);
-  });
-});
 
 describe("delivery route guard", () => {
   beforeEach(() => {
@@ -61,7 +50,7 @@ describe("delivery route guard", () => {
     expect(router.currentRoute.value.params.id).toBe("0192f0c4");
   });
 
-  it.each(PATHS.flatMap((path) => [[["marketing"], path], [["support"], path], [["warehouse"], path], [[], path]] as [StaffMe["roles"], string][]))(
+  it.each(PATHS.flatMap((path) => [[["marketing"], path], [[], path]] as [string[], string][]))(
     "sends %j from %s to the dashboard, marked as denied",
     async (roles, path) => {
       const { router, history } = setup(roles);
@@ -73,9 +62,30 @@ describe("delivery route guard", () => {
     },
   );
 
+  it.each(["support", "warehouse"])("lets %s see the list but sends them from the form of a method back to the list", async (role) => {
+    const { router } = setup([role]);
+
+    await router.push("/delivery");
+    expect(router.currentRoute.value.name).toBe("delivery");
+    await router.push("/delivery/new");
+    expect(router.currentRoute.value.name).toBe("delivery");
+    await router.push("/delivery/0192f0c4");
+    expect(router.currentRoute.value.name).toBe("delivery");
+  });
+
+  it("opens the form of a method to the permission to manage the methods", async () => {
+    setActivePinia(createPinia());
+    useAuthStore().staff = staffCan("system.delivery_methods.view", "system.delivery_methods.manage");
+    const router = createAppRouter({ getUser: vi.fn().mockResolvedValue({ expired: false }), signinRedirect: vi.fn() }, createMemoryHistory());
+
+    await router.push("/delivery/new");
+
+    expect(router.currentRoute.value.name).toBe("delivery-method-new");
+  });
+
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
     const { router, history } = setup(null);
-    mocks.get.mockResolvedValue({ data: { id: "u1", username: "anna", roles: ["support"] }, response: { status: 200 } });
+    mocks.get.mockResolvedValue({ data: staffWith(["marketing"]), response: { status: 200 } });
 
     await router.push("/delivery");
 

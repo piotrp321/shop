@@ -7,7 +7,7 @@ import unittest
 
 from support import REPO, docs, name, of_kind
 
-ALERTS = ["OrderExpiryFailed", "NodeDiskFull", "ClusterSilent", "WorkloadNotReady"]
+ALERTS = ["OrderExpiryFailed", "MigrationJobFailed", "ApiErrorRate", "NodeDiskFull", "ClusterSilent", "WorkloadNotReady", "RedisMemoryHigh"]
 
 
 def rules(case="prod"):

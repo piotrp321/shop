@@ -37,7 +37,7 @@ test("the cart shows the cheapest delivery and what is missing to free delivery 
   const total = groszeOf(await page.getByTestId("cart-total").innerText());
   const missingGrosze = groszeOf(await missing.innerText());
   expect(missingGrosze).toBeGreaterThan(0);
-  const line = page.getByRole("main").getByRole("listitem").first();
+  const line = page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem").first();
   const unit = groszeOf(await line.getByTestId("unit-price").innerText());
   const quantity = Math.ceil((total + missingGrosze) / unit);
   expect(quantity).toBeLessThanOrEqual(99);

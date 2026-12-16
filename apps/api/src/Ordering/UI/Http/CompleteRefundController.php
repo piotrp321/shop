@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Command\CompleteRefund;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Shared\UI\Http\ProblemResponse;
@@ -43,7 +44,7 @@ final class CompleteRefundController
         summary: 'Mark the refund of an order made',
         description: 'Marks a refund to do of an order (of a return, `returnId`, or of the cancellation by staff, `returnId` null) as made, with the staff member of the token, '
             .'the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order '
-            .'stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an '
+            .'stays and no history entry is added. Requires the `finance.refunds.manage` permission. Send the `version` of the order you saw: an '
             .'order changed since then is a 409, so repeating a completion that succeeded is a 409 too.',
         tags: ['Ordering'],
         parameters: [
@@ -54,7 +55,7 @@ final class CompleteRefundController
             new OA\Response(response: 200, description: 'The order as saved.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrder')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in support (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `finance.refunds.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The order changed since the given version, or it has no such refund to do (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -62,7 +63,7 @@ final class CompleteRefundController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::COMPLETE_REFUND)]
+    #[IsGranted(PermissionCatalog::FINANCE_REFUNDS_MANAGE)]
     public function __invoke(
         string $orderId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

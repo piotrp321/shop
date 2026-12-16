@@ -10,6 +10,7 @@ use App\Pricing\Application\Port\PromotionBoundaries;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
+use App\Pricing\Domain\Promotion\PromotionType;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -23,6 +24,7 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  *   "end now" are the start of now, so they have one too), delayed until it. A boundary the period had before the
  *   write is sent again (the start only when the write announces it: the demo seed does not): its earlier message may have ended in `failed`, and a duplicate is harmless (the handler
  *   and the consumers of PromotionPricesChanged are idempotent).
+ * - nothing for a cart promotion, which is read at each quote and changes no price of a product.
  * - RefreshPromotionProducts without a delay when the write moved the end of an active promotion to another moment
  *   after the start of now: the products show the end, and no boundary comes before the new end. An end moved to the
  *   start of now ("end now") is refreshed by its boundary within a couple of seconds (available_at is rounded up).
@@ -35,6 +37,10 @@ final readonly class MessengerPromotionBoundaries implements PromotionBoundaries
 
     public function promotionSaved(Promotion $promotion, ?PromotionPeriod $previousPeriod, \DateTimeImmutable $now, bool $announceStart): void
     {
+        if (PromotionType::Cart === $promotion->type()) {
+            // A cart discount is read at each quote; no document or page of a product shows it.
+            return;
+        }
         $period = $promotion->period();
         foreach ($announceStart ? [$period->startsAt(), $period->endsAt()] : [$period->endsAt()] as $boundary) {
             if ($boundary >= $now) {

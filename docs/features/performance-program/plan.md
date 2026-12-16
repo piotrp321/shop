@@ -32,6 +32,23 @@ w `docs/vision.md` i specyfikacjach funkcji.
    obejmuje (`docs/features/admin-totp/spec.md`, „Konta testowe”).
 10. Celem jest wydajny i poprawnie działający sklep, nie platforma pomiarowa ani realizacja planu.
 
+## Stan
+
+Program jest wstrzymany do zmiany VPS-a (decyzja właściciela, 2026-12-06), poza częścią dotyczącą Elasticsearcha,
+którą właściciel wznowił 2026-12-12: indeks produktów projektuje się i stroi raz dla wszystkich znanych epików według
+kontraktu `docs/features/es-index/spec.md`, w kolejności ES-INDEX (#1388), #1213, #1363, #773, #781. Pomiary tej
+części biegną lokalnie na limitach Elasticsearcha z chartu (sterta 1 GB, limit pamięci 2 GiB), istniejącymi
+narzędziami (`load/`, `SearchFacetsPerformanceTest` z `SEARCH_PERF=1`, slowlog i Profile API); wstępny baseline
+powstaje w ES-INDEX, a końcowe strojenie ustawień indeksu i konfiguracji ES, baseline wymagań lokalnie na M4 Max
+(zasada 3) oraz przebieg kontrolny na nowym serwerze w #781. Pozycje backlogu B1, B18 i B22 należą do tej części.
+
+Poza częścią Elasticsearcha: do zmiany VPS-a bez testów wydajnościowych, optymalizacji i wdrożeń z powodu PERF. Po
+zmianie VPS-a: pełna weryfikacja W13 (dane profilu `server` muszą zgadzać się
+z profilem; dziś zamówień jest 5 mln, a profil oczekuje 10 mln, więc wymaga to zgody na `generate`) i W14 (`soak`
+z `ADMIN_REFRESH_TOKEN`, żeby przebieg miał zapisy i sondę świeżości). Ostatni przebieg `soak` na worf.pl:
+`docs/reports/perf-soak-worf-2026-12-05.md` (W14 niespełnione: próg k6 padł na starcie, tempo wynosiło 0,126 wymaganego,
+bez zapisów). Metryki Varnisha z #1192 działają dopiero po wdrożeniu poprawki #1224; ich weryfikacja jest w #1194.
+
 ## Proces
 
 1. Wspólny przebieg na lokalnym stosie `perf-server` (`load/`, profil obciążenia z „Scenariusz”; zasada 3).
@@ -230,7 +247,7 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B15 | wyszukiwanie „buty”: handler 731 ms, ES 587 ms | Symfony Profiler + SPX, `api-profiler`, 2026-12-02 | zrobione (#1055): fraza najpierw dokładnie, fuzzy tylko, gdy dokładne nie ma wyników; na `perf-server` (porównawczo) „buty” ok. 334 ms zamiast ok. 587 ms; reszta to dopasowanie, scoring i agregacje nad ok. 1,4 mln trafień, W1 niepotwierdzone |
 | B16 | stały koszt każdego żądania API: połączenie PDO 13–20 ms | SPX, 2026-12-02 | to B8 (wariant A) |
 | B17 | panel: wyszukiwanie zamówień 1,5 s (5 mln), klientów 550 ms (1 mln), filtr zwrotów po terminie 335 ms | Symfony Profiler, 2026-12-02; EXPLAIN na `perf-server` | zamówienia: nieaktualne statystyki planera po zapisach testów (ta sama strona po indeksie sortu 0,8 ms); klienci: zimne IO przy poprawnym planie; zwroty po terminie: 0,13 ms na indeksie częściowym, nie odtwarza się; bez zmian w kodzie, ocena po przebiegu kontrolnym |
-| B18 | panel: listy produktów, cen i stanów bez filtra 0,5–1,2 s | SPX, 2026-12-02; ES na `perf-server` | sort po nazwie ok. 160 ms (`name_order` bez `index`), po `updated_at` 6 ms, licznik ok. 0 ms; reszta to tryb debug i obciążenie; bez zmian, ocena po przebiegu kontrolnym (wariant: `index:true` na `name_order` wymaga przebudowy indeksu) |
+| B18 | panel: listy produktów, cen i stanów bez filtra 0,5–1,2 s | SPX, 2026-12-02; ES na `perf-server` | sort po nazwie ok. 160 ms (`name_order` bez `index`), po `updated_at` 6 ms, licznik ok. 0 ms; reszta to tryb debug i obciążenie; ES-INDEX: `name_order` z `index: true` (wariant N2), pierwsza strona 108 → 68 ms na 10 mln (`docs/reports/es-index-2026-12-12.md`); reszta: ocena po przebiegu kontrolnym |
 | B19 | panel: dashboard ok. 1 s | Symfony Profiler, 2026-12-02; składniki na `perf-server` | nie odtwarza się: SQL każde < 6 ms, liczniki ES 0–7 ms, sondy zdrowia równoległe 1–9 ms; bez zmian |
 | B20 | listing API: osobny odczyt kategorii po id obok drzewa | `pg_stat_statements`, Symfony Profiler | zrobione (#1058): istnienie kategorii z drzewa, jedno zapytanie mniej; odczyt drzewa (180 kategorii, 0,4 ms) zostaje |
 | B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --wait-load-orders` (zamówienia spoza zakresu generatora, np. ze scenariusza, nie są naruszeniem z powodu pochodzenia; przechodzą sprawdzenia spójności) i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
@@ -241,8 +258,8 @@ Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y 
 merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia
 (zatwierdzenie `production` zostaje u właściciela). Przebieg kontrolny po wdrożeniu: `nominal` i `capacity`; pełny
 zestaw profili (trzy przebiegi) dopiero, gdy przebieg kontrolny pokaże wymagania w zasięgu. Przy zamkniętym sklepie
-logowanie do panelu (token zapisów i profilowania panelu) umożliwia reguła `shop-closed` (Traefik tylko na 8080,
-`make -C infra/k8s close`).
+logowanie do panelu (token zapisów i profilowania panelu) umożliwia polityka `public-entry` (po `make -C infra/k8s close`
+Traefik sięga tylko do panelu, Keycloaka i imgproxy).
 
 Prace przygotowane wcześniej (`docs/features/async-indexing/plan.md` zadania PERF-6, `overload-protection/plan.md`)
 są materiałem dla pozycji backlogu, nie osobnymi epikami.

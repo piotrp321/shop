@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Inventory\Domain;
 use App\Inventory\Domain\Warehouse\InvalidWarehouse;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseCode;
+use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseName;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -96,9 +97,9 @@ final class WarehouseTest extends TestCase
     {
         $warehouse = $this->warehouse(priority: 10);
 
-        self::assertFalse($warehouse->change(WarehouseName::fromString('Magazyn główny'), 10));
+        self::assertFalse($warehouse->change(WarehouseName::fromString('Magazyn główny'), 10, WarehouseContact::none()));
         self::assertSame(1, $warehouse->version());
-        self::assertTrue($warehouse->change(WarehouseName::fromString('Magazyn Poznań'), 3));
+        self::assertTrue($warehouse->change(WarehouseName::fromString('Magazyn Poznań'), 3, WarehouseContact::none()));
         self::assertSame('Magazyn Poznań', $warehouse->name()->toString());
         self::assertSame(3, $warehouse->priority());
         self::assertSame(2, $warehouse->version());
@@ -109,7 +110,7 @@ final class WarehouseTest extends TestCase
         $warehouse = $this->warehouse(priority: 10);
 
         try {
-            $warehouse->change(WarehouseName::fromString('Inny'), 0);
+            $warehouse->change(WarehouseName::fromString('Inny'), 0, WarehouseContact::none());
             self::fail('The priority 0 was taken.');
         } catch (InvalidWarehouse) {
         }
@@ -118,8 +119,57 @@ final class WarehouseTest extends TestCase
         self::assertSame(1, $warehouse->version());
     }
 
+    public function testChangingOnlyTheContactRaisesTheVersion(): void
+    {
+        $warehouse = $this->warehouse(priority: 10);
+        $name = WarehouseName::fromString('Magazyn główny');
+
+        self::assertTrue($warehouse->change($name, 10, WarehouseContact::of(city: 'Łódź')));
+        self::assertSame('Łódź', $warehouse->contact()->city());
+        self::assertSame(2, $warehouse->version());
+        self::assertFalse($warehouse->change($name, 10, WarehouseContact::of(city: ' Łódź ')));
+        self::assertSame(2, $warehouse->version());
+    }
+
+    public function testContactPartsAreTrimmedAndEmptyOnesAreNone(): void
+    {
+        $contact = WarehouseContact::of("\u{00A0} ul. Długa 5/3 \u{200B}", ' ', '00-950', "\u{3164}", ' Biuro@Sklep.example ', ' +48 (22) 555-01-02 ');
+
+        self::assertSame(['ul. Długa 5/3', null, '00-950', null, 'Biuro@Sklep.example', '+48 (22) 555-01-02'],
+            [$contact->street(), $contact->postalCode(), $contact->city(), $contact->contactPerson(), $contact->email(), $contact->phone()]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function badContacts(): iterable
+    {
+        yield 'a street over 200' => [['street' => str_repeat('a', 201)]];
+        yield 'a postal code over 20' => [['postalCode' => str_repeat('1', 21)]];
+        yield 'a city over 100' => [['city' => str_repeat('ł', 101)]];
+        yield 'a contact person with a line separator' => [['contactPerson' => "Jan\u{2028}Nowak"]];
+        yield 'an e-mail over 254' => [['email' => str_repeat('a', 250).'@b.pl']];
+        yield 'an e-mail without a dot in the domain' => [['email' => 'jan@sklep']];
+        yield 'an e-mail with a space' => [['email' => 'jan nowak@sklep.pl']];
+        yield 'an e-mail with a zero-width space inside' => [['email' => "jan\u{200B}@sklep.pl"]];
+        yield 'a phone with letters' => [['phone' => '600 100 abc']];
+        yield 'a phone with a full-width digit' => [['phone' => '６００']];
+        yield 'a phone over 30' => [['phone' => str_repeat('1', 31)]];
+    }
+
+    /**
+     * @param array<string, string> $parts
+     */
+    #[DataProvider('badContacts')]
+    public function testContactRefusesWhatBreaksItsRule(array $parts): void
+    {
+        $this->expectException(InvalidWarehouse::class);
+
+        WarehouseContact::of(...$parts);
+    }
+
     private function warehouse(int $priority): Warehouse
     {
-        return Warehouse::create(WarehouseId::fromString(self::ID), WarehouseCode::fromString('GLOWNY'), WarehouseName::fromString('Magazyn główny'), $priority);
+        return Warehouse::create(WarehouseId::fromString(self::ID), WarehouseCode::fromString('GLOWNY'), WarehouseName::fromString('Magazyn główny'), $priority, WarehouseContact::none());
     }
 }

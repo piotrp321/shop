@@ -28,7 +28,7 @@ final readonly class DbalCatalogReset implements CatalogReset
     public function reset(bool $keepOriginals = false): void
     {
         $this->indexRebuilder->reset(fn () => $this->connection->transactional(static function (Connection $connection): void {
-            $connection->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex');
+            $connection->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex, catalog_filterable_parameter, catalog_product_category_change, catalog_category_parent_change');
             // The outbox (events not yet forwarded to the broker) and the batches of the reindexing runs.
             // `failed` stays for inspection, the queues of the other modules for their seeds.
             $connection->executeStatement("DELETE FROM messenger_messages WHERE queue_name IN ('outbox', 'jobs')");

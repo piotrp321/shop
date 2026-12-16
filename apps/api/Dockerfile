@@ -57,13 +57,20 @@ RUN mv /tmp/redis.so "$(php-config --extension-dir)/redis.so" \
 COPY docker/php/conf.d/app.ini $PHP_INI_DIR/conf.d/zz-app.ini
 COPY docker/frankenphp/Caddyfile docker/frankenphp/php-worker.caddy docker/frankenphp/php-worker-dev.caddy docker/frankenphp/php-classic.caddy /etc/frankenphp/
 
+# The images prod and profiler run as www-data with no capabilities (docs/features/cluster-isolation/spec.md, SA-33): the file
+# capability of frankenphp would make its exec fail under capabilities drop ALL, so it is removed. Port 80 needs none: Docker and
+# containerd 2 (k3s) start containers with net.ipv4.ip_unprivileged_port_start=0. Caddy keeps its data and config in /data and
+# /config, writable by www-data.
+RUN setcap -r /usr/local/bin/frankenphp \
+    && chown www-data:www-data /data/caddy /config/caddy
+
 WORKDIR /app
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 
 # Composer is a tool here, not a project dependency. It is a FROM stage (not COPY --from=image) because Dependabot
-# updates only FROM lines. Pinned: Composer 2.10.3, digest of the multi-arch index
-# (`docker buildx imagetools inspect composer:2.10.3`, line "Digest"); change the tag and the digest together.
-FROM composer:2.10.3@sha256:2cf275428757e5435a667bfc0d038b14520ca02be2b1b70d44a05c8c19e2de48 AS composer
+# updates only FROM lines. Pinned: Composer 2.11.3, digest of the multi-arch index
+# (`docker buildx imagetools inspect composer:2.11.3`, line "Digest"); change the tag and the digest together.
+FROM composer:2.11.3@sha256:faffbcaa22e8687143d4d26d474105f78a9ab13cd2835e3292b52d2768d75e50 AS composer
 
 # Tools for installing dependencies: the development image and the build stage. Never in production.
 FROM runtime AS base
@@ -113,6 +120,9 @@ ENV APP_ENV=prod \
 
 COPY docker/php/conf.d/prod.ini $PHP_INI_DIR/conf.d/zz-prod.ini
 COPY --from=build /app /app
+# The cache warmed at build time stays writable for the pools of the cache at run time.
+RUN chown -R www-data:www-data /app/var
+USER www-data
 
 # The SPX profiler, built from a pinned release tag (ZTS-aware), for the images dev and profiler.
 FROM base AS spx
@@ -164,6 +174,8 @@ COPY --from=spx /spx/spx.so /tmp/spx.so
 COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
 RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
 COPY --from=profiler-build /app /app
+RUN chown -R www-data:www-data /app/var
+USER www-data
 
 # Development image: adds the SPX profiler.
 FROM base AS dev
@@ -172,3 +184,6 @@ COPY --from=spx /spx/spx.so /tmp/spx.so
 COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
 RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
 COPY docker/php/conf.d/spx.ini $PHP_INI_DIR/conf.d/zz-spx.ini
+# The key of the SPX UI is random per build of the image (identity-hardening D12); read it with
+# docker compose exec api php -r 'echo ini_get("spx.http_key"), "\n";'
+RUN printf 'spx.http_key = "%s"\n' "$(php -r 'echo bin2hex(random_bytes(16));')" >> "$PHP_INI_DIR/conf.d/zz-spx.ini"

@@ -8,12 +8,14 @@ use App\Ordering\Application\Event\OrderPlaced;
 use App\Ordering\Application\Event\OrderReturned;
 use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\EventHandler\NotificationSender;
+use App\Ordering\Application\EventHandler\SendAccessLink;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
 use App\Ordering\Application\EventHandler\SendOrderShipped;
 use App\Ordering\Application\EventHandler\SendPaymentReceived;
 use App\Ordering\Application\EventHandler\SendReturnReceived;
 use App\Ordering\Application\Port\NotificationKind;
+use App\Ordering\Domain\GuestOrderEmailCorrected;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
@@ -266,6 +268,20 @@ final class SendOrderEmailsTest extends TestCase
         self::assertNotNull($this->notifications->sentAt($secondReturn, NotificationKind::ReturnReceived->value));
     }
 
+    public function testEachCorrectionOfTheAddressOfAGuestOrderSendsTheLinkOnce(): void
+    {
+        $handler = new SendAccessLink($this->sender(), $this->statusMailer);
+        $at = new \DateTimeImmutable('2026-11-05 12:30:00+00:00');
+
+        foreach ([0, 1, 0, 1] as $position) {
+            $handler(new GuestOrderEmailCorrected(OrderExamples::ORDER, $position, $at));
+        }
+
+        self::assertSame(['access_link', 'access_link'], array_map(static fn (array $sent): string => $sent[0], $this->statusMailer->sent));
+        self::assertNotNull($this->notifications->sentAt(OrderExamples::ORDER.'/0', NotificationKind::AccessLink->value));
+        self::assertNotNull($this->notifications->sentAt(OrderExamples::ORDER.'/1', NotificationKind::AccessLink->value));
+    }
+
     public function testAReturnTheOrderDoesNotHaveIsUnrecoverableAndClaimsNothing(): void
     {
         $this->changeTheOrderFor(NotificationKind::ReturnReceived);
@@ -311,7 +327,7 @@ final class SendOrderEmailsTest extends TestCase
      */
     private function sender(): NotificationSender
     {
-        return new NotificationSender($this->orders, new InMemoryReturnRequests(), $this->notifications, $this->notifications, $this->notifications, $this->clock);
+        return new NotificationSender($this->orders, new InMemoryReturnRequests(), $this->notifications, $this->notifications, $this->notifications, $this->notifications, $this->clock);
     }
 
     private static function subjectOf(NotificationKind $kind): string
@@ -351,7 +367,7 @@ final class SendOrderEmailsTest extends TestCase
             NotificationKind::Cancelled => new SendOrderCancelled($sender, $this->statusMailer)(new OrderCancelled($orderId, 'payment_timeout', new \DateTimeImmutable('2026-11-05 12:35:00+00:00'))),
             NotificationKind::Shipped => new SendOrderShipped($sender, $this->statusMailer)(new OrderShipped($orderId, new \DateTimeImmutable('2026-11-05 12:20:00+00:00'))),
             NotificationKind::ReturnReceived => new SendReturnReceived($sender, $this->statusMailer)(new OrderReturned($orderId, self::RETURN, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'))),
-            NotificationKind::RequestReceived, NotificationKind::RequestRejected => throw new \LogicException('The emails of the requests are not a kind of this test.'),
+            NotificationKind::RequestReceived, NotificationKind::RequestRejected, NotificationKind::AccessLink => throw new \LogicException('The emails of the requests are not a kind of this test.'),
         };
     }
 

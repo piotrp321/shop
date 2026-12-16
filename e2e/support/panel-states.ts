@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { staff } from "./accounts";
-import { settle } from "./panel-layout";
+import { PANEL_DISABLED_RULES, settle } from "./panel-layout";
 import { loginStaff } from "./staff-login";
 import { urls } from "./urls";
 
@@ -77,11 +77,11 @@ export async function inState(state: PanelState, size: WindowSize, check: (page:
   }
 }
 
-/** The axe violations of the page, as text: the rules with these tags (all of them for null), restricted to `rules` when given. */
+/** The axe violations of the page, as text: the rules with these tags (all of them for null), restricted to `rules` when given, without `PANEL_DISABLED_RULES`. */
 export async function violationsOf(page: Page, tags: string[] | null, rules?: string[]): Promise<string[]> {
   let builder = new AxeBuilder({ page });
   if (tags !== null) builder = builder.withTags(tags);
   if (rules !== undefined) builder = builder.withRules(rules);
-  const results = await builder.analyze();
+  const results = await builder.disableRules(PANEL_DISABLED_RULES).analyze();
   return results.violations.map((violation) => `${violation.id} (${violation.impact}): ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
 }

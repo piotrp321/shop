@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace App\Delivery\Application\Query;
 
 /**
- * The delivery of goods of this gross value after discounts (promotions and the discount code), in grosze: answered
- * with a DeliveryQuoteView. The one place the cost of a delivery is computed (A2): the cart and the placement of an
- * order ask it the same, so they cannot differ on the same data. A negative value is a logic error of the caller.
+ * The active delivery methods with their prices and thresholds, answered with a DeliveryQuoteView. Delivery does not
+ * price a delivery: Pricing quotes the cost of each method for a cart or an order from these (docs/features/delivery/spec.md,
+ * A2, W2).
  */
 final readonly class QuoteDelivery
 {
-    public function __construct(public int $goodsGross)
-    {
-    }
 }

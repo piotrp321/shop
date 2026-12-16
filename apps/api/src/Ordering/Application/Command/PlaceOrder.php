@@ -33,9 +33,9 @@ final readonly class PlaceOrder
         public string $email,
         public string $fullName,
         public string $phone,
-        public string $street,
-        public string $postalCode,
-        public string $city,
+        public ?string $street,
+        public ?string $postalCode,
+        public ?string $city,
         public string $deliveryMethodId,
         public int $expectedTotalGross,
         public array $expectedLines,
@@ -43,6 +43,8 @@ final readonly class PlaceOrder
         public ?string $discountCode = null,
         public string $clientAddress = 'unknown',
         public ?array $billingDetails = null,
+        public ?string $pickupPointId = null,
+        public bool $saveAddress = false,
     ) {
     }
 }

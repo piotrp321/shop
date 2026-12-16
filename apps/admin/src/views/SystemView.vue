@@ -3,9 +3,9 @@ import PageHeader from "@/components/PageHeader.vue";
 import { Skeleton } from "@/components/ui/skeleton";
 import FreshnessBar from "@/dashboard/FreshnessBar.vue";
 import SystemStatus from "@/dashboard/SystemStatus.vue";
-import { useDashboard } from "@/dashboard/useDashboard";
+import { useSystemStatus } from "@/dashboard/useSystemStatus";
 
-const { data, error, loading, updatedAt, refresh } = useDashboard();
+const { data, error, loading, updatedAt, refresh } = useSystemStatus();
 </script>
 
 <template>
@@ -21,22 +21,13 @@ const { data, error, loading, updatedAt, refresh } = useDashboard();
       @refresh="refresh()"
     />
 
-    <template v-if="data">
-      <SystemStatus
-        v-if="data.system"
-        :system="data.system"
-      />
-      <p
-        v-else
-        data-testid="system-unavailable"
-        class="text-sm text-muted-foreground"
-      >
-        Brak danych o stanie systemu. Ten ekran jest dla administratorów.
-      </p>
-    </template>
+    <SystemStatus
+      v-if="data"
+      :system="data"
+    />
     <div
       v-else-if="loading"
-      data-testid="dashboard-loading"
+      data-testid="system-loading"
       class="flex flex-col gap-4"
     >
       <Skeleton class="h-32" />

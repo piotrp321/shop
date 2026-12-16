@@ -51,8 +51,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   Ruler metryk stosu odpada: nowe stosy Grafana Cloud nie mają Alertmanagera dla reguł źródła danych, więc jego alerty nie
   trafiały do nikogo. Import wymaga osobnego tokenu konta serwisowego Grafany (`shop-alloy-rules`, tylko reguły, foldery
   i odczyt źródeł danych), bo token access policy Grafana Cloud nie działa w API Grafany.
-  Cztery reguły: `OrderExpiryFailed` (grupa `shop-orders`), `NodeDiskFull`, `ClusterSilent` i `WorkloadNotReady` (grupa
-  `shop-cluster`).
+  Siedem reguł: `OrderExpiryFailed`, `MigrationJobFailed` i `ApiErrorRate` (grupa `shop-orders`), `NodeDiskFull`,
+  `ClusterSilent`, `WorkloadNotReady` i `RedisMemoryHigh` (grupa `shop-cluster`; `docs/features/ops-guards/spec.md`).
   Grupa `shop-orders` widzi to, czego nie widzą metryki klastra: CronJob `order-expiry` (`ordering:expire-overdue`,
   `payment:close-abandoned`, potem `ordering:anonymize-expired` i `invoicing:anonymize-expired`, wszystkie zawsze)
   daje `OrderExpiryFailed`. Alert o nieudanym Jobie ma jedną instancję
@@ -136,24 +136,18 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   Zmieni tylko swoje obiekty `monitoring-alloy`; DaemonSet z `/var/log` może utworzyć tylko pod tą nazwą, więc jego odczyt logów węzła daje mu tylko to, co zmiana zasobu `Alloy`. Nie dostanie się do hosta poza `/var/log` ani do tokenów kont przez sekrety, nie otworzy portu węzła, nie
   przejmie ruchu przez `externalIPs` i nie czyta sekretu `shop-secrets` (RBAC); kolektor też nie. Może jednak uruchomić pod z dostępem do hosta, z
   klasą priorytetu systemu albo z Service typu `NodePort`, bo nic tego w `monitoring` nie blokuje.
-- Klaster nie ma stałej NetworkPolicy, więc każdy pod sięga po sieci do każdej usługi każdej przestrzeni. Jedyna reguła to
-  tymczasowa `shop-closed` w przestrzeni `shop`, którą zakłada `make -C infra/k8s close`, a usuwa `make -C infra/k8s open`, żeby
-  zamknąć sklep (ruch przychodzący do podów tylko z podów przestrzeni i z Alloy z `monitoring` na
-  portach jego celów: 5432, 9200, 6379, 15692, 9180 i 9464; poza chartem, bez
-  śledzenia Argo CD; `docs/features/demo-scale/spec.md`); istnieje tylko przy zamkniętym sklepie i nie jest
-  zabezpieczeniem sieci. Redis działa bez
-  hasła i trzyma sesje sklepu z tokenami OIDC klientów, a Elasticsearch działa bez security (`xpack.security.enabled: false`).
-  Każdy pod w `monitoring`, także przejęty operator bez tworzenia czegokolwiek, czyta i zmienia sesje klientów przez
-  `redis.shop:6379` (podszycie się pod klienta) i indeks wyszukiwarki przez Elasticsearch, tak samo jak każdy pod w `shop` i każdy obcy obraz tam
-  (Keycloak, Varnish, imgproxy, Elasticsearch). RBAC tego nie ogranicza; zamknięcie wymaga
-  NetworkPolicy z domyślną odmową, hasła Redisa i security Elasticsearcha.
+- Każdy pod przestrzeni `shop` ma domyślną odmowę ruchu przychodzącego i wychodzącego; dozwolone przepływy to wiersze jednej
+  tabeli w `network-policies.yaml` (`docs/features/cluster-isolation/spec.md`, „Sieć klastra”), w tym Alloy z `monitoring`
+  na porty jego celów (5432, 9200, 6379, 15692, 9180 i 9464), zawsze, nie tylko przy zamkniętym sklepie. Redis ma hasło,
+  a Elasticsearch wymaga uwierzytelnienia (konta `shop`, `exporter` i `elastic`, bez TLS), więc pod w `monitoring`, także
+  przejęty operator, nie dosięga sesji klientów ani indeksu: ruch z `monitoring` do `shop` przechodzi tylko wierszami Alloy.
 - RBAC kolektora i operatora jest w manifeście, nie w chartcie: funkcja chartu, która potrzebuje innego zasobu (nowa wersja
   albo włączona opcja), kończy się błędem `forbidden` w logu Alloy albo operatora , a nie
   cichym poszerzeniem uprawnień; brakującą regułę dopisuje się w `extraObjects`.
 - Sentry jest zewnętrznym procesorem danych poza naszą kontrolą; granicą jest filtr SDK, a nie zaufanie do dostawcy. Jawny DSN
-  pozwala każdemu wysyłać zdarzenia do projektu, a api kontynuuje trace z nagłówków `sentry-trace` i `baggage` (tego wymaga panel),
-  więc ruch z internetu może wymusić śledzenie swoich żądań: ogranicza to ochrona przed skokami i limity projektu, nie kod.
+  pozwala każdemu wysyłać zdarzenia do projektu (ogranicza to ochrona przed skokami i limity projektu, nie kod); api przejmuje
+  z nagłówków `sentry-trace` i `baggage` tylko identyfikator trace'u, a o próbkowaniu decyduje samo.
 - Zdarzenie błędu w api wysyła się synchronicznie, więc przy niedostępnym Sentry odpowiedź 5xx, log `error` albo obsługa wiadomości
   w workerze opóźniają się najwyżej o limit transportu (2 s); transakcje wysyła się po odpowiedzi.
-- Brak ruchu wychodzącego do Sentry nie psuje niczego: SDK gubi zdarzenia. Gdy klaster dostanie NetworkPolicy dla ruchu wychodzącego,
-  ruch do `*.ingest.de.sentry.io` trzeba dopuścić.
+- Brak ruchu wychodzącego do Sentry nie psuje niczego: SDK gubi zdarzenia. Ruch do `*.ingest.de.sentry.io`
+  dopuszcza wiersz internetu na porcie 443 (pody API i sklepu).

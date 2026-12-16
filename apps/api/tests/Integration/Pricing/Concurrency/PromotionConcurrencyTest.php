@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Pricing\Concurrency;
 
 use App\Pricing\Application\Command\PlanPromotion;
+use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Domain\Promotion\PriceLockedByPromotion;
-use App\Pricing\Domain\Promotion\PromotionOverlap;
 use App\Tests\Integration\Inventory\CatalogFixture;
 use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
@@ -21,7 +21,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Writes of promotions and of prices at the same moment on PostgreSQL, each participant a process of its own
  * dispatching on command.bus (ConcurrentCommands of the Inventory tests). The data commits, so it is deleted after the
- * test. The lock of the promotion writes serialises them: two overlapping promotions never both get in (Q4), and a
+ * test. The lock of the promotion writes serialises them: overlapping promotions both get in (R2), and a
  * price never changes inside an active promotion (Q13).
  */
 final class PromotionConcurrencyTest extends KernelTestCase
@@ -57,7 +57,7 @@ final class PromotionConcurrencyTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testTwoOverlappingPromotionsOfACommonVariantWrittenAtOnceGiveOneSuccessAndAnOverlap(): void
+    public function testTwoOverlappingPromotionsOfACommonVariantWrittenAtOnceBothGetIn(): void
     {
         for ($round = 1; $round <= self::ROUNDS; ++$round) {
             [$common, $a, $b] = [$this->pricedVariant(), $this->pricedVariant(), $this->pricedVariant()];
@@ -65,14 +65,14 @@ final class PromotionConcurrencyTest extends KernelTestCase
             $second = Uuid::v7()->toRfc4122();
 
             $outcomes = ConcurrentCommands::run($this->control, [
-                PlanPromotion::byStaff($first, 'Pierwsza', 10, new \DateTimeImmutable('+1 day'), new \DateTimeImmutable('+10 days'), [$a, $common], 'sub-1', 'Anna'),
-                PlanPromotion::byStaff($second, 'Druga', 20, new \DateTimeImmutable('+5 days'), new \DateTimeImmutable('+15 days'), [$common, $b], 'sub-2', 'Bartek'),
+                PlanPromotion::byStaff($first, 'Pierwsza', PromotionTerms::percentOfVariants(10, [$a, $common]), new \DateTimeImmutable('+1 day'), new \DateTimeImmutable('+10 days'), 'sub-1', 'Anna'),
+                PlanPromotion::byStaff($second, 'Druga', PromotionTerms::percentOfVariants(20, [$common, $b]), new \DateTimeImmutable('+5 days'), new \DateTimeImmutable('+15 days'), 'sub-2', 'Bartek'),
             ]);
 
             $message = 'round '.$round.': '.self::messages($outcomes);
-            self::assertSame([PromotionOverlap::class => 1, Outcome::SUCCESS => 1], self::kinds($outcomes), $message);
-            self::assertSame(1, $this->control->fetchOne('SELECT count(*) FROM pricing_promotion WHERE id IN (?, ?)', [$first, $second]), $message);
-            self::assertSame(1, $this->control->fetchOne('SELECT count(*) FROM pricing_promotion_variant WHERE variant_id = ?', [$common]), $message);
+            self::assertSame([Outcome::SUCCESS => 2], self::kinds($outcomes), $message);
+            self::assertSame(2, $this->control->fetchOne('SELECT count(*) FROM pricing_promotion WHERE id IN (?, ?)', [$first, $second]), $message);
+            self::assertSame(2, $this->control->fetchOne('SELECT count(*) FROM pricing_promotion_variant WHERE variant_id = ?', [$common]), $message);
         }
     }
 
@@ -83,7 +83,7 @@ final class PromotionConcurrencyTest extends KernelTestCase
             $promotion = Uuid::v7()->toRfc4122();
 
             $outcomes = ConcurrentCommands::run($this->control, [
-                PlanPromotion::byStaff($promotion, 'Od teraz', 20, null, new \DateTimeImmutable('+1 day'), [$variant], 'sub-1', 'Anna'),
+                PlanPromotion::byStaff($promotion, 'Od teraz', PromotionTerms::percentOfVariants(20, [$variant]), null, new \DateTimeImmutable('+1 day'), 'sub-1', 'Anna'),
                 SetVariantPrice::byStaff($variant, 2460, 1, 'sub-2', 'Bartek'),
             ]);
 
@@ -107,7 +107,7 @@ final class PromotionConcurrencyTest extends KernelTestCase
         for ($round = 1; $round <= self::ROUNDS; ++$round) {
             $variant = $this->pricedVariant();
             $this->control->executeStatement(
-                "INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Aktywna', 20, now() - interval '1 hour', now() + interval '1 day', now(), now(), 1)",
+                "INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Aktywna', 'catalog', 'percent', 20, false, true, true, true, now() - interval '1 hour', now() + interval '1 day', now(), now(), 1)",
                 [$promotion = Uuid::v7()->toRfc4122()],
             );
             $this->control->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $variant]);

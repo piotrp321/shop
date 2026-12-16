@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -19,9 +20,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 final readonly class ProductImageLimitsController
 {
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
-
     public function __construct(#[Autowire('%app.image_upload.max_bytes%')] private int $maxBytes)
     {
     }
@@ -31,7 +29,7 @@ final readonly class ProductImageLimitsController
     #[OA\Get(
         operationId: 'getProductImageLimits',
         summary: 'Limits of a product image upload',
-        description: 'The largest file `POST /api/v1/admin/product-images` accepts. The panel refuses a larger file before sending it. Administrators and marketing only.',
+        description: 'The largest file `POST /api/v1/admin/product-images` accepts. The panel refuses a larger file before sending it. Requires the `catalog.products.manage` permission.',
         tags: ['Catalog'],
         responses: [
             new OA\Response(
@@ -40,11 +38,11 @@ final readonly class ProductImageLimitsController
                 content: new OA\JsonContent(ref: new Model(type: ImageUploadLimitsResponse::class)),
             ),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.manage` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::MANAGE_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_MANAGE)]
     public function __invoke(): JsonResponse
     {
         return new JsonResponse(new ImageUploadLimitsResponse($this->maxBytes));

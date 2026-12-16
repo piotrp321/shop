@@ -466,6 +466,7 @@ final class ListBackofficeOrdersHandlerTest extends TestCase
             3,
             $refund[0] ?? null,
             null === $refund ? null : new \DateTimeImmutable($refund[1]),
+            'paid', 'Kurier', false,
         );
     }
 }

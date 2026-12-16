@@ -9,6 +9,8 @@ use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * Deterministic product sets for the facet tests and a brute-force model of the facets in the spec, computed in
@@ -143,25 +145,27 @@ final class FacetFixtures
      */
     public static function random(int $count = 400, int $seed = 20_261_106): array
     {
-        mt_srand($seed);
+        // An own engine, not the global one (mt_srand): code outside the test that draws from the global generator
+        // meanwhile would change the set. The same sequence as mt_srand() and mt_rand().
+        $random = new Randomizer(new Mt19937($seed));
         $axes = ['Kolor', 'Rozmiar', 'Materiał', 'Długość', 'Waga', 'Pojemność', 'Wzór', 'Sezon', 'Płeć', 'Marka'];
-        $value = static fn (string $axis): string => \sprintf('%s %02d', $axis, (int) floor(45 * (mt_rand() / mt_getrandmax()) ** 2.5) + 1);
+        $value = static fn (string $axis): string => \sprintf('%s %02d', $axis, (int) floor(45 * ($random->nextInt() / mt_getrandmax()) ** 2.5) + 1);
 
         $products = [];
         for ($p = 0; $p < $count; ++$p) {
             // Every product has Kolor and Rozmiar, so conditions on two axes (with a price and availability) have matches.
             $others = \array_slice($axes, 2);
-            shuffle($others);
-            $own = ['Kolor', 'Rozmiar', ...\array_slice($others, 0, mt_rand(1, 3))];
+            $others = $random->shuffleArray($others);
+            $own = ['Kolor', 'Rozmiar', ...\array_slice($others, 0, $random->getInt(1, 3))];
             $variants = [];
             $tuples = [];
-            for ($v = mt_rand(1, 6); $v > 0; --$v) {
-                if (mt_rand(1, 10) <= 6) {
+            for ($v = $random->getInt(1, 6); $v > 0; --$v) {
+                if ($random->getInt(1, 10) <= 6) {
                     $chosen = ['Kolor', 'Rozmiar'];
                 } else {
                     $chosen = $own;
-                    shuffle($chosen);
-                    $chosen = \array_slice($chosen, 0, mt_rand(1, 2));
+                    $chosen = $random->shuffleArray($chosen);
+                    $chosen = \array_slice($chosen, 0, $random->getInt(1, 2));
                 }
                 $options = [];
                 foreach ($chosen as $axis) {
@@ -171,8 +175,8 @@ final class FacetFixtures
                     continue;
                 }
                 $tuples[json_encode($options, \JSON_THROW_ON_ERROR)] = true;
-                $priced = mt_rand(1, 10) > 1;
-                $variants[] = self::variant($options, $priced ? mt_rand(50, 300) * 100 : null, $priced && mt_rand(1, 10) <= 6);
+                $priced = $random->getInt(1, 10) > 1;
+                $variants[] = self::variant($options, $priced ? $random->getInt(50, 300) * 100 : null, $priced && $random->getInt(1, 10) <= 6);
             }
             $products[] = self::product(\sprintf('r%04d', $p), $variants);
         }

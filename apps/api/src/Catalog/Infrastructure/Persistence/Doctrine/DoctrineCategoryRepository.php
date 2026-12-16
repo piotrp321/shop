@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure\Persistence\Doctrine;
 
+use App\Catalog\Application\Port\Clock;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Category\CategoryAlreadyExists;
 use App\Catalog\Domain\Category\CategoryId;
@@ -13,6 +14,7 @@ use App\Catalog\Domain\Category\CategoryPath;
 use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Catalog\Domain\Category\CategorySlugTaken;
+use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryParentChangeRecord;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +27,7 @@ use Doctrine\ORM\Query;
  */
 final readonly class DoctrineCategoryRepository implements CategoryRepository
 {
-    public function __construct(private EntityManagerInterface $entityManager)
+    public function __construct(private EntityManagerInterface $entityManager, private Clock $clock)
     {
     }
 
@@ -150,6 +152,7 @@ final readonly class DoctrineCategoryRepository implements CategoryRepository
         if (null === $record) {
             return;
         }
+        $this->entityManager->persist(new CategoryParentChangeRecord($record->id, $record->parent?->id, $this->clock->now()));
         $this->entityManager->remove($record);
         $this->entityManager->flush();
     }
@@ -157,8 +160,13 @@ final readonly class DoctrineCategoryRepository implements CategoryRepository
     private function record(Category $category): CategoryRecord
     {
         $id = $category->id()->toString();
-        $record = $this->entityManager->find(CategoryRecord::class, $id) ?? new CategoryRecord($id);
+        $existing = $this->entityManager->find(CategoryRecord::class, $id);
+        $record = $existing ?? new CategoryRecord($id);
         $parentId = $category->parentId();
+        if (null !== $existing && $existing->parent?->id !== $parentId?->toString()) {
+            // The history of the tree for the Omnibus price (docs/features/promotions/spec.md, R7).
+            $this->entityManager->persist(new CategoryParentChangeRecord($id, $existing->parent?->id, $this->clock->now()));
+        }
         $record->parent = null === $parentId
             ? null
             : $this->entityManager->getReference(CategoryRecord::class, $parentId->toString());

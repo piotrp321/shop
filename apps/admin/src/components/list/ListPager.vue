@@ -92,7 +92,7 @@ function press(which: "previous" | "next") {
       <!-- The current page in a filled square, as the pager of the pattern; „Strona” is read, not shown. -->
       <span
         data-testid="page-number"
-        class="flex h-7.5 min-w-7.5 items-center justify-center rounded-md bg-interface px-2 text-sm font-medium text-interface-foreground tabular-nums"
+        class="flex h-7.5 min-w-7.5 items-center justify-center rounded-md bg-interface px-2 text-sm text-interface-foreground tabular-nums"
       ><span class="sr-only">Strona </span>{{ pageNumber }}</span>
       <Button
         ref="nextButton"

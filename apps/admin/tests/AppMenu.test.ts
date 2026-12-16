@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import AppMenu from "@/layout/AppMenu.vue";
+import type { Permission } from "@/auth/permissions";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { staffCan, staffWith } from "./staffAccess";
 
-type Role = StaffMe["roles"][number];
 
 const empty = { template: "<div />" };
 
@@ -19,8 +20,8 @@ function createTestRouter() {
       { path: "/products", name: "products", component: empty },
       { path: "/products/new", name: "product-new", component: empty },
       { path: "/products/:id", name: "product", component: empty },
+      { path: "/products/:id/edit", name: "product-edit", component: empty },
       { path: "/categories", name: "categories", component: empty },
-      { path: "/prices", name: "prices", component: empty },
       {
         path: "/promotions",
         children: [
@@ -38,8 +39,14 @@ function createTestRouter() {
         ],
       },
       { path: "/inventory", name: "inventory", component: empty },
+      { path: "/filterable-parameters", name: "filterable-parameters", component: empty },
       { path: "/warehouses", name: "warehouses", component: empty },
+      { path: "/stock-transfers", name: "stock-transfers", component: empty },
+      { path: "/stock-transfers/new", name: "stock-transfer-new", component: empty },
+      { path: "/stock-transfers/:id", name: "stock-transfer", component: empty },
+      { path: "/reviews", name: "reviews", component: empty },
       { path: "/system", name: "system", component: empty },
+      { path: "/reports/sales", name: "reports-sales", component: empty },
       { path: "/settings", name: "shop-settings", component: empty },
       { path: "/exports", name: "exports", component: empty },
       { path: "/imports", name: "imports", component: empty },
@@ -48,6 +55,15 @@ function createTestRouter() {
         children: [
           { path: "", name: "staff", component: empty },
           { path: ":staffId", name: "staff-member", component: empty },
+        ],
+      },
+      {
+        path: "/roles",
+        children: [
+          { path: "", name: "roles", component: empty },
+          { path: "new", name: "role-new", component: empty },
+          { path: ":roleId", name: "role", component: empty },
+          { path: ":roleId/edit", name: "role-edit", component: empty },
         ],
       },
       { path: "/settings/login", name: "login-settings", component: empty },
@@ -88,6 +104,19 @@ function createTestRouter() {
           { path: ":id", name: "delivery-method", component: empty },
         ],
       },
+      {
+        path: "/content",
+        children: [
+          { path: "banners", name: "content-banners", component: empty },
+          { path: "banners/new", name: "content-banner-new", component: empty },
+          { path: "banners/:id", name: "content-banner", component: empty },
+          { path: "home-sections", name: "content-sections", component: empty },
+          { path: "home-sections/new", name: "content-section-new", component: empty },
+          { path: "home-sections/:id", name: "content-section", component: empty },
+          { path: "pages", name: "content-pages", component: empty },
+          { path: "pages/:slug", name: "content-page", component: empty },
+        ],
+      },
     ],
   });
 }
@@ -99,13 +128,14 @@ afterEach(() => {
   wrapper = undefined;
 });
 
-async function mountMenu(path: string, roles: Role[] | null) {
+/** Mounts the menu for staff with these default roles (`staffWith`), for this `/me`, or for an unknown staff member. */
+async function mountMenu(path: string, who: readonly string[] | StaffMe | null) {
   const router = createTestRouter();
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+  if (who !== null) {
+    useAuthStore().staff = Array.isArray(who) ? staffWith(who) : (who as StaffMe);
   }
   wrapper = mount(AppMenu, { global: { plugins: [pinia, router] }, attachTo: document.body });
   return { wrapper, router };
@@ -124,205 +154,149 @@ function current(menu: VueWrapper) {
   return menu.findAll("[aria-current]").map((item) => `${item.text()}|${item.attributes("aria-current")}`);
 }
 
-const ADMIN_LINKS = [
+const ALL_LINKS = [
   ["Pulpit", "/"],
-  ["Lista produktów", "/products"],
-  ["Dodaj produkt", "/products/new"],
+  ["Produkty", "/products"],
   ["Kategorie", "/categories"],
-  ["Ceny", "/prices"],
-  ["Stany magazynowe", "/inventory"],
+  ["Parametry filtrowalne", "/filterable-parameters"],
+  ["Opinie", "/reviews"],
   ["Magazyny", "/warehouses"],
+  ["Stany magazynowe", "/inventory"],
+  ["Przesunięcia", "/stock-transfers"],
   ["Lista zamówień", "/orders"],
   ["Zgłoszenia", "/return-requests"],
-  ["Zwroty do wykonania", "/orders?refund=pending"],
-  ["Zwroty płatności", "/payment-refunds"],
+  ["Zwroty pieniędzy", "/orders?refund=pending"],
+  ["Wpłaty do zwrotu", "/payment-refunds"],
   ["Faktury", "/invoices"],
   ["Klienci", "/customers"],
-  ["Dostawa", "/delivery"],
+  ["Sprzedaż", "/reports/sales"],
   ["Promocje", "/promotions"],
   ["Kody rabatowe", "/discount-codes"],
+  ["Banery", "/content/banners"],
+  ["Sekcje strony głównej", "/content/home-sections"],
+  ["Strony informacyjne", "/content/pages"],
   ["Eksporty", "/exports"],
   ["Importy", "/imports"],
   ["Stan systemu", "/system"],
   ["Ustawienia sklepu", "/settings"],
+  ["Metody dostawy", "/delivery"],
   ["Pracownicy", "/staff"],
-  ["Ustawienia logowania", "/settings/login"],
+  ["Role i uprawnienia", "/roles"],
+  ["Zasady logowania", "/settings/login"],
 ];
-// What only the administrators see: the system status, the delivery methods, the settings of the shop, the staff, the login settings and the imports of prices (the warehouse sees the imports too, for its stock).
-const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Ustawienia sklepu", "Pracownicy", "Ustawienia logowania", "Importy"];
-const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
-// What only admin and marketing see: the promotions and the discount codes.
-const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
 
-describe("AppMenu: structure and roles", () => {
-  it("is the navigation „Menu główne” with the sections Główne, Sklep, Marketing and System", async () => {
+// The permission each entry needs (docs/features/staff-rbac/spec.md, „Panel”); Pulpit is for every staff member.
+const ENTRY_PERMISSIONS: [string[], Permission][] = [
+  [["Produkty", "Kategorie", "Parametry filtrowalne"], "catalog.products.view"],
+  [["Opinie"], "catalog.reviews.moderate"],
+  [["Magazyny", "Stany magazynowe", "Przesunięcia"], "inventory.stock.view"],
+  [["Lista zamówień"], "orders.view"],
+  [["Zgłoszenia"], "returns.view"],
+  [["Zwroty pieniędzy", "Wpłaty do zwrotu"], "finance.refunds.manage"],
+  [["Faktury"], "finance.invoices.view"],
+  [["Klienci"], "customers.view"],
+  [["Sprzedaż"], "reports.sales.view"],
+  [["Promocje"], "marketing.promotions.manage"],
+  [["Kody rabatowe"], "marketing.discount_codes.manage"],
+  [["Banery", "Sekcje strony głównej", "Strony informacyjne"], "marketing.content.manage"],
+  [["Stan systemu"], "system.status.view"],
+  [["Ustawienia sklepu"], "system.shop_settings.manage"],
+  [["Metody dostawy"], "system.delivery_methods.view"],
+  [["Pracownicy", "Role i uprawnienia"], "staff.view"],
+  [["Zasady logowania"], "staff.security.manage"],
+];
+
+describe("AppMenu: structure and permissions", () => {
+  it("is the navigation „Menu główne” with the sections Główne, Sklep, Marketing, System and Pracownicy i uprawnienia", async () => {
     const { wrapper: menu } = await mountMenu("/", ["admin"]);
 
     expect(menu.get("nav").attributes("aria-label")).toBe("Menu główne");
-    expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).toEqual(["Główne", "Sklep", "Marketing", "System"]);
+    expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).toEqual(["Główne", "Sklep", "Marketing", "System", "Pracownicy i uprawnienia"]);
   });
 
-  it("links everything for admin, with the groups Katalog, Produkty and Zamówienia", async () => {
+  it("links everything for the superadministrator, with the groups Katalog, Magazyn, Zamówienia, Raporty and Treści", async () => {
     const { wrapper: menu } = await mountMenu("/", ["admin"]);
 
-    expect(links(menu)).toEqual(ADMIN_LINKS);
-    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia"]);
+    expect(links(menu)).toEqual(ALL_LINKS);
+    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Magazyn", "Zamówienia", "Raporty", "Treści"]);
   });
 
-  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, whose System section has Eksporty only", async (role) => {
-    const { wrapper: menu } = await mountMenu("/", [role]);
+  // Eksporty and Importy follow the types of CSV files (tested below): a permission may also allow an export.
+  const CSV = ["Eksporty", "Importy"];
 
-    for (const label of ["Stan systemu", "Pracownicy", "Ustawienia logowania"]) {
-      expect(menu.text()).not.toContain(label);
+  it.each(ENTRY_PERMISSIONS)("links %s with the permission %s alone, and not without it", async (labels, permission) => {
+    const { wrapper: allowed } = await mountMenu("/", staffCan(permission));
+    expect(links(allowed).filter(([label]) => !CSV.includes(label!))).toEqual(ALL_LINKS.filter(([label]) => label === "Pulpit" || labels.includes(label!)));
+    allowed.unmount();
+
+    const others = ENTRY_PERMISSIONS.map(([, other]) => other).filter((other) => other !== permission);
+    const { wrapper: without } = await mountMenu("/", staffCan(...others));
+    for (const label of labels) {
+      expect(links(without).map(([text]) => text)).not.toContain(label);
     }
-    expect(links(menu)).toContainEqual(["Eksporty", "/exports"]);
   });
 
-  it("offers Eksporty to nobody while the staff member is unknown or has no role, and then has no System section", async () => {
-    for (const roles of [null, []] as (Role[] | null)[]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Eksporty");
-      expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).not.toContain("System");
+  it.each([
+    ["Eksporty", ["orders.export", "catalog.products.export", "catalog.reviews.moderate", "reports.sales.view"]],
+    ["Importy", ["catalog.products.import", "pricing.prices.import", "inventory.stock.import"]],
+  ] as [string, Permission[]][])("links %s with any permission of a type of file, and not with view permissions only", async (label, permissions) => {
+    for (const permission of permissions) {
+      const { wrapper: menu } = await mountMenu("/", staffCan(permission));
+      expect(links(menu).map(([text]) => text)).toContain(label);
+      menu.unmount();
+    }
+    const { wrapper: menu } = await mountMenu("/", staffCan("orders.view", "catalog.products.view", "customers.view", "inventory.stock.view"));
+    expect(links(menu).map(([text]) => text)).not.toContain(label);
+  });
+
+  it("links an entry for the permission among others, whatever role it came from", async () => {
+    const { wrapper: menu } = await mountMenu("/", staffWith(["warehouse"], { permissions: ["finance.refunds.manage"] }));
+
+    expect(links(menu)).toContainEqual(["Zwroty pieniędzy", "/orders?refund=pending"]);
+    expect(links(menu)).toContainEqual(["Stany magazynowe", "/inventory"]);
+  });
+
+  it("offers only Pulpit while the staff member is unknown or has no permission, and no section but Główne", async () => {
+    for (const who of [null, staffCan()]) {
+      const { wrapper: menu } = await mountMenu("/", who);
+      expect(links(menu)).toEqual([["Pulpit", "/"]]);
+      expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).toEqual(["Główne"]);
       menu.unmount();
     }
   });
 
-  it("offers Stan systemu to admin even among other roles, and to nobody while the staff member is unknown", async () => {
-    const { wrapper: other } = await mountMenu("/", ["marketing", "admin"]);
-    expect(links(other)).toContainEqual(["Stan systemu", "/system"]);
-    other.unmount();
-
-    const { wrapper: unknown } = await mountMenu("/", null);
-    expect(unknown.text()).not.toContain("Stan systemu");
-  });
-
-  it("links Dostawa for admin, also among other roles, and for no other role nor while the staff member is unknown", async () => {
-    for (const roles of [["admin"], ["support", "admin"]] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(links(menu)).toContainEqual(["Dostawa", "/delivery"]);
-      menu.unmount();
-    }
-    for (const roles of [["marketing"], ["support"], ["warehouse"], ["support", "warehouse"], [], null] as (Role[] | null)[]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Dostawa");
+  it("marks Role i uprawnienia current on the list, the details and the form of a role", async () => {
+    for (const path of ["/roles", "/roles/r1", "/roles/new", "/roles/r1/edit"]) {
+      const { wrapper: menu } = await mountMenu(path, ["admin"]);
+      expect(current(menu)).toEqual(["Role i uprawnienia|page"]);
       menu.unmount();
     }
   });
 
-  it("links Ustawienia sklepu for admin only, marks it current on its page, and hides it while the staff member is unknown", async () => {
-    const { wrapper: admin } = await mountMenu("/settings", ["support", "admin"]);
-    expect(links(admin)).toContainEqual(["Ustawienia sklepu", "/settings"]);
-    expect(current(admin)).toEqual(["Ustawienia sklepu|page"]);
-    admin.unmount();
-    for (const roles of [["marketing"], ["support"], ["warehouse"], [], null] as (Role[] | null)[]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Ustawienia sklepu");
-      menu.unmount();
-    }
-  });
-
-  it("links the products, the new product, the imports (of products) and no orders for marketing", async () => {
-    const { wrapper: menu } = await mountMenu("/", ["marketing"]);
-
-    expect(links(menu)).toEqual([...WITHOUT_SYSTEM, ["Importy", "/imports"]].filter(([label]) => label !== "Lista zamówień" && label !== "Zgłoszenia" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
-    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
-  });
-
-  it("links the orders and the refunds to do but not the new product for support", async () => {
-    const { wrapper: menu } = await mountMenu("/", ["support"]);
-
-    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt"));
-  });
-
-  it("links the list of the orders and the imports (of stock) but neither the refunds to do nor the new product for warehouse", async () => {
-    const { wrapper: menu } = await mountMenu("/", ["warehouse"]);
-
-    expect(links(menu)).toEqual(ADMIN_LINKS.filter(([label]) => label === "Importy" || WITHOUT_MARKETING.some(([kept]) => kept === label)).filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Faktury" && label !== "Klienci"));
-  });
-
-  it("links the refunds to do for a member with the role among others", async () => {
-    const { wrapper: menu } = await mountMenu("/", ["marketing", "support"]);
-
-    expect(links(menu)).toContainEqual(["Zwroty do wykonania", "/orders?refund=pending"]);
-    expect(links(menu)).toContainEqual(["Dodaj produkt", "/products/new"]);
-  });
-
-  it("links the customers for admin and support, also among other roles, and for no other role", async () => {
-    for (const roles of [["admin"], ["support"], ["marketing", "support"]] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(links(menu)).toContainEqual(["Klienci", "/customers"]);
-      menu.unmount();
-    }
-    for (const roles of [["marketing"], ["warehouse"], []] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Klienci");
-      menu.unmount();
-    }
-  });
-
-  it("links the invoices for admin and support, also among other roles, and for no other role", async () => {
-    for (const roles of [["admin"], ["support"], ["warehouse", "support"]] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(links(menu)).toContainEqual(["Faktury", "/invoices"]);
-      menu.unmount();
-    }
-    for (const roles of [["marketing"], ["warehouse"], []] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Faktury");
-      menu.unmount();
-    }
-  });
-
-  it("links Promocje and Kody rabatowe for admin and marketing, also among other roles, and for no other role", async () => {
-    for (const roles of [["admin"], ["marketing"], ["support", "marketing"]] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(links(menu)).toContainEqual(["Promocje", "/promotions"]);
-      expect(links(menu)).toContainEqual(["Kody rabatowe", "/discount-codes"]);
-      menu.unmount();
-    }
-    for (const roles of [["support"], ["warehouse"], ["support", "warehouse"], []] as Role[][]) {
-      const { wrapper: menu } = await mountMenu("/", roles);
-      expect(menu.text()).not.toContain("Promocje");
-      expect(menu.text()).not.toContain("Kody rabatowe");
-      expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).not.toContain("Marketing");
-      menu.unmount();
-    }
-  });
-
-  it("hides what needs a role until the staff member is known, and keeps what every staff member may read", async () => {
+  it("shows the entries of the permissions once the staff member loads", async () => {
     const { wrapper: menu } = await mountMenu("/", null);
 
-    expect(links(menu)).toEqual([
-      ["Pulpit", "/"],
-      ["Lista produktów", "/products"],
-      ["Kategorie", "/categories"],
-      ["Ceny", "/prices"],
-      ["Stany magazynowe", "/inventory"],
-      ["Magazyny", "/warehouses"],
-    ]);
-    expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
-  });
-
-  it("shows the roles' items once the staff member loads", async () => {
-    const { wrapper: menu } = await mountMenu("/", null);
-
-    useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+    useAuthStore().staff = staffWith(["support"]);
     await flushPromises();
 
-    expect(links(menu)).toContainEqual(["Zwroty do wykonania", "/orders?refund=pending"]);
+    expect(links(menu)).toContainEqual(["Zwroty pieniędzy", "/orders?refund=pending"]);
   });
 });
 
 describe("AppMenu: the current item", () => {
   it.each([
     ["/", "Pulpit"],
-    ["/products", "Lista produktów"],
-    ["/products/0192f0c4", "Lista produktów"],
-    ["/products/new", "Dodaj produkt"],
+    ["/products", "Produkty"],
+    ["/products/0192f0c4", "Produkty"],
+    ["/products/new", "Produkty"],
+    ["/products/0192f0c4/edit", "Produkty"],
     ["/categories", "Kategorie"],
-    ["/prices", "Ceny"],
+    ["/filterable-parameters", "Parametry filtrowalne"],
     ["/inventory", "Stany magazynowe"],
     ["/warehouses", "Magazyny"],
+    ["/stock-transfers", "Przesunięcia"],
+    ["/stock-transfers/new", "Przesunięcia"],
+    ["/stock-transfers/t1", "Przesunięcia"],
     ["/promotions", "Promocje"],
     ["/promotions/new", "Promocje"],
     ["/promotions/0192f0c4", "Promocje"],
@@ -335,24 +309,28 @@ describe("AppMenu: the current item", () => {
     ["/return-requests", "Zgłoszenia"],
     ["/return-requests?status=all", "Zgłoszenia"],
     ["/return-requests/0192f0c4", "Zgłoszenia"],
-    ["/orders?refund=pending", "Zwroty do wykonania"],
-    ["/orders?refund=overdue", "Zwroty do wykonania"],
-    ["/payment-refunds", "Zwroty płatności"],
-    ["/payment-refunds?state=completed", "Zwroty płatności"],
+    ["/orders?refund=pending", "Zwroty pieniędzy"],
+    ["/orders?refund=overdue", "Zwroty pieniędzy"],
+    ["/payment-refunds", "Wpłaty do zwrotu"],
+    ["/payment-refunds?state=completed", "Wpłaty do zwrotu"],
     ["/invoices", "Faktury"],
     ["/invoices?kind=correction", "Faktury"],
     ["/invoices/i-1", "Faktury"],
     ["/customers", "Klienci"],
     ["/customers?sort=name", "Klienci"],
     ["/customers/c-1", "Klienci"],
-    ["/delivery", "Dostawa"],
-    ["/delivery/new", "Dostawa"],
-    ["/delivery/0192f0c4", "Dostawa"],
+    ["/delivery", "Metody dostawy"],
+    ["/delivery/new", "Metody dostawy"],
+    ["/delivery/0192f0c4", "Metody dostawy"],
+    ["/content/banners", "Banery"],
+    ["/content/banners/b-1", "Banery"],
+    ["/content/home-sections/new", "Sekcje strony głównej"],
+    ["/content/pages/kontakt", "Strony informacyjne"],
     ["/system", "Stan systemu"],
     ["/exports", "Eksporty"],
     ["/staff", "Pracownicy"],
     ["/staff/6f1d0b8e", "Pracownicy"],
-    ["/settings/login", "Ustawienia logowania"],
+    ["/settings/login", "Zasady logowania"],
     ["/imports", "Importy"],
   ])("marks only %s as current: %s", async (path, label) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);
@@ -361,7 +339,7 @@ describe("AppMenu: the current item", () => {
   });
 
   it("does not mark the dashboard as current anywhere but on /", async () => {
-    for (const path of ["/products", "/orders", "/prices"]) {
+    for (const path of ["/products", "/orders", "/inventory"]) {
       const { wrapper: menu } = await mountMenu(path, ["admin"]);
       expect(current(menu).filter((item) => item.startsWith("Pulpit"))).toEqual([]);
       menu.unmount();
@@ -384,7 +362,7 @@ describe("AppMenu: the current item", () => {
     const { wrapper: menu, router } = await mountMenu("/orders", ["admin"]);
 
     await router.push("/orders?refund=pending");
-    expect(current(menu)).toEqual(["Zwroty do wykonania|page"]);
+    expect(current(menu)).toEqual(["Zwroty pieniędzy|page"]);
 
     await router.push("/orders");
     expect(current(menu)).toEqual(["Lista zamówień|page"]);
@@ -397,23 +375,27 @@ describe("AppMenu: groups", () => {
 
     expect(groupButtons(menu)).toEqual([
       ["Katalog", "false"],
-      ["Produkty", "false"],
+      ["Magazyn", "false"],
       ["Zamówienia", "false"],
+      ["Raporty", "false"],
+      ["Treści", "false"],
     ]);
-    expect(menu.get("a[href='/prices']").isVisible()).toBe(false);
+    expect(menu.get("a[href='/inventory']").isVisible()).toBe(false);
     expect(menu.get("a[href='/']").isVisible()).toBe(true);
     expect(menu.get("a[href='/promotions']").isVisible()).toBe(true);
   });
 
   it.each([
-    ["/products/0192f0c4", ["true", "true", "false"]],
-    ["/products/new", ["true", "true", "false"]],
-    ["/prices", ["true", "false", "false"]],
-    ["/inventory", ["true", "false", "false"]],
-    ["/warehouses", ["true", "false", "false"]],
-    ["/orders/0192f0c4", ["false", "false", "true"]],
-    ["/orders?refund=pending", ["false", "false", "true"]],
-    ["/promotions", ["false", "false", "false"]],
+    ["/products/0192f0c4", ["true", "false", "false", "false", "false"]],
+    ["/products/new", ["true", "false", "false", "false", "false"]],
+    ["/inventory", ["false", "true", "false", "false", "false"]],
+    ["/warehouses", ["false", "true", "false", "false", "false"]],
+    ["/stock-transfers/t1", ["false", "true", "false", "false", "false"]],
+    ["/orders/0192f0c4", ["false", "false", "true", "false", "false"]],
+    ["/orders?refund=pending", ["false", "false", "true", "false", "false"]],
+    ["/promotions", ["false", "false", "false", "false", "false"]],
+    ["/reports/sales", ["false", "false", "false", "true", "false"]],
+    ["/content/pages", ["false", "false", "false", "false", "true"]],
   ])("expands the groups of the current route on entering %s", async (path, expected) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);
 
@@ -437,7 +419,7 @@ describe("AppMenu: groups", () => {
     await button?.trigger("click");
     expect(button?.attributes("aria-expanded")).toBe("true");
     expect(controlled.isVisible()).toBe(true);
-    expect(menu.get("a[href='/prices']").isVisible()).toBe(true);
+    expect(menu.get("a[href='/categories']").isVisible()).toBe(true);
 
     await button?.trigger("click");
     expect(button?.attributes("aria-expanded")).toBe("false");
@@ -454,9 +436,9 @@ describe("AppMenu: groups", () => {
   });
 
   it("does not collapse a group on its own when the staff member opened it and moves on inside it", async () => {
-    const { wrapper: menu, router } = await mountMenu("/prices", ["admin"]);
+    const { wrapper: menu, router } = await mountMenu("/products", ["admin"]);
 
-    await router.push("/inventory");
+    await router.push("/categories");
 
     expect(groupButtons(menu).find(([label]) => label === "Katalog")?.[1]).toBe("true");
   });
@@ -548,7 +530,7 @@ describe("AppMenu: two menus at once (sidebar and drawer)", () => {
     await router.push("/orders");
     const pinia = createPinia();
     setActivePinia(pinia);
-    useAuthStore().staff = { id: "u1", username: "anna", roles: ["admin"] };
+    useAuthStore().staff = staffWith(["admin"]);
     // The sidebar and the drawer are in one app, so one counter of the ids serves both.
     wrapper = mount(
       defineComponent({
@@ -559,12 +541,12 @@ describe("AppMenu: two menus at once (sidebar and drawer)", () => {
     );
 
     const ids = [...document.querySelectorAll("nav ul[id]")].map((list) => list.id);
-    expect(ids).toHaveLength(6);
-    expect(new Set(ids).size, "the ids are unique across both menus").toBe(6);
+    expect(ids).toHaveLength(10);
+    expect(new Set(ids).size, "the ids are unique across both menus").toBe(10);
     for (const testId of ["sidebar", "drawer"]) {
       const menu = wrapper.get(`[data-testid=${testId}]`);
       const buttons = menu.findAll("button[aria-controls]");
-      expect(buttons).toHaveLength(3);
+      expect(buttons).toHaveLength(5);
       for (const button of buttons) {
         const region = document.getElementById(button.attributes("aria-controls") ?? "");
         expect(region, "the region exists").not.toBeNull();

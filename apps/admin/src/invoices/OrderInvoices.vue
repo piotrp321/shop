@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { watch } from "vue";
 import { RouterLink } from "vue-router";
 import FormSection from "@/components/FormSection.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -7,15 +8,19 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime, formatMoney } from "@/prices/format";
 import { documentKindLabel, ksefStatusLabel } from "./format";
-import { useOrderInvoices } from "./useOrderInvoices";
+import { type OrderInvoice, useOrderInvoices } from "./useOrderInvoices";
 
 /** The section „Faktury” of the order details: the documents of the order with links to their cards. */
 const props = defineProps<{ orderId: string; version: number | null }>();
+
+const emit = defineEmits<{ documents: [documents: OrderInvoice[] | null] }>();
 
 const { invoices, loading, error, forbidden, retry } = useOrderInvoices(
   () => props.orderId,
   () => props.version,
 );
+// The section „Zwroty” links each return to its correction from the same read.
+watch(invoices, (documents) => emit("documents", documents), { immediate: true });
 
 </script>
 

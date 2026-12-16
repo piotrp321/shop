@@ -20,16 +20,13 @@ final readonly class OrderShippedText
 
     public function body(OrderView $order): string
     {
-        $address = $order->shippingAddress;
         $lines = [
             'Dzień dobry '.$order->fullName.',',
             '',
             'Numer zamówienia: '.$order->number,
             '',
-            'Zamówienie zostało wysłane na adres:',
-            $order->fullName,
-            $address->street,
-            $address->postalCode.' '.$address->city,
+            null === $order->pickupPoint ? 'Zamówienie zostało wysłane na adres:' : 'Zamówienie zostało wysłane do punktu odbioru:',
+            ...\array_slice(MailFormat::destination($order), 1),
         ];
         $shipment = [
             ...(null === $order->delivery ? [] : ['Sposób dostawy: '.$order->delivery->methodName]),

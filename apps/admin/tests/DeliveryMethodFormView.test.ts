@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -18,6 +19,7 @@ const PREFIX = "tag:piotrp321.github.io,2026:shop/problems/";
 function method(overrides: Partial<Method> = {}): Method {
   return {
     id: "method-1",
+    kind: "courier",
     name: "Kurier",
     description: "Dostawa w 2–3 dni robocze",
     priceGross: 1999,
@@ -53,7 +55,7 @@ function serve(data: Method | null = method()) {
 async function mountForm(path: string) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles: ["admin"] };
+  useAuthStore().staff = staffWith(["admin"]);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -139,12 +141,13 @@ describe("DeliveryMethodFormView", () => {
       expect([...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim())).toEqual([
         "Metoda dostawy",
         "Cena",
+        "Rodzaj dostawy",
         "Dostępność",
         "Śledzenie przesyłki",
       ]);
       const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-      expect(crumbs.text()).toMatch(/^Pulpit.*Sklep.*Dostawa.*Kurier$/);
-      expect(crumbs.get("a[href='/delivery']").text()).toBe("Dostawa");
+      expect(crumbs.text()).toMatch(/^Pulpit.*System.*Metody dostawy.*Kurier$/);
+      expect(crumbs.get("a[href='/delivery']").text()).toBe("Metody dostawy");
       expect(wrapper.get("h1").text()).toBe("Kurier");
     });
 
@@ -193,6 +196,7 @@ describe("DeliveryMethodFormView", () => {
       expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/delivery-methods", {
         body: {
           name: "Paczkomat",
+          kind: "courier",
           description: "Dostawa w 1–2 dni",
           priceGross: 1299,
           freeFromGross: 25000,
@@ -216,6 +220,7 @@ describe("DeliveryMethodFormView", () => {
 
       expect(mocks.post.mock.calls[0]![1].body).toEqual({
         name: "Odbiór osobisty",
+        kind: "courier",
         description: null,
         priceGross: 0,
         freeFromGross: null,
@@ -334,13 +339,28 @@ describe("DeliveryMethodFormView", () => {
       expect(wrapper.find("[data-testid=name-error]").exists()).toBe(false);
     });
 
-    it.each([
-      ["delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."],
-      ["delivery-method-limit-reached", "Aktywnych metod dostawy może być najwyżej 20. Wyłącz inną metodę."],
-    ])("shows a 409 %s above the form with the focus on the message, and keeps what was typed without reading the method again", async (kind, detail) => {
+    it("shows a 409 on the name at the field „Nazwa” with the focus on it, and keeps what was typed without reading the method again", async () => {
       const wrapper = await open("/delivery/new");
       await fillNew(wrapper);
-      mocks.post.mockResolvedValue(conflict(kind, detail));
+      mocks.post.mockResolvedValue(conflict("delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."));
+
+      await click(wrapper, "save");
+
+      expect(wrapper.get("[data-testid=name-error]").text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
+      const name = wrapper.get("[data-testid=name-input]");
+      expect(name.attributes("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(name.element);
+      expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
+      expect(input(wrapper, "name-input").value).toBe("Paczkomat");
+      expect(mocks.get).not.toHaveBeenCalled();
+      expect(mounted!.router.currentRoute.value.name).toBe("delivery-method-new");
+    });
+
+    it("shows a 409 on the limit of active methods above the form with the focus on the message, and keeps what was typed", async () => {
+      const wrapper = await open("/delivery/new");
+      await fillNew(wrapper);
+      const detail = "Aktywnych metod dostawy może być najwyżej 20. Wyłącz inną metodę.";
+      mocks.post.mockResolvedValue(conflict("delivery-method-limit-reached", detail));
 
       await click(wrapper, "save");
 
@@ -363,7 +383,7 @@ describe("DeliveryMethodFormView", () => {
 
       await click(wrapper, "save");
 
-      expect(wrapper.get("[data-testid=form-error]").text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
+      expect(wrapper.get("[data-testid=name-error]").text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
     });
 
     it.each([
@@ -481,6 +501,7 @@ describe("DeliveryMethodFormView", () => {
         params: { path: { id: "method-1" } },
         body: {
           name: "Kurier",
+          kind: "courier",
           description: "Dostawa w 2–3 dni robocze",
           priceGross: 2150,
           freeFromGross: 29900,
@@ -540,21 +561,6 @@ describe("DeliveryMethodFormView", () => {
       expect(wrapper.get("[data-testid=name-error]").text()).toBe("Nazwa jest wymagana.");
       expect(document.activeElement).toBe(wrapper.get("[data-testid=name-input]").element);
       expect(input(wrapper, "name-input").value).toBe("   ");
-    });
-
-    it("shows a 409 on the name above the form with the focus on it, keeps the typed values and does not reload", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("kurier2");
-      mocks.put.mockResolvedValue(conflict("delivery-method-name-taken", "Metoda dostawy o tej nazwie już istnieje."));
-      mocks.get.mockClear();
-
-      await click(wrapper, "save");
-
-      const alert = wrapper.get("[data-testid=form-error]");
-      expect(alert.text()).toBe("Metoda dostawy o tej nazwie już istnieje.");
-      expect(document.activeElement).toBe(alert.element);
-      expect(input(wrapper, "name-input").value).toBe("kurier2");
-      expect(mocks.get).not.toHaveBeenCalled();
     });
 
     it("shows a 409 on the limit above the form when the method is switched on, and keeps the switch", async () => {

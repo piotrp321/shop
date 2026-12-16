@@ -114,8 +114,8 @@ describe("OrderTimeline", () => {
 
   it("shows a return and its restock with the number of the return and the pieces of the return the order has", () => {
     const lines = [
-      { variantId: "v-1", productName: "Buty", variantLabel: "czarne, 42", quantity: 3, unitGross: 100, grossBeforeDiscount: 300, discountGross: 0, lineGross: 300, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 1 },
-      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 100, grossBeforeDiscount: 100, discountGross: 0, lineGross: 100, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
+      { productId: "p-v-1", sku: null, image: null, variantId: "v-1", productName: "Buty", variantLabel: "czarne, 42", quantity: 3, unitGross: 100, grossBeforeDiscount: 300, discountGross: 0, lineGross: 300, promotion: null, restockedQuantity: 1, returnedQuantity: 2, returnableQuantity: 1 },
+      { productId: "p-v-2", sku: null, image: null, variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 100, grossBeforeDiscount: 100, discountGross: 0, lineGross: 100, promotion: null, restockedQuantity: 0, returnedQuantity: 1, returnableQuantity: 0 },
     ];
     const returns: OrderReturn[] = [
       {
@@ -142,5 +142,35 @@ describe("OrderTimeline", () => {
     expect(wrapper.findAll("[data-testid=history-return-line]").map((line) => line.text())).toEqual(["Buty (czarne, 42): 2 szt.", "Bidon: 1 szt."]);
     expect(wrapper.get("[data-testid=history-restock-title]").text()).toBe("Przyjęto na stan towar zwrotu 2");
     expect(wrapper.findAll("[data-testid=history-restock-line]").map((line) => line.text())).toEqual(["Buty (czarne, 42): 1 z 2", "Bidon: 0 z 1"]);
+  });
+
+  it("shows a correction of the details: who, when and every field as „pole: przed → po”, with „—” for none", () => {
+    const wrapper = mount(OrderTimeline, {
+      props: {
+        timeline: [
+          change({ from: null, to: "new", actorType: "customer", staffUsername: null }),
+          {
+            type: "details",
+            occurredAt: "2026-11-05T13:00:00+00:00",
+            staffId: "s1",
+            staffUsername: "ola",
+            changes: [
+              { field: "email", before: "jan@example.com", after: "anna@example.com" },
+              { field: "billingType", before: null, after: "company" },
+              { field: "city", before: null, after: null },
+            ],
+          },
+        ],
+      },
+    });
+
+    const entry = wrapper.get("[data-testid=history-details]");
+    expect(entry.text()).toContain("Zmiana danych");
+    expect(entry.get("[data-testid=history-actor]").text()).toBe("ola");
+    expect(entry.findAll("[data-testid=history-details-change]").map((line) => line.text())).toEqual([
+      "E-mail: jan@example.com → anna@example.com",
+      "Faktura dla: — → Firma",
+      "Miejscowość: — → —",
+    ]);
   });
 });

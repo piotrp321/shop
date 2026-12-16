@@ -119,12 +119,12 @@ class SealSecretsTest(unittest.TestCase):
         self.assertGreaterEqual(len(keys), 19)
         self.assertEqual(["shop-exporter.yaml", "shop-secrets.yaml"], self.files())
         self.assertEqual(keys, self.keys_of("shop-secrets.yaml"))
-        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD"], self.keys_of("shop-exporter.yaml"))
+        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD", "ELASTICSEARCH_EXPORTER_PASSWORD"], self.keys_of("shop-exporter.yaml"))
         text = (self.secrets_dir() / "shop-secrets.yaml").read_text()
         self.assertIn("kind: SealedSecret", text)
         self.assertIn("  name: shop-secrets\n  namespace: shop\n", text)
         self.assertIn("    type: Opaque\n", text)
-        self.assertEqual(len(keys) + 2, len(self.calls()))
+        self.assertEqual(len(keys) + 3, len(self.calls()))
         # Random, and as init-env.sh makes them: hex of the right length, GK before the access key id.
         sent = dict(zip(keys, self.sent()))
         self.assertRegex(sent["POSTGRES_PASSWORD"], r"^[0-9a-f]{32}$")
@@ -137,11 +137,12 @@ class SealSecretsTest(unittest.TestCase):
         sent = self.sent()
         password = dict(zip(init_env_keys(), sent))["EXPORTER_DB_PASSWORD"]
         self.assertRegex(password, r"^[0-9a-f]{32}$")
-        # The last two calls are the Secret that Alloy reads (it cannot read shop-secrets, which has the passwords of the databases):
-        # the DSN of the role exporter and the password of Redis, the same values as in shop-secrets.
-        self.assertEqual(f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable", sent[-2])
-        self.assertEqual(dict(zip(init_env_keys(), sent))["REDIS_PASSWORD"], sent[-1])
-        for call in self.calls()[-2:]:
+        # The last three calls are the Secret that Alloy reads (it cannot read shop-secrets, which has the passwords of the databases):
+        # the DSN of the role exporter, the password of Redis and the one of the Elasticsearch exporter, the same values as in shop-secrets.
+        self.assertEqual(f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable", sent[-3])
+        self.assertEqual(dict(zip(init_env_keys(), sent))["REDIS_PASSWORD"], sent[-2])
+        self.assertEqual(dict(zip(init_env_keys(), sent))["ELASTICSEARCH_EXPORTER_PASSWORD"], sent[-1])
+        for call in self.calls()[-3:]:
             self.assertIn("--name shop-exporter --namespace shop", call)
         text = (self.secrets_dir() / "shop-exporter.yaml").read_text()
         self.assertIn("  name: shop-exporter\n  namespace: shop\n", text)
@@ -175,14 +176,14 @@ class SealSecretsTest(unittest.TestCase):
         self.assertIn("EXPORTER_DB_PASSWORD", self.keys_of("shop-secrets.yaml"))
         self.assertNotEqual(old_dsn, (self.secrets_dir() / "shop-exporter.yaml").read_text())
         # The other key of the Secret of the exporter stays as it was.
-        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD"], self.keys_of("shop-exporter.yaml"))
+        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD", "ELASTICSEARCH_EXPORTER_PASSWORD"], self.keys_of("shop-exporter.yaml"))
         self.assertEqual(old_redis, [line for line in (self.secrets_dir() / "shop-exporter.yaml").read_text().splitlines()
                                      if line.startswith("    REDIS_PASSWORD:")])
 
     def test_kubeseal_gets_the_certificate_of_the_repository_the_name_and_the_namespace_and_no_value(self):
         self.run_script("shop")
         sent = self.sent()
-        for call, secret in zip(self.calls(), ["shop-secrets"] * (len(self.calls()) - 2) + ["shop-exporter"] * 2):
+        for call, secret in zip(self.calls(), ["shop-secrets"] * (len(self.calls()) - 3) + ["shop-exporter"] * 3):
             self.assertIn(KUBESEAL_IMAGE, call)
             self.assertIn(f"--raw --scope strict --name {secret} --namespace shop --cert /repo/{CERT}", call)
         for value in sent:
@@ -238,7 +239,7 @@ class SealSecretsTest(unittest.TestCase):
         self.assertEqual(sent[0], sent[1], "the two Secrets got different passwords of Redis")
         self.assertIn("--name shop-secrets ", self.calls()[0])
         self.assertIn("--name shop-exporter ", self.calls()[1])
-        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD"], self.keys_of("shop-exporter.yaml"))
+        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD", "ELASTICSEARCH_EXPORTER_PASSWORD"], self.keys_of("shop-exporter.yaml"))
         self.assertEqual(dsn, [line for line in (self.secrets_dir() / "shop-exporter.yaml").read_text().splitlines()
                                if line.startswith("    POSTGRES_EXPORTER_DSN:")])
         self.assertIn("REDIS_PASSWORD", self.keys_of("shop-secrets.yaml"))

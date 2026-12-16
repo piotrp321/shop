@@ -16,16 +16,21 @@ use App\Ordering\Domain\StaffTransition;
  * the returns (oldest first, each with its refund and restock) and the transitions the status allows
  * (statusTransitions, OrderStatus::allowedStaffTransitions(); which of them the staff member may make is for the
  * voter), whether the status allows the tracking number to be changed, and the pieces that came back by variant with
- * all returns (returnedQuantities, null for an order without a return). Amounts are in grosze.
+ * all returns (returnedQuantities, null for an order without a return), the payment state (a value of PaymentState) and
+ * what each transition does besides the status (transitionEffects), whether staff may correct the details now
+ * (detailsChangeable; whether the staff member may is for the voter) and the history of the details (oldest first).
+ * Amounts are in grosze.
  */
 final readonly class BackofficeOrderView
 {
     /**
-     * @param list<OrderLineView>    $lines
-     * @param list<StatusChangeView> $history
-     * @param list<string>           $statusTransitions  values of StaffTransition
-     * @param list<OrderReturnView>  $returns            oldest first
-     * @param ?array<string, int>    $returnedQuantities the pieces returned by variant id, only of the lines that returned any
+     * @param list<OrderLineView>          $lines
+     * @param list<StatusChangeView>       $history
+     * @param list<string>                 $statusTransitions  values of StaffTransition
+     * @param list<TransitionEffectsView>  $transitionEffects  what each of the status transitions does besides the status, in their order
+     * @param list<OrderReturnView>        $returns            oldest first
+     * @param ?array<string, int>          $returnedQuantities the pieces returned by variant id, only of the lines that returned any
+     * @param list<OrderDetailsChangeView> $detailsHistory     oldest first
      */
     public function __construct(
         public string $orderId,
@@ -35,9 +40,12 @@ final readonly class BackofficeOrderView
         public string $email,
         public string $fullName,
         public string $phone,
-        public ShippingAddressView $shippingAddress,
+        public ?ShippingAddressView $shippingAddress,
+        public ?OrderPickupPointView $pickupPoint,
         public array $lines,
         public ?OrderDiscountView $discount,
+        public ?OrderCartPromotionView $cartPromotion,
+        public ?OrderCartPromotionView $freeDelivery,
         public ?OrderDeliveryView $delivery,
         public ?OrderShipmentView $shipment,
         public OrderTotalsView $totals,
@@ -58,6 +66,11 @@ final readonly class BackofficeOrderView
         public array $returns,
         public ?BillingDetailsView $billingDetails,
         public ?array $returnedQuantities,
+        public string $paymentState,
+        public array $transitionEffects,
+        public bool $detailsChangeable,
+        public array $detailsHistory,
+        public bool $emailChangeable,
     ) {
     }
 
@@ -78,8 +91,11 @@ final readonly class BackofficeOrderView
             $base->fullName,
             $base->phone,
             $base->shippingAddress,
+            $base->pickupPoint,
             $base->lines,
             $base->discount,
+            $base->cartPromotion,
+            $base->freeDelivery,
             $base->delivery,
             $base->shipment,
             $base->totals,
@@ -111,6 +127,11 @@ final readonly class BackofficeOrderView
             array_map(static fn (OrderReturn $return): OrderReturnView => self::orderReturn($return, $now), $order->returns()),
             BillingDetailsView::of($order->billingDetails()),
             $order->returnedQuantities(),
+            $order->paymentState()->value,
+            array_map(static fn (StaffTransition $transition): TransitionEffectsView => TransitionEffectsView::of($order, $transition, $now), $order->status()->allowedStaffTransitions()),
+            $order->detailsChangeable(),
+            array_map(OrderDetailsChangeView::of(...), $order->detailsHistory()),
+            $order->emailChangeable(),
         );
     }
 

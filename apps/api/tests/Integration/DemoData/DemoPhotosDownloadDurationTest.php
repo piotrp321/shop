@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\DemoData\Photo\PhotoTransferLimit;
 use App\Tests\Support\Monotonic;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\Attributes\Depends;
@@ -62,6 +63,48 @@ final class DemoPhotosDownloadDurationTest extends KernelTestCase
         self::assertGreaterThan(6.0, Monotonic::seconds() - $started, 'The body must have taken longer than the 5 s of the shared client.');
     }
 
+    /**
+     * The limit acts on the transfer of the real client of the pool (the S3 adapter copies the whole body into php://temp
+     * before readStream() returns): a body announced larger, and a body that is longer than announced or not announced at all,
+     * stop at the limit, and a body within it is read in full once the limit is released.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('largeBodies')]
+    public function testTheClientOfThePoolStopsADownloadThatPassesTheLimitDuringTheTransfer(string $script): void
+    {
+        $port = $this->startServer($script);
+        $this->point('DEMO_PHOTOS_REGION', 'auto');
+        $this->point('DEMO_PHOTOS_ENDPOINT', 'http://127.0.0.1:'.$port);
+        $this->point('DEMO_PHOTOS_BUCKET', 'pool');
+        $this->point('DEMO_PHOTOS_ACCESS_KEY_ID', 'key');
+        $this->point('DEMO_PHOTOS_SECRET_ACCESS_KEY', 'secret');
+        $reader = self::getContainer()->get('test.demo_photos.storage');
+        $limit = self::getContainer()->get('test.'.PhotoTransferLimit::class);
+        self::assertInstanceOf(FilesystemOperator::class, $reader);
+        self::assertInstanceOf(PhotoTransferLimit::class, $limit);
+
+        $limit->limitTo(1000);
+        try {
+            $reader->readStream('demo-photos/v1/photos.tar');
+            self::fail('The download over the limit was not stopped.');
+        } catch (\Throwable) {
+            self::assertTrue($limit->exceeded());
+        }
+
+        $limit->release();
+        $limit->limitTo(1000000);
+        self::assertSame(200_000, \strlen((string) stream_get_contents($reader->readStream('demo-photos/v1/photos.tar'))));
+        self::assertFalse($limit->exceeded());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function largeBodies(): iterable
+    {
+        yield 'announced' => ["<?php header('Content-Length: 200000'); echo str_repeat('x', 200000);"];
+        yield 'not announced' => ["<?php header('Content-Type: application/x-tar'); for (\$i = 0; \$i < 200; ++\$i) { echo str_repeat('x', 1000); flush(); }"];
+    }
+
     #[Depends('testTheClientOfThePoolReadsABodyThatTakesLongerThanTheLimitOfTheSharedClient')]
     public function testTheVariablesOfThePreviousTestAreGone(): void
     {
@@ -87,13 +130,7 @@ final class DemoPhotosDownloadDurationTest extends KernelTestCase
 
     private function startSlowServer(): int
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-        self::assertNotFalse($socket, (string) $error);
-        $port = (int) substr((string) stream_socket_get_name($socket, false), (int) strrpos((string) stream_socket_get_name($socket, false), ':') + 1);
-        fclose($socket);
-
-        $this->router = sys_get_temp_dir().'/demo-photos-slow-'.bin2hex(random_bytes(4)).'.php';
-        file_put_contents($this->router, <<<'PHP'
+        return $this->startServer(<<<'PHP'
             <?php
             header('Content-Type: application/x-tar');
             header('Content-Length: 7');
@@ -103,6 +140,17 @@ final class DemoPhotosDownloadDurationTest extends KernelTestCase
                 sleep(1);
             }
             PHP);
+    }
+
+    private function startServer(string $script): int
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        self::assertNotFalse($socket, (string) $error);
+        $port = (int) substr((string) stream_socket_get_name($socket, false), (int) strrpos((string) stream_socket_get_name($socket, false), ':') + 1);
+        fclose($socket);
+
+        $this->router = sys_get_temp_dir().'/demo-photos-slow-'.bin2hex(random_bytes(4)).'.php';
+        file_put_contents($this->router, $script);
         $server = proc_open(
             [\PHP_BINARY, '-S', '127.0.0.1:'.$port, $this->router],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],

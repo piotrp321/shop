@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -189,7 +190,7 @@ final class CategoriesEndpointTest extends WebTestCase
         self::assertInstanceOf(ManagerRegistry::class, $doctrine);
         $entityManager = $doctrine->getManager();
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        (new DoctrineCategoryRepository($entityManager))->save($category);
+        (new DoctrineCategoryRepository($entityManager, new SystemClock()))->save($category);
 
         return $category;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http\Import;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Command\ImportProduct;
 use App\Catalog\Application\Command\ProductImport;
 use App\Catalog\Application\Query\CheckProductImports;
@@ -53,9 +54,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  */
 final readonly class ProductImportApplier implements ImportApplier
 {
-    /** Attribute of ProductVoter (Infrastructure): the applier only knows its name. */
-    private const string IMPORT_PRODUCTS = 'IMPORT_PRODUCTS';
-
     private const string NEW_PRODUCT_COLUMN = 'Nowy produkt wymaga kolumny %s.';
     private const string NEW_VARIANT_VALUES = 'Nowy wariant wymaga wartości osi wariantów (kolumny wartosc_1 i wartosc_2).';
     private const string AXES_LOCKED = 'Importem nie zmienisz osi wariantów istniejącego produktu. Zmień je w formularzu produktu.';
@@ -77,7 +75,7 @@ final readonly class ProductImportApplier implements ImportApplier
 
     public function attribute(): string
     {
-        return self::IMPORT_PRODUCTS;
+        return PermissionCatalog::CATALOG_PRODUCTS_IMPORT;
     }
 
     public function fileName(): string

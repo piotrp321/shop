@@ -14,16 +14,14 @@ use App\Pricing\Domain\Promotion\PromotionPriceChangeSource;
 final readonly class PlanPromotion
 {
     /**
-     * @param string       $id         the UUID of the new promotion, chosen by the caller
-     * @param list<string> $variantIds variant UUIDs
+     * @param string $id the UUID of the new promotion, chosen by the caller
      */
     private function __construct(
         public string $id,
         public string $name,
-        public int $percentOff,
+        public PromotionTerms $terms,
         public ?\DateTimeImmutable $startsAt,
         public \DateTimeImmutable $endsAt,
-        public array $variantIds,
         public ?string $actorId,
         public ?string $actorName,
         public PromotionPriceChangeSource $source,
@@ -31,22 +29,19 @@ final readonly class PlanPromotion
     }
 
     /**
-     * @param list<string> $variantIds
-     * @param string       $actorId    the `sub` of the backoffice token
-     * @param string       $actorName  the name of the staff member from the token
+     * @param string $actorId   the `sub` of the backoffice token
+     * @param string $actorName the name of the staff member from the token
      */
-    public static function byStaff(string $id, string $name, int $percentOff, ?\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, array $variantIds, string $actorId, string $actorName): self
+    public static function byStaff(string $id, string $name, PromotionTerms $terms, ?\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, string $actorId, string $actorName): self
     {
-        return new self($id, $name, $percentOff, $startsAt, $endsAt, $variantIds, $actorId, $actorName, PromotionPriceChangeSource::Promotion);
+        return new self($id, $name, $terms, $startsAt, $endsAt, $actorId, $actorName, PromotionPriceChangeSource::Promotion);
     }
 
     /**
-     * The demo data: a promotion that starts now and has no actor (source `seed`).
-     *
-     * @param list<string> $variantIds
+     * The demo data: a promotion without an actor (source `seed`) that starts now, or at the given later moment.
      */
-    public static function bySeed(string $id, string $name, int $percentOff, \DateTimeImmutable $endsAt, array $variantIds): self
+    public static function bySeed(string $id, string $name, PromotionTerms $terms, \DateTimeImmutable $endsAt, ?\DateTimeImmutable $startsAt = null): self
     {
-        return new self($id, $name, $percentOff, null, $endsAt, $variantIds, null, null, PromotionPriceChangeSource::Seed);
+        return new self($id, $name, $terms, $startsAt, $endsAt, null, null, PromotionPriceChangeSource::Seed);
     }
 }

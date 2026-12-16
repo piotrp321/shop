@@ -1,15 +1,18 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { Select } from "@/components/ui/select";
+import { useAuthStore } from "@/stores/auth";
 import OrdersView from "@/views/OrdersView.vue";
+import { staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
 function queries(): Record<string, unknown>[] {
-  return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
+  return mocks.get.mock.calls.filter(([path]) => path === "/api/v1/admin/orders").map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
 async function mountView(path = "/orders") {
@@ -20,10 +23,15 @@ async function mountView(path = "/orders") {
       { path: "/", name: "dashboard", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
+      { path: "/return-requests", name: "return-requests", component: empty },
     ],
   });
   await router.push(path);
-  const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  // The filter „Dostawa” needs its permission: with it, the selects keep the order the tests count on.
+  useAuthStore().staff = staffWith(["admin"]);
+  const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }
@@ -51,9 +59,12 @@ describe("OrdersView: the search by fragment and the range of days", () => {
     vi.unstubAllGlobals();
   });
 
-  const from = () => wrapper!.get("[data-testid=placed-from]");
-  const to = () => wrapper!.get("[data-testid=placed-to]");
+  const from = () => wrapper!.get("[data-testid=range-from]");
+  const to = () => wrapper!.get("[data-testid=range-to]");
   const value = (input: ReturnType<typeof from>) => (input.element as HTMLInputElement).value;
+  // The selects of the toolbar: status, payment, delivery, the days, the sort and the page size.
+  const daySelect = () => wrapper!.findAllComponents(Select)[3]!;
+  const paymentSelect = () => wrapper!.findAllComponents(Select)[1]!;
 
   describe("the search field", () => {
     it("keeps the label and says what it takes: a number, an email or a fragment from 3 characters", async () => {
@@ -89,21 +100,79 @@ describe("OrdersView: the search by fragment and the range of days", () => {
     });
   });
 
-  describe("the days „Od” and „Do”", () => {
-    it("has two date fields with their labels, in a group with a name, reachable by the keyboard", async () => {
+  describe("the select „Data” and the days „Od” and „Do”", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("sets the days of a preset counted from today on the Polish clock, and drops them with „Wszystkie”", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-31T23:30:00Z"));
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
+
+      for (const [preset, days, text] of [
+        ["today", { placedFrom: "2027-01-01", placedTo: "2027-01-01" }, "Dziś"],
+        ["7d", { placedFrom: "2026-12-26", placedTo: "2027-01-01" }, "Ostatnie 7 dni"],
+        ["30d", { placedFrom: "2026-12-03", placedTo: "2027-01-01" }, "Ostatnie 30 dni"],
+        ["year", { placedFrom: "2027-01-01", placedTo: "2027-01-01" }, "Dziś"],
+      ] as const) {
+        daySelect().vm.$emit("update:modelValue", preset);
+        await flushPromises();
+        expect(queries().at(-1)).toEqual(days);
+        expect(wrapper.get("[data-testid=day-filter]").text()).toBe(text);
+      }
+
+      daySelect().vm.$emit("update:modelValue", "all");
+      await flushPromises();
+      expect(queries().at(-1)).toEqual({});
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
+    });
+
+    it("says „Własny zakres” after midnight for the days of „Dziś”, which stay in the address", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+      vi.setSystemTime(new Date("2026-12-31T22:58:30Z"));
+      wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "today");
+      await flushPromises();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Dziś");
+
+      vi.advanceTimersByTime(2 * 60_000);
+      await flushPromises();
+
+      expect(queries().at(-1)).toEqual({ placedFrom: "2026-12-31", placedTo: "2026-12-31" });
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Własny zakres");
+    });
+
+    it("closes an empty „Własny zakres” when the address changes from outside to one without days", async () => {
+      wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "custom");
+      await flushPromises();
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(true);
+
+      await wrapper.router.push("/orders?status=paid");
+      await flushPromises();
+
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
+    });
+
+    it("shows two date fields with their labels, in a group with a name, for „Własny zakres”", async () => {
       wrapper = await mountView();
 
-      const group = wrapper.get("fieldset");
-      expect(group.get("legend").text()).toBe("Data zamówienia");
+      daySelect().vm.$emit("update:modelValue", "custom");
+      await flushPromises();
+
+      const group = wrapper.get("[data-testid=custom-range]");
+      expect(group.element.tagName).toBe("FIELDSET");
+      expect(group.get("legend").text()).toBe("Własny zakres dat zamówienia");
       for (const [input, label] of [
         [from(), "Od"],
         [to(), "Do"],
       ] as const) {
         expect(input.attributes("type")).toBe("date");
         expect(group.get(`label[for="${input.attributes("id")}"]`).text()).toBe(label);
-        expect(input.attributes("disabled")).toBeUndefined();
         expect(input.attributes("tabindex")).toBeUndefined();
       }
+      expect(queries()).toEqual([{}]);
     });
 
     it("puts the days of the address into the fields and asks with them", async () => {
@@ -117,6 +186,8 @@ describe("OrdersView: the search by fragment and the range of days", () => {
 
     it("writes a chosen day to the address and asks from the first page, both ways", async () => {
       wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "custom");
+      await flushPromises();
 
       await from().setValue("2026-11-05");
       await flushPromises();
@@ -142,8 +213,8 @@ describe("OrdersView: the search by fragment and the range of days", () => {
 
       await wrapper.get("[data-testid=clear-filters]").trigger("click");
       await flushPromises();
-      expect(value(from())).toBe("");
-      expect(value(to())).toBe("");
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
       expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
       expect(document.activeElement).toBe(wrapper.get("[data-testid=search]").element);
     });
@@ -185,23 +256,38 @@ describe("OrdersView: the search by fragment and the range of days", () => {
       expect(to().attributes("min")).toBe("2026-11-01");
     });
 
-    it("disables the fields for the refunds to do and says why, and enables them again", async () => {
+    it("disables „Data” for the refunds to do and says why, and drops the days the address had with them", async () => {
       wrapper = await mountView("/orders?refund=pending&placedFrom=2026-11-01");
 
       expect(queries()).toEqual([{ refund: "pending" }]);
-      for (const input of [from(), to()]) {
-        expect(input.attributes("disabled")).toBeDefined();
-      }
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
+      expect(wrapper.get("[data-testid=day-filter]").attributes("disabled")).toBeDefined();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
+      expect(wrapper.find("[data-testid=custom-range]").exists()).toBe(false);
       const reason = wrapper.get("[data-testid=range-hint]");
-      expect(reason.text()).toBe("Zwroty do wykonania nie łączą się z zakresem dat.");
+      expect(reason.text()).toBe("Zwroty pieniędzy nie łączą się z zakresem dat.");
       expect(reason.attributes("role")).toBe("status");
-      expect(from().attributes("aria-describedby")).toContain(reason.attributes("id"));
+      expect(wrapper.get("[data-testid=day-filter]").attributes("aria-describedby")).toContain(reason.attributes("id"));
 
-      await wrapper.get("[data-testid=refund-pending]").trigger("click");
+      paymentSelect().vm.$emit("update:modelValue", "all");
       await flushPromises();
-      expect(from().attributes("disabled")).toBeUndefined();
+      expect(wrapper.get("[data-testid=day-filter]").attributes("disabled")).toBeUndefined();
       expect(wrapper.find("[data-testid=range-hint]").text()).toBe("");
-      expect(queries().at(-1)).toEqual({ placedFrom: "2026-11-01" });
+      expect(queries().at(-1)).toEqual({});
+    });
+
+    it("drops „Ostatnie 7 dni” when the refunds to do are chosen: the select, the address and the request show no days", async () => {
+      wrapper = await mountView();
+      daySelect().vm.$emit("update:modelValue", "7d");
+      await flushPromises();
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Ostatnie 7 dni");
+
+      paymentSelect().vm.$emit("update:modelValue", "refund:pending");
+      await flushPromises();
+
+      expect(wrapper.get("[data-testid=day-filter]").text()).toBe("Data");
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
+      expect(queries().at(-1)).toEqual({ refund: "pending" });
     });
 
     it("says why the amount cannot be sorted while a range is applied", async () => {

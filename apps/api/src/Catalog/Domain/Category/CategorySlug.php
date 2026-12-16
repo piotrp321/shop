@@ -16,7 +16,7 @@ final readonly class CategorySlug
      * The top-level routes of the store (apps/store/app) that have the format of a slug; the VCL (page_recv) keeps the
      * same list out of the cache of listings.
      */
-    public const array RESERVED_AT_ROOT = ['api', 'auth', 'cart', 'checkout', 'dostawa-i-platnosci', 'konto', 'kontakt', 'o-demo', 'polityka-prywatnosci', 'regulamin', 'sitemaps', 'szukaj', 'zamowienie', 'zwroty-i-reklamacje'];
+    public const array RESERVED_AT_ROOT = ['api', 'auth', 'cart', 'checkout', 'dostawa-i-platnosci', 'konto', 'kontakt', 'o-demo', 'polityka-prywatnosci', 'regulamin', 'sitemaps', 'szukaj', 'ulubione', 'zamowienie', 'zwroty-i-reklamacje'];
 
     private const int MAX_LENGTH = 60;
     private const string PATTERN = '/^(?![0-9]+$)[a-z0-9]+(-[a-z0-9]+)*$/D';

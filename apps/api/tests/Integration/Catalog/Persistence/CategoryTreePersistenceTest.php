@@ -18,6 +18,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresCategoryTreeLock;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Domain\BoundedCount;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -49,7 +50,7 @@ final class CategoryTreePersistenceTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->categories = new DoctrineCategoryRepository($entityManager);
+        $this->categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $this->redirects = new DoctrineCategoryRedirectRepository($entityManager);
     }
 

@@ -35,7 +35,7 @@ interface ExportJobs
      *
      * @return list<ExportJob>
      */
-    public function page(?string $staffId, array $types, ?ExportListCursor $after, int $limit): array;
+    public function page(?string $staffId, array $types, ?string $status, ?ExportListCursor $after, int $limit): array;
 
     /**
      * Marks a pending or running job as cancelled: its next batch aborts the upload and closes the snapshot (E9).

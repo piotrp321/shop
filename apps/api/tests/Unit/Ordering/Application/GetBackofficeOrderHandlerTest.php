@@ -48,7 +48,7 @@ final class GetBackofficeOrderHandlerTest extends TestCase
 
         self::assertSame([OrderExamples::ORDER, 'R-100001', 'paid', 2], [$view->orderId, $view->number, $view->status, $view->version]);
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200'], [$view->email, $view->fullName, $view->phone]);
-        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress->street, $view->shippingAddress->postalCode, $view->shippingAddress->city, $view->shippingAddress->country]);
+        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress?->street, $view->shippingAddress?->postalCode, $view->shippingAddress?->city, $view->shippingAddress?->country]);
         self::assertSame([['Buty Asfalt', '42', 2, 24_600], ['Czapka', '', 1, 2_000]], array_map(static fn ($line): array => [$line->productName, $line->variantLabel, $line->quantity, $line->lineGross], $view->lines));
         self::assertSame(OrderExamples::TOTAL, $view->totals->gross);
         self::assertEquals(new \DateTimeImmutable(OrderExamples::PLACED_AT), $view->placedAt);

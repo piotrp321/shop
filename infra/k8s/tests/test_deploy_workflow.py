@@ -11,7 +11,7 @@ import unittest
 
 from support import REPO, RENDER
 
-APPS = ("api", "store", "admin", "elasticsearch")
+APPS = ("api", "store", "admin", "elasticsearch", "keycloak")
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 
 workflow = json.loads((RENDER / "deploy-workflow.json").read_text())
@@ -52,7 +52,9 @@ class Images(unittest.TestCase):
         self.assertEqual(sorted("build-" + a for a in APPS + ("profiler",)), sorted(by_id))
         for app in APPS:
             self.assertNotIn("if", by_id["build-" + app])
-            self.assertIs(True, by_id["build-" + app]["with"]["push"])
+            options = by_id["build-" + app]["with"]
+            # keycloak pushes through its output (type=registry), which carries rewrite-timestamp for a stable digest.
+            self.assertTrue(options.get("push") is True or options.get("outputs", "").startswith("type=registry"), app)
         values = next(s for s in steps("images") if s.get("id") == "values")
         for app in APPS + ("profiler",):
             self.assertEqual("${{ steps.build-%s.outputs.digest }}" % app, values["env"]["DIGEST_" + app.upper()])
@@ -512,7 +514,9 @@ class SentrySourceMaps(unittest.TestCase):
             self.assertEqual("${{ vars.%s }}" % project, args["SENTRY_PROJECT"])
             # The store also takes the revision as its deploymentId (docs/features/frontend-cache/spec.md, F13).
             revision = {"NEXT_DEPLOYMENT_ID"} if build_id == "build-store" else set()
-            self.assertEqual({"SENTRY_UPLOAD", "SENTRY_ORG", "SENTRY_PROJECT"} | revision, set(args))
+            self.assertEqual({"SENTRY_UPLOAD", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_RELEASE"} | revision, set(args))
+            # The maps belong to the release of the image: the revision, like SENTRY_RELEASE of the chart (sentry spec, D10).
+            self.assertEqual("${{ github.sha }}", args["SENTRY_RELEASE"])
             if revision:
                 self.assertEqual("${{ github.sha }}", args["NEXT_DEPLOYMENT_ID"])
             # An empty value is no valid secret for the build action, so the input is empty unless the upload is on.
@@ -528,6 +532,7 @@ class SentrySourceMaps(unittest.TestCase):
             self.assertRegex(build, r"(?m)^ARG SENTRY_UPLOAD=false$")
             self.assertRegex(build, r"(?m)^ARG SENTRY_ORG=$")
             self.assertRegex(build, r"(?m)^ARG SENTRY_PROJECT=$")
+            self.assertRegex(build, r"(?m)^ARG SENTRY_RELEASE=$")
             self.assertRegex(build, r"RUN --mount=type=secret,id=sentry_auth_token\b")
             # The arguments are declared before the RUN that builds, so they are part of its cache key.
             self.assertLess(build.index("ARG SENTRY_UPLOAD"), build.index("--mount=type=secret"))

@@ -54,8 +54,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 
 - **D1. k3s na jednym węźle, Traefik z k3s jako ingress, `local-path` jako storage.**
 - **D2. Własny chart zamiast gotowych chartów usług.** Jeden chart `infra/k8s/charts/shop` z szablonami dla każdej
-  usługi compose, na tych samych obrazach i wersjach co `infra/docker-compose.yml`. Elasticsearch działa na obrazie
-  budowanym z tego samego Dockerfile co w compose (`infra/elasticsearch/Dockerfile`). Gotowe charty tylko dla
+  usługi compose, na tych samych obrazach i wersjach co `infra/docker-compose.yml`. Elasticsearch i Keycloak działają na
+  obrazach budowanych z tych samych Dockerfile co w compose (`infra/elasticsearch/Dockerfile`, `infra/keycloak/Dockerfile`). Gotowe charty tylko dla
   platformy: Argo CD, Sealed Secrets, `k8s-monitoring` (Grafana Alloy) i `prometheus-operator-crds` (CRD, m.in.
   `PrometheusRule`), każdy przypięty wersją jako osobna aplikacja Argo CD.
 - **D3. Nazwy usług w klastrze takie jak w compose**; wewnętrzne adresy i VCL (`api:80`) bez zmian.
@@ -63,9 +63,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `.github/workflows/deploy.yml` (ręcznie: `gh workflow run deploy.yml --ref main`); `main` przyjmuje tylko PR z zielonym
   pełnym CI (`checks`, `e2e`). `deploy-images` to kolejne snapshoty: każdy commit ma drzewo commita z `main` plus
   wygenerowany plik `infra/k8s/environments/prod/values-images.yaml` (`image.tag: <sha>` i
-  `image.digests.{api,store,admin,elasticsearch}`) i dwóch rodziców: poprzedni `deploy-images` (gdy istnieje) i commit
+  `image.digests.{api,store,admin,elasticsearch,keycloak}`) i dwóch rodziców: poprzedni `deploy-images` (gdy istnieje) i commit
   z `main`. Commit tworzy workflow przez `git commit-tree` (tymczasowy indeks, working tree nietknięty); bez merge'a
-  i bez force-pusha, a komunikat ma SHA źródłowego commita i cztery digesty (ślad od wdrożenia do commita). Ponowny run
+  i bez force-pusha, a komunikat ma SHA źródłowego commita i pięć digestów (ślad od wdrożenia do commita). Ponowny run
   tego samego commitu z identycznym drzewem nie tworzy nowego snapshotu. Argo CD śledzi tylko `deploy-images`: aplikacja
   `shop` ma jedno źródło (repo, `targetRevision: deploy-images`, ścieżka `infra/k8s/charts/shop`, `helm.valueFiles`
   `../../environments/prod/values.yaml` i `../../environments/prod/values-images.yaml`, bez `ignoreMissingValueFiles`).
@@ -100,7 +100,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP, sekret klienta
+  i `webOrigins` z domeny, flagi przepływów i PKCE klientów (także `admin-cli` bez ROPC), rejestrację, `verifyEmail`,
+  politykę haseł, brute force, rotację refresh tokenów i zdarzenia z pliku realmu
+  (`docs/features/identity-hardening/spec.md`, D7), SMTP, sekret klienta
   `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
   zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
   przepływ logowania `browser-totp`, sprawdza niezmienniki wyjątku od TOTP i przypina przepływ; wymagania TOTP, które
@@ -120,14 +122,16 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 
 ## Adresy
 
-Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik poda ją przed uruchomieniem.
+Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik poda ją przed uruchomieniem. Sklep stoi
+pod `<sklep>.<domena>` (`global.storeSubdomain`; pusta wartość: sama domena). W `prod` to `store.worf.pl`, a samej
+domeny `worf.pl` klaster nie obsługuje (decyzja właściciela).
 
 | Host | Usługa | Dostęp |
 |---|---|---|
-| `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
+| `<sklep>.<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
-| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i blokada brute force |
+| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i limit żądań na adres IP |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
 
 Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publicznego adresu; dostęp przez
@@ -153,10 +157,17 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 - **elasticsearch:** `infra/elasticsearch/Dockerfile`, ten sam, który buduje compose: oficjalny obraz Elasticsearch
   przypięty digestem i wtyczka `analysis-stempel` instalowana w czasie buildu (jej wersja jest wersją Elasticsearch).
   Wersje w compose i w klastrze są zgodne z definicji.
+- **keycloak:** `infra/keycloak/Dockerfile`, ten sam, który buduje compose: oficjalny obraz Keycloaka przypięty digestem
+  i motywy logowania realmów (`infra/keycloak/themes`) skopiowane do `/opt/keycloak/themes`. Realmów w obrazie nie ma
+  (compose je montuje, chart ma je w ConfigMapie `keycloak-realms`). Motywy nie są ConfigMapą, bo sekret wydania Helm
+  przekroczyłby 1 MiB; w `prod` Keycloak jest wskazany wyłącznie digestem (`<rejestr>/keycloak@<digest>`, bez tagu rewizji), a build ma stały
+  czas utworzenia i czasy plików warstw (`SOURCE_DATE_EPOCH=0`, `rewrite-timestamp=true`): digest zależy tylko od zawartości `infra/keycloak`, więc wdrożenie, które jej nie
+  zmieniło, nie restartuje Keycloaka (strategia Recreate: logowanie nie działa w czasie restartu), a zmiana motywu
+  restartuje. Lokalnie po zmianie motywu: `docker compose up -d --build keycloak`. Obraz używa też Job `keycloak-config`.
 - Wdrożenie po digeście, nigdy `latest`: obraz własny to `<rejestr>/<app>:<sha>@<digest>`, gdy wartość
   `image.digests.<app>` jest podana, inaczej `<rejestr>/<app>:<sha>`; w `prod` tag i digesty daje wyłącznie plik
   `values-images.yaml` snapshotu (D4). `image.requireDigests: true` (profil `prod`)
-  wymaga wszystkich czterech digestów (`sha256:` i 64 znaki hex); podany digest zawsze musi mieć ten format,
+  wymaga wszystkich pięciu digestów (`sha256:` i 64 znaki hex); podany digest zawsze musi mieć ten format,
   a `image.tag` nie może być `latest` (schemat wartości, błąd renderu z nazwą wartości). Profil `ci` digestów nie
   wymaga (smoke test importuje obrazy lokalne po tagu).
 - Obrazy usług bez własnego kodu (`images.*` w wartościach chartu) mają postać `nazwa:tag@sha256:<digest indeksu
@@ -218,7 +229,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
   (przy instalacji usługa może jeszcze startować). Joby pomiaru
-  (`make measure`), które działają przy zamkniętym sklepie (reguła `shop-closed` obejmuje wszystkie pody), mają ten sam
+  (`make measure`), które działają przy zamkniętym sklepie (domyślna odmowa chartu obejmuje wszystkie pody), mają ten sam
   initContainer z tego samego pliku `files/scripts/network-ready.sh`; Job W13 ma ten sam initContainer.
 - Middleware Traefika: `ipAllowList` (D6) na wszystkich ingressach; `X-Robots-Tag: noindex` na wszystkich hostach,
   gdy `noindex: true`; `hsts` (`Strict-Transport-Security: max-age=31536000`, bez `includeSubDomains` i `preload`)
@@ -236,7 +247,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
   `make -C infra/k8s generate PROFILE=<profil>` po zgodzie użytkownika (dowolny profil z `profiles.yaml`, bez wdrożenia);
   nie zmienia stanu sklepu. Sklep zamyka i otwiera osobno
-  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Miejsce profilu
+  `make -C infra/k8s close` i `open` (przełączają selektor polityki `public-entry` chartu). Miejsce profilu
   sprawdza `generate` przed kasowaniem danych. Opis: `docs/features/demo-scale/spec.md`,
   `docs/features/demo-data/spec.md`.
 - CronJob `load` (każdy profil): zawieszony, obraz k6 z digestem w `images.k6`, Job uruchamia `load/smoke.js` na usługach
@@ -264,7 +275,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 1. Każdy push do `main` uruchamia `.github/workflows/deploy.yml` (ręcznie: `gh workflow run deploy.yml --ref main
    [-f profiler=true]`). `main` przyjmuje tylko PR z zielonym pełnym CI (`checks`, `e2e`; `docs/features/ci/spec.md`).
    Grupa `concurrency: deploy` nie anuluje trwającego przebiegu: przebiegi idą po kolei.
-2. Job `images` buduje i wypycha obrazy `api`, `store`, `admin`, `elasticsearch` z tagiem SHA (obraz `profiler` tylko przy
+2. Job `images` buduje i wypycha obrazy `api`, `store`, `admin`, `elasticsearch`, `keycloak` z tagiem SHA (obraz `profiler` tylko przy
    `profiler=true`); wdrażane są po digeście (D4). Digesty są w podsumowaniu runu i w outputach joba, który raz generuje
    z nich plik `values-images.yaml`. Job zawsze buduje obrazy (z cache GitHub Actions) i przekazuje dalej wyłącznie
    digesty własnych budowań: obrazu, który już ma ten tag w rejestrze, nie przejmuje, bo tag może wypchnąć każdy przebieg
@@ -322,9 +333,9 @@ w chartcie w tym samym PR.
   (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez
   Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
   (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
-- Ochrona przed zgadywaniem haseł: oba realmy mają `bruteForceProtected: true` z wartościami domyślnymi Keycloaka
-  (blokada konta po 30 nieudanych próbach, czas blokady rosnący do 15 min); wdrożenie ich nie zmienia
-  (`docs/features/hardening/spec.md`, D17).
+- Ochrona przed zgadywaniem haseł: Keycloak nie blokuje kont (`bruteForceProtected: false` w obu realmach, żeby nie
+  dało się zablokować cudzego konta); logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
+  ingressu, 30 żądań na minutę na adres IP (`docs/features/identity-hardening/spec.md`, D1 i D2).
 
 ## Poczta
 
@@ -411,14 +422,15 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
 
 ## Weryfikacja bez serwera
 
-- `make -C infra/k8s check`: `helm lint`, render dla `prod` i `ci` (`prod` z testowym SHA), `kubeconform`,
-  `shellcheck` (także `deploy-ref.sh`), `actionlint` workflowów, testy renderu i skryptów: zgodność ConfigMap
+- `make -C infra/k8s check`: `helm lint`, render dla `prod` i `ci` (`prod` z testowym SHA), `kubeconform`
+  (bez sieci, ze schematami przypiętymi w `infra/k8s/schemas/`: rodzaj bez schematu jest błędem; schematy pobiera ręcznie
+  `scripts/fetch-schemas.sh`), `shellcheck` (także `deploy-ref.sh`), `actionlint` workflowów, testy renderu i skryptów: zgodność ConfigMap
   z oryginałami przez symlinki, sekrety (każdy klucz `init-env.sh` w szablonie, SealedSecrety), przełączniki D10,
   utwardzenie (tokeny API tylko w initContainerach `kubectl`, `progressDeadlineSeconds`), zasoby `prod` na serwer,
   workflow `deploy.yml`, generator pliku digestów, skrypty `keycloak-config`, `initialize`, `create-admin`,
   `seal-secrets`, `cloudflare-ips` i skrypty serwera na atrapach, CronJoby, ścieżki ingressu `auth`, middleware (w tym HSTS tylko przy TLS), fale (każdy Job i Deployment ma zależności we
   wcześniejszych falach), nazwy Jobów D11, obrazy (własne z rejestru, z digestem w `prod`; pozostałe z tagiem jak
-  w compose i digestem; Elasticsearch z `infra/elasticsearch/Dockerfile`, bez `elasticsearch-plugin` w kontenerach).
+  w compose i digestem; Elasticsearch z `infra/elasticsearch/Dockerfile`, bez `elasticsearch-plugin` w kontenerach; Keycloak z `infra/keycloak/Dockerfile`).
   Render (z wersją Kubernetes klastra smoke testu, `--kube-version`), który musi się nie udać: `prod` bez digestów,
   `image.tag=latest`, digest w złym formacie, obraz usługi bez digestu, klaster Kubernetes 1.35 (`kubeVersion`), plik
   `values-images.yaml` bez digestu `elasticsearch`, z digestem będącym tagiem albo z `latest`. Render `prod` z samym
@@ -436,7 +448,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
   checku `checks` pełnego CI, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; błąd skryptu: zawsze), a lokalnie woła go główny
   `make check`; wdrożenie go nie uruchamia. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`). Testy skryptu `.github/scripts/deploy-ref.sh` (lokalne repo bare, także odrzucony
   non-fast-forward) i struktury rulesetów (`tools/rulesets`) uruchamia job narzędzi repo w `ci.yml`.
-- `make -C infra/k8s smoke`: buduje cztery obrazy produkcyjne lokalnie i importuje je do k3d (bez wypychania; nazwa
+- `make -C infra/k8s smoke`: buduje pięć obrazów produkcyjnych lokalnie i importuje je do k3d (bez wypychania; nazwa
   klastra i porty z `COMPOSE_PROJECT_NAME` i `.env` worktree), instaluje chart z profilem `ci` jako r1 na pustym klastrze,
   czeka na gotowość i sprawdza podstawowe żądania HTTP: API i sklep, `/config.js` panelu i nagłówki bezpieczeństwa, brak
   map źródeł, limity rozmiaru treści żądań, discovery realmów Keycloaka i próby obejścia dostępu do realmu `master`

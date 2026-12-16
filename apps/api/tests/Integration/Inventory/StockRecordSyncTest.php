@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Inventory;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\StockRecords\StockRecordsSynced;
 use App\Inventory\Application\StockRecords\StockRecordSync;
 use App\Tests\Factory\CategoryFactory;
@@ -90,7 +91,7 @@ final class StockRecordSyncTest extends KernelTestCase
     private function product(array $colours, string $status = 'published'): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $attributes = ['mainCategory' => $category];
         if ([] !== $colours) {
             $attributes += ['variantAxes' => ['Kolor'], 'variants' => array_map(static fn (string $colour): array => ['id' => (string) Uuid::v7(), 'values' => [$colour]], $colours)];

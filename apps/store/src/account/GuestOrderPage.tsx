@@ -1,13 +1,16 @@
 "use client";
 
+import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type AccountResult, type CustomerOrder, loadGuestOrder } from "@/api/client";
-import { ScreenMain } from "@/components/ScreenLayout";
-import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
+import { ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { ACCOUNT_TITLE_ID, LoadFailedAlert } from "./AccountScreen";
+import { formatOrderMoment } from "./order-format";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OrderContent } from "./OrderDetailPage";
+import { OrderReturnRequests } from "./OrderReturnRequests";
 
 type State = { kind: "loading" } | { kind: "ready"; order: CustomerOrder } | { kind: "not_found" } | { kind: "failed" };
 
@@ -50,6 +53,14 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
     };
   }, [orderId, attempt]);
 
+  /** Reads the order again after a return request, with the answers of the first read. */
+  async function refresh() {
+    const accessToken = window.location.hash.slice(1);
+    const result = await loadGuestOrder(orderId, accessToken);
+    // A link with another token opened meanwhile reads its own order: this answer is of the old one.
+    if (window.location.hash.slice(1) === accessToken) setState(stateOf(result));
+  }
+
   function retry() {
     setState({ kind: "loading" });
     setAttempt((current) => current + 1);
@@ -59,22 +70,30 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
 
   return (
     <ScreenMain>
-      <AccountTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</AccountTitle>
-      {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
-      {state.kind === "not_found" ? (
-        <Alert variant="destructive">
-          <AlertDescription>{NOT_FOUND}</AlertDescription>
-        </Alert>
-      ) : null}
-      {state.kind === "failed" ? (
-        <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
-      ) : null}
-      {order ? <OrderContent order={order} /> : null}
-      {state.kind !== "loading" ? (
-        <Button asChild variant="link" className="self-start px-0 underline">
-          <Link href="/">Wróć do sklepu</Link>
-        </Button>
-      ) : null}
+      <ScreenHead crumbs={[{ name: "Status zamówienia" }]} lead={order ? `Złożone ${formatOrderMoment(order.placedAt)}` : undefined}>
+        <ScreenTitle id={ACCOUNT_TITLE_ID} tabIndex={-1}>
+          {order ? `Zamówienie ${order.number}` : "Zamówienie"}
+        </ScreenTitle>
+      </ScreenHead>
+      <ScreenBody className="flex flex-col gap-6">
+        {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
+        {state.kind === "not_found" ? (
+          <Alert variant="destructive">
+            <AlertDescription>{NOT_FOUND}</AlertDescription>
+          </Alert>
+        ) : null}
+        {state.kind === "failed" ? <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} /> : null}
+        {order ? <OrderContent order={order} /> : null}
+        {order ? <OrderReturnRequests order={order} submitter={{ orderId: order.orderId, accessToken: window.location.hash.slice(1) }} onSubmitted={refresh} /> : null}
+        {state.kind !== "loading" ? (
+          <Button asChild variant="outline" size="sm" className="self-start">
+            <Link href="/">
+              <ArrowLeftIcon aria-hidden />
+              Wróć do sklepu
+            </Link>
+          </Button>
+        ) : null}
+      </ScreenBody>
     </ScreenMain>
   );
 }

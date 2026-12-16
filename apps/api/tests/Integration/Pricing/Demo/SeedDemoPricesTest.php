@@ -8,6 +8,7 @@ use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Pricing\Application\Demo\DemoDiscountCodeSeeder;
 use App\Pricing\Application\Demo\DemoPriceSeeder;
 use App\Pricing\Application\Demo\DemoPromotionSeeder;
@@ -177,7 +178,7 @@ final class SeedDemoPricesTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $attributes = ['mainCategory' => $category, 'name' => $name, 'taxClass' => $taxClass];
         if ([] !== $values) {
             $attributes['variantAxes'] = $axes;

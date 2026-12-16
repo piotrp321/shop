@@ -44,6 +44,9 @@ Skrypty Playwrighta poza repo (skill `qa`, agent `verifier`).
   (`gh workflow run ci.yml --ref <gałąź>`); PR do `develop` ma tylko `quick` (typy pakietu `e2e`: `make e2e-check`, gdy zmiana dotyka `e2e/**`).
 - Dwa joby `e2e shard 1` i `2` (macierz `e2e-shard` w `ci.yml`), każdy ze świeżo zasianym stosem; testy dzielą stan
   stosu i biegną po kolei (`workers: 1`). Część to całe pliki spec: test nie zależy od stanu z innego pliku.
+- Test, który zmienia stan konta klienta (koszyk, ulubione, dane do faktury, zamówienia, zwroty), rejestruje własne
+  konto (`registerCustomer` z `support/customer-account.ts`). Konta demo (`customers`) dzielą wszystkie testy
+  i przebiegi, więc służą tylko do logowania i odczytu.
 - Podział ustawiają wagi `E2E_SHARD_WEIGHTS` (udziały testów na część; dodane testy biegną raz bez zmiany wag).
   Zadanie ani epik wag nie zmienia. Wyrównanie to osobny mały PR do `develop`: wagi z czasów plików z kilku pełnych
   zielonych przebiegów na `main`, granica w środku pliku z ≥ 8 testami; suma testów części = liczba testów zestawu

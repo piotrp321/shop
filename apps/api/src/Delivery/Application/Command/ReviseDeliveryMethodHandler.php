@@ -44,7 +44,7 @@ final readonly class ReviseDeliveryMethodHandler
         }
         $method = $this->methods->find($id) ?? throw new DeliveryMethodNotFound();
 
-        $terms = DeliveryMethodTerms::of($command->name, $command->description, $command->priceGross, $command->freeFromGross, $command->position, $command->trackingUrlTemplate);
+        $terms = DeliveryMethodTerms::of($command->name, $command->description, $command->priceGross, $command->freeFromGross, $command->position, $command->trackingUrlTemplate, $command->kind);
         if ($method->version() !== $command->expectedVersion) {
             throw new DeliveryMethodModifiedConcurrently();
         }
@@ -58,6 +58,7 @@ final readonly class ReviseDeliveryMethodHandler
             $terms->trackingUrlTemplate,
             $command->active && !$method->isActive() ? $this->methods->countActive() : 0,
             $this->clock->now(),
+            $terms->kind,
         );
 
         $this->methods->save($method);

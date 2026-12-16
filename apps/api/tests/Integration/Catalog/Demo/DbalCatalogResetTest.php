@@ -11,6 +11,7 @@ use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
 use App\Catalog\Infrastructure\Demo\DbalCatalogReset;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\DBAL\Connection;
@@ -110,6 +111,22 @@ final class DbalCatalogResetTest extends KernelTestCase
         self::assertTrue($this->storage->exists($key));
     }
 
+    public function testTheStaffAvatarsOutliveThePurgeOfTheOriginals(): void
+    {
+        $avatar = 'avatars/'.str_repeat('a', 64).'.jpg';
+        $this->filesystem->write($avatar, 'avatar');
+        $original = $this->storage->store((string) file_get_contents(__DIR__.'/../../../Fixtures/images/sample.jpg'));
+
+        try {
+            $this->reset()->reset();
+
+            self::assertTrue($this->filesystem->fileExists($avatar));
+            self::assertFalse($this->storage->exists($original));
+        } finally {
+            $this->filesystem->delete($avatar);
+        }
+    }
+
     public function testForgetsTheRecordOfTheVerification(): void
     {
         $this->connection->executeStatement('INSERT INTO demo_data_verification (id, full_at, through_at) VALUES (1, now(), now())');
@@ -157,7 +174,7 @@ final class DbalCatalogResetTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $main = CategoryFactory::createOne();
         $extra = CategoryFactory::createOne();
-        $categories = new DoctrineCategoryRepository($entityManager);
+        $categories = new DoctrineCategoryRepository($entityManager, new SystemClock());
         $categories->save($main);
         $categories->save($extra);
         new DoctrineProductRepository($entityManager)->save(

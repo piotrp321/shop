@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Domain;
 
-use App\Pricing\Domain\Price\VariantId;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
+use App\Pricing\Domain\Promotion\BenefitKind;
 use App\Pricing\Domain\Promotion\InvalidPromotion;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\PriceLockedByPromotion;
 use App\Pricing\Domain\Promotion\PromotionActor;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionNotEditable;
 use App\Pricing\Domain\Promotion\PromotionNotFound;
-use App\Pricing\Domain\Promotion\PromotionOverlap;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
 use App\Shared\Domain\Exception\Conflict;
-use App\Shared\Domain\Exception\ExtendedProblem;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
 use App\Shared\Domain\Exception\TypedProblem;
@@ -51,7 +52,7 @@ final class PromotionValuesTest extends TestCase
             PercentOff::of($percent);
             self::fail('A percent out of range must be refused.');
         } catch (InvalidPromotion $invalid) {
-            self::assertSame(InvalidPromotion::PERCENT_OFF, $invalid->field);
+            self::assertSame(InvalidPromotion::BENEFIT_VALUE, $invalid->field);
             self::assertContains(InvalidInput::class, class_implements($invalid));
         }
     }
@@ -150,15 +151,76 @@ final class PromotionValuesTest extends TestCase
         self::assertSame($notEditable->problemType(), PromotionNotEditable::ended()->problemType());
         self::assertSame($notEditable->problemType(), PromotionNotEditable::notDeletable()->problemType());
 
-        $overlap = new PromotionOverlap([VariantId::fromString('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61'), VariantId::fromString('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a62')]);
-        self::assertContains(Conflict::class, class_implements($overlap));
-        self::assertContains(ExtendedProblem::class, class_implements($overlap));
-        self::assertSame('tag:piotrp321.github.io,2026:shop/problems/promotion-overlap', $overlap->problemType());
-        self::assertSame('Część wariantów jest już w innej promocji w tym okresie.', $overlap->getMessage());
-        self::assertSame(['conflictingVariantIds' => ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61', '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a62']], $overlap->problemExtensions());
-
         self::assertContains(Conflict::class, class_implements(PromotionModifiedConcurrently::class));
         self::assertNotContains(TypedProblem::class, class_implements(PromotionModifiedConcurrently::class));
         self::assertContains(NotFound::class, class_implements(PromotionNotFound::class));
+    }
+
+    public function testABenefitIsAPercentAnAmountOrAFreeDeliveryWithTheirRanges(): void
+    {
+        self::assertSame([BenefitKind::Percent, 20], [PromotionBenefit::of(BenefitKind::Percent, 20)->kind(), PromotionBenefit::of(BenefitKind::Percent, 20)->value()]);
+        self::assertSame(1, PromotionBenefit::of(BenefitKind::Amount, 1)->amountOff());
+        self::assertSame(1_000_000, PromotionBenefit::of(BenefitKind::Amount, 1_000_000)->amountOff());
+        self::assertNull(PromotionBenefit::of(BenefitKind::FreeDelivery, null)->value());
+        self::assertNull(PromotionBenefit::of(BenefitKind::Amount, 5)->percentOff());
+        self::assertNull(PromotionBenefit::percent(PercentOff::of(5))->amountOff());
+    }
+
+    /**
+     * @return iterable<string, array{BenefitKind, int|null, string}>
+     */
+    public static function invalidBenefits(): iterable
+    {
+        yield 'amount zero' => [BenefitKind::Amount, 0, 'Kwota obniżki musi wynosić od 0,01 do 10 000 zł.'];
+        yield 'amount over the limit' => [BenefitKind::Amount, 1_000_001, 'Kwota obniżki musi wynosić od 0,01 do 10 000 zł.'];
+        yield 'amount without a value' => [BenefitKind::Amount, null, 'Kwota obniżki musi wynosić od 0,01 do 10 000 zł.'];
+        yield 'percent without a value' => [BenefitKind::Percent, null, 'Obniżka musi wynosić od 1 do 90%.'];
+        yield 'free delivery with a value' => [BenefitKind::FreeDelivery, 5, 'Darmowa dostawa nie ma wartości obniżki.'];
+    }
+
+    #[DataProvider('invalidBenefits')]
+    public function testABenefitOutOfRangeIsInvalidOnItsValue(BenefitKind $kind, ?int $value, string $message): void
+    {
+        try {
+            PromotionBenefit::of($kind, $value);
+            self::fail('A benefit out of range must be refused.');
+        } catch (InvalidPromotion $invalid) {
+            self::assertSame([InvalidPromotion::BENEFIT_VALUE, $message], [$invalid->field, $invalid->getMessage()]);
+        }
+    }
+
+    public function testTheDiscountOfAValueIsTheFlooredPercentTheAmountNeverAboveTheValueOrNothingForTheFreeDelivery(): void
+    {
+        self::assertSame(33, PromotionBenefit::percent(PercentOff::of(10))->discountOf(339));
+        self::assertSame(500, PromotionBenefit::of(BenefitKind::Amount, 500)->discountOf(10_000));
+        self::assertSame(300, PromotionBenefit::of(BenefitKind::Amount, 500)->discountOf(300));
+        self::assertSame(0, PromotionBenefit::of(BenefitKind::FreeDelivery, null)->discountOf(10_000));
+    }
+
+    public function testCombinationsNeverAllowTheirOwnKindAndTwoDiscountsCombineOnlyByMutualConsent(): void
+    {
+        $catalog = Combinations::of(DiscountType::Catalog, true, true, true, true);
+        self::assertFalse($catalog->allows(DiscountType::Catalog));
+        self::assertSame(3, $catalog->count());
+
+        $cart = Combinations::defaultsFor(DiscountType::Cart);
+        $code = Combinations::defaultsFor(DiscountType::Code);
+        self::assertTrue($catalog->combinesWith($cart));
+        self::assertFalse($cart->combinesWith($code), 'cart and code do not combine by default');
+        self::assertFalse($cart->combinesWith($cart));
+        self::assertTrue($cart->withOwn(DiscountType::Cart)->equals($cart));
+        // Mutual: the code agrees, the cart discount does not.
+        self::assertFalse(Combinations::of(DiscountType::Code, true, true, false, true)->combinesWith($cart));
+        self::assertTrue(Combinations::of(DiscountType::Code, true, true, false, true)->combinesWith(Combinations::of(DiscountType::Cart, true, false, true, true)));
+    }
+
+    public function testTheDefaultsOfTheCombinationsFollowDecisionR5(): void
+    {
+        $flags = static fn (Combinations $c): array => [$c->catalog, $c->cart, $c->code, $c->freeDelivery];
+
+        self::assertSame([false, true, true, true], $flags(Combinations::defaultsFor(DiscountType::Catalog)));
+        self::assertSame([true, false, false, true], $flags(Combinations::defaultsFor(DiscountType::Cart)));
+        self::assertSame([true, false, false, true], $flags(Combinations::defaultsFor(DiscountType::Code)));
+        self::assertSame([true, true, true, false], $flags(Combinations::defaultsFor(DiscountType::FreeDelivery)));
     }
 }

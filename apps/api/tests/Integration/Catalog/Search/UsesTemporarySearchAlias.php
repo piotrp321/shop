@@ -8,6 +8,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
 use App\Catalog\Infrastructure\Search\ElasticsearchSearchIndexMaintenance;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 use Elastic\Elasticsearch\Client;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\After;
@@ -28,10 +29,7 @@ trait UsesTemporarySearchAlias
 
     protected static function clientFactory(): ElasticsearchClientFactory
     {
-        $url = $_SERVER['ELASTICSEARCH_URL'] ?? getenv('ELASTICSEARCH_URL');
-        self::assertIsString($url, 'ELASTICSEARCH_URL is not set.');
-
-        return new ElasticsearchClientFactory($url, 1.0);
+        return EnvElasticsearchFactory::create();
     }
 
     protected static function esClient(): Client

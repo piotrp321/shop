@@ -1,11 +1,13 @@
 import { cache } from "react";
 import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
-import { isProductOffer, isProductPage } from "./listing-contract";
+import { isProductFacets, isProductOffer, isProductPage, isSearchSuggestions, isSimilarProducts } from "./listing-contract";
 import type { ApiListQuery } from "./listing-query";
 
 type ProductPage = components["schemas"]["ProductPage"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
+type ProductFacets = components["schemas"]["ProductFacets"];
+type SearchSuggestions = components["schemas"]["SearchSuggestions"];
 
 export type CatalogResult =
   | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> }
@@ -23,10 +25,10 @@ export class CatalogUnavailableError extends Error {
 /**
  * One line of the server log per failed catalog read (docs/features/overload-protection/spec.md, R5), JSON with a
  * fixed name for the queries of Loki and the alert `CatalogDegraded`, then the read throws. `unavailable` is the list of
- * products, `read_failed` its offers. `cause` is `timeout`, `network`, `body` or `status_<code>`; `endpoint` is the path
+ * products and their facets, `read_failed` the offers (also of the similar products). `cause` is `timeout`, `network`, `body` or `status_<code>`; `endpoint` is the path
  * of the API without the query (the phrase and the filters stay out of the log).
  */
-function fail(kind: "unavailable" | "read_failed", cause: string, endpoint: string): never {
+export function fail(kind: "unavailable" | "read_failed", cause: string, endpoint: string): never {
   console.warn(JSON.stringify({ event: "catalog_degraded", kind, cause, endpoint }));
   throw new CatalogUnavailableError(`GET ${endpoint} failed (${cause}).`);
 }
@@ -75,6 +77,12 @@ async function loadOffers(client: ReturnType<typeof catalogClient>, products: Pr
 }
 
 /**
+ * The offers of products that did not come from the list (the products of a section of the home page), in one request,
+ * with the same strictness as the listing: a failed read or a missing offer throws `CatalogUnavailableError`.
+ */
+export const loadOffersOf = (products: ProductPage["items"]) => loadOffers(catalogClient(), products);
+
+/**
  * Loads one page of products, then the offers of that page. `category` is the id of the category (the page resolved it
  * in the category tree) or, on `/`, the raw `category` parameter; the other parameters are the phrase, the filters and
  * the sort, already in the words of the API (`toApiQuery`). A 400 for the filter becomes `invalid-filter` and a
@@ -95,11 +103,14 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
           category: params.category,
           q: params.q,
           option: params.option,
+          parameter: params.parameter,
+          brand: params.brand,
           priceMin: params.priceMin as unknown as number,
           priceMax: params.priceMax as unknown as number,
           available: params.available,
           sort: params.sort,
           page: params.page as unknown as number,
+          perPage: params.perPage,
         },
       },
     });
@@ -131,3 +142,120 @@ const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as A
  * builds the keys in the same order).
  */
 export const loadCatalogForRequest = (query: ApiListQuery) => loadCatalogByKey(JSON.stringify(query));
+
+/**
+ * The query of `GET /api/v1/product-facets`: the conditions of the list without the sort and the page, which play no
+ * part in the counts, so every page and sort of one listing shares one request. The keys keep the order of `ApiListQuery`.
+ */
+export function toFacetsQuery(params: ApiListQuery): ApiListQuery {
+  const { category, q, option, parameter, brand, priceMin, priceMax, available } = params;
+  const query: ApiListQuery = { category, q, option, parameter, brand, priceMin, priceMax, available };
+  return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined)) as ApiListQuery;
+}
+
+/**
+ * Loads the facets (the counts of the filters) of a listing. The filter judged by the API (400, a category it does not
+ * know: 404) is `null`, as the list answers it; any other answer that is not the facets of the contract throws
+ * `CatalogUnavailableError`, like the list: a page without its filters is never an answer of the page.
+ */
+export async function loadFacets(params: ApiListQuery): Promise<ProductFacets | null> {
+  const client = catalogClient();
+  const endpoint = "/api/v1/product-facets";
+  let answer;
+  try {
+    answer = await client.GET(endpoint, {
+      params: {
+        query: {
+          category: params.category,
+          q: params.q,
+          option: params.option,
+          parameter: params.parameter,
+          brand: params.brand,
+          priceMin: params.priceMin as unknown as number,
+          priceMax: params.priceMax as unknown as number,
+          available: params.available,
+        },
+      },
+    });
+  } catch (error) {
+    return fail("unavailable", causeOf(error), endpoint);
+  }
+  const status = answer.response.status;
+  if (status === 400 || status === 404) {
+    return null;
+  }
+  if (!answer.response.ok) {
+    return fail("unavailable", `status_${status}`, endpoint);
+  }
+  return isProductFacets(answer.data) ? answer.data : fail("unavailable", "body", endpoint);
+}
+
+const loadFacetsByKey = cache((key: string) => loadFacets(JSON.parse(key) as ApiListQuery));
+
+/** `loadFacets` shared by `generateMetadata` and the page within one request (one request to the API per entry). */
+export const loadFacetsForRequest = (query: ApiListQuery) => loadFacetsByKey(JSON.stringify(toFacetsQuery(query)));
+
+type Similar = { products: ProductPage["items"]; offers: Record<string, ProductOffer> };
+
+/**
+ * The similar products of a product (at most 8, with their offers): the list the API gives for `productId` (UUID), then
+ * its offers in one request. An empty list is a valid answer (no offers are read). The shelf is optional
+ * (docs/features/search-completeness/spec.md, "Sklep"): a failed read of either, already in the log as
+ * `catalog_degraded` for the alert, gives no similar products, so the page of the product and its purchase stay; the
+ * page without the shelf is then kept by Varnish for its TTL. Any other error (a bug, no configuration) is thrown.
+ */
+export async function loadSimilar(productId: string): Promise<Similar> {
+  try {
+    return await readSimilar(productId);
+  } catch (error) {
+    if (error instanceof CatalogUnavailableError) return { products: [], offers: {} };
+    throw error;
+  }
+}
+
+async function readSimilar(productId: string): Promise<Similar> {
+  const client = catalogClient();
+  const endpoint = "/api/v1/products/{id}/similar";
+  let answer;
+  try {
+    answer = await client.GET(endpoint, { params: { path: { id: productId } } });
+  } catch (error) {
+    return fail("unavailable", causeOf(error), endpoint);
+  }
+  if (!answer.response.ok) {
+    return fail("unavailable", `status_${answer.response.status}`, endpoint);
+  }
+  if (!isSimilarProducts(answer.data)) {
+    return fail("unavailable", "body", endpoint);
+  }
+  const products = answer.data.items;
+  return { products, offers: await loadOffers(client, products) };
+}
+
+const loadSimilarById = cache((productId: string) => loadSimilar(productId));
+
+/** `loadSimilar` shared by the parts of one render of the product page. */
+export const loadSimilarForRequest = (productId: string) => loadSimilarById(productId);
+
+/**
+ * The suggestions for a phrase of the search box (`GET /api/v1/search-suggestions`, through Varnish). A phrase the API
+ * refuses (400) is `null`; any other answer that is not the suggestions of the contract throws, and the route turns it
+ * into a 503 the box shows as an error. Not a page read, so it is not memoised per request.
+ */
+export async function readSearchSuggestions(phrase: string): Promise<SearchSuggestions | null> {
+  const client = catalogClient();
+  const endpoint = "/api/v1/search-suggestions";
+  let answer;
+  try {
+    answer = await client.GET(endpoint, { params: { query: { q: phrase } } });
+  } catch (error) {
+    return fail("unavailable", causeOf(error), endpoint);
+  }
+  if (answer.response.status === 400) {
+    return null;
+  }
+  if (!answer.response.ok) {
+    return fail("unavailable", `status_${answer.response.status}`, endpoint);
+  }
+  return isSearchSuggestions(answer.data) ? answer.data : fail("unavailable", "body", endpoint);
+}

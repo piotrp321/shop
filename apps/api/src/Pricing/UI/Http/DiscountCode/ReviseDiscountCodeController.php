@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\UI\Http\DiscountCode;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Command\ReviseDiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\UI\Http\Promotion\Rfc3339;
@@ -34,9 +35,9 @@ final readonly class ReviseDiscountCodeController
     #[OA\Put(
         operationId: 'reviseDiscountCode',
         summary: 'Change a discount code',
-        description: 'Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators '
-            .'and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, '
-            .'`enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a '
+        description: 'Sends the whole code as it should be (its text never changes), based on the `version` seen. Requires the '
+            .'`marketing.discount_codes.manage` permission. Until its start a code changes everything. Once started (also disabled or expired) only its end, '
+            .'`enabled` and an existing limit change: another kind, value, minimum, start or combination, or a limit for a code without one, is a '
             .'409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the '
             .'server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.',
         tags: ['Pricing'],
@@ -48,7 +49,7 @@ final readonly class ReviseDiscountCodeController
             new OA\Response(response: 200, description: 'The code as saved.', content: new OA\JsonContent(ref: new Model(type: DiscountCodeResponse::class))),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not change discount codes (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `marketing.discount_codes.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such discount code, also an id that is not a UUID (problem details).'),
             new ProblemResponse(409, 'The code changed since the given version (`about:blank`) or the change is not allowed once the code started (`discount-code-not-editable`); see `PricingConflictProblem`. Nothing is changed.', 'PricingConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -56,7 +57,7 @@ final readonly class ReviseDiscountCodeController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(DiscountCodeAttributes::MANAGE_DISCOUNT_CODES)]
+    #[IsGranted(PermissionCatalog::MARKETING_DISCOUNT_CODES_MANAGE)]
     public function __invoke(
         string $id,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,
@@ -66,7 +67,7 @@ final readonly class ReviseDiscountCodeController
         $this->responder->find($id);
         $body = $this->reader->read($request, ReviseDiscountCodeRequest::class);
         // Validated by the reader.
-        \assert(\is_string($body->kind) && \is_int($body->value) && \is_bool($body->enabled) && \is_int($body->version));
+        \assert(\is_string($body->kind) && \is_int($body->value) && \is_bool($body->enabled) && \is_bool($body->combinesWithCatalog) && \is_bool($body->combinesWithCart) && \is_bool($body->combinesWithFreeDelivery) && \is_int($body->version));
         \assert((null === $body->minimumOrderGross || \is_int($body->minimumOrderGross)) && (null === $body->usageLimit || \is_int($body->usageLimit)));
 
         try {
@@ -80,6 +81,9 @@ final readonly class ReviseDiscountCodeController
                 Rfc3339::parse($body->endsAt),
                 $body->usageLimit,
                 $body->enabled,
+                $body->combinesWithCatalog,
+                $body->combinesWithCart,
+                $body->combinesWithFreeDelivery,
                 $staffMember->id(),
                 $staffMember->username(),
             ));

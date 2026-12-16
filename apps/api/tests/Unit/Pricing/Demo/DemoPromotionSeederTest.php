@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Pricing\Demo;
 
 use App\Pricing\Application\Command\PlanPromotion;
+use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Demo\DemoPromotionList;
 use App\Pricing\Application\Demo\DemoPromotionSeeder;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Pricing\FixedPricingClock;
+use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryVariantsForPricing;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -37,8 +39,8 @@ final class DemoPromotionSeederTest extends TestCase
         $commands = $bus->dispatchedOf(PlanPromotion::class);
         self::assertCount(2, $commands);
         [$tents, $gels] = $commands;
-        self::assertSame(['Namioty', 20, [self::TENT_1, self::TENT_2]], [$tents->name, $tents->percentOff, $tents->variantIds]);
-        self::assertSame(['Żele', 15, [self::GEL]], [$gels->name, $gels->percentOff, $gels->variantIds]);
+        self::assertSame(['Namioty', 20, [self::TENT_1, self::TENT_2]], [$tents->name, $tents->terms->benefitValue, $tents->terms->variantIds]);
+        self::assertSame(['Żele', 15, [self::GEL]], [$gels->name, $gels->terms->benefitValue, $gels->terms->variantIds]);
         self::assertEquals(new \DateTimeImmutable('2026-12-10T12:00:00Z'), $tents->endsAt);
         self::assertEquals(new \DateTimeImmutable('2026-11-24T12:00:00Z'), $gels->endsAt);
         foreach ($commands as $command) {
@@ -62,8 +64,8 @@ final class DemoPromotionSeederTest extends TestCase
         self::assertSame([], $seeder->problems($list));
         $seeder->seed($list);
         [$green, $rest] = $bus->dispatchedOf(PlanPromotion::class);
-        self::assertSame([self::TENT_1], $green->variantIds);
-        self::assertSame([self::TENT_2], $rest->variantIds, 'a variant is in one promotion only: the periods must not overlap');
+        self::assertSame([self::TENT_1], $green->terms->variantIds);
+        self::assertSame([self::TENT_2], $rest->terms->variantIds, 'a variant is in one promotion only: the periods must not overlap');
     }
 
     public function testListsThePromotionsWithoutAVariant(): void
@@ -89,7 +91,7 @@ final class DemoPromotionSeederTest extends TestCase
         }
         $list = new DemoPromotionList([['name' => 'Namioty', 'percentOff' => 20, 'days' => 30, 'patterns' => ['namiot-*']]]);
 
-        $problems = new DemoPromotionSeeder(new InMemoryVariantsForPricing($variants), new RecordingMessageBus(), new FixedPricingClock('2026-11-10T12:00:00Z'))->problems($list);
+        $problems = new DemoPromotionSeeder(new InMemoryVariantsForPricing($variants), new RecordingMessageBus(), new FixedPricingClock('2026-11-10T12:00:00Z'), new InMemoryCatalogCategories())->problems($list);
 
         self::assertCount(1, $problems);
         self::assertStringContainsString('1001', $problems[0]);
@@ -113,9 +115,37 @@ final class DemoPromotionSeederTest extends TestCase
         self::assertSame([], $bus->dispatched);
     }
 
+    public function testPlansAnAmountPromotionAndTheCartPromotionsWithTheCombinationsOfTheirKind(): void
+    {
+        $bus = new RecordingMessageBus();
+        $list = new DemoPromotionList([
+            ['name' => 'Mapy -5 zł', 'amountOff' => 500, 'days' => 30, 'patterns' => ['mapa-*']],
+            ['name' => 'Rabat 5% od 8 000 zł', 'percentOff' => 5, 'days' => 30, 'minimumOrderGross' => 800_000],
+            ['name' => 'Darmowa dostawa od 2 000 zł', 'freeDelivery' => true, 'days' => 30, 'minimumOrderGross' => 200_000],
+        ]);
+        $seeder = $this->seeder($bus);
+
+        self::assertSame([], $seeder->problems($list), 'a cart promotion needs no variant');
+        self::assertSame(3, $seeder->seed($list));
+
+        [$amount, $cart, $delivery] = array_map(static fn (PlanPromotion $command): PromotionTerms => $command->terms, $bus->dispatchedOf(PlanPromotion::class));
+        // type, kind, value, variants, minimum, then the flags: catalog, cart, code, free delivery (decision R5)
+        self::assertSame(['catalog', 'amount', 500, [self::MAP], null, false, true, true, true], $this->shape($amount));
+        self::assertSame(['cart', 'percent', 5, [], 800_000, true, false, false, true], $this->shape($cart));
+        self::assertSame(['cart', 'free_delivery', null, [], 200_000, true, true, true, false], $this->shape($delivery));
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private function shape(PromotionTerms $terms): array
+    {
+        return [$terms->type, $terms->benefitKind, $terms->benefitValue, $terms->variantIds, $terms->minimumOrderGross, $terms->combinesWithCatalog, $terms->combinesWithCart, $terms->combinesWithCode, $terms->combinesWithFreeDelivery];
+    }
+
     private function seeder(RecordingMessageBus $bus): DemoPromotionSeeder
     {
-        return new DemoPromotionSeeder(new InMemoryVariantsForPricing(self::VARIANTS), $bus, new FixedPricingClock('2026-11-10T12:00:00Z'));
+        return new DemoPromotionSeeder(new InMemoryVariantsForPricing(self::VARIANTS), $bus, new FixedPricingClock('2026-11-10T12:00:00Z'), new InMemoryCatalogCategories());
     }
 
     private function promotions(): DemoPromotionList

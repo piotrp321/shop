@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeDetails, makeOffer } from "./fixtures";
+import { makeDetails, makeOffer, makeRatedReviews } from "./fixtures";
 import { loadProduct } from "./load-product";
 
 const json = (body: unknown, status = 200, contentType = "application/json") =>
@@ -8,6 +8,8 @@ const problem = (status: number) => json({ type: "about:blank", title: "Error", 
 
 const DETAILS = makeDetails(1);
 const OFFER = makeOffer(1, { fromGross: 5490 });
+const REVIEWS = makeRatedReviews();
+const isReviews = (url: URL) => url.pathname.endsWith("/reviews");
 
 type Call = { url: URL; init: RequestInit | undefined };
 
@@ -24,7 +26,7 @@ function stubApi(handler: (url: URL) => Response | Promise<Response>) {
   return calls;
 }
 
-const okApi = (url: URL) => (url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json({ items: [OFFER] }));
+const okApi = (url: URL) => (isReviews(url) ? json(REVIEWS) : url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json({ items: [OFFER] }));
 
 beforeEach(() => {
   vi.stubEnv("API_CATALOG_URL", "http://catalog.test");
@@ -38,24 +40,25 @@ afterEach(() => {
 });
 
 describe("loadProduct", () => {
-  it("returns the details and the offer of the product", async () => {
+  it("returns the details, the offer and the reviews of the product", async () => {
     stubApi(okApi);
-    expect(await loadProduct("1")).toEqual({ kind: "ok", details: DETAILS, offer: OFFER });
+    expect(await loadProduct("1")).toEqual({ kind: "ok", details: DETAILS, offer: OFFER, reviews: REVIEWS });
   });
 
-  it("reads the details by public id and then the offer of that product, both from API_CATALOG_URL", async () => {
+  it("reads the details by public id and then the offer and the first page of reviews of that product, all from API_CATALOG_URL", async () => {
     const calls = stubApi(okApi);
     await loadProduct("1");
     expect(calls.map((call) => call.url.href)).toEqual([
       "http://catalog.test/api/v1/products/1",
       `http://catalog.test/api/v1/product-offers?productId=${DETAILS.id}`,
+      `http://catalog.test/api/v1/products/${DETAILS.id}/reviews`,
     ]);
   });
 
   it("reads without Next.js data cache options", async () => {
     const calls = stubApi(okApi);
     await loadProduct("1");
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     for (const call of calls) {
       expect(call.init).toBeUndefined();
     }
@@ -102,17 +105,18 @@ describe("loadProduct", () => {
       ["a variant without an ean", { ...DETAILS, variants: [{ ...DETAILS.variants[0], ean: undefined }] }],
       ["a variant with a numeric gtin", { ...DETAILS, variants: [{ ...DETAILS.variants[0], gtin: 5901234123457 }] }],
     ])("details with an unexpected body (%s)", async (_name, body) => {
-      stubApi((url) => (url.pathname.startsWith("/api/v1/products/") ? json(body) : json({ items: [OFFER] })));
+      stubApi((url) => (isReviews(url) ? json(REVIEWS) : url.pathname.startsWith("/api/v1/products/") ? json(body) : json({ items: [OFFER] })));
       await expect(loadProduct("1")).rejects.toThrow("unexpected");
     });
 
     it.each([500, 503, 400])("the offer answers %i", async (status) => {
-      stubApi((url) => (url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : problem(status)));
+      stubApi((url) => (isReviews(url) ? json(REVIEWS) : url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : problem(status)));
       await expect(loadProduct("1")).rejects.toThrow(`/api/v1/product-offers failed with status ${status}`);
     });
 
     it("the offer cannot be reached", async () => {
       stubApi((url) => {
+        if (isReviews(url)) return json(REVIEWS);
         if (url.pathname.startsWith("/api/v1/products/")) return json(DETAILS);
         throw new TypeError("fetch failed");
       });
@@ -125,7 +129,23 @@ describe("loadProduct", () => {
       ["no list", { nothing: true }],
       ["offer variants that are not a list", { items: [{ ...OFFER, variants: null }] }],
     ])("the offer has an unexpected body (%s)", async (_name, body) => {
-      stubApi((url) => (url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json(body)));
+      stubApi((url) => (isReviews(url) ? json(REVIEWS) : url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json(body)));
+      await expect(loadProduct("1")).rejects.toThrow("unexpected");
+    });
+
+    it.each([500, 503, 400])("the reviews answer %i", async (status) => {
+      stubApi((url) => (isReviews(url) ? problem(status) : url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json({ items: [OFFER] })));
+      await expect(loadProduct("1")).rejects.toThrow(`/api/v1/products/{productId}/reviews failed with status ${status}`);
+    });
+
+    it.each([
+      ["no summary", { items: [], nextPage: null }],
+      ["no items", { summary: REVIEWS.summary, nextPage: null }],
+      ["a count that is text", { ...REVIEWS, summary: { ...REVIEWS.summary, count: "2" } }],
+      ["no stars", { ...REVIEWS, summary: { ...REVIEWS.summary, stars: null } }],
+      ["a next page that is text", { ...REVIEWS, nextPage: "2" }],
+    ])("the reviews have an unexpected body (%s)", async (_name, body) => {
+      stubApi((url) => (isReviews(url) ? json(body) : url.pathname.startsWith("/api/v1/products/") ? json(DETAILS) : json({ items: [OFFER] })));
       await expect(loadProduct("1")).rejects.toThrow("unexpected");
     });
 

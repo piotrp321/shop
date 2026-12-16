@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import ListEmpty from "@/components/list/ListEmpty.vue";
 import { Skeleton } from "@/components/ui/skeleton";
 import CatalogTiles from "@/dashboard/CatalogTiles.vue";
 import FreshnessBar from "@/dashboard/FreshnessBar.vue";
@@ -11,18 +13,22 @@ import { todoFor } from "@/dashboard/todo";
 import { useDashboard } from "@/dashboard/useDashboard";
 import { useRecentOrders } from "@/dashboard/useRecentOrders";
 import { useAccessDenied } from "@/layout/useAccessDenied";
-import { canViewOrders } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { useAuthStore } from "@/stores/auth";
 
 const accessDenied = useAccessDenied();
 
 // The roles come from /me, which the layout loads; the card and the rows only hide what the API would refuse anyway.
 const auth = useAuthStore();
-const ordersAllowed = computed(() => canViewOrders(auth.staff));
+const ordersAllowed = computed(() => can(auth.staff, "orders.view"));
 
 const orders = useRecentOrders(ordersAllowed);
 const { data, error, loading, updatedAt, refresh } = useDashboard(30000, () => void orders.reload());
 const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
+// Every staff member has the dashboard; one whose permissions cover none of its parts sees that, not an empty page.
+const nothingToShow = computed(
+  () => data.value !== null && !data.value.catalog && !data.value.sales && rows.value.length === 0 && !ordersAllowed.value,
+);
 </script>
 
 <template>
@@ -46,12 +52,12 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
     />
 
     <CatalogTiles
-      v-if="data"
+      v-if="data?.catalog"
       :catalog="data.catalog"
       :queues="data.queues"
     />
     <div
-      v-else-if="loading"
+      v-else-if="!data && loading"
       data-testid="dashboard-loading"
       class="grid grid-cols-1 gap-3 xl:grid-cols-3"
     >
@@ -80,5 +86,16 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
         :retry="orders.reload"
       />
     </div>
+
+    <Card
+      v-if="nothingToShow"
+      data-testid="dashboard-empty"
+      class="gap-0 py-0"
+    >
+      <ListEmpty
+        :filtered="false"
+        empty-text="Na pulpicie nie ma części dostępnych dla Twoich uprawnień."
+      />
+    </Card>
   </div>
 </template>

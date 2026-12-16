@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\View;
 
+use App\Ordering\Domain\ComplaintAnswerDeadline;
 use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
@@ -42,10 +43,14 @@ final readonly class BackofficeReturnRequestView
         public ?int $quoteAmount,
         public string $currency,
         public bool $open,
+        /** The last day to answer a complaint (ComplaintAnswerDeadline); null for a withdrawal. */
+        public ?\DateTimeImmutable $answerDueOn = null,
+        /** A complaint waiting past the term of its answer at the moment of the read. */
+        public bool $answerOverdue = false,
     ) {
     }
 
-    public static function of(Order $order, ReturnRequest $request): self
+    public static function of(Order $order, ReturnRequest $request, \DateTimeImmutable $now): self
     {
         $quantities = $request->quantities();
         $lines = [];
@@ -86,6 +91,8 @@ final readonly class BackofficeReturnRequestView
             $quote,
             $order->totals()->currency()->value,
             $request->isOpen(),
+            ComplaintAnswerDeadline::lastDayOf($request->kind(), $request->submittedAt()),
+            ComplaintAnswerDeadline::isOverdue($request->kind(), $request->status(), $request->submittedAt(), $now),
         );
     }
 }

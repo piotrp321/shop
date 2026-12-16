@@ -1,24 +1,27 @@
 import { expect, test, type Page } from "@playwright/test";
-import { customers, staff } from "../support/accounts";
+import { staff } from "../support/accounts";
+import { registerCustomer } from "../support/customer-account";
 import { waitForInvoiceEmail } from "../support/mailpit";
 import { historyEntry, openOrderHistory, placeAndPayOrder } from "../support/orders";
 import { openMenuItem } from "../support/panel-menu";
 import { confirmWithNote, openOrderDetail, openOrderList, openPanelAs } from "../support/panel-orders";
 import { WEBHOOK_TIMEOUT_MS } from "../support/payment";
-import { logInAs } from "../support/shop";
 
-// The flow of an invoice (docs/features/invoicing/spec.md, F3, F5, F9, F11, F13, F15, F18): Jan orders two units with
+// The flow of an invoice (docs/features/invoicing/spec.md, F3, F5, F9, F11, F13, F15, F18): a new customer orders two units with
 // other details for the invoice (a company), pays, the panel ships the order, the buyer gets the invoice by e-mail and
 // downloads it in the account, a partial return gives the correction, and the mock KSeF accepts both documents. The test
 // takes two units of Tempo 600 (45 units, fixtures/stock.yaml) for good, like order-management.spec.ts.
 const PRODUCT = "Buty szosowe Norvane Tempo 600";
 const BUYER = { name: "E2E Firma Testowa Sp. z o.o.", nip: "5260250274", street: "ul. Prosta 51", postalCode: "00-838", city: "Warszawa" };
 const PDF_HEADER = "%PDF-";
-// The limit of a test: the payment webhook, the panel login, the e-mails (30 s each), the mock KSeF (it takes the
-// invoice, and only then the correction, through the workers) and 120 s for the rest of the steps.
-const INVOICING_FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 2 * 15_000 + 3 * 30_000 + 2 * WEBHOOK_TIMEOUT_MS + 120_000;
+// The wait for the billing details the placed order remembers on the account (a handler on a worker, F4).
+const REMEMBERED_DETAILS_TIMEOUT_MS = 30_000;
+// The limit of a test: the payment webhook, the panel login, the e-mails (30 s each, with the one of the registration),
+// the remembered details, the mock KSeF (it takes the invoice, and only then the correction, through the workers) and
+// 120 s for the rest of the steps.
+const INVOICING_FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 2 * 15_000 + 4 * 30_000 + REMEMBERED_DETAILS_TIMEOUT_MS + 2 * WEBHOOK_TIMEOUT_MS + 120_000;
 
-/** Fills „Inne dane do faktury” of the checkout with a company; the customer may have remembered details from an earlier run. */
+/** Fills „Inne dane do faktury” of the checkout with a company. */
 async function fillBillingDetails(page: Page): Promise<void> {
   await page.getByLabel("Inne dane do faktury").setChecked(true);
   const billing = page.getByRole("group", { name: "Dane do faktury" });
@@ -28,21 +31,6 @@ async function fillBillingDetails(page: Page): Promise<void> {
   await billing.getByLabel("Ulica i numer").fill(BUYER.street);
   await billing.getByLabel("Kod pocztowy").fill(BUYER.postalCode);
   await billing.getByLabel("Miejscowość").fill(BUYER.city);
-}
-
-/**
- * Removes the details for the invoice the store remembers for the customer (F4): an order with them saves them, and the
- * checkout of every later test of the customer would then show the fields for the invoice, so the test leaves none.
- */
-async function forgetBillingDetails(page: Page): Promise<void> {
-  await page.goto("/konto/dane-do-faktury");
-  await expect(page.getByRole("heading", { level: 1, name: "Dane do faktury" })).toBeVisible();
-  const remove = page.getByRole("button", { name: "Usuń dane" });
-  await expect(remove.or(page.getByText("Nie masz zapamiętanych danych do faktury."))).toBeVisible();
-  if ((await remove.count()) > 0) {
-    await remove.click();
-    await expect(page.getByText("Usunęliśmy dane do faktury.")).toBeVisible();
-  }
 }
 
 /** Opens „Faktury” of the panel from its menu and searches the documents of the order by its number. */
@@ -76,18 +64,22 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
   let correctionNumber = "";
   let refund = "";
 
-  const { number } = await test.step("Jan orders two units with the details of a company for the invoice and pays", async () => {
-    await page.goto("/");
-    await logInAs(page, customers.jan);
-    await forgetBillingDetails(page);
+  // Its own account: the order remembers the company on the account (F4), and the checkout of every later test of a
+  // shared account would show the fields for the invoice.
+  const customer = await registerCustomer(page, "faktura");
+  const { number } = await test.step("the customer orders two units with the details of a company for the invoice and pays", async () => {
     const placed = await placeAndPayOrder(page, PRODUCT, "Karta płatnicza (demo)", { units: 2, beforePlacing: fillBillingDetails });
-    // A paid, not shipped order has no document yet.
-    await page.goto("/konto/dane-do-faktury");
-    await expect(page.getByLabel("Nazwa firmy")).toHaveValue(BUYER.name);
+    // The account remembers the company through the handler of OrderPlaced on the transport `events` (F4), after the
+    // placement: the page shows it once a worker has run, so it is read again until then (as an e-mail is waited for).
+    await expect(async () => {
+      await page.goto("/konto/dane-do-faktury");
+      await expect(page.getByLabel("Nazwa firmy")).toHaveValue(BUYER.name, { timeout: 1_000 });
+    }).toPass({ timeout: REMEMBERED_DETAILS_TIMEOUT_MS });
     await expect(page.getByLabel("NIP")).toHaveValue(BUYER.nip);
+    // A paid, not shipped order has no document yet.
     await openOrderHistory(page);
-    await historyEntry(page, placed.number).getByRole("link", { name: placed.number }).click();
-    await expect(page.getByRole("heading", { level: 1, name: `Zamówienie ${placed.number}` })).toBeVisible();
+    await historyEntry(page, placed.number).getByRole("link", { name: placed.number, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${placed.number}` })).toBeVisible();
     await expect(page.getByText("Faktura pojawi się po wysłaniu zamówienia.")).toBeVisible();
     return placed;
   });
@@ -105,7 +97,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     });
 
     await test.step("the buyer gets the e-mail with the invoice as a PDF", async () => {
-      const email = await waitForInvoiceEmail(customers.jan.email, number, "invoice");
+      const email = await waitForInvoiceEmail(customer.email, number, "invoice");
       const match = /^Faktura nr (FV\/\d+\/\d{2}\/\d{4}) do zamówienia (R-\d+)$/.exec(email.subject);
       expect(match?.[2], `the subject "${email.subject}" names the order`).toBe(number);
       invoiceNumber = match?.[1] ?? "";
@@ -115,9 +107,9 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
       expect(email.attachments[0]?.header, "the attachment is a PDF").toBe(PDF_HEADER);
     });
 
-    await test.step("Jan downloads the invoice in his account", async () => {
+    await test.step("the customer downloads the invoice in the account", async () => {
       await openOrderHistory(page);
-      await historyEntry(page, number).getByRole("link", { name: number }).click();
+      await historyEntry(page, number).getByRole("link", { name: number, exact: true }).click();
       await expect(page.getByTestId("order-status")).toHaveText("Wysłane");
       const documents = page.getByRole("list", { name: "Dokumenty zamówienia" });
       await expect(documents.getByRole("listitem")).toHaveCount(1);
@@ -166,7 +158,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     });
 
     await test.step("the buyer gets the correction by e-mail and in the account", async () => {
-      const email = await waitForInvoiceEmail(customers.jan.email, number, "correction");
+      const email = await waitForInvoiceEmail(customer.email, number, "correction");
       const match = /^Faktura korygująca nr (KOR\/\d+\/\d{2}\/\d{4}) do zamówienia (R-\d+)$/.exec(email.subject);
       expect(match?.[2], `the subject "${email.subject}" names the order`).toBe(number);
       correctionNumber = match?.[1] ?? "";
@@ -213,6 +205,5 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     });
   } finally {
     await panel.close();
-    await forgetBillingDetails(page);
   }
 });

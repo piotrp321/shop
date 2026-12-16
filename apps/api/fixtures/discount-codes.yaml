@@ -2,8 +2,8 @@
 # order of this file. Each code has a text (3 to 32 characters of A-Z, 0-9 and the dash; the case does not matter), exactly
 # one of `percentOff` (1 to 90) and `amountOff` (grosze, 100 to 1000000), and a period relative to the moment of the seed:
 # `startsInDays` (required) and `endsInDays` (optional, no end without it), days from the seed, negative in the past.
-# An amount code needs `minimumOrder` (grosze) greater than its amount; a percent code may have one. The codes have no
-# usage limit. A code the domain would refuse (or a repeated one) stops the seed with an error and nothing is changed.
+# An amount code needs `minimumOrder` (grosze) greater than its amount; a percent code may have one. Optional
+# `usageLimit` (how many orders may use the code) and `enabled: false` (a switched-off code). A code the domain would refuse (or a repeated one) stops the seed with an error and nothing is changed.
 #
 # E2E tests create their own codes through the panel API (e2e/support/discount-codes.ts), they never redeem or change
 # these.
@@ -20,7 +20,29 @@
   startsInDays: 0
 
 # 15% off, valid from 60 to 30 days before the seed: expired, the checkout refuses it.
-- code: "LATO15"
+- code: "JESIEN15"
   percentOff: 15
   startsInDays: -60
   endsInDays: -30
+
+# 20% off an order of at least 200 zl, valid from the seed to 60 days after it, for the first 100 orders.
+- code: "KLUB20"
+  percentOff: 20
+  minimumOrder: 20000
+  startsInDays: 0
+  endsInDays: 60
+  usageLimit: 100
+
+# 15 zl off an order of at least 100 zl, starts a week after the seed: planned, the checkout refuses it until then.
+- code: "WKROTCE15"
+  amountOff: 1500
+  minimumOrder: 10000
+  startsInDays: 7
+  endsInDays: 37
+
+# 10% off, valid at the seed but switched off: the checkout refuses it.
+- code: "STOP10"
+  percentOff: 10
+  startsInDays: -10
+  endsInDays: 20
+  enabled: false

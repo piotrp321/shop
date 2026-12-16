@@ -12,7 +12,7 @@ rozpowszechniania ich plików. Stack frontów (Next.js z Tailwind CSS 4 i shadcn
 - **Sklep** (`apps/store`): szablon **Framo**, wariant **Megastore 1**. Podgląd:
   https://www.okler.net/previews/framo/1.0.0/demo-megastore-1.html. Lokalna kopia:
   `~/.local/state/store-design/framo-1.0.0/`, ekrany w `framo-html/demo-megastore-1*.html`, style w `framo-html/assets/css/`.
-- **Panel** (`apps/admin`): szablon **Paces**, skórka **Minimal** (Light, ciemny sidebar). Podgląd:
+- **Panel** (`apps/admin`): szablon **Paces**, skórka **Minimal** (Light i Dark, ciemny sidebar). Podgląd:
   https://themes.coderthemes.com/paces/tailwind/index.html?minimal. Lokalna kopia:
   `~/.local/state/admin-panel/paces/Paces_v1.5.0/Tailwind CSS/`, tokeny skórki w
   `Vue/Admin/src/assets/css/config/_theme-minimal.css`.
@@ -21,8 +21,10 @@ rozpowszechniania ich plików. Stack frontów (Next.js z Tailwind CSS 4 i shadcn
   ma, najbliższego): przyklejanie i zachowanie przy przewijaniu, menu, wyszukiwarkę, filtry, galerię, zakładki,
   rozwijanie, stany po najechaniu i kliknięciu oraz animacje z ich czasem i krzywą. Agent nie rezygnuje sam
   z rozwiązania wzorca ani nie zastępuje go własnym.
-- Odstępstwo jest dopuszczalne tylko z powodu WCAG 2.2 AA albo rzeczywistej potrzeby funkcji i wymaga akceptacji
-  właściciela. Każde odstępstwo zapisuje się w specyfikacji wyglądu aplikacji razem z powodem. Alternatywnych
+- WCAG 2.2 AA obowiązuje sklep. Panel nie musi spełniać WCAG: zachowuje obsługę klawiatury, etykiety kontrolek
+  i widoczny fokus (wizualnie według wzorca), a kolory, kontrast i rozmiary bierze z wzorca bez poprawek.
+- Odstępstwo jest dopuszczalne tylko z powodu WCAG 2.2 AA (w sklepie) albo rzeczywistej potrzeby funkcji i wymaga
+  akceptacji właściciela. Każde odstępstwo zapisuje się w specyfikacji wyglądu aplikacji razem z powodem. Alternatywnych
   stylistyk się nie tworzy. Zgodność z wzorcem nie jest powodem do dodania funkcji biznesowej, której aplikacja nie ma.
 - Wartości bierze się z CSS wzorca i z computed styles wzorca w pełni wyrenderowanego (także po przewinięciu, przed
   i po najechaniu albo kliknięciu), przy tej samej szerokości ekranu, nigdy „na oko” ze zrzutu.

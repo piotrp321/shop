@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\Application\Command;
 
+use App\Delivery\Domain\DeliveryKind;
 use App\Delivery\Domain\DeliveryMethodDescription;
 use App\Delivery\Domain\DeliveryMethodName;
 use App\Delivery\Domain\DeliveryPosition;
@@ -25,13 +26,14 @@ final readonly class DeliveryMethodTerms
         public ?FreeDeliveryThreshold $freeFrom,
         public DeliveryPosition $position,
         public ?TrackingUrlTemplate $trackingUrlTemplate,
+        public DeliveryKind $kind,
     ) {
     }
 
     /**
      * @throws InvalidDeliveryMethod
      */
-    public static function of(string $name, ?string $description, int $priceGross, ?int $freeFromGross, int $position, ?string $trackingUrlTemplate): self
+    public static function of(string $name, ?string $description, int $priceGross, ?int $freeFromGross, int $position, ?string $trackingUrlTemplate, string $kind): self
     {
         return new self(
             DeliveryMethodName::of($name),
@@ -40,6 +42,7 @@ final readonly class DeliveryMethodTerms
             FreeDeliveryThreshold::optional($freeFromGross),
             DeliveryPosition::of($position),
             TrackingUrlTemplate::optional($trackingUrlTemplate),
+            DeliveryKind::of($kind),
         );
     }
 }

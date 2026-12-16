@@ -374,7 +374,7 @@ describe("paying", () => {
 
     expect(startPayment).toHaveBeenCalledWith("demo-card", key(1));
     expect(navigateTo).toHaveBeenCalledWith(NEW_URL);
-    expect((screen.getByRole("button", { name: "Zapłać" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Zapłać" }).getAttribute("aria-disabled")).toBe("true");
   });
 
   it("starts the new payment with the label „Zapłać innym sposobem” when the old one is still pending", async () => {
@@ -389,17 +389,53 @@ describe("paying", () => {
     expect(navigateTo).toHaveBeenCalledWith(NEW_URL);
   });
 
-  it("locks the button while the request runs, so a double click makes one request", async () => {
+  describe("while the request runs (#861)", () => {
     let answer: (result: Awaited<ReturnType<typeof startPayment>>) => void = () => {};
-    vi.mocked(startPayment).mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    showRetry();
-    choose("Szybki przelew (demo)");
-    await click("Zapłać");
-    fireEvent.click(screen.getByRole("button", { name: "Zapłać" }));
+    const payButton = () => screen.getByRole("button", { name: "Zapłać" }) as HTMLButtonElement;
+    const startHeld = async () => {
+      vi.mocked(startPayment).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      showRetry();
+      choose("Szybki przelew (demo)");
+      payButton().focus();
+      await click("Zapłać");
+    };
 
-    expect(startPayment).toHaveBeenCalledTimes(1);
-    await act(async () => answer({ status: "failed" }));
-    expect((screen.getByRole("button", { name: "Zapłać" }) as HTMLButtonElement).disabled).toBe(false);
+    it("keeps the button with the focus: aria-disabled, not disabled, and one request for two activations", async () => {
+      await startHeld();
+      fireEvent.click(payButton());
+
+      expect(startPayment).toHaveBeenCalledTimes(1);
+      expect(payButton().getAttribute("aria-disabled")).toBe("true");
+      expect(payButton().disabled).toBe(false);
+      expect(document.activeElement).toBe(payButton());
+      await act(async () => answer({ status: "failed" }));
+      expect(payButton().getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("does not change the chosen provider while the request runs", async () => {
+      await startHeld();
+      choose("Karta płatnicza (demo)");
+
+      expect((screen.getByRole("radio", { name: "Szybki przelew (demo)" }) as HTMLInputElement).checked).toBe(true);
+      await act(async () => answer({ status: "failed" }));
+    });
+
+    it("after an error moves the focus from the button to the message", async () => {
+      await startHeld();
+      await act(async () => answer({ status: "failed" }));
+
+      expect(document.activeElement).toBe(screen.getByRole("alert"));
+    });
+
+    it("after an error leaves the focus where the customer moved it during the request", async () => {
+      await startHeld();
+      const shop = screen.getByRole("link", { name: "Wróć do sklepu" });
+      shop.focus();
+      await act(async () => answer({ status: "failed" }));
+
+      expect(screen.getByRole("alert").textContent).toContain(START_FAILED);
+      expect(document.activeElement).toBe(shop);
+    });
   });
 
   it("uses a new key for every attempt that ended for good", async () => {

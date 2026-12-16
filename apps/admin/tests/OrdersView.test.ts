@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -27,12 +28,32 @@ function order(number: string, overrides: Partial<OrderListItem> = {}): OrderLis
     currency: "PLN",
     itemCount: 3,
     refund: null,
+    paymentState: "paid",
+    deliveryMethodName: "Kurier standardowy",
+    pickup: false,
     ...overrides,
   };
 }
 
+const ORDERS = "/api/v1/admin/orders";
+const QUEUES = "/api/v1/admin/orders/queues";
+const DELIVERY_METHODS = "/api/v1/admin/delivery-methods";
+const COUNT = { value: 4, capped: false };
+const ALL_QUEUES = { paidToShip: COUNT, awaitingPayment: { value: 1000, capped: true }, pendingRefunds: COUNT, overdueRefunds: COUNT, returnRequests: COUNT, limit: 1000 };
+const METHODS = { items: [{ id: "0192f0c4-aaaa-7000-8000-000000000001", name: "Kurier standardowy", active: true }, { id: "0192f0c4-aaaa-7000-8000-000000000002", name: "Paczkomat", active: false }] };
+
+// What the cards and the filter of the delivery get; a test changes it to make them fail or to take a count away.
+let queuesAnswer: () => Promise<unknown>;
+let deliveryAnswer: () => Promise<unknown>;
+
 function serve(pages: Record<string, OrderList> | OrderList | number) {
-  mocks.get.mockImplementation(async (_path: string, options?: { params?: { query?: { after?: string } } }) => {
+  mocks.get.mockImplementation(async (path: string, options?: { params?: { query?: { after?: string } } }) => {
+    if (path === QUEUES) {
+      return queuesAnswer();
+    }
+    if (path === DELIVERY_METHODS) {
+      return deliveryAnswer();
+    }
     if (typeof pages === "number") {
       return { data: undefined, response: { status: pages } };
     }
@@ -42,7 +63,7 @@ function serve(pages: Record<string, OrderList> | OrderList | number) {
 }
 
 function queries(): Record<string, unknown>[] {
-  return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
+  return mocks.get.mock.calls.filter(([path]) => path === ORDERS).map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
 /**
@@ -72,7 +93,7 @@ function screen(wide: boolean) {
   };
 }
 
-async function mountView(path = "/orders", roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(path = "/orders", roles: string[] | StaffMe = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -81,12 +102,13 @@ async function mountView(path = "/orders", roles: StaffMe["roles"] = ["admin"]) 
       { path: "/exports", name: "exports", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
+      { path: "/return-requests", name: "return-requests", component: empty },
     ],
   });
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -97,6 +119,8 @@ describe("OrdersView", () => {
 
   beforeEach(() => {
     mocks.get.mockReset();
+    queuesAnswer = async () => ({ data: ALL_QUEUES, response: { status: 200 } });
+    deliveryAnswer = async () => ({ data: METHODS, response: { status: 200 } });
     mocks.post.mockReset();
     mocks.post.mockResolvedValue({ data: { id: "e-1", status: "pending" }, response: { status: 202 } });
     screen(true);
@@ -110,7 +134,10 @@ describe("OrdersView", () => {
   });
 
   const statusSelect = () => wrapper!.findAllComponents(Select)[0]!;
-  const sortSelect = () => wrapper!.findAllComponents(Select)[1]!;
+  // The selects in the order of the toolbar: status, payment, delivery, the days, the sort and the page size.
+  const paymentSelect = () => wrapper!.findAllComponents(Select)[1]!;
+  const deliverySelect = () => wrapper!.findAllComponents(Select)[2]!;
+  const sortSelect = () => wrapper!.findAllComponents(Select)[4]!;
   const pager = (testid: string) => wrapper!.get(`[data-testid=${testid}]`);
 
   it("has the H1 „Zamówienia” and the crumbs „Pulpit › Zamówienia”", async () => {
@@ -123,14 +150,14 @@ describe("OrdersView", () => {
     expect(crumbs.get("[aria-current=page]").text()).toBe("Zamówienia");
   });
 
-  it("has the H1 „Zwroty do wykonania” and the crumbs „Pulpit › Zamówienia › Zwroty do wykonania” for the refunds, with a link back to the list", async () => {
+  it("has the H1 „Zwroty pieniędzy” and the crumbs „Pulpit › Zamówienia › Zwroty pieniędzy” for the refunds, with a link back to the list", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView("/orders?refund=pending");
 
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-    expect(crumbs.text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty do wykonania$/);
-    expect(crumbs.get("[aria-current=page]").text()).toBe("Zwroty do wykonania");
+    expect(crumbs.text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty pieniędzy$/);
+    expect(crumbs.get("[aria-current=page]").text()).toBe("Zwroty pieniędzy");
     expect(crumbs.get("a[href='/orders']").text()).toBe("Zamówienia");
   });
 
@@ -142,7 +169,9 @@ describe("OrdersView", () => {
     expect(row.get("[data-testid=number]").text()).toBe("R-100001");
     expect(row.get("[data-testid=number]").attributes("href")).toBe("/orders/id-R-100001");
     expect(row.get("[data-testid=number]").classes()).toContain("whitespace-nowrap");
-    expect(row.get("[data-testid=placed-at]").text()).toBe("05.11.2026, 13:30:00");
+    // The date column of the pattern: the day, and the time under it in `small`.
+    expect(row.get("[data-testid=placed-at] span").text()).toBe("05.11.2026");
+    expect(row.get("[data-testid=placed-at] small").text()).toBe("13:30");
     expect(row.get("[data-testid=full-name]").text()).toBe("Anna Nowak");
     const email = row.get("[data-testid=email]");
     expect(email.text()).toBe("anna.nowak@example.com");
@@ -169,18 +198,21 @@ describe("OrdersView", () => {
     }
   });
 
-  it("has the columns Numer, Data, Klient, Pozycje, Kwota and Status, and the date and the items as lines of the cell Numer below 1024 px", async () => {
+  it("has the columns of Paces, Akcje with „Zobacz” last, and the date and the items as lines of the cell Numer below 1024 px", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView();
 
-    expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Numer", "Data", "Klient", "Pozycje", "Kwota", "Status"]);
+    expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Numer", "Data", "Klient", "Pozycje", "Kwota", "Płatność", "Status", "Dostawa", "Akcje"]);
     const row = wrapper.get("[data-testid=order-row]");
+    const view = row.get<HTMLAnchorElement>("[data-testid=action-view]");
+    expect(view.attributes("aria-label")).toBe("Zobacz: R-100001");
+    expect(view.attributes("href")).toBe("/orders/id-R-100001");
     expect(row.get("[data-testid=line-placedAt]").text()).toBe("Data: 05.11.2026, 13:30:00");
     expect(row.get("[data-testid=line-items]").text()).toBe("Pozycje: 3");
     expect(row.get("td").text()).toContain("Data: 05.11.2026, 13:30:00");
   });
 
-  it("shows the amount and the due date of the refunds to do, with „Po terminie” for an overdue one", async () => {
+  it("shows the refunds of money as their own queue: the order with the day it was placed, the customer, the amount and the due date, with „Po terminie” for an overdue one", async () => {
     serve({
       items: [
         order("R-1", { status: "cancelled", refund: { amount: 39998, dueAt: "2026-11-01T12:30:00+00:00", overdue: true } }),
@@ -190,10 +222,14 @@ describe("OrdersView", () => {
     });
     wrapper = await mountView("/orders?refund=pending");
 
-    expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Numer", "Data", "Klient", "Pozycje", "Kwota", "Status", "Kwota zwrotu", "Termin zwrotu"]);
+    expect(wrapper.findAll("th[scope=col]").map((header) => header.text())).toEqual(["Zamówienie", "Klient", "Kwota zwrotu", "Termin zwrotu", "Status", "Akcje"]);
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
+    expect(wrapper.get("[data-testid=refunds-description]").text()).toContain("14 dni od zwrotu albo anulowania");
     const rows = wrapper.findAll("[data-testid=order-row]");
+    expect(rows[0]!.get("[data-testid=placed-at]").text()).not.toBe("");
     expect(rows[0]!.get("[data-testid=refund-amount]").text().replace(/\s/g, " ")).toBe("399,98 zł");
-    expect(rows[0]!.get("[data-testid=refund-due]").text()).toBe("01.11.2026, 13:30:00");
+    expect(rows[0]!.get("[data-testid=refund-due] span").text()).toBe("01.11.2026");
+    expect(rows[0]!.get("[data-testid=refund-due] small").text()).toBe("13:30");
     expect(rows[0]!.get("[data-testid=refund-overdue]").text()).toBe("Po terminie");
     expect(rows[1]!.find("[data-testid=refund-overdue]").exists()).toBe(false);
   });
@@ -261,7 +297,7 @@ describe("OrdersView", () => {
       wrapper = await mountView("/orders?refund=pending");
 
       expect(sortTrigger().text()).toBe("Sortuj: Termin zwrotu");
-      expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Zwroty do wykonania są w kolejności terminu zwrotu.");
+      expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Zwroty pieniędzy są w kolejności terminu zwrotu.");
       sortTrigger().element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ctrlKey: false }));
       await flushPromises();
       const options = [...document.body.querySelectorAll<HTMLElement>("[role=option]")].slice(-4);
@@ -308,7 +344,7 @@ describe("OrdersView", () => {
       expect(trigger.text()).toBe("Sortuj: Najnowsze");
       expect(wrapper.find("table").exists()).toBe(false);
 
-      wrapper.findAllComponents(Select)[1]!.vm.$emit("update:modelValue", "total");
+      wrapper.findAllComponents(Select)[4]!.vm.$emit("update:modelValue", "total");
       await flushPromises();
 
       expect(queries().at(-1)).toEqual({ sort: "total" });
@@ -464,74 +500,39 @@ describe("OrdersView", () => {
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
   });
 
-  it("has the switch „Zwroty do wykonania” with a label for it, and switching it changes the list, the H1 and the address", async () => {
+  it("offers the refunds to do and the overdue ones in „Płatność”, which change the list, the H1 and the address", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView();
-    const toggle = wrapper.get<HTMLButtonElement>("[data-testid=refund-pending]");
-    expect(toggle.attributes("id")).toBe("refund-pending");
-    expect(toggle.attributes("role")).toBe("switch");
-    expect(toggle.attributes("aria-checked")).toBe("false");
-    expect(document.querySelector("label[for=refund-pending]")?.textContent?.trim()).toBe("Zwroty do wykonania");
 
-    await toggle.trigger("click");
+    paymentSelect().vm.$emit("update:modelValue", "refund:pending");
     await flushPromises();
-
     expect(queries().at(-1)).toEqual({ refund: "pending" });
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
     expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
-    expect(wrapper.get("[data-testid=refund-pending]").attributes("aria-checked")).toBe("true");
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty pieniędzy");
 
-    await wrapper.get("[data-testid=refund-pending]").trigger("click");
+    paymentSelect().vm.$emit("update:modelValue", "refund:overdue");
+    await flushPromises();
+    expect(queries().at(-1)).toEqual({ refund: "overdue" });
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty po terminie");
+
+    paymentSelect().vm.$emit("update:modelValue", "all");
     await flushPromises();
     expect(queries().at(-1)).toEqual({});
     expect(wrapper.get("h1").text()).toBe("Zamówienia");
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Płatność");
   });
 
-  it("has the switch „Tylko po terminie” only while the refunds to do are on, labelled, and it asks for the overdue ones", async () => {
-    serve({ items: [order("R-100001")], nextCursor: null });
-    wrapper = await mountView();
-    expect(wrapper.find("[data-testid=refund-overdue-only]").exists()).toBe(false);
-
-    await wrapper.get("[data-testid=refund-pending]").trigger("click");
-    await flushPromises();
-
-    const toggle = wrapper.get<HTMLButtonElement>("[data-testid=refund-overdue-only]");
-    expect(toggle.attributes("role")).toBe("switch");
-    expect(toggle.attributes("aria-checked")).toBe("false");
-    expect(document.querySelector(`label[for=${toggle.attributes("id")}]`)?.textContent?.trim()).toBe("Tylko po terminie");
-
-    await toggle.trigger("click");
-    await flushPromises();
-
-    expect(queries().at(-1)).toEqual({ refund: "overdue" });
-    expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=overdue");
-    expect(wrapper.get("[data-testid=refund-overdue-only]").attributes("aria-checked")).toBe("true");
-    expect(wrapper.get("[data-testid=refund-pending]").attributes("aria-checked")).toBe("true");
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
-
-    await wrapper.get("[data-testid=refund-overdue-only]").trigger("click");
-    await flushPromises();
-    expect(queries().at(-1)).toEqual({ refund: "pending" });
-    expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
-  });
-
-  it("opens the overdue refunds from the address (the link of the dashboard), with „Tylko po terminie” on, and drops it with the refunds to do", async () => {
+  it("opens the overdue refunds from the address (the link of the dashboard) with „Zwroty po terminie” chosen", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView("/orders?refund=overdue");
 
     expect(queries()).toEqual([{ refund: "overdue" }]);
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
-    expect(wrapper.get("[data-testid=refund-overdue-only]").attributes("aria-checked")).toBe("true");
-
-    await wrapper.get("[data-testid=refund-pending]").trigger("click");
-    await flushPromises();
-
-    expect(queries().at(-1)).toEqual({});
-    expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
-    expect(wrapper.find("[data-testid=refund-overdue-only]").exists()).toBe(false);
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty po terminie");
   });
 
-  it("switches the open list to the refunds when the address changes (the menu item „Zwroty do wykonania”), without a reload", async () => {
+  it("switches the open list to the refunds when the address changes (the menu item „Zwroty pieniędzy”), without a reload", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView();
     mocks.get.mockClear();
@@ -540,8 +541,8 @@ describe("OrdersView", () => {
     await flushPromises();
 
     expect(queries()).toEqual([{ refund: "pending" }]);
-    expect(wrapper.get("h1").text()).toBe("Zwroty do wykonania");
-    expect(wrapper.get("[data-testid=refund-pending]").attributes("aria-checked")).toBe("true");
+    expect(wrapper.get("h1").text()).toBe("Zwroty pieniędzy");
+    expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Zwroty pieniędzy");
   });
 
   it("shows the list filtered by the address, with the filters filled in", async () => {
@@ -549,7 +550,7 @@ describe("OrdersView", () => {
     wrapper = await mountView("/orders?status=paid&perPage=10");
 
     expect(queries()).toEqual([{ status: "paid", perPage: 10 }]);
-    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Status: Opłacone");
+    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Opłacone");
     expect(wrapper.get("[data-testid=per-page]").text()).toBe("Na stronie: 10");
   });
 
@@ -577,6 +578,176 @@ describe("OrdersView", () => {
 
     expect(wrapper.get("[data-testid=orders-error]").text()).toBe("Nie masz dostępu do zamówień.");
     expect(wrapper.find("[data-testid=retry]").exists()).toBe(false);
+  });
+
+  describe("the queue cards", () => {
+    const tiles = () => wrapper!.findAll("[data-testid=stat-card]");
+
+    it("shows a count for each queue the role sees, „1000+” for a capped one, each linking to its filter of the list", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(tiles().map((tile) => tile.get("h2").text())).toEqual(["Opłacone do wysłania", "Oczekuje na płatność", "Zwroty pieniędzy", "Zwroty po terminie", "Zgłoszenia do decyzji"]);
+      expect(tiles().map((tile) => tile.get("[data-testid=stat-value]").text())).toEqual(["4", "1000+", "4", "4", "4"]);
+      expect(wrapper.get("[data-testid=queue-paid]").attributes("href")).toBe("/orders?status=paid");
+      expect(wrapper.get("[data-testid=queue-awaiting]").attributes("href")).toBe("/orders?status=new");
+      expect(wrapper.get("[data-testid=queue-overdue]").attributes("href")).toBe("/orders?refund=overdue");
+      expect(wrapper.get("[data-testid=queue-return-requests]").attributes("href")).toBe("/return-requests");
+    });
+
+    it("has no card for a queue the role does not see", async () => {
+      queuesAnswer = async () => ({ data: { ...ALL_QUEUES, awaitingPayment: null, pendingRefunds: null, overdueRefunds: null, returnRequests: null }, response: { status: 200 } });
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(tiles().map((tile) => tile.get("h2").text())).toEqual(["Opłacone do wysłania"]);
+    });
+
+    it("loads on its own: a skeleton while the counts load, and an error with a retry that leaves the list working", async () => {
+      let release: (answer: unknown) => void = () => undefined;
+      queuesAnswer = () => new Promise((resolve) => (release = resolve));
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.find("[data-testid=queues-loading]").exists()).toBe(true);
+      expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
+
+      release({ data: undefined, response: { status: 500 } });
+      await flushPromises();
+      expect(wrapper.get("[data-testid=queues-error]").text()).toContain("Nie udało się pobrać liczników zamówień (HTTP 500).");
+      expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
+
+      queuesAnswer = async () => ({ data: ALL_QUEUES, response: { status: 200 } });
+      await wrapper.get("[data-testid=queues-retry]").trigger("click");
+      await flushPromises();
+      expect(wrapper.find("[data-testid=queues-error]").exists()).toBe(false);
+      expect(tiles()).toHaveLength(5);
+    });
+  });
+
+  describe("the payment and delivery columns and filters", () => {
+    it("shows the payment state and the delivery of each order, with „punkt odbioru” for a pickup", async () => {
+      serve({
+        items: [order("R-1", { paymentState: "refund_pending" }), order("R-2", { paymentState: "paid", deliveryMethodName: "Paczkomat", pickup: true }), order("R-3", { deliveryMethodName: null })],
+        nextCursor: null,
+      });
+      wrapper = await mountView();
+
+      const rows = wrapper.findAll("[data-testid=order-row]");
+      expect(rows.map((row) => row.get("[data-testid=payment]").text())).toEqual(["Zwrot do wykonania", "Opłacone", "Opłacone"]);
+      expect(rows[1]!.get("[data-testid=delivery]").text()).toBe("Paczkomatpunkt odbioru");
+      expect(rows[2]!.get("[data-testid=delivery]").text()).toBe("—");
+    });
+
+    it("shows them on the cards too", async () => {
+      screen(false);
+      serve({ items: [order("R-2", { paymentState: "unpaid", deliveryMethodName: "Paczkomat", pickup: true })], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=payment]").text()).toBe("Nieopłacone");
+      expect(wrapper.get("[data-testid=delivery]").text()).toBe("Paczkomat (punkt odbioru)");
+    });
+
+    it("writes the payment state and the delivery method to the address and asks with them, from the first page", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      paymentSelect().vm.$emit("update:modelValue", "partially_refunded");
+      await flushPromises();
+      deliverySelect().vm.$emit("update:modelValue", METHODS.items[0]!.id);
+      await flushPromises();
+
+      expect(wrapper.router.currentRoute.value.query).toEqual({ payment: "partially_refunded", deliveryMethodId: METHODS.items[0]!.id });
+      expect(queries().at(-1)).toEqual({ payment: "partially_refunded", deliveryMethodId: METHODS.items[0]!.id });
+      expect(wrapper.get("[data-testid=payment-filter]").text()).toBe("Częściowo zwrócone");
+      expect(wrapper.get("[data-testid=delivery-filter]").text()).toBe("Kurier standardowy");
+
+      await wrapper.get("[data-testid=clear-filters]").trigger("click");
+      await flushPromises();
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders");
+      expect(queries().at(-1)).toEqual({});
+    });
+
+    it("sends both filters in the export", async () => {
+      const id = METHODS.items[0]!.id;
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView(`/orders?payment=paid&deliveryMethodId=${id}`);
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/exports", { body: { type: "orders", filters: { payment: "paid", deliveryMethodId: id } } });
+    });
+
+    it("drops the refunds to do for a payment state and the payment state for the refunds to do: the API takes one of them", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView("/orders?refund=pending");
+
+      paymentSelect().vm.$emit("update:modelValue", "paid");
+      await flushPromises();
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?payment=paid");
+
+      paymentSelect().vm.$emit("update:modelValue", "refund:overdue");
+      await flushPromises();
+      expect(wrapper.router.currentRoute.value.fullPath).toBe("/orders?refund=overdue");
+      expect(queries().at(-1)).toEqual({ refund: "overdue" });
+    });
+
+    it("offers a pending refund once, as „Zwroty pieniędzy” with the columns of the refund", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      const labels = paymentSelect().findAllComponents({ name: "SelectItem" }).map((item) => item.text());
+      expect(labels).toContain("Zwroty pieniędzy");
+      expect(labels).not.toContain("Zwrot do wykonania");
+    });
+
+    it("refuses the amount with a delivery method and chooses a method over it with the newest first, as the API takes it", async () => {
+      const id = METHODS.items[0]!.id;
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView("/orders?sort=-total");
+
+      deliverySelect().vm.$emit("update:modelValue", id);
+      await flushPromises();
+
+      expect(wrapper.router.currentRoute.value.query).toEqual({ deliveryMethodId: id });
+      expect(queries().at(-1)).toEqual({ deliveryMethodId: id });
+      expect(wrapper.get("[data-testid=sort-hint]").text()).toBe("Kwoty nie da się sortować przy filtrze dostawy.");
+    });
+
+    it("keeps the delivery filter off while the methods load and says so", async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      deliveryAnswer = () => new Promise((resolve) => (answer = resolve));
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=delivery-filter]").attributes("disabled")).toBeDefined();
+      expect(wrapper.get("[data-testid=delivery-hint]").text()).toBe("Wczytywanie metod dostawy…");
+
+      answer({ data: METHODS, response: { status: 200 } });
+      await flushPromises();
+      expect(wrapper.get("[data-testid=delivery-filter]").attributes("disabled")).toBeUndefined();
+      expect(wrapper.get("[data-testid=delivery-hint]").text()).toBe("");
+    });
+
+    it("turns the delivery filter off with a short note when the methods cannot be read, and the list works on", async () => {
+      deliveryAnswer = async () => ({ data: undefined, response: { status: 500 } });
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView();
+
+      expect(wrapper.get("[data-testid=delivery-filter]").attributes("disabled")).toBeDefined();
+      expect(wrapper.get("[data-testid=delivery-hint]").text()).toBe("Nie udało się pobrać metod dostawy.");
+      expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
+    });
+
+    it("has no delivery filter and does not read the methods without their permission", async () => {
+      serve({ items: [order("R-100001")], nextCursor: null });
+      wrapper = await mountView("/orders", staffCan("orders.view"));
+
+      expect(wrapper.find("[data-testid=delivery-filter]").exists()).toBe(false);
+      expect(mocks.get.mock.calls.map(([path]) => path)).not.toContain(DELIVERY_METHODS);
+      expect(wrapper.findAll("[data-testid=order-row]")).toHaveLength(1);
+    });
   });
 
   describe("„Eksportuj CSV”", () => {

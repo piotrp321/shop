@@ -9,9 +9,14 @@ use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\Sql;
 use App\DemoData\Profile\RunContext;
 use App\Ordering\Domain\OrderNumber;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
-use App\Pricing\Domain\Promotion\PercentOff;
-use App\Pricing\Domain\Promotion\PromotionalPrice;
+use App\Pricing\Domain\Promotion\BenefitKind;
+use App\Pricing\Domain\Promotion\CatalogPromotion;
+use App\Pricing\Domain\Promotion\EffectivePrice;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
+use App\Pricing\Domain\Promotion\PromotionId;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -19,8 +24,10 @@ use Doctrine\DBAL\Connection;
  * orders with the number index from 0 to the orders of the profile, index = number - the first number); every generated variant has a stock record, its reserved stock is the sum of its active reservations and its last
  * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
- * a customer is of a generated account; the unit price of a line is the
- * effective price of its variant at the placement (the last history entry then, lowered by the promotion running then
+ * a customer is of a generated account; the delivery of an order is its shares by rate; an order of the generator has a delivery method, a pickup
+ * point (and billing details, no shipping address) or a shipping address (a courier order has billing details only of a company, with its NIP), and a tracking number only when shipped with a template; its refund is its
+ * total; its payment state is the one Order::paymentState() derives; a line of it has the SKU of its variant; the unit price of a line is the
+ * effective price of its variant at the placement (the last history entry then, lowered by the best promotion running then
  * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
  * every order in the small profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones;
  * every other check is complete. Returns the violations; none means the orders and the stock are consistent.
@@ -85,11 +92,64 @@ final readonly class OrdersVerifier
                  WHERE s.physical <> coalesce(w.physical, 0) ORDER BY s.variant_id'),
             ...$this->listed('A paid order has no active reservation',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = o.id::text AND r.status = 'active') ORDER BY o.number"),
-            // The totals of an order are its lines with its delivery (0 for the generated orders, without a method).
+            // The totals of an order are its lines with its delivery.
             ...$this->listed('The lines of an order less its discount and with its delivery are not its total',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o JOIN (SELECT order_id, sum(unit_gross * quantity) AS value, sum(discount_gross) AS discount, sum(line_net) AS net, sum(line_vat) AS vat, sum(line_gross) AS gross FROM '.$lines.' GROUP BY order_id) l ON l.order_id = o.id
                  WHERE l.value - coalesce(o.discount_gross, 0) + o.delivery_gross <> o.total_gross OR l.discount <> coalesce(o.discount_gross, 0)
                     OR (l.net + o.delivery_net, l.vat + o.delivery_vat, l.gross + o.delivery_gross) IS DISTINCT FROM (o.total_net, o.total_vat, o.total_gross) ORDER BY o.number'),
+            ...$this->listed('The delivery of an order is not the sum of its shares by VAT rate (or a share has a rate no line has)',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 LEFT JOIN (SELECT order_id, count(*) AS shares, sum(gross) AS gross, sum(net) AS net, sum(vat) AS vat FROM ordering_order_delivery_vat GROUP BY order_id) v ON v.order_id = o.id
+                 WHERE (coalesce(v.shares, 0) = 0) <> (o.delivery_gross = 0) OR (coalesce(v.gross, 0), coalesce(v.net, 0), coalesce(v.vat, 0)) <> (o.delivery_gross, o.delivery_net, o.delivery_vat)
+                    OR EXISTS (SELECT 1 FROM ordering_order_delivery_vat s WHERE s.order_id = o.id AND NOT EXISTS (SELECT 1 FROM ordering_order_line l WHERE l.order_id = o.id AND l.vat_rate_bp = s.vat_rate_bp))
+                 ORDER BY o.number'),
+            ...$this->listed('An order of the generator has no delivery method, or its pickup point, shipping address, billing details or tracking number do not fit its method and status',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o LEFT JOIN delivery_method m ON m.id = o.delivery_method_id
+                 WHERE '.self::inRange('o', (string) $context->profile->orders)." AND (
+                       o.delivery_method_id IS NULL OR o.delivery_method_name IS NULL
+                    OR (m.id IS NOT NULL AND (m.kind = 'pickup_point') <> (o.pickup_point IS NOT NULL))
+                    OR (o.pickup_point IS NULL AND (o.street IS NULL OR o.postal_code IS NULL OR o.city IS NULL
+                        OR (o.billing_details IS NOT NULL AND (o.billing_details->>'type' IS DISTINCT FROM 'company' OR o.billing_details->>'nip' !~ '^[0-9]{10}\$'))))
+                    OR (o.pickup_point IS NOT NULL AND (o.street IS NOT NULL OR o.billing_details IS NULL
+                        OR NOT jsonb_exists_all(o.pickup_point, ARRAY['code', 'name', 'street', 'postalCode', 'city', 'openingHours'])
+                        OR EXISTS (SELECT 1 FROM jsonb_each(o.pickup_point) p WHERE jsonb_typeof(p.value) <> 'string' OR p.value = '\"\"'::jsonb)))
+                    OR (o.tracking_number IS NOT NULL AND (o.shipped_at IS NULL OR o.delivery_tracking_url_template IS NULL OR o.tracking_number !~ '^[A-Za-z0-9-]{1,40}$'))
+                 ) ORDER BY o.number"),
+            // The requests of an order are numbered in the order they came in (ReturnRequest::submit takes the next number).
+            ...$this->listed('The requests of an order of the generator are not numbered in the order they were submitted',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND EXISTS (
+                     SELECT 1 FROM ordering_return_request r JOIN ordering_return_request p ON p.order_id = r.order_id AND p.sequence < r.sequence
+                     WHERE r.order_id = o.id AND p.submitted_at >= r.submitted_at)
+                 ORDER BY o.number'),
+            // The refund of a cancellation is the total; the refunds of the returns together the value of the returned pieces
+            // by Order::refundOf() (half up), with the delivery once every piece came back (the order is `returned`).
+            ...$this->listed('A refund of an order of the generator is not its gross total (a cancellation) or the value of its returned pieces (the returns)',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 JOIN LATERAL (SELECT sum(r.refund_amount) AS refunds FROM ordering_order_return r WHERE r.order_id = o.id) t ON true
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND ((o.refund_amount IS NOT NULL AND o.refund_amount <> o.total_gross)
+                    OR (t.refunds IS NOT NULL AND t.refunds <> CASE WHEN o.status = \'returned\' THEN o.delivery_gross ELSE 0 END + (
+                        SELECT sum((2 * l.line_gross * coalesce(q.returned, 0) + l.quantity) / (2 * l.quantity))
+                        FROM ordering_order_line l
+                        LEFT JOIN (SELECT e->>\'variantId\' AS variant_id, sum(CAST(e->>\'quantity\' AS int)) AS returned
+                                   FROM ordering_order_return r CROSS JOIN LATERAL jsonb_array_elements(r.lines) e WHERE r.order_id = o.id GROUP BY 1) q ON q.variant_id = l.variant_id::text
+                        WHERE l.order_id = o.id)))
+                 ORDER BY o.number'),
+            // Order::paymentState() on the columns: a refund not transferred (of the cancellation or of a return), then a new order, one never paid, one with nothing refunded, the refunded one.
+            ...$this->listed('The payment state of an order is not the one its status, payment and refunds give',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o
+                 WHERE o.payment_state IS DISTINCT FROM CASE
+                     WHEN (o.refund_amount IS NOT NULL AND o.refund_completed_at IS NULL) OR EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id AND r.refund_completed_at IS NULL) THEN \'refund_pending\'
+                     WHEN o.status = \'new\' THEN \'awaiting\'
+                     WHEN o.paid_at IS NULL THEN \'unpaid\'
+                     WHEN o.refund_amount IS NULL AND NOT EXISTS (SELECT 1 FROM ordering_order_return r WHERE r.order_id = o.id) THEN \'paid\'
+                     WHEN o.status IN (\'cancelled\', \'returned\') THEN \'refunded\'
+                     ELSE \'partially_refunded\' END
+                 ORDER BY o.number'),
+            // The SKU of the variant at the placement; a variant the generator wrote keeps it (an order of the generator only: the shop lets staff change a SKU later).
+            ...$this->listed('A line of an order of the generator has not the SKU of its variant',
+                'SELECT o.number, count(*) OVER () FROM '.$orders.' o JOIN '.$lines.' l ON l.order_id = o.id JOIN catalog_product_variant v ON v.id = l.variant_id
+                 WHERE '.self::inRange('o', (string) $context->profile->orders).' AND l.sku IS DISTINCT FROM v.sku ORDER BY o.number'),
             ...$this->listed('A paid order has no succeeded payment of its total',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_payment p WHERE p.id = o.payment_id AND p.order_id = o.id AND p.status = 'succeeded' AND p.amount = o.total_gross) ORDER BY o.number"),
             ...$this->listed('An order with a discount code has no usage of the code',
@@ -244,8 +304,8 @@ final readonly class OrdersVerifier
 
     /**
      * The unit price of every line of the sampled orders against the effective price of its variant at the placement:
-     * the last history entry not after the placement and the promotion of the variant running then, lowered by the rule
-     * of Pricing (PromotionalPrice), and the copy of that promotion on the line.
+     * the last history entry not after the placement lowered by the best of the catalog promotions covering the variant
+     * then (of the variant or of a category), by the rule of Pricing (EffectivePrice), and the copy of that promotion on the line.
      *
      * @param int    $every     one order of the generator in this many by its index (number − the first number), 1: all
      * @param int    $generated the orders of the generator: an order with an index past them is always checked
@@ -261,17 +321,37 @@ final readonly class OrdersVerifier
             $sample = \sprintf('(CAST(substr(o.number, 3) AS bigint) - %d) %% %d = 0', OrderNumber::FIRST, $every);
             $sample = ' WHERE '.$sample.' OR NOT ('.self::inRange('o', (string) $generated).')';
         }
+        // One row per promotion that covers the variant of a line at the placement, by a listed variant or by a category
+        // (the main or an additional one of its product, or any ancestor: the path of a category names its ancestors).
         $rows = $this->connection->iterateAssociative(
-            'SELECT o.number, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.regular_unit_gross,
+            'SELECT o.number, l.position, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.promotion_amount_off, l.regular_unit_gross,
                     (SELECT h.gross_amount FROM pricing_price_history h WHERE h.variant_id = l.variant_id AND h.changed_at <= o.placed_at ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS regular,
-                    p.id AS active_id, p.percent_off AS active_percent
+                    p.id AS active_id, p.benefit_kind AS active_kind, p.benefit_value AS active_value, p.combines_with_cart, p.combines_with_code, p.combines_with_free_delivery
              FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id
-             LEFT JOIN LATERAL (SELECT pr.id, pr.percent_off FROM pricing_promotion_variant pv JOIN pricing_promotion pr ON pr.id = pv.promotion_id
-                                WHERE pv.variant_id = l.variant_id AND pr.starts_at <= o.placed_at AND o.placed_at < pr.ends_at LIMIT 1) p ON true'.$sample.'
+             LEFT JOIN LATERAL (SELECT pr.id, pr.benefit_kind, pr.benefit_value, pr.combines_with_cart, pr.combines_with_code, pr.combines_with_free_delivery FROM pricing_promotion pr
+                                WHERE pr.type = \'catalog\' AND pr.starts_at <= o.placed_at AND o.placed_at < pr.ends_at
+                                  AND (EXISTS (SELECT 1 FROM pricing_promotion_variant pv WHERE pv.promotion_id = pr.id AND pv.variant_id = l.variant_id)
+                                       OR (pr.category_id IS NOT NULL AND EXISTS (
+                                            SELECT 1 FROM catalog_product_variant v JOIN catalog_product cp ON cp.id = v.product_id
+                                            JOIN catalog_category c ON c.id = cp.primary_category_id OR c.id IN (SELECT pc.category_id FROM catalog_product_category pc WHERE pc.product_id = cp.id)
+                                            WHERE v.id = l.variant_id AND c.path LIKE \'%/\'||pr.category_id::text||\'/%\')))) p ON true'.$sample.'
              ORDER BY o.number, l.position',
         );
-        $numbers = [];
+        /** @var array<string, array{row: array<string, mixed>, promotions: list<CatalogPromotion>}> $lines */
+        $lines = [];
         foreach ($rows as $row) {
+            $key = Sql::string($row['number']).'/'.Sql::int($row['position']);
+            $lines[$key] ??= ['row' => $row, 'promotions' => []];
+            if (null !== $row['active_id']) {
+                $lines[$key]['promotions'][] = new CatalogPromotion(
+                    PromotionId::fromString(Sql::string($row['active_id'])),
+                    PromotionBenefit::of(BenefitKind::from(Sql::string($row['active_kind'])), Sql::int($row['active_value'])),
+                    Combinations::of(DiscountType::Catalog, false, true === $row['combines_with_cart'], true === $row['combines_with_code'], true === $row['combines_with_free_delivery']),
+                );
+            }
+        }
+        $numbers = [];
+        foreach ($lines as ['row' => $row, 'promotions' => $promotions]) {
             $number = Sql::string($row['number']);
             if (isset($numbers[$number])) {
                 continue;
@@ -281,13 +361,19 @@ final readonly class OrdersVerifier
                 continue;
             }
             $regular = GrossPrice::pln(Sql::int($row['regular']));
-            $effective = null === $row['active_id'] ? $regular : PromotionalPrice::apply($regular, PercentOff::of(Sql::int($row['active_percent'])));
+            [$effective, $winner] = EffectivePrice::best($regular, $promotions);
             $copy = [
                 null === $row['promotion_id'] ? null : Sql::string($row['promotion_id']),
                 null === $row['promotion_percent_off'] ? null : Sql::int($row['promotion_percent_off']),
+                null === $row['promotion_amount_off'] ? null : Sql::int($row['promotion_amount_off']),
                 null === $row['regular_unit_gross'] ? null : Sql::int($row['regular_unit_gross']),
             ];
-            $expected = null === $row['active_id'] ? [null, null, null] : [Sql::string($row['active_id']), Sql::int($row['active_percent']), $regular->amount()];
+            $expected = null === $winner ? [null, null, null, null] : [
+                $winner->id->toString(),
+                BenefitKind::Percent === $winner->benefit->kind() ? $winner->benefit->value() : null,
+                BenefitKind::Amount === $winner->benefit->kind() ? $winner->benefit->value() : null,
+                $regular->amount(),
+            ];
             if (Sql::int($row['unit_gross']) !== $effective->amount() || $copy !== $expected) {
                 $numbers[$number] = true;
             }

@@ -34,7 +34,7 @@ final readonly class CreateDeliveryMethodHandler
      */
     public function __invoke(CreateDeliveryMethod $command): void
     {
-        $terms = DeliveryMethodTerms::of($command->name, $command->description, $command->priceGross, $command->freeFromGross, $command->position, $command->trackingUrlTemplate);
+        $terms = DeliveryMethodTerms::of($command->name, $command->description, $command->priceGross, $command->freeFromGross, $command->position, $command->trackingUrlTemplate, $command->kind);
 
         $this->methods->save(DeliveryMethod::create(
             DeliveryMethodId::fromString($command->id),
@@ -47,6 +47,7 @@ final readonly class CreateDeliveryMethodHandler
             $terms->trackingUrlTemplate,
             $command->active ? $this->methods->countActive() : 0,
             $this->clock->now(),
+            $terms->kind,
         ));
     }
 }

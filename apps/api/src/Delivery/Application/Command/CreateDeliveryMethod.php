@@ -25,6 +25,7 @@ final readonly class CreateDeliveryMethod
         public bool $active,
         public int $position,
         public ?string $trackingUrlTemplate,
+        public string $kind,
     ) {
     }
 }

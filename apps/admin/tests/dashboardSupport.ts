@@ -1,19 +1,21 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Component } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import { mocks } from "./dashboardMocks";
 import type { WithOptionalTotal } from "./listPage";
 
 export type Dashboard = components["schemas"]["DashboardResponse"];
-export type System = NonNullable<Dashboard["system"]>;
+export type System = components["schemas"]["SystemStatusResponse"];
 export type OrderList = WithOptionalTotal<components["schemas"]["BackofficeOrderList"]>;
 export type OrderItem = components["schemas"]["BackofficeOrderListItem"];
 
 export const DASHBOARD = "/api/v1/admin/dashboard";
+export const SYSTEM = "/api/v1/admin/system";
 export const ORDERS = "/api/v1/admin/orders";
 
 export const serviceNames = ["postgres", "redis", "elasticsearch", "rabbitmq", "keycloak", "garage", "imgproxy", "mailpit"];
@@ -41,9 +43,8 @@ export function messages(overrides: Partial<Messages> = {}): Messages {
 export function system(overrides: Partial<System> = {}): System {
   return {
     services: serviceNames.map((name, index) => ({ name, status: "up" as const, latencyMs: index + 1 })),
-    outbox: { pending: 3, capped: false },
-    queues: [{ name: "events", messages: 7, consumers: 1 }],
-    searchIndex: { indexedProducts: 412, catalogProducts: 412, inSync: true },
+    release: "0123456789abcdef0123456789abcdef01234567",
+    queues: [{ name: "events", messages: 7 }],
     messages: messages(),
     ...overrides,
   };
@@ -67,6 +68,10 @@ export function queues(overrides: Partial<Queues> = {}): Queues {
     outOfStockVariants: null,
     lowStockVariants: null,
     productsWithoutImages: null,
+    pendingReviews: null,
+    rejectedInKsef: null,
+    returnRequests: null,
+    overdueComplaints: null,
     ...overrides,
   };
 }
@@ -76,7 +81,6 @@ export function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     catalog: { productCount: { value: 412, estimated: true }, categoryCount: 36 },
     queues: queues(),
     sales: null,
-    system: system(),
     ...overrides,
   };
 }
@@ -93,6 +97,9 @@ export function order(number: string, overrides: Partial<OrderItem> = {}): Order
     currency: "PLN",
     itemCount: 3,
     refund: null,
+    paymentState: "paid",
+    deliveryMethodName: "Kurier standardowy",
+    pickup: false,
     ...overrides,
   };
 }
@@ -111,13 +118,18 @@ export function serve(data: Dashboard, orders: OrderList = { items: [], nextCurs
   );
 }
 
+/** Answers the system status with the given data. */
+export function serveSystem(data: System) {
+  mocks.get.mockImplementation(async () => ({ data, response: { status: 200 } }));
+}
+
 export const empty = { template: "<div />" };
 
-export async function mountScreen(view: Component, roles: StaffMe["roles"] | null, path = "/") {
+export async function mountScreen(view: Component, roles: string[] | null, path = "/") {
   const pinia = createPinia();
   setActivePinia(pinia);
   if (roles !== null) {
-    useAuthStore().staff = { id: "u1", username: "anna", roles };
+    useAuthStore().staff = staffWith(roles);
   }
   const router = createRouter({
     history: createMemoryHistory(),
@@ -129,8 +141,10 @@ export async function mountScreen(view: Component, roles: StaffMe["roles"] | nul
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
+      { path: "/return-requests", name: "return-requests", component: empty },
       { path: "/invoices", name: "invoices", component: empty },
       { path: "/inventory", name: "inventory", component: empty },
+      { path: "/reviews", name: "reviews", component: empty },
       { path: "/promotions", name: "promotions", component: empty },
       { path: "/discount-codes", name: "discount-codes", component: empty },
     ],
@@ -152,7 +166,7 @@ interface FreshnessScreen {
 }
 
 /**
- * The behaviour of docs/features/dashboard-data-freshness/spec.md, which the dashboard and the system screen share:
+ * The behaviour of docs/features/dashboard-data-freshness/spec.md, which the dashboard screen has:
  * the load and the refresh, the time of the data, the error that names it, the pause of the hidden tab, the cleanup.
  */
 export function describeFreshness(name: string, screen: FreshnessScreen) {

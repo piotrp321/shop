@@ -241,15 +241,30 @@ final class SentryHttpTest extends WebTestCase
         self::assertCount(1, self::sentry($client->getContainer())->items('transaction'));
     }
 
-    public function testTheApiContinuesTheTraceOfTheRequest(): void
+    public function testTheDecisionOfTheCallerDoesNotMakeTheApiTraceARequest(): void
     {
-        // Sampling 0: only the decision of the caller (sampled, the last 1) makes the API trace the request.
+        // identity-hardening D11: rate 0, the caller says sampled; the API traces nothing.
         $this->enableSentry(['SENTRY_TRACES_SAMPLE_RATE' => '0']);
         $client = self::createClient();
 
         $client->request('GET', '/api/v1/categories', server: [
             'HTTP_SENTRY_TRACE' => '771a43a4192642f0b136d5159a501700-9c2a6db8c79068a2-1',
             'HTTP_BAGGAGE' => 'sentry-trace_id=771a43a4192642f0b136d5159a501700,sentry-sampled=true,sentry-sample_rate=1',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, self::sentry($client->getContainer())->items('transaction'));
+    }
+
+    public function testATraceSampledByTheApiContinuesTheTraceOfTheCaller(): void
+    {
+        // The caller did not sample; the API samples at its own rate and keeps the trace of the panel.
+        $this->enableSentry(['SENTRY_TRACES_SAMPLE_RATE' => '1']);
+        $client = self::createClient();
+
+        $client->request('GET', '/api/v1/categories', server: [
+            'HTTP_SENTRY_TRACE' => '771a43a4192642f0b136d5159a501700-9c2a6db8c79068a2-0',
+            'HTTP_BAGGAGE' => 'sentry-trace_id=771a43a4192642f0b136d5159a501700,sentry-sampled=false,sentry-sample_rate=0',
         ]);
 
         self::assertResponseIsSuccessful();

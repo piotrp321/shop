@@ -36,10 +36,19 @@ framework:
         pools:
             # Discovery documents and JWKS of the Keycloak realms (TTL from the JWKS response, at most 1 h by default).
             cache.oidc: ~
+            # The counts of the order queues (RedisOrderQueueCache): Redis over the one connection of the API
+            # (default_redis_provider, rate_limiter.yaml), up to 5 minutes late, no invalidation.
+            cache.order_queues:
+                adapter: cache.adapter.redis
+                default_lifetime: 300
 
 when@test: &test
     framework:
         test: true
+        cache:
+            pools:
+                cache.order_queues:
+                    adapter: cache.adapter.array
 
 # Kernel of the tests that run messages through the real transports (Doctrine outbox, RabbitMQ).
 when@test_messaging: *test

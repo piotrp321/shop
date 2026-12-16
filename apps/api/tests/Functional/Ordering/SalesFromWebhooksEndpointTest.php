@@ -25,6 +25,7 @@ final class SalesFromWebhooksEndpointTest extends WebTestCase
     {
         $this->setUpClient();
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
     }
 
     public function testAPaidTransferAddsTheOrderToTheHourOfItsPaymentOnce(): void

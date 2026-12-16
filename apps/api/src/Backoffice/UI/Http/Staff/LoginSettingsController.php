@@ -8,6 +8,7 @@ use App\Backoffice\Application\Command\SetTotpRequired;
 use App\Backoffice\Application\Query\GetLoginSettings;
 use App\Backoffice\Application\Query\LoginSettings;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -23,13 +24,13 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * The requirement of TOTP for the whole staff, in the login flow of Keycloak, its one source (docs/features/admin-totp/spec.md,
- * T1, T4, T6): administrators only.
+ * T1, T4, T6): permission staff.security.manage (docs/features/staff-rbac/spec.md).
  */
 final class LoginSettingsController
 {
     use HandleTrait;
 
-    private const string FORBIDDEN = 'The staff member is no administrator (problem details).';
+    private const string FORBIDDEN = 'The staff member lacks the permission `staff.security.manage` (problem details).';
     private const string UNAVAILABLE = 'Keycloak does not answer or refuses the service account of the API (problem details without detail), '
         .'or the login flow of the realm is not the one of the repository, so the requirement is unknown (type '
         .'`tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`). '.ProblemResponse::ISSUER_UNAVAILABLE;
@@ -46,7 +47,7 @@ final class LoginSettingsController
     #[OA\Get(
         operationId: 'getLoginSettings',
         summary: 'Login of the staff',
-        description: 'Whether TOTP is required of the staff. Administrators only.',
+        description: 'Whether TOTP is required of the staff. Permission `staff.security.manage`.',
         tags: ['Staff'],
         responses: [
             new OA\Response(response: 200, description: 'The settings.', content: new OA\JsonContent(ref: new Model(type: LoginSettingsResponse::class))),
@@ -55,7 +56,7 @@ final class LoginSettingsController
             new ProblemResponse(503, self::UNAVAILABLE),
         ],
     )]
-    #[IsGranted(StaffSecurityAttributes::MANAGE_STAFF_SECURITY)]
+    #[IsGranted(PermissionCatalog::STAFF_SECURITY_MANAGE)]
     public function show(): JsonResponse
     {
         return $this->settings();
@@ -69,7 +70,7 @@ final class LoginSettingsController
         description: 'Requiring TOTP ends every session of the staff before and after the change, also the session of this request '
             .'(an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only '
             .'the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every '
-            .'session. Administrators only.',
+            .'session. Permission `staff.security.manage`.',
         tags: ['Staff'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: LoginSettingsRequest::class))),
         responses: [
@@ -82,7 +83,7 @@ final class LoginSettingsController
             new ProblemResponse(503, self::UNAVAILABLE),
         ],
     )]
-    #[IsGranted(StaffSecurityAttributes::MANAGE_STAFF_SECURITY)]
+    #[IsGranted(PermissionCatalog::STAFF_SECURITY_MANAGE)]
     public function update(#[RequiredKeysBody] LoginSettingsRequest $settings, #[CurrentUser] AuthenticatedStaffMember $actor): JsonResponse
     {
         // Validated by the body reader.

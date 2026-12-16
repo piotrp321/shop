@@ -30,7 +30,7 @@ const FACETS: ProductFacets = {
 };
 
 function setup(state: Partial<ListingState> = {}) {
-  const full: ListingState = { options: [], ...state };
+  const full: ListingState = { options: [], brands: [], parameters: [], ...state };
   render(
     <ListingProvider basePath="/bieganie" state={full}>
       <ListingFilters mode="list" facets={FACETS} total={24} />

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\Infrastructure\Persistence\Doctrine;
 
+use App\Delivery\Domain\DeliveryKind;
 use App\Delivery\Domain\DeliveryMethod;
 use App\Delivery\Domain\DeliveryMethodDescription;
 use App\Delivery\Domain\DeliveryMethodId;
@@ -17,7 +18,6 @@ use App\Delivery\Domain\FreeDeliveryThreshold;
 use App\Delivery\Domain\TrackingUrlTemplate;
 use App\Delivery\Infrastructure\Persistence\Doctrine\Record\DeliveryMethodRecord;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\Query;
@@ -67,28 +67,6 @@ final readonly class DoctrineDeliveryMethodRepository implements DeliveryMethodR
     }
 
     /**
-     * Along the primary key, the time bound checked on the rows read (the methods are few: at most 20 active).
-     */
-    public function createdUntil(\DateTimeImmutable $until, ?DeliveryMethodId $after, int $limit): array
-    {
-        $builder = $this->entityManager->createQueryBuilder()
-            ->select('m')
-            ->from(DeliveryMethodRecord::class, 'm')
-            ->where('m.createdAt <= :until')
-            ->setParameter('until', $until, Types::DATETIMETZ_IMMUTABLE)
-            ->orderBy('m.id')
-            ->setMaxResults($limit);
-        if (null !== $after) {
-            $builder->andWhere('m.id > :after')->setParameter('after', $after->toString());
-        }
-
-        /** @var list<DeliveryMethodRecord> $records */
-        $records = $builder->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
-
-        return array_map(self::toDomain(...), $records);
-    }
-
-    /**
      * A method at version 1 is new; a revised one was read at its version − 1, which the versioned UPDATE checks. The
      * unique index of the lower-case name refuses a name taken in another case, by a new method or by a renamed one.
      */
@@ -113,6 +91,7 @@ final readonly class DoctrineDeliveryMethodRepository implements DeliveryMethodR
         $record->active = $method->isActive();
         $record->position = $method->position()->value();
         $record->trackingUrlTemplate = $method->trackingUrlTemplate()?->toString();
+        $record->kind = $method->kind()->value;
         $record->updatedAt = $method->updatedAt();
 
         try {
@@ -163,6 +142,7 @@ final readonly class DoctrineDeliveryMethodRepository implements DeliveryMethodR
             $record->createdAt,
             $record->updatedAt,
             $record->version,
+            DeliveryKind::from($record->kind),
         );
     }
 }

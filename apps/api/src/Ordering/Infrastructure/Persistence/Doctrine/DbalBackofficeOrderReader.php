@@ -24,7 +24,10 @@ use Doctrine\DBAL\ParameterType;
  * searched in the number, the email and the name together, through the trigram index (Version20261115140000) or, for a
  * fragment from which pg_trgm extracts no trigram, the bigram index of the same expression (Version20261129100100, see
  * FragmentRoute); the orders of a
- * customer the partial (customer_id, placed_at DESC, id DESC) of the orders of customers, whose condition is repeated. The cursor is a
+ * customer the partial (customer_id, placed_at DESC, id DESC) of the orders of customers, whose condition is repeated. A
+ * payment state other than paid reads the partial (payment_state, placed_at DESC, id DESC) or (payment_state, total_gross,
+ * id) of Version20261214100100, with a status sorted by placement and in the count the partial (payment_state, status,
+ * placed_at DESC, id DESC) of the same migration; the paid orders, most of the table, the indexes of the sort with the state as a filter. The cursor is a
  * row comparison of the columns of the sort in its direction, so it stays an index condition. The units of an order are
  * summed from its lines (index on order_id), only for the orders of the page.
  */
@@ -32,11 +35,17 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
 {
     private const string COLUMNS = 'o.id, o.number, o.placed_at, o.status, o.email, o.full_name, o.total_gross, o.currency, '
         .'(SELECT COALESCE(SUM(l.quantity), 0) FROM ordering_order_line l WHERE l.order_id = o.id) AS item_count, '
-        .'o.pending_refund_amount, o.pending_refund_due_at';
+        .'o.pending_refund_amount, o.pending_refund_due_at, o.payment_state, o.delivery_method_name, o.pickup_point IS NOT NULL AS pickup';
 
     private const string STATUS = 'o.status = :status';
     private const string PENDING_REFUND = 'o.pending_refund_due_at IS NOT NULL';
     private const string REFUND_DUE_BEFORE = 'o.pending_refund_due_at < :refund_due_before';
+    /**
+     * The payment state is written into the statement as a value of PaymentState (a closed set, never input), so the
+     * planner sees at once whether it falls under the condition of the partial indexes (payment_state <> 'paid').
+     */
+    private const string PAYMENT_STATE = "o.payment_state = '%s'";
+    private const string DELIVERY_METHOD = 'o.delivery_method_id = :delivery_method_id';
     private const string NUMBER = 'o.number = :number';
     private const string EMAIL = 'lower(o.email) = lower(:email)';
     /** The expression of the indexes ordering_order_search_trgm_idx and ordering_order_search_bigrams_idx, which the planner recognises as it is; U+001F separates the fields. */
@@ -114,6 +123,13 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
             $conditions[] = self::REFUND_DUE_BEFORE;
             $parameters['refund_due_before'] = $filter->refundDueBefore->format('Y-m-d H:i:s.uP');
         }
+        if (null !== $filter->paymentState) {
+            $conditions[] = \sprintf(self::PAYMENT_STATE, $filter->paymentState->value);
+        }
+        if (null !== $filter->deliveryMethodId) {
+            $conditions[] = self::DELIVERY_METHOD;
+            $parameters['delivery_method_id'] = $filter->deliveryMethodId;
+        }
         if (null !== $filter->number) {
             $conditions[] = self::NUMBER;
             $parameters['number'] = $filter->number;
@@ -158,6 +174,7 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
         \assert(\is_int($row['item_count']));
         \assert(null === $row['pending_refund_amount'] || \is_int($row['pending_refund_amount']));
         \assert(null === $row['pending_refund_due_at'] || \is_string($row['pending_refund_due_at']));
+        \assert(\is_string($row['payment_state']) && (null === $row['delivery_method_name'] || \is_string($row['delivery_method_name'])) && \is_bool($row['pickup']));
 
         return new ListedOrder(
             $row['id'],
@@ -171,6 +188,9 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
             $row['item_count'],
             $row['pending_refund_amount'],
             null === $row['pending_refund_due_at'] ? null : new \DateTimeImmutable($row['pending_refund_due_at']),
+            $row['payment_state'],
+            $row['delivery_method_name'],
+            $row['pickup'],
         );
     }
 }

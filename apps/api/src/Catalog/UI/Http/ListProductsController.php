@@ -22,7 +22,6 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class ListProductsController
@@ -41,15 +40,17 @@ final class ListProductsController
     #[OA\Get(
         operationId: 'listProducts',
         summary: 'Product list',
-        description: 'A page of products, optionally searched by a phrase and narrowed by filters, with the counts that go with '
-            .'it (`facets`). The category filter includes the products of all its subcategories; an unknown category gives 404, an '
+        description: 'A page of products, optionally searched by a phrase and narrowed by filters; the counts for the filters '
+            .'come from `GET /api/v1/product-facets` with the same filters. The category filter includes the products of all its subcategories; an unknown category gives 404, an '
             .'existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read '
             .'(the search reads only the first part of a very large result, so it can be lower than `total` suggests). '
             .'Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, '
             .'`priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds '
             .'products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability '
             .'count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". '
-            .'Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. '
+            .'The brand and the parameters are conditions on the product: several brands mean "any of them", several values of one '
+            .'parameter "any of them", different parameters "all". '
+            .'Send `option`, `parameter` and `brand` as repeated keys (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. '
             .'The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters '
             .'after up to a minute.',
         tags: ['Catalog'],
@@ -60,10 +61,28 @@ final class ListProductsController
                 name: 'option',
                 in: 'query',
                 required: false,
-                description: 'Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes.',
+                description: 'Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40, neither only white space nor with a control character or line separator), repeated for more; at most 50 entries of at most 5 different axes.',
                 style: 'form',
                 explode: true,
                 schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', minLength: 3), maxItems: 50),
+            ),
+            new OA\Parameter(
+                name: 'parameter',
+                in: 'query',
+                required: false,
+                description: 'Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200, neither only white space nor with a control character or line separator), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names.',
+                style: 'form',
+                explode: true,
+                schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', minLength: 3), maxItems: 50),
+            ),
+            new OA\Parameter(
+                name: 'brand',
+                in: 'query',
+                required: false,
+                description: 'Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly with the values of `brands` in the facets; repeated for more, at most 20.',
+                style: 'form',
+                explode: true,
+                schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', minLength: 1, maxLength: 60), maxItems: 20),
             ),
             new OA\Parameter(name: 'priceMin', in: 'query', required: false, description: 'Lowest gross price of a buyable variant, in grosze.', schema: new OA\Schema(type: 'integer', minimum: 0)),
             new OA\Parameter(name: 'priceMax', in: 'query', required: false, description: 'Highest gross price of a buyable variant, in grosze; not lower than `priceMin`.', schema: new OA\Schema(type: 'integer', minimum: 0)),
@@ -92,11 +111,7 @@ final class ListProductsController
     )]
     public function __invoke(Request $request, #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] ListProductsQuery $query = new ListProductsQuery()): JsonResponse
     {
-        $options = OptionFilter::fromQueryString($request->server->getString('QUERY_STRING'));
-        $violations = $this->validator->validate($options);
-        if (\count($violations) > 0) {
-            throw new ValidationFailedException($options, $violations);
-        }
+        $filters = ListingFilters::of($request, $this->validator);
 
         try {
             /** @var ProductPage $page */
@@ -105,11 +120,13 @@ final class ListProductsController
                 $query->page,
                 $query->perPage,
                 $query->phrase(),
-                $options->axes(),
+                $filters->options,
                 $query->priceMin(),
                 $query->priceMax(),
                 ListProductsQuery::AVAILABLE === $query->available,
                 null === $query->sort ? null : ProductSort::from($query->sort),
+                $filters->brands,
+                $filters->parameters,
             ));
         } catch (SearchUnavailable $cause) {
             // Only a transient search failure becomes a 503 with Retry-After (spec overload-protection, R2), already

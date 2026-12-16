@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Infrastructure\SystemClock;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use Doctrine\DBAL\Connection;
@@ -13,12 +15,13 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * The sales of the dashboard (GET /api/v1/admin/dashboard, `sales`): only an administrator sees them (VIEW_SALES of
- * Ordering), every other role gets null; the figures come from the hourly sales up to the start of the current hour of
+ * The sales of the dashboard (GET /api/v1/admin/dashboard, `sales`): only a staff member with reports.sales.view sees
+ * them, every other one gets null; the figures come from the hourly sales up to the start of the current hour of
  * the clock of Ordering, fixed here. On shop_test, rolled back after each test.
  */
 final class DashboardSalesEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     /** 14:35 in Warsaw: today runs from 23:00 UTC of the 14th to 13:00 UTC. */
     private const string NOW = '2026-11-15 13:35:00+00:00';
 
@@ -33,6 +36,7 @@ final class DashboardSalesEndpointTest extends WebTestCase
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
     }
 
     /**
@@ -40,7 +44,7 @@ final class DashboardSalesEndpointTest extends WebTestCase
      */
     public static function rolesWithoutSales(): iterable
     {
-        yield 'every other role together' => [['support', 'warehouse', 'marketing']];
+        yield 'every other role together' => [[DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE, DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -52,7 +56,7 @@ final class DashboardSalesEndpointTest extends WebTestCase
         $this->clockAt(self::NOW);
         $this->sales('2026-11-15 10:00:00', 3, 12_300);
 
-        self::assertNull($this->dashboard(TestTokenFactory::staff($roles))['sales']);
+        self::assertNull($this->dashboard(self::staffWithRoles($roles))['sales']);
     }
 
     public function testAnAdministratorGetsTheSalesOfTheCompletedHoursComparedWithThePeriodsBefore(): void

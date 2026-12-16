@@ -18,6 +18,13 @@ const isRemoval = (operation: CartOperation | null | undefined, variantId: strin
 export const isRemovalGiven = (actions: CartActions, variantId: string): boolean =>
   isRemoval(actions.sent, variantId) || actions.waiting.some((operation) => isRemoval(operation, variantId));
 
+/**
+ * A removal of any line is on its way or waits: every "Usuń" is inactive until it is answered and the rows show its
+ * result, so the next one is aimed at the rows as they are (docs/features/kasa-fixes/spec.md, K3).
+ */
+export const hasRemovalGiven = (actions: CartActions): boolean =>
+  actions.sent?.action.kind === "remove" || actions.waiting.some((operation) => operation.action.kind === "remove");
+
 /** A change of the quantity of the line is on its way: its field is read-only. */
 export const isQuantitySent = (actions: CartActions, variantId: string): boolean =>
   actions.sent?.variantId === variantId && actions.sent.action.kind === "quantity";

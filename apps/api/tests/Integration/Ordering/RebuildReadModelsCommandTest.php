@@ -26,6 +26,7 @@ final class RebuildReadModelsCommandTest extends KernelTestCase
         self::assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
         $this->connection->executeStatement('DELETE FROM ordering_sales_hour');
+        $this->connection->executeStatement('DELETE FROM ordering_sales_product_day');
         $this->connection->executeStatement('DELETE FROM ordering_customer');
     }
 
@@ -40,7 +41,7 @@ final class RebuildReadModelsCommandTest extends KernelTestCase
         $tester = $this->tester();
 
         self::assertSame(Command::SUCCESS, $tester->execute([]), $tester->getDisplay());
-        self::assertStringContainsString('sales: 3 hours rebuilt, 3 orders, 3690 grosze', $tester->getDisplay());
+        self::assertStringContainsString('sales: 3 hours rebuilt, 3 orders, 3690 grosze; 1 days of products, 3 rows', $tester->getDisplay());
         self::assertSame(
             [['2026-11-14 12:00', 2, 2_460], ['2026-11-14 18:00', 1, 1_230]],
             $this->connection->fetchAllNumeric("SELECT to_char(hour_start AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), CAST(SUM(order_count) AS int), CAST(SUM(gross) AS int) FROM ordering_sales_hour GROUP BY hour_start ORDER BY hour_start"),

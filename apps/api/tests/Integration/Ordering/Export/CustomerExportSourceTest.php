@@ -38,7 +38,7 @@ final class CustomerExportSourceTest extends KernelTestCase
 
     public function testTheHeaderAndTheRowsOfTheCustomers(): void
     {
-        self::assertSame(['email', 'klient', 'zamowienia', 'wartosc_oplaconych', 'waluta', 'ostatnie_zamowienie', 'id_klienta'], $this->source->header());
+        self::assertSame(['email', 'klient', 'zamowienia', 'wplacono', 'waluta', 'ostatnie_zamowienie', 'id_klienta'], $this->source->header());
         $this->summary('kc-b', 'jan@example.com', 'Jan Kowalski', 1, 0, '2026-11-02 10:00:00+00');
         $this->summary('kc-a', 'anna@example.com', 'Anna Nowak', 3, 24_605, '2026-07-05 22:30:00+00');
 

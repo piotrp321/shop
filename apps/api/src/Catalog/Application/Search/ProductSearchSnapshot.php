@@ -24,6 +24,13 @@ final readonly class ProductSearchSnapshot
      * @param list<array{id: string, values: list<string>}> $variants              in position order; the values in the order of the axes
      * @param int                                           $updatedAt             catalog_product.updated_at in microseconds since the epoch
      * @param int                                           $productVersion        catalog_product.version, read from the same row
+     * @param string                                        $brand                 catalog_product.brand, empty without a brand
+     * @param list<array{name: string, value: string}>      $filterableParameters  the parameters of the product whose name is on the global list
+     *                                                                             of filterable parameters, in presentation order, each with the
+     *                                                                             name of the list (spec es-index, D3)
+     * @param string|null                                   $code                  catalog_product.code, null for a product stored without one
+     * @param string                                        $mainCategoryName      the name of the main category
+     * @param list<string>                                  $skus                  the SKUs of the variants that have one, in position order
      */
     public function __construct(
         public string $id,
@@ -41,6 +48,11 @@ final readonly class ProductSearchSnapshot
         public int $updatedAt,
         public int $productVersion,
         public ?int $firstPublishedAt = null,
+        public string $brand = '',
+        public array $filterableParameters = [],
+        public ?string $code = null,
+        public string $mainCategoryName = '',
+        public array $skus = [],
     ) {
     }
 }

@@ -15,7 +15,7 @@ zapytanie `GetVariantSummaries`, Pricing `GetCurrentPrices(variantIds)`, a Inven
 - Gość i zalogowany klient (realm `shop`) przechodzą z koszyka do kasy, podają dane kontaktowe i adres dostawy
   w Polsce i składają zamówienie z całego koszyka.
 - Złożenie zamówienia w jednej transakcji: odczyt i blokada koszyka, kopia wyceny z Pricing (ceny skuteczne, promocje,
-  rabat kodu rabatowego rozłożony na linie) i nazw z Catalog w pozycjach zamówienia, zapis użycia kodu, rezerwacja stanów w Inventory (bez sprzedaży ponad stan przy równoległych zakupach), zapis zamówienia
+  rabat koszykowy i rabat kodu rabatowego rozłożone na linie) i nazw z Catalog w pozycjach zamówienia, zapis użycia kodu, rezerwacja stanów w Inventory (bez sprzedaży ponad stan przy równoległych zakupach), zapis zamówienia
   w statusie `new` z terminem płatności (30 minut od złożenia), opróżnienie koszyka. Zamówienie gościa dostaje losowy
   token dostępu (`accessToken`), którym gość rozpoczyna płatność (`docs/features/payment/spec.md`).
 - `Idempotency-Key`: powtórzone żądanie (podwójne kliknięcie, ponowienie po błędzie sieci) nie tworzy drugiego
@@ -43,13 +43,13 @@ Decyzje użytkownika:
 | P2a | Żądanie złożenia niesie też linie podsumowania, które widział klient (`expectedLines`: wariant i ilość każdej linii; `docs/features/cart-order-consistency/spec.md`, D1–D3, D8). Koszyk z innymi pozycjami albo ilościami w chwili złożenia: 409 `cart-changed`, także przy tej samej kwocie, bez zamówienia; sklep pokazuje nowe podsumowanie. Zamówienie powstaje wyłącznie z koszyka. |
 | P3 | Klient wybiera w kasie metodę dostawy (kurier), a zamówienie ma jej kopię i koszt: suma zamówienia = suma pozycji po rabacie + koszt dostawy (`docs/features/delivery/spec.md`, W5, W6). Zamówienia sprzed dostawy nie mają metody i kosztują tyle, co ich pozycje. |
 | P4 | Dane: e-mail, imię i nazwisko, telefon (wymagany), adres w Polsce: ulica i numer, kod pocztowy `NN-NNN`, miejscowość. |
-| P5 | Klient zalogowany: e-mail z konta (bez edycji), imię i nazwisko wstępnie z konta, adres wpisywany przy każdym zamówieniu (bez zapisywania na koncie). |
+| P5 | Klient zalogowany: e-mail z konta (bez edycji), imię i nazwisko wstępnie z konta; adres z zapisanych adresów konta albo wpisany, z opcjonalnym zapisem na koncie (`docs/features/checkout-delivery/spec.md`, D3). |
 | P6 | Numer zamówienia: `R-` i kolejny numer z sekwencji od 100001 (np. `R-100001`). |
 | P7 | Strona potwierdzenia: numer zamówienia, kwota brutto, status płatności i link strony statusu zamówienia (P11); adres e-mail po opłaceniu; szczegóły pozycji w e-mailu. Status płatności gość czyta tokenem dostępu (`accessToken`) z ciasteczka potwierdzenia (`docs/features/payment/spec.md`, decyzja A5), klient sesją. |
 | P8 | E-mail: tekstowy, po polsku, z numerem, pozycjami (nazwa, wariant, ilość, wartość), wierszem „Dostawa (<nazwa metody>): X zł” (także 0,00 zł), sumą i adresem dostawy. |
 | P9 | Przycisk złożenia: „Zamawiam z obowiązkiem zapłaty”. Bez akceptacji regulaminu (sklep nie ma regulaminu). |
 | P10 | Gość na stronie kasy widzi link „Zaloguj się” (powrót do kasy, scalenie koszyka jak dziś). Zamówienie gościa nie jest wiązane z kontem o tym samym e-mailu. |
-| P11 | Gość ma stały link strony statusu zamówienia `<STORE_URL>/zamowienie/<orderId>#<accessToken>`: status, pozycje, kwoty, adres, przesyłka (numer i link śledzenia) i daty statusów, jak strona zamówienia na koncie. Link jest na stronie potwierdzenia i na końcu każdego e-maila zamówienia (potwierdzenie, płatność, wysyłka, anulowanie, zwrot); klient dostaje w tych miejscach link strony zamówienia na koncie (`/konto/zamowienia/<orderId>`). Kluczem jest istniejący token dostępu zamówienia (32 losowe bajty, porównanie w stałym czasie): ważny, dopóki zamówienie istnieje, także po usunięciu danych osobowych przez retencję (adres pusty, strona mówi „Dane usunięte po okresie przechowywania.”). Token jest we fragmencie adresu, którego przeglądarka nie wysyła do serwera, więc nie trafia do logów dostępu, Cloudflare ani nagłówka `Referer`; strona (HTML bez danych zamówienia, `noindex`) czyta go w przeglądarce i wysyła w nagłówku `Order-Access-Token`. Odczyt nie ma limitu prób: 256 bitów tokenu wykluczają zgadywanie, tak jak przy odczycie statusu płatności gościa (`GET /api/v1/orders/{orderId}/payment`). |
+| P11 | Gość ma link strony statusu zamówienia `<STORE_URL>/zamowienie/<orderId>#<accessToken>`: status, pozycje, kwoty, adres, przesyłka (numer i link śledzenia) i daty statusów, jak strona zamówienia na koncie. Link jest na stronie potwierdzenia i na końcu każdego e-maila zamówienia (potwierdzenie, płatność, wysyłka, anulowanie, zwrot); klient dostaje w tych miejscach link strony zamówienia na koncie (`/konto/zamowienia/<orderId>`). Kluczem jest istniejący token dostępu zamówienia (32 losowe bajty, porównanie w stałym czasie): ważny, dopóki zamówienie istnieje albo dopóki obsługa nie poprawi adresu e-mail opłaconego zamówienia (wtedy nowy token i link idą na poprawiony adres, `docs/features/order-edit/spec.md`, E10), także po usunięciu danych osobowych przez retencję (adres pusty, strona mówi „Dane usunięte po okresie przechowywania.”). Token jest we fragmencie adresu, którego przeglądarka nie wysyła do serwera, więc nie trafia do logów dostępu, Cloudflare ani nagłówka `Referer`; strona (HTML bez danych zamówienia, `noindex`) czyta go w przeglądarce i wysyła w nagłówku `Order-Access-Token`. Odczyt nie ma limitu prób: 256 bitów tokenu wykluczają zgadywanie, tak jak przy odczycie statusu płatności gościa (`GET /api/v1/orders/{orderId}/payment`). |
 | A1 | Nowy bounded context Ordering z agregatem `Order` (pozycje i adres jako kopie, nie referencje), zapis przez rekordy Doctrine według ogólnej zasady. |
 | A2 | Ordering prowadzi złożenie i zależy od Cart (`Ordering_Infrastructure → Cart_Application`, dwie komendy Cart). |
 | A3 | Koszyk, rezerwacja i zamówienie w jednej transakcji bazy (zagnieżdżony dispatch, kontrakt z `docs/features/inventory/spec.md`), bez sagi i zdarzeń między nimi. |
@@ -63,7 +63,7 @@ Decyzje użytkownika:
 |---|---|
 | Ordering (nowy) | złożenie zamówienia, agregat `Order`, idempotencja, numer, e-mail z potwierdzeniem |
 | Cart | blokada i odczyt linii koszyka do zamówienia, opróżnienie koszyka po złożeniu |
-| Pricing | `QuoteBasket(lines, discountCode)`: autorytatywna wycena (cena skuteczna: netto, VAT, brutto, stawka, klasa; w aktywnej promocji cena promocyjna z kopią promocji; rabat kodu rozłożony na linie, netto i VAT linii z brutto po rabacie); `RedeemDiscountCode` zapisuje użycie kodu |
+| Pricing | `QuoteBasket(lines, discountCode, deliveryOptions)`: autorytatywna wycena (cena skuteczna: netto, VAT, brutto, stawka, klasa; w aktywnej promocji katalogowej cena promocyjna z kopią promocji; rabat koszykowy, darmowa dostawa i rabat kodu z kombinacji o najniższej kwocie do zapłaty, rozłożone na linie, netto i VAT linii z brutto po rabacie; koszt metody dostawy: `docs/features/promotions/spec.md`, „Wycena koszyka”); `RedeemDiscountCode` zapisuje użycie kodu |
 | Catalog | `GetVariantSummaries(variantIds)`: nazwa produktu, etykieta wariantu, `productId` |
 | Inventory | `ReserveStock(reservationKey, lines)`: rezerwacja „wszystko albo nic” |
 | Customer | `AuthenticatedCustomer` (`id`, `email`, `name` z tokena realmu `shop`) |
@@ -96,7 +96,8 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 - `IdempotencyKey`: 1–100 znaków `[A-Za-z0-9._:-]` (ten sam format co klucze Inventory).
 - Teksty kontaktu i adresu podlegają regule tekstu (`App\Shared\Domain\Text`, specyfikacja
   `docs/features/api-input-contract/spec.md`, „Etap 2: reguła tekstu”): znaki niedozwolone (wszystkie znaki sterujące,
-  także C1, U+2028, U+2029 i tekst, który nie jest poprawnym UTF-8) są szukane w wartości w takiej postaci, w jakiej
+  także C1, U+2028, U+2029 i tekst, który nie jest poprawnym UTF-8; ten ostatni przez HTTP daje 400 z dekodera JSON przed
+  walidatorem, więc naruszenie przy polu dotyczy tylko wartości przekazanych do DTO bezpośrednio) są szukane w wartości w takiej postaci, w jakiej
   przyszła, bo przycięcie usunęłoby część z nich z brzegów i zmieniło wartość po cichu; z brzegów znikają białe znaki
   Unicode i znaki niewidoczne (U+200B, U+2060, U+FEFF, U+00AD); tekst bez znaku widocznego jest pusty. DTO sprawdza znaki
   ograniczeniem `TextCharacters`, a puste pole i długość ograniczeniami z normalizacją reguły; VO rzucają
@@ -118,8 +119,10 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 - `PriceCopy {net, vat, gross, vatRateBp, taxClass}`: cena jednostkowa skopiowana z wyceny Pricing; `net + vat = gross`.
   To cena skuteczna z chwili złożenia: w aktywnej promocji cena promocyjna (netto i VAT ze stawki ceny katalogowej,
   `docs/features/pricing/spec.md`, „Cena skuteczna i cena Omnibus”).
-- `PromotionCopy {promotionId, name, percentOff, regularUnitGross}`: kopia promocji, która dała cenę jednostkową linii
-  (nazwa 1–100 znaków, cena katalogowa ≥ 1 gr), albo brak.
+- `PromotionCopy {promotionId, name, percentOff | amountOff, regularUnitGross}`: kopia promocji katalogowej, która dała cenę jednostkową linii
+  (nazwa 1–100 znaków, dokładnie jedno z procentu i kwoty, cena katalogowa ≥ 1 gr), albo brak.
+- `CartPromotionCopy {promotionId, name, kind (percent | amount), value, amount}`: kopia rabatu koszykowego zamówienia
+  (kwota ≥ 1 gr) i osobna kopia promocji darmowej dostawy (`promotionId`, `name`), albo brak (R14).
 - `LineAmounts {discount, net, vat, gross}`: wartości linii skopiowane z wyceny (`QuoteBasket`, decyzje A2 i D8
   `docs/features/discount-codes/spec.md`): udział linii w rabacie kodu, netto i VAT liczone przez Pricing z brutto linii
   po rabacie (`PriceBreakdown::ofLineGross`, także bez kodu), `net + vat = gross`.
@@ -142,9 +145,9 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 
 ### Agregat `Order`
 
-Pola: `id`, `number`, `owner`, `accessToken` (gość: 32 losowe bajty w base64url, 43 znaki, generuje handler; klient:
+Pola: `id`, `number`, `owner`, `accessToken` (gość: 32 losowe bajty w base64url, 43 znaki, `AccessToken::generate()`; klient:
 null), `contact`, `shippingAddress`, `lines` (1–50, w kolejności koszyka, bez powtórzonego wariantu), `discount`
-(`OrderDiscount` albo null; suma `discount` linii równa `discount.amount`, bez kodu 0), `totals` (liczone), `status` (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`; po złożeniu `new`; cykl po
+(`OrderDiscount` albo null), `cartPromotion` i `freeDelivery` (kopie promocji koszykowych albo null; suma `discount` linii równa kwocie rabatu koszykowego plus `discount.amount`, bez nich 0), `totals` (liczone), `status` (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`; po złożeniu `new`; cykl po
 opłaceniu: `docs/features/order-management/spec.md`), `idempotencyKey`, `requestFingerprint`,
 `placedAt`, `paymentDeadline` (`placedAt` + 30 min), `version`. Pola cyklu płatności (`paidAt`, `paymentId`,
 `cancelledAt`, `cancellationReason`) opisuje `docs/features/payment/spec.md`. Znaczniki wysłanych e-maili nie są
@@ -227,13 +230,13 @@ transakcja `command.bus` (`doctrine_transaction`), kroki w tej kolejności:
    tożsamość (`email:<klucz>` gościa albo `customer:<sub>`), i pod nimi liczenie roszczeń z `expires_at` po teraz:
    co najmniej 5 z adresu albo 3 tej tożsamości (`config/packages/ordering.yaml`): `TooManyUnpaidOrders` (409), przed
    wyceną, kodem, numerem i rezerwacją. Powtórzenie (kroki 0 i 2) wraca przed limitem.
-4. **Kopie danych.** Porty `OrderPrices::quote(lines, discountCode)` (Pricing `QuoteBasket`: ceny skuteczne bez ceny
-   Omnibus, promocje, rabat kodu rozłożony na linie, netto i VAT linii z brutto po rabacie; tylko w PLN)
+4. **Kopie danych.** Porty `OrderPrices::quote(lines, discountCode, delivery)` (Pricing `QuoteBasket`: ceny skuteczne bez ceny
+   Omnibus, promocje, rabat koszykowy, kod i darmowa dostawa rozłożone na linie, koszt wybranej metody, netto i VAT linii z brutto po rabacie; tylko w PLN)
    i `OrderCatalog::variants(variantIds)` (Catalog `GetVariantSummaries`), po jednym wywołaniu. Wariant bez aktualnej
    ceny albo nieznany Catalogowi: `CartNotOrderable` (409, decyzja P1). Kod odrzucony w wycenie:
    `DiscountCodeRejected` (409 z typem i `detail` odrzucenia Pricing), przed porównaniem kwoty.
 4a. **Dostawa** (`docs/features/delivery/spec.md`, W5; odczyty bez blokad). Port `OrderDeliveryQuotes` (Delivery
-   `QuoteDelivery` dla wartości towarów po rabacie) wybiera metodę `deliveryMethodId`; metoda nieznana albo nieaktywna:
+   `QuoteDelivery`: cena i próg metody) wybiera metodę `deliveryMethodId`, a jej koszt (próg od towarów po promocjach katalogowych, darmowa dostawa z promocji) liczy `OrderPrices::quote`; metoda nieznana albo nieaktywna:
    `DeliveryMethodUnavailable` (409 `delivery-method-unavailable`), po odrzuceniu kodu. Koszt metody dzieli na stawki
    VAT linii port `OrderPrices` (Pricing `SplitDeliveryCost`; darmowa dostawa nie ma udziałów).
 5. **Kwota.** Linie z wartościami wyceny, dostawa i sumy w domenie (`OrderLine`, `OrderDelivery`, `OrderTotals`).
@@ -323,8 +326,9 @@ Ceny i kwoty liczy wyłącznie serwer:
   `product_name varchar(255)`, `variant_label varchar(255)`, `quantity int` (`CHECK 1–99`), `unit_net`, `unit_vat`,
   `unit_gross` (`int`), `vat_rate_bp int`, `tax_class varchar(50)`, `line_net`, `line_vat`, `line_gross` (`bigint`,
   po rabacie), `discount_gross bigint NOT NULL DEFAULT 0` (`CHECK ≥ 0`), kopia promocji `promotion_id uuid`,
-  `promotion_name varchar(100)`, `promotion_percent_off smallint`, `regular_unit_gross int` (wszystkie `NULL`,
-  `CHECK`: razem albo żadne); unikalne `(order_id, position)` i `(order_id, variant_id)`.
+  `promotion_name varchar(100)`, `promotion_percent_off smallint`, `promotion_amount_off int`, `regular_unit_gross int` (wszystkie `NULL`,
+  `CHECK`: razem albo żadne, dokładnie jedno z procentu i kwoty); unikalne `(order_id, position)` i `(order_id, variant_id)`.
+- Kopia promocji koszykowej w `ordering_order`: `cart_promotion_id`, `_name`, `_kind` (`percent`, `amount`), `_value`, `_gross` oraz `free_delivery_promotion_id`, `_name` (wszystkie `NULL`; `CHECK`: razem albo żadne). Zamówienia sprzed promocji koszykowych nie mają kopii.
 - Kopia kodu w `ordering_order`: `discount_code varchar(32)`, `discount_kind varchar(8)` (`percent`, `amount`),
   `discount_value int`, `discount_gross bigint` (wszystkie `NULL`; `CHECK`: wszystkie cztery albo żadna, wartość
   i kwota ≥ 1). Zamówienia sprzed kodów rabatowych zachowują zapisane kwoty: `discount_gross` linii 0, promocja i kod
@@ -369,7 +373,7 @@ Ceny i kwoty liczy wyłącznie serwer:
   R-100001”. Treść składa jedna klasa w `Ordering_Application` (`OrderConfirmationText`), testowana jednostkowo.
 - Treść: powitanie z imieniem i nazwiskiem, numer, data i godzina złożenia w strefie `Europe/Warsaw`, pozycje
   (nazwa, etykieta wariantu po przecinku; wariant domyślny z pustą etykietą: sama nazwa, bez separatora; ilość,
-  wartość brutto linii przed rabatem kodu), przy kodzie linia „Kod <KOD>: −X zł” (kwota rabatu), suma brutto (po
+  wartość brutto linii przed rabatami), przy rabacie koszykowym linia „Rabat <nazwa>: −X zł”, przy kodzie linia „Kod <KOD>: −X zł” (kwota rabatu), linia dostawy z dopiskiem „ – <nazwa promocji>” przy darmowej dostawie z promocji, suma brutto (po
   rabacie), adres dostawy, telefon, zdanie „Zamówienie czeka na płatność do 14:35
   (dd.mm.rrrr). Bez płatności anulujemy je automatycznie.” (termin płatności w strefie `Europe/Warsaw`). Kwoty
   w formacie `1 234,56 zł`.
@@ -416,6 +420,8 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   lines: [{ variantId, productName, variantLabel, quantity, unitGross: int, grossBeforeDiscount: int,
            discountGross: int, lineGross: int (po rabacie) }],
   discount: { code, kind: "percent" | "amount", value: int, amountGross: int } | null,
+  cartPromotion: { name, kind: "percent" | "amount", value: int, amountGross: int } | null,
+  freeDelivery: { name, kind: "free_delivery" } | null,
   totals: { net: int, vat: int, gross: int (po rabacie), currency: "PLN" },
   placedAt: string (RFC 3339, UTC),
   paymentDeadline: string (RFC 3339, UTC; placedAt + 30 min),
@@ -423,7 +429,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 }
 ```
 
-- Powtórzenie złożenia (200) zwraca to samo zamówienie, także ten sam `accessToken`.
+- Powtórzenie złożenia (200) zwraca to samo zamówienie z bieżącym `accessToken` (nowym po poprawie adresu e-mail, `order-edit`, E10).
 
 - Token wysłany do `POST /api/v1/orders` i niepoprawny: 401 (jak koszyk gościa). Token poprawny nie zmienia
   endpointu gościa (klient używa `/me/orders`).
@@ -586,7 +592,12 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   „Kod <KOD>: −X zł”, suma po rabacie (wartości linii przed rabatem, wszystko z API) i przycisk „Usuń kod” zamiast pola
   (usunięcie wczytuje podsumowanie bez kodu; gdy się nie uda, kod zostaje i jest komunikat). Odrzucenie: `detail`
   z podsumowania (`rejected`) albo 400 koszyka pokazane przy polu (`role="alert"`, `aria-invalid`,
-  `aria-describedby`), podsumowanie bez rabatu, fokus w polu; pole puste albo kod pusty po normalizacji w API:
+  `aria-describedby`), podsumowanie bez rabatu, fokus w polu. Wyjątek (R13 promocji): ważny kod odrzucony w wycenie
+  koszyka jako `not_combinable` albo `no_eligible_items`, który któraś metoda dostawy stosuje (`codeDiscountGross`
+  opcji), zostaje zastosowany: złożenie go wysyła, a podsumowanie wybranej metody pokazuje linię kodu albo, gdy ta
+  metoda wycenia taniej bez niego, „Kod <KOD> nie obniża ceny z tą metodą dostawy: korzystniejsze są promocje bez
+  niego.” (przed wyborem metody: „Kod <KOD> obniża cenę tylko z niektórymi metodami dostawy.”). API zapisuje użycie
+  kodu tylko przy metodzie, której kombinacja go stosuje; pole puste albo kod pusty po normalizacji w API:
   „Wpisz kod rabatowy.”. Pole znika razem z formularzem (pusty koszyk, `hasExcludedLines`). Zastosowanie i usunięcie
   ogłasza obszar `role="status"`. W trakcie sprawdzania kodu „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
   `aria-disabled="true"` zamiast `disabled` (zachowują fokus) i nie wysyłają żądania. Po odpowiedzi fokus idzie na pole
@@ -599,7 +610,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   - Wybór zostaje po każdym ponownym odczycie podsumowania (zastosowanie i usunięcie kodu, odrzucony kod, 409), jeśli
     metoda jest dalej wśród opcji; inaczej wybór znika (też wtedy, gdy jedyna pozostała opcja jest inna) i nie wraca,
     gdy metoda pojawi się później. Do czasu nowego wyboru „Dostawa” i „Do zapłaty” mówią „Wybierz sposób dostawy”.
-  - Kod rabatowy nie obniża kosztu dostawy, ale może obniżyć wartość towarów poniżej progu: po odczycie z kodem opcje
+  - Próg darmowej dostawy liczy się od towarów po promocjach katalogowych, przed rabatem koszykowym i kodem, więc kod ani rabat koszykowy nie odbierają darmowej dostawy; promocja darmowej dostawy zeruje koszt metod z progiem. Po odczycie z kodem opcje
     i podsumowanie od razu pokazują koszt, „Do darmowej dostawy brakuje Y zł” i „Do zapłaty” z nowej `totalGross`. Zmianę
     ogłasza obszar `role="status"` podsumowania (`data-testid="checkout-summary-status"`, obecny w stronie przed zmianą):
     „Dostawa „<nazwa>” nie jest już darmowa, kosztuje X zł. Do darmowej dostawy brakuje Y zł.”, „Dostawa „<nazwa>” jest
@@ -622,7 +633,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   inne linie, które należą do odcisku żądania, a nic nie zostało złożone), po 409 `checkout-buyer-changed` (inny
   kupujący), po 409 kodu rabatowego i po „Zacznij od nowa” niepewnej próby. Odrzucony podgląd kodu klucza nie zmienia (żądanie
   zostaje, jakie było). Po 409 `CartEmpty`, `CartNotOrderable`,
-  `InsufficientStockForOrder` i po nieznanym 409 klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
+  `InsufficientStockForOrder` klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
   da powtórzenie 200, nie drugie zamówienie. Strona niczego nie ponawia sama: każdy POST to kliknięcie klienta.
 - `expectedTotalGross` = `totalGross` wybranej opcji dostawy z ostatnio wczytanego podsumowania, `deliveryMethodId` =
   jej `methodId`, `expectedLines` = `variantId` i `quantity` każdej linii tego samego podsumowania, w jego kolejności
@@ -637,10 +648,28 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   formularz jest zablokowany i nic w nim się nie zmienia. Pola formularza i pole kodu są tylko do odczytu
   z `aria-disabled="true"` i wyglądem nieaktywnym; wybór dostawy i płatności ma `aria-disabled="true"` bez `disabled`
   i nie zmienia się po kliknięciu, dotyku, strzałkach ani Spacji; „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
-  `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania. Każda z tych kontrolek zachowuje fokus. Enter w polu,
+  `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania; linki wyjścia z kasy (ścieżka, etapy zamówienia,
+  „Zaloguj się”, „Edytuj koszyk”) mają `aria-disabled="true"` i nie nawigują, żeby klient zobaczył wynik (nagłówek
+  sklepu bez zmian). Każda z tych kontrolek zachowuje fokus. Enter w polu,
   kliknięcie i Spacja na przycisku dają jedno żądanie; region statusu mówi „Składamy zamówienie…”. Po błędzie kontrolki
   są odblokowane, a wartości pól zostają; dostawa, płatność, kod i podsumowanie zmieniają się tylko tak, jak opisuje
   tabela niżej. Przycisk zamówienia przy braku sposobów dostawy jest `disabled` (stan trwały, nie żądanie w drodze).
+  Stan próby zamówienia trzyma jeden reduktor (`src/checkout/order-attempt.ts`): żądanie zajmuje próbę od razu,
+  a zwalnia ją dopiero zatwierdzony render po odpowiedzi, więc zdarzenie przed tym renderem nic nie wysyła.
+- Każde wywołanie BFF z przeglądarki kończy się po 20 s (`BROWSER_TIMEOUT_MS` w `src/api/client.ts`) wynikiem
+  `failed`: dla złożenia to niepewna próba (niżej). Żądanie BFF ma termin 15 s od przyjścia (`BFF_TIMEOUT_MS`,
+  `withRequestDeadline` w `src/auth/responses.ts`), wspólny dla wszystkich jego wywołań API: po nim żadne się nie
+  zaczyna, a trwające jest przerywane, więc żądanie porzucone przez przeglądarkę nie dociera do API później.
+- Nieaktualne podsumowanie: gdy odczyt podsumowania po 409 (kod rabatowy, niedostępna metoda dostawy, `CartEmpty`,
+  `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder`) się nie uda, pod podsumowaniem jest nota
+  „Podsumowanie może być nieaktualne: nie udało się go odczytać. Odśwież je, zanim złożysz zamówienie.” z przyciskiem
+  „Odśwież podsumowanie”; przycisk zamówienia ma wtedy `aria-disabled="true"`, a kliknięcie niczego nie wysyła i przenosi
+  fokus na odświeżenie. Nieudane odświeżenie: „Nie udało się odświeżyć podsumowania. Spróbuj ponownie za chwilę.”
+  (`role="status"` w nocie). Każdy udany odczyt (odświeżenie, zastosowanie albo usunięcie kodu) zdejmuje notę.
+  Odświeżenie, które znajdzie inne podsumowanie, pokazuje komunikat „Podsumowanie zmieniło się od ostatniego odczytu.
+  Nie złożyliśmy zamówienia.” z listą zmian (jak po 409 rozbieżności) i nowy klucz; zamówienie składa dopiero kolejne
+  kliknięcie. To samo podsumowanie: „Podsumowanie jest aktualne.” w regionie podsumowania i fokus na przycisku
+  zamówienia.
 - Sukces: licznik koszyka 0 (zdarzenie `src/cart/events.ts`), przejście na stronę dostawcy (`redirectUrl`) albo,
   bez niego, na `/checkout/confirmation`.
 - `/checkout/confirmation` (`noindex, nofollow`, Server Component czytający podpisane `store_order_confirmation`
@@ -657,16 +686,18 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 | 422 | komunikaty przy polach (`violations`) |
 | 409 `OrderTotalChanged`, `CartContentChanged` | nowy klucz i najpierw ponowne wczytanie podsumowania z tym samym kodem, potem w jednym renderze komunikat z listą zmian, nowe podsumowanie i odblokowany formularz z zachowanymi danymi (akapit „Rozbieżność koszyka i kwoty” niżej) |
 | 409 `checkout-buyer-changed` (BFF) | nowy klucz i najpierw ponowne wczytanie sesji i podsumowania z tym samym kodem, potem w jednym renderze komunikat, kupujący i podsumowanie z odczytu oraz odblokowany formularz z zachowanymi danymi (akapit „Zmiana kupującego” niżej) |
-| 409 `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (Q6) | `detail` przy polu kodu, kod zdjęty, podsumowanie wczytane bez kodu (nowa kwota), nowy klucz, nic nie składa się samo: zamówienie składa dopiero kolejne kliknięcie; gdy podsumowania nie da się wczytać, ekran zostaje taki jak był (kod zastosowany, „Usuń kod” z fokusem) z `detail` i komunikatem o odświeżeniu, a 401 pokazuje komunikat sesji |
+| 409 `discount-code-invalid`, `discount-code-used-up`, `discount-code-below-minimum` (Q6; `not_combinable` i `no_eligible_items` nie blokują złożenia: kod tylko nie działa) | `detail` przy polu kodu, kod zdjęty, podsumowanie wczytane bez kodu (nowa kwota), nowy klucz, nic nie składa się samo: zamówienie składa dopiero kolejne kliknięcie; gdy podsumowania nie da się wczytać, ekran zostaje taki jak był (kod zastosowany, „Usuń kod” z fokusem) z `detail` i komunikatem o odświeżeniu, a 401 pokazuje komunikat sesji |
 | 409 `CartEmpty`, `GuestOrderTooLarge`, `CartNotOrderable`, `InsufficientStockForOrder` | `detail` i link „Wróć do koszyka”, ponowne wczytanie podsumowania, klucz zostaje; gdy przeładowane podsumowanie zastępuje formularz komunikatem z własnym linkiem, bez drugiego linku |
 | 409 `IdempotencyKeyReused` | `detail`, nowy klucz, formularz zostaje, bez linku do koszyka (kolejne kliknięcie składa zamówienie z nowym kluczem) |
-| 409 nieznany (inny `type` albo brak) | `detail` (bez niego „Nie udało się złożyć zamówienia. Spróbuj ponownie.”) i link „Wróć do koszyka”, klucz zostaje, bez automatycznego ponawiania |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
 | 401 | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem (`returnTo=/checkout`) |
-| 403, 503, 5xx, błąd sieci, odpowiedź bez numeru zamówienia | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
+| 403, 503, 5xx, błąd sieci, limit przeglądarki, odpowiedź bez numeru zamówienia, 401, 404, 409, 422 i 429 bez `Content-Type: application/problem+json` (np. strona proxy; BFF kasy odpowiada na każde odrzucenie problemem RFC 9457), 409 z nieznanym `type` albo bez niego | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
 
-Niepewna próba (wynik 403, 503, 5xx, błąd sieci, odpowiedź bez numeru: zamówienie mogło powstać). Kasa zapisuje próbę,
-klucz i dokładne żądanie (`PlaceOrderInput`, bez tokenów), w stanie strony i w `sessionStorage` karty pod jednym kluczem
+Niepewna próba (wynik z ostatniego wiersza tabeli: zamówienie mogło powstać). Jednoznaczne odrzucenie bez `detail`
+pokazuje „Nie udało się złożyć zamówienia. Spróbuj ponownie.”. Kasa zapisuje klucz
+i dokładne żądanie (`PlaceOrderInput`, bez tokenów) w `sessionStorage` karty już przed wysłaniem (przeładowanie
+w trakcie żądania odtwarza je jako niepewną próbę; własna odpowiedź żądania, zamówienie albo odrzucenie, usuwa wpis),
+a przy wyniku niepewnym także w stanie strony; wpis jest pod jednym kluczem
 (`src/checkout/pending-order.ts`; zapis, odczyt i usunięcie w `try/catch`: bez dostępu do magazynu próba żyje tylko
 w stronie). Dopóki próba zostaje:
 
@@ -682,9 +713,10 @@ w stronie). Dopóki próba zostaje:
   przejście dalej jak po każdym sukcesie. 409 `IdempotencyKeyReused` też dowodzi, że zamówienie z kluczem próby
   istnieje: próba jest usuwana, komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie.
   Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
-  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby nie
-  rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza (401, 409 zmiany kupującego, 409 pustego
-  koszyka i 404 bez ciasteczka koszyka, 422 dostawcy, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
+  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Żadne odrzucenie ponowienia
+  nie rozstrzyga próby, także 409, którego API udziela po sprawdzeniu klucza: termin żądania BFF nie gwarantuje, że
+  pierwsze żądanie nie dotrze do API albo nie skończy się w nim później, a odrzucenie mógł też dać BFF albo limit bez
+  sprawdzenia klucza (401, 409, 404 koszyka, 422, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
   przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
   konto, z którego zamawiałeś, i spróbuj ponownie.”; „Koszyk nie jest już dostępny.”; komunikat limitu; w pozostałych
   `detail` odpowiedzi). Znowu wynik niepewny: próba zostaje bez przyczyny. Fokus na komunikacie;
@@ -718,7 +750,7 @@ Rozbieżność koszyka i kwoty (409 `cart-changed` i `order-total-changed`; `doc
    | pozycji już nie ma | „<nazwa>: usunięto z koszyka” |
    | nowa pozycja | „<nazwa>: dodano, 1 szt.” |
    | inna wartość linii przy tej samej ilości (obie z ceną) | „<nazwa>: wartość była 549,00 zł, jest 499,00 zł” |
-   | inny rabat kodu (`totals.discountGross`) | „Rabat: był 50,00 zł, jest 0,00 zł” |
+   | inny rabat (koszykowy i kodu, `totals.discountGross`) | „Rabat: był 50,00 zł, jest 0,00 zł” |
    | inny koszt wybranej dostawy | „Dostawa „<metoda>”: była 0,00 zł, jest 14,99 zł” |
    | wybrana metoda zniknęła z opcji | „Dostawa „<metoda>” nie jest już dostępna. Wybierz sposób dostawy.” (wybór zdjęty) |
    | inna `totalGross` wybranej metody w obu podsumowaniach | „Do zapłaty: było 549,00 zł, jest 1 647,00 zł” |
@@ -758,11 +790,23 @@ z którego wyszło kliknięcie).
    między odczytem a kliknięciem daje kolejne 409 i kolejny odczyt.
 5. Odczyt nieudany albo 401: jak w punkcie 5 rozbieżności.
 
-Granica ochrony zamówienia: zamówienie powstaje tylko wtedy, gdy w chwili złożenia koszyk na serwerze ma te same
-pozycje i ilości co podsumowanie pokazane w kasie, ta sama jest kwota do zapłaty i ten sam kupujący (gość albo to samo
-konto); inaczej 409 (kasa konta bez sesji: 401), a kasa pokazuje, co się zmieniło. Kasa konta wysłana bez sesji nigdy
-nie staje się zamówieniem gościa. Poza gwarancją: `docs/features/cart-order-consistency/spec.md`, „Granica ochrony
-zamówienia”.
+Granica ochrony zamówienia (jedyny opis normatywny; inne specyfikacje odsyłają tutaj): zamówienie powstaje tylko wtedy,
+gdy w chwili złożenia koszyk na serwerze ma te same pozycje i ilości co podsumowanie pokazane w kasie, ta sama jest
+kwota do zapłaty i ten sam kupujący (gość albo to samo konto); inaczej 409 (kasa konta bez sesji: 401), a kasa pokazuje,
+co się zmieniło. Obejmuje każdą drogę otwarcia kasy (link, nowa karta albo okno, menu kontekstowe, adres wpisany ręcznie,
+wstecz i dalej) i zmianę z innej karty, przeglądarki albo urządzenia po wczytaniu kasy. Kasa konta wysłana bez sesji
+nigdy nie staje się zamówieniem gościa.
+
+Poza gwarancją:
+
+- Zmiana zlecona w innej karcie, która nie dotarła do serwera przed zamówieniem (R3): zapisy koszyka i zamówienie nie
+  mają wspólnej kolejności między kartami (`queueWrite` obejmuje zapisy koszyka, nie `placeOrder`), więc zamówienie jest
+  zgodne z kasą, a spóźniony zapis trafia w opróżniony koszyk (zmiana ilości: 404, usunięcie: 200 bez zmian, dodanie:
+  nowa pozycja w koszyku).
+- Dwie zmiany cen, które się znoszą przy tej samej kwocie i tych samych ilościach.
+- Przeładowanie albo zamknięcie karty koszyka w trakcie zapisu: akcje jeszcze niewysłane przepadają.
+
+Kasa czyta koszyk z serwera przy każdym wejściu, więc pokazuje stan faktyczny, także po nieudanym zapisie.
 
 Po odpowiedzi fokus zawsze przechodzi w określone miejsce: na komunikat nad formularzem (`role="alert"`,
 `tabIndex=-1`; po rozbieżności i zmianie kupującego dopiero po odczycie), po 422 z błędami pól na pierwsze błędne pole
@@ -859,7 +903,13 @@ błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie 
 - `ordering:seed-demo`: czyści zamówienia, linie i powiadomienia; w `prod` bez `--force-reset` odmowa bez zmian; `make seed` po
   złożonych zamówieniach zostawia zero zamówień i zero rezerwacji.
 
-### Współbieżność (`Ordering/Concurrency/PlaceOrderConcurrencyTest`, jak C1–C6 i K1–K8, 5 rund)
+### Współbieżność (`Ordering/Concurrency/PlaceOrderConcurrencyTest`, jak C1–C6 i K1–K8)
+
+Scenariusze bez kolejności biegną w 5 rundach. O5, O8–O10 i O12 mają wynik zależny od tego, która komenda pierwsza
+zablokuje koszyk, więc wymuszają tę kolejność: uczestnik blokuje wiersz koszyka, każda następna komenda startuje
+dopiero, gdy poprzednia czeka na blokadę (`pg_locks` procesów tego przebiegu, po `application_name`), a blokada
+puszcza, gdy czekają wszystkie; test sprawdza, że tak było. Każdy scenariusz przechodzi obie kolejności i sprawdza wynik
+właściwej gałęzi.
 
 | ID | Scenariusz | Oczekiwany wynik |
 |---|---|---|
@@ -867,16 +917,16 @@ błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie 
 | O2 | 10 równoległych złożeń z tym samym kluczem i koszykiem | 1 zamówienie, 1 × 201 i 9 × powtórzenie z tym samym `orderId`, rezerwacja raz |
 | O3 | 2 równoległe złożenia z różnymi kluczami z jednego koszyka | 1 zamówienie, 1 × `CartEmpty` |
 | O4 | 2 koszyki `[A, B]` i `[B, A]` równolegle, stan A = B = 1 | dokładnie 1 zamówienie, brak zakleszczeń |
-| O5 | złożenie klienta równolegle ze scaleniem koszyka gościa do tego klienta; nieparzyste rundy z listą sprzed scalenia, parzyste z listą po scaleniu | brak zakleszczeń; albo zamówienie dokładnie z listy (sprzed scalenia: linie gościa zostają w koszyku; po scaleniu: wszystkie linie w zamówieniu), albo `CartContentChanged` i wszystkie linie w koszyku; linie nigdy utracone |
+| O5 | złożenie klienta równolegle ze scaleniem koszyka gościa do tego klienta, z listą sprzed scalenia i z listą po scaleniu, w obu kolejnościach | brak zakleszczeń; zamówienie dokładnie z listy, gdy koszyk przy złożeniu jest tą listą (sprzed scalenia: złożenie pierwsze, linie gościa zostają w koszyku; po scaleniu: scalenie pierwsze, wszystkie linie w zamówieniu), inaczej `CartContentChanged` i wszystkie linie w koszyku; linie nigdy utracone |
 | O6 | po złożeniu koszyk gościa scalony do konta (osobna runda: wygasły); 10 równoległych powtórzeń z tym samym kluczem, `cartId` i treścią | 10 × powtórzenie z tym samym `orderId`, żadnego 404, żadnej nowej rezerwacji |
 | O7 | ten sam klucz równolegle z dwóch różnych koszyków gości (osobna runda: dwóch klientów), te same dane | 1 zamówienie, 1 × `IdempotencyKeyReused` bez danych zamówienia; koszyk przegranego z liniami, jedna rezerwacja |
 | O8 | złożenie z listą sprzed zmiany równolegle ze zmianą ilości tej linii | albo zamówienie z ilością z listy i `CartLineNotFound` zmiany, albo `CartContentChanged`, brak zamówienia i koszyk z nową ilością; nigdy zamówienie z nową ilością |
 | O9 | złożenie równolegle z dodaniem innego wariantu | albo zamówienie z liniami z listy i koszyk z samą nową linią, albo `CartContentChanged` i koszyk z obiema; nigdy zamówienie z dodaną linią ani utracona linia |
 | O10 | złożenie koszyka z dwiema liniami równolegle z usunięciem jednej | albo zamówienie z obiema (usunięcie spóźnione niczego nie zmienia: `RemoveCartItem` brakującej linii to sukces), albo `CartContentChanged` i koszyk z jedną linią |
 | O11 | dwa złożenia z różnymi kluczami z jednego koszyka: lista aktualna i lista nieaktualna | dokładnie jedno zamówienie, z listą aktualną; nieaktualne dostaje `CartContentChanged` albo `CartEmpty` |
-| O12 | dwa warianty w tej samej cenie; złożenie z listą A × 2, B × 1 równolegle ze zmianami ilości w innej karcie na A × 1, B × 2 (ta sama kwota). Nieparzyste rundy: zmiana B przed rundą (koszyk startuje z A × 2, B × 2), równolegle tylko zmiana A; parzyste: obie zmiany równolegle od A × 2, B × 1 | albo zamówienie dokładnie z listy i obie zmiany trafiają w opróżniony koszyk (`CartLineNotFound`), albo `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
+| O12 | dwa warianty w tej samej cenie; złożenie z listą A × 2, B × 1 równolegle ze zmianami ilości w innej karcie na A × 1, B × 2 (ta sama kwota). Wariant pierwszy: zmiana B przed uruchomieniem (koszyk startuje z A × 2, B × 2), równolegle tylko zmiana A; drugi: obie zmiany równolegle od A × 2, B × 1; każdy w obu kolejnościach | zamówienie dokładnie z listy tylko przy złożeniu pierwszym od A × 2, B × 1 (zmiany trafiają w opróżniony koszyk, `CartLineNotFound`); inaczej `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
 
-Po każdej rundzie: `reserved` każdego wariantu = suma ilości aktywnych rezerwacji, każde zamówienie ma rezerwację
+Po każdej rundzie i każdej kolejności: `reserved` każdego wariantu = suma ilości aktywnych rezerwacji, każde zamówienie ma rezerwację
 o kluczu `orderId` z tymi samymi liniami, a jego linie są równe `expectedLines` żądania, które je złożyło.
 
 ### Funkcjonalne API (`apps/api/tests/Functional/Ordering`)
@@ -887,7 +937,7 @@ Oba endpointy: 201, 200 (powtórzenie), 400 (brak klucza, zły klucz, zły JSON)
 private, no-store`.
 
 - Wariant w aktywnej promocji: pozycja i sumy zamówienia gościa mają cenę promocyjną (netto i VAT ze stawki ceny
-  katalogowej), bez kodu Ordering dla promocji.
+  katalogowej), bez kodu Ordering dla promocji; zamówienie z rabatem koszykowym i darmową dostawą ma ich kopie.
 
 - Ceny: treść z dodatkowymi polami (`lines` z innymi ilościami, `totals`, `unitGross`, `price`) daje zamówienie
   z ilościami z koszyka i cenami z Pricing; `expectedTotalGross` niższe (także 0) i wyższe od sumy daje 409

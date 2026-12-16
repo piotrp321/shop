@@ -1,30 +1,41 @@
 <script setup lang="ts">
 import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
+import { CreditCard, Eye, PackageOpen, Truck } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink } from "vue-router";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { can } from "@/auth/permissions";
 import { canExport } from "@/csv/csvExport";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DayRangeFilter from "@/components/list/DayRangeFilter.vue";
+import DateTimeCell from "@/components/list/DateTimeCell.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
+import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
 import ListSelect from "@/components/list/ListSelect.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SelectItem } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { ariaSortOf } from "@/composables/listSort";
 import { useAuthStore } from "@/stores/auth";
-import { type OrderStatus, STATUS_OPTIONS, statusLabel } from "@/orders/format";
-import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
+import { type OrderStatus, PAYMENT_OPTIONS, paymentStateLabel, STATUS_OPTIONS, statusLabel } from "@/orders/format";
+import OrderQueues from "@/orders/OrderQueues.vue";
+import PaymentStateLabel from "@/orders/PaymentState.vue";
+import { DELIVERY_OPTIONS_LOADING as DELIVERY_LOADING, useDeliveryOptions } from "@/orders/useDeliveryOptions";
+import { useOrderQueues } from "@/orders/useOrderQueues";
+import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, type PaymentFilter, REFUND_FILTER_OPTIONS, SEARCH_HINT, useOrderList } from "@/orders/useOrderList";
 import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useOrderList();
+const queues = useOrderQueues();
 const auth = useAuthStore();
+// The filter „Dostawa” needs the names of the methods, read with their permission (every default role that sees the
+// orders has it); without it the list has no such filter.
+const filtersDelivery = computed(() => can(auth.staff, "system.delivery_methods.view"));
+const delivery = useDeliveryOptions(() => filtersDelivery.value);
 // The export is for the roles that may have it (the API checks it again); the warehouse sees the list without it.
 const mayExport = computed(() => canExport(auth.staff, "orders"));
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
@@ -32,42 +43,71 @@ const { search, query, sort, filtered, items, loading, loaded, error, forbidden,
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
 const tableLayout = useMediaQuery("(min-width: 640px)");
 
-const ALL_STATUSES = "all";
+const ALL = "all";
 
-const rangeIds = { from: useId(), to: useId(), error: useId(), hint: useId() };
-// What describes a date field: the reason the range is off, and (on „Do”, which the message names) the error of the range.
-const fromDescription = computed(() => (list.rangeDisabledReason.value === null ? undefined : rangeIds.hint));
-const toDescription = computed(() => [list.rangeDisabledReason.value === null ? null : rangeIds.hint, list.rangeError.value === null ? null : rangeIds.error].filter((id) => id !== null).join(" ") || undefined);
-const statusFilterLabel = computed(() => STATUS_OPTIONS.find((option) => option.value === query.value.status)?.label ?? "Wszystkie");
+const statusFilterLabel = computed(() => STATUS_OPTIONS.find((option) => option.value === query.value.status)?.label ?? "Status");
 
 function selectStatus(value: unknown): void {
   const option = STATUS_OPTIONS.find((candidate) => candidate.value === value);
   list.selectStatus(option === undefined ? null : (option.value as OrderStatus));
 }
 
+// One select for the payment state and the refunds to do: the API takes one of them, so choosing one drops the other.
+// „Zwroty pieniędzy” is the payment state `refund_pending` with the columns of the refund, so the state is not offered twice.
+const PAYMENT_FILTERS: { label: string; value: PaymentFilter }[] = [...PAYMENT_OPTIONS.filter((option) => option.value !== "refund_pending"), ...REFUND_FILTER_OPTIONS];
+const paymentFilterLabel = computed(() => PAYMENT_FILTERS.find((option) => option.value === list.paymentFilter.value)?.label ?? "Płatność");
+const deliveryFilterLabel = computed(() => (query.value.deliveryMethodId === null ? "Dostawa" : (delivery.nameOf(query.value.deliveryMethodId) ?? "Wybrana metoda")));
+// A method the address names but the list of methods does not have (or has not yet) still has to be an option of the select.
+const deliveryOptions = computed(() => {
+  const id = query.value.deliveryMethodId;
+  return id !== null && delivery.nameOf(id) === null ? [...delivery.items.value, { id, name: "Wybrana metoda", active: true }] : delivery.items.value;
+});
+const deliveryHintId = useId();
+
+function selectPayment(value: unknown): void {
+  list.selectPayment(PAYMENT_FILTERS.find((candidate) => candidate.value === value)?.value ?? null);
+}
+
+function selectDelivery(value: unknown): void {
+  list.selectDelivery(value === ALL ? null : String(value));
+}
+
 const refundPending = computed(() => query.value.refund !== null);
-const title = computed(() => (refundPending.value ? "Zwroty do wykonania" : "Zamówienia"));
-const crumbs = computed(() => (refundPending.value ? [{ label: "Zamówienia", to: { name: "orders" } }, { label: "Zwroty do wykonania" }] : [{ label: "Zamówienia" }]));
+const title = computed(() => (refundPending.value ? "Zwroty pieniędzy" : "Zamówienia"));
+const crumbs = computed(() => (refundPending.value ? [{ label: "Zamówienia", to: { name: "orders" } }, { label: "Zwroty pieniędzy" }] : [{ label: "Zamówienia" }]));
 
 const dateOf = (order: OrderListItem) => formatDateTime(order.placedAt);
 const refundAmountOf = (order: OrderListItem) => (order.refund ? formatMoney(order.refund.amount, order.currency) : "—");
 const refundDueOf = (order: OrderListItem) => (order.refund ? formatDateTime(order.refund.dueAt) : "—");
 
-const columns = computed<ListColumn<OrderListItem>[]>(() => [
+const paymentOf = (order: OrderListItem) => paymentStateLabel(order.paymentState).label;
+const deliveryOf = (order: OrderListItem) => (order.deliveryMethodName ?? "—") + (order.pickup ? " (punkt odbioru)" : "");
+
+// The refunds to do are a queue of their own: what to pay back and by when, so the columns of the order that this work
+// does not need (its date, items, amount, payment and delivery) give their place to the amount and the term of the refund.
+const refundColumns: ListColumn<OrderListItem>[] = [
+  { key: "number", header: "Zamówienie", main: true },
+  { key: "customer", header: "Klient" },
+  { key: "refundAmount", header: "Kwota zwrotu", align: "right" },
+  // In the order of this date (the API's own, no `sort` is sent): the earliest first.
+  { key: "refundDue", header: "Termin zwrotu", sort: "ascending" },
+  { key: "status", header: "Status" },
+  { key: "actions", header: "Akcje", align: "right" },
+];
+
+const columns = computed<ListColumn<OrderListItem>[]>(() => refundPending.value ? refundColumns : [
   { key: "number", header: "Numer", main: true },
   { key: "placedAt", header: "Data", hideBelow: "lg", text: dateOf, sort: ariaSortOf(sort.value, "placedAt") },
   { key: "customer", header: "Klient" },
   { key: "items", header: "Pozycje", hideBelow: "lg", align: "right", text: (order) => String(order.itemCount) },
   { key: "total", header: "Kwota", align: "right", sort: ariaSortOf(sort.value, "total") },
+  { key: "payment", header: "Płatność", hideBelow: "lg", text: paymentOf },
   { key: "status", header: "Status" },
-  ...(refundPending.value
-    ? [
-        { key: "refundAmount", header: "Kwota zwrotu", align: "right" as const },
-        // The refunds to do come in the order of this date (the API's own, no `sort` is sent): the earliest first.
-        { key: "refundDue", header: "Termin zwrotu", sort: "ascending" as const },
-      ]
-    : []),
+  { key: "delivery", header: "Dostawa", hideBelow: "xl", text: deliveryOf },
+  { key: "actions", header: "Akcje", align: "right" },
 ]);
+
+const actionsOf = (order: OrderListItem): RowAction[] => [{ key: "view", label: "Zobacz", icon: Eye, to: { name: "order-detail", params: { orderId: order.orderId } } }];
 
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
 
@@ -85,6 +125,15 @@ async function clearFilters() {
       :title="title"
       :crumbs="crumbs"
     />
+    <p
+      v-if="refundPending"
+      data-testid="refunds-description"
+      class="-mt-3 px-3 text-sm text-muted-foreground"
+    >
+      Pieniądze za zwrócony towar i za anulowane opłacone zamówienia, od najbliższego terminu (14 dni od zwrotu albo anulowania).
+    </p>
+
+    <OrderQueues :queues="queues" />
 
     <Card class="gap-0 py-0">
       <ListToolbar
@@ -96,6 +145,7 @@ async function clearFilters() {
         :search-hint="list.searchHint.value"
         :search-rule="SEARCH_HINT"
         :filtered="filtered"
+        :filter-count="list.filterCount.value"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
         :sort="sort"
@@ -108,13 +158,15 @@ async function clearFilters() {
         <template #filters>
           <ListSelect
             label="Status"
-            :model-value="query.status ?? ALL_STATUSES"
+            :icon="Truck"
+            :empty-value="ALL"
+            :model-value="query.status ?? ALL"
             :value-text="statusFilterLabel"
             testid="status-filter"
-            class="md:w-52"
+            class="md:w-44"
             @update:model-value="selectStatus"
           >
-            <SelectItem :value="ALL_STATUSES">
+            <SelectItem :value="ALL">
               Wszystkie
             </SelectItem>
             <SelectItem
@@ -125,90 +177,75 @@ async function clearFilters() {
               {{ option.label }}
             </SelectItem>
           </ListSelect>
-          <fieldset class="flex min-w-0 flex-col gap-1.5">
-            <legend class="mb-1.5 text-sm leading-none font-medium">
-              Data zamówienia
-            </legend>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.from">
-                  Od
-                </Label>
-                <Input
-                  :id="rangeIds.from"
-                  type="date"
-                  data-testid="placed-from"
-                  class="w-40"
-                  :model-value="list.placedFromField.value"
-                  :min="list.dayBounds.value.fromMin"
-                  :max="list.dayBounds.value.fromMax"
-                  :disabled="list.rangeDisabled.value"
-                  :aria-describedby="fromDescription"
-                  @update:model-value="list.setPlacedFrom(String($event ?? ''))"
-                />
-              </div>
-              <div class="flex items-center gap-2">
-                <Label :for="rangeIds.to">
-                  Do
-                </Label>
-                <Input
-                  :id="rangeIds.to"
-                  type="date"
-                  data-testid="placed-to"
-                  class="w-40"
-                  :model-value="list.placedToField.value"
-                  :min="list.dayBounds.value.toMin"
-                  :max="list.dayBounds.value.toMax"
-                  :disabled="list.rangeDisabled.value"
-                  :aria-invalid="list.rangeError.value === null ? undefined : 'true'"
-                  :aria-describedby="toDescription"
-                  @update:model-value="list.setPlacedTo(String($event ?? ''))"
-                />
-              </div>
-            </div>
-            <p
-              :id="rangeIds.hint"
-              role="status"
-              data-testid="range-hint"
-              class="max-w-72 text-xs text-muted-foreground empty:hidden"
-            >
-              {{ list.rangeDisabledReason.value }}
-            </p>
-            <p
-              v-if="list.rangeError.value !== null"
-              :id="rangeIds.error"
-              role="alert"
-              data-testid="range-error"
-              class="max-w-72 text-xs text-destructive"
-            >
-              {{ list.rangeError.value }}
-            </p>
-          </fieldset>
-          <div class="flex items-center gap-2 self-end pb-2">
-            <Switch
-              id="refund-pending"
-              data-testid="refund-pending"
-              :model-value="refundPending"
-              @update:model-value="list.setRefundPending($event === true)"
-            />
-            <Label for="refund-pending">
-              Zwroty do wykonania
-            </Label>
-          </div>
-          <div
-            v-if="refundPending"
-            class="flex items-center gap-2 self-end pb-2"
+          <ListSelect
+            label="Płatność"
+            :icon="CreditCard"
+            :empty-value="ALL"
+            :model-value="list.paymentFilter.value ?? ALL"
+            :value-text="paymentFilterLabel"
+            testid="payment-filter"
+            class="md:w-52"
+            @update:model-value="selectPayment"
           >
-            <Switch
-              id="refund-overdue-only"
-              data-testid="refund-overdue-only"
-              :model-value="list.refundOverdue.value"
-              @update:model-value="list.setRefundOverdue($event === true)"
-            />
-            <Label for="refund-overdue-only">
-              Tylko po terminie
-            </Label>
+            <SelectItem :value="ALL">
+              Wszystkie
+            </SelectItem>
+            <SelectItem
+              v-for="option in PAYMENT_FILTERS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </ListSelect>
+          <div
+            v-if="filtersDelivery"
+            class="flex min-w-0 flex-col gap-1.5"
+          >
+            <ListSelect
+              label="Dostawa"
+              :icon="PackageOpen"
+              :empty-value="ALL"
+              :model-value="query.deliveryMethodId ?? ALL"
+              :value-text="deliveryFilterLabel"
+              testid="delivery-filter"
+              class="md:w-48"
+              :disabled="delivery.loading.value || delivery.error.value !== null"
+              :described-by="delivery.loading.value || delivery.error.value !== null ? deliveryHintId : undefined"
+              @update:model-value="selectDelivery"
+            >
+              <SelectItem :value="ALL">
+                Wszystkie
+              </SelectItem>
+              <SelectItem
+                v-for="method in deliveryOptions"
+                :key="method.id"
+                :value="method.id"
+              >
+                {{ method.name }}{{ method.active ? "" : " (wyłączona)" }}
+              </SelectItem>
+            </ListSelect>
+            <p
+              :id="deliveryHintId"
+              role="status"
+              data-testid="delivery-hint"
+              class="max-w-48 text-xs text-muted-foreground empty:hidden"
+            >
+              {{ delivery.loading.value ? DELIVERY_LOADING : delivery.error.value }}
+            </p>
           </div>
+          <DayRangeFilter
+            :preset="list.dayPreset.value"
+            :from="list.placedFromField.value"
+            :to="list.placedToField.value"
+            :bounds="list.dayBounds.value"
+            :error="list.rangeError.value"
+            :disabled-reason="list.rangeDisabledReason.value"
+            legend="Własny zakres dat zamówienia"
+            @update:preset="list.selectDayPreset"
+            @update:from="list.setPlacedFrom"
+            @update:to="list.setPlacedTo"
+          />
         </template>
         <template #actions>
           <CsvExportButton
@@ -241,9 +278,23 @@ async function clearFilters() {
           >
             {{ row.number }}
           </RouterLink>
+          <span
+            v-if="refundPending"
+            data-testid="placed-at"
+            class="block text-xs whitespace-nowrap text-muted-foreground"
+          >{{ dateOf(row) }}</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <RowActions
+            :name="row.number"
+            :actions="actionsOf(row)"
+          />
         </template>
         <template #cell-placedAt="{ row }">
-          <span data-testid="placed-at">{{ dateOf(row) }}</span>
+          <DateTimeCell
+            testid="placed-at"
+            :moment="row.placedAt"
+          />
         </template>
         <template #cell-customer="{ row }">
           <span
@@ -276,6 +327,21 @@ async function clearFilters() {
             {{ statusLabel(row.status).label }}
           </Badge>
         </template>
+        <template #cell-payment="{ row }">
+          <span data-testid="payment">
+            <PaymentStateLabel :state="row.paymentState" />
+          </span>
+        </template>
+        <template #cell-delivery="{ row }">
+          <span
+            data-testid="delivery"
+            class="block min-w-0 whitespace-normal wrap-anywhere"
+          >{{ row.deliveryMethodName ?? "—" }}<span
+            v-if="row.pickup"
+            data-testid="pickup"
+            class="block text-xs text-muted-foreground"
+          >punkt odbioru</span></span>
+        </template>
         <template #cell-refundAmount="{ row }">
           <span
             data-testid="refund-amount"
@@ -284,7 +350,15 @@ async function clearFilters() {
         </template>
         <template #cell-refundDue="{ row }">
           <div class="flex flex-wrap items-center gap-2">
-            <span data-testid="refund-due">{{ refundDueOf(row) }}</span>
+            <DateTimeCell
+              v-if="row.refund"
+              testid="refund-due"
+              :moment="row.refund.dueAt"
+            />
+            <span
+              v-else
+              data-testid="refund-due"
+            >—</span>
             <Badge
               v-if="row.refund?.overdue"
               data-testid="refund-overdue"
@@ -311,6 +385,13 @@ async function clearFilters() {
               >
                 {{ statusLabel(row.status).label }}
               </Badge>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+              <span data-testid="payment"><PaymentStateLabel :state="row.paymentState" /></span>
+              <span
+                data-testid="delivery"
+                class="text-xs text-muted-foreground"
+              >{{ deliveryOf(row) }}</span>
             </div>
             <div class="min-w-0 text-sm">
               <span

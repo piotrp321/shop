@@ -14,6 +14,7 @@ check: phpstan deptrac cs-check audit
 # only exception is a `config.audit.ignore` entry in composer.json with the advisory id and the reason.
 audit:
 	$(RUN) api composer audit --locked --no-dev --abandoned=report
+	$(RUN) api vendor/bin/phpunit --testsuite unit --filter ComposerAuditConfigTest
 
 phpstan:
 	$(RUN) api vendor/bin/phpstan analyse --memory-limit=1G --no-progress
@@ -41,11 +42,12 @@ PHPUNIT_SUITES = $(if $(findstring --testsuite,$(PHPUNIT_ARGS)),all,unit integra
 # shop_test has tens of thousands of pages with a few live rows, and ANALYZE, which samples at most 30000 pages, then
 # estimates the number of rows (the dashboard tests count three products and read four). TRUNCATE gives a table a new,
 # empty file, so every suite starts from tables of their real size, on a used database too.
-TEST_TABLES = catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, \
+TEST_TABLES = catalog_filterable_parameter, catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, \
 	pricing_variant_price, pricing_price_history, pricing_promotion_variant, pricing_promotion, pricing_discount_code_usage, pricing_discount_code, \
-	ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_return_request_notification, ordering_order_return_notification, ordering_return_request, ordering_order_return, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, \
-	inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, demo_data_verification, \
-	backoffice_transfer_audit, backoffice_export, backoffice_import_error, backoffice_import_key, backoffice_import
+	ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_return_request_notification, ordering_order_return_notification, ordering_order_access_link_notification, ordering_return_request, ordering_order_return, ordering_order_status_change, ordering_order_details_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, \
+	inventory_stock_transfer_line, inventory_stock_transfer, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, invoicing_billing_profile, demo_data_verification, \
+	backoffice_transfer_audit, backoffice_export, backoffice_import_error, backoffice_import_key, backoffice_import, \
+	review_product_review, review_product_rating, customer_address, customer_wishlist_item, backoffice_staff_role, backoffice_staff_access
 
 test: init-test warm-test-cache
 	$(foreach suite,$(PHPUNIT_SUITES),$(RUN) api bin/console dbal:run-sql --env=test 'TRUNCATE $(TEST_TABLES)' && $(RUN) api vendor/bin/phpunit $(if $(filter all,$(suite)),,--testsuite $(suite)) $(PHPUNIT_ARGS) &&) true

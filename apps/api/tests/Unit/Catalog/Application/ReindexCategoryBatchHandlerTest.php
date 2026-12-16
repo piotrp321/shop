@@ -17,6 +17,7 @@ use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
@@ -44,10 +45,12 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
 
     private InMemoryCategoryReindexRuns $runs;
     private InMemorySubtreeProductIds $subtrees;
+    private InMemoryParameterProductIds $withParameter;
     private RecordingProductIndexer $indexer;
     private InMemoryProductOfferFacts $offers;
     private InMemoryProductSearchSource $source;
     private RecordingCategoryReindexBatches $batches;
+    private RecordingProductRefreshBatches $refreshBatches;
     private SpyStorefrontCatalogCache $cache;
     private FixedCatalogClock $clock;
 
@@ -56,10 +59,12 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         $this->runs = new InMemoryCategoryReindexRuns();
         $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, self::CATEGORY, null, 0, false);
         $this->subtrees = new InMemorySubtreeProductIds([self::CATEGORY => self::SUBTREE, self::OTHER_CATEGORY => [self::OUTSIDE]]);
+        $this->withParameter = new InMemoryParameterProductIds();
         $this->indexer = new RecordingProductIndexer();
         $this->offers = new InMemoryProductOfferFacts();
         $this->source = new InMemoryProductSearchSource(array_map(self::snapshot(...), [...self::SUBTREE, self::OUTSIDE]));
         $this->batches = new RecordingCategoryReindexBatches();
+        $this->refreshBatches = new RecordingProductRefreshBatches();
         $this->cache = new SpyStorefrontCatalogCache();
         $this->clock = new FixedCatalogClock();
     }
@@ -241,6 +246,123 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         $this->handle(3);
     }
 
+    public function testAParameterRunReindexesOnlyTheScannedProductsWithTheParameterAndMovesTheCursorToTheLastScanned(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [
+            self::SUBTREE[0] => ['kolor'],
+            self::SUBTREE[1] => ['material'],
+            self::SUBTREE[2] => ['kolor'],
+            self::SUBTREE[3] => ['kolor'],
+        ];
+
+        $this->handle(0);
+
+        self::assertSame([self::SUBTREE[0], self::SUBTREE[2]], $this->indexedIds());
+        self::assertEquals(new CategoryReindexRun(self::RUN, null, self::SUBTREE[2], 1, false, 'kolor'), $this->runs->runs[self::RUN]);
+        self::assertSame([[self::RUN, 1]], $this->batches->sent);
+    }
+
+    public function testAParameterRunWritesAtMostTheBatchSizeAndTheCursorStopsBeforeTheNextMatch(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [
+            self::SUBTREE[0] => ['kolor'],
+            self::SUBTREE[1] => ['kolor'],
+            self::SUBTREE[2] => ['kolor'],
+            self::SUBTREE[3] => ['kolor'],
+        ];
+
+        $this->handle(0);
+
+        // A scan of three with a batch of two: the third match waits for the next batch.
+        self::assertSame([self::SUBTREE[0], self::SUBTREE[1]], $this->indexedIds());
+        self::assertEquals(new CategoryReindexRun(self::RUN, null, self::SUBTREE[1], 1, false, 'kolor'), $this->runs->runs[self::RUN]);
+    }
+
+    public function testAParameterRunScanWithoutMatchesStillAdvancesAndTheNullCursorFinishesIt(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [
+            self::SUBTREE[0] => ['material'],
+            self::SUBTREE[1] => ['material'],
+            self::SUBTREE[2] => ['material'],
+            self::SUBTREE[3] => ['kolor'],
+        ];
+
+        $this->handle(0);
+
+        self::assertSame([], $this->indexer->indexed);
+        self::assertEquals(new CategoryReindexRun(self::RUN, null, self::SUBTREE[2], 1, false, 'kolor'), $this->runs->runs[self::RUN]);
+        self::assertSame([[self::RUN, 1]], $this->batches->sent);
+        self::assertSame(0, $this->cache->invalidations);
+
+        $this->handle(1);
+        self::assertSame([self::SUBTREE[3]], $this->indexedIds());
+        $this->handle(2);
+
+        self::assertTrue($this->runs->runs[self::RUN]->finished);
+        self::assertSame([[self::RUN, 1], [self::RUN, 2]], $this->batches->sent);
+        self::assertSame(1, $this->cache->invalidations);
+    }
+
+    public function testAPriceRefreshStepSendsTheProductsToTheIndexInBatchesAndMovesTheRunOn(): void
+    {
+        $this->startPriceRefreshRun();
+
+        $this->handle(0);
+
+        self::assertSame([[self::RUN, 0, [self::SUBTREE[0], self::SUBTREE[1]]], [self::RUN, 1, [self::SUBTREE[2]]]], $this->refreshBatches->sent);
+        self::assertSame([], $this->indexedIds(), 'the workers of the index write them, not the step');
+        self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[2], 1, false, null, true), $this->runs->runs[self::RUN]);
+        self::assertSame([[self::RUN, 1]], $this->batches->sent);
+        self::assertSame(0, $this->cache->invalidations);
+    }
+
+    public function testTheLastPriceRefreshStepFinishesTheRunWithoutInvalidatingTheCatalog(): void
+    {
+        $this->startPriceRefreshRun();
+        $this->handle(0);
+
+        $this->handle(1);
+
+        // The numbers of the batches go on from the first step (two batches per step).
+        self::assertSame([[self::RUN, 2, [self::SUBTREE[3], self::SUBTREE[4]]]], \array_slice($this->refreshBatches->sent, 2));
+        self::assertTrue($this->runs->runs[self::RUN]->finished);
+        self::assertSame([[self::RUN, 1]], $this->batches->sent, 'no further step');
+        self::assertSame(0, $this->cache->invalidations, 'only the prices of these products changed');
+    }
+
+    public function testAPriceRefreshOfACategoryWithoutProductsFinishesInItsFirstStep(): void
+    {
+        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, 'c0000000-0000-4000-8000-000000000009', null, 0, false, null, true);
+
+        $this->handle(0);
+
+        self::assertSame([], $this->refreshBatches->sent);
+        self::assertTrue($this->runs->runs[self::RUN]->finished);
+    }
+
+    public function testAPriceRefreshStepOfAnotherBatchNumberChangesNothing(): void
+    {
+        $this->startPriceRefreshRun();
+
+        $this->handle(1);
+
+        self::assertSame([], $this->refreshBatches->sent);
+        self::assertFalse($this->runs->runs[self::RUN]->finished);
+    }
+
+    private function startPriceRefreshRun(): void
+    {
+        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, self::CATEGORY, null, 0, false, null, true);
+    }
+
+    private function startParameterRun(): void
+    {
+        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, null, null, 0, false, 'kolor');
+    }
+
     private function handle(int $batch): void
     {
         $this->handler()(new ReindexCategoryBatch(self::RUN, $batch));
@@ -251,11 +373,14 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         return new ReindexCategoryBatchHandler(
             $this->runs,
             $this->subtrees,
-            new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock),
+            $this->withParameter,
+            new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock, new InMemoryProductRatings()),
             $this->batches,
+            $this->refreshBatches,
             $this->cache,
             $this->clock,
             2,
+            3,
         );
     }
 

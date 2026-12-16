@@ -7,7 +7,8 @@
 #          `appendable`, read from the file). Only the keys the file lacks are added, with random values; the sealed
 #          values that are there are never touched (they could not be recreated anyway: the data on the volumes was
 #          initialized with them). EXPORTER_DB_PASSWORD is also sealed into shop-exporter.yaml (the key POSTGRES_EXPORTER_DSN, the
-#          DSN of the role exporter with the same password): Alloy reads that one Secret and not shop-secrets. The two files are
+#          DSN of the role exporter with the same password), and so are REDIS_PASSWORD and ELASTICSEARCH_EXPORTER_PASSWORD (the
+#          same keys, the same values): Alloy reads that one Secret and not shop-secrets. The two files are
 #          made in one run; a sealed password cannot be read back, so with the password in shop-secrets.yaml and no
 #          shop-exporter.yaml the script stops (remove the line EXPORTER_DB_PASSWORD and run it again).
 #   brevo  shop-brevo-smtp.yaml: BREVO_SMTP_LOGIN and BREVO_SMTP_PASSWORD of Brevo SMTP, asked for on the terminal.
@@ -221,8 +222,9 @@ seal_shop() {
   exporter=shop-exporter
   exporter_dsn_new=""
   exporter_redis_new=""
+  exporter_es_new=""
   added=""
-  # Alloy reads the DSN of the role exporter and the password of Redis from the Secret shop-exporter, not from shop-secrets (a Role
+  # Alloy reads the DSN of the role exporter, the password of Redis and the one of the Elasticsearch user exporter from the Secret shop-exporter, not from shop-secrets (a Role
   # cannot give one key of a Secret, and shop-secrets holds the passwords of the databases). Each holds the same value as its key in
   # shop-secrets, so the two are sealed together, from the one random value: a sealed value cannot be read back, so a key of
   # shop-exporter missing next to its sealed key of shop-secrets is an error. The other key of shop-exporter stays as it is.
@@ -230,6 +232,7 @@ seal_shop() {
   [ ! -f "$out_dir/$exporter.yaml" ] || existing_pairs "$out_dir/$exporter.yaml" "$exporter" Opaque "$work/$exporter.old"
   exporter_check EXPORTER_DB_PASSWORD POSTGRES_EXPORTER_DSN "the migration sets the new password of the role exporter"
   exporter_check REDIS_PASSWORD REDIS_PASSWORD "Redis takes the new password when its pod starts again"
+  exporter_check ELASTICSEARCH_EXPORTER_PASSWORD ELASTICSEARCH_EXPORTER_PASSWORD "Elasticsearch takes the new password when its pod starts again"
   init_env_keys > "$work/keys"
   [ -s "$work/keys" ] || fail "no keys found in infra/scripts/init-env.sh"
   while read -r key prefix bytes; do
@@ -237,15 +240,16 @@ seal_shop() {
     [ "$prefix" != "-" ] || prefix=""
     random="$(random_hex "$bytes")" || exit 1
     add_pair "$work/$name.pairs" "$key" "$name" "$prefix$random"
-    # Two values are sealed a second time, in the Secret shop-exporter (below).
+    # Three values are sealed a second time, in the Secret shop-exporter (below).
     case "$key" in
       EXPORTER_DB_PASSWORD) exporter_dsn_new="postgresql://exporter:$prefix$random@postgres.$namespace.svc.cluster.local:5432/postgres?sslmode=disable" ;;
       REDIS_PASSWORD) exporter_redis_new="$prefix$random" ;;
+      ELASTICSEARCH_EXPORTER_PASSWORD) exporter_es_new="$prefix$random" ;;
     esac
     random=""
     added="$added $key"
   done < "$work/keys"
-  if [ -n "$exporter_dsn_new$exporter_redis_new" ]; then
+  if [ -n "$exporter_dsn_new$exporter_redis_new$exporter_es_new" ]; then
     : > "$work/$exporter.pairs"
     exporter_keys=""
     if [ -n "$exporter_dsn_new" ]; then
@@ -260,8 +264,14 @@ seal_shop() {
     else
       grep "^REDIS_PASSWORD$tab" "$work/$exporter.old" >> "$work/$exporter.pairs"
     fi
-    grep -v -e "^POSTGRES_EXPORTER_DSN$tab" -e "^REDIS_PASSWORD$tab" "$work/$exporter.old" >> "$work/$exporter.pairs" || true
-    exporter_dsn_new="" exporter_redis_new=""
+    if [ -n "$exporter_es_new" ]; then
+      add_pair "$work/$exporter.pairs" ELASTICSEARCH_EXPORTER_PASSWORD "$exporter" "$exporter_es_new"
+      exporter_keys="$exporter_keys ELASTICSEARCH_EXPORTER_PASSWORD (the one of shop-secrets)"
+    else
+      grep "^ELASTICSEARCH_EXPORTER_PASSWORD$tab" "$work/$exporter.old" >> "$work/$exporter.pairs"
+    fi
+    grep -v -e "^POSTGRES_EXPORTER_DSN$tab" -e "^REDIS_PASSWORD$tab" -e "^ELASTICSEARCH_EXPORTER_PASSWORD$tab" "$work/$exporter.old" >> "$work/$exporter.pairs" || true
+    exporter_dsn_new="" exporter_redis_new="" exporter_es_new=""
     write_file "$exporter" Opaque "$work/$exporter.yaml" "$work/$exporter.pairs"
     stage "$exporter"
     echo "seal-secrets: $exporter.yaml gets the keys:$exporter_keys"

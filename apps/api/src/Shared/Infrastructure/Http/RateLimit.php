@@ -33,6 +33,7 @@ final class RateLimit
     public const string INVOICE_DOWNLOAD = 'invoice_download';
     public const string INVOICE_RESEND = 'invoice_resend';
     public const string RETURN_REQUEST = 'return_request';
+    public const string REVIEW_WRITE = 'review_write';
 
     /** `guest:<address>` (ClientIp). */
     public const string BY_GUEST = 'guest';

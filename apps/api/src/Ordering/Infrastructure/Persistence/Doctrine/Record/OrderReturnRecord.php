@@ -22,6 +22,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'ordering_order_return_request_id_key', columns: ['request_id'])]
 // DBAL requires an index with exactly the foreign key column; the unique (order_id, sequence) does not fulfil it.
 #[ORM\Index(name: 'ordering_order_return_order_id_idx', columns: ['order_id'])]
+// The rebuild of the refunds of the hourly sales by the moment of their completion.
+#[ORM\Index(name: 'ordering_order_return_refund_completed_at_idx', columns: ['refund_completed_at'], options: ['where' => '(refund_completed_at IS NOT NULL)'])]
 class OrderReturnRecord
 {
     #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]

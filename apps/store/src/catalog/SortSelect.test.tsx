@@ -16,7 +16,7 @@ afterEach(cleanup);
 const select = () => screen.getByRole("combobox", { name: "Sortuj" }) as HTMLSelectElement;
 const setup = (basePath: string, state: Partial<ListingState> = {}) =>
   render(
-    <ListingProvider basePath={basePath} state={{ options: [], ...state }}>
+    <ListingProvider basePath={basePath} state={{ options: [], brands: [], parameters: [], ...state }}>
       <SortSelect />
     </ListingProvider>,
   );
@@ -24,40 +24,40 @@ const labels = () => [...select().options].map((option) => option.textContent);
 
 describe("SortSelect", () => {
   it("lists the sorts, with „Trafność” only for a phrase", () => {
-    setup("/szukaj", { q: "kurtka", options: [] });
+    setup("/szukaj", { q: "kurtka", options: [], brands: [], parameters: [] });
     expect(labels()).toEqual(["Trafność", "Nazwa A–Z", "Cena rosnąco", "Cena malejąco", "Najnowsze"]);
     cleanup();
-    setup("/", { options: [] });
+    setup("/", { options: [], brands: [], parameters: [] });
     expect(labels()).toEqual(["Nazwa A–Z", "Cena rosnąco", "Cena malejąco", "Najnowsze"]);
   });
 
   it("selects the default sort without `sort`: relevance with a phrase, name otherwise", () => {
-    setup("/szukaj", { q: "kurtka", options: [] });
+    setup("/szukaj", { q: "kurtka", options: [], brands: [], parameters: [] });
     expect(select().value).toBe("trafnosc");
     cleanup();
-    setup("/", { options: [] });
+    setup("/", { options: [], brands: [], parameters: [] });
     expect(select().value).toBe("nazwa");
   });
 
   it("selects the sort of the address", () => {
-    setup("/", { sort: "cena-malejaco", options: [] });
+    setup("/", { sort: "cena-malejaco", options: [], brands: [], parameters: [] });
     expect(select().value).toBe("cena-malejaco");
   });
 
   it("belongs to the filter form, so it is sent with „Pokaż wyniki” without JavaScript", () => {
-    setup("/", { options: [] });
+    setup("/", { options: [], brands: [], parameters: [] });
     expect(select().getAttribute("name")).toBe("sort");
     expect(select().getAttribute("form")).toBe("listing-filters");
   });
 
   it("navigates at once on a change, keeping the filters and the phrase and dropping the page", () => {
-    setup("/szukaj/kurtka", { q: "kurtka", options: ["Kolor:czarne"], available: "1", page: "3" });
+    setup("/szukaj/kurtka", { q: "kurtka", options: ["Kolor:czarne"], brands: [], parameters: [], available: "1", page: "3" });
     fireEvent.change(select(), { target: { value: "cena-rosnaco" } });
     expect(push).toHaveBeenCalledExactlyOnceWith("/szukaj/kurtka?sort=cena-rosnaco&dostepne=1&o=Kolor%3Aczarne");
   });
 
   it("leaves `sort` out when the default sort is chosen", () => {
-    setup("/bieganie", { sort: "cena-rosnaco", options: [] });
+    setup("/bieganie", { sort: "cena-rosnaco", options: [], brands: [], parameters: [] });
     fireEvent.change(select(), { target: { value: "nazwa" } });
     expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie");
   });
