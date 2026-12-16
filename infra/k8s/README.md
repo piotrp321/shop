@@ -527,9 +527,7 @@ Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie
 
 Pomiar `make -C infra/k8s load` działa na jednorazowym klastrze k3d na komputerze użytkownika, nie na serwerze
 (`docs/features/hardening/spec.md`, „Testy obciążeniowe”; dane: `docs/features/demo-data/spec.md`, „k3d”). Opcje, pliki
-wyniku: komentarz celu w `Makefile` i nagłówek `scripts/load.sh`. Kody wyjścia (pełna lista przyczyn w nagłówku
-skryptu): 0 pomiar wykonany, 2 środowisko nie nadaje się do pomiaru (przed pomiarem, z komunikatem), 1 inny błąd (k6,
-build, uśpienie hosta w trakcie przebiegu), 130 po Ctrl-C, 143 po TERM. Dane w skali na serwerze generują
+wyniku i kody wyjścia: komentarz celu w `Makefile` i nagłówek `scripts/load.sh` (jedyne źródło kodów). Dane w skali na serwerze generują
 osobne cele `generate`, `open` i `close` (niżej).
 
 Profile `prod`, `ci` i `load` chartu mają zawieszony CronJob `demo-data` (`suspend: true`), który sam nigdy się nie

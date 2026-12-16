@@ -761,8 +761,11 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   Na innych systemach cel nic nie blokuje i bez błędu, a `environment.txt` w linii `sleep lock:` mówi, co zrobiono. Na końcu cel szuka przerw w odczytach, które sam zbiera (`node-stats.log` od chwili, gdy klaster jest gotowy,
   oraz koniec przebiegu): odstęp dłuższy niż 120 s to uśpienie. Przerwy trafiają do `environment.txt` (linia `host sleep:`, także gdy ich nie było) i jako ostrzeżenie na
   standardowe wyjście błędów, a przebieg doprowadzony do końca kończy się kodem 1, nie 0: wyniki zostają w `LOAD_OUT`,
-  ale czasów nie wolno używać. Przebieg, który i tak padł (kod 2), zachowuje swój kod i tylko nazywa przerwę.
-  INT kończy przebieg kodem 130, a TERM kodem 143 (klaster usunięty w obu przypadkach).
+  ale czasów nie wolno używać. Przebieg, który i tak padł, zachowuje swój kod i tylko nazywa przerwę. Kody wyjścia
+  (także INT i TERM): nagłówek `scripts/load.sh`.
+- **Odporność przebiegu.** Cel na starcie usuwa kontener k6 i `environment.txt` po poprzednim przebiegu tego worktree
+  (zabity SIGKILL nie sprząta), a pod generatora, którego scheduler nie może umieścić (`Unschedulable`), kończy przebieg
+  od razu (kod 2), nie dopiero po limicie Joba.
 - Wynik `load` zawiera czasy kroków generatora i rozmiary tabel i indeksów (do raportu).
 
 ### Pomiar k6 (część 2)

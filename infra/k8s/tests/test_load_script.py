@@ -73,6 +73,8 @@ case "$1" in
               case "$*" in *metadata.name*) printf '%s\n' "$job" ;; *) printf '%s\n' "${job#*=}" ;; esac
             done ;;
           # name generation observedGeneration spec status updated ready available; api-profiler has no replicas, so no counters.
+          # The PodScheduled condition of the pod of the Job of the generator as "<status> <reason>"; STUB_POD_SCHEDULED=False\ Unschedulable.
+          *"get pods"*"job-name=demo-data-load"*) printf '%s\n' "${STUB_POD_SCHEDULED:-True }" ;;
           *"get deployments"*) printf 'api 1 1 1 1 1 1 1\napi-profiler 1 1 0    \n' ;;
           *"get statefulsets"*) printf '1 1\n' ;;
           *"get service traefik"*) printf '30080' ;;
@@ -631,6 +633,12 @@ class LoadScript(unittest.TestCase):
         self.assert_ends_with_2_and_the_cluster_is_deleted(result, "generator", "2 s", "still generating the products")
         self.assertEqual([], self.update_calls())
 
+    def test_a_pod_of_the_generator_that_cannot_be_scheduled_ends_with_2_at_once_and_not_at_the_deadline(self):
+        result = self.run_data(STUB_DATA_JOB="", STUB_POD_SCHEDULED="False Unschedulable", LOAD_DATA_TIMEOUT="3600")
+        self.assert_ends_with_2_and_the_cluster_is_deleted(result, "cannot be scheduled")
+        self.assertNotIn("did not finish", result.stderr)
+        self.assertEqual([], self.update_calls())
+
     def test_the_chunks_that_cannot_be_read_end_with_2_and_the_cluster_is_deleted(self):
         for env in ({"STUB_CHUNKS_STATUS": "22"}, {"STUB_CHUNKS": INDEX_HEAD + "</sitemapindex>\n"}, {"STUB_CHUNKS": "<html>bad gateway</html>"}):
             with self.subTest(env=env):
@@ -970,6 +978,19 @@ class LoadScript(unittest.TestCase):
         self.assertEqual(2, result.returncode, result.stderr)
         self.assertIn("not ready", result.stderr)
         self.assertNotIn("slept", result.stderr)
+
+    def test_the_environment_of_an_earlier_run_is_removed_so_that_no_pause_is_written_to_it(self):
+        """A run that fails before environment.txt is written must not leave the file of an earlier run to the line `host sleep:`."""
+        (self.out / "environment.txt").write_text("date: an earlier run\n")
+        result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", STUB_READY="")
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse((self.out / "environment.txt").exists())
+
+    def test_the_k6_container_of_an_earlier_run_is_removed_before_anything_is_made(self):
+        """A run killed with SIGKILL leaves its container k6-<cluster>; the same name would make the next docker run exit 125."""
+        result = self.run_load(LOAD_OUT=str(self.out), LOAD_TIMEOUT="2", STUB_READY="")
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertLess(self.index_of("rm -f k6-ld-loadtest"), self.index_of("cluster create"))
 
     # -----------------------------------------------------------------------------------------------------------------
     # The lock of the sleep of the host (caffeinate on macOS)
