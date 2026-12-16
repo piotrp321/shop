@@ -8,6 +8,7 @@ use App\Shared\Domain\Event\DomainEvent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 use Symfony\Component\Yaml\Yaml;
@@ -23,6 +24,9 @@ use Symfony\Component\Yaml\Yaml;
  * deterministic). `unserialize` does not call the constructor: a field added to a `readonly` class stays
  * uninitialized and an unknown field fails, so a changed shape must be a new class, sent only in the version after
  * the one that handles it.
+ *
+ * One record of a message read back from `failed` (variant "failed", FinalizeSearchRebuild) pins the envelope that
+ * messenger:failed:retry decodes, with the SentToFailureTransportStamp that names the transport it goes back to.
  *
  * Records are only added, never overwritten. A new class (or a Symfony stamp whose serialization changed) gets a
  * record next to the old ones. A record of a class that is gone from the code is removed together with its handler.
@@ -65,6 +69,14 @@ final class MessageVersionCompatibilityTest extends KernelTestCase
                 if (str_starts_with($object::class, 'App\\')) {
                     self::assertAllPropertiesInitialized($object, $label);
                 }
+            }
+            if ('failed' === $record['variant']) {
+                // A message read back from `failed` (messenger:failed:retry) goes again to the transport it failed on.
+                self::assertSame(
+                    self::routing()[$class] ?? null,
+                    $envelope->last(SentToFailureTransportStamp::class)?->getOriginalReceiverName(),
+                    $label.': the transport the message failed on is lost',
+                );
             }
         }
     }
@@ -152,10 +164,8 @@ final class MessageVersionCompatibilityTest extends KernelTestCase
      */
     private static function discoverMessageClasses(): array
     {
-        /** @var array{framework: array{messenger: array{routing: array<string, string>}}} $config */
-        $config = Yaml::parseFile(\dirname(__DIR__, 4).'/config/packages/messenger.yaml');
         $classes = [];
-        foreach (array_keys($config['framework']['messenger']['routing']) as $routed) {
+        foreach (array_keys(self::routing()) as $routed) {
             if (class_exists($routed)) {
                 $classes[] = $routed;
             }
@@ -178,6 +188,17 @@ final class MessageVersionCompatibilityTest extends KernelTestCase
         sort($classes);
 
         return $classes;
+    }
+
+    /**
+     * @return array<string, string> the transport of each class routed in messenger.yaml
+     */
+    private static function routing(): array
+    {
+        /** @var array{framework: array{messenger: array{routing: array<string, string>}}} $config */
+        $config = Yaml::parseFile(\dirname(__DIR__, 4).'/config/packages/messenger.yaml');
+
+        return $config['framework']['messenger']['routing'];
     }
 
     /**
