@@ -64,7 +64,6 @@ final class CatalogCases
     {
         yield from self::filters(self::PRODUCTS);
         yield from ValidatorRows::perPage(self::PRODUCTS, null, InputContractFixtures::NONE, 48);
-        yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'perPage', 'perPage=1.5', 'perPage=48', 'perPage=1.5', [['perPage', ValidatorRows::TYPE]]);
         foreach (['sort[]=x' => ValidatorRows::TYPE, 'sort=cheapest' => ValidatorRows::CHOICE] as $invalid => $title) {
             yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'sort', $invalid, 'sort=price_asc', $invalid, [['sort', $title]]);
         }

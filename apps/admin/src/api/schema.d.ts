@@ -3718,8 +3718,6 @@ export interface components {
         ExportListQuery: {
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default all
              * @enum {string}
@@ -3729,6 +3727,8 @@ export interface components {
             type: string | null;
             /** @default null */
             status: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
@@ -4228,8 +4228,6 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default null
              * @enum {string|null}
@@ -4249,6 +4247,8 @@ export interface components {
              * @enum {string|null}
              */
             imageSize: "listing" | null;
+            /** @default 25 */
+            perPage: number;
         };
         ProductSearchStatusQuery: {
             /**
@@ -4642,8 +4642,6 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default null
              * @enum {string|null}
@@ -4653,6 +4651,8 @@ export interface components {
             productId: string | null;
             /** @default null */
             warehouseId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
@@ -4879,10 +4879,10 @@ export interface components {
             sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             customerId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The corrected buyer of the current invoice of an order. */
         CorrectBuyerRequest: {
@@ -4964,8 +4964,6 @@ export interface components {
             sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * Format: date
              * @default null
@@ -4985,6 +4983,8 @@ export interface components {
             payment: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded" | null;
             /** @default null */
             deliveryMethodId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         BackofficeReturnRequestListQuery: {
             /**
@@ -4999,12 +4999,12 @@ export interface components {
             kind: "withdrawal" | "complaint" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             q: string | null;
             /** @default null */
             customerId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The corrected contact, shipping address or pickup point and billing details of an order before its shipment, based on the version of the order the staff member saw. */
         ChangeOrderDetailsRequest: {
@@ -5293,10 +5293,10 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             productId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A new gross price, based on the version of the price the staff member saw. */
         ChangePriceRequest: {
@@ -5351,7 +5351,7 @@ export interface components {
         /** @description A new promotion. */
         PromotionRequest: {
             /**
-             * @description 1 to 100 characters once trimmed, without control characters.
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example Jesień w górach
              */
             name: string;
@@ -5408,7 +5408,7 @@ export interface components {
         /** @description A promotion as it should be. Once started only the name and the end may differ from the stored values. */
         RevisePromotionRequest: {
             /**
-             * @description 1 to 100 characters once trimmed, without control characters.
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example Jesień w górach
              */
             name: string;
@@ -5475,10 +5475,10 @@ export interface components {
             status: "pending" | "approved" | "rejected" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             productId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {

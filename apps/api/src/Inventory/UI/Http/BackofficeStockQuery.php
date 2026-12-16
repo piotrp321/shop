@@ -14,7 +14,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 /**
  * Query string of GET /api/v1/admin/stock. The violation messages never contain the submitted value.
  */
-final readonly class BackofficeStockQuery
+final class BackofficeStockQuery
 {
     /** Longer than any cursor the API hands out (a name of 200 characters in JSON and base64url). */
     public const int MAX_CURSOR_LENGTH = 2048;
@@ -41,28 +41,31 @@ final readonly class BackofficeStockQuery
             new TextCharacters(message: self::BAD_TERM),
             new Assert\Length(min: 2, max: 100, normalizer: [Text::class, 'normalize']),
         ])]
-        public ?string $q = null,
+        public readonly ?string $q = null,
         #[Assert\NotBlank(allowNull: true)]
         #[Assert\Uuid]
-        public ?string $category = null,
+        public readonly ?string $category = null,
         // A string checked by validateSort: a value of another kind (`sort[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
-        public mixed $sort = null,
+        public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: ListBackofficeStock::MAX_PER_PAGE)]
-        public int $perPage = ListBackofficeStock::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
         // A string checked by validateLevel: a value of another kind (`level[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: self::LEVELS, nullable: true)]
-        public mixed $level = null,
+        public readonly mixed $level = null,
         // A UUID checked by validateProductId: a value of another kind (`productId[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', nullable: true)]
-        public mixed $productId = null,
+        public readonly mixed $productId = null,
         // A UUID checked by validateWarehouseId: a value of another kind (`warehouseId[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', nullable: true)]
-        public mixed $warehouseId = null,
+        public readonly mixed $warehouseId = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: ListBackofficeStock::MAX_PER_PAGE)]
+    public int $perPage = ListBackofficeStock::DEFAULT_PER_PAGE;
 
     /**
      * The phrase the list searches for: `q` trimmed by the rule of texts, null without `q`.
