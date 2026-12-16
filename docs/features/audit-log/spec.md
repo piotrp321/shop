@@ -232,7 +232,7 @@ w tamtym zgłoszeniu.
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | **przyjęta 2026-12-16: znacznik, 1 rok** (zasady w „Wpis” i „Skala i retencja”) |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | **przyjęta 2026-12-16: A** (zasady w „Odczyt”) |
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | **przyjęta 2026-12-16: A, wygaśnięcie 7 dni** (zasady w „Eksport”) |
-| D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | A: natywne zdarzenia Keycloaka realmu `backoffice` z wygasaniem, czytane w Keycloaku; B: poza epikiem | do ustalenia po D2–D6 | czeka |
+| D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | Stan: realm `backoffice` już zapisuje zdarzenia użytkownika i administracyjne (`eventsEnabled`, `adminEventsEnabled`, typy haseł i TOTP, retencja 30 dni, `docs/features/identity-hardening/spec.md`, D6), a listener `jboss-logging` wysyła je z maskowaniem do logów. A: zostawić w Keycloaku, spec AUDIT-LOG tylko na nie wskazuje; B: retencja zdarzeń realmu `backoffice` 1 rok jak audyt (zmiana decyzji D6 identity-hardening); C: kopiować zdarzenia do `backoffice_audit_entry` (nowe zadanie, sprzeczne z D2) | A | czeka |
 
 ## Wymagania i sprawdzenie (po akceptacji)
 
