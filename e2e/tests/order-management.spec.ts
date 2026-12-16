@@ -141,8 +141,8 @@ test("support cancels a customer's paid order with a note, the panel shows the r
     await expect(admin.getByRole("heading", { level: 1, name: `Zamówienie ${number}` }), "the button is gone").toBeFocused();
     await expect(admin.getByTestId("status"), "completing the refund does not change the status").toHaveText("Anulowane");
 
-    // It is gone from the refunds to do (the menu item opens the list with the switch on, from the address).
-    await backToOrders(admin);
+    // It is gone from the refunds to do (the crumb returns to the list it was opened from, the menu item opens it anew).
+    await backToOrders(admin, "Zwroty pieniędzy");
     await openMenuItem(admin, "Zwroty pieniędzy", "Zamówienia");
     await admin.getByRole("searchbox", { name: "Szukaj po numerze zamówienia lub e-mailu" }).fill(number);
     await admin.getByRole("searchbox", { name: "Szukaj po numerze zamówienia lub e-mailu" }).press("Enter");
