@@ -74,7 +74,9 @@ fi
 shift # kubectl
 echo "kubectl $*" >> /tmp/fake/log
 case "$1" in
-  apply) shift; [ "$1" = -f ] && echo "applied $(basename "$2") $(sha256sum < "$2" | cut -d' ' -f1)" >> /tmp/fake/log ;;
+  apply) shift; [ "$1" = -f ] && echo "applied $(basename "$2") $(sha256sum < "$2" | cut -d' ' -f1)" >> /tmp/fake/log
+    # a real apply of a Secret that exists fails on the metadata of another cluster
+    if [ "$1" = -f ] && grep -Eq '^[[:space:]-]*(resourceVersion|uid|creationTimestamp): .' "$2"; then echo "stale-metadata $(basename "$2")" >> /tmp/fake/log; fi ;;
   get) [ "$2" = --raw ] && cat /tmp/fake/cert.pem ;;
 esac
 exit 0
@@ -245,6 +247,27 @@ metadata:
 YAML
 run "$fake/payload-list"
 if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.yaml' "$fake/log"; then ok "a backup in the format of the runbook (a List of Secrets) is accepted and applied"; else fail "list backup" "status $status: $(tail -n 3 "$fake/out")"; fi
+
+# --- a backup with the metadata of the old cluster is applied without it (a repeated run must not conflict) --------
+
+clean_system
+cp -R "$payload" "$fake/payload-meta"
+cat > "$fake/payload-meta/sealed-secrets-key.yaml" << YAML
+apiVersion: v1
+kind: Secret
+metadata:
+  creationTimestamp: "2026-12-10T10:00:00Z"
+  labels:
+    sealedsecrets.bitnami.com/sealed-secrets-key: active
+  name: sealed-secrets-key7xk2p
+  namespace: kube-system
+  resourceVersion: "4711"
+  uid: 0b9c2a1e-0000-4000-8000-000000000000
+data:
+  tls.key: $KEY_MATERIAL
+YAML
+run "$fake/payload-meta"
+if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.yaml' "$fake/log" && ! grep -q '^stale-metadata' "$fake/log"; then ok "resourceVersion, uid and creationTimestamp of the backup are not applied"; else fail "stale metadata" "status $status: $(grep -E 'stale|applied sealed' "$fake/log")"; fi
 
 # --- the certificate of the repository against the controller's, before the root ---------------------------------
 
