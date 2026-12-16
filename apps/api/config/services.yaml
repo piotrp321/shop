@@ -147,6 +147,7 @@ parameters:
         - ordering_backoffice_orders
         - ordering_backoffice_customers
         - ordering_sales_report
+        - backoffice_audit_entries
     # The routes of the tests that have the `http_long` profile as well (the test environment sets them).
     app.database_timeouts.test_long_routes: []
 
