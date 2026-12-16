@@ -646,7 +646,7 @@ describe("useStockList: receipts and corrections", () => {
       respond(409, { status: 409, detail: "Ten klucz został użyty dla innego przyjęcia." });
       serve({ c1: { items: [item("A", { stock: { physical: 15, reserved: 4, available: 11, level: "in_stock", version: 4, updatedAt: "2026-11-02T13:00:00+00:00" } })], next: null } });
 
-      expect(await list.receiveStock("var-A", receipt)).toEqual({ status: "failed", message: "Ten klucz został użyty dla innego przyjęcia." });
+      expect(await list.receiveStock("var-A", receipt)).toEqual({ status: "failed", message: "Ten klucz został użyty dla innego przyjęcia. Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie." });
       expect(queries().at(-1)).toEqual({ perPage: 10, after: "c1" });
       expect(list.rows.value[0]!.stock).toMatchObject({ physical: 15, version: 4 });
     });
@@ -656,7 +656,7 @@ describe("useStockList: receipts and corrections", () => {
       respond(409, { status: 409, detail: "Ten klucz został użyty dla innego przyjęcia." });
       serve({}, 500);
 
-      expect(await list.receiveStock("var-A", receipt)).toEqual({ status: "failed", message: "Ten klucz został użyty dla innego przyjęcia." });
+      expect(await list.receiveStock("var-A", receipt)).toEqual({ status: "failed", message: "Ten klucz został użyty dla innego przyjęcia. Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie." });
     });
 
     it("says the staff member may not receive stock on a 403", async () => {

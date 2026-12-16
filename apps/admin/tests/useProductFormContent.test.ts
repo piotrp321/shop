@@ -516,7 +516,27 @@ describe("the brand, the description and the parameters of the product form", ()
       expect(form.dirty.value).toBe(true);
     });
 
-    it("keeps the strict comparison of the old fields: a trimmed space in the name does not match, whatever the new fields are", async () => {
+    it("is the same when the name, the short description and the texts of the images, axes and values have edges that the server trimmed (T2)", async () => {
+      const form = await checkSaved(
+        (current) => {
+          current.form.value.name = " Pierwsza\u200B ";
+          current.form.value.shortDescription = "\u00A0Lekkie buty.\n";
+          current.form.value.images = [{ ...current.form.value.images[0]!, alt: " Widok z boku\u200B" }];
+          current.form.value.variantAxes = [" Kolor "];
+          current.form.value.variants = [{ ...current.form.value.variants[0]!, values: ["\u00A0Czerwony "] }];
+        },
+        served({
+          shortDescription: "Lekkie buty.",
+          images: [{ ...view().images[0]!, alt: "Widok z boku" }],
+          variantAxes: ["Kolor"],
+          variants: [{ ...view().variants[0]!, values: ["Czerwony"] }],
+        }),
+      );
+
+      matched(form);
+    });
+
+    it("keeps the comparison strict where the server has an edge the API would have trimmed: it does not match, whatever the other fields are", async () => {
       notMatched(await checkSaved(setBrand(" Inna "), served({ brand: "Inna", name: "Pierwsza " })));
       notMatched(await checkSaved(setBrand(" Inna "), served({ brand: "Inna", shortDescription: "Lekkie buty. " })));
     });
