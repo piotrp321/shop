@@ -19,7 +19,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final readonly class PromotionRequest
 {
     public function __construct(
-        #[OA\Property(type: 'string', description: '1 to 100 characters once trimmed, without control characters.', maxLength: Promotion::MAX_NAME_LENGTH, example: 'Jesień w górach')]
+        #[OA\Property(type: 'string', description: '1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.', maxLength: Promotion::MAX_NAME_LENGTH, example: 'Jesień w górach')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Nazwa promocji jest wymagana.'),
             new Assert\Type('string', message: 'Nazwa promocji musi być tekstem.'),

@@ -19,7 +19,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * `placedFrom`, `placedTo` and `customerId` are taken as they come (`mixed`) and checked here, so a value of the wrong kind
  * (`q[]=…`) gets the same Polish message as a bad text, not the English one of the serializer.
  */
-final readonly class BackofficeOrderListQuery
+final class BackofficeOrderListQuery
 {
     /** The values of OrderStatus. */
     public const array STATUSES = ['new', 'paid', 'shipped', 'delivered', 'cancelled', 'returned'];
@@ -45,38 +45,41 @@ final readonly class BackofficeOrderListQuery
 
     public function __construct(
         #[Assert\Choice(choices: self::STATUSES, message: self::BAD_STATUS)]
-        public ?string $status = null,
+        public readonly ?string $status = null,
         // A string checked by validateRefund.
         #[OA\Property(type: 'string', enum: self::REFUNDS, nullable: true)]
-        public mixed $refund = null,
+        public readonly mixed $refund = null,
         // A string checked by validateSearch: an order number, or 3 to 100 characters without a control character (a NUL
         // among them: the driver would cut the term there and search for something else).
         #[OA\Property(type: 'string', nullable: true, minLength: 3, maxLength: ListBackofficeOrders::MAX_QUERY_LENGTH)]
-        public mixed $q = null,
+        public readonly mixed $q = null,
         // A string checked by validateSort.
         #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
-        public mixed $sort = null,
+        public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: ListBackofficeOrders::MAX_PER_PAGE)]
-        public int $perPage = ListBackofficeOrders::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
         // `YYYY-MM-DD`, a day of Europe/Warsaw, checked by validateRange.
         #[OA\Property(type: 'string', format: 'date', nullable: true)]
-        public mixed $placedFrom = null,
+        public readonly mixed $placedFrom = null,
         #[OA\Property(type: 'string', format: 'date', nullable: true)]
-        public mixed $placedTo = null,
+        public readonly mixed $placedTo = null,
         // A string checked by validateCustomer: the `sub` of an account of the store, 1 to 255 characters without a
         // control character.
         #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)]
-        public mixed $customerId = null,
+        public readonly mixed $customerId = null,
         // A string checked by validatePayment.
         #[OA\Property(type: 'string', enum: self::PAYMENTS, nullable: true)]
-        public mixed $payment = null,
+        public readonly mixed $payment = null,
         #[Assert\NotBlank(allowNull: true, message: self::BAD_DELIVERY_METHOD)]
         #[Assert\Uuid(message: self::BAD_DELIVERY_METHOD)]
-        public ?string $deliveryMethodId = null,
+        public readonly ?string $deliveryMethodId = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: ListBackofficeOrders::MAX_PER_PAGE)]
+    public int $perPage = ListBackofficeOrders::DEFAULT_PER_PAGE;
 
     /**
      * The sort is one of SORTS; a value of another kind (`sort[]=…`) is the same violation.

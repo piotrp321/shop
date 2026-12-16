@@ -17836,12 +17836,6 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 25,
-                        "maximum": 100,
-                        "minimum": 1
-                    },
                     "author": {
                         "type": "string",
                         "default": "all",
@@ -17859,6 +17853,12 @@
                         "type": "string",
                         "nullable": true,
                         "default": null
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -18699,12 +18699,6 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 25,
-                        "maximum": 100,
-                        "minimum": 1
-                    },
                     "images": {
                         "type": "string",
                         "nullable": true,
@@ -18741,6 +18735,12 @@
                         "enum": [
                             "listing"
                         ]
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -19398,12 +19398,6 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 25,
-                        "maximum": 100,
-                        "minimum": 1
-                    },
                     "level": {
                         "type": "string",
                         "nullable": true,
@@ -19422,6 +19416,12 @@
                         "type": "string",
                         "nullable": true,
                         "default": null
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -19849,18 +19849,18 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 25,
-                        "maximum": 100,
-                        "minimum": 1
-                    },
                     "customerId": {
                         "type": "string",
                         "nullable": true,
                         "default": null,
                         "maxLength": 255,
                         "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -20025,12 +20025,6 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 25,
-                        "maximum": 100,
-                        "minimum": 1
-                    },
                     "placedFrom": {
                         "type": "string",
                         "format": "date",
@@ -20067,6 +20061,12 @@
                         "type": "string",
                         "nullable": true,
                         "default": null
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -20099,12 +20099,6 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 25,
-                        "maximum": 100,
-                        "minimum": 1
-                    },
                     "q": {
                         "type": "string",
                         "nullable": true,
@@ -20117,6 +20111,12 @@
                         "default": null,
                         "maxLength": 255,
                         "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -20667,16 +20667,16 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
+                    "productId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
                     "perPage": {
                         "type": "integer",
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
-                    },
-                    "productId": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
                     }
                 },
                 "type": "object"
@@ -20821,7 +20821,7 @@
                 ],
                 "properties": {
                     "name": {
-                        "description": "1 to 100 characters once trimmed, without control characters.",
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
                         "example": "Jesie\u0144 w g\u00f3rach",
                         "maxLength": 100
@@ -20924,7 +20924,7 @@
                 ],
                 "properties": {
                     "name": {
-                        "description": "1 to 100 characters once trimmed, without control characters.",
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
                         "example": "Jesie\u0144 w g\u00f3rach",
                         "maxLength": 100
@@ -21031,16 +21031,16 @@
                         "maxLength": 2048,
                         "minLength": 1
                     },
+                    "productId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
                     "perPage": {
                         "type": "integer",
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
-                    },
-                    "productId": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
                     }
                 },
                 "type": "object"
