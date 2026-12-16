@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Invoicing\Application\Command;
 
+use App\Invoicing\Application\Audit\InvoicingAudit;
 use App\Invoicing\Application\Port\BuyerRules;
 use App\Invoicing\Application\Port\Clock;
 use App\Invoicing\Application\Port\InvoicedOrders;
 use App\Invoicing\Application\Port\InvoiceLocks;
 use App\Invoicing\Application\Port\InvoicingSettings;
 use App\Invoicing\Domain\BuyerNotCorrectable;
+use App\Invoicing\Domain\Invoice;
 use App\Invoicing\Domain\InvoiceId;
 use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\InvoiceModifiedConcurrently;
@@ -18,6 +20,8 @@ use App\Invoicing\Domain\InvoiceNotFound;
 use App\Invoicing\Domain\InvoiceNumber;
 use App\Invoicing\Domain\InvoiceRepository;
 use App\Invoicing\Domain\OrderDocuments;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Uid\Uuid;
@@ -38,6 +42,7 @@ final readonly class CorrectInvoiceBuyerHandler
         private InvoicingSettings $settings,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -61,6 +66,7 @@ final readonly class CorrectInvoiceBuyerHandler
         $documents = new OrderDocuments($this->invoices->ofOrder($orderId));
         $invoice = $documents
             ->forBuyerCorrection($invoiceId, $command->expectedVersion, $buyer, null !== $order && [] !== $order->returns);
+        $previous = $documents->currentBuyer() ?? $invoice->buyer();
         $ksef = $this->settings->forIssue()->ksefEnabled;
         $now = $this->clock->now();
         $correctionSeries = InvoiceNumber::seriesOf(InvoiceKind::Correction, $now);
@@ -83,6 +89,15 @@ final readonly class CorrectInvoiceBuyerHandler
         foreach ($documents as $document) {
             $this->events->publish(...$document->releaseEvents());
         }
+        [$before, $after] = InvoicingAudit::buyerDifference($previous, $buyer);
+        $this->audit->record(AuditChange::action(
+            InvoicingAudit::invoice(),
+            $invoice->id()->toString(),
+            $invoice->number()->toString(),
+            'buyer_corrected',
+            $before,
+            $after,
+        )->withSummary(['documents' => array_map(static fn (Invoice $document): string => $document->number()->toString(), $documents)]));
     }
 
     private function newId(): InvoiceId

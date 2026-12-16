@@ -1,8 +1,8 @@
 // The settings of the scripts that drive the store, read from the environment of the k6 container (lib/env.js). A missing
 // or malformed required setting stops the run before it starts.
-import { number, text } from './env.js';
+import { number, positiveInteger, text } from './env.js';
 
-export { number, text };
+export { number, positiveInteger, text };
 
 const trimmed = (url) => url.replace(/\/+$/, '');
 

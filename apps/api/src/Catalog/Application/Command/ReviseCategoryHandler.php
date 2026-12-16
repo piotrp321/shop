@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Command;
 
+use App\Catalog\Application\Audit\CatalogAudit;
 use App\Catalog\Application\Event\CategoryTreeChangeKind;
 use App\Catalog\Application\Port\CategoryTreeLock;
 use App\Catalog\Application\Port\Clock;
@@ -15,6 +16,8 @@ use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Catalog\Domain\Category\CategorySlugReserved;
 use App\Catalog\Domain\Category\CategorySlugTaken;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -33,6 +36,7 @@ final readonly class ReviseCategoryHandler
         private CategoryTreeLock $lock,
         DomainEventPublisher $events,
         Clock $clock,
+        private AuditTrail $audit,
     ) {
         $this->write = new CategoryTreeWrite($categories, $redirects, $events, $clock);
     }
@@ -50,7 +54,11 @@ final readonly class ReviseCategoryHandler
         $slug = new CategorySlug($command->slug);
 
         $this->lock->exclusive();
-        $change = $this->write->tree()->revise($id, $command->expectedVersion, $name, $slug);
+        $tree = $this->write->tree();
+        $before = CatalogAudit::categoryState($tree->get($id));
+        $change = $tree->revise($id, $command->expectedVersion, $name, $slug);
         $this->write->save($change, CategoryTreeChangeKind::Revised);
+        $category = $change->category;
+        $this->audit->record(AuditChange::updated(CatalogAudit::category(), $id->toString(), $category->name()->value(), $before, CatalogAudit::categoryState($category)));
     }
 }

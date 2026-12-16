@@ -8,7 +8,7 @@ use App\Backoffice\Application\Staff\StaffAccountViewPage;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A page of the staff accounts, by username.')]
+#[OA\Schema(description: 'A page of the staff accounts, filtered and sorted.')]
 final readonly class StaffListResponse
 {
     /**

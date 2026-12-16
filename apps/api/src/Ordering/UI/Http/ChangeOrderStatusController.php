@@ -90,7 +90,7 @@ final class ChangeOrderStatusController
         }
 
         try {
-            $order = $this->handle(new ChangeOrderStatus($orderId, $transition, $change->version, $change->note, $staffMember->id(), $staffMember->username(), $change->trackingNumber, $change->picking(), $change->lines()));
+            $order = $this->handle(new ChangeOrderStatus($orderId, $transition, $change->version, $change->note, $staffMember->id(), $staffMember->username(), $change->trackingNumber, $change->picking(), $change->lines(), PermissionCatalog::ORDER_TRANSITIONS[$transition->value]));
         } catch (InvalidReturnQuantities $refused) {
             throw ReturnLinesInput::unprocessable($change, $refused);
         }

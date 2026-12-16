@@ -43,7 +43,7 @@ final class StockImportApplierConflictTest extends TestCase
             self::assertTrue($rejected->retryable);
             self::assertEquals([new ImportRowError(2, 'stan_fizyczny', 'Stan został zmieniony w międzyczasie.')], $rejected->errors);
         }
-        self::assertEquals([CorrectStock::byStaff(self::VARIANT, Warehouse::MAIN_ID, 3, 4, 'inventory_count', 'Import CSV job-1', 'kc-staff', 'Ewa')], $commands);
+        self::assertEquals([CorrectStock::byStaff(self::VARIANT, Warehouse::MAIN_ID, 3, 4, 'inventory_count', 'Import CSV job-1', 'kc-staff', 'Ewa', audited: false)], $commands);
     }
 
     public function testACountThatFellBelowTheReservedUnitsInTheMeantimeIsAnErrorNotARetry(): void

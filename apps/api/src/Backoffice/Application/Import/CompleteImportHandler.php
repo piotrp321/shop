@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Import;
 
+use App\Backoffice\Application\Audit\TransferAudit;
 use App\Backoffice\Application\Export\ExportJobs;
 use App\Backoffice\Application\Export\TransferAuditEntry;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -29,6 +32,7 @@ final readonly class CompleteImportHandler
         private ImportTypes $types,
         private ExportJobs $audit,
         private ClockInterface $clock,
+        private AuditTrail $trail,
         #[Autowire(service: 'indexing.bus')] private MessageBusInterface $jobBus,
         #[Autowire(param: 'app.imports.header_bytes')] private int $headerBytes,
     ) {
@@ -48,6 +52,7 @@ final readonly class CompleteImportHandler
 
         $this->files->complete($job->id, $uploadId, $command->parts);
         $this->audit->audit(new TransferAuditEntry($job->id, self::AUDIT, $command->staffId, $command->staffName, $this->clock->now(), $command->clientIp));
+        $this->trail->record(TransferAudit::ofImport($this->types, $job->type, AuditChange::action(TransferAudit::import(), $job->id, $job->fileName, TransferAudit::UPLOADED)));
 
         $size = $this->files->size($job->id);
         if ($size !== $job->size) {

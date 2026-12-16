@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Audit\PricingAudit;
 use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\PromotionWriteLock;
@@ -23,6 +24,8 @@ use App\Pricing\Domain\Promotion\PriceLockedByPromotion;
 use App\Pricing\Domain\Promotion\PromotionRepository;
 use App\Pricing\Domain\Tax\TaxClassWithoutRate;
 use App\Pricing\Domain\Tax\VatRates;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -36,6 +39,7 @@ final readonly class SetVariantPriceHandler
         private PromotionWriteLock $lock,
         private Clock $clock,
         private CatalogCategories $categories,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -76,6 +80,7 @@ final readonly class SetVariantPriceHandler
             throw new PriceLockedByPromotion();
         }
 
+        $before = null === $price ? null : PricingAudit::priceValues($price);
         if (null === $price) {
             if (null !== $command->expectedVersion) {
                 throw new PriceModifiedConcurrently();
@@ -89,8 +94,29 @@ final readonly class SetVariantPriceHandler
         }
 
         $this->prices->save($price);
+        $this->record($command, $variantId, $before, PricingAudit::priceValues($price));
 
         return ListedPrice::of($price, $this->rates);
+    }
+
+    /**
+     * The seed and an import row (its operation has its own entry, the rows their price history) write no entry.
+     *
+     * @param array<string, mixed>|null $before
+     * @param array<string, mixed>      $after
+     */
+    private function record(SetVariantPrice $command, VariantId $variantId, ?array $before, array $after): void
+    {
+        if (PriceChangeSource::Staff !== $command->source || !$command->audited) {
+            return;
+        }
+        if (null === $before) {
+            $this->audit->record(AuditChange::created(PricingAudit::variantPrice(), $variantId->toString(), null, $after));
+        } elseif ($before === $after) {
+            $this->audit->noChange();
+        } else {
+            $this->audit->record(AuditChange::updated(PricingAudit::variantPrice(), $variantId->toString(), null, $before, $after));
+        }
     }
 
     private function origin(SetVariantPrice $command): PriceChangeOrigin

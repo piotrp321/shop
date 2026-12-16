@@ -44,7 +44,7 @@ final readonly class OrderExportQuery
      */
     public function list(): BackofficeOrderListQuery
     {
-        return new BackofficeOrderListQuery($this->status, $this->refund, $this->q, $this->sort, null, ListBackofficeOrders::DEFAULT_PER_PAGE, $this->placedFrom, $this->placedTo, $this->customerId, $this->payment, $this->deliveryMethodId);
+        return new BackofficeOrderListQuery($this->status, $this->refund, $this->q, $this->sort, null, $this->placedFrom, $this->placedTo, $this->customerId, $this->payment, $this->deliveryMethodId);
     }
 
     /**

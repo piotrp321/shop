@@ -10,6 +10,7 @@ import {
   GUEST_CART_ID,
   mergeAnswer,
   NEW_GUEST_CART_ID,
+  ORDER_ID,
   problem,
   sessionCookie,
   signedCartCookie,
@@ -202,22 +203,39 @@ describe("the limit of the JSON body (16 KiB)", () => {
   }
 
   const cartCookie = signedCartCookie(GUEST_CART_ID);
-  type Route = { fields: Record<string, unknown>; send: (body: Body, headers?: Record<string, string>) => Promise<Response> };
+  /** `write`: the call of the API that carries the body (method and path). */
+  type Route = { fields: Record<string, unknown>; write: [string, string]; send: (body: Body, headers?: Record<string, string>) => Promise<Response> };
   const routes: Record<string, Route> = {
     "POST /api/cart/items": {
       fields: { variantId: VARIANT_ID, quantity: 1 },
+      write: ["POST", `${GUEST_CART}/items`],
       send: (body, headers) => addItem(raw("/api/cart/items", "POST", body, { cookie: cartCookie, ...headers })),
     },
     "PATCH /api/cart/items/{id}": {
       fields: { quantity: 2 },
+      write: ["PUT", `${GUEST_CART}/items/${VARIANT_ID}`],
       send: (body, headers) => changeItem(raw(`/api/cart/items/${VARIANT_ID}`, "PATCH", body, { cookie: cartCookie, ...headers }), context),
     },
     "POST /api/checkout": {
-      fields: { provider: "demo-card" },
+      fields: {
+        email: "anna.nowak@example.com",
+        fullName: "Anna Nowak",
+        phone: "600 100 200",
+        street: "ul. Długa 5/3",
+        postalCode: "00-950",
+        city: "Warszawa",
+        expectedTotalGross: 1000,
+        deliveryMethodId: "00000000-0000-4000-8000-0000000000d1",
+        expectedLines: [{ variantId: VARIANT_ID, quantity: 1 }],
+        provider: "demo-card",
+        buyer: "guest",
+      },
+      write: ["POST", "/api/v1/orders"],
       send: (body, headers) => checkout(raw("/api/checkout", "POST", body, { cookie: cartCookie, "idempotency-key": "k-1", ...headers })),
     },
     "POST /api/checkout/payment": {
       fields: { provider: "demo-card" },
+      write: ["POST", `/api/v1/orders/${ORDER_ID}/payments`],
       send: (body, headers) => startPayment(raw("/api/checkout/payment", "POST", body, { cookie: confirmationCookie(), "idempotency-key": "k-1", ...headers })),
     },
   };
@@ -270,20 +288,14 @@ describe("the limit of the JSON body (16 KiB)", () => {
       expect(setup.calls).toEqual([]);
     });
 
-    it("takes a body of exactly the limit", async () => {
+    it("takes a body of exactly the limit all the way to the API", async () => {
       apiWorks();
       const response = await route.send(stream(jsonOf(LIMIT, route.fields)));
 
       expect(response.status).not.toBe(413);
+      // The write itself reaches the API with its body, not only the reads before it.
+      const [method, path] = route.write;
+      expect(setup.calls.filter((call) => call.method === method && call.path === path && call.body !== undefined)).toHaveLength(1);
     });
-  });
-
-  it("takes a body of exactly the limit all the way to the API", async () => {
-    apiWorks();
-    const route = routes["POST /api/cart/items"]!;
-    const response = await route.send(jsonOf(LIMIT, route.fields));
-
-    expect(response.status).toBe(200);
-    expect(setup.calls.length).toBeGreaterThan(0);
   });
 });

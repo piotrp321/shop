@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Audit\PricingAudit;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\PromotionWriteLock;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionNotEditable;
 use App\Pricing\Domain\Promotion\PromotionNotFound;
 use App\Pricing\Domain\Promotion\PromotionRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -23,6 +26,7 @@ final readonly class DeletePromotionHandler
         private PromotionRepository $promotions,
         private PromotionWriteLock $lock,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -39,5 +43,6 @@ final readonly class DeletePromotionHandler
         $promotion = PromotionWrites::load($this->promotions, $command->id, $command->expectedVersion);
         $promotion->assertDeletable($now);
         $this->promotions->delete($promotion);
+        $this->audit->record(AuditChange::deleted(PricingAudit::promotion(), $command->id, $promotion->name(), PricingAudit::promotionValues($promotion)));
     }
 }

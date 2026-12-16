@@ -5,20 +5,25 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Backoffice;
 
 use App\Backoffice\Application\Staff\LoginPolicyUnknown;
+use App\Backoffice\Application\Staff\NewStaffAccount;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffEmailTaken;
 use App\Backoffice\Application\Staff\StaffPerson;
+use App\Backoffice\Application\Staff\StaffUsernameTaken;
 use App\Backoffice\Infrastructure\Staff\KeycloakLoginPolicy;
 use App\Backoffice\Infrastructure\Staff\KeycloakRealmApi;
 use App\Backoffice\Infrastructure\Staff\KeycloakStaffAccounts;
 use App\Shared\Infrastructure\Keycloak\KeycloakAdminSession;
 use App\Tests\Integration\DemoData\KeycloakTestRealms;
+use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\DecoratorTrait;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -61,15 +66,142 @@ final class KeycloakStaffDirectoryTest extends TestCase
         $this->master->request('DELETE', '/'.$this->realm)->getStatusCode();
     }
 
-    public function testThePageHasTheStaffAndNoServiceAccount(): void
+    public function testAllHasTheStaffAndNoServiceAccount(): void
     {
-        $page = $this->accounts->page(null, 0, 10);
+        $all = $this->accounts->all();
+        usort($all, static fn (StaffAccount $a, StaffAccount $b): int => $a->username <=> $b->username);
 
-        self::assertSame(2, $page->total);
         self::assertEquals([
             new StaffAccount($this->anna, 'anna', 'Anna', 'Kowalska', 'anna@example.com', true, false, true, false, false),
             new StaffAccount($this->piotr, 'piotr', null, null, null, true, true, false, true, true),
-        ], $page->items);
+        ], $all);
+    }
+
+    public function testAllReadsMoreThanOnePage(): void
+    {
+        for ($i = 0; $i < 105; ++$i) {
+            $this->accounts->create(new NewStaffAccount(Uuid::v4()->toRfc4122(), 'konto-'.$i, 'Imię', 'Nazwisko', 'konto-'.$i.'@example.com'));
+        }
+
+        $usernames = array_map(static fn (StaffAccount $a): string => $a->username, $this->accounts->all());
+
+        self::assertCount(107, $usernames);
+        self::assertCount(107, array_unique($usernames));
+    }
+
+    public function testTheIdsByUsernameAndByEmailAreExactWithoutRegardToCase(): void
+    {
+        self::assertSame($this->anna, $this->accounts->idByUsername('ANNA'));
+        self::assertSame($this->anna, $this->accounts->idByEmail('Anna@Example.com'));
+        self::assertNull($this->accounts->idByUsername('ann'));
+        self::assertNull($this->accounts->idByEmail('anna@example.co'));
+    }
+
+    public function testTheCreatedAccountHasTheIdNoCredentialAndMustSetItsPassword(): void
+    {
+        $id = Uuid::v4()->toRfc4122();
+
+        $this->accounts->create(new NewStaffAccount($id, 'jan.nowak', 'Jan', 'Żółć', 'jan.nowak@example.com'));
+
+        self::assertEquals(new StaffAccount($id, 'jan.nowak', 'Jan', 'Żółć', 'jan.nowak@example.com', true, false, false, false, false), $this->accounts->find($id));
+        $user = $this->user($id);
+        self::assertSame(['UPDATE_PASSWORD'], $user['requiredActions'] ?? null);
+        self::assertFalse($user['emailVerified'] ?? null);
+        self::assertSame([], $this->credentialTypes($id));
+    }
+
+    /**
+     * The creation never takes an account over (docs/features/staff-admin/spec.md, A4): a username, an e-mail address
+     * or an id in use, whatever the case, fails and leaves the existing account as it was.
+     */
+    public function testTheCreationNeverTakesAnExistingAccountOver(): void
+    {
+        $before = $this->user($this->anna);
+        foreach ([
+            [new NewStaffAccount(Uuid::v4()->toRfc4122(), 'anna', 'Inna', 'Osoba', 'inna@example.com'), StaffUsernameTaken::class],
+            [new NewStaffAccount(Uuid::v4()->toRfc4122(), 'inna', 'Inna', 'Osoba', 'ANNA@example.com'), StaffEmailTaken::class],
+            // A taken id is no conflict of the user: nobody else derives the id of a creation (spec, A5).
+            [new NewStaffAccount($this->anna, 'inna', 'Inna', 'Osoba', 'inna@example.com'), StaffDirectoryUnavailable::class],
+        ] as $i => [$account, $failure]) {
+            $thrown = null;
+            try {
+                $this->accounts->create($account);
+            } catch (\Throwable $e) {
+                $thrown = $e;
+            }
+            self::assertInstanceOf($failure, $thrown, (string) $i);
+        }
+
+        self::assertEquals($before, $this->user($this->anna));
+        self::assertNull($this->accounts->idByUsername('inna'));
+    }
+
+    public function testTheUpdateChangesTheNamesAndTheEmailAndRemovesIt(): void
+    {
+        $this->accounts->update($this->anna, 'Anna Maria', 'Kowalska-Nowak', 'anna.nowa@example.com');
+
+        $anna = $this->accounts->find($this->anna);
+        self::assertSame(['Anna Maria', 'Kowalska-Nowak', 'anna.nowa@example.com'], [$anna->firstName, $anna->lastName, $anna->email]);
+        self::assertFalse($this->user($this->anna)['emailVerified'] ?? null);
+        self::assertSame(['otp', 'password'], $this->sorted($this->credentialTypes($this->anna)));
+
+        $this->accounts->update($this->anna, 'Anna', 'Kowalska', null);
+
+        self::assertNull($this->accounts->find($this->anna)->email);
+    }
+
+    public function testTheUpdateRefusesTheEmailOfAnotherAccount(): void
+    {
+        $id = Uuid::v4()->toRfc4122();
+        $this->accounts->create(new NewStaffAccount($id, 'jan', 'Jan', 'Nowak', 'jan@example.com'));
+
+        try {
+            $this->accounts->update($this->anna, 'Anna', 'Kowalska', 'JAN@example.com');
+            self::fail('The e-mail address of another account.');
+        } catch (StaffEmailTaken) {
+        }
+
+        self::assertSame('anna@example.com', $this->accounts->find($this->anna)->email);
+    }
+
+    public function testADeactivatedAccountWithItsSessionsEndedNeitherRefreshesNorLogsInUntilActivated(): void
+    {
+        $session = $this->login('anna');
+
+        $this->accounts->setEnabled($this->anna, false);
+        $this->accounts->setEnabled($this->anna, false);
+        $this->accounts->endSessionsOf($this->anna);
+
+        self::assertFalse($this->accounts->find($this->anna)->enabled);
+        self::assertSame(400, $this->refresh($session));
+        self::assertSame(400, $this->passwordGrant('anna'));
+        self::assertSame(['password'], $this->credentialTypes($this->anna));
+
+        $this->accounts->setEnabled($this->anna, true);
+
+        self::assertTrue($this->accounts->find($this->anna)->enabled);
+        self::assertSame(200, $this->passwordGrant('anna'));
+    }
+
+    public function testTheInvitationSendsTheLinkToSetThePassword(): void
+    {
+        $email = $this->realm.'@example.com';
+        $id = Uuid::v4()->toRfc4122();
+        $this->accounts->create(new NewStaffAccount($id, 'zaproszony', 'Jan', 'Nowak', $email));
+
+        $this->accounts->sendInvitation($id);
+
+        $deadline = Monotonic::seconds() + 15;
+        do {
+            $found = $this->http->request('GET', 'http://mailpit:8025/api/v1/search', ['query' => ['query' => 'to:'.$email]])->toArray();
+            $count = \is_int($found['messages_count'] ?? null) ? $found['messages_count'] : 0;
+            if ($count > 0) {
+                break;
+            }
+            usleep(200_000);
+        } while (Monotonic::seconds() < $deadline);
+        self::assertSame(1, $count);
+        self::assertSame(['UPDATE_PASSWORD'], $this->user($id)['requiredActions'] ?? null);
     }
 
     /**
@@ -83,20 +215,6 @@ final class KeycloakStaffDirectoryTest extends TestCase
             new StaffPerson($this->piotr, 'piotr', null, null, null, true),
         ], $this->accounts->directory());
         self::assertSame([$this->piotr], $this->accounts->superAdminIds());
-    }
-
-    public function testThePageSearchesAndPages(): void
-    {
-        self::assertSame(['piotr'], array_map(static fn (StaffAccount $a): string => $a->username, $this->accounts->page(null, 1, 1)->items));
-        // A part of the username, of a name or of the e-mail address, anywhere in it; * and " are no operators of Keycloak.
-        foreach (['kowal', 'owalsk', 'nna@exam', 'ANNA', '*owalsk*', '"owalsk"'] as $search) {
-            $found = $this->accounts->page($search, 0, 10);
-            self::assertSame(1, $found->total, $search);
-            self::assertSame('anna', $found->items[0]->username, $search);
-        }
-        self::assertSame(['piotr'], array_map(static fn (StaffAccount $a): string => $a->username, $this->accounts->page('iotr', 0, 10)->items));
-        self::assertSame(0, $this->accounts->page('nikt', 0, 10)->total);
-        self::assertSame(2, $this->accounts->page('*', 0, 10)->total);
     }
 
     public function testTheServiceAccountIsNoStaffAccount(): void
@@ -142,7 +260,6 @@ final class KeycloakStaffDirectoryTest extends TestCase
         $accounts->grantTotpExemption($this->anna);
 
         self::assertTrue($this->accounts->find($this->anna)->totpExempt);
-        self::assertSame(['VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
     }
 
     public function testAFailedGrantIsAnOutage(): void
@@ -175,12 +292,16 @@ final class KeycloakStaffDirectoryTest extends TestCase
         $this->accounts->grantTotpExemption('00000000-0000-4000-8000-000000000000');
     }
 
-    public function testTheGrantAddsTheRoleTakesTheStoredActionOffAndKeepsTheRest(): void
+    public function testTheGrantAddsTheRoleAndTheClearingTakesTheStoredActionOffAndKeepsTheRest(): void
     {
         $before = $this->user($this->anna);
 
         $this->accounts->grantTotpExemption($this->anna);
         $this->accounts->grantTotpExemption($this->anna);
+        $granted = $this->user($this->anna);
+        self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $granted['requiredActions'], 'The grant maps the role only.');
+        $this->accounts->clearPendingTotpSetup($this->anna);
+        $this->accounts->clearPendingTotpSetup($this->anna);
 
         $after = $this->user($this->anna);
         self::assertSame(['VERIFY_EMAIL'], $after['requiredActions']);
@@ -206,7 +327,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
     {
         self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
 
-        $this->accounts->clearPendingTotpSetup();
+        $this->accounts->clearPendingTotpSetup(null);
 
         self::assertSame(['VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
         $anna = $this->accounts->find($this->anna);
@@ -272,7 +393,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
 
         self::assertTrue($this->policy->totpRequired());
         self::assertTrue($otherPod->totpRequired());
-        self::assertSame(2, $this->accounts->page(null, 0, 10)->total);
+        self::assertCount(2, $this->accounts->all());
     }
 
     public function testAnotherPinnedFlowIsAnUnknownState(): void
@@ -309,7 +430,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
         $api = new KeycloakRealmApi(KeycloakAdminSession::serviceAccount($this->http, KeycloakTestRealms::url(), $this->realm, 'backoffice-api', 'wrong'), $this->realm);
 
         $this->expectException(StaffDirectoryUnavailable::class);
-        new KeycloakStaffAccounts($api)->page(null, 0, 10);
+        new KeycloakStaffAccounts($api)->all();
     }
 
     /**
@@ -322,6 +443,9 @@ final class KeycloakStaffDirectoryTest extends TestCase
         return [
             'realm' => $this->realm,
             'enabled' => true,
+            // As the realm backoffice: the invitations go through the Mailpit of the stack.
+            'smtpServer' => ['host' => 'mailpit', 'port' => '1025', 'from' => 'panel@example.com', 'auth' => 'false', 'ssl' => 'false', 'starttls' => 'false'],
+            'duplicateEmailsAllowed' => false,
             'roles' => ['realm' => array_map(static fn (string $role): array => ['name' => $role], $roles)],
             'groups' => [['name' => 'panel-test-accounts', 'path' => '/panel-test-accounts']],
             'browserFlow' => 'browser-totp',
@@ -452,6 +576,25 @@ final class KeycloakStaffDirectoryTest extends TestCase
         self::assertIsString($token);
 
         return $token;
+    }
+
+    private function passwordGrant(string $username): int
+    {
+        return $this->http->request('POST', KeycloakTestRealms::url().'/realms/'.$this->realm.'/protocol/openid-connect/token', ['body' => [
+            'grant_type' => 'password', 'client_id' => self::LOGIN_CLIENT, 'username' => $username, 'password' => self::PASSWORD,
+        ]])->getStatusCode();
+    }
+
+    /**
+     * @param list<string> $values
+     *
+     * @return list<string>
+     */
+    private function sorted(array $values): array
+    {
+        sort($values);
+
+        return $values;
     }
 
     private function refresh(string $refreshToken): int

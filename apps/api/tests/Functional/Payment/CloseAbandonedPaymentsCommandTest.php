@@ -12,6 +12,7 @@ use App\Payment\Application\Port\PayableOrders;
 use App\Payment\Infrastructure\Ordering\QueryBusPayableOrders;
 use App\Payment\Infrastructure\Persistence\Doctrine\DbalPendingPayments;
 use App\Payment\UI\Console\CloseAbandonedPaymentsCommand;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use App\Tests\Integration\Payment\PaymentFixture;
 use App\Tests\Unit\Ordering\SpyLogger;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
@@ -148,7 +149,7 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
         // Nothing listens there: every statement fails to connect, as when PostgreSQL is down.
         $unreachable = DriverManager::getConnection(['host' => '127.0.0.1', 'port' => 1] + $params, new DbalConfiguration());
         $application = new ConsoleApplication();
-        $application->addCommand(new CloseAbandonedPaymentsCommand(new AbandonedPayments(new DbalPendingPayments($unreachable), $this->payableOrders()), $this->commandBus, $this->doctrine(), new SpyLogger()));
+        $application->addCommand(new CloseAbandonedPaymentsCommand(new AbandonedPayments(new DbalPendingPayments($unreachable), $this->payableOrders()), $this->commandBus, new EntityManagerReset($this->doctrine()), new SpyLogger()));
         $application->setAutoExit(false);
         $tester = new ApplicationTester($application);
 
@@ -165,7 +166,7 @@ final class CloseAbandonedPaymentsCommandTest extends KernelTestCase
 
     private function command(SpyLogger $logger, ?PayableOrders $orders = null): CloseAbandonedPaymentsCommand
     {
-        return new CloseAbandonedPaymentsCommand(new AbandonedPayments(new DbalPendingPayments($this->connection), $orders ?? $this->payableOrders()), $this->commandBus, $this->doctrine(), $logger);
+        return new CloseAbandonedPaymentsCommand(new AbandonedPayments(new DbalPendingPayments($this->connection), $orders ?? $this->payableOrders()), $this->commandBus, new EntityManagerReset($this->doctrine()), $logger);
     }
 
     private function payableOrders(): QueryBusPayableOrders

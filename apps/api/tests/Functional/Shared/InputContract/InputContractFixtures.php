@@ -125,6 +125,7 @@ final readonly class InputContractFixtures
             'searchedCustomer' => $this->searchedCustomer(),
             'staffDirectory' => $this->staffDirectory(),
             'searchedStaff' => $this->searchedStaff(),
+            'staffAccount' => ['id' => $this->searchedStaff()['staffId']],
             'role' => $this->role(),
             'roleWithMember' => $this->roleWithMember(),
             // A payment of an unknown order paid twice: its refund is to do.

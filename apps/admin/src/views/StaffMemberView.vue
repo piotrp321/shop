@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import FormSafetyNotices from "@/components/FormSafetyNotices.vue";
 import FormSection from "@/components/FormSection.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -20,20 +21,37 @@ import StaffAccessPanel from "@/staff/StaffAccessPanel.vue";
 import { useStaffAccessForm } from "@/staff/useStaffAccessForm";
 import { focusAfterAction } from "@/lib/focus";
 import { NO_VALUE } from "@/lib/personalData";
-import { accountBadges, fullNameOf, totpBadges } from "@/staff/labels";
+import { ACCOUNT_OPERATIONS, type AccountOperation, runAccountOperation } from "@/staff/accountOperations";
+import { fullNameOf, statusBadge, totpBadges } from "@/staff/labels";
+import StaffAccountFields from "@/staff/StaffAccountFields.vue";
+import { ACCOUNT_SAVED_MESSAGE, useStaffAccountEdit } from "@/staff/useStaffAccountEdit";
 import { ENDS_SESSIONS, NOT_FOUND_MESSAGE, type TotpOperation, useStaffMember } from "@/staff/useStaffMember";
 import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
+const router = useRouter();
 const staffId = () => String(route.params.staffId);
 const { account, loading, error, forbidden, notFound, busy, retry, run } = useStaffMember(staffId);
+const edit = useStaffAccountEdit({
+  staffId,
+  account,
+  onSaved: (saved) => {
+    account.value = saved;
+  },
+  onLateSaved: (text) => toast.success(text),
+});
+const { editing, form: accountForm, locked: accountLocked } = edit;
 const auth = useAuthStore();
 const { catalog, error: catalogError } = useCatalog();
 const access = useStaffAccessForm({ staffId, onLateSaved: (text) => toast.success(text) });
 const tab = ref("account");
 // A saved change of access is a new history entry: the history tab reads it again when opened.
 const historyVersion = ref(0);
-const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => access.dirty.value);
+const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => access.dirty.value || edit.dirty.value);
+
+// The names, the e-mail, the status and the invitation need `staff.accounts.manage` and the dominance over the account,
+// which the API reports on the account (`canManageAccount`).
+const accountManage = computed(() => can(auth.staff, "staff.accounts.manage") && account.value?.canManageAccount === true);
 
 // The TOTP operations need `staff.security.manage` and the dominance over the account, which the API reports on the
 // account (`canManageSecurity`).
@@ -42,6 +60,62 @@ const totpManage = computed(() => can(auth.staff, "staff.security.manage") && ac
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 const totpSection = ref<InstanceType<typeof FormSection> | null>(null);
+const accountSection = ref<InstanceType<typeof FormSection> | null>(null);
+const accountRoot = ref<HTMLElement | null>(null);
+const editButton = ref<InstanceType<typeof Button> | null>(null);
+
+// „Edytuj” of the list opens the card with the form (`?edit=account`) once the account is there; the query then goes, so
+// a reload or Back does not open it again.
+function openEditFromQuery(): void {
+  if (route.query.edit !== "account" || account.value === null) {
+    return;
+  }
+  if (accountManage.value) {
+    tab.value = "account";
+    void startEdit();
+  }
+  void router.replace({ query: { ...route.query, edit: undefined } });
+}
+watch(account, openEditFromQuery);
+onMounted(openEditFromQuery);
+
+async function startEdit(): Promise<void> {
+  edit.start();
+  await nextTick();
+  accountRoot.value?.querySelector<HTMLElement>("input")?.focus();
+}
+
+// After the form closes its buttons are gone: the focus goes to „Edytuj” again.
+async function focusEditButton(): Promise<void> {
+  await nextTick();
+  focusAfterAction(null, elementOf(editButton.value) ?? accountSection.value?.heading ?? null);
+}
+
+async function cancelEdit(): Promise<void> {
+  if (edit.cancel()) {
+    await focusEditButton();
+  }
+}
+
+const FIRST_ERROR = '[data-form-error], [aria-invalid="true"]:not(:disabled)';
+
+async function saveAccount(): Promise<void> {
+  const result = await edit.save();
+  if (result === null) {
+    return;
+  }
+  if (result === "success") {
+    toast.success(ACCOUNT_SAVED_MESSAGE);
+    await focusEditButton();
+    return;
+  }
+  await nextTick();
+  const target = accountRoot.value?.querySelector<HTMLElement>(FIRST_ERROR);
+  if (target) {
+    if (!target.matches("input, button, [tabindex]")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }
+}
 
 const title = computed(() => {
   if (account.value) {
@@ -94,29 +168,64 @@ const OPERATIONS: Record<TotpOperation, { title: (username: string) => string; d
   },
 };
 
-const pending = ref<TotpOperation | null>(null);
+type CardOperation = TotpOperation | AccountOperation;
+const isAccountOperation = (operation: CardOperation): operation is AccountOperation => operation in ACCOUNT_OPERATIONS;
+
+const pending = ref<CardOperation | null>(null);
 const dialogOpen = ref(false);
 const dialogError = ref<string | null>(null);
 
 const dialog = computed(() => {
-  const operation = OPERATIONS[pending.value ?? "grant"];
-  const endsOwnSession = own.value && pending.value !== null && ENDS_SESSIONS.has(pending.value);
+  const current = pending.value ?? "grant";
+  if (isAccountOperation(current)) {
+    const operation = ACCOUNT_OPERATIONS[current];
+    return { title: operation.title(account.value?.username ?? ""), description: operation.description, confirm: operation.confirm, destructive: operation.destructive, fallback: accountSection.value?.heading ?? null };
+  }
+  const operation = OPERATIONS[current];
+  const endsOwnSession = own.value && ENDS_SESSIONS.has(current);
   return {
     title: operation.title(account.value?.username ?? ""),
     description: endsOwnSession ? operation.description + OWN_SESSION : operation.description,
     confirm: operation.confirm,
+    destructive: true,
+    fallback: totpSection.value?.heading ?? null,
   };
 });
 
-function ask(operation: TotpOperation): void {
+const accountBusy = ref(false);
+
+function ask(operation: CardOperation): void {
   pending.value = operation;
   dialogError.value = null;
   dialogOpen.value = true;
 }
 
+async function confirmAccount(operation: AccountOperation): Promise<void> {
+  const id = staffId();
+  accountBusy.value = true;
+  dialogError.value = null;
+  const outcome = await runAccountOperation(operation, id);
+  accountBusy.value = false;
+  if (!outcome.ok) {
+    dialogError.value = outcome.message;
+    // A failure may leave the operation done in part: the card shows the state of the API again.
+    void retry();
+    return;
+  }
+  if (staffId() === id) {
+    account.value = outcome.account;
+  }
+  dialogOpen.value = false;
+  toast.success(ACCOUNT_OPERATIONS[operation].done);
+}
+
 async function confirm(): Promise<void> {
   const operation = pending.value;
-  if (operation === null || busy.value) {
+  if (operation === null || busy.value || accountBusy.value) {
+    return;
+  }
+  if (isAccountOperation(operation)) {
+    await confirmAccount(operation);
     return;
   }
   const endsOwnSession = own.value && ENDS_SESSIONS.has(operation);
@@ -222,8 +331,109 @@ async function confirm(): Promise<void> {
       </div>
       <TabsContent value="account">
         <div class="grid gap-3 xl:grid-cols-2 xl:items-start">
-          <FormSection title="Konto">
+          <FormSection
+            ref="accountSection"
+            title="Konto"
+          >
+            <template
+              v-if="accountManage && !editing"
+              #actions
+            >
+              <Button
+                ref="editButton"
+                type="button"
+                variant="outline"
+                data-testid="edit-account"
+                @click="startEdit"
+              >
+                Edytuj
+              </Button>
+              <Button
+                v-if="account.enabled && account.email"
+                type="button"
+                variant="outline"
+                data-testid="send-invitation"
+                @click="ask('invite')"
+              >
+                Wyślij zaproszenie ponownie
+              </Button>
+              <Button
+                v-if="account.enabled"
+                type="button"
+                variant="outline"
+                data-testid="deactivate"
+                @click="ask('deactivate')"
+              >
+                Dezaktywuj
+              </Button>
+              <Button
+                v-else
+                type="button"
+                variant="outline"
+                data-testid="activate"
+                @click="ask('activate')"
+              >
+                Aktywuj
+              </Button>
+            </template>
+
+            <div
+              v-if="editing"
+              ref="accountRoot"
+              data-testid="account-form"
+              class="flex flex-col gap-4"
+            >
+              <Alert
+                v-if="edit.error.value"
+                variant="destructive"
+                data-form-error
+                data-testid="account-form-error"
+              >
+                <AlertDescription>{{ edit.error.value }}</AlertDescription>
+              </Alert>
+              <FormSafetyNotices
+                :safety="edit.safety"
+                :list-to="{ name: 'staff' }"
+                list-label="Lista pracowników"
+              />
+              <p class="text-sm text-muted-foreground">
+                Login: <span class="break-all text-heading">{{ account.username }}</span> (nie zmienia się)
+              </p>
+              <fieldset
+                :disabled="accountLocked"
+                class="min-w-0"
+              >
+                <StaffAccountFields
+                  v-model:first-name="accountForm.firstName"
+                  v-model:last-name="accountForm.lastName"
+                  v-model:email="accountForm.email"
+                  email-optional
+                  :errors-at="edit.errorsAt"
+                />
+              </fieldset>
+              <div class="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="cancel-account"
+                  :disabled="accountLocked"
+                  @click="cancelEdit"
+                >
+                  Anuluj
+                </Button>
+                <Button
+                  type="button"
+                  data-testid="save-account"
+                  :aria-disabled="!edit.canSave.value || undefined"
+                  @click="saveAccount"
+                >
+                  Zapisz
+                </Button>
+              </div>
+            </div>
+
             <dl
+              v-else
               data-testid="account"
               class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
             >
@@ -255,13 +465,15 @@ async function confirm(): Promise<void> {
                 {{ account.email ?? NO_VALUE }}
               </dd>
               <dt class="text-muted-foreground">
-                Aktywne
+                Status
               </dt>
               <dd
                 data-testid="account-enabled"
                 class="min-w-0"
               >
-                {{ account.enabled ? "Tak" : "Nie" }}
+                <Badge :variant="statusBadge(account).variant">
+                  {{ statusBadge(account).label }}
+                </Badge>
               </dd>
               <dt class="text-muted-foreground">
                 Role
@@ -273,17 +485,21 @@ async function confirm(): Promise<void> {
                 {{ roleSummary(account).all.join(", ") || NO_VALUE }}
               </dd>
             </dl>
+            <p
+              v-if="!editing && !account.enabled"
+              class="text-sm text-muted-foreground"
+            >
+              Konto nie może się logować. Role i uprawnienia zostają do aktywacji.
+            </p>
             <div
-              v-if="accountBadges(account).length > 0"
+              v-if="!editing && account.testAccount"
               class="flex flex-wrap gap-1"
             >
               <Badge
-                v-for="badge in accountBadges(account)"
-                :key="badge.key"
-                :data-testid="`badge-${badge.key}`"
-                :variant="badge.variant"
+                data-testid="badge-test"
+                variant="info"
               >
-                {{ badge.label }}
+                Konto testowe
               </Badge>
             </div>
           </FormSection>
@@ -376,11 +592,11 @@ async function confirm(): Promise<void> {
       :title="dialog.title"
       :description="dialog.description"
       :confirm-label="dialog.confirm"
-      destructive
+      :destructive="dialog.destructive"
       :close-on-confirm="false"
-      :busy="busy"
+      :busy="busy || accountBusy"
       :error="dialogError"
-      :fallback-focus="totpSection?.heading ?? null"
+      :fallback-focus="dialog.fallback"
       @confirm="confirm"
     />
     <UnsavedChangesDialog

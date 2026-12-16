@@ -319,8 +319,10 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   dopóki kursor jest nad nimi. Toasty są w prawym górnym rogu, pod topbarem (poniżej 640 px na szerokość ekranu
   z marginesem 16 px), więc nie zasłaniają przyklejonego do dołu paska zapisu ani topbaru. Błędy nie idą
   do toastu: zostają przy miejscu, którego dotyczą (`role="alert"`).
-- **Ekrany poza layoutem**: problem z logowaniem (`App.vue`) i powrót z logowania (`AuthCallbackView`) dostają wygląd
-  karty na tle aplikacji ze znakiem Worf, komunikatem i przyciskiem „Zaloguj ponownie”.
+- **Ekrany poza layoutem**: problem z logowaniem (`App.vue`) i powrót z logowania (`AuthCallbackView`) odtwarzają
+  `error-408` Paces (`AuthStatusPage`): cały ekran w tle aplikacji z dekoracją w dwóch rogach (ta sama co w motywie
+  Keycloaka), karta wyśrodkowana w pionie i poziomie, znak Worf, tytuł wielkimi literami, komunikat i przycisk
+  „Zaloguj ponownie”. Ekran przykrywa aplikację, więc jej stan zostaje.
 - **Strony logowania Keycloaka** (motyw `worf-panel`, `docs/features/admin-totp/spec.md`, T16) odtwarzają
   `auth-card-sign-in` i `auth-card-reset-pass` Paces: karta z formularzem po lewej (znak Worf, nagłówek z podtytułem,
   pola z ikoną przed polem, przycisk 43 px) i zdjęciem z gradientem po prawej, na jasnym tle z dekoracją, stopka

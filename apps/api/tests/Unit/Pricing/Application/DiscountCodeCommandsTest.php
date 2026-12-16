@@ -21,6 +21,7 @@ use App\Pricing\Domain\DiscountCode\InvalidDiscountCode;
 use App\Pricing\Domain\DiscountCode\OrderId;
 use App\Pricing\Domain\DiscountCode\UsageLimit;
 use App\Pricing\Domain\DiscountCode\ValidityPeriod;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryDiscountCodeRepository;
 use App\Tests\Unit\Pricing\InMemoryDiscountCodeUsages;
@@ -41,15 +42,17 @@ final class DiscountCodeCommandsTest extends TestCase
     private FixedPricingClock $clock;
     private CreateDiscountCodeHandler $create;
     private ReviseDiscountCodeHandler $revise;
+    private RecordingAuditTrail $audit;
 
     protected function setUp(): void
     {
+        $this->audit = new RecordingAuditTrail();
         $this->journal = new PricingJournal();
         $this->codes = new InMemoryDiscountCodeRepository($this->journal);
         $this->usages = new InMemoryDiscountCodeUsages($this->journal);
         $this->clock = new FixedPricingClock(self::NOW, $this->journal);
-        $this->create = new CreateDiscountCodeHandler($this->codes, $this->clock);
-        $this->revise = new ReviseDiscountCodeHandler($this->codes, $this->usages, $this->clock);
+        $this->create = new CreateDiscountCodeHandler($this->codes, $this->clock, $this->audit);
+        $this->revise = new ReviseDiscountCodeHandler($this->codes, $this->usages, $this->clock, $this->audit);
     }
 
     public function testCreateStoresTheCodeOfTheStaffMember(): void
@@ -67,6 +70,18 @@ final class DiscountCodeCommandsTest extends TestCase
         self::assertTrue($code->isEnabled());
         self::assertSame(['sub-1', 'Ola'], [$code->createdBy()?->id(), $code->createdBy()?->name()]);
         self::assertEquals(new \DateTimeImmutable(self::NOW), $code->createdAt());
+    }
+
+    public function testCreateAndReviseLeaveEntriesWithTheValueBeforeAndAfter(): void
+    {
+        ($this->create)(self::creation(value: 90, startsAt: '2026-12-01T00:00:00Z'));
+        ($this->revise)($this->revision(value: 5, startsAt: '2026-12-01T00:00:00Z'));
+        ($this->revise)($this->revision(expectedVersion: 2, value: 5, startsAt: '2026-12-01T00:00:00Z'));
+
+        [$created, $updated] = $this->audit->changes;
+        self::assertSame(['discount_code', 'created', 'WITAJ10', 90], [$created->resource->type, $created->action, $created->resourceLabel, $created->writtenAfter()['value'] ?? null]);
+        self::assertSame(['updated', ['value' => 90], ['value' => 5]], [$updated->action, $updated->writtenBefore(), $updated->writtenAfter()]);
+        self::assertSame(1, $this->audit->noChanges);
     }
 
     public function testCreateWithoutAnActorIsTheSystem(): void

@@ -12,6 +12,7 @@ use App\Catalog\Application\Event\ProductChanged;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductStatus;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductRepository;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
@@ -29,6 +30,7 @@ final class PublicationHandlersTest extends TestCase
     private InMemoryProductRepository $products;
     private RecordingDomainEventPublisher $events;
     private FixedCatalogClock $clock;
+    private RecordingAuditTrail $audit;
     private PublishProductHandler $publish;
     private UnpublishProductHandler $unpublish;
 
@@ -37,8 +39,9 @@ final class PublicationHandlersTest extends TestCase
         $this->products = new InMemoryProductRepository();
         $this->events = new RecordingDomainEventPublisher();
         $this->clock = new FixedCatalogClock();
-        $this->publish = new PublishProductHandler($this->products, $this->events, $this->clock);
-        $this->unpublish = new UnpublishProductHandler($this->products, $this->events, $this->clock);
+        $this->audit = new RecordingAuditTrail();
+        $this->publish = new PublishProductHandler($this->products, $this->events, $this->clock, $this->audit);
+        $this->unpublish = new UnpublishProductHandler($this->products, $this->events, $this->clock, $this->audit);
     }
 
     public function testPublicationOfADraftIsSavedWithANewVersionAndPublishesProductChanged(): void
@@ -53,6 +56,10 @@ final class PublicationHandlersTest extends TestCase
         self::assertSame(2, $product->version());
         self::assertEquals(['actorId' => self::ACTOR, 'at' => $this->clock->now], $this->products->lastWrites[StoredProducts::PRODUCT_ID]);
         self::assertEquals([new ProductChanged(StoredProducts::PRODUCT_ID, $this->clock->now)], $this->events->published);
+        self::assertCount(1, $this->audit->changes);
+        self::assertSame('published', $this->audit->changes[0]->action);
+        self::assertSame(['status' => 'draft'], $this->audit->changes[0]->writtenBefore());
+        self::assertSame(['status' => 'published'], $this->audit->changes[0]->writtenAfter());
     }
 
     public function testPublicationOfAPublishedProductSavesAndPublishesNothing(): void
@@ -63,6 +70,8 @@ final class PublicationHandlersTest extends TestCase
 
         self::assertSame(1, $this->stored()->version());
         self::assertSame([], $this->events->published);
+        self::assertSame([], $this->audit->changes);
+        self::assertSame(1, $this->audit->noChanges);
     }
 
     public function testUnpublicationOfAPublishedProductIsSavedWithANewVersionAndPublishesProductChanged(): void

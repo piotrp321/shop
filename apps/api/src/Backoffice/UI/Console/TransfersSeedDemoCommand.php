@@ -167,10 +167,10 @@ final readonly class TransfersSeedDemoCommand
     {
         $authors = [];
         foreach (self::AUTHORS as $username) {
-            foreach ($this->staff->page($username, 0, 20)->items as $account) {
-                if ($account->username === $username && $account->enabled) {
-                    $authors[$username] = [$account->id, $account->username];
-                }
+            $id = $this->staff->idByUsername($username);
+            $account = null === $id ? null : $this->staff->find($id);
+            if (null !== $account && $account->enabled) {
+                $authors[$username] = [$account->id, $account->username];
             }
             if (!isset($authors[$username])) {
                 throw new \RuntimeException(\sprintf('The demo staff account %s is not in the realm backoffice.', $username));

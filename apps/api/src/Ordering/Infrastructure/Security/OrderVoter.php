@@ -45,10 +45,6 @@ final class OrderVoter extends Voter
             return $subject->detailsChangeable && $user->hasPermission(PermissionCatalog::ORDERS_EDIT);
         }
 
-        return $user->hasPermission(match ($subject) {
-            StaffTransition::Ship, StaffTransition::Deliver => PermissionCatalog::ORDERS_FULFIL,
-            StaffTransition::Cancel => PermissionCatalog::ORDERS_CANCEL,
-            StaffTransition::Return => PermissionCatalog::ORDERS_RETURN,
-        });
+        return $user->hasPermission(PermissionCatalog::ORDER_TRANSITIONS[$subject->value]);
     }
 }

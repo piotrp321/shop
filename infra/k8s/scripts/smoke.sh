@@ -1,10 +1,10 @@
 #!/bin/sh
 # The smoke test: the chart with the profile `ci` on an empty k3d cluster, with the production images built here and imported
 # into the cluster (never pushed). Install the revision r1, wait until every version Job completed and every Deployment and
-# StatefulSet is ready, run the basic HTTP checks of smoke/checks.py through the ingress and the network checks of smoke/network.py
-# (blocked flows, make close and make open); then upgrade to the revision r2 (the
-# same images under a new tag: the version Jobs run again) and the same wait and checks. The cluster and the images are deleted
-# on every exit.
+# StatefulSet is ready, run the basic HTTP checks of smoke/checks.py through the ingress, the password policies of the realms
+# (smoke/password-policies.sh in Keycloak) and the network checks of smoke/network.py (blocked flows, make close and make
+# open); then upgrade to the revision r2 (the same images under a new tag: the version Jobs run again) and the same wait and
+# checks. The cluster and the images are deleted on every exit.
 #
 #   SMOKE_BUILD=0      use the images shop-smoke-<cluster>/<app>:r1 that are already there (CI builds them)
 #   SMOKE_KEEP=1       keep the cluster after a failure, to look at it (delete it by hand)
@@ -70,6 +70,18 @@ trap 'exit 143' TERM
 checks() { kc exec -i smoke-tools -- python -I - < "$here/../smoke/checks.py"; }
 # network <blocked|closed|open>: the network checks of smoke/network.py (the policies enforced, make close and make open).
 network() { kc exec -i smoke-tools -- python -I - "$1" < "$here/../smoke/network.py"; }
+# ABUSE-LIMITS D11: the realms in the cluster have the passwordPolicy of their files, which the Job keycloak-config sets.
+password_policies() {
+  expected="$(for realm in shop backoffice; do
+    printf '%s %s\n' "$realm" "$(sed -n 's/^  "passwordPolicy": "\(.*\)",$/\1/p' "$here/../charts/shop/files/realms/$realm.json")"
+  done)"
+  actual="$(kc exec -i deploy/keycloak -c keycloak -- sh -s -- shop backoffice < "$here/../smoke/password-policies.sh")"
+  if [ "$actual" != "$expected" ] || printf '%s\n' "$expected" | grep -qv ' length(12)'; then
+    printf 'smoke: the password policies of the realms differ from their files\n  expected:\n%s\n  got:\n%s\n' "$expected" "$actual" >&2
+    return 1
+  fi
+  echo "ok: the realms shop and backoffice have the passwordPolicy of their files"
+}
 # kc (kubectl in $namespace), close_shop and open_shop.
 # shellcheck source=shop-closed.sh
 . "$here/shop-closed.sh"
@@ -201,6 +213,7 @@ create_tools_pod
 wait_ready "install r1"
 kc wait --for=condition=Ready pod/smoke-tools --timeout=180s >/dev/null
 checks
+password_policies
 
 log "network: the policies refuse what the table does not allow; make close and make open"
 network blocked
@@ -217,3 +230,4 @@ import_images r2
 install r2
 wait_ready "upgrade r2"
 checks
+password_policies

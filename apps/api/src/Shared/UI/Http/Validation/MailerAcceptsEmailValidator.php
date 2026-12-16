@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Ordering\UI\Http\Validation;
+namespace App\Shared\UI\Http\Validation;
 
 use App\Shared\Domain\Text;
 use Symfony\Component\Mime\Address;

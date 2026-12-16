@@ -15,6 +15,7 @@ use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOverdueOrderIds;
 use App\Ordering\Infrastructure\SystemClock;
 use App\Ordering\UI\Console\ExpireOverdueOrdersCommand;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
@@ -175,7 +176,7 @@ final class ExpireOverdueOrdersCommandTest extends MessagingKernelTestCase
         self::assertInstanceOf(MessageBusInterface::class, $bus);
         self::assertInstanceOf(ManagerRegistry::class, $doctrine);
         $application = new ConsoleApplication();
-        $application->addCommand(new ExpireOverdueOrdersCommand(new OverdueOrders(new DbalOverdueOrderIds($unreachable), new SystemClock(), 600), $bus, $doctrine, new SpyLogger()));
+        $application->addCommand(new ExpireOverdueOrdersCommand(new OverdueOrders(new DbalOverdueOrderIds($unreachable), new SystemClock(), 600), $bus, new EntityManagerReset($doctrine), new SpyLogger()));
         $application->setAutoExit(false);
         $application->setCatchExceptions(true);
         $tester = new ApplicationTester($application);
@@ -199,7 +200,7 @@ final class ExpireOverdueOrdersCommandTest extends MessagingKernelTestCase
         self::assertInstanceOf(MessageBusInterface::class, $bus);
         self::assertInstanceOf(ManagerRegistry::class, $doctrine);
 
-        return new ExpireOverdueOrdersCommand(new OverdueOrders(new DbalOverdueOrderIds($this->db), new SystemClock(), 600), $bus, $doctrine, $logger);
+        return new ExpireOverdueOrdersCommand(new OverdueOrders(new DbalOverdueOrderIds($this->db), new SystemClock(), 600), $bus, new EntityManagerReset($doctrine), $logger);
     }
 
     /**

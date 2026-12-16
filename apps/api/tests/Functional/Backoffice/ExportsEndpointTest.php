@@ -104,6 +104,20 @@ final class ExportsEndpointTest extends WebTestCase
         self::assertSame(0, $this->jobCount());
     }
 
+    public function testTheAuditTrailIsExportedOnlyWithItsPermissionAndExpiresAfterSevenDays(): void
+    {
+        // docs/features/audit-log/spec.md, D6: the support role sees orders, not the audit trail; its file lives 7 days.
+        $this->send('POST', self::PATH, ['type' => 'audit', 'filters' => []], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertResponseStatusCodeSame(403);
+
+        $id = self::text($this->send('POST', self::PATH, ['type' => 'audit', 'filters' => ['resourceType' => 'role']], self::staff([DefaultStaffRoles::ADMINISTRATOR]))['id'] ?? null);
+        self::assertResponseStatusCodeSame(202);
+        $this->created[] = $id;
+        $expiresIn = $this->connection()->fetchOne('SELECT EXTRACT(EPOCH FROM expires_at - created_at) FROM backoffice_export WHERE id = ?', [$id]);
+        self::assertIsNumeric($expiresIn);
+        self::assertEqualsWithDelta(7 * 86400, (float) $expiresIn, 5);
+    }
+
     public function testTheFourthActiveExportOfAStaffMemberIsA429ButAnotherStaffMemberMayStart(): void
     {
         for ($i = 0; $i < 3; ++$i) {

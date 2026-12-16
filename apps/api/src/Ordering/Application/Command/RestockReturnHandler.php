@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Audit\OrderingAudit;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\ReturnedStock;
 use App\Ordering\Application\Port\ReturnedVariantMissing;
@@ -18,6 +19,8 @@ use App\Ordering\Domain\ReturnedQuantity;
 use App\Ordering\Domain\ReturnNotRestockable;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\VariantId;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -34,6 +37,7 @@ final readonly class RestockReturnHandler
         private OrderRepository $orders,
         private ReturnedStock $stock,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -83,6 +87,11 @@ final readonly class RestockReturnHandler
             throw new ReturnedVariantMissing($missing->variantIds, $names);
         }
         $this->orders->save($order);
+        $after = ['returnId' => $returnId->toString(), 'warehouseId' => $command->warehouseId];
+        if (null !== $command->note) {
+            $after['note'] = $command->note;
+        }
+        $this->audit->record(AuditChange::action(OrderingAudit::order(), $order->id()->toString(), $order->number()->toString(), 'return_restocked', null, $after)->withSummary(['pieces' => array_sum(array_map(static fn (ReturnedQuantity $quantity): int => $quantity->quantity, $taken))]));
 
         return BackofficeOrderView::of($this->orders->get($order->id()), $now);
     }

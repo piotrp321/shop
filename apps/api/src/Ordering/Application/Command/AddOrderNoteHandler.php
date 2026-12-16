@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Audit\OrderingAudit;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\OrderNotes;
 use App\Ordering\Application\View\BackofficeOrderView;
@@ -13,6 +14,8 @@ use App\Ordering\Domain\OrderNote;
 use App\Ordering\Domain\OrderNoteLimitReached;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Uid\Uuid;
 
@@ -28,6 +31,7 @@ final readonly class AddOrderNoteHandler
         private OrderRepository $orders,
         private OrderNotes $notes,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -48,6 +52,8 @@ final readonly class AddOrderNoteHandler
         $now = $this->clock->now();
 
         $this->notes->add(OrderNote::write(Uuid::v7()->toRfc4122(), $orderId, $command->text, $command->staffId, $command->staffUsername, $this->notes->count($orderId), $now));
+
+        $this->audit->record(AuditChange::action(OrderingAudit::order(), $orderId->toString(), $order->number()->toString(), 'note_added', null, ['note' => $command->text]));
 
         return BackofficeOrderView::of($order, $now);
     }

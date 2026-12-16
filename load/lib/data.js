@@ -1,5 +1,5 @@
 import { SharedArray } from 'k6/data';
-import { number, storeHost, storeUrl, text } from './config.js';
+import { number, positiveInteger, storeHost, storeUrl, text } from './config.js';
 import { readFacets } from './facets.js';
 import { apiGet, apiGetOrNull } from './http.js';
 import { below, LOAD_SEED, seeded, shuffled } from './random.js';
@@ -55,7 +55,7 @@ function chunkKeys() {
   if (given.length > 0) {
     return given;
   }
-  return sample(sitemapChunkKeys(storeUrl, storeHost), Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)), seeded('setup', 'chunks'));
+  return sample(sitemapChunkKeys(storeUrl, storeHost), positiveInteger('DISCOVER_CHUNK_COUNT', 3), seeded('setup', 'chunks'));
 }
 
 // The pool of the pages of the store: the paths /p<id>-<slug> of the products and the phrases of the search made of them. Unlike the products of
@@ -178,7 +178,7 @@ export function categoryFacets(data, category) {
 // the product paths of the chunks, and for each its id, name and variants from the API (the sitemap gives only the path).
 function readProducts(keys) {
   const random = seeded('setup', 'products');
-  const wanted = Math.max(1, number('DISCOVER_PRODUCTS', 60));
+  const wanted = positiveInteger('DISCOVER_PRODUCTS', 60);
   const perChunk = Math.ceil(wanted / keys.length);
   const paths = [];
   for (const key of keys) {
@@ -186,7 +186,9 @@ function readProducts(keys) {
     try {
       chunk = sitemapChunkProducts(storeUrl, storeHost, key);
     } catch (error) {
-      throw new Error(`setup: the chunk '${key}' cannot be read (${error.message}); is it a key of a chunk file /sitemaps/products/<key>.xml of the sitemap?`);
+      // Only a 404 says that the key is not one of the chunk files; a 5xx or a timeout is the store, not the key.
+      const hint = error.status === 404 ? '; is it a key of a chunk file /sitemaps/products/<key>.xml of the sitemap?' : '';
+      throw new Error(`setup: the chunk '${key}' cannot be read (${error.message})${hint}`);
     }
     paths.push(...sample(chunk, perChunk, random));
   }

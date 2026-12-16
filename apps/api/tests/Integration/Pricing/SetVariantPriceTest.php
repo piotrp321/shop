@@ -13,6 +13,7 @@ use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\PostgresPromotionWriteLock;
 use App\Pricing\Infrastructure\SystemClock;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Unit\Pricing\InMemoryVariantTaxClasses;
 use Doctrine\DBAL\Connection;
@@ -105,6 +106,7 @@ final class SetVariantPriceTest extends KernelTestCase
             new PostgresPromotionWriteLock($entityManager->getConnection()),
             new SystemClock(),
             new QueryBusCatalogCategories(self::queryBus()),
+            new RecordingAuditTrail(),
         );
 
         return static function (SetVariantPrice $command) use ($entityManager, $handler): void {

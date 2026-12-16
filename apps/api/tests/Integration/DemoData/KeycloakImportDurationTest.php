@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\DemoData\Accounts\GeneratedAccount;
 use App\DemoData\Accounts\KeycloakAdminFactory;
+use App\DemoData\Accounts\KeycloakRealmDirectory;
+use App\DemoData\Accounts\Person;
 use App\Tests\Support\Monotonic;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -38,11 +41,16 @@ final class KeycloakImportDurationTest extends KernelTestCase
         self::assertInstanceOf(KeycloakAdminFactory::class, $factory);
         $admin = $factory->connect('http://127.0.0.1:'.$port, 'admin');
 
-        $started = Monotonic::seconds();
-        $response = $admin->request('POST', '/shop/partialImport', ['json' => ['ifResourceExists' => 'SKIP', 'users' => []]]);
+        // The import of the generator itself (not a request made by hand): it must go through the client of the factory.
+        $account = new GeneratedAccount('0b1c2d3e-0000-4000-8000-000000000001', 1, 'a@example.com', 'a@example.com', 'Ala', 'Nowak', false, new Person('Ala', 'Nowak', true, 'ala.nowak', 'example.com', '500100100', 'Prosta 1', '00-001', 'Warszawa'));
+        $directory = new KeycloakRealmDirectory($admin, 'shop');
 
-        self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['added' => 0, 'results' => []], $response->toArray());
+        $started = Monotonic::seconds();
+        $outcomes = iterator_to_array($directory->import([[$account]], 'customers', 1), false);
+
+        self::assertCount(1, $outcomes);
+        self::assertNull($outcomes[0]->rejectedWith);
+        self::assertSame(0, $outcomes[0]->added);
         self::assertGreaterThan(6.0, Monotonic::seconds() - $started, 'The answer must have taken longer than the 5 s of the shared client.');
     }
 

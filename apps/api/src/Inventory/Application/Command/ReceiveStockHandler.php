@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Inventory\Application\Command;
 
+use App\Inventory\Application\Audit\InventoryAudit;
 use App\Inventory\Application\Port\VariantCatalog;
+use App\Inventory\Application\Port\VariantDescriptions;
 use App\Inventory\Domain\Stock\InvalidReceiptKey;
 use App\Inventory\Domain\Stock\InvalidStockNote;
 use App\Inventory\Domain\Stock\InvalidStockQuantity;
@@ -20,6 +22,8 @@ use App\Inventory\Domain\Stock\VariantNotFound;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -29,6 +33,8 @@ final readonly class ReceiveStockHandler
         private StockItemRepository $stock,
         private VariantCatalog $catalog,
         private WarehouseRepository $warehouses,
+        private VariantDescriptions $descriptions,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -72,11 +78,25 @@ final readonly class ReceiveStockHandler
                 throw new ReceiptKeyReused();
             }
 
+            $this->audit->noChange();
+
             return new ReceiveStockResult(StockView::of($item, $warehouseId), true);
         }
 
+        $before = ['warehousePhysical' => $item->physicalIn($warehouseId), 'physical' => $item->physical()];
         $item->receive($warehouseId, $command->quantity, $key, $note, $origin);
         $this->stock->save($item);
+        // The seed is no operation of the staff.
+        if (StockChangeSource::Staff === $command->source) {
+            $this->audit->record(AuditChange::action(
+                InventoryAudit::variantStock(),
+                $variantId->toString(),
+                InventoryAudit::variantLabel($this->descriptions->describe([$variantId])[$variantId->toString()] ?? null),
+                InventoryAudit::RECEIVED,
+                $before,
+                ['warehouseId' => $warehouseId->toString(), 'quantity' => $command->quantity, 'warehousePhysical' => $item->physicalIn($warehouseId), 'physical' => $item->physical()],
+            ));
+        }
 
         return new ReceiveStockResult(StockView::of($item, $warehouseId), false);
     }

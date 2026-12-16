@@ -13,6 +13,7 @@ use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\RecordingLogProcessor;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -50,7 +51,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE], ['sub' => self::OTHER]);
     }
 
-    public function testTheAdministratorListsTheAccountsByUsernameWithTheStateOfTheirTotp(): void
+    public function testTheAdministratorListsTheAccountsByLastNameWithTheStateOfTheirTotp(): void
     {
         $this->send('GET', '/api/v1/admin/staff');
 
@@ -58,12 +59,77 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         $body = $this->json();
         self::assertSame(['total' => 3, 'page' => 1, 'perPage' => 25], array_diff_key($body, ['items' => true]));
         self::assertSame([
-            // The superadministrator of the request: no roles of the shop, nothing the caller may manage (also its own).
-            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => true, 'roles' => [], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => false, 'canManageAccess' => false],
-            ['id' => self::OTHER, 'username' => 'anna.nowak', 'firstName' => 'Anna', 'lastName' => 'Nowak', 'email' => 'anna@example.com', 'enabled' => true, 'superAdmin' => false, 'roles' => [['id' => DefaultStaffRoles::CUSTOMER_SERVICE, 'name' => 'Obsługa klienta']], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => true, 'canManageAccess' => true],
-            ['id' => self::THIRD, 'username' => 'panel-test-support', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => false, 'roles' => [], 'totpConfigured' => false, 'totpExempt' => true, 'testAccount' => true, 'canManageSecurity' => true, 'canManageAccess' => true],
+            ['id' => self::OTHER, 'username' => 'anna.nowak', 'firstName' => 'Anna', 'lastName' => 'Nowak', 'email' => 'anna@example.com', 'enabled' => true, 'superAdmin' => false, 'avatar' => null, 'roles' => [['id' => DefaultStaffRoles::CUSTOMER_SERVICE, 'name' => 'Obsługa klienta']], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => true, 'canManageAccess' => true, 'canManageAccount' => true],
+            // Accounts without a last name last, by username. The superadministrator of the request: no roles of the
+            // shop, nothing the caller may manage (also its own).
+            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => true, 'avatar' => null, 'roles' => [], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => false, 'canManageAccess' => false, 'canManageAccount' => false],
+            ['id' => self::THIRD, 'username' => 'panel-test-support', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => false, 'avatar' => null, 'roles' => [], 'totpConfigured' => false, 'totpExempt' => true, 'testAccount' => true, 'canManageSecurity' => true, 'canManageAccess' => true, 'canManageAccount' => true],
         ], $body['items']);
         self::assertSame('no-store, private', $this->client->getResponse()->headers->get('Cache-Control'));
+        self::assertSame(['all'], $this->directory->calls, 'One read of the realm, no call per account.');
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function filters(): iterable
+    {
+        yield 'role' => ['roleId='.DefaultStaffRoles::CUSTOMER_SERVICE, [self::OTHER]];
+        yield 'unknown role' => ['roleId=b3a51c6e-0000-4000-8000-000000000000', []];
+        yield 'inactive' => ['status=inactive', [self::FOURTH]];
+        yield 'active' => ['status=active', [self::OTHER, TestTokenFactory::STAFF_ID, self::THIRD]];
+        yield 'totp exempt' => ['totp=exempt', [self::THIRD]];
+        yield 'totp configured' => ['totp=configured', [self::OTHER, TestTokenFactory::STAFF_ID]];
+        yield 'totp missing' => ['totp=missing', [self::FOURTH]];
+        yield 'by username, descending' => ['sort=-username', [self::FOURTH, self::THIRD, self::OTHER, TestTokenFactory::STAFF_ID]];
+        yield 'by last name, descending, no last name still last' => ['sort=-lastName', [self::OTHER, self::FOURTH, self::THIRD, TestTokenFactory::STAFF_ID]];
+        yield 'Polish order of last names' => ['sort=lastName', [self::FOURTH, self::OTHER, TestTokenFactory::STAFF_ID, self::THIRD]];
+        yield 'search with a Polish letter in any case' => ['q=%C5%81UKASZ', [self::FOURTH]];
+        yield 'filters together' => ['status=active&totp=configured&q=nowak', [self::OTHER]];
+    }
+
+    /**
+     * @param list<string> $ids
+     */
+    #[DataProvider('filters')]
+    public function testTheFiltersAndTheOrdersNarrowAndSortTheList(string $query, array $ids): void
+    {
+        // Łukasz Łoś sorts before Nowak in Polish (Ł after L, before M), not after Z as in the byte order.
+        $this->directory->add(new StaffAccount(self::FOURTH, 'zz.los', 'Łukasz', 'Łoś', null, false, false, false, false, false));
+
+        $this->send('GET', '/api/v1/admin/staff?'.$query);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($ids, $this->ids($this->json()));
+        self::assertSame(\count($ids), $this->json()['total']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function invalidFilters(): iterable
+    {
+        yield 'role not a uuid' => ['roleId=abc', 'roleId', 'Rola to identyfikator roli.'];
+        yield 'role in upper case' => ['roleId=B3A51C6E-0000-4000-8000-000000000000', 'roleId', 'Rola to identyfikator roli.'];
+        yield 'role as a list' => ['roleId[]=x', 'roleId', 'Rola to identyfikator roli.'];
+        yield 'status' => ['status=disabled', 'status', 'Status to active albo inactive.'];
+        yield 'totp' => ['totp=yes', 'totp', 'Stan TOTP to configured, missing albo exempt.'];
+        yield 'sort' => ['sort=email', 'sort', 'Sortowanie to lastName, -lastName, username albo -username.'];
+    }
+
+    #[DataProvider('invalidFilters')]
+    public function testAnInvalidFilterIsABadRequestWithItsViolation(string $query, string $field, string $message): void
+    {
+        $this->send('GET', '/api/v1/admin/staff?'.$query);
+
+        self::assertResponseStatusCodeSame(400);
+        $violations = $this->json()['violations'] ?? null;
+        self::assertIsArray($violations);
+        self::assertSame([['propertyPath' => $field, 'title' => $message]], array_map(
+            static fn (mixed $v): array => \is_array($v) ? ['propertyPath' => $v['propertyPath'] ?? null, 'title' => $v['title'] ?? null] : [],
+            $violations,
+        ));
+        self::assertSame([], $this->directory->calls);
     }
 
     public function testTheSearchAndThePageNarrowTheList(): void
@@ -104,10 +170,12 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertFalse($this->json()['totpExempt']);
 
         // find before each operation: the rule of dominance needs to know whether the target is a superadministrator.
-        self::assertSame(['find', 'grantTotpExemption '.self::OTHER, 'find', 'find', 'revokeTotpExemption '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
+        self::assertSame(['find', 'grantTotpExemption '.self::OTHER, 'clearPendingTotpSetup '.self::OTHER, 'find', 'find', 'revokeTotpExemption '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'grant_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'clear_pending_totp_setup', 'target' => self::OTHER, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'revoke_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
@@ -120,6 +188,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertSame(['find', 'removeTotp '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'reset_totp', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
@@ -166,7 +235,9 @@ final class StaffSecurityEndpointsTest extends WebTestCase
 
         $this->send($method, '/api/v1/admin/staff/'.self::THIRD.$suffix, token: $manager);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame([['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']], array_map(
+        // The step after the commit (the end of the sessions, the clearing of the pending setup) is an operation of its own.
+        $expected = [['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']];
+        self::assertSame($expected, array_map(
             static fn (array $operation): array => array_diff_key($operation, ['operation' => true]),
             $this->operations(),
         ));
@@ -201,8 +272,35 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         ], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'stop_requiring_totp', 'target' => null, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'clear_pending_totp_setup', 'target' => null, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'require_totp', 'target' => null, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => null, 'result' => 'done'],
         ], $this->operations());
+    }
+
+    /**
+     * A security change done in Keycloak keeps its audit entry when the step after its commit fails, and a retry of the
+     * request does that step without a second entry (docs/features/audit-log/spec.md, "Zapis (D2)").
+     */
+    public function testAFailedClearingOfThePendingSetupKeepsTheGrantAndTheSwitchOffWithTheirEntries(): void
+    {
+        $this->directory->failOn('clearPendingTotpSetup', from: 1);
+        $this->send('PUT', '/api/v1/admin/staff/'.self::OTHER.'/totp-exemption');
+        self::assertResponseStatusCodeSame(503);
+        $this->send('PUT', '/api/v1/admin/settings/login', ['totpRequired' => false]);
+        self::assertResponseStatusCodeSame(503);
+
+        self::assertTrue($this->directory->find(self::OTHER)->totpExempt);
+        self::assertFalse($this->directory->totpRequired());
+        self::assertSame([['staff', 'totp_exemption_granted'], ['login_settings', 'updated']], $this->auditEntries());
+
+        $this->directory->failOn(null);
+        $this->send('PUT', '/api/v1/admin/staff/'.self::OTHER.'/totp-exemption');
+        self::assertResponseStatusCodeSame(200);
+        $this->send('PUT', '/api/v1/admin/settings/login', ['totpRequired' => false]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([['staff', 'totp_exemption_granted'], ['login_settings', 'updated']], $this->auditEntries(), 'A retry adds no entry.');
+        self::assertSame(['failed', 'failed', 'done', 'done'], array_column(array_values(array_filter($this->operations(), static fn (array $operation): bool => 'clear_pending_totp_setup' === $operation['operation'])), 'result'));
     }
 
     public function testAnUnreachableKeycloakIsUnavailableWithoutDetailAndTheOperationIsLoggedAsFailed(): void
@@ -351,6 +449,18 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         }
 
         return $operations;
+    }
+
+    /**
+     * @return list<array{string, string}> the resource type and the action of each audit entry, oldest first
+     */
+    private function auditEntries(): array
+    {
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+
+        /** @var list<array{string, string}> */
+        return $connection->fetchAllNumeric('SELECT resource_type, action FROM backoffice_audit_entry ORDER BY occurred_at, id');
     }
 
     private function logs(): RecordingLogProcessor

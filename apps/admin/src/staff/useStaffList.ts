@@ -1,11 +1,46 @@
 import { computed, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import type { components } from "@/api/schema";
+import type { components, operations } from "@/api/schema";
+import { type SortOption, sortParam } from "@/composables/listSort";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { FORBIDDEN_MESSAGE, KEYCLOAK_UNAVAILABLE } from "./messages";
 
 export type StaffAccount = components["schemas"]["StaffAccountResponse"];
+type StaffQuery = NonNullable<operations["listStaffAccounts"]["parameters"]["query"]>;
+export type StaffStatus = NonNullable<StaffQuery["status"]>;
+export type StaffTotp = NonNullable<StaffQuery["totp"]>;
+export type StaffSort = NonNullable<StaffQuery["sort"]>;
+
+export const DEFAULT_STAFF_SORT: StaffSort = "lastName";
+
+export const STAFF_SORT_OPTIONS: readonly SortOption<StaffSort>[] = [
+  { value: "lastName", label: "Nazwisko A–Ż" },
+  { value: "-lastName", label: "Nazwisko Ż–A" },
+  { value: "username", label: "Login A–Z" },
+  { value: "-username", label: "Login Z–A" },
+];
+
+export const STATUS_FILTERS: readonly { value: StaffStatus | "all"; label: string }[] = [
+  { value: "all", label: "Wszystkie" },
+  { value: "active", label: "Aktywne" },
+  { value: "inactive", label: "Nieaktywne" },
+];
+
+export const TOTP_FILTERS: readonly { value: StaffTotp | "all"; label: string }[] = [
+  { value: "all", label: "Wszystkie" },
+  { value: "configured", label: "Skonfigurowane" },
+  { value: "missing", label: "Nieskonfigurowane" },
+  { value: "exempt", label: "Zwolnieni z TOTP" },
+];
+
+/** The value of a filter the options have (never „all”), or null. */
+export function filterValue<T extends string>(options: readonly { value: T | "all" }[], raw: string | null | undefined): T | null {
+  const option = options.find((candidate) => candidate.value !== "all" && candidate.value === raw);
+  return option === undefined ? null : (option.value as T);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The API takes a search of 1 to 100 characters once trimmed, without control characters. */
 export const MAX_SEARCH_LENGTH = 100;
@@ -31,7 +66,7 @@ function failureMessage(status: number): string {
     case 403:
       return FORBIDDEN_MESSAGE;
     case 400:
-      return `Nieprawidłowe parametry wyszukiwania (HTTP ${status}).`;
+      return `Nieprawidłowe parametry wyszukiwania albo filtry (HTTP ${status}).`;
     case 503:
       return KEYCLOAK_UNAVAILABLE;
     default:
@@ -40,14 +75,19 @@ function failureMessage(status: number): string {
 }
 
 /**
- * The list of the staff accounts (docs/features/admin-totp/spec.md, T8): a search (a fragment of the login, the names
- * or the e-mail, applied with Enter) and a page size in the address (`q`, `perPage`), the paging by `useCursorPager`.
+ * The list of the staff accounts (docs/features/admin-totp/spec.md, T8; docs/features/staff-admin/spec.md, „Panel”): a
+ * search (a fragment of the login, the names or the e-mail, applied with Enter), the filters by role, status and TOTP, the
+ * order and a page size in the address (`q`, `roleId`, `status`, `totp`, `sort`, `perPage`), the paging by `useCursorPager`.
  * The API pages by number, so the cursor of a page is its number; the total comes with every page and the pager keeps
  * the one of the first.
  */
 export function useStaffList() {
   const url = useListUrlState({
     q: { parse: validTerm, fallback: null } satisfies ListParam<string, null>,
+    roleId: { parse: (raw) => (UUID.test(raw) ? raw : null), fallback: null } satisfies ListParam<string, null>,
+    status: { parse: (raw) => filterValue(STATUS_FILTERS, raw), fallback: null } satisfies ListParam<StaffStatus, null>,
+    totp: { parse: (raw) => filterValue(TOTP_FILTERS, raw), fallback: null } satisfies ListParam<StaffTotp, null>,
+    sort: sortParam(STAFF_SORT_OPTIONS, DEFAULT_STAFF_SORT),
     perPage: {
       parse: (raw) => PER_PAGE_OPTIONS.find((size) => String(size) === raw) ?? null,
       fallback: DEFAULT_PER_PAGE,
@@ -56,9 +96,21 @@ export function useStaffList() {
 
   async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<StaffAccount>> {
     const page = after === null ? 1 : Number(after);
-    const apiQuery: { q?: string; page?: number; perPage?: number } = {};
+    const apiQuery: StaffQuery = {};
     if (query.q !== null) {
       apiQuery.q = query.q;
+    }
+    if (query.roleId !== null) {
+      apiQuery.roleId = query.roleId;
+    }
+    if (query.status !== null) {
+      apiQuery.status = query.status;
+    }
+    if (query.totp !== null) {
+      apiQuery.totp = query.totp;
+    }
+    if (query.sort !== DEFAULT_STAFF_SORT) {
+      apiQuery.sort = query.sort;
     }
     if (page !== 1) {
       apiQuery.page = page;
@@ -90,7 +142,10 @@ export function useStaffList() {
     search.value = address.q ?? "";
   });
 
-  const filtered = computed(() => url.query.value.q !== null);
+  const filtered = computed(() => {
+    const query = url.query.value;
+    return query.q !== null || query.roleId !== null || query.status !== null || query.totp !== null;
+  });
 
   /** Searches for what is typed (Enter); blank shows every account, the same term loads the list again. */
   function submitSearch(): void {
@@ -103,6 +158,22 @@ export function useStaffList() {
       return;
     }
     url.set({ q: term });
+  }
+
+  function selectRole(roleId: string | null): void {
+    url.set({ roleId });
+  }
+
+  function selectStatus(status: StaffStatus | null): void {
+    url.set({ status });
+  }
+
+  function selectTotp(totp: StaffTotp | null): void {
+    url.set({ totp });
+  }
+
+  function setSort(sort: string): void {
+    url.set({ sort: STAFF_SORT_OPTIONS.find((option) => option.value === sort)?.value ?? DEFAULT_STAFF_SORT });
   }
 
   function setPerPage(size: number): void {
@@ -129,10 +200,15 @@ export function useStaffList() {
     range: pager.range,
     total: pager.total,
     setPerPage,
+    selectRole,
+    selectStatus,
+    selectTotp,
+    setSort,
     submitSearch,
     clearFilters,
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,
     retry: pager.retry,
+    refresh: pager.refresh,
   };
 }

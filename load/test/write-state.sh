@@ -12,4 +12,5 @@ LOAD_DIR="$(cd "$here/.." && pwd)"
 
 command -v docker > /dev/null 2>&1 || { echo "load-logic: docker is not installed" >&2; exit 2; }
 k6_run none "" test/write-state.js
+k6_run none "" test/options.js
 echo "load-logic: ok"

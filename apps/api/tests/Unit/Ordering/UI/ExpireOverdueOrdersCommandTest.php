@@ -8,6 +8,7 @@ use App\Ordering\Application\Command\ExpireOverdueOrder;
 use App\Ordering\Application\OverdueOrders;
 use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\UI\Console\ExpireOverdueOrdersCommand;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryOverdueOrderIds;
 use App\Tests\Unit\Ordering\SpyLogger;
@@ -117,7 +118,7 @@ final class ExpireOverdueOrdersCommandTest extends TestCase
         $doctrine = $this->createStub(ManagerRegistry::class);
         $doctrine->method('getManager')->willReturn($manager);
         $application = new Application();
-        $application->addCommand(new ExpireOverdueOrdersCommand(new OverdueOrders($ids, new FixedOrderingClock(new \DateTimeImmutable('2026-11-05 13:00:00+00:00')), 600), $bus, $doctrine, $this->logger));
+        $application->addCommand(new ExpireOverdueOrdersCommand(new OverdueOrders($ids, new FixedOrderingClock(new \DateTimeImmutable('2026-11-05 13:00:00+00:00')), 600), $bus, new EntityManagerReset($doctrine), $this->logger));
 
         return new CommandTester($application->find('ordering:expire-overdue'));
     }

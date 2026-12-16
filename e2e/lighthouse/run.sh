@@ -30,7 +30,13 @@ find "$results" -mindepth 1 -delete
 for url in "${urls[@]}"; do
   status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$url" || true)"
   if [ "$status" != "200" ]; then
-    echo "lighthouse: warm-up of $url answered ${status:-no response} instead of 200; the measurement was not started" >&2
+    # curl prints 000 when it got no HTTP response at all.
+    if [ "$status" = "000" ] || [ -z "$status" ]; then
+      answer="did not answer"
+    else
+      answer="answered $status instead of 200"
+    fi
+    echo "lighthouse: warm-up of $url $answer; the measurement was not started" >&2
     exit 1
   fi
 done

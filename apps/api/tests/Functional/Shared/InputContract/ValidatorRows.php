@@ -79,7 +79,9 @@ final class ValidatorRows
      */
     public static function perPage(string $operation, ?string $token, string $fixture, int $max): iterable
     {
-        foreach (['perPage=abc' => self::TYPE, 'perPage[]=x' => self::TYPE, 'perPage=0' => self::range($max), 'perPage='.($max + 1) => self::range($max)] as $invalid => $title) {
+        // 1.5 and 1e3 are no int for the serializer (#844); an empty value is not either; a negative or a huge one is a range.
+        $invalids = ['perPage=abc' => self::TYPE, 'perPage[]=x' => self::TYPE, 'perPage=1.5' => self::TYPE, 'perPage=1e3' => self::TYPE, 'perPage=-1' => self::range($max), 'perPage=0' => self::range($max), 'perPage='.($max + 1) => self::range($max), 'perPage=99999999999999999999' => self::range($max), 'perPage=' => self::TYPE];
+        foreach ($invalids as $invalid => $title) {
             yield InputCase::query($operation, $token, $fixture, 'perPage', $invalid, 'perPage='.$max, $invalid, [['perPage', $title]]);
         }
     }
