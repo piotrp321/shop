@@ -1094,6 +1094,7 @@ describe("PromotionFormView", () => {
           endsAt: "2026-11-29T23:00:00Z",
           variantIds: ["a-green"],
         },
+        params: { header: { "Idempotency-Key": expect.any(String) } },
       });
       expect(mounted!.router.currentRoute.value.name).toBe("promotion");
       expect(mounted!.router.currentRoute.value.path).toBe("/promotions/promo-1");

@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Catalog;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -57,6 +58,7 @@ final class ProductTextRulesEndpointsTest extends WebTestCase
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['admin']),
+            'HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122(),
         ], content: $json);
     }
 

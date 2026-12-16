@@ -265,11 +265,38 @@ describe("usePromotionForm", () => {
           endsAt: "2026-11-20T23:00:00Z",
           variantIds: ["v-1", "v-2"],
         },
+        params: { header: { "Idempotency-Key": expect.any(String) } },
       });
       expect(onCreated).toHaveBeenCalledWith("promo-1");
       expect(form.message.value).toBe("Promocja zapisana.");
       expect(form.view.value?.version).toBe(4);
       expect(form.dirty.value).toBe(false);
+    });
+
+    it("sends one key with every save of the opened form, also after an unknown result and a changed field, and a new one for the next new promotion", async () => {
+      const { form, id } = await fillNew();
+      mocks.post.mockResolvedValueOnce(problem(502)).mockResolvedValueOnce(ok(promotion(), 201));
+
+      expect(await form.save()).toBe("failure");
+      form.form.value.name = "Jesień w Tatrach";
+      expect(await form.save()).toBe("success");
+
+      const keys = mocks.post.mock.calls.map((call) => call[1].params.header["Idempotency-Key"]);
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+      // The route goes to the created promotion and back to a new one: the same component, a new form.
+      id.value = "promo-1";
+      await flushPromises();
+      id.value = null;
+      await flushPromises();
+      form.form.value.name = "Zima";
+      form.form.value.benefitValue = "10";
+      form.form.value.startsAt = "2026-12-11T00:00";
+      form.form.value.endsAt = "2026-12-21T00:00";
+      form.addVariants([variant("v-3")]);
+      mocks.post.mockResolvedValueOnce(ok(promotion(), 201));
+      expect(await form.save()).toBe("success");
+      expect(mocks.post.mock.calls[2]![1].params.header["Idempotency-Key"]).not.toBe(keys[0]);
     });
 
     it("sends a null start for „od teraz” whatever is typed as the start", async () => {

@@ -83,6 +83,17 @@ final class DiscountCodesEndpointTest extends WebTestCase
         );
     }
 
+    public function testARepeatedCreationReturnsTheFirstCode(): void
+    {
+        $first = $this->send('POST', '/api/v1/admin/discount-codes', $this->body(), key: 'form-1');
+
+        $again = $this->send('POST', '/api/v1/admin/discount-codes', $this->body(), key: 'form-1');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($first, $again);
+        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM pricing_discount_code'));
+    }
+
     public function testAnAmountCodeWithAllItsValuesIsCreated(): void
     {
         $code = $this->send('POST', '/api/v1/admin/discount-codes', [
@@ -740,17 +751,18 @@ final class DiscountCodesEndpointTest extends WebTestCase
      *
      * @return array<mixed>
      */
-    private function send(string $method, string $path, ?array $body = null, ?string $token = null): array
+    private function send(string $method, string $path, ?array $body = null, ?string $token = null, ?string $key = null): array
     {
-        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? self::staffWithRoles([DefaultStaffRoles::MARKETING]));
+        return $this->request($method, $path, null === $body ? null : json_encode($body, \JSON_THROW_ON_ERROR), $token ?? self::staffWithRoles([DefaultStaffRoles::MARKETING]), $key);
     }
 
     /**
      * @return array<mixed>
      */
-    private function request(string $method, string $path, ?string $body, ?string $token): array
+    private function request(string $method, string $path, ?string $body, ?string $token, ?string $key = null): array
     {
-        $server = ['CONTENT_TYPE' => 'application/json'];
+        // Every creation is a new request of the form unless the test repeats one (docs/features/admin-idempotency/spec.md).
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => $key ?? Uuid::v4()->toRfc4122()];
         if (null !== $token) {
             $server['HTTP_AUTHORIZATION'] = 'Bearer '.$token;
         }

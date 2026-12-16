@@ -204,6 +204,7 @@ describe("DeliveryMethodFormView", () => {
           position: 20,
           trackingUrlTemplate: "https://paczka.example.com/{numer}",
         },
+        params: { header: { "Idempotency-Key": expect.any(String) } },
       });
       expect(successToast).toHaveBeenCalledWith("Metoda dostawy zapisana.");
       expect(mounted!.router.currentRoute.value.name).toBe("delivery");
