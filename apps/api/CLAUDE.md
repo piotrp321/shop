@@ -91,7 +91,9 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
   `UPDATE … - 1`; zmiana bez odczytu i wersji,
-  więc równoległe moderacje opinii jednego produktu nie gubią zmian ani nie kończą się konfliktem; `docs/features/reviews/spec.md`).
+  więc równoległe moderacje opinii jednego produktu nie gubią zmian ani nie kończą się konfliktem; `docs/features/reviews/spec.md`),
+  klucze tworzenia w panelu (`AdminCreations`: `admin_creation_key` zajmowany `INSERT … ON CONFLICT DO NOTHING`
+  w transakcji tworzenia, żeby równoległe ponowienie czekało na jej wynik; `docs/features/admin-idempotency/spec.md`).
 
 Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persistence`.
 
@@ -168,7 +170,8 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   `InvalidInput` 422, goły `ProblemException` 422); `Unavailable` to 503 bez `detail`. Domena nie zna statusów HTTP:
   mapowanie tylko w `ExceptionStatus::of()`. Komunikat bez danych wewnętrznych i wejścia użytkownika. Szyny mają
   `unwrap_exceptions: true` (worker dostaje `HandlerFailedException`, na którym opierają się ponowienia i `failed`).
-- Operacje nieidempotentne (złożenie zamówienia, rozpoczęcie płatności, przyjęcie magazynowe) wymagają
+- Operacje nieidempotentne (złożenie zamówienia, rozpoczęcie płatności, przyjęcie magazynowe, utworzenie obiektu
+  w panelu: wspólne `AdminCreations`, `docs/features/admin-idempotency/spec.md`) wymagają
   `Idempotency-Key` (brak lub zły format: 400); powtórzenie z tym samym kluczem i treścią zwraca 200 zamiast 201, ten
   sam klucz z inną treścią albo dla innego zasobu to 409 bez danych zasobu. Dostęp sprawdzany przed powtórzeniem.
 - Rate limiting (`docs/features/hardening/spec.md`, `docs/features/abuse-limits/spec.md`): każdy limiter w `prod`

@@ -5355,8 +5355,22 @@
                     "Catalog"
                 ],
                 "summary": "Create a product",
-                "description": "Creates a product as a draft (it is not in the store until it is published). Requires the `catalog.products.manage` permission. The API gives the product and its new variants their ids, and PostgreSQL its public number. A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.",
+                "description": "Creates a product as a draft (it is not in the store until it is published). Requires the `catalog.products.manage` permission. The API gives the product and its new variants their ids, and PostgreSQL its public number. A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change. Sending the request again with the same `Idempotency-Key` and body creates nothing and answers 200 with the object the key created; the same key with another body or for another operation is a 409 (`creation-key-reused`) that tells nothing of that object. A refused request (4xx) leaves the key free.",
                 "operationId": "createProduct",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "description": "Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\". The key belongs to the staff member of the token.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -5378,8 +5392,18 @@
                             }
                         }
                     },
+                    "200": {
+                        "description": "The product created earlier by a request with the same key and body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductEditViewResponse"
+                                }
+                            }
+                        }
+                    },
                     "400": {
-                        "description": "The body is not valid JSON (problem details).",
+                        "description": "The body is not valid JSON, or the `Idempotency-Key` header is missing or malformed (problem details, the header with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -5409,7 +5433,7 @@
                         }
                     },
                     "409": {
-                        "description": "The code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).",
+                        "description": "The code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running), or the key was used for another body (`type` creation-key-reused).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -8171,8 +8195,22 @@
                     "Delivery"
                 ],
                 "summary": "Create a delivery method",
-                "description": "Requires the `system.delivery_methods.manage` permission. The name is unique among all methods (also the inactive ones) without regard to case; at most 20 methods are active. A method is never deleted; it is disabled with `active` false.",
+                "description": "Requires the `system.delivery_methods.manage` permission. The name is unique among all methods (also the inactive ones) without regard to case; at most 20 methods are active. A method is never deleted; it is disabled with `active` false. Sending the request again with the same `Idempotency-Key` and body creates nothing and answers 200 with the object the key created; the same key with another body or for another operation is a 409 (`creation-key-reused`) that tells nothing of that object. A refused request (4xx) leaves the key free.",
                 "operationId": "createDeliveryMethod",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "description": "Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\". The key belongs to the staff member of the token.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -8194,8 +8232,18 @@
                             }
                         }
                     },
+                    "200": {
+                        "description": "The method created earlier by a request with the same key and body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeliveryMethodResponse"
+                                }
+                            }
+                        }
+                    },
                     "400": {
-                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8, or the `Idempotency-Key` header is missing or malformed (problem details, the header with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -8225,7 +8273,7 @@
                         }
                     },
                     "409": {
-                        "description": "Another method has the name (`delivery-method-name-taken`) or an active method would be the 21st (`delivery-method-limit-reached`); see `DeliveryConflictProblem`. Nothing is changed.",
+                        "description": "Another method has the name (`delivery-method-name-taken`) or an active method would be the 21st (`delivery-method-limit-reached`), or the key was used for another body (`creation-key-reused`); see `DeliveryConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -13737,8 +13785,22 @@
                     "Pricing"
                 ],
                 "summary": "Create a discount code",
-                "description": "Creates a percent or an amount code with its period, minimum order and usage limit. Requires the `marketing.discount_codes.manage` permission. The text is unique among all codes for ever, without regard to case. The code names the staff member of the token.",
+                "description": "Creates a percent or an amount code with its period, minimum order and usage limit. Requires the `marketing.discount_codes.manage` permission. The text is unique among all codes for ever, without regard to case. The code names the staff member of the token. Sending the request again with the same `Idempotency-Key` and body creates nothing and answers 200 with the object the key created; the same key with another body or for another operation is a 409 (`creation-key-reused`) that tells nothing of that object. A refused request (4xx) leaves the key free.",
                 "operationId": "createDiscountCode",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "description": "Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\". The key belongs to the staff member of the token.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -13760,8 +13822,18 @@
                             }
                         }
                     },
+                    "200": {
+                        "description": "The code created earlier by a request with the same key and body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DiscountCodeResponse"
+                                }
+                            }
+                        }
+                    },
                     "400": {
-                        "description": "The body is not valid JSON (problem details).",
+                        "description": "The body is not valid JSON, or the `Idempotency-Key` header is missing or malformed (problem details, the header with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -13791,7 +13863,7 @@
                         }
                     },
                     "409": {
-                        "description": "Another code has the same text (`discount-code-taken`, see `PricingConflictProblem`). Nothing is changed.",
+                        "description": "Another code has the same text (`discount-code-taken`), or the key was used for another body (`creation-key-reused`); see `PricingConflictProblem`. Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -14597,8 +14669,22 @@
                     "Pricing"
                 ],
                 "summary": "Plan a promotion",
-                "description": "Plans a promotion for a period. Requires the `marketing.promotions.manage` permission. A catalog promotion lowers by a percent or an amount the prices of a list of variants or of a category with its subcategories; promotions may overlap and of those of a variant the lowest price wins. A cart promotion gives an automatic discount or the free delivery to an order from its minimum value. Every variant must exist in the catalog and have a current price, the category must exist. The promotion names the staff member of the token.",
+                "description": "Plans a promotion for a period. Requires the `marketing.promotions.manage` permission. A catalog promotion lowers by a percent or an amount the prices of a list of variants or of a category with its subcategories; promotions may overlap and of those of a variant the lowest price wins. A cart promotion gives an automatic discount or the free delivery to an order from its minimum value. Every variant must exist in the catalog and have a current price, the category must exist. The promotion names the staff member of the token. Sending the request again with the same `Idempotency-Key` and body creates nothing and answers 200 with the object the key created; the same key with another body or for another operation is a 409 (`creation-key-reused`) that tells nothing of that object. A refused request (4xx) leaves the key free.",
                 "operationId": "planPromotion",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "description": "Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, \".\", \"_\", \":\" or \"-\". The key belongs to the staff member of the token.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+                            "maxLength": 100,
+                            "minLength": 1
+                        }
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -14620,8 +14706,18 @@
                             }
                         }
                     },
+                    "200": {
+                        "description": "The promotion planned earlier by a request with the same key and body.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PromotionResponse"
+                                }
+                            }
+                        }
+                    },
                     "400": {
-                        "description": "The body is not valid JSON (problem details).",
+                        "description": "The body is not valid JSON, or the `Idempotency-Key` header is missing or malformed (problem details, the header with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -14646,6 +14742,26 @@
                             "application/problem+json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "A request repeated with the key of a promotion deleted since (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The key was used for another body (`creation-key-reused`, see `PricingConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PricingConflictProblem"
                                 }
                             }
                         }
@@ -17539,7 +17655,7 @@
                 "type": "object"
             },
             "PricingConflictProblem": {
-                "description": "A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed.",
+                "description": "A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), the `Idempotency-Key` of a creation was used for another body, or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -17554,6 +17670,7 @@
                             "tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable",
                             "tag:piotrp321.github.io,2026:shop/problems/discount-code-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable",
+                            "tag:piotrp321.github.io,2026:shop/problems/creation-key-reused",
                             "about:blank"
                         ]
                     },
@@ -17608,7 +17725,7 @@
                 "type": "object"
             },
             "DeliveryConflictProblem": {
-                "description": "A 409 of the delivery methods of the panel. `type` names the cause (the `detail` is Polish text for people and may change): another method has the name without regard to case (also an inactive one), the method would be one active method more than 20, or (`about:blank`) the method changed since the `version` sent. Nothing is changed.",
+                "description": "A 409 of the delivery methods of the panel. `type` names the cause (the `detail` is Polish text for people and may change): another method has the name without regard to case (also an inactive one), the method would be one active method more than 20, the `Idempotency-Key` of a creation was used for another body, or (`about:blank`) the method changed since the `version` sent. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -17621,6 +17738,7 @@
                         "enum": [
                             "tag:piotrp321.github.io,2026:shop/problems/delivery-method-name-taken",
                             "tag:piotrp321.github.io,2026:shop/problems/delivery-method-limit-reached",
+                            "tag:piotrp321.github.io,2026:shop/problems/creation-key-reused",
                             "about:blank"
                         ]
                     },
@@ -17819,7 +17937,7 @@
                 "type": "object"
             },
             "ProductConflictProblem": {
-                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end).",
+                "description": "A 409 of the product endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the product changed since the given version, the code belongs to another product (creation only), a SKU belongs to a variant of another product (found only when two writes race: before the write it is a 422 at the SKU), the product cannot be published (a draft without images) or lose its last image once published, an axis or the meaning of a variant cannot change after the first publication, a removed variant has stock or reservations, or the search index is being rebuilt (a creation waits for its end), or the `Idempotency-Key` of a creation was used for another body.",
                 "required": [
                     "type",
                     "title",
@@ -17836,7 +17954,8 @@
                             "tag:piotrp321.github.io,2026:shop/problems/product-not-publishable",
                             "tag:piotrp321.github.io,2026:shop/problems/variant-locked",
                             "tag:piotrp321.github.io,2026:shop/problems/variant-in-use",
-                            "tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running"
+                            "tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running",
+                            "tag:piotrp321.github.io,2026:shop/problems/creation-key-reused"
                         ]
                     },
                     "title": {

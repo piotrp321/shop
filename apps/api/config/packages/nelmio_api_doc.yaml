@@ -3032,8 +3032,9 @@ nelmio_api_doc:
                                 cannot change (end the promotion first), the status of the promotion does not allow the change
                                 (after its start only the name and the end, an ended one not at all, only a planned one is
                                 deleted), another discount code has the same text, the change of a started discount code is not
-                                allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the
-                                promotion or the discount code changed since the `version` sent. Nothing is changed.
+                                allowed (only its end, `enabled` and an existing limit change), the `Idempotency-Key` of a creation
+                                was used for another body, or (`about:blank`) the price, the promotion or the discount code changed
+                                since the `version` sent. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
                                 type:
@@ -3043,6 +3044,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/discount-code-taken'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/creation-key-reused'
                                         - about:blank
                                 title:
                                     type: string
@@ -3082,7 +3084,8 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the delivery methods of the panel. `type` names the cause (the `detail` is Polish text
                                 for people and may change): another method has the name without regard to case (also an
-                                inactive one), the method would be one active method more than 20, or (`about:blank`) the
+                                inactive one), the method would be one active method more than 20, the `Idempotency-Key` of a
+                                creation was used for another body, or (`about:blank`) the
                                 method changed since the `version` sent. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -3091,6 +3094,7 @@ nelmio_api_doc:
                                     enum:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/delivery-method-name-taken'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/delivery-method-limit-reached'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/creation-key-reused'
                                         - about:blank
                                 title:
                                     type: string
@@ -3228,7 +3232,8 @@ nelmio_api_doc:
                                 the write it is a 422 at the SKU), the product cannot be published (a draft
                                 without images) or lose its last image once published, an axis or the meaning of a variant cannot
                                 change after the first publication, a removed variant has stock or reservations, or the search
-                                index is being rebuilt (a creation waits for its end).
+                                index is being rebuilt (a creation waits for its end), or the `Idempotency-Key` of a creation was
+                                used for another body.
                             required: [type, title, status, detail]
                             properties:
                                 type:
@@ -3241,6 +3246,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/variant-locked'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/variant-in-use'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/search-rebuild-running'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/creation-key-reused'
                                 title:
                                     type: string
                                     example: Conflict

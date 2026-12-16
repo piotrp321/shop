@@ -14,6 +14,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * What the functional tests of the product endpoints of the panel share: a client, tokens of the staff roles, JSON
@@ -59,7 +60,8 @@ trait ProductAdminEndpointTestTrait
      */
     private function api(string $method, string $path, ?array $body = null, ?string $token = 'admin', array $server = []): array
     {
-        $headers = $server;
+        // Every creation is a new request of the form (docs/features/admin-idempotency/spec.md).
+        $headers = 'POST' === $method ? ['HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122(), ...$server] : $server;
         if (null !== $body) {
             $headers['CONTENT_TYPE'] = 'application/json';
         }

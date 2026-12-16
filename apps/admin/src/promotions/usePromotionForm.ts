@@ -234,6 +234,11 @@ export function usePromotionForm(options: PromotionFormOptions) {
   // The requests that may replace the draft: a save, and the reads that lock the form (`safety`). Opening another
   // promotion, or the form of a new one, resets it, and the answer of a request sent for the previous one is then
   // ignored; moving to the page of the promotion just created does not (`open`).
+  // The key of the creation of this opened form: every save of a new object sends the same one, so a save repeated after an
+  // unknown result creates the object once (the API answers 200 with it); the same key with another content is a 409.
+  // A new one with every opened form of a new object (`startNew`): the component stays when the route goes between
+  // the new object and an existing one.
+  let idempotencyKey = crypto.randomUUID();
   const safety = useFormSafety<PromotionView, Body>({
     id: () => view.value?.id ?? options.promotionId(),
     read: fetchPromotion,
@@ -309,6 +314,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
   }
 
   function startNew(): void {
+    idempotencyKey = crypto.randomUUID();
     form.value = emptyForm();
     view.value = null;
     baseline.value = signature(form.value);
@@ -644,7 +650,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
     const result = await safety.write(
       () =>
         current === null
-          ? getApiClient().POST("/api/v1/admin/promotions", { body })
+          ? getApiClient().POST("/api/v1/admin/promotions", { params: { header: { "Idempotency-Key": idempotencyKey } }, body })
           : getApiClient().PUT("/api/v1/admin/promotions/{id}", { params: { path: { id: current.id } }, body: { ...body, version: current.version } }),
       {
         onSuccess: (saved) => {

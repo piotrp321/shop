@@ -43,7 +43,8 @@ final class PricingTextRows
             empty: self::NAME,
             forbidden: self::NAME,
             wrongType: 'Nazwa promocji musi być tekstem.',
-            stored: TextRow::column('SELECT name FROM pricing_promotion WHERE id = :id', ['id' => '{response.id}']));
+            stored: TextRow::column('SELECT name FROM pricing_promotion WHERE id = :id', ['id' => '{response.id}']),
+            headers: ['Idempotency-Key' => '{idempotencyKey}']);
         yield TextRow::required(self::REVISE, $staff, 'promotion', 'name', 'Jesień w górach', [...$promotion, 'version' => 1],
             empty: self::NAME,
             forbidden: self::NAME,

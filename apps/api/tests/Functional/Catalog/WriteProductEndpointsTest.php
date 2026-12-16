@@ -98,6 +98,17 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertSame($view, $this->api('GET', self::PRODUCTS.'/'.self::string($view['id'])));
     }
 
+    public function testARepeatedCreationReturnsTheFirstProductWithItsVariants(): void
+    {
+        $first = $this->api('POST', self::PRODUCTS, $this->body(), server: ['HTTP_IDEMPOTENCY_KEY' => 'form-1']);
+
+        $again = $this->api('POST', self::PRODUCTS, $this->body(), server: ['HTTP_IDEMPOTENCY_KEY' => 'form-1']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($first, $again);
+        self::assertSame(1, $this->connection->fetchOne('SELECT COUNT(*) FROM catalog_product'));
+    }
+
     public function testAnotherNotationOfTheProductIdViewsTheSameProduct(): void
     {
         $view = $this->createProduct();
