@@ -23,12 +23,12 @@ origin="$(docker compose exec -T store printenv STORE_URL | tr -d '\r\n')"
 
 # The options of the choice of data (load/README.md) and the address of the second store server (CHECKOUT_URL, the service
 # store-checkout of the profile `checkout`) that the caller set are passed on to k6.
-discover_options=""
+# Passed as the arguments of `set --` (a value with a space stays one argument), after the fixed options of k6.
+set -- -e STORE_URL=http://store:3000 -e API_URL=http://api -e "STORE_ORIGIN=$origin"
 for name in DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS LOAD_SEED TRAFFIC CHECKOUT_URL; do
   value="$(printenv "$name" || true)"
-  [ -z "$value" ] || discover_options="$discover_options -e $name=$value"
+  [ -z "$value" ] || set -- "$@" -e "$name=$value"
 done
 
 echo "load-smoke: k6 on the network $network, store http://store:3000 (public address $origin), api http://api"
-# shellcheck disable=SC2086 # the options of k6 are separate words (the keys of the chunks have no spaces)
-k6_run "$network" "" smoke.js -e STORE_URL=http://store:3000 -e API_URL=http://api -e "STORE_ORIGIN=$origin" $discover_options
+k6_run "$network" "" smoke.js "$@"

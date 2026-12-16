@@ -137,8 +137,8 @@ export function storePost(ctx, path, flow, kind, payload, extra) {
 
 const apiHeaders = () => (apiHost === '' ? {} : { Host: apiHost });
 
-function apiRequest(path) {
-  return http.get(apiUrl + path, { headers: apiHeaders(), tags: { name: 'setup' }, timeout: '60s' });
+function apiRequest(path, extra = {}) {
+  return http.get(apiUrl + path, { headers: apiHeaders(), tags: { name: 'setup' }, timeout: '60s', ...extra });
 }
 
 // The public API, for the data of the run (setup).
@@ -166,9 +166,10 @@ export function apiGetAll(paths, atOnce = 8) {
   return out;
 }
 
-// Like apiGet, but a missing resource (404) is null.
+// Like apiGet, but a missing resource (404) is null. The 404 is an expected answer of this request, so it does not count to
+// http_req_failed (the threshold of the smoke run).
 export function apiGetOrNull(path) {
-  const res = apiRequest(path);
+  const res = apiRequest(path, { responseCallback: http.expectedStatuses(200, 404) });
   if (res.status === 404) {
     return null;
   }
