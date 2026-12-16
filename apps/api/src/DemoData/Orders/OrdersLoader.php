@@ -161,7 +161,7 @@ final readonly class OrdersLoader
                 $toAddress ? $o->street : null, $toAddress ? $o->postalCode : null, $toAddress ? $o->city : null, 'PL', 'PLN',
                 $o->totalNet, $o->totalVat, $o->totalGross, $o->idempotencyKey, $o->requestFingerprint, $o->placedAt, $o->version, $o->paymentDeadline, $o->accessToken,
                 $o->paidAt, $o->paymentId, $o->cancelledAt, $o->cancellationReason, $o->shippedAt, $o->deliveredAt, $o->returnedAt,
-                $o->refundAmount, $o->refundDueAt, $o->refundCompletedAt, $o->refundCompletedById, $o->refundCompletedByUsername, null, $o->discountCode, $o->discountKind,
+                $o->refundAmount, $o->refundDueAt, $o->refundCompletedAt, $o->refundCompletedById, $o->refundCompletedByUsername, null === $o->refundCompletedAt ? null : StaffNotes::refund($o->id), $o->discountCode, $o->discountKind,
                 $o->discountValue, $o->discountGross, [] === $pending ? null : array_sum(array_column($pending, 0)), [] === $pending ? null : min(array_column($pending, 1)),
                 // Only the generator marks an order as demo; the retention of personal data leaves it alone (docs/features/demo-data/spec.md, "Flaga `demo`").
                 true, $o->paymentState,
@@ -215,7 +215,8 @@ final readonly class OrdersLoader
     {
         foreach ($orders as $order) {
             foreach ($order->history as $change) {
-                yield [$order->id, $change->position, $change->from, $change->to, $change->occurredAt, $change->actorType, $change->staffId, $change->staffUsername, null];
+                yield [$order->id, $change->position, $change->from, $change->to, $change->occurredAt, $change->actorType, $change->staffId, $change->staffUsername,
+                    'cancelled' === $change->to && 'staff' === $change->actorType ? StaffNotes::cancellation($order->id) : null];
             }
         }
     }

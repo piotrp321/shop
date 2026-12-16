@@ -15,7 +15,7 @@ final class Anchor
     }
 
     /**
-     * @param string|null $option a date or a date with a time and an offset, as given to --anchor
+     * @param string|null $option an ISO 8601 date, or a date with a time and an offset (relative formats such as "now" are rejected)
      *
      * @throws \InvalidArgumentException when the option is not a date
      */
@@ -24,6 +24,10 @@ final class Anchor
         $utc = new \DateTimeZone('UTC');
         if (null === $option || '' === $option) {
             return $now->setTimezone($utc)->setTime(0, 0);
+        }
+
+        if (1 !== preg_match('/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/', $option)) {
+            throw new \InvalidArgumentException(\sprintf('The anchor "%s" is not an ISO 8601 date.', $option));
         }
 
         try {

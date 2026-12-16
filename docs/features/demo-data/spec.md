@@ -462,8 +462,9 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
 
 ### Identyfikatory, czas i determinizm
 
-- Chwila odniesienia: opcja `--anchor` (domyślnie początek bieżącej doby UTC). Wszystkie czasy generatora liczą się
-  od niej, nie od zegara.
+- Chwila odniesienia: opcja `--anchor` (domyślnie początek bieżącej doby UTC; tylko ISO 8601, bez dat względnych i bez spacji). Wszystkie czasy
+  generatora liczą się od niej, nie od zegara. Anulowania przez pracownika i rozliczone zwroty mają notatkę ze stałego
+  słownika (`StaffNotes`), wybraną deterministycznie z identyfikatora zamówienia.
 - Kategorie, produkty, warianty, konta, promocje, historyczne kody: UUID v5 z nazw (`category:<ścieżka slugów>`,
   `product:<i>`, `variant:<i>:<k>`, `customer:<odcisk>:<n>`, `staff:<odcisk>:<n>`, `promotion:<i>`, `code:<n>`) w przestrzeni
   z `profiles.yaml`, innej niż `catalog.yaml`.
