@@ -105,9 +105,10 @@ export async function expectControlsReachable(page: Page, root: Locator | null):
     // The tooltip of the focused control (it names the control by its `aria-describedby` once it is open and placed) wraps and fits
     // the window by itself (#576); a tooltip cut off at the edge hides the name that the button shows only there.
     const tooltip = await page.evaluate(async () => {
+      // The tooltip opens a moment after the focus, so the wait comes before the control is asked for it.
+      await new Promise((resolve) => setTimeout(resolve, 120));
       const id = document.activeElement?.getAttribute("aria-describedby");
       if (!id) return null;
-      await new Promise((resolve) => setTimeout(resolve, 120));
       const box = document.getElementById(id)?.closest("[data-reka-popper-content-wrapper]")?.getBoundingClientRect();
       return box && box.width > 0 && (box.left < -0.5 || box.right > innerWidth + 0.5) ? `${Math.round(box.left)}..${Math.round(box.right)}` : null;
     });
