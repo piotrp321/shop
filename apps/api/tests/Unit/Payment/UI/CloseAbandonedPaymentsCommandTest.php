@@ -24,6 +24,7 @@ use App\Payment\Domain\ProviderPaymentId;
 use App\Payment\Domain\RequestFingerprint;
 use App\Payment\Infrastructure\Ordering\QueryBusPayableOrders;
 use App\Payment\UI\Console\CloseAbandonedPaymentsCommand;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\OrderExamples;
 use App\Tests\Unit\Ordering\SpyLogger;
@@ -71,7 +72,7 @@ final class CloseAbandonedPaymentsCommandTest extends TestCase
             CloseAbandonedPayment::class => [new CloseAbandonedPaymentHandler($payments, new PaymentProviders([$transfer, new FakePaymentProvider(ProviderCode::DemoCard)]), new FixedPaymentClock(new \DateTimeImmutable('2026-11-05 13:00:00+00:00')), $logger)],
         ]))], unwrapExceptions: true);
         $application = new Application();
-        $application->addCommand(new CloseAbandonedPaymentsCommand(new AbandonedPayments($payments, new QueryBusPayableOrders($queryBus)), $commandBus, $this->doctrine(), $logger));
+        $application->addCommand(new CloseAbandonedPaymentsCommand(new AbandonedPayments($payments, new QueryBusPayableOrders($queryBus)), $commandBus, new EntityManagerReset($this->doctrine()), $logger));
         $tester = new CommandTester($application->find('payment:close-abandoned'));
 
         $exitCode = $tester->execute([]);

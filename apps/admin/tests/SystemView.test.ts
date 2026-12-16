@@ -74,6 +74,15 @@ describe("SystemView", () => {
     expect(redis?.text()).not.toContain("ms");
   });
 
+  it("shows a skeleton and no section while the status is loading", async () => {
+    mocks.get.mockReturnValue(new Promise(() => {}));
+    wrapper = await mountSystem();
+
+    expect(wrapper.find("[data-testid=system-loading]").exists()).toBe(true);
+    expect(wrapper.find("[data-testid=messages]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=dashboard-error]").exists()).toBe(false);
+  });
+
   it("says there are no queues when the list is empty", async () => {
     serveSystem(system({ queues: [] }));
     wrapper = await mountSystem();

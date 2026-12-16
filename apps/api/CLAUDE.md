@@ -33,8 +33,10 @@ Narzędzia uruchamiane świadomie (nie woła ich `make init`, `up` ani `seed`): 
 `storefront:cache:purge-all`, `ordering:read-models:rebuild` (woła go też `bin/generate-demo`).
 
 Komenda konsoli nie połyka `\Throwable`: po komunikacie dla operatora rzuca dalej `\RuntimeException(…, $kodWyjścia,
-$e)` (konsola bierze kod z `getCode()`), żeby błąd trafił do logu i Sentry. Test ścieżki błędu używa
-`ApplicationTester` (`setAutoExit(false)`), bo `CommandTester` wyjątku nie łapie.
+$e)` (konsola bierze kod z `getCode()`), żeby błąd trafił do logu i Sentry. Wyjątek: komenda sprawdzająca usługę
+(`*:check`) zwraca kod błędu z powodem w wyjściu bez wyjątku, bo niedostępna usługa to jej wynik, a wyjątek zgłaszałby
+do Sentry każde uruchomienie w czasie awarii. Test ścieżki błędu używa `ApplicationTester` (`setAutoExit(false)`), bo
+`CommandTester` wyjątku nie łapie.
 
 ## Architektura
 

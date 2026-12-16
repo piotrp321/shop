@@ -7,8 +7,7 @@ namespace App\Ordering\UI\Console;
 use App\Ordering\Application\Command\ExpireOverdueOrder;
 use App\Ordering\Application\OverdueOrders;
 use App\Ordering\Domain\OrderModifiedConcurrently;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\Persistence\ManagerRegistry;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -44,7 +43,7 @@ final readonly class ExpireOverdueOrdersCommand
         private OverdueOrders $overdue,
         #[Autowire(service: 'command.bus')]
         private MessageBusInterface $commandBus,
-        private ManagerRegistry $doctrine,
+        private EntityManagerReset $entityManagerReset,
         private LoggerInterface $logger,
     ) {
     }
@@ -100,11 +99,11 @@ final readonly class ExpireOverdueOrdersCommand
      */
     private function expire(string $orderId): bool
     {
-        $this->forget();
+        $this->entityManagerReset->reset();
         try {
             return $this->dispatch($orderId);
         } catch (OrderModifiedConcurrently) {
-            $this->forget();
+            $this->entityManagerReset->reset();
 
             return $this->dispatch($orderId);
         }
@@ -116,20 +115,6 @@ final readonly class ExpireOverdueOrdersCommand
         \assert(\is_bool($cancelled));
 
         return $cancelled;
-    }
-
-    /**
-     * Forgets what the ORM read for the previous order, or replaces the entity manager when a failed write closed it.
-     */
-    private function forget(): void
-    {
-        $manager = $this->doctrine->getManager();
-        if ($manager instanceof EntityManagerInterface && !$manager->isOpen()) {
-            $this->doctrine->resetManager();
-
-            return;
-        }
-        $manager->clear();
     }
 
     private static function orders(int $count): string

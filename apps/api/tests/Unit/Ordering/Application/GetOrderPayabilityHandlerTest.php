@@ -102,6 +102,18 @@ final class GetOrderPayabilityHandlerTest extends TestCase
         self::assertSame([self::PAID => 'InvalidArgumentException: A tax class has 1 to 20 characters.'], $answer->unreadable);
     }
 
+    /** A stored value its enum no longer knows (`from` in the reconstitution) is a ValueError, not a LogicException. */
+    public function testAnOrderWithAValueItsEnumDoesNotKnowIsReportedApart(): void
+    {
+        $orders = $this->failingOn(self::PAID, new \ValueError('"archived" is not a valid backing value for enum App\\Ordering\\Domain\\OrderStatus'));
+
+        $answer = new GetOrderPayabilityHandler($orders, $this->clock)(new GetOrderPayability([OrderExamples::ORDER, self::PAID]));
+
+        self::assertEquals([new OrderPayability(OrderExamples::ORDER, true, 'new')], $answer->orders);
+        self::assertSame([self::PAID], array_keys($answer->unreadable));
+        self::assertStringStartsWith('ValueError: ', $answer->unreadable[self::PAID]);
+    }
+
     public function testAFailureOfTheDatabaseIsThrown(): void
     {
         $failure = new \RuntimeException('connection refused');

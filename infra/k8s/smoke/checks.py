@@ -258,6 +258,9 @@ def check_request_body_limits():
     expect(status == 401, f"2 MiB to the upload path of the API reach it, unauthenticated (got {status})")
     status = post_oversized("/api/v1/admin/product-images/x", "api")
     expect(status == 413, f"2 MiB to a longer path than the upload path is a 413 (got {status})")
+    # The exception is the exact path: the same path in other letter case is limited (Caddy, behind it, refuses it too).
+    status = post_oversized("/api/v1/admin/Product-Images", "api")
+    expect(status == 413, f"2 MiB to the upload path in other letter case is a 413 (got {status})")
 
     connections = open_stalled_bodies("api", STALLED_BODIES)
     try:

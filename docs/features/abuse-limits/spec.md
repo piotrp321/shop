@@ -210,7 +210,8 @@ zmieniają ich sens.
    DSN (rozszerzenie `RedisRateLimitTest`).
 5. `RateLimitConfigurationTest` sprawdza blokadę każdego limitera w `prod` i `dev`.
 
-**Skutek dla klienta.** Brak; dwa dodatkowe wywołania Redisa na limitowane żądanie.
+**Skutek dla klienta.** Brak; trzy dodatkowe wywołania Redisa na limitowane żądanie bez rywalizacji: wzięcie blokady,
+jej usunięcie i sprawdzenie klucza, które `Lock::release()` Symfony robi po usunięciu.
 
 ## L2. Limity koszyka gościa (#406, SA-15)
 
