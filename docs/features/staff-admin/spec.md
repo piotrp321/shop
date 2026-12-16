@@ -137,4 +137,16 @@ Job `keycloak-config` i chart się nie zmieniają.
 
 ## Pomiar
 
-Do uzupełnienia w epiku: czas `GET /staff` z filtrami przy 500 kontach lokalnie.
+Lokalnie, 2026-12-16, realm `backoffice` z 512 kontami danych demo, 12 żądań na wariant (pierwsze dwa pominięte), host
+obciążony innymi stosami (110 kontenerów), więc wynik jest porównawczy, nie dowodem budżetu:
+
+| `GET /api/v1/admin/staff` | mediana | maks. |
+| --- | --- | --- |
+| bez filtrów (strona 1, 25 kont) | 33 ms | 52 ms |
+| `page=10` | 29 ms | 48 ms |
+| `sort=-username` | 27 ms | 33 ms |
+| `status=inactive` | 25 ms | 28 ms |
+| `totp=missing` | 26 ms | 30 ms |
+| `roleId=…` | 25 ms | 27 ms |
+| `q=zofia` | 27 ms | 44 ms |
+| `roleId`, `status`, `totp` i `sort=-lastName` razem | 31 ms | 51 ms |
