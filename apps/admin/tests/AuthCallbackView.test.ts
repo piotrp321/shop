@@ -55,7 +55,7 @@ describe("AuthCallbackView", () => {
     const { wrapper } = await mountView();
 
     expect(wrapper.get("[data-testid=callback-error]").attributes("role")).toBe("alert");
-    expect(wrapper.get("[data-testid=callback-error]").text()).toBe("Logowanie nie powiodło się.");
+    expect(wrapper.get("[data-testid=callback-error]").text()).toBe("Nie udało się dokończyć logowania. Spróbuj zalogować się ponownie.");
     expect(wrapper.get("main").text()).toContain("Worf");
     expect(wrapper.text()).not.toContain("No matching state");
     expect(mocks.signinRedirect).not.toHaveBeenCalled();

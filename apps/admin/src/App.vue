@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { LogIn } from "lucide-vue-next";
-import BrandMark from "@/components/BrandMark.vue";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import AuthStatusPage from "@/components/AuthStatusPage.vue";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { clearLoginProblem, LOGIN_SERVER_MESSAGE, loginProblem, reportLoginProblem } from "@/auth/loginProblem";
+import { clearLoginProblem, LOGIN_SERVER_MESSAGE, LOGOUT_MESSAGE, loginProblem, reportLoginProblem } from "@/auth/loginProblem";
 import { clearSigninAttempt } from "@/auth/signinAttempt";
 import { getUserManager } from "@/auth/userManager";
 import { useTheme } from "@/composables/useTheme";
@@ -25,31 +23,27 @@ async function signInAgain() {
 </script>
 
 <template>
-  <div
+  <AuthStatusPage
     v-if="loginProblem"
-    class="flex justify-center bg-background px-4 py-10"
+    data-testid="login-problem-card"
+    :title="loginProblem === LOGOUT_MESSAGE ? 'Wylogowanie nie powiodło się' : 'Logowanie nie powiodło się'"
   >
-    <Card
-      data-testid="login-problem-card"
-      class="w-full max-w-md"
+    <p
+      data-testid="login-problem"
+      role="alert"
+      class="text-muted-foreground"
     >
-      <CardContent class="flex flex-col items-start gap-5">
-        <BrandMark />
-        <Alert
-          data-testid="login-problem"
-          variant="destructive"
-        >
-          <AlertDescription>{{ loginProblem }}</AlertDescription>
-        </Alert>
-        <Button
-          data-testid="login-retry"
-          @click="signInAgain"
-        >
-          <LogIn aria-hidden="true" />
-          Zaloguj ponownie
-        </Button>
-      </CardContent>
-    </Card>
-  </div>
+      {{ loginProblem }}
+    </p>
+    <template #actions>
+      <Button
+        data-testid="login-retry"
+        @click="signInAgain"
+      >
+        <LogIn aria-hidden="true" />
+        Zaloguj ponownie
+      </Button>
+    </template>
+  </AuthStatusPage>
   <RouterView />
 </template>
