@@ -2,8 +2,10 @@
 # server) and ../../environments/ci/values.yaml (the smoke test). values.schema.json says which ones are required.
 
 global:
-  # Base domain; required. The shop is served at <domain>, the other hosts are admin., api., auth. and img. of it.
+  # Base domain; required. The other hosts are admin., api., auth., img. and files. of it.
   domain: ""
+  # The store is served at <storeSubdomain>.<domain>, or at <domain> itself when it is empty.
+  storeSubdomain: ""
   # http or https: the scheme of the public addresses (the browser-facing URLs of the services).
   scheme: https
 

@@ -64,6 +64,32 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         self::assertSame(0, new DbalOrderPersonalData($this->connection)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 100), 'a second run finds nothing');
     }
 
+    /**
+     * docs/features/order-edit/spec.md, E6: a correction of the details keeps which fields changed, by whom and when,
+     * and loses their values with the order; the corrections of a demo order keep them.
+     */
+    public function testTheCorrectionsOfTheDetailsLoseTheirValuesAndKeepTheirFields(): void
+    {
+        $old = OrderingFixture::order($this->connection, placedAt: '2026-11-01 10:00:00+00:00');
+        $demo = OrderingFixture::order($this->connection, placedAt: '2026-01-01 10:00:00+00:00');
+        $this->connection->executeStatement('UPDATE ordering_order SET demo = true WHERE id = ?', [$demo]);
+        $changes = '[{"field": "email", "before": "jan@example.com", "after": "anna@example.com"}, {"field": "city", "before": "Warszawa", "after": "Kraków"}]';
+        foreach ([$old, $demo] as $orderId) {
+            foreach ([1, 2] as $position) {
+                $this->connection->executeStatement("INSERT INTO ordering_order_details_change (order_id, position, occurred_at, staff_id, staff_username, changes) VALUES (?, ?, '2026-11-02 10:00:00+00', 'kc-1', 'anna', ?)", [$orderId, $position, $changes]);
+            }
+        }
+
+        self::assertSame(1, new DbalOrderPersonalData($this->connection)->anonymizePlacedBefore(new \DateTimeImmutable(self::BOUNDARY), 100));
+
+        $masked = [['field' => 'email', 'before' => null, 'after' => null], ['field' => 'city', 'before' => null, 'after' => null]];
+        $rows = $this->connection->fetchAllNumeric('SELECT position, staff_username, changes FROM ordering_order_details_change WHERE order_id = ? ORDER BY position', [$old]);
+        self::assertEquals([[1, 'anna', $masked], [2, 'anna', $masked]], array_map(static fn (array $row): array => [$row[0], $row[1], json_decode(\is_string($row[2]) ? $row[2] : '', true)], $rows));
+        foreach ($this->connection->fetchFirstColumn('SELECT changes FROM ordering_order_details_change WHERE order_id = ?', [$demo]) as $kept) {
+            self::assertEquals(json_decode($changes, true), json_decode(\is_string($kept) ? $kept : '', true), 'a demo order keeps them (JSONB orders the keys)');
+        }
+    }
+
     public function testTheCopyOfTheCustomerGoesOnlyWithItsNewestOrder(): void
     {
         $withOldNewest = 'kc-retention-'.Uuid::v7()->toRfc4122();

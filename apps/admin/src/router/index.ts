@@ -29,6 +29,7 @@ import InventoryView from "@/views/InventoryView.vue";
 import InvoiceDetailView from "@/views/InvoiceDetailView.vue";
 import InvoicesView from "@/views/InvoicesView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
+import OrderDetailsFormView from "@/views/OrderDetailsFormView.vue";
 import OrdersView from "@/views/OrdersView.vue";
 import AuditLogView from "@/views/AuditLogView.vue";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
@@ -208,6 +209,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             children: [
               { path: "", name: "orders", component: OrdersView, meta: LIST },
               { path: ":orderId", name: "order-detail", component: OrderDetailView },
+              { path: ":orderId/edit", name: "order-details-edit", component: OrderDetailsFormView, beforeEnter: formGuard("orders.edit", "orders") },
             ],
           },
           {

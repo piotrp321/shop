@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Shared\Messaging;
 use App\Invoicing\Application\EventHandler\SendInvoice;
 use App\Invoicing\Infrastructure\Messaging\CorrectInvoiceOnReturn;
 use App\Invoicing\Infrastructure\Messaging\IssueInvoiceOnShipment;
+use App\Ordering\Application\EventHandler\SendAccessLink;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
 use App\Ordering\Application\EventHandler\SendOrderShipped;
@@ -39,6 +40,7 @@ final class EventSubscriberTransportTest extends TestCase
         SendReturnReceived::class,
         SendReturnRequestReceived::class,
         SendReturnRequestRejected::class,
+        SendAccessLink::class,
     ];
 
     public function testTheEmailSubscribersTakeOnlyNotificationsAndTheOthersOnlyEvents(): void

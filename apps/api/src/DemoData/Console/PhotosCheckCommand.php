@@ -8,6 +8,7 @@ use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Photo\InvalidPhotoManifest;
 use App\DemoData\Photo\InvalidPhotoPool;
 use App\DemoData\Photo\PhotoManifest;
+use App\DemoData\Photo\PhotoPoolLoader;
 use App\DemoData\Photo\PhotoPoolVerifier;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -20,7 +21,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * The check bin/upload-demo-photos runs in the api container (PHP runs only there) before it sends anything: the manifest
  * against its schema and the photo groups, the directory against the manifest (the complete set of files, the SHA-256 of
  * each, the rules of the upload of Catalog), and with --archive the tar archive of the files in the order of the manifest.
- * The last line, OBJECT_KEY=<key>, is the key the archive goes to. Exit codes: 0 passes, 1 refused (every violation is listed).
+ * The archive may not be larger than the limit PhotoPoolLoader applies before a download (archiveLimit): a larger one is
+ * removed and refused. The last line, OBJECT_KEY=<key>, is the key the archive goes to. Exit codes: 0 passes, 1 refused (every violation is listed).
  */
 #[AsCommand(name: 'demo-data:photos:check', description: 'Checks a directory of photos against the manifest and optionally packs them for the upload.')]
 final readonly class PhotosCheckCommand
@@ -30,6 +32,7 @@ final readonly class PhotosCheckCommand
         private Dictionaries $dictionaries,
         #[Autowire('%kernel.project_dir%/fixtures/demo-data/photos.yaml')]
         private string $defaultManifest,
+        private int $fileAllowance = PhotoPoolLoader::FILE_ALLOWANCE,
     ) {
     }
 
@@ -64,6 +67,15 @@ final readonly class PhotosCheckCommand
 
         if (null !== $archive) {
             $this->pack($directory, $archive, $parsed);
+            // The loader refuses an archive over this limit before it downloads it: better to find out before the upload.
+            $limit = PhotoPoolLoader::archiveLimit(\count($parsed->files), $this->fileAllowance);
+            $size = filesize($archive);
+            if (false === $size || $size > $limit) {
+                unlink($archive);
+                $io->error(\sprintf('The archive has %s bytes, more than the %d bytes the loader of the pool accepts for %d files; it was removed and nothing is uploaded.', false === $size ? 'an unknown number of' : (string) $size, $limit, \count($parsed->files)));
+
+                return Command::FAILURE;
+            }
         }
         $io->success(\sprintf('%d files of the manifest checked.', \count($parsed->files)));
         $io->writeln('OBJECT_KEY='.$parsed->key);

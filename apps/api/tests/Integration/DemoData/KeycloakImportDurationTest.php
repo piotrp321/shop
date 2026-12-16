@@ -36,7 +36,7 @@ final class KeycloakImportDurationTest extends KernelTestCase
         $port = $this->startSlowServer();
         $factory = self::getContainer()->get('test.'.KeycloakAdminFactory::class);
         self::assertInstanceOf(KeycloakAdminFactory::class, $factory);
-        $admin = $factory->connect('http://127.0.0.1:'.$port, 'admin', 'secret');
+        $admin = $factory->connect('http://127.0.0.1:'.$port, 'admin');
 
         $started = Monotonic::seconds();
         $response = $admin->request('POST', '/shop/partialImport', ['json' => ['ifResourceExists' => 'SKIP', 'users' => []]]);

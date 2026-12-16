@@ -38,6 +38,7 @@ final class PermissionCatalog
     public const string ORDERS_RESTOCK = 'orders.restock';
     public const string ORDERS_PENDING_PAYMENTS_VIEW = 'orders.pending_payments.view';
     public const string ORDERS_EXPORT = 'orders.export';
+    public const string ORDERS_EDIT = 'orders.edit';
 
     public const string RETURNS_VIEW = 'returns.view';
     public const string RETURNS_DECIDE = 'returns.decide';
@@ -113,6 +114,7 @@ final class PermissionCatalog
             self::ORDERS_RESTOCK => ['Przyjęcie zwrotu na stan', 'Przyjęcie towaru ze zwrotu z powrotem na stan wybranego magazynu.', [self::ORDERS_VIEW, self::INVENTORY_STOCK_VIEW]],
             self::ORDERS_PENDING_PAYMENTS_VIEW => ['Oczekujące płatności', 'Zamówienia oczekujące na płatność.', [self::ORDERS_VIEW]],
             self::ORDERS_EXPORT => ['Eksport zamówień', 'Eksport listy zamówień do CSV.', [self::ORDERS_VIEW]],
+            self::ORDERS_EDIT => ['Edycja danych zamówienia', 'Zmiana danych kontaktowych, adresu dostawy, punktu odbioru i danych do faktury przed wysyłką.', [self::ORDERS_VIEW]],
         ]],
         'returns' => ['label' => 'Zwroty i reklamacje', 'permissions' => [
             self::RETURNS_VIEW => ['Podgląd zgłoszeń', 'Zgłoszenia zwrotów i reklamacji z danymi ich zamówień.', [self::ORDERS_VIEW]],

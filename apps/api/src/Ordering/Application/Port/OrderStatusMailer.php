@@ -53,4 +53,11 @@ interface OrderStatusMailer
      * @throws \Throwable the mail transport refused or could not be reached
      */
     public function sendReturnRequestRejected(OrderView $order, ReturnRequestView $request): void;
+
+    /**
+     * The link of a guest order to its corrected address (docs/features/order-edit/spec.md, E10).
+     *
+     * @throws \Throwable the mail transport refused or could not be reached
+     */
+    public function sendAccessLink(OrderView $order): void;
 }

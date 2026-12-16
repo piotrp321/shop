@@ -143,6 +143,7 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `orders.restock` | Zamówienia: przyjęcie towaru ze zwrotu na stan wybranego magazynu | `orders.view`, `inventory.stock.view` | A M |
 | `orders.pending_payments.view` | Zamówienia oczekujące na płatność | `orders.view` | A O |
 | `orders.export` | Zamówienia: eksport CSV | `orders.view` | A O |
+| `orders.edit` | Zamówienia: zmiana danych kontaktowych, adresu dostawy, punktu odbioru i danych do faktury przed wysyłką (`docs/features/order-edit/spec.md`) | `orders.view` | A O |
 | `returns.view` | Zgłoszenia zwrotów i reklamacji z danymi ich zamówień: podgląd | `orders.view` | A O M |
 | `returns.decide` | Zgłoszenia: akceptacja i odrzucenie (akceptacja rejestruje zwrot zamówienia) | `returns.view`, `orders.return` | A O |
 | `returns.export` | Zgłoszenia: eksport CSV | `returns.view` | A O |

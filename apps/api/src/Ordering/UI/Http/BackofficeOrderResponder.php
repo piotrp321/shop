@@ -26,7 +26,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * token may do with it now. The transitions are the ones the status allows (statusTransitions) that OrderVoter grants,
  * the refund may be completed when it is to do and the staff member has finance.refunds.manage, the tracking number may
  * be changed while the order is shipped or delivered and the staff member has orders.fulfil, the goods of a return may
- * be put back on the stock while they wait for it and the staff member has orders.restock. The timeline merges the history
+ * be put back on the stock while they wait for it and the staff member has orders.restock, the details may be
+ * corrected when OrderVoter grants it (orders.edit and an order before the shipment with its personal data). The timeline merges the history
  * with the internal notes of the order, read after the order (docs/features/admin-tools/spec.md, N5), as are
  * the return and complaint requests of the customer (docs/features/post-sale/spec.md), and the images of the lines
  * as Catalog has them now (none when Catalog fails, GetOrderLineImagesHandler).
@@ -63,6 +64,8 @@ final readonly class BackofficeOrderResponder
         $canRestockReturn = $order->hasPendingRestock()
             && $this->authorization->isGranted(PermissionCatalog::ORDERS_RESTOCK);
 
-        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->returns), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn, $requests, $images), $status);
+        $canEditDetails = $this->authorization->isGranted(BackofficeOrderAttributes::EDIT_ORDER_DETAILS, $order);
+
+        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->returns, $order->detailsHistory), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn, $canEditDetails, $requests, $images), $status);
     }
 }
