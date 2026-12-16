@@ -50,7 +50,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo).
    gałąź `main`. Środowisko trzeba skonfigurować **przed pierwszym przebiegiem** workflowu: GitHub zakłada brakujące
    środowisko sam i bez zabezpieczeń. Settings → Environments → New environment `production`:
    - **Required reviewers**: brak.
-   - **Deployment branches and tags** → Selected branches and tags → reguła `main` (nazwa gałęzi, bez wzorców i tagów).
+   - **Deployment branches and tags** → Selected branches and tags → reguła `main` z **Ref type: Branch** (nazwa gałęzi, bez wzorców i tagów; typ „Tag” dopuściłby tag `main`).
    - **Environment secrets**: `DEPLOY_KEY` (poniżej). Sekret repozytorium o tej nazwie nie może istnieć.
 
    Repo ma mieć **tylko jeden** deploy key, bo aktor `DeployKey` obejmuje każdy:
@@ -64,7 +64,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo).
    ```
 
    Środowisko `sentry` (sekret `SENTRY_AUTH_TOKEN` map źródeł, sekcja 10, krok 4): Settings → Environments → New environment
-   `sentry`, **bez** Required reviewers, **Deployment branches and tags** → Selected branches and tags → reguła `main`;
+   `sentry`, **bez** Required reviewers, **Deployment branches and tags** → Selected branches and tags → reguła `main` z **Ref type: Branch**;
    zakładane przed pierwszym wdrożeniem. Kolejny sekret Actions dostaje środowisko tylko dla `main` i trafia do listy
    `MAIN_ONLY_ENVIRONMENTS` w `infra/k8s/tests/test_deploy_workflow.py` razem z opisem tutaj; ustawień środowisk w GitHubie
    test nie widzi, więc te kroki użytkownik sprawdza sam.
