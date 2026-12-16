@@ -49,9 +49,10 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
   `AuthenticationManagementResource` 26.8.2). Jedyny domyślny zakres klienta to `kc-admin-api`: Keycloak 26.8 przyjmuje
   w admin API token konta usługi realmu tylko z jego audiencją, bez niej odpowiada 401 (eksperyment). Sekret klienta `BACKOFFICE_API_CLIENT_SECRET`: w compose z
   `init-env.sh` i placeholdera w pliku realmu, w klastrze z Secretu `shop-secrets` (lista `appendable`,
-  `seal-secrets WHAT=shop`), ustawiany przez Job przy każdym uruchomieniu. Dostaje go tylko Deployment `api` (osobny
-  zestaw w `shop.secretEnv`, nie zestaw `api` workerów, CronJobów, `restore`, `reindex` ani `api-profiler`; test
-  renderu chartu). Podmiana placeholderów w Jobie (`with_secrets`) kończy się błędem, gdy w pliku realmu zostaje
+  `seal-secrets WHAT=shop`), ustawiany przez Job przy każdym uruchomieniu. Dostaje go Deployment `api` i dwa
+  uruchomienia `bin/seed-demo`, które zakładają pracowników demo w Keycloaku: Joby `initialize` i `demo-data` (osobne
+  zestawy w `shop.secretEnv`, nie zestaw `api` workerów, pozostałych CronJobów, `restore`, `reindex` ani
+  `api-profiler`; test renderu chartu). Podmiana placeholderów w Jobie (`with_secrets`) kończy się błędem, gdy w pliku realmu zostaje
   jakikolwiek placeholder zmiennej (`${NAZWA}`; klucze komunikatów Keycloaka `${role_…}` zostają), więc klient nie powstanie ze znanym z repo sekretem.
 - Przypomnienie hasła (T16): `resetPasswordAllowed`, poczta realmu (SMTP jak w realmie `shop`: lokalnie Mailpit, w klastrze
   ustawia ją Job) i wbudowany przepływ `reset credentials` bez własnych authenticatorów: „Send Reset Email” z

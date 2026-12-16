@@ -14,7 +14,7 @@ API = {
 }
 # The step of the accounts of the generator logs in to Keycloak as its administrator; the CronJob order-expiry (the commands
 # forget-deleted-accounts) asks the realm shop with the client shop-accounts, whose only role is view-users.
-DEMO_DATA = API | {"KC_BOOTSTRAP_ADMIN_PASSWORD"}
+DEMO_DATA = API | {"KC_BOOTSTRAP_ADMIN_PASSWORD", "BACKOFFICE_API_CLIENT_SECRET"}
 ORDER_EXPIRY = API | {"KEYCLOAK_ACCOUNTS_CLIENT_SECRET"}
 GARAGE_KEYS = {"GARAGE_ACCESS_KEY_ID", "GARAGE_SECRET_ACCESS_KEY"}
 STORE = {"STORE_CLIENT_SECRET", "STORE_SESSION_SECRET", "REDIS_PASSWORD"}
@@ -28,9 +28,11 @@ KEYS = {
     ("keycloak", "keycloak"): {"KEYCLOAK_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD"},
     ("keycloak-config", "keycloak-config"): {"KC_BOOTSTRAP_ADMIN_PASSWORD", "STORE_CLIENT_SECRET", "BACKOFFICE_API_CLIENT_SECRET", "PANEL_TEST_PASSWORD", "KEYCLOAK_ACCOUNTS_CLIENT_SECRET"},
     ("elasticsearch", "elasticsearch"): {"ELASTIC_PASSWORD", "ELASTICSEARCH_PASSWORD", "ELASTICSEARCH_EXPORTER_PASSWORD"},
-    # Only the Deployment api manages the staff accounts in Keycloak (docs/features/admin-totp/spec.md): not the workers,
-    # CronJobs or the profiler of the same image.
+    # The Deployment api manages the staff accounts in Keycloak (docs/features/admin-totp/spec.md), and the two runs of
+    # bin/seed-demo (the Jobs initialize and demo-data) create the demo staff there: not the workers, other CronJobs or
+    # the profiler of the same image.
     ("api", "api"): API | {"BACKOFFICE_API_CLIENT_SECRET"},
+    ("initialize", "initialize"): API | {"BACKOFFICE_API_CLIENT_SECRET"},
     ("garage", "garage"): {"GARAGE_RPC_SECRET", "GARAGE_ADMIN_TOKEN"},
     ("garage-init", "garage-init"): {"GARAGE_RPC_SECRET", "GARAGE_ADMIN_TOKEN"} | GARAGE_KEYS,
     ("imgproxy", "wait-for-garage-init"): {"GARAGE_ADMIN_TOKEN", "GARAGE_ACCESS_KEY_ID"},
