@@ -1,7 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1 przyjęta, D2–D7 czekają na właściciela;
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1 i D2 przyjęte, D3–D7 czekają na właściciela;
 bez implementacji przed akceptacją.**
 
 ## Cel
@@ -71,8 +71,29 @@ STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (prze
   nowych 72 testów; w `prod` to log `error` (Sentry). Trasy bez zmiany danych (wydanie adresów uploadu, wycena zwrotu)
   i samoobsługa (awatar, przeczytane powiadomienia) są na jawnej liście wyjątków z powodem, sprawdzanej z routerem
   (wzór `AdminRouteAccessTest`).
-- Ślad zdarzeniami z outboxa odrzucony: konsument zapisuje wpis po czasie i może go zgubić w `failed`, a zdarzenia
+- Ślad zdarzeniami z outboxa odrzucony (D2): konsument zapisuje wpis po czasie i może go zgubić w `failed`, a zdarzenia
   domenowe nie niosą aktora ani stanu przed.
+
+### Zapis (D2, przyjęta 2026-12-16)
+
+Jedna tabela `backoffice_audit_entry` w istniejącej bazie, jeden port `AuditTrail`, wpis w transakcji zmiany. Błąd
+zapisu wpisu przerywa transakcję (wyjątek, 500), więc zmiana bez wpisu nie zostaje zatwierdzona, a rollback nie
+zostawia wpisu. Bez rozszerzania zdarzeń domenowych i outboxa, bez konsumenta, listenerów Doctrine i osobnej bazy.
+Rodzaje operacji:
+
+| Rodzaj | Przykłady | Transakcja i wpis |
+|---|---|---|
+| Zmiana w bazie przez komendę | promocje, kody, produkty, kategorie, treści, ustawienia, zamówienia | transakcja `command.bus`; wpis po zmianie, przed zatwierdzeniem |
+| Zmiana w bazie bez komendy (DBAL pod blokadą, bramka modułu) | dostęp i role (`DbalStaffAccessStore`), `ContentGateway` | ta sama transakcja, którą operacja już otwiera; implementacja sprawdza, że transakcja jest otwarta, inaczej wyjątek |
+| Skutek zewnętrzny bez zmiany w bazie | TOTP i zasady logowania (Keycloak), ponowna wysyłka faktury e-mailem | transakcja wokół operacji: wpis, potem wywołanie zewnętrzne, zatwierdzenie po jego sukcesie; błąd usługi wycofuje wpis. Zostaje okno: usługa wykonała zmianę, a zatwierdzenie zawiodło (awaria bazy w tej chwili); log `staff_security_operation` i Sentry pokazują ten przypadek |
+| Dostęp do wrażliwych danych | wydanie adresu pobrania eksportu i raportu błędów | wpis w transakcji zapisu `backoffice_transfer_audit`; adres wychodzi dopiero po zatwierdzeniu |
+| Asynchroniczna część operacji masowej | zastosowanie importu w workerze | wpis przy założeniu, zatwierdzeniu, anulowaniu i usunięciu (żądanie panelu) oraz jeden wpis `completed` w transakcji ostatniej partii, z aktorem zatwierdzającym z wiersza zadania, `actor_type` `staff`, `route` pusty i `summary` z liczbami wyniku. Wiersze danych mają swoje historie domeny (D1) |
+
+**Operacje wykonane a nieudane próby.** Tabela audytu zawiera tylko operacje wykonane. Nieudane próby i zdarzenia
+bezpieczeństwa (odmowa 401/403, odrzucony kod, przekroczony limit, błąd usługi zewnętrznej) idą do istniejących logów:
+kanał `security` frameworka, log `staff_security_operation` (wynik `failed`), logi odmów z SA-19, z tym samym
+`correlation_id`, przez Alloy do Grafany. Epik nie buduje osobnego rejestru prób; braki sygnałów z SA-19 zostają
+w tamtym zgłoszeniu.
 
 ### Wpis
 
@@ -87,7 +108,7 @@ STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (prze
 | `before`, `after` | JSONB tylko ze zmienionymi polami (pełny stan przy `created`/`deleted`), wartości w formie API |
 | `summary` | opcjonalnie liczby operacji zbiorczej (import: wierszy dodanych, zmienionych, błędnych) |
 
-- **Wynik** to zawsze „wykonano”: odmowy (401, 403) i błędy walidacji niczego nie zmieniają; sygnały bezpieczeństwa
+- **Wynik** to zawsze „wykonano” (D2): odmowy (401, 403) i błędy walidacji niczego nie zmieniają; sygnały bezpieczeństwa
   z odmów należą do SA-19 (log `security`), poza tym epikiem.
 - **Dane osobowe klientów** (adres, e-mail, telefon, nazwa nabywcy, NIP osoby): w `before`/`after` zamiast wartości
   znacznik `{"changed": true}`. Wartości zostają tylko w historii domeny (np. zamówienia), objętej retencją 30 dni
@@ -138,7 +159,7 @@ STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (prze
 | # | Decyzja | Opcje | Rekomendacja | Stan |
 |---|---|---|---|---|
 | D1 | Które operacje | A: każda zmiana danych z panelu (72 trasy minus jawne wyjątki), kompletność wymuszona testami; B: lista ryzykownych (ceny, promocje, kody, dostęp, zamówienia, usunięcia) | A | **przyjęta 2026-12-16: A** (zasady w „Zakres audytu (D1)”) |
-| D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | czeka |
+| D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | **przyjęta 2026-12-16: A** (zasady w „Zapis (D2)”) |
 | D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | czeka |
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | czeka |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | czeka |
