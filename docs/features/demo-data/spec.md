@@ -59,8 +59,8 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
 - **P1. Generator jako płaski moduł.** `DemoData` poza contextami (jak `PaymentSimulator`), z jedną warstwą Deptrac
-  z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`. Pisze tabele wszystkich modułów przez `COPY`
-  i SQL, bez importu klas contextów; reguły, które powtarza, pilnują testy kontraktu porównujące wynik generatora
+  z dostępem do `Native`, `Vendor`, `Shared_Infrastructure` i warstw Domain `Catalog`, `Pricing` i `Ordering` (P1a). Pisze tabele wszystkich modułów przez `COPY`
+  i SQL, bez agregatów i repozytoriów contextów; reguły, które powtarza, pilnują testy kontraktu porównujące wynik generatora
   z kodem modułów (testy nie podlegają Deptrac). Teksty pod regułą tekstu (`Text`) generator pisze
   z pominięciem domeny, więc testy kontraktu wymagają, żeby teksty słowników i wygenerowane (nazwy, opisy, osie,
   wartości wariantów, tekst alternatywny, kategorie, imię, ulica, miejscowość) były w postaci, którą reguła zachowuje.
@@ -281,7 +281,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   50), część klientów bez zamówień. 1–4 linie, ilości 1–3, tylko warianty produktów opublikowanych przed złożeniem
   (szkice nigdy). Popularność wariantów z rozkładu Pareto (20% produktów to około 80% sprzedaży). Cena jednostkowa
   linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji katalogowej ma kopię promocji
-  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie według `LineAmounts`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
+  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie przez `BasketQuote::allocate`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
   (zwroty: punkt „Zwroty, zgłoszenia i wpłaty do zwrotu”), około 6% `cancelled` (nieopłacone po terminie, z historią
   `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot należny po
   14 dniach, rozliczony przez pracownika od godziny do 24 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
