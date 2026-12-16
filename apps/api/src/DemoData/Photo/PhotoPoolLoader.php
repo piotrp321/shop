@@ -104,7 +104,7 @@ final readonly class PhotoPoolLoader
         $work = $this->createWorkDirectory();
         try {
             $this->assertArchiveSize($manifest);
-            $this->download($manifest->key, $work.'/photos.tar');
+            $this->download($manifest->key, $work.'/photos.tar', self::archiveLimit(\count($manifest->files)));
             mkdir($work.'/files', 0o700);
             new TarExtractor($this->rules->maxBytes)->extract($work.'/photos.tar', $work.'/files', $manifest->fileNames());
             unlink($work.'/photos.tar');
@@ -164,7 +164,7 @@ final readonly class PhotoPoolLoader
         return $files * (self::TAR_BLOCK + $block(self::FILE_ALLOWANCE)) + self::TAR_END;
     }
 
-    private function download(string $key, string $path): void
+    private function download(string $key, string $path, int $limit): void
     {
         $target = fopen($path, 'w');
         if (false === $target) {
@@ -172,8 +172,13 @@ final readonly class PhotoPoolLoader
         }
         try {
             $stream = $this->source->readStream($key);
-            if (!\is_resource($stream) || false === stream_copy_to_stream($stream, $target)) {
+            // One byte more than the limit is enough to see that the object grew after the HEAD of assertArchiveSize().
+            $copied = \is_resource($stream) ? stream_copy_to_stream($stream, $target, $limit + 1) : false;
+            if (false === $copied) {
                 throw new \UnexpectedValueException('The archive could not be copied.');
+            }
+            if ($copied > $limit) {
+                throw new \UnexpectedValueException('The archive grew past the limit of the manifest during the download.');
             }
             fclose($stream);
         } catch (\Throwable $e) {
