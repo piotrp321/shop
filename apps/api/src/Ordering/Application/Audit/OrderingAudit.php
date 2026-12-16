@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Audit;
 
+use App\Ordering\Domain\OrderDetails;
 use App\Shared\Application\Audit\AuditResource;
 
 /**
@@ -18,8 +19,8 @@ final class OrderingAudit
     {
         return new AuditResource(
             'order',
-            ['status', 'transition', 'trackingNumber', 'refundState', 'refundAmount', 'returnId', 'warehouseId', 'note'],
-            ['note'],
+            ['status', 'transition', 'trackingNumber', 'refundState', 'refundAmount', 'returnId', 'warehouseId', 'note', ...OrderDetails::FIELDS],
+            ['note', ...array_values(array_diff(OrderDetails::FIELDS, ['pickupPoint', 'billingType']))],
         );
     }
 

@@ -27,7 +27,7 @@ Tożsamość pracownika dociera do kontrolerów jednym interfejsem `Authenticate
 `sub`, `preferred_username`, `name`, uprawnienia), a dalej sześcioma różnymi klasami aktora i luźnymi napisami.
 `AccessActor` zapisuje `name ?? username`, pozostałe `username`.
 
-Równolegle: ORDER-EDIT (#1436) dopisuje do historii zamówienia edycję adresu i kontaktu z wartościami przed i po;
+ORDER-EDIT (#1436) zapisuje w historii zamówienia poprawki danych zamówienia z wartościami przed i po. Równolegle
 STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (przedmiot `staff`).
 
 ## Zakres audytu (D1, przyjęta 2026-12-16)
@@ -151,8 +151,9 @@ w tamtym zgłoszeniu.
 - Historie domeny zostają bez zmian, bo to dane procesu, nie audyt: oś czasu zamówienia (widzi ją obsługa,
   statusy także klient), historia cen (Omnibus, najniższa cena z 30 dni), księga ruchów magazynowych (stan po ruchu),
   `backoffice_transfer_audit` (audyt pobrań plików, część zadania). Każda operacja, która je zapisuje, dostaje
-  dodatkowo wpis audytu (jedno miejsce do przeglądania wszystkiego); wpis zamówienia z ORDER-EDIT ma w audycie
-  znaczniki zamiast danych osobowych.
+  dodatkowo wpis audytu (jedno miejsce do przeglądania wszystkiego); wpis poprawki danych zamówienia (ORDER-EDIT)
+  ma pola `OrderDetails::FIELDS`, które się zmieniły, i znaczniki zamiast danych osobowych; wprost zapisuje tylko punkt
+  odbioru i rodzaj nabywcy.
 - Kolumny ostatniego aktora (`updated_by_*`) i log `shop_settings_revised`/`staff_security_operation` zostają
   (bez refaktoryzacji kodu niezwiązanego), logi bezpieczeństwa TOTP dalej służą SA-19.
 

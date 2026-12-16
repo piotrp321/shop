@@ -86,6 +86,18 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
 
         $reread = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertSame($details, $this->detailsEntries($reread), 'the entry is stored');
+        // The audit entry (docs/features/audit-log/spec.md): the changed fields, the personal data only as a marker.
+        $entry = $this->connection->fetchAssociative("SELECT action, permission, route, before, after FROM backoffice_audit_entry WHERE resource_type = 'order' AND resource_id = ?", [$orderId]);
+        self::assertIsArray($entry);
+        self::assertSame(['updated', 'orders.edit', 'ordering_backoffice_change_details'], [$entry['action'], $entry['permission'], $entry['route']]);
+        $changed = ['changed' => true];
+        $after = json_decode((string) $entry['after'], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($after);
+        ksort($after);
+        $expected = ['email' => $changed, 'phone' => $changed, 'street' => $changed, 'billingType' => 'company', 'billingName' => $changed, 'billingNip' => $changed, 'billingStreet' => $changed, 'billingPostalCode' => $changed, 'billingCity' => $changed];
+        ksort($expected);
+        self::assertSame($expected, $after);
+        self::assertSame(['billingType' => null], array_intersect_key(json_decode((string) $entry['before'], true, flags: \JSON_THROW_ON_ERROR), ['billingType' => true]));
     }
 
     /**
@@ -126,6 +138,7 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         self::assertSame([], $this->detailsEntries($order));
         self::assertSame(0, $this->scalarInt('SELECT count(*) FROM ordering_order_details_change WHERE order_id = ?', [$orderId]));
         self::assertSame([$token, 0], [$this->tokenOf($orderId), \count($this->sentEvents())], 'no new token and no email');
+        self::assertSame(0, $this->scalarInt("SELECT count(*) FROM backoffice_audit_entry WHERE resource_id = ?", [$orderId]), 'no audit entry');
     }
 
     public function testAnOrderToAPickupPointTakesAnotherPointOrKeepsItsOwn(): void
