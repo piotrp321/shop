@@ -1,7 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1 i D2 przyjęte, D3–D7 czekają na właściciela;
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D3 przyjęte, D4–D7 czekają na właściciela;
 bez implementacji przed akceptacją.**
 
 ## Cel
@@ -120,9 +120,22 @@ w tamtym zgłoszeniu.
 
 ### Istniejące historie
 
-- `backoffice_access_change` zostaje wchłonięta: historia dostępu (role, członkowie, dostęp i konta pracowników, także
-  STAFF-ADMIN) to wpisy audytu z `resource_type` `role`/`staff`, a ekrany historii roli i pracownika czytają audyt
-  filtrowany po zasobie. Migracja tylko schematu (etap demo: dane odtwarza seed).
+- **Historia dostępu wchłonięta (D3, przyjęta 2026-12-16).** Zmiany ról, uprawnień, przypisań i kont pracowników
+  (także STAFF-ADMIN) zapisują się wyłącznie przez `AuditTrail`, jako wpisy z `resource_type` `role` albo `staff`,
+  z tymi samymi czynnościami i szczegółowością co dziś (`role_created`, `role_changed`, `role_deleted` ze stanem przed
+  i liczbą członków, `member_added`, `member_removed`, także po jednym przy usunięciu roli, `access_changed`, zmiany kont
+  ze STAFF-ADMIN).
+  - Ekrany historii roli i pracownika zostają; ich endpointy czytają audyt z filtrem zasobu i dalej wymagają
+    `staff.view`. Uprawnienie do historii jednego zasobu nie daje dziennika: endpoint dziennika wymaga
+    `system.audit.view` (D5), a endpointy historii zasobu zwracają tylko wpisy swojego zasobu.
+  - Usunięte: tabela `backoffice_access_change` (migracja schematu), `AccessChangeRecord`, zapis i odczyt historii
+    w `DbalStaffAccessStore`, `AccessChange` w roli modelu zapisu; czyszczenie tabeli w `DbalStaffAccessReset`
+    przechodzi na wpisy audytu typów `role`/`staff`. Dane demo odtwarza seed i generator.
+  - Rzeczywista historia nie ginie: tabela powstała w STAFF-RBAC (#1450), który jest tylko w `develop`; `main`
+    i serwer demo jej nie mają (`git grep backoffice_access_change origin/main` pusty, 2026-12-16).
+  - STAFF-ADMIN: bez warstwy zgodności i bez podwójnego zapisu. Epik, który wejdzie do `develop` drugi, przepina
+    zapisy drugiego na jeden mechanizm: jeśli STAFF-ADMIN wejdzie pierwszy, AUDIT-LOG przenosi jego zapisy do
+    `AuditTrail` w swoim PR; jeśli później, sesja STAFF-ADMIN dostaje informację, że zapis historii to `AuditTrail`.
 - Historie domeny zostają bez zmian, bo to dane procesu, nie audyt: oś czasu zamówienia (widzi ją obsługa,
   statusy także klient), historia cen (Omnibus, najniższa cena z 30 dni), księga ruchów magazynowych (stan po ruchu),
   `backoffice_transfer_audit` (audyt pobrań plików, część zadania). Każda operacja, która je zapisuje, dostaje
@@ -160,7 +173,7 @@ w tamtym zgłoszeniu.
 |---|---|---|---|---|
 | D1 | Które operacje | A: każda zmiana danych z panelu (72 trasy minus jawne wyjątki), kompletność wymuszona testami; B: lista ryzykownych (ceny, promocje, kody, dostęp, zamówienia, usunięcia) | A | **przyjęta 2026-12-16: A** (zasady w „Zakres audytu (D1)”) |
 | D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | **przyjęta 2026-12-16: A** (zasady w „Zapis (D2)”) |
-| D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | czeka |
+| D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | **przyjęta 2026-12-16: A** (zasady w „Istniejące historie”) |
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | czeka |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | czeka |
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | czeka |
