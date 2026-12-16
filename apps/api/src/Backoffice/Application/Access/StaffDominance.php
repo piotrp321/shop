@@ -33,6 +33,9 @@ final readonly class StaffDominance
     public function assert(AccessActor $actor, string $staffId, string $permission = PermissionCatalog::STAFF_SECURITY_MANAGE): StaffAccount
     {
         $actor = $this->lockFor($actor, $permission);
+        // An account whose creation through the panel is not completed is changed only by that creation: until then it
+        // has no access of its own, so anyone with the permission would dominate it (docs/features/staff-admin/spec.md).
+        $this->store->creationPending($staffId) && throw new StaffAccountNotFound();
         // Read under the lock, so two changes of one account at once see each other's result.
         $account = $this->accounts->find($staffId);
         AccessRules::assertCanManageStaff($actor, $staffId, $account->superAdmin, $this->permissions->of($staffId)->permissions);

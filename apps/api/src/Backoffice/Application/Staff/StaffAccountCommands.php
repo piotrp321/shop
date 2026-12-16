@@ -40,7 +40,36 @@ final readonly class StaffAccountCommands
     }
 
     /**
-     * @return bool true when this request created the account, false for a retry of a request that did
+     * Checks the request and writes the marker of the creation in a transaction of its own, before any change in
+     * Keycloak: the marker stays when a later step fails, so the key keeps its request and the unfinished account stays
+     * out of reach of every other operation. Not in the security log: it changes nothing in Keycloak, the creation logs the
+     * operation.
+     */
+    #[AsMessageHandler(bus: 'command.bus')]
+    public function start(StartStaffAccountCreation $start): void
+    {
+        $command = $start->creation;
+        [$roleIds, $permissions] = self::requested($command);
+        // Access is checked before a replay too (the key belongs to the actor, the permission may be gone).
+        $actor = $this->current($command->actor);
+        $fingerprint = $command->fingerprint();
+        $started = $this->store->creationFingerprint($command->id);
+        if (null === $started) {
+            $roles = $this->store->rolesByIds($roleIds);
+            \count($roles) === \count($roleIds) || throw new UnknownRoles();
+            $this->assertMayGive($actor, $command, self::union($roles, $permissions));
+            // Refused before the key is taken, so the form sends the request again corrected with the same key.
+            null === $this->accounts->idByUsername($command->username) || throw new StaffUsernameTaken();
+            null === $this->accounts->idByEmail($command->email) || throw new StaffEmailTaken();
+            $started = $this->store->startCreation($command->id, $fingerprint, $this->clock->now());
+        }
+        // Also after a partial failure: the key keeps the request that started it.
+        $fingerprint === $started || throw new StaffCreationKeyReused();
+    }
+
+    /**
+     * @return bool true when this request created the account in Keycloak (201), false for a retry of the request that
+     *              did (200), also one that completes the creation after a partial failure
      */
     #[AsMessageHandler(bus: 'command.bus')]
     public function create(CreateStaffAccount $command): bool
@@ -86,7 +115,11 @@ final readonly class StaffAccountCommands
                 // Also when it was disabled already: a retry after a failure of the logout ends the sessions.
                 $this->accounts->endSessionsOf($command->staffId);
             }
-            if ($account->enabled !== $command->active) {
+            // The history says what was recorded (an account starts active): after a failed logout Keycloak has the
+            // account disabled, the history not, and the retry records the deactivation once.
+            $last = $this->store->lastChange(AccessChange::STAFF, $command->staffId, [AccessChange::ACCOUNT_ACTIVATED, AccessChange::ACCOUNT_DEACTIVATED]);
+            $recorded = null === $last || AccessChange::ACCOUNT_ACTIVATED === $last->action;
+            if ($account->enabled !== $command->active || $recorded !== $command->active) {
                 $this->record($command->actor, $command->staffId, $command->active ? AccessChange::ACCOUNT_ACTIVATED : AccessChange::ACCOUNT_DEACTIVATED, null);
             }
         });
@@ -106,56 +139,59 @@ final readonly class StaffAccountCommands
 
     private function createAccount(CreateStaffAccount $command): bool
     {
-        $granting = [] !== $command->roleIds || [] !== $command->permissions;
-        [] === PermissionCatalog::unknown($command->permissions) || throw new PermissionsNotClosed();
-        $permissions = PermissionCatalog::ordered($command->permissions);
-        [] === PermissionCatalog::missing($permissions) || throw new PermissionsNotClosed();
-        $roleIds = array_values(array_unique($command->roleIds));
-        sort($roleIds);
-        // Access is checked before a replay too (the key belongs to the actor, the permission may be gone).
-        $current = $this->current($command->actor);
-
-        $existing = $this->existing($command->id);
-        if (null === $existing) {
-            // Outside the lock (no Keycloak call under it): the access given is checked again under it below.
-            $roles = $this->store->rolesByIds($roleIds);
-            \count($roles) === \count($roleIds) || throw new UnknownRoles();
-            $this->assertMayGive($current, $granting, self::union($roles, $permissions));
-            null === $this->accounts->idByUsername($command->username) || throw new StaffUsernameTaken();
-            null === $this->accounts->idByEmail($command->email) || throw new StaffEmailTaken();
+        // StartStaffAccountCreation compared the request with the one of the key: a completed creation repeats no step.
+        if (!$this->store->creationPending($command->id)) {
+            return false;
+        }
+        [$roleIds, $permissions] = self::requested($command);
+        $created = false;
+        if (null === $this->existing($command->id)) {
             try {
                 $this->accounts->create($command->account());
+                $created = true;
             } catch (StaffUsernameTaken|StaffEmailTaken $taken) {
                 // The same request sent twice at once: the other one created the account of this key.
-                $existing = $this->existing($command->id) ?? throw $taken;
+                null !== $this->existing($command->id) || throw $taken;
             }
-        }
-        if (null !== $existing) {
-            $this->sameAccount($existing, $command) || throw new StaffCreationKeyReused();
         }
 
         $actor = $this->dominance->lockFor($command->actor, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
         // Read under the lock: of the same request sent several times at once, only the first writes and invites.
-        $done = $this->store->firstChange(AccessChange::STAFF, $command->id, AccessChange::ACCOUNT_CREATED);
-        if (null !== $done) {
-            self::sameAccess($done, $roleIds, $permissions) || throw new StaffCreationKeyReused();
-
-            return false;
+        if (!$this->store->creationPending($command->id)) {
+            return $created;
         }
-
         $roles = $this->store->rolesByIds($roleIds);
         \count($roles) === \count($roleIds) || throw new UnknownRoles();
-        $this->assertMayGive($actor, $granting, self::union($roles, $permissions));
+        $this->assertMayGive($actor, $command, self::union($roles, $permissions));
+        // Nobody but the creation changed the access of the account while it was pending (StaffDominance, AccessCommands).
         $access = $this->store->access($command->id);
         $this->store->saveAccess(new StaffAccess($command->id, $roleIds, $permissions, $access->version + 1), $this->clock->now());
         $this->record($actor, $command->id, AccessChange::ACCOUNT_CREATED, [
             'roles' => array_values(array_map(static fn (Role $role): array => ['id' => $role->id, 'name' => $role->name], $roles)),
             'permissions' => $permissions,
         ]);
-        // Last, so only an account with its access gets an invitation; a failure rolls the access back for a retry.
+        $this->store->completeCreation($command->id, $this->clock->now());
+        // Last, so only an account with its access gets an invitation; a failure rolls the access and the completion
+        // back for a retry.
         $this->accounts->sendInvitation($command->id);
 
-        return null === $existing;
+        return $created;
+    }
+
+    /**
+     * The roles without repetitions in order and the closed set of direct permissions in the order of the catalog.
+     *
+     * @return array{list<string>, list<string>}
+     */
+    private static function requested(CreateStaffAccount $command): array
+    {
+        [] === PermissionCatalog::unknown($command->permissions) || throw new PermissionsNotClosed();
+        $permissions = PermissionCatalog::ordered($command->permissions);
+        [] === PermissionCatalog::missing($permissions) || throw new PermissionsNotClosed();
+        $roleIds = array_values(array_unique($command->roleIds));
+        sort($roleIds);
+
+        return [$roleIds, $permissions];
     }
 
     /**
@@ -163,8 +199,9 @@ final readonly class StaffAccountCommands
      *
      * @param list<string> $given
      */
-    private function assertMayGive(AccessActor $actor, bool $granting, array $given): void
+    private function assertMayGive(AccessActor $actor, CreateStaffAccount $command, array $given): void
     {
+        $granting = [] !== $command->roleIds || [] !== $command->permissions;
         if ($granting && !$actor->superAdmin && !$actor->has(PermissionCatalog::STAFF_ROLES_MANAGE)) {
             throw new AccessChangeForbidden();
         }
@@ -196,23 +233,8 @@ final readonly class StaffAccountCommands
     }
 
     /**
-     * The access given by the request that created the account is the one asked for again.
-     *
-     * @param list<string> $roleIds
-     * @param list<string> $permissions
+     * @phpstan-impure
      */
-    private static function sameAccess(AccessChange $created, array $roleIds, array $permissions): bool
-    {
-        $after = $created->after ?? [];
-        $given = [];
-        foreach (\is_array($after['roles'] ?? null) ? $after['roles'] : [] as $role) {
-            $given[] = \is_array($role) && \is_string($role['id'] ?? null) ? $role['id'] : '';
-        }
-        sort($given);
-
-        return $given === $roleIds && ($after['permissions'] ?? null) === $permissions;
-    }
-
     private function existing(string $id): ?StaffAccount
     {
         try {
@@ -220,14 +242,6 @@ final readonly class StaffAccountCommands
         } catch (StaffAccountNotFound) {
             return null;
         }
-    }
-
-    private static function sameAccount(StaffAccount $account, CreateStaffAccount $command): bool
-    {
-        return mb_strtolower($account->username) === mb_strtolower($command->username)
-            && $account->firstName === $command->firstName
-            && $account->lastName === $command->lastName
-            && mb_strtolower($account->email ?? '') === mb_strtolower($command->email);
     }
 
     /**

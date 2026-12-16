@@ -19,7 +19,7 @@ final readonly class DbalStaffAccessReset implements StaffAccessReset
     public function reset(callable $seed): void
     {
         $this->connection->transactional(static function (Connection $connection) use ($seed): void {
-            $connection->executeStatement('TRUNCATE backoffice_access_change, backoffice_staff_role, backoffice_staff_access, backoffice_role');
+            $connection->executeStatement('TRUNCATE backoffice_access_change, backoffice_staff_creation, backoffice_staff_role, backoffice_staff_access, backoffice_role');
             $seed();
         });
     }

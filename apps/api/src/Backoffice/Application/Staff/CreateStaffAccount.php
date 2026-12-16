@@ -35,6 +35,23 @@ final readonly class CreateStaffAccount
         $this->id = Uuid::v5(Uuid::fromString(self::NAMESPACE), $actor->id."\n".$idempotencyKey)->toRfc4122();
     }
 
+    /**
+     * The request without the differences a retry may have (the case of the username and the address, the order and
+     * the repetitions of the roles and permissions): one key with another fingerprint is another request.
+     */
+    public function fingerprint(): string
+    {
+        $roleIds = array_values(array_unique($this->roleIds));
+        sort($roleIds);
+        $permissions = array_values(array_unique($this->permissions));
+        sort($permissions);
+
+        return hash('sha256', json_encode(
+            [mb_strtolower($this->username), $this->firstName, $this->lastName, mb_strtolower($this->email), $roleIds, $permissions],
+            \JSON_THROW_ON_ERROR,
+        ));
+    }
+
     public function account(): NewStaffAccount
     {
         return new NewStaffAccount($this->id, $this->username, $this->firstName, $this->lastName, $this->email);

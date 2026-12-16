@@ -177,19 +177,53 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         ], ['occurred_at' => Types::DATETIMETZ_IMMUTABLE]);
     }
 
-    public function firstChange(string $subjectType, string $subjectId, string $action): ?AccessChange
+    public function lastChange(string $subjectType, string $subjectId, array $actions): ?AccessChange
     {
         $row = $this->connection->fetchAssociative(
             'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.subject_type, c.subject_id, c.action,
                     c.before::text AS before, c.after::text AS after
                FROM backoffice_access_change c
-              WHERE c.subject_type = :type AND c.subject_id = :subject AND c.action = :action
-              ORDER BY c.occurred_at, c.id
+              WHERE c.subject_type = :type AND c.subject_id = :subject AND c.action IN (:actions)
+              ORDER BY c.occurred_at DESC, c.id DESC
               LIMIT 1',
-            ['type' => $subjectType, 'subject' => $subjectId, 'action' => $action],
+            ['type' => $subjectType, 'subject' => $subjectId, 'actions' => $actions],
+            ['actions' => ArrayParameterType::STRING],
         );
 
         return false === $row ? null : self::toChange($row);
+    }
+
+    public function creationFingerprint(string $staffId): ?string
+    {
+        $stored = $this->connection->fetchOne('SELECT fingerprint FROM backoffice_staff_creation WHERE staff_id = ?', [$staffId]);
+
+        return \is_string($stored) ? $stored : null;
+    }
+
+    public function startCreation(string $staffId, string $fingerprint, \DateTimeImmutable $at): string
+    {
+        // Two requests with the same key at once: the second waits for the row of the first and reads it.
+        $this->connection->executeStatement(
+            'INSERT INTO backoffice_staff_creation (staff_id, fingerprint, started_at) VALUES (:staff, :fingerprint, :at) ON CONFLICT (staff_id) DO NOTHING',
+            ['staff' => $staffId, 'fingerprint' => $fingerprint, 'at' => $at],
+            ['at' => Types::DATETIMETZ_IMMUTABLE],
+        );
+
+        return $this->creationFingerprint($staffId) ?? throw new \LogicException('The creation of the account has no row.');
+    }
+
+    public function creationPending(string $staffId): bool
+    {
+        return false !== $this->connection->fetchOne('SELECT 1 FROM backoffice_staff_creation WHERE staff_id = ? AND completed_at IS NULL', [$staffId]);
+    }
+
+    public function completeCreation(string $staffId, \DateTimeImmutable $at): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE backoffice_staff_creation SET completed_at = :at WHERE staff_id = :staff AND completed_at IS NULL',
+            ['staff' => $staffId, 'at' => $at],
+            ['at' => Types::DATETIMETZ_IMMUTABLE],
+        );
     }
 
     public function history(string $subjectType, string $subjectId, ?string $before, int $limit): array

@@ -31,10 +31,10 @@ w Keycloaku i ekrany, nie reguły autoryzacji.
 | A2 | Każda operacja na istniejącym koncie wymaga przewagi (`StaffDominance`): cel nie jest superadministratorem ani aktorem, jego uprawnienia efektywne ⊆ uprawnienia aktora; brak przewagi to 403 | testy funkcjonalne |
 | A3 | Zakładanie: login, imię, nazwisko, e-mail, role i uprawnienia indywidualne; nadawany zestaw (suma ról i uprawnień) ⊆ uprawnienia aktora, inaczej 403; role i uprawnienia wymagają też `staff.roles.manage` | testy funkcjonalne |
 | A4 | Istniejący login albo e-mail (bez względu na wielkość liter) daje 409 z typem problemu wskazującym pole (`staff-username-taken`, `staff-email-taken`) i nie zmienia istniejącego konta ani jego dostępu | test integracyjny na tymczasowym realmie, test funkcjonalny |
-| A5 | Najpierw konto w Keycloaku, potem przypisania w bazie, na końcu zaproszenie; błąd bazy zostawia konto bez uprawnień (fail closed) | test funkcjonalny z awarią zapisu |
-| A6 | Ponowienie z tym samym `Idempotency-Key` tego samego aktora kończy zakładanie tego samego konta i daje ten sam wynik; ten sam klucz z innymi danymi to 409 bez danych konta; inny klucz z tym samym loginem to 409 | testy funkcjonalne i integracyjne |
+| A5 | Najpierw znacznik rozpoczęcia w bazie, potem konto w Keycloaku, potem przypisania w bazie, na końcu zaproszenie; błąd zostawia konto bez uprawnień (fail closed), a do ukończenia tworzenia żadna inna operacja (dane, status, zaproszenie, TOTP, dostęp, członkostwo w roli) go nie zmienia: 404 | testy funkcjonalne z awarią zaproszenia |
+| A6 | Ponowienie z tym samym `Idempotency-Key` tego samego aktora kończy zakładanie tego samego konta bez powtarzania wykonanych kroków i ponownie sprawdza regułę przewagi i `staff.roles.manage`; równoległe identyczne żądania nie dają fałszywego 409 zajętego loginu ani e-maila; ten sam klucz z innymi danymi to 409 bez danych konta, także po częściowej awarii; inny klucz z tym samym loginem to 409 | testy funkcjonalne, test współbieżności na tymczasowym realmie |
 | A7 | Edycja zmienia imię, nazwisko i e-mail; login jest niezmienny | testy funkcjonalne |
-| A8 | Dezaktywacja: `enabled=false` i koniec sesji konta; aktywacja: `enabled=true`; przypisania zostają; powtórzenie niczego nie psuje | test integracyjny (sesje zakończone), testy funkcjonalne |
+| A8 | Dezaktywacja: `enabled=false` i koniec sesji konta; aktywacja: `enabled=true`; przypisania zostają; powtórzenie niczego nie psuje, a po nieudanym wylogowaniu kończy sesje i zapisuje historię dezaktywacji raz | test integracyjny (sesje zakończone), testy funkcjonalne |
 | A9 | Ponowne zaproszenie wysyła e-mail z `UPDATE_PASSWORD` kontu aktywnemu z adresem e-mail; konto nieaktywne albo bez adresu to 409 z polskim komunikatem | testy funkcjonalne, Mailpit w QA |
 | A10 | Każda zmiana konta ma wiersz historii (`backoffice_access_change`, przedmiot `staff`) bez danych osobowych, a operacja Keycloaka wpis `StaffSecurityLog` | testy funkcjonalne |
 | A11 | Błędy wejścia to 4xx z polem naruszenia i polskim komunikatem; znaki sterujące, same białe znaki Unicode i złe typy odrzucone | testy zgodności wejścia |
@@ -53,8 +53,9 @@ decyzja właściciela z 2026-12-16).
 
 - `POST /staff` (`staff.accounts.manage`), nagłówek `Idempotency-Key` (wymagany, 1–100 znaków `A-Za-z0-9._:-`, jak
   w zamówieniach): `username`, `firstName`, `lastName`, `email`, `roleIds`, `permissions` (wszystkie klucze wymagane,
-  listy mogą być puste). Odpowiedź 201 z kontem (`StaffAccountResponse`) i nagłówkiem `Location`; powtórzenie z tym
-  samym kluczem i treścią: 200 z tym samym kontem.
+  listy mogą być puste). Odpowiedź 201 z kontem (`StaffAccountResponse`) i nagłówkiem `Location`, gdy to żądanie
+  założyło konto w Keycloaku; powtórzenie z tym samym kluczem i treścią (także kończące tworzenie po częściowej
+  awarii): 200 z tym samym kontem.
 - `PUT /staff/{id}` (`staff.accounts.manage`, przewaga): `firstName`, `lastName`, `email` (`null` usuwa adres). Odpowiedź:
   konto po zmianie.
 - `POST /staff/{id}/deactivate`, `POST /staff/{id}/activate`, `POST /staff/{id}/invitation`
@@ -79,24 +80,38 @@ decyzja właściciela z 2026-12-16).
 
 ## Zakładanie konta
 
-1. Kontroler sprawdza `staff.accounts.manage`, przy niepustych rolach albo uprawnieniach także `staff.roles.manage`.
-2. Id konta = UUID v5 z (`sub` aktora, `Idempotency-Key`). Konto o tym id już jest → to ponowienie tego żądania: jego
-   login, imię, nazwisko i e-mail muszą być równe żądaniu (inaczej 409). Nikt inny nie wyliczy tego id, więc ponowienie
-   nie może przejąć cudzego konta. Uprawnienie aktora jest sprawdzane także przed powtórzeniem.
-3. Bez konta o tym id: role istnieją, nadawany zestaw mieści się w uprawnieniach aktora (bieżących, bez blokady, żeby
-   nie trzymać jej w czasie wywołań Keycloaka), login albo e-mail zajęty (wyszukanie dokładne, bez wielkości liter)
-   → 409. Potem założenie konta przez
-   `partialImport` z `ifResourceExists: FAIL` (jedyna droga, w której Keycloak przyjmuje id z zewnątrz; ten sam
-   mechanizm co `demo-data:accounts`): `enabled`, bez poświadczeń, `emailVerified: false`, wymagana akcja
-   `UPDATE_PASSWORD`. Konflikt w tej chwili (równoległe założenie) → 409.
-4. W transakcji bazy pod blokadą zmian dostępu: uprawnienia aktora ponownie, przypisania i uprawnienia indywidualne
-   (`backoffice_staff_access`) oraz wiersz historii `account_created`. Wiersz historii jest znacznikiem ukończenia:
-   ponowienie po nim (te same role i uprawnienia, inaczej 409) nie wysyła drugiego zaproszenia i niczego nie zapisuje.
-5. Na końcu tej transakcji zaproszenie: `execute-actions-email` z `UPDATE_PASSWORD`, link ważny 12 godzin (jak
-   `create-admin`). Błąd wysyłki wycofuje zapis dostępu, więc zaproszenie dostaje tylko konto z zapisanym dostępem.
+1. Kontroler sprawdza `staff.accounts.manage`, przy niepustych rolach albo uprawnieniach także `staff.roles.manage`,
+   i wysyła dwie komendy, każdą we własnej transakcji: `StartStaffAccountCreation`, potem `CreateStaffAccount`.
+2. Id konta = UUID v5 z (`sub` aktora, `Idempotency-Key`). Nikt inny nie wyliczy tego id, więc ponowienie nie może
+   przejąć cudzego konta. Odcisk żądania to SHA-256 z loginu i e-maila małymi literami, imienia, nazwiska oraz
+   posortowanych ról i uprawnień bez powtórzeń.
+3. Start (bez wywołań zmieniających Keycloak): uprawnienie aktora (także przed powtórzeniem), potem odczyt znacznika
+   `backoffice_staff_creation` (id konta, odcisk, `started_at`, `completed_at`). Bez znacznika: role istnieją, nadawany
+   zestaw mieści się w uprawnieniach aktora, login albo e-mail zajęty (wyszukanie dokładne, bez wielkości liter) → 409,
+   potem `INSERT … ON CONFLICT DO NOTHING` znacznika z odciskiem (jawny wyjątek od persystencji przez rekordy, jak
+   reszta dostępu pracowników). Odcisk znacznika różny od żądania → 409 (`about:blank`), także po częściowej awarii,
+   bo znacznik jest zatwierdzony przed kontem w Keycloaku. Login i e-mail sprawdza tylko pierwsze żądanie klucza: po
+   starcie konto tego klucza samo je zajmuje, więc równoległe i ponowione żądania nie dostają fałszywego 409.
+4. Tworzenie z ukończonym znacznikiem nic nie robi. Bez konta o tym id: założenie przez `partialImport`
+   z `ifResourceExists: FAIL` (jedyna droga, w której Keycloak przyjmuje id z zewnątrz; ten sam mechanizm co
+   `demo-data:accounts`): `enabled`, bez poświadczeń, `emailVerified: false`, wymagana akcja `UPDATE_PASSWORD`.
+   Konflikt, po którym konta tego id nie ma, to zajęcie loginu albo e-maila między startem a założeniem → 409;
+   konflikt z kontem tego id to równoległe identyczne żądanie, które założyło je pierwsze.
+5. W transakcji bazy pod blokadą zmian dostępu: znacznik ponownie (z równoległych identycznych żądań kończy tylko
+   pierwsze), uprawnienia aktora i reguła przewagi ponownie, przypisania i uprawnienia indywidualne
+   (`backoffice_staff_access`), wiersz historii `account_created` i `completed_at` znacznika.
+6. Na końcu tej transakcji zaproszenie: `execute-actions-email` z `UPDATE_PASSWORD`, link ważny 12 godzin (jak
+   `create-admin`). Błąd wysyłki wycofuje zapis dostępu i ukończenie, więc zaproszenie dostaje tylko konto z zapisanym
+   dostępem. Wysyłka nie ma gwarancji exactly-once: brak odpowiedzi Keycloaka po wysłaniu e-maila daje 503,
+   a ponowienie wysyła drugie zaproszenie z nowym linkiem.
 
-Awaria po kroku 3 zostawia w Keycloaku konto bez uprawnień w Shop (panel go nie wpuszcza: `ROLE_STAFF` wymaga choć
-jednego uprawnienia), a ponowienie tym samym kluczem kończy pracę. Panel generuje klucz raz na formularz i ponawia nim.
+Awaria po kroku 4 zostawia w Keycloaku konto bez uprawnień w Shop (panel go nie wpuszcza: `ROLE_STAFF` wymaga choć
+jednego uprawnienia), a ponowienie tym samym kluczem kończy pracę. Do ukończenia tworzenia konto jest poza zasięgiem
+innych operacji: `StaffDominance::assert` (edycja, (de)aktywacja, zaproszenie, TOTP) i `AccessCommands` (dostęp,
+członkostwo w roli) pod blokadą zmian dostępu odpowiadają 404 dla konta z nieukończonym znacznikiem. Bez tego konto bez
+uprawnień ulegałoby przewadze każdego pracownika z `staff.accounts.manage`, który mógłby zmienić jego adres, przyjąć
+zaproszenie albo nadać mu role przed ponowieniem twórcy. Konta spoza panelu (seed, `create-admin`) nie mają znacznika
+i nie są nim objęte. Panel generuje klucz raz na formularz i ponawia nim.
 
 `partialImport` pomija walidację profilu użytkownika Keycloaka, więc API waliduje pola samo (sekcja „Walidacja”) według
 reguł nie słabszych od profilu. Wymaga `manage-realm`, które konto usługi `backoffice-api` już ma (globalne TOTP), więc
@@ -106,11 +121,14 @@ Job `keycloak-config` i chart się nie zmieniają.
 
 - Edycja: odczyt pełnej reprezentacji, zmiana `firstName`, `lastName`, `email` (zmiana adresu ustawia
   `emailVerified: false`), zapis całości; adres zajęty → 409.
-- Dezaktywacja: `enabled=false`, potem `POST /users/{id}/logout`. Aktywacja: `enabled=true`.
+- Dezaktywacja: `enabled=false`, potem `POST /users/{id}/logout` (także przy koncie już wyłączonym). Aktywacja:
+  `enabled=true`. Wiersz historii powstaje, gdy zmienia się stan w Keycloaku albo ostatni zapisany w historii (konto
+  bez wpisu jest aktywne): po udanym `enabled=false` i nieudanym wylogowaniu transakcja z historią się wycofuje,
+  a ponowienie kończy sesje i zapisuje dezaktywację raz.
 - Zaproszenie ponownie: `execute-actions-email` (`UPDATE_PASSWORD`, 12 h). Konto z hasłem dostaje ten sam link, który
   ustawia nowe hasło.
-- Każda operacja: `StaffDominance::assert(aktor, cel, staff.accounts.manage)` (zapytanie do Keycloaka przed blokadą,
-  przewaga pod blokadą), potem Keycloak, potem wiersz historii w tej samej transakcji; wpis `StaffSecurityLog`
+- Każda operacja: `StaffDominance::assert(aktor, cel, staff.accounts.manage)` (pod blokadą zmian dostępu: znacznik
+  tworzenia, odczyt konta z Keycloaka i przewaga), potem Keycloak, potem wiersz historii w tej samej transakcji; wpis `StaffSecurityLog`
   (`create_account`, `update_account`, `deactivate_account`, `activate_account`, `send_invitation`).
 - Historia: `account_created` (`after`: role i uprawnienia), `account_updated` (`after.fields`: nazwy zmienionych pól),
   `account_deactivated`, `account_activated`, `invitation_sent`; bez imion, nazwisk i adresów (D1).

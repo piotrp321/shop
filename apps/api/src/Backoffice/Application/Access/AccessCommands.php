@@ -77,6 +77,7 @@ final readonly class AccessCommands
     {
         $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
         $actor = $this->lockFor($command->actor);
+        $this->assertCreated($command->staffId);
         $role = $this->store->role($command->roleId) ?? throw new RoleNotFound();
         $access = $this->store->access($command->staffId);
         if (\in_array($role->id, $access->roleIds, true)) {
@@ -95,6 +96,7 @@ final readonly class AccessCommands
             $superAdmin = false;
         }
         $actor = $this->lockFor($command->actor);
+        $this->assertCreated($command->staffId);
         $role = $this->store->role($command->roleId) ?? throw new RoleNotFound();
         $access = $this->store->access($command->staffId);
         if (!\in_array($role->id, $access->roleIds, true)) {
@@ -110,6 +112,7 @@ final readonly class AccessCommands
         $permissions = self::closed($command->permissions);
         $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
         $actor = $this->lockFor($command->actor);
+        $this->assertCreated($command->staffId);
         $access = $this->store->access($command->staffId);
         $access->version === $command->expectedVersion || throw new StaffAccessModifiedConcurrently();
         $roleIds = array_values(array_unique($command->roleIds));
@@ -142,6 +145,15 @@ final readonly class AccessCommands
         $actor->superAdmin || $actor->has(PermissionCatalog::STAFF_ROLES_MANAGE) || throw new AccessChangeForbidden();
 
         return $actor;
+    }
+
+    /**
+     * An account whose creation through the panel is not completed gets its access only from that creation
+     * (docs/features/staff-admin/spec.md, "Zakładanie konta"). Under the lock, as the creation completes under it.
+     */
+    private function assertCreated(string $staffId): void
+    {
+        $this->store->creationPending($staffId) && throw new StaffAccountNotFound();
     }
 
     /**

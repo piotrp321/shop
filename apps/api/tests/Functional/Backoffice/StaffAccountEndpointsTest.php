@@ -66,7 +66,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
             ['username' => 'jan.nowak', 'firstName' => 'Jan', 'lastName' => 'Żółkiewski', 'email' => 'jan.nowak@example.com', 'enabled' => true, 'superAdmin' => false, 'avatar' => null, 'roles' => [['id' => DefaultStaffRoles::CUSTOMER_SERVICE, 'name' => 'Obsługa klienta']], 'canManageAccount' => true],
             array_intersect_key($account, array_flip(['username', 'firstName', 'lastName', 'email', 'enabled', 'superAdmin', 'avatar', 'roles', 'canManageAccount'])),
         );
-        self::assertSame(['find', 'idByUsername', 'idByEmail', 'create '.$id, 'sendInvitation '.$id, 'find'], $this->directory->calls);
+        self::assertSame(['idByUsername', 'idByEmail', 'find', 'create '.$id, 'sendInvitation '.$id, 'find'], $this->directory->calls);
 
         $this->send('GET', '/api/v1/admin/staff/'.$id.'/access');
         self::assertSame([[DefaultStaffRoles::CUSTOMER_SERVICE], [P::REPORTS_SALES_VIEW]], [array_column($this->rows('roles'), 'id'), $this->json()['permissions']]);
@@ -79,8 +79,8 @@ final class StaffAccountEndpointsTest extends WebTestCase
     }
 
     /**
-     * A retry with the same key and body finishes the same account and answers 200 without a second account or
-     * invitation; the key with another body is a 409 that shows nothing of the account.
+     * A retry with the same key and body of a completed creation answers 200 and repeats no step; the key with another
+     * body is a 409 that shows nothing of the account.
      */
     public function testARetryWithTheSameKeyGivesTheSameAccountAndTheKeyWithAnotherBodyIsAConflict(): void
     {
@@ -92,7 +92,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
         $this->create(self::body(username: 'JAN.NOWAK', email: 'Jan.Nowak@Example.com'));
         self::assertResponseStatusCodeSame(200);
         self::assertSame($id, $this->json()['id']);
-        self::assertSame(['find', 'find'], $this->directory->calls, 'No second account and no second invitation.');
+        self::assertSame(['find'], $this->directory->calls, 'No step again: only the answer reads the account.');
 
         $this->create(self::body(firstName: 'Janusz'));
         self::assertResponseStatusCodeSame(409);
@@ -129,7 +129,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
 
     /**
      * Fail closed (A5): when the transaction after the account of Keycloak fails, the account has no access and no
-     * invitation went out; a retry with the same key finishes it.
+     * invitation went out; a retry with the same key finishes it, and the key keeps its request.
      */
     public function testAFailureAfterTheAccountLeavesItWithoutAccessAndTheRetryFinishesIt(): void
     {
@@ -145,13 +145,99 @@ final class StaffAccountEndpointsTest extends WebTestCase
         self::assertSame([], $this->rows('items'));
 
         $this->directory->failOn(null);
+        $this->create(self::body(roleIds: [DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE]));
+        self::assertResponseStatusCodeSame(409, 'The key with other access after a partial failure.');
+        self::assertSame('about:blank', $this->json()['type']);
+
         $this->create(self::body(roleIds: [DefaultStaffRoles::CUSTOMER_SERVICE]));
 
-        self::assertResponseStatusCodeSame(200);
+        self::assertResponseStatusCodeSame(200, 'The retry completes the creation of the account the first request created.');
         self::assertSame($id, $this->json()['id']);
         $this->send('GET', '/api/v1/admin/staff/'.$id.'/access');
         self::assertSame([DefaultStaffRoles::CUSTOMER_SERVICE], array_column($this->rows('roles'), 'id'));
         self::assertSame(1, \count(array_filter($this->directory->calls, static fn (string $call): bool => str_starts_with($call, 'create '))));
+    }
+
+    /**
+     * Until its creation is completed, the account is changed only by it: it has no access yet, so anyone with the
+     * permission would dominate it, change its address, invite it or give it roles.
+     */
+    public function testAnUnfinishedAccountIsOutOfReachOfOtherStaffUntilItsCreationCompletes(): void
+    {
+        $this->directory->failOn('sendInvitation');
+        $this->create(self::body());
+        self::assertResponseStatusCodeSame(503);
+        $id = $this->idByUsername('jan.nowak');
+        $this->directory->failOn(null);
+        $this->directory->calls = [];
+
+        $other = self::staffWithPermissions(P::all(), ['sub' => self::MANAGER]);
+        foreach ([
+            ['PUT', '/api/v1/admin/staff/'.$id, ['firstName' => 'Jan', 'lastName' => 'Nowak', 'email' => 'inny@example.com']],
+            ['POST', '/api/v1/admin/staff/'.$id.'/deactivate', null],
+            ['POST', '/api/v1/admin/staff/'.$id.'/activate', null],
+            ['POST', '/api/v1/admin/staff/'.$id.'/invitation', null],
+            ['POST', '/api/v1/admin/staff/'.$id.'/totp-reset', null],
+            ['PUT', '/api/v1/admin/staff/'.$id.'/totp-exemption', null],
+            ['DELETE', '/api/v1/admin/staff/'.$id.'/totp-exemption', null],
+            ['PUT', '/api/v1/admin/staff/'.$id.'/access', ['roleIds' => [DefaultStaffRoles::CUSTOMER_SERVICE], 'permissions' => [], 'expectedVersion' => 0]],
+            ['POST', '/api/v1/admin/roles/'.DefaultStaffRoles::CUSTOMER_SERVICE.'/members', ['staffId' => $id]],
+        ] as [$method, $path, $body]) {
+            $this->send($method, $path, $body, $other);
+            self::assertResponseStatusCodeSame(404, $method.' '.$path);
+        }
+        self::assertSame([], array_values(array_filter($this->directory->calls, static fn (string $call): bool => !str_starts_with($call, 'find'))), 'Nothing changed in Keycloak.');
+        $this->send('GET', '/api/v1/admin/staff/'.$id.'/access');
+        self::assertSame([[], [], 0], [$this->rows('roles'), $this->json()['permissions'], $this->json()['version']]);
+
+        $this->create(self::body());
+        self::assertResponseStatusCodeSame(200);
+        $this->send('PUT', '/api/v1/admin/staff/'.$id.'/access', ['roleIds' => [DefaultStaffRoles::CUSTOMER_SERVICE], 'permissions' => [], 'expectedVersion' => 1], $other);
+        self::assertResponseStatusCodeSame(200, 'A completed account is like any other.');
+    }
+
+    /**
+     * The retry of an unfinished creation checks the rules of giving access again, under the lock: a creator who lost
+     * staff.roles.manage meanwhile gives nothing.
+     */
+    public function testTheRetryOfAnUnfinishedCreationChecksTheCreatorAgain(): void
+    {
+        $manager = self::staffWithPermissions([P::STAFF_VIEW, P::STAFF_ACCOUNTS_MANAGE, P::STAFF_ROLES_MANAGE, P::ORDERS_VIEW], ['sub' => self::MANAGER]);
+        $this->directory->failOn('sendInvitation');
+        $this->create(self::body(permissions: [P::ORDERS_VIEW]), $manager);
+        self::assertResponseStatusCodeSame(503);
+        $id = $this->idByUsername('jan.nowak');
+        $this->directory->failOn(null);
+        $this->directory->calls = [];
+
+        $manager = self::staffWithPermissions([P::STAFF_VIEW, P::STAFF_ACCOUNTS_MANAGE, P::ORDERS_VIEW], ['sub' => self::MANAGER]);
+        $this->create(self::body(permissions: [P::ORDERS_VIEW]), $manager);
+
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', '/api/v1/admin/staff/'.$id.'/access');
+        self::assertSame([[], []], [$this->rows('roles'), $this->json()['permissions']]);
+        self::assertSame([], array_values(array_filter($this->directory->calls, static fn (string $call): bool => str_starts_with($call, 'sendInvitation '))));
+    }
+
+    /**
+     * Keycloak disabled the account, the logout failed and the transaction with the history rolled back: the retry
+     * ends the sessions and records the deactivation once.
+     */
+    public function testARetryAfterAFailedLogoutRecordsTheDeactivationOnce(): void
+    {
+        $this->directory->failOn('endSessionsOf');
+        $this->send('POST', '/api/v1/admin/staff/'.self::ANNA.'/deactivate');
+        self::assertResponseStatusCodeSame(503);
+        $this->directory->failOn(null);
+
+        $this->send('POST', '/api/v1/admin/staff/'.self::ANNA.'/deactivate');
+        self::assertResponseStatusCodeSame(200);
+        $this->send('POST', '/api/v1/admin/staff/'.self::ANNA.'/deactivate');
+        self::assertResponseStatusCodeSame(200);
+
+        self::assertSame(3, \count(array_filter($this->directory->calls, static fn (string $call): bool => 'endSessionsOf '.self::ANNA === $call)), 'The failed one and each retry.');
+        $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/history');
+        self::assertSame(['account_deactivated'], array_column($this->rows('items'), 'action'));
     }
 
     /**
@@ -173,7 +259,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
         self::assertResponseStatusCodeSame(403, 'A role wider than the manager.');
         $this->create(self::body(username: 'ola', email: 'ola@example.com', permissions: [P::ORDERS_VIEW]), $roles, 'klucz-4');
         self::assertResponseStatusCodeSame(201);
-        self::assertSame(['find', 'idByUsername', 'idByEmail', 'create', 'sendInvitation', 'find'], array_map(
+        self::assertSame(['idByUsername', 'idByEmail', 'find', 'create', 'sendInvitation', 'find'], array_map(
             static fn (string $call): string => explode(' ', $call)[0],
             \array_slice($this->directory->calls, -6),
         ));
@@ -368,7 +454,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
         $this->create(self::body(roleIds: ['b3a51c6e-0000-4000-8000-000000000000']));
 
         self::assertResponseStatusCodeSame(422);
-        self::assertSame(['find'], $this->directory->calls);
+        self::assertSame([], $this->directory->calls);
     }
 
     public function testAMissingOrMalformedIdempotencyKeyIsABadRequest(): void

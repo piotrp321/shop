@@ -18,6 +18,7 @@ use App\Backoffice\Application\Staff\SendStaffInvitation;
 use App\Backoffice\Application\Staff\StaffAccountView;
 use App\Backoffice\Application\Staff\StaffAccountViewPage;
 use App\Backoffice\Application\Staff\StaffListFilter;
+use App\Backoffice\Application\Staff\StartStaffAccountCreation;
 use App\Backoffice\Application\Staff\UpdateStaffAccount;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
@@ -244,6 +245,8 @@ final class StaffAccountsController
             $account->roleIds(),
             $account->permissions(),
         );
+        // Two transactions: the start of the creation is committed before the account of Keycloak exists.
+        $this->commandBus->dispatch(new StartStaffAccountCreation($command));
         $created = $this->commandBus->dispatch($command)->last(HandledStamp::class)?->getResult();
         $response = $this->account($command->id, $actor);
         if (true === $created) {
