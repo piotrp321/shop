@@ -19,8 +19,8 @@ final readonly class AccessChangeResponse
         public string $id,
         #[OA\Property(format: 'date-time')]
         public string $occurredAt,
-        #[OA\Property(description: 'The id of the staff member who made the change.')]
-        public string $actorId,
+        #[OA\Property(description: 'The id of the staff member who made the change; null for the system.')]
+        public ?string $actorId,
         #[OA\Property(description: 'Their name at the time of the change.')]
         public string $actorName,
         #[OA\Property(enum: [AccessChange::ROLE_CREATED, AccessChange::ROLE_CHANGED, AccessChange::ROLE_DELETED, AccessChange::MEMBER_ADDED, AccessChange::MEMBER_REMOVED, AccessChange::ACCESS_CHANGED])]

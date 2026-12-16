@@ -162,31 +162,16 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         }
     }
 
-    public function record(AccessChange $change): void
-    {
-        $this->connection->insert('backoffice_access_change', [
-            'id' => $change->id,
-            'occurred_at' => $change->occurredAt,
-            'actor_id' => $change->actorId,
-            'actor_name' => $change->actorName,
-            'subject_type' => $change->subjectType,
-            'subject_id' => $change->subjectId,
-            'action' => $change->action,
-            'before' => null === $change->before ? null : json_encode($change->before, \JSON_THROW_ON_ERROR),
-            'after' => null === $change->after ? null : json_encode($change->after, \JSON_THROW_ON_ERROR),
-        ], ['occurred_at' => Types::DATETIMETZ_IMMUTABLE]);
-    }
-
     public function history(string $subjectType, string $subjectId, ?string $before, int $limit): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.subject_type, c.subject_id, c.action,
-                    c.before::text AS before, c.after::text AS after
-               FROM backoffice_access_change c
-              WHERE c.subject_type = :type AND c.subject_id = :subject
+            'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.resource_type AS subject_type,
+                    c.resource_id AS subject_id, c.action, c.before::text AS before, c.after::text AS after
+               FROM backoffice_audit_entry c
+              WHERE c.resource_type = :type AND c.resource_id = :subject
                 AND (CAST(:before AS uuid) IS NULL OR (c.occurred_at, c.id) < (
-                     SELECT b.occurred_at, b.id FROM backoffice_access_change b
-                      WHERE b.id = CAST(:before AS uuid) AND b.subject_type = :type AND b.subject_id = :subject))
+                     SELECT b.occurred_at, b.id FROM backoffice_audit_entry b
+                      WHERE b.id = CAST(:before AS uuid) AND b.resource_type = :type AND b.resource_id = :subject))
               ORDER BY c.occurred_at DESC, c.id DESC
               LIMIT :limit',
             ['type' => $subjectType, 'subject' => $subjectId, 'before' => $before, 'limit' => $limit],
@@ -194,7 +179,7 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         );
 
         return array_map(static function (array $row): AccessChange {
-            \assert(\is_string($row['id']) && \is_string($row['occurred_at']) && \is_string($row['actor_id']) && \is_string($row['actor_name'])
+            \assert(\is_string($row['id']) && \is_string($row['occurred_at']) && (null === $row['actor_id'] || \is_string($row['actor_id'])) && \is_string($row['actor_name'])
                 && \is_string($row['subject_type']) && \is_string($row['subject_id']) && \is_string($row['action']));
 
             return new AccessChange(
