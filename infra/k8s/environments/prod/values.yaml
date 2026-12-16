@@ -13,6 +13,8 @@
 
 global:
   domain: worf.pl
+  # The store is at store.worf.pl; the cluster does not serve worf.pl itself (the owner's decision, 2026-12-16).
+  storeSubdomain: store
   scheme: https
 
 # The images built by us are deployed by digest: image.digests.<app> is required for all four.

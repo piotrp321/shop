@@ -91,7 +91,7 @@ class CronJobTest(unittest.TestCase):
 
 class SettingsTest(unittest.TestCase):
     def test_k6_reaches_the_services_of_the_cluster_and_the_origin_is_the_public_address_of_the_store(self):
-        origins = {"prod": "https://worf.pl", "prod-domain": "https://other.example.net", "ci": "http://localhost",
+        origins = {"prod": "https://store.worf.pl", "prod-domain": "https://store.other.example.net", "ci": "http://localhost",
                    "load": "http://localhost"}
         for case, origin in origins.items():
             env = env_of(container(case))

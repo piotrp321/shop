@@ -148,7 +148,7 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 ### Sonda
 
 `close` i `open` pytają z komputera operatora o publiczne adresy przez ingress (`GENERATE_PROBE_URL`, na serwerze
-`https://api.worf.pl/` i `https://worf.pl/`): 502, 503 i 504 znaczą „zamknięty”, kod poniżej 500 „otwarty”, każdy inny
+`https://api.worf.pl/` i `https://store.worf.pl/`): 502, 503 i 504 znaczą „zamknięty”, kod poniżej 500 „otwarty”, każdy inny
 kod i brak odpowiedzi to odczyt nieudany (ponawiany do limitu czasu, nigdy nie liczony jako „zamknięty” ani „otwarty”).
 Sklep jest zamknięty albo otwarty dopiero wtedy, gdy mówi to każdy adres z listy. `GENERATE_PROBE_HOST` ustawia
 nagłówki `Host` (klaster testowy, gdzie adresem jest węzeł); na serwerze nie pomaga, bo `ipAllowList` Traefika odpowiada
@@ -505,7 +505,7 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   nie wymaga zakończenia ASH-V1 ani ABUSE-LIMITS, a zgoda na `generate` go nie zastępuje. Weryfikacja po wdrożeniu,
   wynik w komentarzu w #181:
   - odczyt bez zgody: `make -C infra/k8s status` pokazuje wdrożoną rewizję z cache i pod sklepu bez restartów;
-  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p<numer>-<slug>`
+  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://store.<domena>/p<numer>-<slug>`
     z unikalnymi, nieistniejącymi numerami produktów (w zakresie ID), najwyżej 10 na sekundę;
   - odczyt w Grafana Cloud (tylko do odczytu) w czasie próby i godzinę po niej: wolne miejsce węzła
     (`node_filesystem_avail_bytes`) spada o mniej niż 200 MB; pamięć kontenera `store`

@@ -19,7 +19,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
 - name: ADMIN_URL
   value: {{ include "shop.url" (dict "root" . "sub" "admin") | quote }}
 - name: STORE_URL
-  value: {{ include "shop.url" (dict "root" . "sub" "") | quote }}
+  value: {{ include "shop.url" (dict "root" . "sub" .Values.global.storeSubdomain) | quote }}
 - name: GARAGE_S3_ENDPOINT
   value: http://garage:3900
 - name: IMAGES_BUCKET

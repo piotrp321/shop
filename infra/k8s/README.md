@@ -20,7 +20,7 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
 2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu OVH, łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
    odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
-3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`) i nadawcę poczty (`mailer.from`,
+3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`, host sklepu `global.storeSubdomain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
    **użytkownik**. Merge do `main` uruchamia wdrożenie (`deploy.yml`, sekcja 7); job `deploy` działa w środowisku
    `production` (1.3), a bez sekretu `DEPLOY_KEY` tego środowiska kończy się z ostrzeżeniem (nic nie publikuje).
@@ -163,7 +163,8 @@ w tym samym PR.
 
 Wszystko **użytkownik**.
 
-1. DNS: rekordy `<domena>`, `admin`, `api`, `auth`, `img`, `files` na adres serwera, **proxy włączone**. SSL/TLS: tryb **Full (strict)**.
+1. DNS: rekordy `store` (host sklepu, `global.storeSubdomain`), `admin`, `api`, `auth`, `img`, `files` na adres serwera,
+   **proxy włączone**; sama `<domena>` nie wskazuje na klaster (klaster jej nie obsługuje). SSL/TLS: tryb **Full (strict)**.
    Reguła cache dla całego hosta `img.<domena>`. Reguła **Bypass cache** dla całego hosta `files.<domena>` (pliki CSV panelu
    pod podpisanymi adresami, `docs/features/csv-transfer/spec.md`, S1, S4).
 2. Cloudflare Access (opcjonalny, domyślnie wyłączony): aplikacja dla `admin.<domena>` z polityką Allow dla listy
@@ -209,7 +210,7 @@ Wszystko **użytkownik**.
 
    ```sh
    # Z pominięciem Cloudflare każdy host odmawia (403 z ipAllowList albo odrzucone połączenie, kod 000).
-   for url in <domena>/ api.<domena>/health admin.<domena>/ auth.<domena>/realms/shop/ img.<domena>/; do
+   for url in store.<domena>/ api.<domena>/health admin.<domena>/ auth.<domena>/realms/shop/ img.<domena>/; do
      host="${url%%/*}"
      curl -sk -o /dev/null -w "$url %{http_code}\n" --resolve "$host:443:<IP>" "https://$url"
    done
@@ -232,8 +233,8 @@ Wszystko **użytkownik**.
 
 | Sprawdzenie | Kto | Oczekiwany wynik |
 |---|---|---|
-| Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve <domena>:443:<IP> https://<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
-| `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…” i linkiem „Zaloguj się” (przy `customerAccounts: true`), nagłówek `X-Robots-Tag: noindex, nofollow` |
+| Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve store.<domena>:443:<IP> https://store.<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
+| `https://store.<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…” i linkiem „Zaloguj się” (przy `customerAccounts: true`), nagłówek `X-Robots-Tag: noindex, nofollow` |
 | `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access |
 | E-mail z `create-admin` | użytkownik | dotarł (SPF/DKIM/DMARC bez ostrzeżeń), link działa |
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
@@ -593,10 +594,10 @@ zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym 
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset, jest
    mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 30,8 GB, `server` 188,1 GB (`diskPeakGb` 171 GB to szacunek, nie
    pomiar: `docs/features/demo-data/spec.md`). `seed` nie ma wymogu., ale w trakcie przebiegu miejsca nikt nie pilnuje.
-5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://worf.pl/` przez Cloudflare (502,
+5. **agent** – adresy sondy (tylko `open` i `close`): `https://api.worf.pl/` i `https://store.worf.pl/` przez Cloudflare (502,
    503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”). **Uwaga:** odpowiedź 403 z wyzwania Cloudflare (Bot Fight Mode,
    reguła WAF) dla curla operatora wygląda jak otwarty sklep: zamknięcia sonda nigdy nie potwierdzi, a `close` kończy się
-   po `GENERATE_CLOSE_WAIT` kodem 1 z regułą założoną. Przed uruchomieniem sprawdź `curl -sSI https://worf.pl/`
+   po `GENERATE_CLOSE_WAIT` kodem 1 z regułą założoną. Przed uruchomieniem sprawdź `curl -sSI https://store.worf.pl/`
    i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla adresu operatora ustawia
    w Cloudflare **użytkownik**.
 6. Stan kopii: klaster nie robi kopii; dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia
@@ -626,8 +627,8 @@ make -C infra/k8s generate PROFILE=medium
 - `close` i `open` (po zwykłym poleceniu użytkownika):
 
   ```sh
-  make -C infra/k8s close GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
-  make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/'
+  make -C infra/k8s close GENERATE_PROBE_URL='https://api.worf.pl/ https://store.worf.pl/'
+  make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://store.worf.pl/'
   ```
 
   `close` ustawia w polityce `public-entry` selektor niepasujący do żadnego poda (`shop/closed: "true"`) i restartuje
