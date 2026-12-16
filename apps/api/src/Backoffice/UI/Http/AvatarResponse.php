@@ -7,7 +7,7 @@ namespace App\Backoffice\UI\Http;
 use App\Backoffice\Application\Profile\AvatarView;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'The signed imgproxy addresses of an own avatar, square WebP.')]
+#[OA\Schema(description: 'The signed imgproxy addresses of an avatar of a staff member, square WebP.')]
 final readonly class AvatarResponse
 {
     public function __construct(

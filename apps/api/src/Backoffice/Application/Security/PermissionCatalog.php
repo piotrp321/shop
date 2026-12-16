@@ -76,6 +76,7 @@ final class PermissionCatalog
     public const string SYSTEM_AUDIT_EXPORT = 'system.audit.export';
 
     public const string STAFF_VIEW = 'staff.view';
+    public const string STAFF_ACCOUNTS_MANAGE = 'staff.accounts.manage';
     public const string STAFF_ROLES_MANAGE = 'staff.roles.manage';
     public const string STAFF_SECURITY_MANAGE = 'staff.security.manage';
 
@@ -152,6 +153,7 @@ final class PermissionCatalog
         ]],
         'staff' => ['label' => 'Pracownicy i uprawnienia', 'permissions' => [
             self::STAFF_VIEW => ['Podgląd pracowników', 'Pracownicy, role, członkowie ról i historia zmian dostępu.', []],
+            self::STAFF_ACCOUNTS_MANAGE => ['Konta pracowników', 'Zakładanie, edycja, aktywacja i dezaktywacja kont oraz zaproszenia, wobec kont o węższym dostępie.', [self::STAFF_VIEW]],
             self::STAFF_ROLES_MANAGE => ['Zarządzanie rolami', 'Role, przypisania ról i uprawnienia indywidualne, w granicach własnych uprawnień.', [self::STAFF_VIEW]],
             self::STAFF_SECURITY_MANAGE => ['Bezpieczeństwo kont', 'TOTP pracowników i zasady logowania.', [self::STAFF_VIEW]],
         ]],

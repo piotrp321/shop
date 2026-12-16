@@ -51,7 +51,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE], ['sub' => self::OTHER]);
     }
 
-    public function testTheAdministratorListsTheAccountsByUsernameWithTheStateOfTheirTotp(): void
+    public function testTheAdministratorListsTheAccountsByLastNameWithTheStateOfTheirTotp(): void
     {
         $this->send('GET', '/api/v1/admin/staff');
 
@@ -59,12 +59,77 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         $body = $this->json();
         self::assertSame(['total' => 3, 'page' => 1, 'perPage' => 25], array_diff_key($body, ['items' => true]));
         self::assertSame([
-            // The superadministrator of the request: no roles of the shop, nothing the caller may manage (also its own).
-            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => true, 'roles' => [], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => false, 'canManageAccess' => false],
-            ['id' => self::OTHER, 'username' => 'anna.nowak', 'firstName' => 'Anna', 'lastName' => 'Nowak', 'email' => 'anna@example.com', 'enabled' => true, 'superAdmin' => false, 'roles' => [['id' => DefaultStaffRoles::CUSTOMER_SERVICE, 'name' => 'Obsługa klienta']], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => true, 'canManageAccess' => true],
-            ['id' => self::THIRD, 'username' => 'panel-test-support', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => false, 'roles' => [], 'totpConfigured' => false, 'totpExempt' => true, 'testAccount' => true, 'canManageSecurity' => true, 'canManageAccess' => true],
+            ['id' => self::OTHER, 'username' => 'anna.nowak', 'firstName' => 'Anna', 'lastName' => 'Nowak', 'email' => 'anna@example.com', 'enabled' => true, 'superAdmin' => false, 'avatar' => null, 'roles' => [['id' => DefaultStaffRoles::CUSTOMER_SERVICE, 'name' => 'Obsługa klienta']], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => true, 'canManageAccess' => true, 'canManageAccount' => true],
+            // Accounts without a last name last, by username. The superadministrator of the request: no roles of the
+            // shop, nothing the caller may manage (also its own).
+            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => true, 'avatar' => null, 'roles' => [], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => false, 'canManageAccess' => false, 'canManageAccount' => false],
+            ['id' => self::THIRD, 'username' => 'panel-test-support', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => false, 'avatar' => null, 'roles' => [], 'totpConfigured' => false, 'totpExempt' => true, 'testAccount' => true, 'canManageSecurity' => true, 'canManageAccess' => true, 'canManageAccount' => true],
         ], $body['items']);
         self::assertSame('no-store, private', $this->client->getResponse()->headers->get('Cache-Control'));
+        self::assertSame(['all'], $this->directory->calls, 'One read of the realm, no call per account.');
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function filters(): iterable
+    {
+        yield 'role' => ['roleId='.DefaultStaffRoles::CUSTOMER_SERVICE, [self::OTHER]];
+        yield 'unknown role' => ['roleId=b3a51c6e-0000-4000-8000-000000000000', []];
+        yield 'inactive' => ['status=inactive', [self::FOURTH]];
+        yield 'active' => ['status=active', [self::OTHER, TestTokenFactory::STAFF_ID, self::THIRD]];
+        yield 'totp exempt' => ['totp=exempt', [self::THIRD]];
+        yield 'totp configured' => ['totp=configured', [self::OTHER, TestTokenFactory::STAFF_ID]];
+        yield 'totp missing' => ['totp=missing', [self::FOURTH]];
+        yield 'by username, descending' => ['sort=-username', [self::FOURTH, self::THIRD, self::OTHER, TestTokenFactory::STAFF_ID]];
+        yield 'by last name, descending, no last name still last' => ['sort=-lastName', [self::OTHER, self::FOURTH, self::THIRD, TestTokenFactory::STAFF_ID]];
+        yield 'Polish order of last names' => ['sort=lastName', [self::FOURTH, self::OTHER, TestTokenFactory::STAFF_ID, self::THIRD]];
+        yield 'search with a Polish letter in any case' => ['q=%C5%81UKASZ', [self::FOURTH]];
+        yield 'filters together' => ['status=active&totp=configured&q=nowak', [self::OTHER]];
+    }
+
+    /**
+     * @param list<string> $ids
+     */
+    #[DataProvider('filters')]
+    public function testTheFiltersAndTheOrdersNarrowAndSortTheList(string $query, array $ids): void
+    {
+        // Łukasz Łoś sorts before Nowak in Polish (Ł after L, before M), not after Z as in the byte order.
+        $this->directory->add(new StaffAccount(self::FOURTH, 'zz.los', 'Łukasz', 'Łoś', null, false, false, false, false, false));
+
+        $this->send('GET', '/api/v1/admin/staff?'.$query);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($ids, $this->ids($this->json()));
+        self::assertSame(\count($ids), $this->json()['total']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function invalidFilters(): iterable
+    {
+        yield 'role not a uuid' => ['roleId=abc', 'roleId', 'Rola to identyfikator roli.'];
+        yield 'role in upper case' => ['roleId=B3A51C6E-0000-4000-8000-000000000000', 'roleId', 'Rola to identyfikator roli.'];
+        yield 'role as a list' => ['roleId[]=x', 'roleId', 'Rola to identyfikator roli.'];
+        yield 'status' => ['status=disabled', 'status', 'Status to active albo inactive.'];
+        yield 'totp' => ['totp=yes', 'totp', 'Stan TOTP to configured, missing albo exempt.'];
+        yield 'sort' => ['sort=email', 'sort', 'Sortowanie to lastName, -lastName, username albo -username.'];
+    }
+
+    #[DataProvider('invalidFilters')]
+    public function testAnInvalidFilterIsABadRequestWithItsViolation(string $query, string $field, string $message): void
+    {
+        $this->send('GET', '/api/v1/admin/staff?'.$query);
+
+        self::assertResponseStatusCodeSame(400);
+        $violations = $this->json()['violations'] ?? null;
+        self::assertIsArray($violations);
+        self::assertSame([['propertyPath' => $field, 'title' => $message]], array_map(
+            static fn (mixed $v): array => \is_array($v) ? ['propertyPath' => $v['propertyPath'] ?? null, 'title' => $v['title'] ?? null] : [],
+            $violations,
+        ));
+        self::assertSame([], $this->directory->calls);
     }
 
     public function testTheSearchAndThePageNarrowTheList(): void

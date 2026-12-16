@@ -3123,6 +3123,31 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
+                        StaffConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the staff accounts. `type` names the cause (the `detail` is Polish text for people
+                                and may change): another account has the username or the e-mail address without regard to
+                                case, the invitation cannot be sent (an inactive account or one without an e-mail address),
+                                or (`about:blank`) the `Idempotency-Key` was used for another body. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/staff-username-taken'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/staff-email-taken'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/staff-invitation-impossible'
+                                        - about:blank
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the staff member.
                         FilterableParameterList:
                             type: object
                             required: [items]

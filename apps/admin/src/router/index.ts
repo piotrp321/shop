@@ -49,6 +49,7 @@ import LoginSettingsView from "@/views/LoginSettingsView.vue";
 import NotificationsView from "@/views/NotificationsView.vue";
 import ProfileView from "@/views/ProfileView.vue";
 import StaffMemberView from "@/views/StaffMemberView.vue";
+import StaffFormView from "@/views/StaffFormView.vue";
 import StaffView from "@/views/StaffView.vue";
 import ReportsSalesView from "@/views/ReportsSalesView.vue";
 import SystemView from "@/views/SystemView.vue";
@@ -297,6 +298,7 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             beforeEnter: screenGuard("staff.view"),
             children: [
               { path: "", name: "staff", component: StaffView, meta: LIST },
+              { path: "new", name: "staff-new", component: StaffFormView, beforeEnter: formGuard("staff.accounts.manage", "staff") },
               { path: ":staffId", name: "staff-member", component: StaffMemberView },
             ],
           },

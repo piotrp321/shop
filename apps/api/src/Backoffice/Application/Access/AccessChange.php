@@ -19,6 +19,11 @@ final readonly class AccessChange
     public const string MEMBER_ADDED = 'member_added';
     public const string MEMBER_REMOVED = 'member_removed';
     public const string ACCESS_CHANGED = 'access_changed';
+    public const string ACCOUNT_CREATED = 'account_created';
+    public const string ACCOUNT_UPDATED = 'account_updated';
+    public const string ACCOUNT_DEACTIVATED = 'account_deactivated';
+    public const string ACCOUNT_ACTIVATED = 'account_activated';
+    public const string INVITATION_SENT = 'invitation_sent';
     public const string TOTP_RESET = 'totp_reset';
     public const string TOTP_EXEMPTION_GRANTED = 'totp_exemption_granted';
     public const string TOTP_EXEMPTION_REVOKED = 'totp_exemption_revoked';

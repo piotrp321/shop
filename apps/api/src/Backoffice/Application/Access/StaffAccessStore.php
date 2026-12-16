@@ -50,6 +50,43 @@ interface StaffAccessStore
     public function saveAccess(StaffAccess $access, \DateTimeImmutable $at): void;
 
     /**
+     * The newest change of the subject with one of the actions, if any.
+     *
+     * @param list<string> $actions
+     */
+    public function lastChange(string $subjectType, string $subjectId, array $actions): ?AccessChange;
+
+    /**
+     * The fingerprint of the request that started the creation of the account, null when none did.
+     */
+    public function creationFingerprint(string $staffId): ?string;
+
+    /**
+     * Starts the creation of the account with the fingerprint of its request, unless it was started already, and gives
+     * the fingerprint of the creation of the account. Committed with the transaction of the caller.
+     */
+    public function startCreation(string $staffId, string $fingerprint, \DateTimeImmutable $at): string;
+
+    /**
+     * Whether the account was started through the panel and its creation is not completed: nobody but the creation
+     * changes it until then.
+     *
+     * @phpstan-impure
+     */
+    public function creationPending(string $staffId): bool;
+
+    /**
+     * Of the given accounts, those whose creation through the panel is not completed (one query for a page).
+     *
+     * @param list<string> $staffIds
+     *
+     * @return array<string, true> by id
+     */
+    public function pendingCreations(array $staffIds): array;
+
+    public function completeCreation(string $staffId, \DateTimeImmutable $at): void;
+
+    /**
      * The newest entries of the audit trail of the subject (a role or a staff member), older than the cursor (the id of
      * the last one seen).
      *

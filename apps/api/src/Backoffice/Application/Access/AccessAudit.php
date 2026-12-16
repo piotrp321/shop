@@ -10,7 +10,7 @@ use App\Shared\Application\Audit\AuditResource;
 /**
  * The audit resources of access (docs/features/audit-log/spec.md, "Istniejące historie"): a role (its name, description
  * and permissions, the number of members when deleted), a staff member (one role gained or lost, all their roles and
- * direct permissions, their second factor and its exemption) and the login settings of the panel. The history of a
+ * direct permissions, their second factor and its exemption, the names of the changed fields of their account) and the login settings of the panel. The history of a
  * role and of a staff member is read from these entries.
  */
 final class AccessAudit
@@ -24,7 +24,7 @@ final class AccessAudit
 
     public static function staff(): AuditResource
     {
-        return new AuditResource(AccessChange::STAFF, ['role', 'roles', 'permissions', 'totp', 'totpExempt']);
+        return new AuditResource(AccessChange::STAFF, ['role', 'roles', 'permissions', 'totp', 'totpExempt', 'fields']);
     }
 
     public static function loginSettings(): AuditResource
@@ -37,8 +37,13 @@ final class AccessAudit
      */
     public static function label(StaffAccount $account): string
     {
-        $name = trim(($account->firstName ?? '').' '.($account->lastName ?? ''));
+        return self::name($account->username, $account->firstName, $account->lastName);
+    }
 
-        return '' === $name ? $account->username : $name;
+    public static function name(string $username, ?string $firstName, ?string $lastName): string
+    {
+        $name = trim(($firstName ?? '').' '.($lastName ?? ''));
+
+        return '' === $name ? $username : $name;
     }
 }
