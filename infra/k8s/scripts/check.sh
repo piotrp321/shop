@@ -109,6 +109,8 @@ do_schema() {
     expect_failure "unknown mail of Keycloak" "/keycloak/mail" $prod --set image.tag=$rev $digests --set keycloak.mail=sendgrid
     # The explicit settings of the services (docs/features/runtime-config/spec.md): a size without a unit, a count that is not a count.
     expect_failure "maxmemory of Redis without a unit" "/redis/maxmemory" $prod --set image.tag=$rev $digests --set redis.maxmemory=128
+    expect_failure "order-expiry without a schedule" "/orderExpiry/schedule" $prod --set image.tag=$rev $digests --set orderExpiry.schedule=
+    expect_failure "order-expiry without a time zone" "/orderExpiry" $prod --set image.tag=$rev $digests --set orderExpiry.timeZone=null
     expect_failure "no workers of imgproxy" "/imgproxy/workers" $prod --set image.tag=$rev $digests --set imgproxy.workers=0
     expect_failure "size of the cache of Varnish without a unit" "/varnish/size" $prod --set image.tag=$rev $digests --set varnish.size=256
     expect_failure "customerAccounts that is not a boolean" "/customerAccounts" $prod --set image.tag=$rev $digests \

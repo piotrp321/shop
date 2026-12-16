@@ -8,8 +8,7 @@ use App\Payment\Application\AbandonedPayments;
 use App\Payment\Application\Command\AbandonedPaymentOutcome;
 use App\Payment\Application\Command\CloseAbandonedPayment;
 use App\Payment\Application\Port\PendingPayment;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\Persistence\ManagerRegistry;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -46,7 +45,7 @@ final readonly class CloseAbandonedPaymentsCommand
         private AbandonedPayments $abandoned,
         #[Autowire(service: 'command.bus')]
         private MessageBusInterface $commandBus,
-        private ManagerRegistry $doctrine,
+        private EntityManagerReset $entityManagerReset,
         private LoggerInterface $logger,
     ) {
     }
@@ -122,24 +121,10 @@ final readonly class CloseAbandonedPaymentsCommand
      */
     private function close(PendingPayment $payment): AbandonedPaymentOutcome
     {
-        $this->forget();
+        $this->entityManagerReset->reset();
         $outcome = $this->commandBus->dispatch(new CloseAbandonedPayment($payment->orderId->toString(), $payment->paymentId->toString()))->last(HandledStamp::class)?->getResult();
         \assert($outcome instanceof AbandonedPaymentOutcome);
 
         return $outcome;
-    }
-
-    /**
-     * Forgets what the ORM read for the previous payment, or replaces the entity manager when a failed write closed it.
-     */
-    private function forget(): void
-    {
-        $manager = $this->doctrine->getManager();
-        if ($manager instanceof EntityManagerInterface && !$manager->isOpen()) {
-            $this->doctrine->resetManager();
-
-            return;
-        }
-        $manager->clear();
     }
 }

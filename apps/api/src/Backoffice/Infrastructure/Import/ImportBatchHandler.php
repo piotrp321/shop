@@ -19,9 +19,8 @@ use App\Shared\Infrastructure\Import\ImportRowError;
 use App\Shared\Infrastructure\Import\ImportUnit;
 use App\Shared\Infrastructure\Import\ImportUnitPostponed;
 use App\Shared\Infrastructure\Import\ImportUnitRejected;
+use App\Shared\Infrastructure\Persistence\EntityManagerReset;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -53,7 +52,7 @@ final readonly class ImportBatchHandler
         private ImportReader $reader,
         private MessagingStatistics $messaging,
         private Connection $connection,
-        private ManagerRegistry $doctrine,
+        private EntityManagerReset $entityManagerReset,
         #[Autowire(service: 'indexing.bus')] private MessageBusInterface $bus,
         #[Autowire(param: 'app.imports.lease_seconds')] private int $leaseSeconds,
         #[Autowire(param: 'app.imports.validation_units')] private int $validationUnits,
@@ -95,7 +94,7 @@ final readonly class ImportBatchHandler
 
             throw $exception;
         } finally {
-            $this->forget();
+            $this->entityManagerReset->reset();
         }
     }
 
@@ -259,7 +258,7 @@ final readonly class ImportBatchHandler
                     return LeaseState::Held;
                 });
             } catch (ImportUnitRejected $rejected) {
-                $this->forget();
+                $this->entityManagerReset->reset();
                 if ($rejected->retryable && 1 === $attempt) {
                     continue;
                 }
@@ -274,7 +273,7 @@ final readonly class ImportBatchHandler
                     return $state;
                 });
             } finally {
-                $this->forget();
+                $this->entityManagerReset->reset();
             }
         }
     }
@@ -334,20 +333,6 @@ final readonly class ImportBatchHandler
         }
 
         return false;
-    }
-
-    /**
-     * Forgets what the ORM read for the previous unit, or replaces the entity manager when a failed write closed it.
-     */
-    private function forget(): void
-    {
-        $manager = $this->doctrine->getManager();
-        if ($manager instanceof EntityManagerInterface && !$manager->isOpen()) {
-            $this->doctrine->resetManager();
-
-            return;
-        }
-        $manager->clear();
     }
 
     /**

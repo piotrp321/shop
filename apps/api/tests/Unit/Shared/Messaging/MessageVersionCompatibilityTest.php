@@ -163,7 +163,9 @@ final class MessageVersionCompatibilityTest extends KernelTestCase
 
         $source = \dirname(__DIR__, 4).'/src';
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($source, \FilesystemIterator::SKIP_DOTS)) as $file) {
-            if (!$file instanceof \SplFileInfo || 'php' !== $file->getExtension() || !str_contains((string) file_get_contents($file->getPathname()), 'DomainEvent')) {
+            // Every class, not only the files that name DomainEvent: an event may implement it through an interface
+            // or a parent class declared elsewhere.
+            if (!$file instanceof \SplFileInfo || 'php' !== $file->getExtension()) {
                 continue;
             }
             $class = 'App\\'.str_replace('/', '\\', substr($file->getPathname(), \strlen($source) + 1, -4));

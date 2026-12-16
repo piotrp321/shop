@@ -97,8 +97,9 @@ final readonly class FailedRetryCommand
     }
 
     /**
-     * @return FailedRetryOutcome|null null when the message was removed meanwhile (by an operator or another run), so
-     *                                 that messenger:failed:retry, which ends with an error on a missing id, is not run
+     * @return FailedRetryOutcome|null null when the message was removed meanwhile (by an operator or another run): before
+     *                                 the retry, or between that check and messenger:failed:retry, which ends with an
+     *                                 error on a missing id
      */
     private function retryOne(string $id, OutputInterface $output): ?FailedRetryOutcome
     {
@@ -141,6 +142,14 @@ final readonly class FailedRetryCommand
             $input->setInteractive(false);
             // Its own output (a block per message) only with -v; the report is the output of this command.
             $this->retry->run($input, $output->isVerbose() ? $output : new NullOutput());
+        } catch (\Throwable $failure) {
+            // Removed between contains() and the retry (another run, messenger:failed:remove): messenger:failed:retry
+            // ends with an error on the missing id before any handler runs; the message is gone, not a failed run.
+            if (!$outcome->handled && !$outcome->failed && $this->isGone($id)) {
+                return null;
+            }
+
+            throw $failure;
         } finally {
             foreach ($listeners as $event => [$listener]) {
                 $this->dispatcher->removeListener($event, $listener);
@@ -170,6 +179,19 @@ final readonly class FailedRetryCommand
         }
         if ($gone > 0) {
             $io->writeln(\sprintf('Gone before the retry (removed meanwhile): %d', $gone));
+        }
+    }
+
+    /**
+     * Whether the message is no longer in failed; a check that fails itself (the database is down) answers no, so the
+     * failure of the retry is reported, not the one of the check.
+     */
+    private function isGone(string $id): bool
+    {
+        try {
+            return !$this->queue->contains($id);
+        } catch (\Throwable) {
+            return false;
         }
     }
 
