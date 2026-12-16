@@ -1,7 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D4 przyjęte, D5–D7 czekają na właściciela;
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D5 przyjęte, D6–D7 czekają na właściciela;
 bez implementacji przed akceptacją.**
 
 ## Cel
@@ -180,15 +180,27 @@ w tamtym zgłoszeniu.
   dopiero przy wykazanej potrzebie (pomiar albo wolumen ponad górny szacunek).
 - Generator demo i seed tworzą wpisy (aktorzy według uprawnień jak w historiach RBAC).
 
-### Odczyt
+### Odczyt (D5, przyjęta 2026-12-16)
 
-- Uprawnienie `system.audit.view` („Dziennik zmian”, w rolach seeda tylko administrator) i, przy D6 = tak,
-  `system.audit.export` (wymaga podglądu).
-- `GET /api/v1/admin/audit-entries` z filtrami: aktor, typ zasobu, id zasobu, czynność, zakres dat; keyset; szczegóły
-  wpisu z różnicą przed/po.
-- Panel: ekran „Dziennik zmian” w sekcji System, lista według wzorca list Paces Minimal (filtry, `DateTimeCell`,
-  stany loading/empty/error, 375 px) i okno szczegółów z tabelą pole/przed/po. Ekrany historii roli i pracownika
-  czytają audyt własnymi endpointami z `staff.view` (D3), bez adresu IP.
+- **Uprawnienie:** `system.audit.view` („Dziennik zmian: podgląd”) w istniejącym `PermissionCatalog`, bez wymagań;
+  w seedzie w roli administratora. Superadministrator ma je jak każde inne uprawnienie. Bez ról specjalnych
+  i wyjątków autoryzacji: trasa ma `#[IsGranted(PermissionCatalog::SYSTEM_AUDIT_VIEW)]` i wchodzi do
+  `AdminRouteAccessTest`. Przyznawanie podlega regule przewagi STAFF-RBAC jak każde uprawnienie.
+- **API, tylko odczyt:** `GET /api/v1/admin/audit-entries` (lista) i `GET /api/v1/admin/audit-entries/{id}`
+  (szczegóły z `before`/`after`, IP, `correlation_id`, trasą i uprawnieniem). Filtry: `actorId`, `resourceType`,
+  `resourceId`, `action`, `from`, `to`; złe wejście to 400/422 z polem naruszenia. Stronicowanie kursorem po
+  `(occurred_at, id)` malejąco, każdy filtr na jednym z trzech indeksów (test planu pierwszej strony). Licznik
+  według istniejącego mechanizmu liczników list panelu (z limitem), bez dokładnego `COUNT`. Bez Elasticsearcha.
+- **Usunięci pracownicy i zasoby:** filtr działa po zapisanym `actor_id` i `(resource_type, resource_id)`, więc
+  nie zależy od istnienia konta ani zasobu; wiersz pokazuje nazwę aktora i etykietę zasobu z chwili zmiany. Wybór
+  aktora: lista pracowników z Keycloaka (z kontami wyłączonymi; STAFF-ADMIN nie usuwa kont), a dla każdego aktora,
+  także nieistniejącego, kliknięcie nazwy w wierszu albo szczegółach ustawia filtr `actorId`; to samo dla zasobu.
+- **Panel:** jeden ekran „Dziennik zmian” w sekcji System (pozycja menu widoczna z `system.audit.view`), według
+  wzorca list Paces Minimal i istniejących komponentów list: filtry w adresie i pamięci filtrów list panelu,
+  `DateTimeCell` (czas polski), stany loading/empty/error, 375 px, okno szczegółów z tabelą pole/przed/po
+  (znacznik „zmieniono” dla danych osobowych klientów). Ekran nie ma akcji zapisu.
+- **Historie roli i pracownika** zostają według D3 (własne endpointy z `staff.view`, bez IP). Inne moduły nie
+  dostają zakładek historii zmian.
 - Eksport (D6): typ `audit` w CSV-TRANSFER z filtrami listy (ten sam mechanizm, test kompletności eksportu).
 
 ## Decyzje właściciela
@@ -199,7 +211,7 @@ w tamtym zgłoszeniu.
 | D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | **przyjęta 2026-12-16: A** (zasady w „Zapis (D2)”) |
 | D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | **przyjęta 2026-12-16: A** (zasady w „Istniejące historie”) |
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | **przyjęta 2026-12-16: znacznik, 1 rok** (zasady w „Wpis” i „Skala i retencja”) |
-| D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | czeka |
+| D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | **przyjęta 2026-12-16: A** (zasady w „Odczyt”) |
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | czeka |
 | D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | A: natywne zdarzenia Keycloaka realmu `backoffice` z wygasaniem, czytane w Keycloaku; B: poza epikiem | do ustalenia po D2–D6 | czeka |
 
@@ -212,7 +224,7 @@ w tamtym zgłoszeniu.
 | A3 | Wpis ma aktora, uprawnienie, trasę, IP, `correlation_id`, zasób z etykietą, przed/po tylko zmienionych pól | testy funkcjonalne SA-20 (promocja 90 → 10 → usunięcie, kod 90 → 5) |
 | A4 | Usunięcie zasobu zostawia wpis z pełnym stanem przed i etykietą | j.w. + usunięcie eksportu i importu |
 | A5 | Wpis zawiera tylko pola z listy typu zasobu; dane osobowe klientów tylko jako znacznik; żadnych sekretów, tokenów, danych płatniczych, podpisanych adresów | test list pól każdego typu zasobu |
-| A6 | Lista: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie | `AdminRouteAccessTest`, testy endpointu i planów |
+| A6 | Lista i szczegóły: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie dla każdego filtra, wyszukanie po usuniętym zasobie i nieistniejącym aktorze | `AdminRouteAccessTest`, testy endpointu i planów |
 | A7 | Retencja usuwa wpisy starsze niż rok partiami po indeksie; powtórne i równoległe uruchomienie bezpieczne | test polecenia, `infra/k8s/tests/test_jobs.py` |
 | A8 | Ekran panelu według Paces Minimal, klawiatura, stany, 375 px | Vitest, skill `qa`, zrzuty obok wzorca |
 
