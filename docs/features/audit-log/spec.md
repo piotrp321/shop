@@ -171,17 +171,28 @@ w tamtym zgłoszeniu.
   45 znaków (adres w postaci z `ClientIp`); krótkie słowniki (`actor_type`, `resource_type`, `action`, `permission`,
   `route`) jako tekst.
 - **Indeksy:** `(occurred_at, id)` (lista dziennika i retencja), `(resource_type, resource_id, occurred_at, id)`
-  (historia zasobu, historie roli i pracownika), `(actor_id, occurred_at, id)` (filtr aktora). Lista keyset bez
-  `COUNT` ponad limit liczników panelu; test planu pierwszej strony dla każdego filtra (`RecordingConnection`).
+  (historia zasobu, historie roli i pracownika), `(actor_id, occurred_at, id)` (filtr aktora), `(action, occurred_at, id)`
+  (filtr czynności). Lista keyset bez `COUNT` ponad limit liczników panelu; test planu następnej strony dla każdego
+  filtra (`RecordingConnection`).
+- **Plany filtrów** zmierzone 2026-12-16 (`EXPLAIN (ANALYZE, BUFFERS)`, PostgreSQL lokalnego stosu z ustawieniami
+  domyślnymi, obciążony host: czasy tylko porównawcze). Dane: 3,7 mln wpisów (rok wolumenu realnego), 28 par typ
+  zasobu i czynność o rozkładzie od 31% (`product` `updated`) do 8 wpisów w roku (`login_settings`). Bez indeksu
+  czynności rzadka czynność (`totp_reset`, 121 wpisów) czytała 31 tys. stron indeksu czasu i tabeli (154 ms),
+  czynność bez wpisów 137 tys. stron (665 ms), a ich licznik całą tabelę równoległym skanem (ok. 116 tys. stron,
+  200–340 ms); koszt rośnie liniowo z tabelą, czyli ok. 10 razy przy wolumenie górnym. Z indeksem czynności te
+  przypadki czytają 3–30 stron (poniżej 0,1 ms), także w połączeniu z zakresem dni i typem zasobu. Filtr samego typu
+  zasobu nie potrzebuje indeksu: typ częsty czyta indeks czasu (6–100 stron), rzadki sortuje swoje wiersze z indeksu
+  zasobu (`staff`, 3,9 tys. wpisów: 3,9 tys. stron, 9 ms; typ bez wpisów 10 stron), a licznik idzie samym indeksem
+  zasobu (do 7,4 tys. stron, 3 ms). Indeks czynności zajmuje 181 MB na 3,7 mln wpisów, czyli ok. 50 B na wpis.
 - **Zajętość** zmierzona 2026-12-16 (`pg_total_relation_size`, PostgreSQL lokalnego stosu, 1 mln wpisów
   `updated` z dwoma polami przed i po, etykietą, IP, trasą i uprawnieniem, wstawionych przez `generate_series`):
-  tabela 411 MB, trzy indeksy 378 MB, razem 789 MB, czyli ok. 830 B na wpis. Przeliczenie liniowe (tabela i indeksy
-  B-drzewa rosną liniowo z liczbą wierszy):
+  tabela 411 MB, trzy indeksy 378 MB, razem 789 MB, czyli ok. 830 B na wpis; z indeksem czynności (ok. 50 B na wpis,
+  pomiar wyżej) ok. 880 B. Przeliczenie liniowe (tabela i indeksy B-drzewa rosną liniowo z liczbą wierszy):
 
   | Wolumen | Wpisy w roku | Razem |
   |---|---|---|
-  | Realny dla demo, 500 pracowników × 20 zmian/dzień | 3,7 mln | ok. 3,1 GB |
-  | Górny, 500 × 200 zmian/dzień | 36,5 mln | ok. 30 GB |
+  | Realny dla demo, 500 pracowników × 20 zmian/dzień | 3,7 mln | ok. 3,3 GB |
+  | Górny, 500 × 200 zmian/dzień | 36,5 mln | ok. 32 GB |
 
   Przy górnym wolumenie usuwanie to ok. 100 tys. wierszy dziennie (10 partii); autovacuum odzyskuje miejsce
   w tabeli, więc rozmiar stabilizuje się na poziomie roku wpisów. Partycjonowanie, archiwizacja i osobny magazyn

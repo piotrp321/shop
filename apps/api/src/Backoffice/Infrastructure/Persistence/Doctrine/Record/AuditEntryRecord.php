@@ -18,6 +18,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'backoffice_audit_entry_time_idx', columns: ['occurred_at', 'id'])]
 #[ORM\Index(name: 'backoffice_audit_entry_resource_idx', columns: ['resource_type', 'resource_id', 'occurred_at', 'id'])]
 #[ORM\Index(name: 'backoffice_audit_entry_actor_idx', columns: ['actor_id', 'occurred_at', 'id'])]
+#[ORM\Index(name: 'backoffice_audit_entry_action_idx', columns: ['action', 'occurred_at', 'id'])]
 class AuditEntryRecord
 {
     /**

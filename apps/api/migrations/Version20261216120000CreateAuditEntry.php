@@ -25,6 +25,7 @@ final class Version20261216120000CreateAuditEntry extends AbstractMigration
         $this->addSql('CREATE INDEX backoffice_audit_entry_time_idx ON backoffice_audit_entry (occurred_at, id)');
         $this->addSql('CREATE INDEX backoffice_audit_entry_resource_idx ON backoffice_audit_entry (resource_type, resource_id, occurred_at, id)');
         $this->addSql('CREATE INDEX backoffice_audit_entry_actor_idx ON backoffice_audit_entry (actor_id, occurred_at, id)');
+        $this->addSql('CREATE INDEX backoffice_audit_entry_action_idx ON backoffice_audit_entry (action, occurred_at, id)');
         $this->addSql('DROP TABLE backoffice_access_change');
     }
 

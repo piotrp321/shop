@@ -101,7 +101,8 @@ final class DbalAuditEntriesTest extends KernelTestCase
         yield 'the actor' => [new AuditEntryFilter(actorId: self::ANNA), 'backoffice_audit_entry_actor_idx'];
         yield 'the resource' => [new AuditEntryFilter(resourceType: 'promotion', resourceId: 'p-1'), 'backoffice_audit_entry_resource_idx'];
         yield 'the type of the resource' => [new AuditEntryFilter(resourceType: 'promotion'), 'backoffice_audit_entry_time_idx'];
-        yield 'the action' => [new AuditEntryFilter(action: 'deleted'), 'backoffice_audit_entry_time_idx'];
+        // A rare action, or one no entry has, would read the whole index of the time (docs/features/audit-log/spec.md, "Indeksy").
+        yield 'the action' => [new AuditEntryFilter(action: 'deleted'), 'backoffice_audit_entry_action_idx'];
         yield 'the days' => [new AuditEntryFilter(from: new \DateTimeImmutable('2026-12-01 00:00:00+00:00'), until: new \DateTimeImmutable('2026-12-05 00:00:00+00:00')), 'backoffice_audit_entry_time_idx'];
     }
 
