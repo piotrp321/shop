@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ChevronDown } from "lucide-vue-next";
 import { inject } from "vue";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { reopenList } from "@/composables/listMemory";
 import { cn } from "@/lib/utils";
 import type { MenuEntry } from "./menu";
 import { MENU_CONTEXT } from "./menuContext";
@@ -13,6 +14,8 @@ if (injected === undefined) {
   throw new Error("AppMenuItem needs the context of AppMenu.");
 }
 const menu = injected;
+const route = useRoute();
+const router = useRouter();
 
 /** A click the browser handles itself (a new tab or window, a download): the panel does not navigate nor close the drawer. */
 function leftToBrowser(event: MouseEvent): boolean {
@@ -26,6 +29,10 @@ function leftToBrowser(event: MouseEvent): boolean {
 function choose(event: MouseEvent, navigate: (event?: MouseEvent) => Promise<unknown>) {
   if (props.entry.kind !== "leaf" || leftToBrowser(event)) {
     return;
+  }
+  // The item of the list that is open at its own address: the router drops the duplicate, so the list is told to go back to its first page.
+  if (route.meta.list === true && typeof route.name === "string" && router.resolve(props.entry.to).fullPath === route.fullPath) {
+    reopenList(route.name);
   }
   void navigate(event);
   menu.chosen();

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter, type Router, RouterView } from "vue-router";
 import DataTable from "@/components/list/DataTable.vue";
-import { installListMemory } from "@/composables/listMemory";
+import { installListMemory, reopenList } from "@/composables/listMemory";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 
@@ -114,6 +114,20 @@ describe("listMemory: the return to a list", () => {
     expect(afters(fetchPage)).toEqual(["c2+"]);
     expect(pager().pageNumber.value).toBe(3);
     expect(scrollTo).toHaveBeenCalledWith({ top: 800, left: 0, behavior: "instant" });
+  });
+
+  it("F6: the item of the open list in the menu sends it from page 3 back to its first page with one request", async () => {
+    const { fetchPage, pager } = await open("/items");
+    await pager().goNext();
+    await pager().goNext();
+    fetchPage.mockClear();
+
+    reopenList("items");
+    await flushPromises();
+
+    expect(afters(fetchPage)).toEqual([null]);
+    expect(pager().pageNumber.value).toBe(1);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
   });
 
   it("a link with parameters of its own (a task of the dashboard) opens them on the first page, at the top", async () => {

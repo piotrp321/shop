@@ -1,4 +1,4 @@
-import { nextTick } from "vue";
+import { nextTick, reactive } from "vue";
 import type { LocationQueryRaw, RouteLocationNormalized, Router } from "vue-router";
 import type { ListTotal } from "./useCursorPager";
 
@@ -85,6 +85,21 @@ export function restoreListScroll(): void {
   const { top } = pendingScroll;
   pendingScroll = null;
   void nextTick(() => window.scrollTo({ top, left: 0, behavior: "instant" }));
+}
+
+// How many times the staff member chose the item of the menu of the list that is open, per list: the pager of the list
+// goes back to its first page (the address does not change, so the router has nothing to navigate).
+const reopens = reactive<Record<string, number>>({});
+
+/** The list `name` was chosen in the menu while it is open: it returns to its first page. */
+export function reopenList(name: string): void {
+  reopens[name] = (reopens[name] ?? 0) + 1;
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+}
+
+/** The number of the reopenings of the list `name`, for the pager to watch. */
+export function reopenCount(name: string): number {
+  return reopens[name] ?? 0;
 }
 
 /** Clears the memory (the tests). */
