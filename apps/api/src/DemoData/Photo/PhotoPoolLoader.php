@@ -34,7 +34,7 @@ final readonly class PhotoPoolLoader
      * rules per file. The limit is the sum of it over the files of the manifest and of their tar blocks (one header of 512
      * bytes and the padding to a block of each file) plus the end of the archive.
      */
-    private const int FILE_ALLOWANCE = 2 * 1024 * 1024;
+    public const int FILE_ALLOWANCE = 2 * 1024 * 1024;
     private const int TAR_BLOCK = 512;
     private const int TAR_END = 20 * 512;
 
@@ -49,6 +49,7 @@ final readonly class PhotoPoolLoader
         #[Autowire('%kernel.project_dir%/fixtures/demo-data/photos.yaml')]
         private string $manifestPath,
         private ?string $workDirectory = null,
+        private ?PhotoTransferLimit $transfer = null,
     ) {
     }
 
@@ -157,11 +158,11 @@ final readonly class PhotoPoolLoader
     /**
      * The most bytes an archive of the given number of files may have.
      */
-    public static function archiveLimit(int $files): int
+    public static function archiveLimit(int $files, int $fileAllowance = self::FILE_ALLOWANCE): int
     {
         $block = static fn (int $bytes): int => (int) (ceil($bytes / self::TAR_BLOCK) * self::TAR_BLOCK);
 
-        return $files * (self::TAR_BLOCK + $block(self::FILE_ALLOWANCE)) + self::TAR_END;
+        return $files * (self::TAR_BLOCK + $block($fileAllowance)) + self::TAR_END;
     }
 
     private function download(string $key, string $path, int $limit): void
@@ -170,20 +171,21 @@ final readonly class PhotoPoolLoader
         if (false === $target) {
             throw new \RuntimeException('The work directory of the photo pool is not writable.');
         }
+        // The client of the pool stops the transfer itself at the limit (the adapter copies the body into php://temp first).
+        $this->transfer?->limitTo($limit);
         try {
             $stream = $this->source->readStream($key);
-            // One byte more than the limit is enough to see that the object grew after the HEAD of assertArchiveSize().
-            $copied = \is_resource($stream) ? stream_copy_to_stream($stream, $target, $limit + 1) : false;
-            if (false === $copied) {
+            if (!\is_resource($stream) || false === stream_copy_to_stream($stream, $target)) {
                 throw new \UnexpectedValueException('The archive could not be copied.');
-            }
-            if ($copied > $limit) {
-                throw new \UnexpectedValueException('The archive grew past the limit of the manifest during the download.');
             }
             fclose($stream);
         } catch (\Throwable $e) {
+            if (true === $this->transfer?->exceeded()) {
+                throw PhotoSourceUnavailable::grew($key, $limit);
+            }
             throw PhotoSourceUnavailable::because($e, $key);
         } finally {
+            $this->transfer?->release();
             fclose($target);
         }
     }

@@ -212,6 +212,8 @@ services:
                 # No limit of the whole request; a request that gets no data for a minute fails.
                 timeout: 60
                 max_duration: 0
+                # The limit of the bytes of one download (PhotoPoolLoader sets it); it acts during the transfer.
+                on_progress: '@App\DemoData\Photo\PhotoTransferLimit'
 
     # The admin API of Keycloak for the steps of the accounts of the demo data: not the shared client, which gives every
     # request 5 s in all, and no logger of requests. The limits are the parameters above.
@@ -655,6 +657,10 @@ when@test: &test
             public: true
         test.product_images.storage:
             alias: product_images.storage
+            public: true
+        # Public, so a test can set the limit of the download of the photo pool.
+        test.App\DemoData\Photo\PhotoTransferLimit:
+            alias: App\DemoData\Photo\PhotoTransferLimit
             public: true
         # Public, so a test can check how the private bucket of the photo pool is wired.
         test.demo_photos.storage:

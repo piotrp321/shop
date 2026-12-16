@@ -658,7 +658,10 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   biorą zdjęcia lokalne (`--local-photos`) i dostępu nie potrzebują.
 - **Pobieranie.** Krok zdjęć każdego profilu najpierw sprawdza rozmiar archiwum w buckecie (HEAD, bez czytania pliku) względem
   limitu z manifestu (liczba plików × (blok nagłówka tar + 2 MiB zaokrąglone do bloku) + koniec archiwum, `PhotoPoolLoader::archiveLimit`;
-  większe archiwum: błąd bez pobrania i bez zmian w Garage i bazie, także w `--preflight`), potem pobiera archiwum przez osobny filesystem Flysystem
+  większe archiwum: błąd bez pobrania i bez zmian w Garage i bazie, także w `--preflight`); limit działa też w trakcie
+  transferu (klient HTTP puli ma `on_progress`, `PhotoTransferLimit`: rozmiar z `Content-Length` albo przyjęte bajty ponad
+  limit przerywają żądanie, zanim adapter S3 zapisze całość do `php://temp`), a `demo-data:photos:check --archive` odmawia
+  archiwum ponad ten sam limit i usuwa je przed wysłaniem na R2; potem pobiera archiwum przez osobny filesystem Flysystem
   (adapter AsyncAws S3, już w zależnościach) z danymi odczytu ze zmiennych `DEMO_PHOTOS_*`, sprawdza SHA-256 każdego
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest

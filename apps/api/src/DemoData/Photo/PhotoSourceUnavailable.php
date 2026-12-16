@@ -28,4 +28,9 @@ final class PhotoSourceUnavailable extends \RuntimeException
     {
         return new self(\sprintf('The photo archive "%s" in the private bucket has %d bytes, more than the %d bytes the manifest allows: it was replaced or is not the pool of the manifest. Nothing was downloaded or changed.', $key, $size, $limit));
     }
+
+    public static function grew(string $key, int $limit): self
+    {
+        return new self(\sprintf('The photo archive "%s" in the private bucket is larger than the %d bytes the manifest allows: the download was stopped. Nothing was changed.', $key, $limit));
+    }
 }
