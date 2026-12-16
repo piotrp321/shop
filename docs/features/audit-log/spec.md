@@ -1,8 +1,8 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D6 przyjęte, D7 czeka na właściciela;
-bez implementacji przed akceptacją.**
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **decyzje D1–D7 przyjęte 2026-12-16;
+implementacja w epiku `epic/audit-log`.**
 
 ## Cel
 
@@ -51,8 +51,13 @@ STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (prze
 - **Kompletność:** jeden listener odpowiedzi z wyjątkiem w `test`/`dev` (sekcja niżej) i test listy wyjątków wobec
   routera według wzoru `AdminRouteAccessTest`; bez frameworka audytowego, bez śledzenia encji Doctrine i bez nowej
   infrastruktury.
-- **Poza API:** zmiany konta wykonywane przez pracownika w Keycloaku (hasło, konfiguracja TOTP w konsoli konta) nie
-  przechodzą przez API. Czy i jak je objąć (natywne zdarzenia Keycloaka) rozstrzyga osobna decyzja D7.
+- **Poza API (D7, przyjęta 2026-12-16):** zdarzenia, które pracownik wykonuje bezpośrednio w Keycloaku (logowanie,
+  zmiana i reset hasła, dodanie i usunięcie TOTP, ich błędy) i zmiany administracyjne realmu zapisuje Keycloak
+  w swoim mechanizmie zdarzeń z retencją 30 dni (`docs/features/identity-hardening/spec.md`, D6). Odczyt: konsola
+  administracyjna Keycloaka, realm `backoffice`, „Events” (zakładki „User events” i „Admin events”), oraz logi
+  `org.keycloak.events` w Grafana Cloud (listener `jboss-logging`, maskowanie w Alloy). AUDIT-LOG ich nie kopiuje ani
+  nie synchronizuje. Operacje panelu, które API wykonuje w Keycloaku (TOTP pracownika, zasady logowania), mają wpis
+  audytu według D1 i D2 niezależnie od zdarzenia administracyjnego Keycloaka.
 
 ## Projekt (rekomendacja; decyzje w tabeli „Decyzje właściciela”)
 
@@ -232,7 +237,7 @@ w tamtym zgłoszeniu.
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | **przyjęta 2026-12-16: znacznik, 1 rok** (zasady w „Wpis” i „Skala i retencja”) |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | **przyjęta 2026-12-16: A** (zasady w „Odczyt”) |
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | **przyjęta 2026-12-16: A, wygaśnięcie 7 dni** (zasady w „Eksport”) |
-| D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | Stan: realm `backoffice` już zapisuje zdarzenia użytkownika i administracyjne (`eventsEnabled`, `adminEventsEnabled`, typy haseł i TOTP, retencja 30 dni, `docs/features/identity-hardening/spec.md`, D6), a listener `jboss-logging` wysyła je z maskowaniem do logów. A: zostawić w Keycloaku, spec AUDIT-LOG tylko na nie wskazuje; B: retencja zdarzeń realmu `backoffice` 1 rok jak audyt (zmiana decyzji D6 identity-hardening); C: kopiować zdarzenia do `backoffice_audit_entry` (nowe zadanie, sprzeczne z D2) | A | czeka |
+| D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | Stan: realm `backoffice` już zapisuje zdarzenia użytkownika i administracyjne (`eventsEnabled`, `adminEventsEnabled`, typy haseł i TOTP, retencja 30 dni, `docs/features/identity-hardening/spec.md`, D6), a listener `jboss-logging` wysyła je z maskowaniem do logów. A: zostawić w Keycloaku, spec AUDIT-LOG tylko na nie wskazuje; B: retencja zdarzeń realmu `backoffice` 1 rok jak audyt (zmiana decyzji D6 identity-hardening); C: kopiować zdarzenia do `backoffice_audit_entry` (nowe zadanie, sprzeczne z D2) | A | **przyjęta 2026-12-16: A** (zasady w „Zakres audytu”) |
 
 ## Wymagania i sprawdzenie (po akceptacji)
 
