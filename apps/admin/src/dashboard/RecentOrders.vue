@@ -103,7 +103,7 @@ async function retryAndRefocus() {
             role="region"
             aria-label="Ostatnie zamówienia"
             tabindex="0"
-            class="overflow-x-auto"
+            class="relative overflow-x-auto"
             @scroll="measure"
           >
             <!-- „Pozycje” is a column only where the card is wide enough for it (a container query on the width of the card,
