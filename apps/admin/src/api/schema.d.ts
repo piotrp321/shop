@@ -5042,7 +5042,7 @@ export interface components {
         /** @description A new promotion. */
         PromotionRequest: {
             /**
-             * @description 1 to 100 characters once trimmed, without control characters.
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example Jesień w górach
              */
             name: string;
@@ -5099,7 +5099,7 @@ export interface components {
         /** @description A promotion as it should be. Once started only the name and the end may differ from the stored values. */
         RevisePromotionRequest: {
             /**
-             * @description 1 to 100 characters once trimmed, without control characters.
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example Jesień w górach
              */
             name: string;
