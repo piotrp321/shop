@@ -175,6 +175,66 @@ describe("AuditLogView", () => {
     expect(listQueries().at(-1)).toEqual({ resourceType: "promotion", resourceId: "promo-1" });
   });
 
+  it("filters by a resource id typed for the chosen type, also of a resource that no longer exists", async () => {
+    serve({ "": { items: [entry("e1")] } });
+    wrapper = await mountView("/audit-log?resourceType=promotion");
+    const field = wrapper.get<HTMLInputElement>("[data-testid=resource-id-filter]");
+    expect(field.element.disabled).toBe(false);
+
+    await field.setValue("  usunieta-9 ");
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(listQueries().at(-1)).toEqual({ resourceType: "promotion", resourceId: "usunieta-9" });
+
+    await field.setValue("");
+    await field.trigger("blur");
+    await flushPromises();
+    expect(listQueries().at(-1)).toEqual({ resourceType: "promotion" });
+  });
+
+  it("finds an actor among the staff accounts or takes the typed text as the id of an account that is gone", async () => {
+    vi.useFakeTimers();
+    try {
+      serve({ "": { items: [entry("e1")] } });
+      const list = mocks.get.getMockImplementation()!;
+      mocks.get.mockImplementation(async (path: string, options: { params: { query?: { q?: string } } }) =>
+        path === "/api/v1/admin/staff"
+          ? { data: { items: [{ id: "staff-7", username: "ewa", firstName: "Ewa", lastName: "Nowak" }], total: 1 }, response: { status: 200 } }
+          : list(path, options as never),
+      );
+      wrapper = await mountView();
+
+      const input = wrapper.get<HTMLInputElement>("[data-testid=actor-filter]");
+      await input.setValue("ewa");
+      await vi.advanceTimersByTimeAsync(400);
+      await flushPromises();
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/staff", { params: { query: { q: "ewa", perPage: 10 } } });
+      const options = page().findAll("[data-testid=actor-option]");
+      expect(options.map((option) => option.text())).toEqual(["Ewa Nowak (ewa)", "Identyfikator: ewa"]);
+
+      await options[0]!.trigger("click");
+      await flushPromises();
+      expect(listQueries().at(-1)).toEqual({ actorId: "staff-7" });
+      expect(wrapper.get("[data-testid=actor-chip]").text()).toBe("Aktor: Ewa Nowak");
+
+      await wrapper.get("[data-testid=actor-filter]").setValue("konto-usuniete");
+      await vi.advanceTimersByTimeAsync(400);
+      await flushPromises();
+      expect(page().findAll("[data-testid=actor-option]").map((option) => option.text())).toEqual(["Ewa Nowak (ewa)", "Identyfikator: konto-usuniete"]);
+      await page().findAll("[data-testid=actor-option]").at(-1)!.trigger("click");
+      await flushPromises();
+      expect(listQueries().at(-1)).toEqual({ actorId: "konto-usuniete" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers the search of actors only with the permission to view the staff", async () => {
+    serve({ "": { items: [entry("e1")] } });
+    wrapper = await mountView("/audit-log", ["marketing"]);
+    expect(wrapper.find("[data-testid=actor-filter]").exists()).toBe(false);
+  });
+
   it("opens the details of an entry with the metadata and the table field, before, after, personal data as „zmieniono”", async () => {
     const full = entry("e1", {
       before: { name: "Stara", email: { changed: true } },

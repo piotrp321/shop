@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
 import { Eye, X } from "lucide-vue-next";
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import AuditActorFilter from "@/audit/AuditActorFilter.vue";
 import { actionLabel, ACTIONS, RESOURCE_TYPES, resourceTypeLabel } from "@/audit/labels";
 import { type AuditEntry, auditFieldRows, auditValueText, EMPTY_MESSAGE, PER_PAGE_OPTIONS, readAuditEntry, useAuditLog } from "@/audit/useAuditLog";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SelectItem } from "@/components/ui/select";
+import { can } from "@/auth/permissions";
 import { canExport } from "@/csv/csvExport";
 import { focusAfterAction } from "@/lib/focus";
 import { formatDateTime } from "@/prices/format";
@@ -50,6 +52,22 @@ const actionText = computed(() => (query.value.action === null ? "Wszystkie" : a
 
 function selectType(value: unknown): void {
   list.setResource(value === ALL || typeof value !== "string" ? null : value);
+}
+
+// The id of one resource of the chosen type, typed (also of a resource that no longer exists) or set by a click on a row.
+const resourceIdField = ref(query.value.resourceId ?? "");
+watch(
+  () => query.value.resourceId,
+  (id) => {
+    resourceIdField.value = id ?? "";
+  },
+);
+
+function applyResourceId(): void {
+  const id = resourceIdField.value.trim();
+  if (query.value.resourceType !== null && (id === "" ? null : id) !== query.value.resourceId) {
+    list.setResource(query.value.resourceType, id === "" ? null : id);
+  }
 }
 
 function selectAction(value: unknown): void {
@@ -162,7 +180,7 @@ const resourceChip = computed(() => (query.value.resourceType === null || query.
       data-testid="audit-description"
       class="-mt-3 text-sm text-muted-foreground"
     >
-      Zmiany wykonane w panelu i przez zadania sklepu, od najnowszych. Kliknij aktora albo zasób, żeby zobaczyć tylko jego zmiany.
+      Zmiany wykonane w panelu i przez zadania sklepu, od najnowszych. Wybierz aktora albo zasób w filtrach albo kliknij go w wierszu, żeby zobaczyć tylko jego zmiany.
     </p>
 
     <Card class="gap-0 py-0">
@@ -194,6 +212,31 @@ const resourceChip = computed(() => (query.value.resourceType === null || query.
               {{ option.label }}
             </SelectItem>
           </ListSelect>
+          <div
+            class="flex min-h-9.25 items-center gap-1.5 rounded-md border border-input-border bg-card px-3 py-1 has-[input:disabled]:opacity-50 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring md:w-56"
+          >
+            <label
+              for="audit-resource-id"
+              class="shrink-0 text-sm text-muted-foreground"
+            >ID zasobu:</label>
+            <input
+              id="audit-resource-id"
+              v-model="resourceIdField"
+              data-testid="resource-id-filter"
+              :placeholder="query.resourceType === null ? 'wybierz typ' : 'dowolny'"
+              maxlength="100"
+              autocomplete="off"
+              :disabled="query.resourceType === null"
+              class="min-w-16 flex-1 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:cursor-not-allowed"
+              @keydown.enter.prevent="applyResourceId"
+              @blur="applyResourceId"
+            >
+          </div>
+          <AuditActorFilter
+            v-if="can(auth.staff, 'staff.view')"
+            class="md:w-64"
+            @select="list.setActor"
+          />
           <ListSelect
             label="Czynność"
             :model-value="query.action ?? ALL"
@@ -234,7 +277,7 @@ const resourceChip = computed(() => (query.value.resourceType === null || query.
         </template>
       </ListToolbar>
 
-      <!-- The filters that a click on a name sets and that no field of the toolbar shows. -->
+      <!-- The chosen actor and resource, each removable with one click. -->
       <ul
         v-if="actorChip !== null || resourceChip !== null"
         aria-label="Aktywne filtry"

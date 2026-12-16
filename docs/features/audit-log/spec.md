@@ -213,8 +213,11 @@ w tamtym zgłoszeniu.
   według istniejącego mechanizmu liczników list panelu (z limitem), bez dokładnego `COUNT`. Bez Elasticsearcha.
 - **Usunięci pracownicy i zasoby:** filtr działa po zapisanym `actor_id` i `(resource_type, resource_id)`, więc
   nie zależy od istnienia konta ani zasobu; wiersz pokazuje nazwę aktora i etykietę zasobu z chwili zmiany. Wybór
-  aktora: lista pracowników z Keycloaka (z kontami wyłączonymi; STAFF-ADMIN nie usuwa kont), a dla każdego aktora,
-  także nieistniejącego, kliknięcie nazwy w wierszu albo szczegółach ustawia filtr `actorId`; to samo dla zasobu.
+  aktora: pole „Aktor” wyszukuje pracowników z Keycloaka (`GET /staff?q=`, z kontami wyłączonymi; STAFF-ADMIN nie
+  usuwa kont; pole jest tylko z `staff.view`, którego wymaga wyszukiwanie), a ostatnia opcja bierze wpisany tekst jako
+  identyfikator konta, także usuniętego. Zasób: pole „ID zasobu” obok typu zasobu (aktywne po wybraniu typu) przyjmuje
+  dowolny identyfikator. Dla każdego aktora i zasobu, także nieistniejącego, kliknięcie nazwy w wierszu albo
+  szczegółach ustawia ten sam filtr.
 - **Panel:** jeden ekran „Dziennik zmian” w sekcji System (pozycja menu widoczna z `system.audit.view`), według
   wzorca list Paces Minimal i istniejących komponentów list: filtry w adresie i pamięci filtrów list panelu,
   `DateTimeCell` (czas polski), stany loading/empty/error, 375 px, okno szczegółów z tabelą pole/przed/po
