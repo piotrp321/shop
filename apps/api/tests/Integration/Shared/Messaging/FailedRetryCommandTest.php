@@ -15,6 +15,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application as FrameworkApplication;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\ApplicationTester;
@@ -184,6 +185,40 @@ final class FailedRetryCommandTest extends MessagingKernelTestCase
         self::assertStringContainsString('Handled and removed: 1', $tester->getDisplay());
         self::assertStringContainsString('Gone before the retry (removed meanwhile): 1', $tester->getDisplay());
         self::assertSame([], $this->failedIds());
+    }
+
+    /**
+     * Only the missing message is the race: any other failure of messenger:failed:retry, even of the same class, stops
+     * the run with exit code 2 and the message stays in failed.
+     */
+    public function testAnyOtherFailureOfTheRetryStopsTheRunWithExitCodeTwo(): void
+    {
+        $this->putInFailed('stays');
+        $failing = new class extends Command {
+            public function __construct()
+            {
+                parent::__construct('test:failing-retry');
+            }
+
+            public function run(InputInterface $input, OutputInterface $output): int
+            {
+                throw new ConsoleRuntimeException('The "failed" receiver does not support retrying messages by id.');
+            }
+        };
+        $queue = self::getContainer()->get(FailedMessageQueue::class);
+        self::assertInstanceOf(FailedMessageQueue::class, $queue);
+        $dispatcher = self::getContainer()->get('event_dispatcher');
+        self::assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        $application = new Application();
+        $application->setAutoExit(false);
+        $application->addCommand(new FailedRetryCommand($queue, $failing, $dispatcher));
+        $tester = new ApplicationTester($application);
+
+        $tester->run(['command' => 'app:messaging:failed-retry'], ['interactive' => false]);
+
+        self::assertSame(2, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('The retry stopped: The "failed" receiver does not support', $tester->getDisplay());
+        self::assertSame(1, $this->rows('failed'));
     }
 
     public function testAnUnreadableQueueIsExitCodeTwoWithTheReason(): void

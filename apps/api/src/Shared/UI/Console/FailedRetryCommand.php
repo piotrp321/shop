@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Messaging\KeptInFailureTransportStamp;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -142,10 +143,10 @@ final readonly class FailedRetryCommand
             $input->setInteractive(false);
             // Its own output (a block per message) only with -v; the report is the output of this command.
             $this->retry->run($input, $output->isVerbose() ? $output : new NullOutput());
-        } catch (\Throwable $failure) {
+        } catch (ConsoleRuntimeException $failure) {
             // Removed between contains() and the retry (another run, messenger:failed:remove): messenger:failed:retry
-            // ends with an error on the missing id before any handler runs; the message is gone, not a failed run.
-            if (!$outcome->handled && !$outcome->failed && $this->isGone($id)) {
+            // finds no envelope and throws exactly this before any handler runs; the message is gone, not a failed run.
+            if (\sprintf('The message "%s" was not found.', $id) === $failure->getMessage()) {
                 return null;
             }
 
@@ -179,19 +180,6 @@ final readonly class FailedRetryCommand
         }
         if ($gone > 0) {
             $io->writeln(\sprintf('Gone before the retry (removed meanwhile): %d', $gone));
-        }
-    }
-
-    /**
-     * Whether the message is no longer in failed; a check that fails itself (the database is down) answers no, so the
-     * failure of the retry is reported, not the one of the check.
-     */
-    private function isGone(string $id): bool
-    {
-        try {
-            return !$this->queue->contains($id);
-        } catch (\Throwable) {
-            return false;
         }
     }
 
