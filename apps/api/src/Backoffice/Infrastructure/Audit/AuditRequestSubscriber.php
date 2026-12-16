@@ -29,7 +29,7 @@ final readonly class AuditRequestSubscriber implements EventSubscriberInterface
 {
     /**
      * The writes of the panel without an entry, with the reason (docs/features/audit-log/spec.md, "Zakres audytu (D1)").
-     * AuditCoverageTest compares the list with the router.
+     * AuditTrailEndpointTest compares the list with the router.
      */
     public const array UNAUDITED = [
         'backoffice_import_parts' => 'technical: signed addresses of the parts of an upload; the upload is audited when it is created, completed or cancelled',

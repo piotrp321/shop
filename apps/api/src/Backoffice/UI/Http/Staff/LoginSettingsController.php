@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Staff;
 
+use App\Backoffice\Application\Command\EndStaffSessions;
 use App\Backoffice\Application\Command\SetTotpRequired;
 use App\Backoffice\Application\Query\GetLoginSettings;
 use App\Backoffice\Application\Query\LoginSettings;
@@ -89,6 +90,9 @@ final class LoginSettingsController
         // Validated by the body reader.
         \assert(\is_bool($settings->totpRequired));
         $this->commandBus->dispatch(new SetTotpRequired($actor->id(), $settings->totpRequired));
+        if ($settings->totpRequired) {
+            $this->commandBus->dispatch(new EndStaffSessions($actor->id(), null));
+        }
 
         return $this->settings();
     }

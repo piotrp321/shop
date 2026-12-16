@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\UI\Http\Staff;
 
 use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Command\EndStaffSessions;
 use App\Backoffice\Application\Command\GrantTotpExemption;
 use App\Backoffice\Application\Command\ResetTotp;
 use App\Backoffice\Application\Command\RevokeTotpExemption;
@@ -155,6 +156,7 @@ final class StaffAccountsController
     public function revokeTotpExemption(string $id, #[CurrentUser] AuthenticatedStaffMember $actor): JsonResponse
     {
         $this->commandBus->dispatch(new RevokeTotpExemption(AccessActor::of($actor), $id));
+        $this->commandBus->dispatch(new EndStaffSessions($actor->id(), $id));
 
         return $this->account($id, $actor);
     }
@@ -181,6 +183,7 @@ final class StaffAccountsController
     public function resetTotp(string $id, #[CurrentUser] AuthenticatedStaffMember $actor): JsonResponse
     {
         $this->commandBus->dispatch(new ResetTotp(AccessActor::of($actor), $id));
+        $this->commandBus->dispatch(new EndStaffSessions($actor->id(), $id));
 
         return $this->account($id, $actor);
     }

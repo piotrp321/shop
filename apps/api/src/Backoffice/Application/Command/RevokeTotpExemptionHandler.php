@@ -14,7 +14,7 @@ use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * The role first, then the sessions: a session begun in between already logged in under the new rule.
+ * The role first, then the sessions (`EndStaffSessions`, after the commit): a session begun in between already logged in under the new rule.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class RevokeTotpExemptionHandler
@@ -34,7 +34,6 @@ final readonly class RevokeTotpExemptionHandler
             // Before the call of Keycloak: its failure rolls the entry back (docs/features/audit-log/spec.md, "Zapis (D2)").
             $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, null, AccessChange::TOTP_EXEMPTION_REVOKED, ['totpExempt' => true], ['totpExempt' => false]));
             $this->accounts->revokeTotpExemption($command->staffId);
-            $this->accounts->endSessionsOf($command->staffId);
         });
     }
 }

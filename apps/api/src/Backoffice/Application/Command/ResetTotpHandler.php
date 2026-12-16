@@ -14,7 +14,7 @@ use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * The credentials first, then the sessions: a session begun in between already logged in without the removed TOTP.
+ * The credentials first, then the sessions (`EndStaffSessions`, after the commit): a session begun in between already logged in without the removed TOTP.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ResetTotpHandler
@@ -34,7 +34,6 @@ final readonly class ResetTotpHandler
             // Before the call of Keycloak: its failure rolls the entry back (docs/features/audit-log/spec.md, "Zapis (D2)").
             $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, null, AccessChange::TOTP_RESET, ['totp' => true], ['totp' => false]));
             $this->accounts->removeTotp($command->staffId);
-            $this->accounts->endSessionsOf($command->staffId);
         });
     }
 }
