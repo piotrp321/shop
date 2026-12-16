@@ -316,7 +316,7 @@ describe("InventoryView: receipts and corrections", () => {
       await fillReceipt("5");
       await submitReceipt();
 
-      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia.");
+      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia. Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie.");
     });
 
     it("sends one request when Przyjmij is clicked again while saving", async () => {
@@ -776,7 +776,7 @@ describe("InventoryView: receipts and corrections", () => {
       await submitReceipt();
 
       expect(stockQueries().slice(calls)).toEqual([{ perPage: 10, after: "c1" }]);
-      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia.");
+      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia. Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie.");
       expect(page().get("[data-testid=page-number]").text()).toBe("Strona 2");
     });
 
