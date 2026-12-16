@@ -1,6 +1,7 @@
 """The job keycloak-config (files/scripts/keycloak-config.sh) against a stub of kcadm, with the rendered realm files."""
 
 import json
+import marshal
 import os
 import pathlib
 import subprocess
@@ -15,12 +16,19 @@ SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/keycloak-config.sh"
 # Stub of kcadm.sh (Python, so that it keeps the state of the login flows of the realm backoffice between the calls): one
 # line per call in $STUB_LOG (the arguments), the body read with `-f -` in $STUB_DIR/stdin-<n>, the password of the
 # login in $STUB_DIR/login. Answers the reads like kcadm does (pretty JSON, csv without quotes in the order of --fields).
-# $STUB_DIR/state.json is the realm backoffice: the pinned flow, the top-level flows with their executions (a subflow
+# $STUB_DIR/state.marshal is the realm backoffice: the pinned flow, the top-level flows with their executions (a subflow
 # and its executions in the list of its top-level flow, as Keycloak lists them), the configs, the roles and the groups
 # of totp-exempt and the users (enabled, groups, realm roles; the group panel-test-accounts has the id group-test).
 # STUB_FAIL fails every call that contains it, or only the n-th of the job runs (STUB_FAIL_NTH).
 KCADM = r"""#!PYTHON
-import json, os, sys
+import marshal, os, sys
+
+
+def json():
+    # Only the calls that parse or print JSON pay for the import (json pulls in re: tens of ms per process, and the job makes
+    # ~60 calls); the state between the calls is kept with marshal, a built-in module.
+    import json
+    return json
 
 args = sys.argv[1:]
 line = " ".join(args)
@@ -44,14 +52,14 @@ if failing and failing in line:
         print("stub: failing on purpose", file=sys.stderr)
         sys.exit(1)
 
-state_file = f"{directory}/state.json"
-with open(state_file) as f:
-    state = json.load(f)
+state_file = f"{directory}/state.marshal"
+with open(state_file, "rb") as f:
+    state = marshal.load(f)
 
 
 def save():
-    with open(state_file, "w") as f:
-        json.dump(state, f)
+    with open(state_file, "wb") as f:
+        marshal.dump(state, f)
 
 
 def option(name):
@@ -109,7 +117,7 @@ elif verb == "delete" and parts[:2] == ["authentication", "flows"]:
 elif parts[:2] == ["authentication", "flows"] and parts[3:] == ["executions"] and verb == "get":
     csv(state["flows"][top(parts[2])]["executions"])
 elif parts[:2] == ["authentication", "flows"] and parts[3:] == ["executions"] and verb == "update":
-    change = json.loads(body)
+    change = json().loads(body)
     execution = next(e for e in state["flows"][top(parts[2])]["executions"] if e["id"] == change["id"])
     execution.update(requirement=change["requirement"], priority=change["priority"])
 elif parts[:2] == ["authentication", "flows"] and parts[3] == "executions" and verb == "create":
@@ -126,7 +134,7 @@ elif parts[:2] == ["authentication", "flows"] and parts[3] == "executions" and v
             execution["requirement"] = "REQUIRED" if index == 0 else "DISABLED"
     flow["executions"].append(execution)
 elif verb == "create" and parts[:2] == ["authentication", "executions"]:
-    config = json.loads(body)
+    config = json().loads(body)
     config_id = f"config-{len(state['configs'])}"
     state["configs"][config_id] = config
     for flow in state["flows"].values():
@@ -134,9 +142,9 @@ elif verb == "create" and parts[:2] == ["authentication", "executions"]:
             if execution["id"] == parts[2]:
                 execution.update(authenticationConfig=config_id, alias=config["alias"])
 elif (verb, parts[:2]) == ("update", ["authentication", "config"]):
-    state["configs"][parts[2]] = {k: v for k, v in json.loads(body).items() if k != "id"}
+    state["configs"][parts[2]] = {k: v for k, v in json().loads(body).items() if k != "id"}
 elif (verb, parts[:2]) == ("get", ["authentication", "config"]):
-    print(json.dumps({"id": parts[2]} | state["configs"][parts[2]], indent=2, separators=(",", " : ")))
+    print(json().dumps({"id": parts[2]} | state["configs"][parts[2]], indent=2, separators=(",", " : ")))
 elif (verb, resource) == ("get", "roles"):
     csv({"name": r, "composite": bool(c)} for r, c in state["roles"].items())
 elif verb == "get" and parts[0] == "roles" and parts[2] == "composites":
@@ -152,7 +160,7 @@ elif (verb, resource) == ("get", "users"):
     username = queries["username"]
     csv([{"id": "user-" + username}] if username in state["users"] else [])
 elif (verb, resource) == ("create", "users"):
-    user = json.loads(body)
+    user = json().loads(body)
     username, credentials = user.pop("username"), user.pop("credentials")
     state["users"][username] = {**user, "roles": [], "password": credentials[0]["value"]}
 elif verb == "add-roles" and "--cclientid" not in args:
@@ -274,7 +282,7 @@ class KeycloakConfigTest(unittest.TestCase):
             kcadm = root / "kcadm.sh"
             kcadm.write_text(KCADM.replace("#!PYTHON", f"#!{sys.executable} -IS", 1))
             kcadm.chmod(0o755)
-            (root / "state.json").write_text(json.dumps(keycloak or state()))
+            (root / "state.marshal").write_bytes(marshal.dumps(keycloak or state()))
             log = root / "log"
             variables = {
                 "PATH": os.environ["PATH"],
@@ -297,7 +305,7 @@ class KeycloakConfigTest(unittest.TestCase):
                 for body in root.glob("stdin-*"):
                     body.unlink()
                 result = subprocess.run(["sh", str(SCRIPT)], env=variables, capture_output=True, text=True)
-            self.after = json.loads((root / "state.json").read_text())
+            self.after = marshal.loads((root / "state.marshal").read_bytes())
             calls = log.read_text().splitlines()
             # (call, body) of every call that read a body from its standard input.
             bodies = []

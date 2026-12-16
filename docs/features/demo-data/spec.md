@@ -606,9 +606,11 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   4 strumieniach trwa dłużej niż 5 s. Limit bezczynności żądania to 120 s, limit całego żądania 300 s (parametry
   `app.demo_data.keycloak_idle_timeout` i `app.demo_data.keycloak_max_duration` w `config/services.yaml`), więc
   zawieszony Keycloak nadal kończy polecenie błędem.
-- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
+- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka i login administratora z opcji albo zmiennych
   (`DEMO_DATA_KEYCLOAK_URL`, domyślnie `http://keycloak:8080`; login domyślnie `admin` jak w compose i Jobie
-  `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami polecenia
+  `keycloak-config`). Hasło administratora pochodzi wyłącznie ze zmiennej `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu:
+  opcji w wierszu poleceń nie ma, bo argument jest widoczny na liście procesów; bez zmiennej polecenie kończy się błędem
+  bez zmian i bez wypisania wartości. Nazwy realmów są opcjami polecenia
   (domyślnie `shop` i `backoffice`).
 - **Własność (W1).** W każdym realmie generator zakłada (jeśli jej nie ma) grupę `demo-data-generated` z atrybutem
   opisu „konta generatora danych demo; nie dodawaj do niej innych kont”. Każde konto generatora należy do tej grupy od
@@ -654,7 +656,12 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora. Endpoint, nazwa bucketu i klucze są w pliku użytkownika poza repo (domyślnie
   `~/.config/shop/demo-photos.env`, zmienne `DEMO_PHOTOS_*`); narzędzia czytają go bez wypisywania wartości. Testy i CI
   biorą zdjęcia lokalne (`--local-photos`) i dostępu nie potrzebują.
-- **Pobieranie.** Krok zdjęć każdego profilu pobiera archiwum przez osobny filesystem Flysystem
+- **Pobieranie.** Krok zdjęć każdego profilu najpierw sprawdza rozmiar archiwum w buckecie (HEAD, bez czytania pliku) względem
+  limitu z manifestu (liczba plików × (blok nagłówka tar + 2 MiB zaokrąglone do bloku) + koniec archiwum, `PhotoPoolLoader::archiveLimit`;
+  większe archiwum: błąd bez pobrania i bez zmian w Garage i bazie, także w `--preflight`); limit działa też w trakcie
+  transferu (klient HTTP puli ma `on_progress`, `PhotoTransferLimit`: rozmiar z `Content-Length` albo przyjęte bajty ponad
+  limit przerywają żądanie, zanim adapter S3 zapisze całość do `php://temp`), a `demo-data:photos:check --archive` odmawia
+  archiwum ponad ten sam limit i usuwa je przed wysłaniem na R2; potem pobiera archiwum przez osobny filesystem Flysystem
   (adapter AsyncAws S3, już w zależnościach) z danymi odczytu ze zmiennych `DEMO_PHOTOS_*`, sprawdza SHA-256 każdego
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest

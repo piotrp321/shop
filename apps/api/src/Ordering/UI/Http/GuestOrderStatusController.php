@@ -40,7 +40,8 @@ final class GuestOrderStatusController
         summary: 'An order of a guest',
         description: 'The order with its lines, totals, address, shipment and the moments of its statuses, as `getCustomerOrder` gives the '
             .'order of a customer. The access token of the order is the only key: it stays valid as long as the order exists, also once its '
-            .'personal data were removed (the address is then empty). No history of changes, notes, data of staff or refunds.',
+            .'personal data were removed (the address is then empty), until staff correct the e-mail address of the paid order, which '
+            .'replaces it (the new link goes to the corrected address). No history of changes, notes, data of staff or refunds.',
         tags: ['Ordering'],
         parameters: [
             new OA\Parameter(name: 'orderId', in: 'path', required: true, description: 'Id of the order.', schema: new OA\Schema(type: 'string', format: 'uuid')),

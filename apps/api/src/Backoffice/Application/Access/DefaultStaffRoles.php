@@ -45,7 +45,7 @@ final class DefaultStaffRoles
                 'description' => 'Zamówienia, anulowania i zwroty, zgłoszenia, klienci, faktury i zwroty pieniędzy.',
                 'permissions' => P::ordered([
                     ...self::READ_COMMON,
-                    P::ORDERS_VIEW, P::ORDERS_CANCEL, P::ORDERS_RETURN, P::ORDERS_PENDING_PAYMENTS_VIEW, P::ORDERS_EXPORT,
+                    P::ORDERS_VIEW, P::ORDERS_CANCEL, P::ORDERS_RETURN, P::ORDERS_PENDING_PAYMENTS_VIEW, P::ORDERS_EXPORT, P::ORDERS_EDIT,
                     P::RETURNS_VIEW, P::RETURNS_DECIDE, P::RETURNS_EXPORT,
                     P::CUSTOMERS_VIEW, P::CUSTOMERS_EXPORT,
                     P::FINANCE_INVOICES_VIEW, P::FINANCE_INVOICES_MANAGE, P::FINANCE_REFUNDS_MANAGE, P::FINANCE_REFUNDS_EXPORT,

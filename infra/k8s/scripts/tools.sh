@@ -37,7 +37,7 @@ ALLOY_IMAGE="${ALLOY_IMAGE:-grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53
 PROMETHEUS_IMAGE="${PROMETHEUS_IMAGE:-prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06}"
 CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.18.0}"
 
-# Downloaded schemas of kubeconform; survives between runs.
+# Renders and files of the checks (the cache of the images of promtool and Alloy tests); survives between runs.
 TOOLS_CACHE="${TOOLS_CACHE:-${TMPDIR:-/tmp}/shop-k8s-cache}"
 
 tools_run() {
@@ -65,7 +65,8 @@ helm_cluster() {
   without_symlink_notes tools_run --network "$KUBE_NETWORK" -v "$KUBECONFIG:/kube/config:ro" -e KUBECONFIG=/kube/config \
     -e HELM_CACHE_HOME=/tmp -e HELM_CONFIG_HOME=/tmp -e HELM_DATA_HOME=/tmp "$HELM_IMAGE" "$@"
 }
-kubeconform() { tools_run "$KUBECONFORM_IMAGE" -cache /cache "$@"; }
+# No network: the schemas are the files of infra/k8s/schemas (scripts/fetch-schemas.sh).
+kubeconform() { tools_run --network none "$KUBECONFORM_IMAGE" "$@"; }
 shellcheck() { tools_run "$SHELLCHECK_IMAGE" "$@"; }
 # actionlint works in the root of the repository (the workflows are in .github/workflows).
 actionlint() { tools_run -w /repo "$ACTIONLINT_IMAGE" "$@"; }

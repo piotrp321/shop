@@ -29,7 +29,8 @@ use App\Shared\Domain\Event\DomainEvent;
  * creates the refund of their value, the delivery only with the return after which everything came back
  * (returnRefund(), D7 of docs/features/invoicing/spec.md); the pieces of all returns add up to at most the ordered
  * ones. A refund is due REFUND_TIME later, and staff then mark it completed. Every change of the status appends an
- * entry to the history, which is never rewritten.
+ * entry to the history, which is never rewritten. Before the shipment staff may correct the contact, the address or the
+ * pickup point and the billing details (changeDetails()), each correction an entry of the history of the details.
  */
 final class Order
 {
@@ -42,17 +43,18 @@ final class Order
     private array $events = [];
 
     /**
-     * @param list<OrderLine>         $lines
-     * @param list<OrderStatusChange> $history
-     * @param list<OrderReturn>       $returns oldest first
+     * @param list<OrderLine>          $lines
+     * @param list<OrderStatusChange>  $history
+     * @param list<OrderReturn>        $returns        oldest first
+     * @param list<OrderDetailsChange> $detailsHistory oldest first
      */
     private function __construct(
         private readonly OrderId $id,
         private readonly OrderNumber $number,
         private readonly OrderOwner $owner,
-        private readonly ?AccessToken $accessToken,
-        private readonly Contact $contact,
-        private readonly ?ShippingAddress $shippingAddress,
+        private ?AccessToken $accessToken,
+        private Contact $contact,
+        private ?ShippingAddress $shippingAddress,
         private readonly array $lines,
         private readonly ?OrderDiscount $discount,
         private readonly ?OrderDelivery $delivery,
@@ -73,11 +75,12 @@ final class Order
         private array $history,
         private readonly int $version,
         private ?TrackingNumber $trackingNumber,
-        private readonly ?BillingDetails $billingDetails,
+        private ?BillingDetails $billingDetails,
         private array $returns,
-        private readonly ?OrderPickupPoint $pickupPoint,
+        private ?OrderPickupPoint $pickupPoint,
         private readonly ?CartPromotionCopy $cartPromotion,
         private readonly ?CartPromotionCopy $freeDelivery,
+        private array $detailsHistory,
     ) {
     }
 
@@ -131,7 +134,7 @@ final class Order
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, $billingDetails, [], $pickupPoint, $cartPromotion, $freeDelivery);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, $billingDetails, [], $pickupPoint, $cartPromotion, $freeDelivery, []);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -140,12 +143,13 @@ final class Order
     /**
      * The order as stored, without events. The lines keep their stored values; nothing is computed anew.
      *
-     * @param list<OrderLine>         $lines          in their positions
-     * @param ?OrderDelivery          $delivery       null for an order placed before the delivery (P17)
-     * @param list<OrderStatusChange> $history        oldest first
-     * @param ?TrackingNumber         $trackingNumber the number of the shipment, if staff wrote one
-     * @param ?Refund                 $refund         the refund of a cancellation by staff of a paid order
-     * @param list<OrderReturn>       $returns        oldest first
+     * @param list<OrderLine>          $lines          in their positions
+     * @param ?OrderDelivery           $delivery       null for an order placed before the delivery (P17)
+     * @param list<OrderStatusChange>  $history        oldest first
+     * @param ?TrackingNumber          $trackingNumber the number of the shipment, if staff wrote one
+     * @param ?Refund                  $refund         the refund of a cancellation by staff of a paid order
+     * @param list<OrderReturn>        $returns        oldest first
+     * @param list<OrderDetailsChange> $detailsHistory oldest first
      */
     public static function reconstitute(
         OrderId $id,
@@ -178,8 +182,9 @@ final class Order
         ?OrderPickupPoint $pickupPoint = null,
         ?CartPromotionCopy $cartPromotion = null,
         ?CartPromotionCopy $freeDelivery = null,
+        array $detailsHistory = [],
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $billingDetails, $returns, $pickupPoint, $cartPromotion, $freeDelivery);
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $billingDetails, $returns, $pickupPoint, $cartPromotion, $freeDelivery, $detailsHistory);
     }
 
     /**
@@ -315,6 +320,119 @@ final class Order
         }
 
         $this->trackingNumber = $trackingNumber;
+    }
+
+    /**
+     * A staff member corrects the contact, the shipping address or the pickup point and the billing details before the
+     * shipment (docs/features/order-edit/spec.md). The delivery method does not change, so an order to a pickup point
+     * takes only another point (null keeps its point) and keeps billing details, a courier order only an address. The
+     * changed fields go to the history of the details with their values before and after; corrected details equal to
+     * the stored ones change nothing. The invoice is issued at the shipment from the details the order has then. A new
+     * e-mail address of a guest order is refused before its payment and replaces its access token after it, with
+     * GuestOrderEmailCorrected for the link to the new address (E10): the caller publishes the released events.
+     *
+     * @return bool whether anything changed
+     *
+     * @throws OrderDetailsNotChangeable the order is past the shipment or cancelled, or its personal data were removed
+     * @throws InvalidOrderDetails       the details do not fit the kind of the delivery
+     */
+    public function changeDetails(StaffActor $staff, Contact $contact, ?ShippingAddress $shippingAddress, ?OrderPickupPoint $pickupPoint, ?BillingDetails $billingDetails, \DateTimeImmutable $now): bool
+    {
+        $this->assertDetailsChangeable();
+        if (null !== $this->pickupPoint) {
+            if (null !== $shippingAddress) {
+                throw InvalidOrderDetails::addressWithPickupPoint('street');
+            }
+            if (null === $billingDetails) {
+                throw InvalidOrderDetails::billingForPickupPoint();
+            }
+            $pickupPoint ??= $this->pickupPoint;
+        } else {
+            if (null !== $pickupPoint) {
+                throw InvalidOrderDetails::pickupPointOfCourierOrder();
+            }
+            if (null === $shippingAddress) {
+                throw InvalidOrderDetails::addressMissing('street');
+            }
+        }
+
+        $after = new OrderDetails($contact, $shippingAddress, $pickupPoint, $billingDetails);
+        $changes = $this->details()->changesTo($after);
+        if ([] === $changes) {
+            return false;
+        }
+        // Another mailbox, not another spelling of its domain: that alone keeps the token (E10).
+        $newAddress = $this->owner->isGuest() && !$this->contact->email()->sameMailboxAs($contact->email());
+        if ($newAddress && !$this->emailChangeable()) {
+            throw InvalidOrderDetails::guestEmailBeforePayment();
+        }
+        $this->contact = $contact;
+        $this->shippingAddress = $shippingAddress;
+        $this->pickupPoint = $pickupPoint;
+        $this->billingDetails = $billingDetails;
+        $this->detailsHistory[] = new OrderDetailsChange($now, $staff, $changes);
+        if ($newAddress) {
+            // The old address may have got the link of the order: its token stops opening it, the new one goes to the
+            // corrected address (E10). The event names the correction, never the token or the address.
+            $this->accessToken = AccessToken::generate();
+            $this->events[] = new GuestOrderEmailCorrected($this->id->toString(), \count($this->detailsHistory) - 1, $now);
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a correction may change the e-mail address. Not that of a guest order before its payment: the guest pays
+     * with the token of the placement, which a new address replaces (E10); a customer order has no token.
+     */
+    public function emailChangeable(): bool
+    {
+        return !$this->owner->isGuest() || OrderStatus::New !== $this->status;
+    }
+
+    /**
+     * @throws OrderDetailsNotChangeable the order is past the shipment or cancelled, or its personal data were removed
+     */
+    public function assertDetailsChangeable(): void
+    {
+        if (!$this->status->allowsDetailsChange()) {
+            throw OrderDetailsNotChangeable::status();
+        }
+        if ($this->contact->isAnonymized()) {
+            throw OrderDetailsNotChangeable::personalDataRemoved();
+        }
+    }
+
+    /**
+     * Whether staff may correct the details now: the status allows it and the personal data are still there.
+     */
+    public function detailsChangeable(): bool
+    {
+        return $this->status->allowsDetailsChange() && !$this->contact->isAnonymized();
+    }
+
+    /**
+     * Whether the order goes to a pickup point (else to a shipping address).
+     */
+    public function goesToPickupPoint(): bool
+    {
+        return null !== $this->pickupPoint;
+    }
+
+    /**
+     * The details staff may correct, as the order has them now.
+     */
+    public function details(): OrderDetails
+    {
+        return new OrderDetails($this->contact, $this->shippingAddress, $this->pickupPoint, $this->billingDetails);
+    }
+
+    /**
+     * @return list<OrderDetailsChange> oldest first
+     */
+    public function detailsHistory(): array
+    {
+        return $this->detailsHistory;
     }
 
     /**

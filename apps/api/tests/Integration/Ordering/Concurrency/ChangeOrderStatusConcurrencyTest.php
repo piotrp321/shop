@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Concurrency;
 
 use App\Ordering\Application\CartReference;
+use App\Ordering\Application\Command\ChangeOrderDetails;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\ExpireUnpaidOrder;
 use App\Ordering\Application\Command\MarkOrderPaid;
@@ -105,6 +106,38 @@ final class ChangeOrderStatusConcurrencyTest extends KernelTestCase
                 self::assertSame('cancelled', $status, $message);
                 self::assertSame('released', $reservation, $message);
                 self::assertSame([10, 0], OrderingFixture::stock($this->control, $variant), $message.': the units are back');
+            }
+        }
+    }
+
+    /**
+     * docs/features/order-edit/spec.md, E5: the correction of the details and the shipment take the same lock and the
+     * same version, so one of them wins and the shipment never leaves with the details of before the correction
+     * unnoticed.
+     */
+    public function testShipAndACorrectionOfTheDetailsWithTheSameVersionEndWithOneWinner(): void
+    {
+        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+            $variant = $this->variant(10);
+            [$orderId] = $this->paidOrders([[[$variant, 2]]]);
+            $correction = new ChangeOrderDetails($orderId, 2, 'nowy@example.com', 'Jan Kowalski', '600100200', 'Krótka 2', '31-000', 'Kraków', null, null, 'kc-staff-2', 'anna');
+
+            $outcomes = ConcurrentCommands::run($this->control, [
+                self::change($orderId, StaffTransition::Ship, 2),
+                $correction,
+                self::change($orderId, StaffTransition::Ship, 2),
+                $correction,
+            ]);
+
+            $message = 'round '.$round.': '.self::messages($outcomes);
+            self::assertSame([OrderModifiedConcurrently::class => 3, Outcome::SUCCESS => 1], self::kinds($outcomes), $message);
+            [$status, $email, $city, $version] = $this->control->fetchNumeric('SELECT status, email, city, version FROM ordering_order WHERE id = ?', [$orderId]) ?: [];
+            self::assertSame(3, $version, $message);
+            $corrections = OrderingFixture::count($this->control, 'SELECT COUNT(*) FROM ordering_order_details_change WHERE order_id = ?', [$orderId]);
+            if ('shipped' === $status) {
+                self::assertSame(['jan@example.com', 'Warszawa', 0], [$email, $city, $corrections], $message.': the shipment won, the details are as before');
+            } else {
+                self::assertSame(['paid', 'nowy@example.com', 'Kraków', 1], [$status, $email, $city, $corrections], $message.': the correction won, the order waits for the shipment');
             }
         }
     }

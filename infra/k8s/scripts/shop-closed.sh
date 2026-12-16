@@ -52,7 +52,7 @@ read_probe_environment() {
     url_count=$((url_count + 1))
   done
   [ "$url_count" -gt 0 ] ||
-    usage "set GENERATE_PROBE_URL to the public addresses of the shop, separated by spaces (on the server 'https://api.worf.pl/ https://worf.pl/')"
+    usage "set GENERATE_PROBE_URL to the public addresses of the shop, separated by spaces (on the server 'https://api.worf.pl/ https://store.worf.pl/')"
   for probe_host in $probe_hosts; do
     printf '%s\n' "$probe_host" | grep -Eqx '[A-Za-z0-9.:-]+' || usage "GENERATE_PROBE_HOST: '$probe_host' is not a host name"
     host_count=$((host_count + 1))

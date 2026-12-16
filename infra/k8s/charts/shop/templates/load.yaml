@@ -62,7 +62,7 @@ spec:
                 - name: API_URL
                   value: http://api
                 - name: STORE_ORIGIN
-                  value: {{ include "shop.url" (dict "root" . "sub" "") }}
+                  value: {{ include "shop.url" (dict "root" . "sub" .Values.global.storeSubdomain) }}
                 - name: HOME
                   value: /tmp
               volumeMounts:

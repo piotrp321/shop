@@ -160,8 +160,8 @@ class RealmSettingsTest(unittest.TestCase):
 
     def test_the_clients_get_their_addresses_from_the_domain_and_the_store_its_secret(self):
         for case, store, admin in (
-            ("prod", "https://worf.pl", "https://admin.worf.pl"),
-            ("prod-domain", "https://other.example.net", "https://admin.other.example.net"),
+            ("prod", "https://store.worf.pl", "https://admin.worf.pl"),
+            ("prod-domain", "https://store.other.example.net", "https://admin.other.example.net"),
             ("ci", "http://localhost", "http://admin.localhost"),
         ):
             data = realm_data(case)

@@ -290,6 +290,11 @@ class OrderRecord
     #[ORM\OrderBy(['position' => 'ASC'])]
     public Collection $statusChanges;
 
+    /** @var Collection<int, OrderDetailsChangeRecord> by position */
+    #[ORM\OneToMany(targetEntity: OrderDetailsChangeRecord::class, mappedBy: 'order', cascade: ['persist'])]
+    #[ORM\OrderBy(['position' => 'ASC'])]
+    public Collection $detailsChanges;
+
     /**
      * The returns change (the completion of the refund, the restock), so a refresh of the order (under its lock)
      * refreshes them too.
@@ -308,6 +313,7 @@ class OrderRecord
         $this->lines = new ArrayCollection();
         $this->deliveryShares = new ArrayCollection();
         $this->statusChanges = new ArrayCollection();
+        $this->detailsChanges = new ArrayCollection();
         $this->returns = new ArrayCollection();
     }
 }

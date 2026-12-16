@@ -251,6 +251,8 @@ jobs:
       - name: Wait until the new revision is ready
         run: |
           domain="$(sed -n 's/^  domain: //p' infra/k8s/environments/prod/values.yaml | head -n 1)"
+          sub="$(sed -n 's/^  storeSubdomain: //p' infra/k8s/environments/prod/values.yaml | head -n 1)"
+          store="${sub:+$sub.}$domain"
           deadline=$((SECONDS + 35 * 60))
           until [ "$(curl -fsS --max-time 10 "https://api.$domain/health" 2> /dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin).get("release", ""))' 2> /dev/null)" = "$GITHUB_SHA" ]; do
             if [ "$SECONDS" -ge "$deadline" ]; then
@@ -259,6 +261,6 @@ jobs:
             fi
             sleep 20
           done
-          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 5 --retry-all-errors --retry-delay 10 "https://$domain/")"
-          [ "$code" = 200 ] || { echo "::error::https://$domain/ answers $code"; exit 1; }
+          code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --retry 5 --retry-all-errors --retry-delay 10 "https://$store/")"
+          [ "$code" = 200 ] || { echo "::error::https://$store/ answers $code"; exit 1; }
           echo "Revision \`$GITHUB_SHA\` is ready on $domain." >> "$GITHUB_STEP_SUMMARY"

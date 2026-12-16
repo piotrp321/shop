@@ -30,6 +30,7 @@ final class OrderingTextRows
     public static function all(): iterable
     {
         yield from self::orderTexts();
+        yield from self::detailsTexts();
         yield from self::staffNotes();
         yield from self::phrases();
     }
@@ -98,12 +99,62 @@ final class OrderingTextRows
     }
 
     /**
+     * The details of a paid courier order corrected by staff (docs/features/order-edit/spec.md), each read from the
+     * column of the order; the billing details by the same rows as the placement.
+     *
+     * @return iterable<TextRow>
+     */
+    private static function detailsTexts(): iterable
+    {
+        $operation = 'PUT /api/v1/admin/orders/{orderId}/details';
+        $staff = InputCase::STAFF;
+        $body = ['version' => 2, 'email' => 'anna.nowak@example.com', 'fullName' => 'Anna Nowak', 'phone' => '600100200', 'street' => 'ul. Długa 5/3', 'postalCode' => '00-950', 'city' => 'Warszawa', 'pickupPointId' => null, 'billingDetails' => null];
+        $id = ['id' => '{orderId}'];
+
+        yield TextRow::format($operation, $staff, 'paidOrder', 'email', $body,
+            empty: 'Adres e-mail jest wymagany.',
+            forbidden: self::EMAIL,
+            wrongType: self::EMAIL,
+            cases: self::emailCases(),
+            stored: TextRow::column(\sprintf(self::ORDER, 'email'), $id));
+        yield TextRow::required($operation, $staff, 'paidOrder', 'fullName', 'Anna Nowak', $body,
+            empty: 'Imię i nazwisko są wymagane.',
+            forbidden: 'Imię i nazwisko zawierają niedozwolone znaki.',
+            wrongType: 'Imię i nazwisko są wymagane.',
+            stored: TextRow::column(\sprintf(self::ORDER, 'full_name'), $id));
+        yield TextRow::required($operation, $staff, 'paidOrder', 'street', 'ul. Długa 5/3', $body,
+            empty: 'Ulica i numer są wymagane.',
+            forbidden: 'Ulica i numer zawierają niedozwolone znaki.',
+            wrongType: 'Ulica i numer są wymagane.',
+            stored: TextRow::column(\sprintf(self::ORDER, 'street'), $id));
+        yield TextRow::required($operation, $staff, 'paidOrder', 'city', 'Warszawa', $body,
+            empty: 'Miejscowość jest wymagana.',
+            forbidden: 'Miejscowość zawiera niedozwolone znaki.',
+            wrongType: 'Miejscowość jest wymagana.',
+            stored: TextRow::column(\sprintf(self::ORDER, 'city'), $id));
+        yield TextRow::format($operation, $staff, 'paidOrder', 'phone', $body,
+            empty: 'Numer telefonu jest wymagany.',
+            forbidden: self::PHONE,
+            wrongType: self::PHONE,
+            cases: self::phoneCases(),
+            stored: TextRow::column(\sprintf(self::ORDER, 'phone'), $id));
+        yield TextRow::format($operation, $staff, 'paidOrder', 'postalCode', $body,
+            empty: 'Kod pocztowy jest wymagany.',
+            forbidden: self::POSTAL_CODE,
+            wrongType: self::POSTAL_CODE,
+            cases: self::postalCodeCases(),
+            stored: TextRow::column(\sprintf(self::ORDER, 'postal_code'), $id));
+
+        yield from self::billingDetails([$operation => [$staff, 'paidOrder', $body]], [], $id);
+    }
+
+    /**
      * The texts of other details for the invoice (docs/features/invoicing/spec.md, F1, F2), read from the JSON of the
      * order.
      *
-     * @param array<string, array{InputCase::CUSTOMER|null, string, array<string, mixed>}> $operations
-     * @param array<string, string>                                                        $headers
-     * @param array<string, string>                                                        $id
+     * @param array<string, array{InputCase::CUSTOMER|InputCase::STAFF|null, string, array<string, mixed>}> $operations
+     * @param array<string, string>                                                                         $headers
+     * @param array<string, string>                                                                         $id
      *
      * @return iterable<TextRow>
      */
