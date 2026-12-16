@@ -20,7 +20,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * taken as it comes (`mixed`) and checked here, so a value of the wrong kind (`q[]=…`) gets the same Polish message as
  * a bad text. The violation messages never contain the submitted value.
  */
-final readonly class InvoiceListQuery
+final class InvoiceListQuery
 {
     public const array KINDS = ['invoice', 'correction'];
     public const string BAD_KIND = 'Typ dokumentu może mieć tylko wartość invoice albo correction.';
@@ -42,28 +42,31 @@ final readonly class InvoiceListQuery
     public function __construct(
         // A string checked by validateSearch.
         #[OA\Property(type: 'string', nullable: true, maxLength: InvoiceSearchTerm::MAX_LENGTH)]
-        public mixed $q = null,
+        public readonly mixed $q = null,
         #[OA\Property(type: 'string', enum: self::KINDS, nullable: true)]
-        public mixed $kind = null,
+        public readonly mixed $kind = null,
         #[OA\Property(type: 'string', enum: self::KSEF_STATUSES, nullable: true)]
-        public mixed $ksefStatus = null,
+        public readonly mixed $ksefStatus = null,
         // `YYYY-MM-DD`, days of Europe/Warsaw, checked by validateRange.
         #[OA\Property(type: 'string', format: 'date', nullable: true)]
-        public mixed $issuedFrom = null,
+        public readonly mixed $issuedFrom = null,
         #[OA\Property(type: 'string', format: 'date', nullable: true)]
-        public mixed $issuedTo = null,
+        public readonly mixed $issuedTo = null,
         #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
-        public mixed $sort = null,
+        public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: ListBackofficeInvoices::MAX_PER_PAGE)]
-        public int $perPage = ListBackofficeInvoices::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
         // A string checked by validateCustomer: the `sub` of an account, 1 to 255 characters without a control
         // character.
         #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_CUSTOMER_ID_LENGTH)]
-        public mixed $customerId = null,
+        public readonly mixed $customerId = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: ListBackofficeInvoices::MAX_PER_PAGE)]
+    public int $perPage = ListBackofficeInvoices::DEFAULT_PER_PAGE;
 
     #[Assert\Callback]
     public function validateSearch(ExecutionContextInterface $context): void

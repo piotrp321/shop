@@ -3568,8 +3568,6 @@ export interface components {
         ExportListQuery: {
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default all
              * @enum {string}
@@ -3579,6 +3577,8 @@ export interface components {
             type: string | null;
             /** @default null */
             status: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
@@ -4000,8 +4000,6 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default null
              * @enum {string|null}
@@ -4021,6 +4019,8 @@ export interface components {
              * @enum {string|null}
              */
             imageSize: "listing" | null;
+            /** @default 25 */
+            perPage: number;
         };
         ProductSearchStatusQuery: {
             /**
@@ -4410,8 +4410,6 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default null
              * @enum {string|null}
@@ -4421,6 +4419,8 @@ export interface components {
             productId: string | null;
             /** @default null */
             warehouseId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
@@ -4647,10 +4647,10 @@ export interface components {
             sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             customerId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The corrected buyer of the current invoice of an order. */
         CorrectBuyerRequest: {
@@ -4732,8 +4732,6 @@ export interface components {
             sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * Format: date
              * @default null
@@ -4753,6 +4751,8 @@ export interface components {
             payment: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded" | null;
             /** @default null */
             deliveryMethodId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         BackofficeReturnRequestListQuery: {
             /**
@@ -4767,12 +4767,12 @@ export interface components {
             kind: "withdrawal" | "complaint" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             q: string | null;
             /** @default null */
             customerId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A change of the status of an order, based on the version of the order the staff member saw. */
         ChangeOrderStatusRequest: {
@@ -4984,10 +4984,10 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             productId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A new gross price, based on the version of the price the staff member saw. */
         ChangePriceRequest: {
@@ -5166,10 +5166,10 @@ export interface components {
             status: "pending" | "approved" | "rejected" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             productId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
