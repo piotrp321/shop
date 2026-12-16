@@ -27,7 +27,7 @@ final readonly class StaffAccountRequest
             new TextCharacters(message: StaffAccountBodyRules::FIRST_NAME_INVALID),
             new Assert\NotBlank(message: StaffAccountBodyRules::FIRST_NAME_REQUIRED, normalizer: [Text::class, 'normalize']),
             new Assert\Length(max: StaffAccountBodyRules::NAME_MAX, maxMessage: StaffAccountBodyRules::FIRST_NAME_LENGTH, charsetMessage: StaffAccountBodyRules::FIRST_NAME_INVALID, normalizer: [Text::class, 'normalize']),
-            new Assert\Callback(StaffAccountBodyRules::PERSON_NAME),
+            new Assert\Callback(StaffAccountBodyRules::FIRST_NAME),
         ])]
         public mixed $firstName,
         #[OA\Property(type: 'string', description: StaffAccountUpdateRequest::NAME, maxLength: StaffAccountBodyRules::NAME_MAX, minLength: 1, example: 'Nowak')]
@@ -37,7 +37,7 @@ final readonly class StaffAccountRequest
             new TextCharacters(message: StaffAccountBodyRules::LAST_NAME_INVALID),
             new Assert\NotBlank(message: StaffAccountBodyRules::LAST_NAME_REQUIRED, normalizer: [Text::class, 'normalize']),
             new Assert\Length(max: StaffAccountBodyRules::NAME_MAX, maxMessage: StaffAccountBodyRules::LAST_NAME_LENGTH, charsetMessage: StaffAccountBodyRules::LAST_NAME_INVALID, normalizer: [Text::class, 'normalize']),
-            new Assert\Callback(StaffAccountBodyRules::PERSON_NAME),
+            new Assert\Callback(StaffAccountBodyRules::LAST_NAME),
         ])]
         public mixed $lastName,
         #[OA\Property(type: 'string', format: 'email', description: StaffAccountUpdateRequest::EMAIL.' The invitation goes to it.', maxLength: StaffAccountBodyRules::EMAIL_MAX, example: 'jan.nowak@example.com')]

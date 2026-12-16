@@ -263,7 +263,8 @@ final class StaffAccountEndpointsTest extends WebTestCase
      */
     public static function operationsOnAnAccount(): iterable
     {
-        yield 'update' => ['PUT', '', ['firstName' => 'Ktoś', 'lastName' => 'Inny', 'email' => null]];
+        // Anna's address: taken for every account refused here, so the dominance has to come before the address check.
+        yield 'update' => ['PUT', '', ['firstName' => 'Ktoś', 'lastName' => 'Inny', 'email' => 'anna@example.com']];
         yield 'deactivate' => ['POST', '/deactivate', null];
         yield 'activate' => ['POST', '/activate', null];
         yield 'invitation' => ['POST', '/invitation', null];
@@ -288,7 +289,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
         $this->send($method, '/api/v1/admin/staff/'.self::MANAGER.$suffix, $body, $manager);
         self::assertResponseStatusCodeSame(403, 'The own account.');
 
-        self::assertSame([], array_filter($this->directory->calls, static fn (string $call): bool => !str_starts_with($call, 'find') && !str_starts_with($call, 'idByEmail')), 'A refused operation changes nothing in Keycloak.');
+        self::assertSame([], array_filter($this->directory->calls, static fn (string $call): bool => !str_starts_with($call, 'find')), 'A refused operation asks Keycloak nothing but the account.');
         self::assertSame(['failed', 'failed', 'failed', 'failed'], array_column($this->operations(), 'result'));
 
         self::staffWithPermissions([P::ORDERS_VIEW], ['sub' => self::ANNA]);
@@ -336,6 +337,7 @@ final class StaffAccountEndpointsTest extends WebTestCase
         yield 'username of a service account' => [self::body(username: 'Service-Account-x'), 'username', 'Login nie może zaczynać się od „service-account-”.'];
         yield 'first name of a non-breaking space' => [self::body(firstName: "\u{00A0}"), 'firstName', 'Imię jest wymagane.'];
         yield 'first name with a control character' => [self::body(firstName: "Ja\u{0000}n"), 'firstName', 'Imię zawiera niedozwolone znaki.'];
+        yield 'first name with a forbidden character' => [self::body(firstName: 'Jan<b>'), 'firstName', 'Imię zawiera niedozwolone znaki.'];
         yield 'last name with a forbidden character' => [self::body(lastName: 'Nowak<b>'), 'lastName', 'Nazwisko zawiera niedozwolone znaki.'];
         yield 'last name too long' => [self::body(lastName: str_repeat('ł', 101)), 'lastName', 'Nazwisko może mieć najwyżej 100 znaków.'];
         yield 'email without a domain' => [self::body(email: 'jan@'), 'email', 'Podaj poprawny adres e-mail.'];

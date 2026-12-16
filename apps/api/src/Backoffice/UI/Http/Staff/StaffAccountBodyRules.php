@@ -21,7 +21,8 @@ final class StaffAccountBodyRules
     /** The characters the user profile of Keycloak refuses in a name (its person-name-prohibited-characters). */
     public const string NAME_FORBIDDEN = '/[<>&"$%!#?§;*~\/\\\\|^=\[\]{}()]/u';
     public const array USERNAME = [self::class, 'username'];
-    public const array PERSON_NAME = [self::class, 'personName'];
+    public const array FIRST_NAME = [self::class, 'firstName'];
+    public const array LAST_NAME = [self::class, 'lastName'];
 
     public const string USERNAME_REQUIRED = 'Login jest wymagany.';
     public const string USERNAME_FORMAT = 'Login ma od 3 do 50 znaków: litery bez polskich znaków, cyfry, kropka, podkreślnik i myślnik, i zaczyna się literą albo cyfrą.';
@@ -51,13 +52,22 @@ final class StaffAccountBodyRules
         }
     }
 
+    public static function firstName(mixed $value, ExecutionContextInterface $context): void
+    {
+        self::personName($value, $context, self::FIRST_NAME_INVALID);
+    }
+
+    public static function lastName(mixed $value, ExecutionContextInterface $context): void
+    {
+        self::personName($value, $context, self::LAST_NAME_INVALID);
+    }
+
     /**
      * A name without the characters the user profile of Keycloak refuses; the other rules are the constraints of the field.
      */
-    public static function personName(mixed $value, ExecutionContextInterface $context): void
+    private static function personName(mixed $value, ExecutionContextInterface $context, string $message): void
     {
         if (\is_string($value) && 1 === preg_match(self::NAME_FORBIDDEN, $value)) {
-            $message = 'firstName' === $context->getPropertyName() ? self::FIRST_NAME_INVALID : self::LAST_NAME_INVALID;
             $context->buildViolation($message)->addViolation();
         }
     }

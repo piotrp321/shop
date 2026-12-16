@@ -111,7 +111,7 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
 
     public function update(string $id, string $firstName, string $lastName, ?string $email): void
     {
-        $user = $this->staffAccount($id);
+        $user = self::withoutRequiredActions($this->staffAccount($id));
         $before = self::text($user['email'] ?? null);
         $user['firstName'] = $firstName;
         $user['lastName'] = $lastName;
@@ -135,6 +135,7 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
         if ((true === ($user['enabled'] ?? null)) === $enabled) {
             return;
         }
+        $user = self::withoutRequiredActions($user);
         $user['enabled'] = $enabled;
         $this->api->call('PUT', '/users/'.self::path($id), ['json' => $user], self::notFound(...));
     }
@@ -258,6 +259,22 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
     private function staffAccount(string $id): array
     {
         return self::staffUser($this->api->call('GET', '/users/'.self::path($id), onNotFound: self::notFound(...)));
+    }
+
+    /**
+     * The account to send back with PUT, without its required actions: Keycloak keeps the ones it has when the field is
+     * missing, so an action the staff member finished between the read and the write (the password set from the
+     * invitation) does not come back.
+     *
+     * @param array<mixed> $user
+     *
+     * @return array<mixed>
+     */
+    private static function withoutRequiredActions(array $user): array
+    {
+        unset($user['requiredActions']);
+
+        return $user;
     }
 
     /**

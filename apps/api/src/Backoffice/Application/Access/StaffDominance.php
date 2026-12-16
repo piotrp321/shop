@@ -32,8 +32,9 @@ final readonly class StaffDominance
      */
     public function assert(AccessActor $actor, string $staffId, string $permission = PermissionCatalog::STAFF_SECURITY_MANAGE): StaffAccount
     {
-        $account = $this->accounts->find($staffId);
         $actor = $this->lockFor($actor, $permission);
+        // Read under the lock, so two changes of one account at once see each other's result.
+        $account = $this->accounts->find($staffId);
         AccessRules::assertCanManageStaff($actor, $staffId, $account->superAdmin, $this->permissions->of($staffId)->permissions);
 
         return $account;

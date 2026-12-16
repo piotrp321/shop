@@ -23,7 +23,7 @@ function emptyDraft(): NewStaffDraft {
 
 function buildBody(draft: NewStaffDraft): Body {
   return {
-    username: draft.username,
+    username: draft.username.trim(),
     firstName: draft.firstName,
     lastName: draft.lastName,
     email: draft.email.trim(),

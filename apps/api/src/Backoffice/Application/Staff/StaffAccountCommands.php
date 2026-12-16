@@ -57,10 +57,11 @@ final readonly class StaffAccountCommands
     public function update(UpdateStaffAccount $command): void
     {
         $this->log->record($command->actor->id, 'update_account', $command->staffId, function () use ($command): void {
+            // The dominance first: who may not change the account learns nothing of the addresses of others.
+            $account = $this->dominance->assert($command->actor, $command->staffId, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
             if (null !== $command->email && !\in_array($this->accounts->idByEmail($command->email), [null, $command->staffId], true)) {
                 throw new StaffEmailTaken();
             }
-            $account = $this->dominance->assert($command->actor, $command->staffId, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
             $fields = array_keys(array_filter([
                 'firstName' => $account->firstName !== $command->firstName,
                 'lastName' => $account->lastName !== $command->lastName,
@@ -133,6 +134,8 @@ final readonly class StaffAccountCommands
             $this->sameAccount($existing, $command) || throw new StaffCreationKeyReused();
         }
 
+        $actor = $this->dominance->lockFor($command->actor, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
+        // Read under the lock: of the same request sent several times at once, only the first writes and invites.
         $done = $this->store->firstChange(AccessChange::STAFF, $command->id, AccessChange::ACCOUNT_CREATED);
         if (null !== $done) {
             self::sameAccess($done, $roleIds, $permissions) || throw new StaffCreationKeyReused();
@@ -140,7 +143,6 @@ final readonly class StaffAccountCommands
             return false;
         }
 
-        $actor = $this->dominance->lockFor($command->actor, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
         $roles = $this->store->rolesByIds($roleIds);
         \count($roles) === \count($roleIds) || throw new UnknownRoles();
         $this->assertMayGive($actor, $granting, self::union($roles, $permissions));
