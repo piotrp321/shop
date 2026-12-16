@@ -656,7 +656,9 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora. Endpoint, nazwa bucketu i klucze są w pliku użytkownika poza repo (domyślnie
   `~/.config/shop/demo-photos.env`, zmienne `DEMO_PHOTOS_*`); narzędzia czytają go bez wypisywania wartości. Testy i CI
   biorą zdjęcia lokalne (`--local-photos`) i dostępu nie potrzebują.
-- **Pobieranie.** Krok zdjęć każdego profilu pobiera archiwum przez osobny filesystem Flysystem
+- **Pobieranie.** Krok zdjęć każdego profilu najpierw sprawdza rozmiar archiwum w buckecie (HEAD, bez czytania pliku) względem
+  limitu z manifestu (liczba plików × (blok nagłówka tar + 2 MiB zaokrąglone do bloku) + koniec archiwum, `PhotoPoolLoader::archiveLimit`;
+  większe archiwum: błąd bez pobrania i bez zmian w Garage i bazie, także w `--preflight`), potem pobiera archiwum przez osobny filesystem Flysystem
   (adapter AsyncAws S3, już w zależnościach) z danymi odczytu ze zmiennych `DEMO_PHOTOS_*`, sprawdza SHA-256 każdego
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest
