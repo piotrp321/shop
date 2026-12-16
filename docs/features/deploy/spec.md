@@ -420,8 +420,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
 
 ## Weryfikacja bez serwera
 
-- `make -C infra/k8s check`: `helm lint`, render dla `prod` i `ci` (`prod` z testowym SHA), `kubeconform`,
-  `shellcheck` (także `deploy-ref.sh`), `actionlint` workflowów, testy renderu i skryptów: zgodność ConfigMap
+- `make -C infra/k8s check`: `helm lint`, render dla `prod` i `ci` (`prod` z testowym SHA), `kubeconform`
+  (bez sieci, ze schematami przypiętymi w `infra/k8s/schemas/`: rodzaj bez schematu jest błędem; schematy pobiera ręcznie
+  `scripts/fetch-schemas.sh`), `shellcheck` (także `deploy-ref.sh`), `actionlint` workflowów, testy renderu i skryptów: zgodność ConfigMap
   z oryginałami przez symlinki, sekrety (każdy klucz `init-env.sh` w szablonie, SealedSecrety), przełączniki D10,
   utwardzenie (tokeny API tylko w initContainerach `kubectl`, `progressDeadlineSeconds`), zasoby `prod` na serwer,
   workflow `deploy.yml`, generator pliku digestów, skrypty `keycloak-config`, `initialize`, `create-admin`,
