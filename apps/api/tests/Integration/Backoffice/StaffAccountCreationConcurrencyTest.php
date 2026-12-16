@@ -73,9 +73,9 @@ final class StaffAccountCreationConcurrencyTest extends KernelTestCase
 
         $message = json_encode($outcomes, \JSON_THROW_ON_ERROR);
         self::assertSame(array_fill(0, self::PARTICIPANTS, Outcome::SUCCESS), array_map(static fn (Outcome $outcome): string => $outcome->kind, $outcomes), $message);
-        self::assertSame(1, array_sum(array_map(static fn (Outcome $outcome): int => (int) ($outcome->result['invitations'] ?? 0), $outcomes)), $message.': one invitation');
+        self::assertSame(1, array_sum(array_map(static fn (Outcome $outcome): int => \is_int($outcome->result['invitations'] ?? null) ? $outcome->result['invitations'] : 0, $outcomes)), $message.': one invitation');
         self::assertSame(1, \count(array_filter($outcomes, static fn (Outcome $outcome): bool => true === ($outcome->result['created'] ?? null))), $message.': one creation, the others are retries');
-        self::assertSame(1, (int) $this->control->fetchOne(
+        self::assertSame(1, $this->control->fetchOne(
             'SELECT count(*) FROM backoffice_access_change WHERE subject_type = ? AND subject_id = ? AND action = ?',
             [AccessChange::STAFF, $command->id, AccessChange::ACCOUNT_CREATED],
         ));
