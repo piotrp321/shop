@@ -206,7 +206,9 @@ w tamtym zgłoszeniu.
 - **Panel:** jeden ekran „Dziennik zmian” w sekcji System (pozycja menu widoczna z `system.audit.view`), według
   wzorca list Paces Minimal i istniejących komponentów list: filtry w adresie i pamięci filtrów list panelu,
   `DateTimeCell` (czas polski), stany loading/empty/error, 375 px, okno szczegółów z tabelą pole/przed/po
-  (znacznik „zmieniono” dla danych osobowych klientów). Ekran nie ma akcji zapisu.
+  (znacznik „zmieniono” dla danych osobowych klientów; pole to klucz w formie API, czcionką o stałej szerokości, bo
+  listy pól należą do typów zasobów API). Typy zasobów i czynności mają polskie etykiety (`src/audit/labels.ts`),
+  nieznana wartość pokazuje się tak, jak przyszła. Ekran nie ma akcji zapisu.
 - **Historie roli i pracownika** zostają według D3 (własne endpointy z `staff.view`, bez IP). Inne moduły nie
   dostają zakładek historii zmian.
 ### Eksport (D6, przyjęta 2026-12-16)
