@@ -1,7 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D5 przyjęte, D6–D7 czekają na właściciela;
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D6 przyjęte, D7 czeka na właściciela;
 bez implementacji przed akceptacją.**
 
 ## Cel
@@ -201,7 +201,26 @@ w tamtym zgłoszeniu.
   (znacznik „zmieniono” dla danych osobowych klientów). Ekran nie ma akcji zapisu.
 - **Historie roli i pracownika** zostają według D3 (własne endpointy z `staff.view`, bez IP). Inne moduły nie
   dostają zakładek historii zmian.
-- Eksport (D6): typ `audit` w CSV-TRANSFER z filtrami listy (ten sam mechanizm, test kompletności eksportu).
+### Eksport (D6, przyjęta 2026-12-16)
+
+- Nowy typ `audit` w istniejącym CSV-TRANSFER (`docs/features/csv-transfer/spec.md`): to samo zadanie
+  asynchroniczne, worker `jobs`, partie po kursorze `(occurred_at, id)` bez ładowania wyników do pamięci, plik w
+  buckecie `exports`, pobranie adresem podpisanym, ochrona przed formułami (`CsvFormat::guard`). Bez nowego formatu,
+  workera ani infrastruktury.
+- Uprawnienie `system.audit.export` („Dziennik zmian: eksport”) z wymaganiem `system.audit.view` (`requires`
+  w katalogu, jak inne eksporty); w seedzie w roli administratora. Jak w CSV-TRANSFER (U3) uprawnienie typu jest
+  sprawdzane przy każdym endpoincie zadania, także przy wydaniu adresu pobrania: kto je stracił, nie pobierze
+  wcześniejszego pliku.
+- Filtry eksportu = filtry listy dziennika (`actorId`, `resourceType`, `resourceId`, `action`, `from`, `to`), tym samym
+  zapytaniem; test kompletności eksportów obejmuje nową listę.
+- Kolumny: czas (polski), `actor_type`, `actor_id`, nazwa aktora, uprawnienie, trasa, IP, `correlation_id`,
+  `resource_type`, `resource_id`, etykieta zasobu, czynność, `before`, `after`, `summary` (JSON jako tekst). Te same
+  zasady danych co wpis (D4): dane osobowe klientów tylko jako znacznik.
+- Utworzenie eksportu i wydanie adresu pobrania mają wpis audytu (D1); usunięcie zadania też.
+- **Wygaśnięcie 7 dni:** istniejący mechanizm zapisuje `expires_at` przy założeniu zadania (dziś stałe `+1 year`
+  w `CreateExportHandler`), a codzienny purge (`backoffice:transfers:purge`) usuwa zadania i pliki po `expires_at`.
+  Okres staje się właściwością definicji typu eksportu (domyślnie rok, `audit` 7 dni), bez osobnego mechanizmu
+  retencji. Wymaganie R2 w specyfikacji CSV-TRANSFER zmienia się w tym samym commicie.
 
 ## Decyzje właściciela
 
@@ -212,7 +231,7 @@ w tamtym zgłoszeniu.
 | D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | **przyjęta 2026-12-16: A** (zasady w „Istniejące historie”) |
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | **przyjęta 2026-12-16: znacznik, 1 rok** (zasady w „Wpis” i „Skala i retencja”) |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | **przyjęta 2026-12-16: A** (zasady w „Odczyt”) |
-| D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | czeka |
+| D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | **przyjęta 2026-12-16: A, wygaśnięcie 7 dni** (zasady w „Eksport”) |
 | D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | A: natywne zdarzenia Keycloaka realmu `backoffice` z wygasaniem, czytane w Keycloaku; B: poza epikiem | do ustalenia po D2–D6 | czeka |
 
 ## Wymagania i sprawdzenie (po akceptacji)
@@ -226,6 +245,7 @@ w tamtym zgłoszeniu.
 | A5 | Wpis zawiera tylko pola z listy typu zasobu; dane osobowe klientów tylko jako znacznik; żadnych sekretów, tokenów, danych płatniczych, podpisanych adresów | test list pól każdego typu zasobu |
 | A6 | Lista i szczegóły: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie dla każdego filtra, wyszukanie po usuniętym zasobie i nieistniejącym aktorze | `AdminRouteAccessTest`, testy endpointu i planów |
 | A7 | Retencja usuwa wpisy starsze niż rok partiami po indeksie; powtórne i równoległe uruchomienie bezpieczne | test polecenia, `infra/k8s/tests/test_jobs.py` |
+| A9 | Eksport `audit`: uprawnienie przy założeniu i wydaniu adresu, filtry jak lista, ochrona przed formułami, wygaśnięcie po 7 dniach | `ExportsEndpointTest`, `ExportDefinitionsCompletenessTest`, `TransfersPurgeCommandTest` |
 | A8 | Ekran panelu według Paces Minimal, klawiatura, stany, 375 px | Vitest, skill `qa`, zrzuty obok wzorca |
 
 ## Założenia do sprawdzenia przy implementacji
