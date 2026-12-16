@@ -24,10 +24,10 @@ other paths of `auth` (the authorization request, the pages, JWKS, resources) ha
 {{- if .Values.ingress.tls }}{{- $middlewares = append $middlewares (printf "%s-hsts@kubernetescrd" .Release.Namespace) }}{{- end }}
 {{- if .Values.noindex }}{{- $middlewares = append $middlewares (printf "%s-noindex@kubernetescrd" .Release.Namespace) }}{{- end }}
 {{- $hosts := list
-  (dict "name" "store" "sub" "" "service" "varnish" "port" 80 "paths" (list "/"))
-  (dict "name" "store-api" "sub" "" "service" "store" "port" 3000 "paths" (list "/api/") "buffering" "buffering")
-  (dict "name" "store-checkout" "sub" "" "service" "store-checkout" "port" 3000 "paths" (list "/cart" "/checkout" "/auth" "/_next/static"))
-  (dict "name" "store-checkout-api" "sub" "" "service" "store-checkout" "port" 3000 "paths" (list "/api/cart" "/api/checkout" "/api/site") "buffering" "buffering")
+  (dict "name" "store" "sub" $.Values.global.storeSubdomain "service" "varnish" "port" 80 "paths" (list "/"))
+  (dict "name" "store-api" "sub" $.Values.global.storeSubdomain "service" "store" "port" 3000 "paths" (list "/api/") "buffering" "buffering")
+  (dict "name" "store-checkout" "sub" $.Values.global.storeSubdomain "service" "store-checkout" "port" 3000 "paths" (list "/cart" "/checkout" "/auth" "/_next/static"))
+  (dict "name" "store-checkout-api" "sub" $.Values.global.storeSubdomain "service" "store-checkout" "port" 3000 "paths" (list "/api/cart" "/api/checkout" "/api/site") "buffering" "buffering")
   (dict "name" "admin" "sub" "admin" "service" "admin" "port" 8080 "paths" (list "/"))
   (dict "name" "api" "sub" "api" "service" "api" "port" 80 "paths" (list "/") "buffering" "buffering")
   (dict "name" "api-upload" "sub" "api" "service" "api" "port" 80 "paths" (list "/api/v1/admin/product-images" "/api/v1/admin/profile/avatar") "pathType" "Exact" "buffering" "buffering-upload")

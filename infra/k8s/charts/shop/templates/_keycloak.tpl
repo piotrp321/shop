@@ -33,7 +33,7 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{- $smtp := include "shop.keycloak.smtp" . | fromJson -}}
 {{- range $realm := list "shop" "backoffice" }}
 {{- $text := $.Files.Get (printf "files/realms/%s.json" $realm) }}
-{{- $text = replace "${STORE_URL}" (include "shop.url" (dict "root" $ "sub" "")) $text }}
+{{- $text = replace "${STORE_URL}" (include "shop.url" (dict "root" $ "sub" $.Values.global.storeSubdomain)) $text }}
 {{- $text = replace "${ADMIN_URL}" (include "shop.url" (dict "root" $ "sub" "admin")) $text }}
 {{- $document := fromJson $text }}
 {{- range $user := $document.users | default list }}
