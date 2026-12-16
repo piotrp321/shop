@@ -67,6 +67,9 @@ jednego czynnika.
 - **`all predefined address pools have been fully subnetted`:** za dużo stosów na hoście wyczerpało pule sieci Dockera.
   Zgłoś bloker, nie sprzątaj cudzych sieci.
 - **Serwer:** `kubectl logs` ma tylko koniec logu (rotacja), całość w Grafana Cloud.
+- **Pusty strumień Lokiego `{pod="…"}` dla każdego poda.** Chart `k8s-monitoring` zapisuje `pod` jako structured
+  metadata, nie etykietę strumienia. Wybierz strumień etykietą (`{namespace="shop", container="elasticsearch"}`, lista:
+  `/loki/api/v1/labels`), a poda filtruj po nim: `{namespace="shop"} | pod="elasticsearch-0"`.
 
 ## Izolowanie testu
 
