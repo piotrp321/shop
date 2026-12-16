@@ -56,7 +56,7 @@ final readonly class TransfersSeedDemoCommand
         'cancelled' => '0193f000-0000-7000-8000-00000000d004',
         'waiting' => '0193f000-0000-7000-8000-00000000d005',
     ];
-    /** The demo accounts of the realm backoffice (infra/keycloak/realms/backoffice.json). */
+    /** The demo accounts of the realm backoffice (infra/keycloak/realms/backoffice.json), whose roles the authors need. */
     private const array AUTHORS = ['admin', 'warehouse', 'marketing'];
     /** The code no variant has: the row of the stock file with it ends the import with an error in that row. */
     private const string UNKNOWN_CODE = 'DEMO-BRAK-KODU';
@@ -87,7 +87,7 @@ final readonly class TransfersSeedDemoCommand
     public function __invoke(SymfonyStyle $io, #[Option(description: 'Seconds to wait for worker-jobs.')] int $wait = 300): int
     {
         $this->removeLastRun((float) $wait);
-        $authors = $this->authors();
+        $authors = self::authors($this->staff);
         $sku = $this->firstSku();
 
         // Exports: the small ones end on their own; the export of every product is cancelled at once.
@@ -161,20 +161,25 @@ final readonly class TransfersSeedDemoCommand
     }
 
     /**
-     * @return array<string, array{string, string}> username => [id, name]
+     * The authors of the demo jobs: the demo account of the realm of the compose stack, or the test account of the same
+     * role (test-<name>) in the realm of the cluster, which has no demo accounts. A disabled account does: the job only
+     * names its author.
+     *
+     * @return array<string, array{string, string}> name => [id, username]
      */
-    private function authors(): array
+    public static function authors(StaffAccounts $staff): array
     {
         $authors = [];
-        foreach (self::AUTHORS as $username) {
-            $id = $this->staff->idByUsername($username);
-            $account = null === $id ? null : $this->staff->find($id);
-            if (null !== $account && $account->enabled) {
-                $authors[$username] = [$account->id, $account->username];
+        foreach (self::AUTHORS as $name) {
+            foreach ([$name, 'test-'.$name] as $username) {
+                $id = $staff->idByUsername($username);
+                if (null !== $id) {
+                    $authors[$name] = [$id, $username];
+                    continue 2;
+                }
             }
-            if (!isset($authors[$username])) {
-                throw new \RuntimeException(\sprintf('The demo staff account %s is not in the realm backoffice.', $username));
-            }
+
+            throw new \RuntimeException(\sprintf('The demo staff account %s (or test-%1$s) is not in the realm backoffice.', $name));
         }
 
         return $authors;
