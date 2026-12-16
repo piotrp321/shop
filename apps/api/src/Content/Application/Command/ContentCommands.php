@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\Application\Command;
 
+use App\Content\Application\Audit\ContentAudit;
 use App\Content\Application\Port\BannerImages;
 use App\Content\Application\Port\Categories;
 use App\Content\Application\Port\Clock;
@@ -23,6 +24,8 @@ use App\Content\Domain\InfoPageContent;
 use App\Content\Domain\InfoPageRepository;
 use App\Content\Domain\InfoPageSlug;
 use App\Content\Domain\InvalidContent;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -41,6 +44,7 @@ final readonly class ContentCommands
         private BannerImages $images,
         private Categories $categories,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -53,6 +57,7 @@ final readonly class ContentCommands
     {
         $content = $this->bannerContent($command->banner);
         $this->banners->save(Banner::create($command->id, $content, $this->banners->count(), $this->clock->now()));
+        $this->audit->record(AuditChange::created(ContentAudit::banner(), $command->id, $content->title, ContentAudit::bannerState($content)));
     }
 
     /**
@@ -70,8 +75,10 @@ final readonly class ContentCommands
             throw new ContentModifiedConcurrently();
         }
         $content = $this->bannerContent($command->banner, $banner->content()->imageKey);
+        $before = ContentAudit::bannerState($banner->content());
         $banner->revise($content, $this->clock->now());
         $this->banners->save($banner);
+        $this->audit->record(AuditChange::updated(ContentAudit::banner(), $banner->id(), $content->title, $before, ContentAudit::bannerState($content)));
     }
 
     /**
@@ -86,6 +93,7 @@ final readonly class ContentCommands
             throw new ContentModifiedConcurrently();
         }
         $this->banners->delete($banner);
+        $this->audit->record(AuditChange::deleted(ContentAudit::banner(), $banner->id(), $banner->content()->title, ContentAudit::bannerState($banner->content())));
     }
 
     /**
@@ -100,6 +108,7 @@ final readonly class ContentCommands
             throw new ContentModifiedConcurrently();
         }
         $this->sections->delete($section);
+        $this->audit->record(AuditChange::deleted(ContentAudit::homeSection(), $section->id(), $section->content()->title, ContentAudit::homeSectionState($section->content())));
     }
 
     /**
@@ -111,6 +120,7 @@ final readonly class ContentCommands
     {
         $content = $this->sectionContent($command->section);
         $this->sections->save(HomeSection::create($command->id, $content, $this->sections->count(), $this->clock->now()));
+        $this->audit->record(AuditChange::created(ContentAudit::homeSection(), $command->id, $content->title, ContentAudit::homeSectionState($content)));
     }
 
     /**
@@ -126,8 +136,10 @@ final readonly class ContentCommands
         if ($section->version() !== $command->expectedVersion) {
             throw new ContentModifiedConcurrently();
         }
+        $before = ContentAudit::homeSectionState($section->content());
         $section->revise($content, $this->clock->now());
         $this->sections->save($section);
+        $this->audit->record(AuditChange::updated(ContentAudit::homeSection(), $section->id(), $content->title, $before, ContentAudit::homeSectionState($content)));
     }
 
     /**
@@ -139,6 +151,7 @@ final readonly class ContentCommands
     {
         $list = $this->featured->get();
         $storedVersion = $list->version();
+        $before = $list->categoryIds();
         $list->replace($command->categoryIds);
         // The ids in the one form the list keeps (lower case), in the order of the request.
         $ids = $list->categoryIds();
@@ -151,6 +164,7 @@ final readonly class ContentCommands
             throw new ContentModifiedConcurrently();
         }
         $this->featured->save($list);
+        $this->audit->record(AuditChange::updated(ContentAudit::featuredCategories(), ContentAudit::FEATURED_ID, 'Wyróżnione kategorie', ['categoryIds' => $before], ['categoryIds' => $ids]));
     }
 
     /**
@@ -166,8 +180,10 @@ final readonly class ContentCommands
         if ($page->version() !== $command->expectedVersion) {
             throw new ContentModifiedConcurrently();
         }
+        $before = ContentAudit::infoPageState($page->content());
         $page->revise($content, $this->clock->now());
         $this->pages->save($page);
+        $this->audit->record(AuditChange::updated(ContentAudit::infoPage(), $page->slug()->value, $content->title, $before, ContentAudit::infoPageState($content)));
     }
 
     /**

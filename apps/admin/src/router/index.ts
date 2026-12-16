@@ -31,6 +31,7 @@ import InvoicesView from "@/views/InvoicesView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 import OrderDetailsFormView from "@/views/OrderDetailsFormView.vue";
 import OrdersView from "@/views/OrdersView.vue";
+import AuditLogView from "@/views/AuditLogView.vue";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
 import ReturnRequestsView from "@/views/ReturnRequestsView.vue";
@@ -227,6 +228,13 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             component: ReviewsView,
             meta: LIST,
             beforeEnter: screenGuard("catalog.reviews.moderate"),
+          },
+          {
+            path: "audit-log",
+            name: "audit-log",
+            component: AuditLogView,
+            meta: LIST,
+            beforeEnter: screenGuard("system.audit.view"),
           },
           {
             path: "payment-refunds",

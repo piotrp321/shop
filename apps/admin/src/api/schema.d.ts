@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/admin/audit-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit trail
+         * @description The changes made in the panel and by the jobs of the shop, newest first. The filters are ANDed: `actorId` and `resourceType` with `resourceId` are the recorded ones, so they find a deleted account or resource; `from` and `to` are days of Europe/Warsaw (`YYYY-MM-DD`, both included). Keyset pages: `after` is the `nextCursor` of the previous page. Requires the `system.audit.view` permission.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An entry of the audit trail
+         * @description The entry with the values before and after, the address, the route and the correlation id. Requires the `system.audit.view` permission.
+         */
+        get: operations["getAuditEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dashboard": {
         parameters: {
             query?: never;
@@ -3697,6 +3737,30 @@ export interface components {
             status: 409;
             detail: string;
         };
+        AuditEntryListQuery: {
+            /** @default null */
+            actorId: string | null;
+            /** @default null */
+            resourceType: string | null;
+            /** @default null */
+            resourceId: string | null;
+            /** @default null */
+            action: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            from: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            to: string | null;
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
@@ -5488,6 +5552,59 @@ export interface components {
              */
             expectedVersion: number;
         };
+        /** @description An entry of the audit trail (docs/features/audit-log/spec.md). `before` and `after` hold only the changed fields of the resource; a personal field of a customer is `{"changed": true}`, never its value. `summary` is the result of a bulk operation (counts), `null` for others. */
+        AuditEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /**
+             * @description `system` for a change of a job of the shop, not of a staff member.
+             * @enum {string}
+             */
+            actorType: "staff" | "system";
+            /** @description The id of the staff member; null for the system. Also of a deleted account. */
+            actorId?: string | null;
+            /** @description The name of the actor at the time of the change. */
+            actorName: string;
+            /** @description Whether the actor was a superadministrator. */
+            actorSuperAdmin: boolean;
+            /** @description The permission of the operation; null for the system. */
+            permission?: string | null;
+            /** @description The name of the route of the request; null for the system. */
+            route?: string | null;
+            /** @description The address of the staff member; null for the system. */
+            clientIp?: string | null;
+            /**
+             * Format: uuid
+             * @description The correlation id of the request, as in the logs.
+             */
+            correlationId?: string | null;
+            /** @example promotion */
+            resourceType: string;
+            resourceId: string;
+            /** @description The name of the resource at the time of the change. */
+            resourceLabel?: string | null;
+            /** @example updated */
+            action: string;
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            after?: {
+                [key: string]: unknown;
+            } | null;
+            summary?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description A page of the audit trail, newest first. */
+        AuditEntryListResponse: {
+            items: components["schemas"]["AuditEntryResponse"][];
+            /** @description The `after` of the next page; null on the last one. */
+            nextCursor?: string | null;
+            /** @description The count of the entries of the filters, only on the first page. */
+            total?: components["schemas"]["BoundedCountResponse"] | null;
+        };
         /** @description The number of products as the statistics of the database estimate it; the products are never counted for the dashboard. */
         DashboardProductCountResponse: {
             /** @example 10000000 */
@@ -5878,7 +5995,7 @@ export interface components {
             page: number;
             perPage: number;
         };
-        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role: in `after` when given, in `before` when taken. */
+        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role: in `after` when given, in `before` when taken; `totp` (a second factor set) and `totpExempt` for the second factor. */
         AccessChangeResponse: {
             /**
              * Format: uuid
@@ -5887,12 +6004,12 @@ export interface components {
             id: string;
             /** Format: date-time */
             occurredAt: string;
-            /** @description The id of the staff member who made the change. */
-            actorId: string;
+            /** @description The id of the staff member who made the change; null for the system. */
+            actorId?: string | null;
             /** @description Their name at the time of the change. */
             actorName: string;
             /** @enum {string} */
-            action: "role_created" | "role_changed" | "role_deleted" | "member_added" | "member_removed" | "access_changed" | "account_created" | "account_updated" | "account_deactivated" | "account_activated" | "invitation_sent";
+            action: "role_created" | "role_changed" | "role_deleted" | "member_added" | "member_removed" | "access_changed" | "account_created" | "account_updated" | "account_deactivated" | "account_activated" | "invitation_sent" | "totp_reset" | "totp_exemption_granted" | "totp_exemption_revoked";
             before?: {
                 [key: string]: unknown;
             } | null;
@@ -7897,6 +8014,138 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                /** @description Only the changes of this staff member. */
+                actorId?: string;
+                /** @description Only the changes of this type of resource, e.g. `promotion`. */
+                resourceType?: string;
+                /** @description Only the changes of this resource; with `resourceType` only. */
+                resourceId?: string;
+                /** @description Only the changes of this action, e.g. `deleted`. */
+                action?: string;
+                /** @description The first day, `YYYY-MM-DD` in Europe/Warsaw, included. */
+                from?: string;
+                /** @description The last day, `YYYY-MM-DD` in Europe/Warsaw, included; not before `from`. */
+                to?: string;
+                /** @description The `nextCursor` of the previous page. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `system.audit.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAuditEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Entry id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `system.audit.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such entry (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getDashboard: {
         parameters: {
             query?: never;

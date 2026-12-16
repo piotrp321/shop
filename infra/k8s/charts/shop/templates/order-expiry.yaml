@@ -7,7 +7,8 @@ ago: docs/features/privacy/spec.md, P1, P6) and `invoicing:anonymize-expired` (t
 docs/features/invoicing/spec.md, D10, F19) and `invoicing:forget-deleted-accounts` (the remembered billing details of the customers whose
 account Keycloak no longer has: F4; it asks the admin API of Keycloak about a batch of customers per run with the login admin and the key
 KC_BOOTSTRAP_ADMIN_PASSWORD, so a Keycloak that does not answer fails the Job, which the next run repeats) and `customer:forget-deleted-accounts` (the
-saved addresses of those customers the same way: docs/features/checkout-delivery/spec.md, D1). Always all six: a failure of one does
+saved addresses of those customers the same way: docs/features/checkout-delivery/spec.md, D1) and `backoffice:audit-purge` (the entries of
+the audit trail older than one year: docs/features/audit-log/spec.md, D4). Always all seven: a failure of one does
 not skip the next, and the Job fails when any failed. No command needs RabbitMQ. The alert OrderExpiryFailed fires for a failed Job of this CronJob newer than its last success. It is in every profile and never suspended.
 */ -}}
 apiVersion: batch/v1
@@ -57,6 +58,7 @@ spec:
                   bin/console invoicing:anonymize-expired || failed=1
                   bin/console invoicing:forget-deleted-accounts || failed=1
                   bin/console customer:forget-deleted-accounts || failed=1
+                  bin/console backoffice:audit-purge || failed=1
                   exit "$failed"
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}

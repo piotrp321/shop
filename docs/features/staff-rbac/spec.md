@@ -42,8 +42,9 @@ uprawnienie. Keycloak odpowiada za tożsamość (konto, logowanie, hasło, TOTP,
 - **Dostęp pracownika** (`backoffice_staff_access`: `staff_id`, `permissions` indywidualne w JSONB, wersja): wiersz
   powstaje przy pierwszej zmianie dostępu pracownika. Wersja chroni przypisania i uprawnienia indywidualne przed
   utratą równoległej zmiany.
-- **Historia** (`backoffice_access_change`): kiedy, aktor (id i nazwa z tokenu), przedmiot (`role` albo `staff`
-  i jego id), rodzaj zmiany oraz stan przed i po w JSON. Wiersz zapisuje się w tej samej transakcji co zmiana.
+- **Historia** to wpisy dziennika zmian (`backoffice_audit_entry`, `docs/features/audit-log/spec.md`) typów zasobu
+  `role` i `staff`: kiedy, aktor (id i nazwa z tokenu), przedmiot i jego id, rodzaj zmiany oraz stan przed i po
+  w JSON. Wpis zapisuje się w tej samej transakcji co zmiana.
   Dodanie i odebranie członka to zmiana dostępu pracownika (`member_added` z rolą w `after`, `member_removed`
   w `before`), także przy usunięciu roli; historia roli ma jej utworzenie, zmiany i usunięcie.
 - Tabele zapisuje i czyta DBAL (`DbalStaffAccessStore`, `DbalStaffPermissionsSource`): odczyt uprawnień to jedno

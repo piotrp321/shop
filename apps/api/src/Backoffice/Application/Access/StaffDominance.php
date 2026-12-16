@@ -28,6 +28,8 @@ final readonly class StaffDominance
     }
 
     /**
+     * @return StaffAccount the target as read under the lock
+     *
      * @throws AccessChangeForbidden|StaffAccountNotFound|StaffDirectoryUnavailable
      */
     public function assert(AccessActor $actor, string $staffId, string $permission = PermissionCatalog::STAFF_SECURITY_MANAGE): StaffAccount

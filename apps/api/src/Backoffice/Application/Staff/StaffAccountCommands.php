@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\Application\Staff;
 
 use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Access\AccessAudit;
 use App\Backoffice\Application\Access\AccessChange;
 use App\Backoffice\Application\Access\AccessChangeForbidden;
 use App\Backoffice\Application\Access\AccessRules;
@@ -17,9 +18,10 @@ use App\Backoffice\Application\Access\UnknownRoles;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Application\Security\StaffPermissionsSource;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * The life cycle of the staff accounts (docs/features/staff-admin/spec.md): Keycloak first, then the access and the
@@ -36,6 +38,7 @@ final readonly class StaffAccountCommands
         private StaffDominance $dominance,
         private StaffSecurityLog $log,
         private ClockInterface $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -98,10 +101,12 @@ final readonly class StaffAccountCommands
                 'email' => mb_strtolower($account->email ?? '') !== mb_strtolower($command->email ?? ''),
             ]));
             if ([] === $fields) {
+                $this->audit->noChange();
+
                 return;
             }
             $this->accounts->update($command->staffId, $command->firstName, $command->lastName, $command->email);
-            $this->record($command->actor, $command->staffId, AccessChange::ACCOUNT_UPDATED, ['fields' => $fields]);
+            $this->record($command->staffId, AccessAudit::label($account), AccessChange::ACCOUNT_UPDATED, ['fields' => $fields]);
         });
     }
 
@@ -118,7 +123,9 @@ final readonly class StaffAccountCommands
             $last = $this->store->lastChange(AccessChange::STAFF, $command->staffId, [AccessChange::ACCOUNT_ACTIVATED, AccessChange::ACCOUNT_DEACTIVATED]);
             $recorded = null === $last || AccessChange::ACCOUNT_ACTIVATED === $last->action;
             if ($account->enabled !== $command->active || $recorded !== $command->active) {
-                $this->record($command->actor, $command->staffId, $command->active ? AccessChange::ACCOUNT_ACTIVATED : AccessChange::ACCOUNT_DEACTIVATED, null);
+                $this->record($command->staffId, AccessAudit::label($account), $command->active ? AccessChange::ACCOUNT_ACTIVATED : AccessChange::ACCOUNT_DEACTIVATED, null);
+            } else {
+                $this->audit->noChange();
             }
         });
     }
@@ -140,7 +147,7 @@ final readonly class StaffAccountCommands
             $account->enabled || throw StaffInvitationImpossible::inactive();
             null !== $account->email || throw StaffInvitationImpossible::withoutEmail();
             $this->accounts->sendInvitation($command->staffId);
-            $this->record($command->actor, $command->staffId, AccessChange::INVITATION_SENT, null);
+            $this->record($command->staffId, AccessAudit::label($account), AccessChange::INVITATION_SENT, null);
         });
     }
 
@@ -148,6 +155,8 @@ final readonly class StaffAccountCommands
     {
         // StartStaffAccountCreation compared the request with the one of the key: a completed creation repeats no step.
         if (!$this->store->creationPending($command->id)) {
+            $this->audit->noChange();
+
             return false;
         }
         [$roleIds, $permissions] = self::requested($command);
@@ -165,6 +174,8 @@ final readonly class StaffAccountCommands
         $actor = $this->dominance->lockFor($command->actor, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
         // Read under the lock: of the same request sent several times at once, only the first writes and invites.
         if (!$this->store->creationPending($command->id)) {
+            $this->audit->noChange();
+
             return $created;
         }
         $roles = $this->store->rolesByIds($roleIds);
@@ -173,7 +184,7 @@ final readonly class StaffAccountCommands
         // Nobody but the creation changed the access of the account while it was pending (StaffDominance, AccessCommands).
         $access = $this->store->access($command->id);
         $this->store->saveAccess(new StaffAccess($command->id, $roleIds, $permissions, $access->version + 1), $this->clock->now());
-        $this->record($actor, $command->id, AccessChange::ACCOUNT_CREATED, [
+        $this->record($command->id, AccessAudit::name($command->username, $command->firstName, $command->lastName), AccessChange::ACCOUNT_CREATED, [
             'roles' => array_values(array_map(static fn (Role $role): array => ['id' => $role->id, 'name' => $role->name], $roles)),
             'permissions' => $permissions,
         ]);
@@ -254,18 +265,8 @@ final readonly class StaffAccountCommands
     /**
      * @param array<string, mixed>|null $after
      */
-    private function record(AccessActor $actor, string $staffId, string $action, ?array $after): void
+    private function record(string $staffId, string $label, string $action, ?array $after): void
     {
-        $this->store->record(new AccessChange(
-            Uuid::v7()->toRfc4122(),
-            $this->clock->now(),
-            $actor->id,
-            $actor->name,
-            AccessChange::STAFF,
-            $staffId,
-            $action,
-            null,
-            $after,
-        ));
+        $this->audit->record(AuditChange::action(AccessAudit::staff(), $staffId, $label, $action, null, $after));
     }
 }

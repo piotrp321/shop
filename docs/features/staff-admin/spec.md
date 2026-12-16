@@ -36,7 +36,7 @@ w Keycloaku i ekrany, nie reguły autoryzacji.
 | A7 | Edycja zmienia imię, nazwisko i e-mail; login jest niezmienny | testy funkcjonalne |
 | A8 | Dezaktywacja: `enabled=false` i koniec sesji konta; aktywacja: `enabled=true`; przypisania zostają; powtórzenie niczego nie psuje, a po nieudanym wylogowaniu kończy sesje i zapisuje historię dezaktywacji raz | test integracyjny (sesje zakończone), testy funkcjonalne |
 | A9 | Ponowne zaproszenie wysyła e-mail z `UPDATE_PASSWORD` kontu aktywnemu z adresem e-mail; konto nieaktywne albo bez adresu to 409 z polskim komunikatem | testy funkcjonalne, Mailpit w QA |
-| A10 | Każda zmiana konta ma wiersz historii (`backoffice_access_change`, przedmiot `staff`) bez danych osobowych, a operacja Keycloaka wpis `StaffSecurityLog` | testy funkcjonalne |
+| A10 | Każda zmiana konta ma wpis audytu (`AuditTrail`, zasób `staff`, `docs/features/audit-log/spec.md`) bez danych osobowych, a operacja Keycloaka wpis `StaffSecurityLog` | testy funkcjonalne |
 | A11 | Błędy wejścia to 4xx z polem naruszenia i polskim komunikatem; znaki sterujące, same białe znaki Unicode i złe typy odrzucone | testy zgodności wejścia |
 | A12 | Lista: filtry rola, status, TOTP; wyszukiwanie po loginie, imieniu, nazwisku i e-mailu; sortowanie po nazwisku i loginie; paginacja; bez wywołań Keycloaka na każde konto | testy funkcjonalne, pomiar na 500 kontach |
 | A13 | Panel pokazuje akcje konta według flagi API `canManageAccount`, a „Dodaj pracownika” według uprawnień z `/me`; nie liczy przewagi sam | Vitest |
@@ -102,7 +102,7 @@ decyzja właściciela z 2026-12-16).
    konflikt z kontem tego id to równoległe identyczne żądanie, które założyło je pierwsze.
 5. W transakcji bazy pod blokadą zmian dostępu: znacznik ponownie (z równoległych identycznych żądań kończy tylko
    pierwsze), uprawnienia aktora i reguła przewagi ponownie, przypisania i uprawnienia indywidualne
-   (`backoffice_staff_access`), wiersz historii `account_created` i `completed_at` znacznika.
+   (`backoffice_staff_access`), wpis audytu `account_created` i `completed_at` znacznika.
 6. Na końcu tej transakcji zaproszenie: `execute-actions-email` z `UPDATE_PASSWORD`, link ważny 12 godzin (jak
    `create-admin`). Błąd wysyłki wycofuje zapis dostępu i ukończenie, więc zaproszenie dostaje tylko konto z zapisanym
    dostępem. Wysyłka nie ma gwarancji exactly-once: brak odpowiedzi Keycloaka po wysłaniu e-maila daje 503,
@@ -129,14 +129,14 @@ Job `keycloak-config` i chart się nie zmieniają.
 - Dezaktywacja: dwie komendy, każda we własnej transakcji. `ChangeStaffAccountStatus` ustawia `enabled=false`
   i zapisuje historię; po jej zatwierdzeniu `EndStaffAccountSessions` woła `POST /users/{id}/logout` (także przy koncie
   już wyłączonym). Nieudane wylogowanie daje 503, ale wpis dezaktywacji zostaje bez ponowienia; ponowienie kończy sesje
-  bez drugiego wpisu. Aktywacja: `enabled=true`. Wiersz historii powstaje, gdy zmienia się stan w Keycloaku albo
+  bez drugiego wpisu. Aktywacja: `enabled=true`. Wpis audytu powstaje, gdy zmienia się stan w Keycloaku albo
   ostatni zapisany w historii (konto bez wpisu jest aktywne), więc zmiana w Keycloaku, po której transakcja się nie
   zatwierdziła, trafia do historii przy ponowieniu. Konto wyłączone poza panelem, bez wpisu, dostaje przy pierwszej
   dezaktywacji z panelu wpis `account_deactivated`.
 - Zaproszenie ponownie: `execute-actions-email` (`UPDATE_PASSWORD`, 12 h). Konto z hasłem dostaje ten sam link, który
   ustawia nowe hasło.
 - Każda operacja: `StaffDominance::assert(aktor, cel, staff.accounts.manage)` (pod blokadą zmian dostępu: znacznik
-  tworzenia, odczyt konta z Keycloaka i przewaga), potem Keycloak, potem wiersz historii w tej samej transakcji; wpis `StaffSecurityLog`
+  tworzenia, odczyt konta z Keycloaka i przewaga), potem Keycloak, potem wpis `AuditTrail` w tej samej transakcji (operacja bez zmiany woła `noChange()`); wpis `StaffSecurityLog`
   (`create_account`, `update_account`, `deactivate_account`, `end_sessions`, `activate_account`, `send_invitation`).
 - Historia: `account_created` (`after`: role i uprawnienia), `account_updated` (`after.fields`: nazwy zmienionych pól),
   `account_deactivated`, `account_activated`, `invitation_sent`; bez imion, nazwisk i adresów (D1).

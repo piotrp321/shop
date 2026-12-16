@@ -262,7 +262,9 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   nazwie w `backoffice_role` (role domyślne zakłada seed `backoffice:seed-demo`, który działa przed generatorem);
   brak roli kończy krok błędem z jej nazwą i niczego nie zapisuje. Każdy przebieg zastępuje wiersze wygenerowanych
   pracowników (po wersji 5 UUID: identyfikatory generatora to UUID v5, kont Keycloaka i seeda v4), więc inne ziarno,
-  liczba albo odcisk niczego nie zostawia; wiersze kont testowych i demo z seeda zostają.
+  liczba albo odcisk niczego nie zostawia; wiersze kont testowych i demo z seeda zostają. Każdy pracownik z dostępem
+  dostaje też wpis dziennika zmian `staff`/`access_changed` (aktor `system` o nazwie kroku, chwila kotwicy, role
+  i uprawnienia w `after`; `docs/features/audit-log/spec.md`), który przebieg zastępuje tak samo.
 - **E-mail kont pracowników: brak.** Sprawdzone bez wysyłki (odczyt konfiguracji, bez żadnego żądania do Keycloaka
   ani SMTP): realm `backoffice` ma `resetPasswordAllowed: true` i flow `reset-credentials` z krokiem wysyłki
   (`reset-credential-email`), a na stronie logowania jest link „Nie pamiętasz hasła” (motyw `worf-panel`); wystarczy

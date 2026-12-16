@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Audit\OrderingAudit;
 use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\DiscountCodeRedemptions;
@@ -22,6 +23,8 @@ use App\Ordering\Domain\ReturnRequestRepository;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumber;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Uid\Uuid;
@@ -51,6 +54,7 @@ final readonly class ChangeOrderStatusHandler
         private DiscountCodeRedemptions $redemptions,
         private UnpaidOrderClaims $unpaidClaims,
         private ReturnRequestRepository $requests,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -67,6 +71,7 @@ final readonly class ChangeOrderStatusHandler
         $staff = StaffActor::of($command->staffId, $command->staffUsername);
         $now = $this->clock->now();
         $unpaidCancellation = false;
+        $statusBefore = $order->status()->value;
 
         switch ($command->transition) {
             case StaffTransition::Ship:
@@ -98,6 +103,16 @@ final readonly class ChangeOrderStatusHandler
         if ([] !== $events) {
             $this->events->publish(...$events);
         }
+
+        $after = ['status' => $order->status()->value, 'transition' => $command->transition->value];
+        if (StaffTransition::Ship === $command->transition) {
+            $after['trackingNumber'] = $order->trackingNumber()?->toString();
+        }
+        if (null !== $command->note) {
+            $after['note'] = $command->note;
+        }
+        $change = AuditChange::action(OrderingAudit::order(), $order->id()->toString(), $order->number()->toString(), 'status_changed', ['status' => $statusBefore], $after);
+        $this->audit->record(null === $command->permission ? $change : $change->withPermission($command->permission));
 
         return BackofficeOrderView::of($this->orders->get($order->id()), $now);
     }

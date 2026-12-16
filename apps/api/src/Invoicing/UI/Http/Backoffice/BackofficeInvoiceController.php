@@ -6,6 +6,7 @@ namespace App\Invoicing\UI\Http\Backoffice;
 
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Invoicing\Application\Command\CorrectInvoiceBuyer;
+use App\Invoicing\Application\Command\ResendInvoiceByStaff;
 use App\Invoicing\Application\Command\RetryKsefSubmission;
 use App\Invoicing\Application\InvoiceDocument;
 use App\Invoicing\Application\InvoiceDocuments;
@@ -14,7 +15,6 @@ use App\Invoicing\Application\Port\KsefUpo;
 use App\Invoicing\Application\Port\KsefXml;
 use App\Invoicing\Application\Query\BackofficeInvoicePage;
 use App\Invoicing\Application\Query\InvalidBackofficeInvoiceCursor;
-use App\Invoicing\Application\ResendInvoice;
 use App\Invoicing\Domain\InvoiceId;
 use App\Invoicing\Domain\InvoiceNotFound;
 use App\Shared\Infrastructure\Http\RateLimit;
@@ -57,7 +57,6 @@ final readonly class BackofficeInvoiceController
         private InvoicePdf $pdf,
         private KsefXml $xml,
         private KsefUpo $upo,
-        private ResendInvoice $resend,
         #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,
         #[Autowire(service: 'query.bus')] private MessageBusInterface $queryBus,
         private AuthorizationCheckerInterface $authorization,
@@ -227,7 +226,10 @@ final readonly class BackofficeInvoiceController
     #[IsGranted(PermissionCatalog::FINANCE_INVOICES_MANAGE)]
     public function email(string $invoiceId): JsonResponse
     {
-        return new JsonResponse(['email' => $this->resend->send(self::id($invoiceId))]);
+        $email = $this->commandBus->dispatch(new ResendInvoiceByStaff($invoiceId))->last(HandledStamp::class)?->getResult();
+        \assert(\is_string($email));
+
+        return new JsonResponse(['email' => $email]);
     }
 
     #[Route('/api/v1/admin/invoices/{invoiceId}/ksef-retry', name: 'invoicing_backoffice_ksef_retry', requirements: ['invoiceId' => self::UUID], methods: ['POST'])]

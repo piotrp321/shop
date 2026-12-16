@@ -523,6 +523,25 @@ final class DiscountCodesEndpointTest extends WebTestCase
         self::assertSame(['updated_by_id' => TestTokenFactory::STAFF_ID, 'updated_by_name' => 'bartek'], $this->connection->fetchAssociative('SELECT updated_by_id, updated_by_name FROM pricing_discount_code WHERE id = ?', [$id]));
     }
 
+    public function testTheAuditTrailShowsACodeCutFromNinetyToFivePercent(): void
+    {
+        // SA-20 (docs/features/audit-log/spec.md, A3): the cut is one entry with only the value before and after.
+        $startsAt = $this->at('+1 day');
+        $id = $this->send('POST', '/api/v1/admin/discount-codes', [...$this->body(), 'code' => 'LATO90', 'value' => 90, 'startsAt' => $startsAt])['id'] ?? null;
+        self::assertIsString($id);
+        $this->send('PUT', '/api/v1/admin/discount-codes/'.$id, $this->revision(['value' => 5, 'startsAt' => $startsAt]));
+        self::assertResponseStatusCodeSame(200);
+
+        $entries = $this->send('GET', '/api/v1/admin/audit-entries?resourceType=discount_code&resourceId='.$id, null, self::staffWithRoles([DefaultStaffRoles::ADMINISTRATOR]))['items'] ?? null;
+        self::assertIsArray($entries);
+        self::assertCount(2, $entries);
+        self::assertIsArray($entries[0]);
+        self::assertSame(
+            ['updated', 'marketing.discount_codes.manage', 'LATO90', ['value' => 90], ['value' => 5]],
+            [$entries[0]['action'], $entries[0]['permission'], $entries[0]['resourceLabel'], $entries[0]['before'], $entries[0]['after']],
+        );
+    }
+
     public function testAnActiveCodeChangesItsEndEnabledAndLimit(): void
     {
         $id = $this->storedCode(['usageLimit' => 10]);

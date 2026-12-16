@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\Application\Command;
 
+use App\Delivery\Application\Audit\DeliveryAudit;
 use App\Delivery\Application\Port\Clock;
 use App\Delivery\Domain\DeliveryMethod;
 use App\Delivery\Domain\DeliveryMethodId;
@@ -11,6 +12,8 @@ use App\Delivery\Domain\DeliveryMethodLimitReached;
 use App\Delivery\Domain\DeliveryMethodNameTaken;
 use App\Delivery\Domain\DeliveryMethodRepository;
 use App\Delivery\Domain\InvalidDeliveryMethod;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -24,6 +27,7 @@ final readonly class CreateDeliveryMethodHandler
     public function __construct(
         private DeliveryMethodRepository $methods,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -36,7 +40,7 @@ final readonly class CreateDeliveryMethodHandler
     {
         $terms = DeliveryMethodTerms::of($command->name, $command->description, $command->priceGross, $command->freeFromGross, $command->position, $command->trackingUrlTemplate, $command->kind);
 
-        $this->methods->save(DeliveryMethod::create(
+        $method = DeliveryMethod::create(
             DeliveryMethodId::fromString($command->id),
             $terms->name,
             $terms->description,
@@ -48,6 +52,8 @@ final readonly class CreateDeliveryMethodHandler
             $command->active ? $this->methods->countActive() : 0,
             $this->clock->now(),
             $terms->kind,
-        ));
+        );
+        $this->methods->save($method);
+        $this->audit->record(AuditChange::created(DeliveryAudit::method(), $method->id()->toString(), $method->name()->toString(), DeliveryAudit::methodState($method)));
     }
 }

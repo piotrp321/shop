@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Backoffice\Application\Access;
 
 /**
- * One entry of the history of access (docs/features/staff-rbac/spec.md, "Model").
+ * One entry of the history of a role or of a staff member: an entry of the audit trail of that resource
+ * (docs/features/audit-log/spec.md, "Istniejące historie"). The actor is null for the system.
  */
 final readonly class AccessChange
 {
@@ -23,6 +24,9 @@ final readonly class AccessChange
     public const string ACCOUNT_DEACTIVATED = 'account_deactivated';
     public const string ACCOUNT_ACTIVATED = 'account_activated';
     public const string INVITATION_SENT = 'invitation_sent';
+    public const string TOTP_RESET = 'totp_reset';
+    public const string TOTP_EXEMPTION_GRANTED = 'totp_exemption_granted';
+    public const string TOTP_EXEMPTION_REVOKED = 'totp_exemption_revoked';
 
     /**
      * @param array<string, mixed>|null $before
@@ -31,7 +35,7 @@ final readonly class AccessChange
     public function __construct(
         public string $id,
         public \DateTimeImmutable $occurredAt,
-        public string $actorId,
+        public ?string $actorId,
         public string $actorName,
         public string $subjectType,
         public string $subjectId,

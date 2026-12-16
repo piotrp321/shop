@@ -8,7 +8,7 @@ use App\Backoffice\Application\Port\StaffAccessReset;
 use Doctrine\DBAL\Connection;
 
 /**
- * Empties the tables of the access of the staff in one statement (the demo seed only).
+ * Empties the tables of the access of the staff and their audit entries in one transaction (the demo seed only).
  */
 final readonly class DbalStaffAccessReset implements StaffAccessReset
 {
@@ -19,7 +19,8 @@ final readonly class DbalStaffAccessReset implements StaffAccessReset
     public function reset(callable $seed): void
     {
         $this->connection->transactional(static function (Connection $connection) use ($seed): void {
-            $connection->executeStatement('TRUNCATE backoffice_access_change, backoffice_staff_creation, backoffice_staff_role, backoffice_staff_access, backoffice_role');
+            $connection->executeStatement('TRUNCATE backoffice_staff_creation, backoffice_staff_role, backoffice_staff_access, backoffice_role');
+            $connection->executeStatement("DELETE FROM backoffice_audit_entry WHERE resource_type IN ('role', 'staff')");
             $seed();
         });
     }

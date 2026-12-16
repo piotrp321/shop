@@ -30,6 +30,8 @@ final readonly class ChangeOrderStatus
         public ?string $trackingNumber = null,
         public array $picking = [],
         public ?array $returnLines = null,
+        // The permission the transition was granted by, for the audit trail; null outside a request of the panel.
+        public ?string $permission = null,
     ) {
     }
 }

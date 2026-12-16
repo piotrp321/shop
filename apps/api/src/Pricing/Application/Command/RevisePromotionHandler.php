@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Audit\PricingAudit;
 use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\PromotionBoundaries;
@@ -13,6 +14,8 @@ use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionNotEditable;
 use App\Pricing\Domain\Promotion\PromotionNotFound;
 use App\Pricing\Domain\Promotion\PromotionRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -31,6 +34,7 @@ final readonly class RevisePromotionHandler
         private Clock $clock,
         private PromotionBoundaries $boundaries,
         private CatalogCategories $categories,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -48,6 +52,7 @@ final readonly class RevisePromotionHandler
 
         $promotion = PromotionWrites::load($this->promotions, $command->id, $command->expectedVersion);
         [$type, $benefit, $variantIds, $categoryId, $minimum, $combinations] = PromotionWrites::terms($command->terms);
+        $before = PricingAudit::promotionValues($promotion);
         $added = $promotion->newVariantsAmong($variantIds);
         $previousPeriod = $promotion->period();
         $previousCategory = $promotion->categoryId();
@@ -72,5 +77,13 @@ final readonly class RevisePromotionHandler
 
         $this->promotions->save($promotion);
         $this->boundaries->promotionSaved($promotion, $previousPeriod, $now, true);
+
+        $after = PricingAudit::promotionValues($promotion);
+        if ($before === $after) {
+            $this->audit->noChange();
+
+            return;
+        }
+        $this->audit->record(AuditChange::updated(PricingAudit::promotion(), $command->id, $promotion->name(), $before, $after));
     }
 }

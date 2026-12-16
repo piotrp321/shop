@@ -49,8 +49,6 @@ interface StaffAccessStore
     /** Writes the roles and the direct permissions of the staff member at the version of the access given. */
     public function saveAccess(StaffAccess $access, \DateTimeImmutable $at): void;
 
-    public function record(AccessChange $change): void;
-
     /**
      * The newest change of the subject with one of the actions, if any.
      *
@@ -89,7 +87,8 @@ interface StaffAccessStore
     public function completeCreation(string $staffId, \DateTimeImmutable $at): void;
 
     /**
-     * The newest changes of the subject, older than the cursor (the id of the last one seen).
+     * The newest entries of the audit trail of the subject (a role or a staff member), older than the cursor (the id of
+     * the last one seen).
      *
      * @return list<AccessChange>
      */

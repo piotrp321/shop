@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Messaging\KeptInFailureTransportStamp;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -97,8 +98,9 @@ final readonly class FailedRetryCommand
     }
 
     /**
-     * @return FailedRetryOutcome|null null when the message was removed meanwhile (by an operator or another run), so
-     *                                 that messenger:failed:retry, which ends with an error on a missing id, is not run
+     * @return FailedRetryOutcome|null null when the message was removed meanwhile (by an operator or another run): before
+     *                                 the retry, or between that check and messenger:failed:retry, which ends with an
+     *                                 error on a missing id
      */
     private function retryOne(string $id, OutputInterface $output): ?FailedRetryOutcome
     {
@@ -141,6 +143,14 @@ final readonly class FailedRetryCommand
             $input->setInteractive(false);
             // Its own output (a block per message) only with -v; the report is the output of this command.
             $this->retry->run($input, $output->isVerbose() ? $output : new NullOutput());
+        } catch (ConsoleRuntimeException $failure) {
+            // Removed between contains() and the retry (another run, messenger:failed:remove): messenger:failed:retry
+            // finds no envelope and throws exactly this before any handler runs; the message is gone, not a failed run.
+            if (\sprintf('The message "%s" was not found.', $id) === $failure->getMessage()) {
+                return null;
+            }
+
+            throw $failure;
         } finally {
             foreach ($listeners as $event => [$listener]) {
                 $this->dispatcher->removeListener($event, $listener);

@@ -17,6 +17,7 @@ use App\Pricing\Domain\Price\VariantPriceChanged;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Infrastructure\Catalog\ReconcileClassOnPriceChange;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPersistenceSession;
@@ -69,7 +70,7 @@ final class FirstPriceDuringTaxClassChangeTest extends TestCase
             $directory->withTaxClass(self::PRODUCT, 'printed_book');
             self::assertSame([], $reprice(ProductId::fromString(self::PRODUCT)), 'the repricing finds no price yet');
         };
-        $handler = new SetVariantPriceHandler($prices, $classes, $rates, new InMemoryPromotionRepository(), new RecordingPromotionWriteLock(), new FixedPricingClock('2026-12-10T12:00:00Z'), new InMemoryCatalogCategories());
+        $handler = new SetVariantPriceHandler($prices, $classes, $rates, new InMemoryPromotionRepository(), new RecordingPromotionWriteLock(), new FixedPricingClock('2026-12-10T12:00:00Z'), new InMemoryCatalogCategories(), new RecordingAuditTrail());
 
         $handler(SetVariantPrice::byStaff(self::VARIANT, 5490, null, 'sub-1', 'Anna Admin'));
 
@@ -109,7 +110,7 @@ final class FirstPriceDuringTaxClassChangeTest extends TestCase
                 return $class;
             }
         };
-        $handler = new SetVariantPriceHandler($prices, $classes, $rates, new InMemoryPromotionRepository(), new RecordingPromotionWriteLock(), new FixedPricingClock('2026-12-10T12:00:00Z'), new InMemoryCatalogCategories());
+        $handler = new SetVariantPriceHandler($prices, $classes, $rates, new InMemoryPromotionRepository(), new RecordingPromotionWriteLock(), new FixedPricingClock('2026-12-10T12:00:00Z'), new InMemoryCatalogCategories(), new RecordingAuditTrail());
         $handler(SetVariantPrice::byStaff(self::VARIANT, 5490, null, 'sub-1', 'Anna Admin'));
         $directory->withTaxClass(self::PRODUCT, 'printed_book');
         $reprice = new RepriceProductPrices($prices, $directory, $rates, $session);

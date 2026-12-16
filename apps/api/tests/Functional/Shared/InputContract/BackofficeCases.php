@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\Application\Audit\AuditEntryCursor;
 use App\Backoffice\Application\Export\ExportListCursor;
+use App\Backoffice\UI\Http\Audit\AuditEntryListQuery;
 use App\Backoffice\UI\Http\Export\ExportListQuery;
 use App\Backoffice\UI\Http\Notification\NotificationListQuery;
 use App\Backoffice\UI\Http\Staff\AccessBodyRules;
@@ -76,6 +78,8 @@ final class BackofficeCases
             }
         }
 
+        yield from self::auditEntries($staff, $none);
+
         // The personal inbox: the cursor is the UUID of the last notification, the size 1 to 50.
         $before = '0199a000-0000-7000-8000-000000000001';
         foreach (['before[]=x', 'before=', 'before=abc'] as $invalid) {
@@ -83,6 +87,39 @@ final class BackofficeCases
         }
         foreach (['limit[]=x', 'limit=', 'limit=abc', 'limit=1.5', 'limit=0', 'limit=-1', 'limit=51', 'limit=100'] as $invalid) {
             yield InputCase::query(self::NOTIFICATIONS, $staff, $none, 'limit', $invalid, 'limit=50', $invalid, [['limit', NotificationListQuery::BAD_LIMIT]]);
+        }
+    }
+
+    /**
+     * The audit trail: its keyset, the recorded actor and resource, the names of a type and an action, the days.
+     *
+     * @param InputCase::STAFF $staff
+     *
+     * @return iterable<InputCase>
+     */
+    private static function auditEntries(string $staff, string $none): iterable
+    {
+        $list = 'GET /api/v1/admin/audit-entries';
+        yield from ValidatorRows::perPage($list, $staff, $none, 100);
+        $cursor = new AuditEntryCursor(new \DateTimeImmutable(), Uuid::v7()->toRfc4122())->encode();
+        yield from ValidatorRows::after($list, $staff, $none, $cursor);
+        yield InputCase::query($list, $staff, $none, 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', AuditEntryListQuery::BAD_CURSOR]]);
+        yield ValidatorRows::ofAnotherKind($list, $staff, $none, 'actorId', 'actorId=anna', AuditEntryListQuery::BAD_ID);
+        foreach (['actorId=', 'actorId=a%00b', 'actorId='.str_repeat('a', 256)] as $invalid) {
+            yield InputCase::query($list, $staff, $none, 'actorId', $invalid, 'actorId='.str_repeat('a', 255), $invalid, [['actorId', AuditEntryListQuery::BAD_ID]]);
+        }
+        foreach (['resourceType', 'action'] as $parameter) {
+            yield ValidatorRows::ofAnotherKind($list, $staff, $none, $parameter, $parameter.'=promotion', AuditEntryListQuery::BAD_NAME);
+            foreach (['=', '=Promotion', '=a-b', '='.str_repeat('a', 33)] as $invalid) {
+                yield InputCase::query($list, $staff, $none, $parameter, $parameter.$invalid, $parameter.'='.str_repeat('a', 32), $parameter.$invalid, [[$parameter, AuditEntryListQuery::BAD_NAME]]);
+            }
+        }
+        yield InputCase::query($list, $staff, $none, 'resourceId', 'resourceId=p-1', 'resourceType=promotion&resourceId=p-1', 'resourceId=p-1', [['resourceId', AuditEntryListQuery::RESOURCE_ID_WITHOUT_TYPE]]);
+        foreach (['from', 'to'] as $day) {
+            yield ValidatorRows::ofAnotherKind($list, $staff, $none, $day, $day.'=2026-12-01', AuditEntryListQuery::BAD_DAY);
+            foreach (['=', '=2026-02-30', '=1999-12-31', '=2026-12-1'] as $invalid) {
+                yield InputCase::query($list, $staff, $none, $day, $day.$invalid, $day.'=2026-12-01', $day.$invalid, [[$day, AuditEntryListQuery::BAD_DAY]]);
+            }
         }
     }
 

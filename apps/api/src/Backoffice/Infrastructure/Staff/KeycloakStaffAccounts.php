@@ -192,19 +192,13 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
 
     public function grantTotpExemption(string $id): void
     {
-        $user = $this->staffAccount($id);
+        $this->staffAccount($id);
         try {
             $this->api->call('POST', '/users/'.self::path($id).'/role-mappings/realm', ['json' => [$this->exemptRole()]], self::notFound(...));
         } catch (StaffDirectoryUnavailable $e) {
             // Another grant at the same time mapped the role first, and Keycloak refuses the same mapping again.
             $direct = self::list($this->api->call('GET', '/users/'.self::path($id).'/role-mappings/realm', onNotFound: self::notFound(...)));
             \in_array(self::EXEMPT_ROLE, array_column($direct, 'name'), true) || throw $e;
-        }
-        $actions = \is_array($user['requiredActions'] ?? null) ? $user['requiredActions'] : [];
-        if (\in_array(self::CONFIGURE_TOTP, $actions, true)) {
-            // The whole representation as read, so no other field of the account changes.
-            $user['requiredActions'] = array_values(array_filter($actions, static fn (mixed $action): bool => self::CONFIGURE_TOTP !== $action));
-            $this->api->call('PUT', '/users/'.self::path($id), ['json' => $user], self::notFound(...));
         }
     }
 
@@ -233,8 +227,19 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
         $this->api->call('POST', '/users/'.self::path($id).'/logout', onNotFound: self::notFound(...));
     }
 
-    public function clearPendingTotpSetup(): void
+    public function clearPendingTotpSetup(?string $id): void
     {
+        if (null !== $id) {
+            $user = $this->staffAccount($id);
+            $actions = \is_array($user['requiredActions'] ?? null) ? $user['requiredActions'] : [];
+            if (\in_array(self::CONFIGURE_TOTP, $actions, true)) {
+                // The whole representation as read, so no other field of the account changes.
+                $user['requiredActions'] = array_values(array_filter($actions, static fn (mixed $action): bool => self::CONFIGURE_TOTP !== $action));
+                $this->api->call('PUT', '/users/'.self::path($id), ['json' => $user], self::notFound(...));
+            }
+
+            return;
+        }
         $first = 0;
         do {
             $users = self::list($this->api->call('GET', '/users', ['query' => ['briefRepresentation' => 'false', 'first' => $first, 'max' => self::PAGE]]));

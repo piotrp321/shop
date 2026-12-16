@@ -66,7 +66,7 @@ final class StaffAccountCreationConcurrencyTest extends KernelTestCase
     {
         $this->master->request('DELETE', '/'.$this->realm)->getStatusCode();
         if (null !== $this->accountId) {
-            $this->control->executeStatement('DELETE FROM backoffice_access_change WHERE subject_id = ?', [$this->accountId]);
+            $this->control->executeStatement('DELETE FROM backoffice_audit_entry WHERE resource_id = ?', [$this->accountId]);
             $this->control->executeStatement('DELETE FROM backoffice_staff_role WHERE staff_id = ?', [$this->accountId]);
             $this->control->executeStatement('DELETE FROM backoffice_staff_access WHERE staff_id = ?', [$this->accountId]);
             $this->control->executeStatement('DELETE FROM backoffice_staff_creation WHERE staff_id = ?', [$this->accountId]);
@@ -104,7 +104,7 @@ final class StaffAccountCreationConcurrencyTest extends KernelTestCase
         self::assertSame(1, \count(array_filter($outcomes, static fn (Outcome $outcome): bool => true === ($outcome->result['created'] ?? null))), $message.': one created the account, the others are retries');
         self::assertCount(1, $this->master->request('GET', '/'.$this->realm.'/users', ['query' => ['username' => 'jan.rownolegly', 'exact' => 'true']])->toArray());
         self::assertSame(1, $this->control->fetchOne(
-            'SELECT count(*) FROM backoffice_access_change WHERE subject_type = ? AND subject_id = ? AND action = ?',
+            'SELECT count(*) FROM backoffice_audit_entry WHERE resource_type = ? AND resource_id = ? AND action = ?',
             [AccessChange::STAFF, $command->id, AccessChange::ACCOUNT_CREATED],
         ));
         self::assertSame(['["orders.view"]', 1], array_values($this->control->fetchAssociative('SELECT permissions, version FROM backoffice_staff_access WHERE staff_id = ?', [$command->id]) ?: []));
