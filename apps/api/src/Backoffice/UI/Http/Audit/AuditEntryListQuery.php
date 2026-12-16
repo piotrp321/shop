@@ -16,7 +16,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * The filters of the audit trail (docs/features/audit-log/spec.md, "Odczyt"). Each filter is a text checked by
  * validateFilters, so a value of another kind (`action[]=…`) is the same 400 at its field.
  */
-final readonly class AuditEntryListQuery
+final class AuditEntryListQuery
 {
     /** The form of the type of a resource and of an action, as AuditResource and AuditChange record them. */
     public const string NAME = '/^[a-z][a-z_]{0,31}$/D';
@@ -31,24 +31,27 @@ final readonly class AuditEntryListQuery
 
     public function __construct(
         #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_ID_LENGTH)]
-        public mixed $actorId = null,
+        public readonly mixed $actorId = null,
         #[OA\Property(type: 'string', nullable: true, pattern: '^[a-z][a-z_]{0,31}$')]
-        public mixed $resourceType = null,
+        public readonly mixed $resourceType = null,
         #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_ID_LENGTH)]
-        public mixed $resourceId = null,
+        public readonly mixed $resourceId = null,
         #[OA\Property(type: 'string', nullable: true, pattern: '^[a-z][a-z_]{0,31}$')]
-        public mixed $action = null,
+        public readonly mixed $action = null,
         // `YYYY-MM-DD`, a day of Europe/Warsaw, both included.
         #[OA\Property(type: 'string', format: 'date', nullable: true)]
-        public mixed $from = null,
+        public readonly mixed $from = null,
         #[OA\Property(type: 'string', format: 'date', nullable: true)]
-        public mixed $to = null,
+        public readonly mixed $to = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: ListAuditEntries::MAX_PER_PAGE)]
-        public int $perPage = ListAuditEntries::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: ListAuditEntries::MAX_PER_PAGE)]
+    public int $perPage = ListAuditEntries::DEFAULT_PER_PAGE;
 
     #[Assert\Callback]
     public function validateFilters(ExecutionContextInterface $context): void
