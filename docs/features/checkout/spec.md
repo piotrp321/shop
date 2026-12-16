@@ -49,7 +49,7 @@ Decyzje użytkownika:
 | P8 | E-mail: tekstowy, po polsku, z numerem, pozycjami (nazwa, wariant, ilość, wartość), wierszem „Dostawa (<nazwa metody>): X zł” (także 0,00 zł), sumą i adresem dostawy. |
 | P9 | Przycisk złożenia: „Zamawiam z obowiązkiem zapłaty”. Bez akceptacji regulaminu (sklep nie ma regulaminu). |
 | P10 | Gość na stronie kasy widzi link „Zaloguj się” (powrót do kasy, scalenie koszyka jak dziś). Zamówienie gościa nie jest wiązane z kontem o tym samym e-mailu. |
-| P11 | Gość ma stały link strony statusu zamówienia `<STORE_URL>/zamowienie/<orderId>#<accessToken>`: status, pozycje, kwoty, adres, przesyłka (numer i link śledzenia) i daty statusów, jak strona zamówienia na koncie. Link jest na stronie potwierdzenia i na końcu każdego e-maila zamówienia (potwierdzenie, płatność, wysyłka, anulowanie, zwrot); klient dostaje w tych miejscach link strony zamówienia na koncie (`/konto/zamowienia/<orderId>`). Kluczem jest istniejący token dostępu zamówienia (32 losowe bajty, porównanie w stałym czasie): ważny, dopóki zamówienie istnieje, także po usunięciu danych osobowych przez retencję (adres pusty, strona mówi „Dane usunięte po okresie przechowywania.”). Token jest we fragmencie adresu, którego przeglądarka nie wysyła do serwera, więc nie trafia do logów dostępu, Cloudflare ani nagłówka `Referer`; strona (HTML bez danych zamówienia, `noindex`) czyta go w przeglądarce i wysyła w nagłówku `Order-Access-Token`. Odczyt nie ma limitu prób: 256 bitów tokenu wykluczają zgadywanie, tak jak przy odczycie statusu płatności gościa (`GET /api/v1/orders/{orderId}/payment`). |
+| P11 | Gość ma link strony statusu zamówienia `<STORE_URL>/zamowienie/<orderId>#<accessToken>`: status, pozycje, kwoty, adres, przesyłka (numer i link śledzenia) i daty statusów, jak strona zamówienia na koncie. Link jest na stronie potwierdzenia i na końcu każdego e-maila zamówienia (potwierdzenie, płatność, wysyłka, anulowanie, zwrot); klient dostaje w tych miejscach link strony zamówienia na koncie (`/konto/zamowienia/<orderId>`). Kluczem jest istniejący token dostępu zamówienia (32 losowe bajty, porównanie w stałym czasie): ważny, dopóki zamówienie istnieje albo dopóki obsługa nie poprawi adresu e-mail opłaconego zamówienia (wtedy nowy token i link idą na poprawiony adres, `docs/features/order-edit/spec.md`, E10), także po usunięciu danych osobowych przez retencję (adres pusty, strona mówi „Dane usunięte po okresie przechowywania.”). Token jest we fragmencie adresu, którego przeglądarka nie wysyła do serwera, więc nie trafia do logów dostępu, Cloudflare ani nagłówka `Referer`; strona (HTML bez danych zamówienia, `noindex`) czyta go w przeglądarce i wysyła w nagłówku `Order-Access-Token`. Odczyt nie ma limitu prób: 256 bitów tokenu wykluczają zgadywanie, tak jak przy odczycie statusu płatności gościa (`GET /api/v1/orders/{orderId}/payment`). |
 | A1 | Nowy bounded context Ordering z agregatem `Order` (pozycje i adres jako kopie, nie referencje), zapis przez rekordy Doctrine według ogólnej zasady. |
 | A2 | Ordering prowadzi złożenie i zależy od Cart (`Ordering_Infrastructure → Cart_Application`, dwie komendy Cart). |
 | A3 | Koszyk, rezerwacja i zamówienie w jednej transakcji bazy (zagnieżdżony dispatch, kontrakt z `docs/features/inventory/spec.md`), bez sagi i zdarzeń między nimi. |
@@ -145,7 +145,7 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 
 ### Agregat `Order`
 
-Pola: `id`, `number`, `owner`, `accessToken` (gość: 32 losowe bajty w base64url, 43 znaki, generuje handler; klient:
+Pola: `id`, `number`, `owner`, `accessToken` (gość: 32 losowe bajty w base64url, 43 znaki, `AccessToken::generate()`; klient:
 null), `contact`, `shippingAddress`, `lines` (1–50, w kolejności koszyka, bez powtórzonego wariantu), `discount`
 (`OrderDiscount` albo null), `cartPromotion` i `freeDelivery` (kopie promocji koszykowych albo null; suma `discount` linii równa kwocie rabatu koszykowego plus `discount.amount`, bez nich 0), `totals` (liczone), `status` (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`; po złożeniu `new`; cykl po
 opłaceniu: `docs/features/order-management/spec.md`), `idempotencyKey`, `requestFingerprint`,
@@ -429,7 +429,7 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
 }
 ```
 
-- Powtórzenie złożenia (200) zwraca to samo zamówienie, także ten sam `accessToken`.
+- Powtórzenie złożenia (200) zwraca to samo zamówienie z bieżącym `accessToken` (nowym po poprawie adresu e-mail, `order-edit`, E10).
 
 - Token wysłany do `POST /api/v1/orders` i niepoprawny: 401 (jak koszyk gościa). Token poprawny nie zmienia
   endpointu gościa (klient używa `/me/orders`).

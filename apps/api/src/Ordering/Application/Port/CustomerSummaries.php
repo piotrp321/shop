@@ -29,4 +29,10 @@ interface CustomerSummaries
      * @param int $gross the gross total of the order, in grosze
      */
     public function addPayment(string $customerId, OrderId $orderId, int $gross): void;
+
+    /**
+     * A staff member corrected the contact of an order of the customer (docs/features/order-edit/spec.md, E8), in the
+     * transaction of the caller (ChangeOrderDetails): it becomes the customer's when the order is the customer's newest.
+     */
+    public function changeContact(string $customerId, OrderId $orderId, Contact $contact): void;
 }

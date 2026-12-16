@@ -196,7 +196,7 @@ final readonly class PlaceOrderHandler
             $this->addressBook->save($customerId, $contact->fullName(), $contact->phone(), $address->street(), $address->postalCode(), $address->city());
         }
 
-        $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing, $pickupPoint, $quote->cartPromotion, $quote->freeDelivery);
+        $order = Order::place($id, $number, $owner, $owner->isGuest() ? AccessToken::generate() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing, $pickupPoint, $quote->cartPromotion, $quote->freeDelivery);
         $this->orders->add($order);
         $this->unpaidOrders->claim($order->id(), $command->clientAddress, $identity, $order->expiryDueAt());
         $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
@@ -268,14 +268,6 @@ final readonly class PlaceOrderHandler
         $shares = 0 === $costGross ? [] : $this->prices->deliveryShares($costGross, $goodsByRate);
 
         return [OrderDelivery::of($method->methodId, $method->name, $method->trackingUrlTemplate, $costGross, $shares, $goods->currency()), $method->toPickupPoint];
-    }
-
-    /**
-     * 32 random bytes in base64url without padding: the guest's key to the order, like the id of a guest cart.
-     */
-    private static function newAccessToken(): AccessToken
-    {
-        return AccessToken::fromString(rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
     }
 
     /**

@@ -37,7 +37,7 @@ Poza zakresem:
 - zwrot pieniędzy u dostawcy płatności (dostawcy są udawani); system tylko śledzi zwrot ręczny (P3);
 - zwroty płatności oznaczane przez Payment (po terminie, po anulowaniu, podwójne) opisuje
   `docs/features/payment/spec.md`, „Zwroty płatności w panelu”; tu tylko zwroty Ordering;
-- edycja pozycji, adresu albo danych kontaktowych zamówienia;
+- edycja pozycji, ilości i metody dostawy zamówienia (dane kontaktowe, adres, punkt odbioru i dane do faktury przed wysyłką: `docs/features/order-edit/spec.md`);
 - anulowanie zamówienia przez klienta w sklepie;
 - przyjęcie na stan w kilku częściach (jedno przyjęcie na zwrot) i zwrot towaru bez rejestracji zwrotu;
 - historia zamówień gościa (zamówienie gościa nie jest wiązane z kontem, CHECKOUT P10);

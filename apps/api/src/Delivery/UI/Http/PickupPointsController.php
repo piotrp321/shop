@@ -44,7 +44,15 @@ final readonly class PickupPointsController
     )]
     public function __invoke(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] PickupPointsQuery $query): JsonResponse
     {
-        $views = $this->queryBus->dispatch(new SearchPickupPoints($query->query))->last(HandledStamp::class)?->getResult();
+        return self::search($this->queryBus, $query);
+    }
+
+    /**
+     * The answer of the search, the same for the checkout and the panel.
+     */
+    public static function search(MessageBusInterface $queryBus, PickupPointsQuery $query): JsonResponse
+    {
+        $views = $queryBus->dispatch(new SearchPickupPoints($query->query))->last(HandledStamp::class)?->getResult();
         \assert(\is_array($views));
         $items = [];
         foreach ($views as $view) {

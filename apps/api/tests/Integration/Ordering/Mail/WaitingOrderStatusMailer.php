@@ -64,6 +64,12 @@ final readonly class WaitingOrderStatusMailer implements OrderStatusMailer
         $this->wait();
     }
 
+    public function sendAccessLink(OrderView $order): void
+    {
+        $this->inner->sendAccessLink($order);
+        $this->wait();
+    }
+
     private function wait(): void
     {
         $deadline = Monotonic::seconds() + $this->timeoutSeconds;
