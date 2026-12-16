@@ -141,7 +141,9 @@ const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 // The operations of the header of the order: the transitions the API allows and the work to finish (refunds, the tracking number, restocking).
 // The refunds and restocks of the returns are the actions in the rows of „Zwroty”.
-const hasActions = computed(() => actions.value.length > 0 || cancellationRefundToDo.value || canChangeTrackingNumber.value);
+// The correction of the details (docs/features/order-edit/spec.md): the API says whether this staff member may make it now.
+const canEditDetails = computed(() => order.value?.canEditDetails ?? false);
+const hasActions = computed(() => actions.value.length > 0 || cancellationRefundToDo.value || canChangeTrackingNumber.value || canEditDetails.value);
 const refundableReturns = computed(() => returnRefundsToDo.value.map((item) => item.returnId));
 const restockableReturns = computed(() => returnsToRestock.value.map((item) => item.returnId));
 // The documents „Faktury” read, for the corrections of the returns.
@@ -904,6 +906,18 @@ function statusName(status: string | undefined): string {
                 @click="openTracking($event.currentTarget)"
               >
                 {{ trackingActionLabel }}
+              </Button>
+              <Button
+                v-if="canEditDetails && order"
+                as-child
+                variant="secondary"
+              >
+                <RouterLink
+                  data-testid="edit-details"
+                  :to="{ name: 'order-details-edit', params: { orderId: order.orderId } }"
+                >
+                  Edytuj dane
+                </RouterLink>
               </Button>
             </div>
           </div>

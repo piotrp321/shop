@@ -143,4 +143,34 @@ describe("OrderTimeline", () => {
     expect(wrapper.get("[data-testid=history-restock-title]").text()).toBe("Przyjęto na stan towar zwrotu 2");
     expect(wrapper.findAll("[data-testid=history-restock-line]").map((line) => line.text())).toEqual(["Buty (czarne, 42): 1 z 2", "Bidon: 0 z 1"]);
   });
+
+  it("shows a correction of the details: who, when and every field as „pole: przed → po”, with „—” for none", () => {
+    const wrapper = mount(OrderTimeline, {
+      props: {
+        timeline: [
+          change({ from: null, to: "new", actorType: "customer", staffUsername: null }),
+          {
+            type: "details",
+            occurredAt: "2026-11-05T13:00:00+00:00",
+            staffId: "s1",
+            staffUsername: "ola",
+            changes: [
+              { field: "email", before: "jan@example.com", after: "anna@example.com" },
+              { field: "billingType", before: null, after: "company" },
+              { field: "city", before: null, after: null },
+            ],
+          },
+        ],
+      },
+    });
+
+    const entry = wrapper.get("[data-testid=history-details]");
+    expect(entry.text()).toContain("Zmiana danych");
+    expect(entry.get("[data-testid=history-actor]").text()).toBe("ola");
+    expect(entry.findAll("[data-testid=history-details-change]").map((line) => line.text())).toEqual([
+      "E-mail: jan@example.com → anna@example.com",
+      "Faktura dla: — → Firma",
+      "Miejscowość: — → —",
+    ]);
+  });
 });
