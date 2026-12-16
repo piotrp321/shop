@@ -69,7 +69,7 @@ final class CustomerTextRows
     private static function answered(array $cases, string $operation): array
     {
         return self::CHANGE === $operation
-            ? array_map(static fn (array $case): array => [$case[0], $case[1], 201 === $case[2] ? 200 : $case[2], $case[3]], $cases)
+            ? OrderingTextRows::changed($cases)
             : $cases;
     }
 }

@@ -115,7 +115,7 @@ final class OrderingTextRows
             empty: 'Adres e-mail jest wymagany.',
             forbidden: self::EMAIL,
             wrongType: self::EMAIL,
-            cases: self::emailCases(),
+            cases: self::changed(self::emailCases()),
             stored: TextRow::column(\sprintf(self::ORDER, 'email'), $id));
         yield TextRow::required($operation, $staff, 'paidOrder', 'fullName', 'Anna Nowak', $body,
             empty: 'Imię i nazwisko są wymagane.',
@@ -136,16 +136,16 @@ final class OrderingTextRows
             empty: 'Numer telefonu jest wymagany.',
             forbidden: self::PHONE,
             wrongType: self::PHONE,
-            cases: self::phoneCases(),
+            cases: self::changed(self::phoneCases()),
             stored: TextRow::column(\sprintf(self::ORDER, 'phone'), $id));
         yield TextRow::format($operation, $staff, 'paidOrder', 'postalCode', $body,
             empty: 'Kod pocztowy jest wymagany.',
             forbidden: self::POSTAL_CODE,
             wrongType: self::POSTAL_CODE,
-            cases: self::postalCodeCases(),
+            cases: self::changed(self::postalCodeCases()),
             stored: TextRow::column(\sprintf(self::ORDER, 'postal_code'), $id));
 
-        yield from self::billingDetails([$operation => [$staff, 'paidOrder', $body]], [], $id);
+        yield from self::billingDetails([$operation => [$staff, 'paidOrder', $body]], [], $id, changes: true);
     }
 
     /**
@@ -155,10 +155,11 @@ final class OrderingTextRows
      * @param array<string, array{InputCase::CUSTOMER|InputCase::STAFF|null, string, array<string, mixed>}> $operations
      * @param array<string, string>                                                                         $headers
      * @param array<string, string>                                                                         $id
+     * @param bool                                                                                          $changes    the operations change an order (200), not place it (201)
      *
      * @return iterable<TextRow>
      */
-    private static function billingDetails(array $operations, array $headers, array $id): iterable
+    private static function billingDetails(array $operations, array $headers, array $id, bool $changes = false): iterable
     {
         $billing = ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'];
         $stored = static fn (string $key): \Closure => TextRow::column(\sprintf(self::ORDER, "billing_details->>'$key'"), $id);
@@ -185,13 +186,13 @@ final class OrderingTextRows
                 empty: 'Kod pocztowy jest wymagany.',
                 forbidden: self::POSTAL_CODE,
                 wrongType: self::POSTAL_CODE,
-                cases: self::postalCodeCases(),
+                cases: $changes ? self::changed(self::postalCodeCases()) : self::postalCodeCases(),
                 stored: $stored('postalCode'), headers: $headers);
             yield TextRow::format($operation, $token, $fixture, 'billingDetails.nip', $body,
                 empty: 'NIP jest wymagany dla firmy.',
                 forbidden: $nip,
                 wrongType: $nip,
-                cases: self::nipCases(),
+                cases: $changes ? self::changed(self::nipCases()) : self::nipCases(),
                 stored: $stored('nip'), headers: $headers);
         }
     }
@@ -370,5 +371,17 @@ final class OrderingTextRows
             phrase: '{orderName}', record: '{orderId}', items: 'items', id: 'orderId', count: 'total.value');
         yield TextRow::phrase('GET /api/v1/admin/customers', $staff, 'searchedCustomer', 'Szczęsna', $customers, $customers,
             phrase: '{customerName}', record: '{customerId}', items: 'items', id: 'customerId', count: 'total.value');
+    }
+
+    /**
+     * The cases of a placed order (201) as a change of the order answers them (200).
+     *
+     * @param list<array{string, string, int, string}> $cases
+     *
+     * @return list<array{string, string, int, string}>
+     */
+    public static function changed(array $cases): array
+    {
+        return array_map(static fn (array $case): array => [$case[0], $case[1], 201 === $case[2] ? 200 : $case[2], $case[3]], $cases);
     }
 }

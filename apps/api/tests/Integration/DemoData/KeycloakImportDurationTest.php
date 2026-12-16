@@ -39,7 +39,7 @@ final class KeycloakImportDurationTest extends KernelTestCase
         $port = $this->startSlowServer();
         $factory = self::getContainer()->get('test.'.KeycloakAdminFactory::class);
         self::assertInstanceOf(KeycloakAdminFactory::class, $factory);
-        $admin = $factory->connect('http://127.0.0.1:'.$port, 'admin', 'secret');
+        $admin = $factory->connect('http://127.0.0.1:'.$port, 'admin');
 
         // The import of the generator itself (not a request made by hand): it must go through the client of the factory.
         $account = new GeneratedAccount('0b1c2d3e-0000-4000-8000-000000000001', 1, 'a@example.com', 'a@example.com', 'Ala', 'Nowak', false, new Person('Ala', 'Nowak', true, 'ala.nowak', 'example.com', '500100100', 'Prosta 1', '00-001', 'Warszawa'));

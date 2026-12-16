@@ -3,8 +3,8 @@
 # (`make -C infra/k8s check`, step bootstrap, runs it: docker run ... ubuntu:26.04 sh /repo/infra/k8s/tests/bootstrap/test.sh).
 #
 # Real in the container: the checks (root, os-release, versions), every file the script writes (/etc/apt/apt.conf.d,
-# /etc/sysctl.d, /etc/rancher/k3s, /var/lib/shop-bootstrap), the ordering and the idempotence of the steps.
-# Stubbed (they need the network, the kernel or a running cluster): apt-get, sysctl, ufw, curl (the installer of k3s, which
+# /etc/sysctl.d, /etc/apparmor.d, /etc/rancher/k3s, /var/lib/shop-bootstrap), the ordering and the idempotence of the steps.
+# Stubbed (they need the network, the kernel or a running cluster): apt-get, sysctl, apparmor_parser, ufw, curl (the installer of k3s, which
 # only leaves a stub k3s behind), k3s (its kubectl logs the calls and answers what the script asks for).
 set -u
 
@@ -36,6 +36,10 @@ case "$1" in
   -n) cat "$state" ;;
   -w) echo "sysctl $*" >> /tmp/fake/log; echo "${2#*=}" > "$state" ;;
 esac
+STUB
+cat > "$bin/apparmor_parser" << 'STUB'
+#!/bin/sh
+echo "apparmor_parser $*" >> /tmp/fake/log
 STUB
 cat > "$bin/systemctl" << 'STUB'
 #!/bin/sh
@@ -97,7 +101,7 @@ data:
   tls.key: $KEY_MATERIAL
 YAML
 
-touched_files="/etc/apt/apt.conf.d/20auto-upgrades /etc/sysctl.d/90-shop.conf /etc/rancher/k3s/config.yaml /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf /var/lib/shop-bootstrap/sealed-secrets.pem"
+touched_files="/etc/apt/apt.conf.d/20auto-upgrades /etc/sysctl.d/90-shop.conf /etc/apparmor.d/k3s-runc /etc/rancher/k3s/config.yaml /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf /var/lib/shop-bootstrap/sealed-secrets.pem"
 clean_system() {
   for file in $touched_files; do rm -f "$file"; done
   rm -f "$fake/log" "$fake/state/"* "$bin/k3s"
@@ -165,6 +169,8 @@ if [ "$(grep -c '^systemctl restart systemd-journald$' "$fake/log")" -eq 1 ]; th
 if [ "$status" -eq 0 ]; then ok "the first run ends with exit 0"; else fail "first run" "status $status: $(tail -n 15 "$fake/out")"; fi
 if grep -q 'APT::Periodic::Unattended-Upgrade "1";' /etc/apt/apt.conf.d/20auto-upgrades; then ok "automatic security updates are configured"; else fail "unattended" "missing"; fi
 if [ "$(cat /etc/sysctl.d/90-shop.conf)" = "vm.max_map_count=262144" ] && [ "$(cat "$fake/state/max_map_count")" = 262144 ]; then ok "vm.max_map_count is set now and kept in /etc/sysctl.d"; else fail "sysctl" "wrong"; fi
+if grep -qx 'profile k3s-runc /var/lib/rancher/k3s/data/\*/bin/runc flags=(unconfined) {' /etc/apparmor.d/k3s-runc && grep -qx 'apparmor_parser -r /etc/apparmor.d/k3s-runc' "$fake/log" \
+  && [ "$(grep -n -e '^apparmor_parser' -e '^installer ' "$fake/log" | head -n 1 | cut -d: -f2 | cut -d' ' -f1)" = apparmor_parser ]; then ok "the runc of k3s has its unconfined AppArmor profile, loaded before k3s is installed"; else fail "apparmor" "$(cat /etc/apparmor.d/k3s-runc 2>&1; grep -e apparmor -e installer "$fake/log")"; fi
 rules="$(cat "$fake/state/ufw-rules")"
 for rule in "default deny incoming" "allow 22/tcp" "allow 6443/tcp" "--force enable"; do
 if   printf '%s\n' "$rules" | grep -qxF -- "$rule"; then ok "ufw: $rule"; else fail "ufw" "no '$rule' in: $rules"; fi
