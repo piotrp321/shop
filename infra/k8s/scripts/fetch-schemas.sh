@@ -9,6 +9,7 @@
 # schemas/crds/<group>/<kind>_<version>.json                                     the CRDs of Traefik, Argo CD, the Helm controller
 #                                                                                of k3s, Alloy and the Prometheus operator (datreeio/CRDs-catalog)
 #
+# schemas/LICENSE-* are the license files of both sources at the same commits (schemas/README.md names the authors).
 # Both sources are pinned to a commit. The previous files of the version are removed first, so a kind no longer listed disappears.
 set -eu
 
@@ -53,4 +54,6 @@ done
 for file in $crd_files; do
   fetch "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$CRDS_CATALOG_COMMIT/$file.json" "crds/$file.json"
 done
+fetch "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/$KUBERNETES_SCHEMAS_COMMIT/LICENSE" LICENSE-kubernetes-json-schema
+fetch "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$CRDS_CATALOG_COMMIT/LICENSE" LICENSE-CRDs-catalog
 echo "fetch-schemas: ok ($out)"

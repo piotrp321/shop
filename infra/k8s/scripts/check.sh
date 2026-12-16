@@ -261,7 +261,7 @@ do_kubeconform() {
     echo "$output" | sed "s/^/$case_name: /"
   done
   # The errors that must stay errors: a kind with no schema in the repository, and a field the schema does not know.
-  printf 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: x\n' > "$work/no-schema.yaml"
+  printf 'apiVersion: v1\nkind: NonexistentTestResource\nmetadata:\n  name: x\n' > "$work/no-schema.yaml"
   if output="$(kubeconform_strict "/cache/render-$$/no-schema.yaml" 2>&1)" || ! echo "$output" | grep -q 'could not find schema'; then
     echo "kubeconform: a kind without a schema is not an error: $output" >&2
     return 1
