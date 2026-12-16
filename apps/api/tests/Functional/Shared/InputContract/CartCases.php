@@ -35,6 +35,7 @@ final class CartCases
         ];
         foreach ($points as $label => [$invalid, $title]) {
             yield InputCase::query(self::PICKUP_POINTS, null, InputContractFixtures::NONE, 'query', $label, 'query=Kra', $invalid, [['query', $title]]);
+            yield InputCase::query('GET /api/v1/admin/pickup-points', InputCase::STAFF, InputContractFixtures::NONE, 'query', $label, 'query=Kra', $invalid, [['query', $title]]);
         }
 
         $discountCode = 'Kod rabatowy musi być tekstem.';

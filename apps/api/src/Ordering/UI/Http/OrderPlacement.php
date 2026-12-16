@@ -76,7 +76,7 @@ final readonly class OrderPlacement
      *
      * @return array{type: string, name: string, nip: ?string, street: string, postalCode: string, city: string}|null
      */
-    private static function billingDetails(mixed $value): ?array
+    public static function billingDetails(mixed $value): ?array
     {
         if (null === $value) {
             return null;

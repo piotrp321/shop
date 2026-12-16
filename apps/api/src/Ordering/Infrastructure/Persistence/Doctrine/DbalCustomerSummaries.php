@@ -78,6 +78,20 @@ final readonly class DbalCustomerSummaries implements CustomerSummaries, Custome
         );
     }
 
+    public function changeContact(string $customerId, OrderId $orderId, Contact $contact): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE ordering_customer SET email = :email, full_name = :full_name, phone = :phone WHERE customer_id = :customer AND last_order_id = CAST(:order AS uuid)',
+            [
+                'customer' => $customerId,
+                'order' => $orderId->toString(),
+                'email' => $contact->email()->toString(),
+                'full_name' => $contact->fullName(),
+                'phone' => $contact->phone(),
+            ],
+        );
+    }
+
     public function addPayment(string $customerId, OrderId $orderId, int $gross): void
     {
         // A customer without a row has orders written past the commands (the generator): the row

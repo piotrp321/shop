@@ -9,6 +9,7 @@ use App\Ordering\Application\Event\OrderReturned;
 use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\NotificationKind;
+use App\Ordering\Domain\GuestOrderEmailCorrected;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
@@ -36,7 +37,8 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * An order whose personal data the retention removed (Contact::isAnonymized; docs/features/privacy/spec.md) has no
  * address: its event sends nothing and claims nothing. The ledgers (config/services.yaml): ordering.notification_ledger
  * by order, ordering.return_notification_ledger by return (an order has many returns, each with its email),
- * ordering.return_request_notification_ledger by request.
+ * ordering.return_request_notification_ledger by request, ordering.access_link_notification_ledger by correction of
+ * the address of a guest order.
  */
 final readonly class NotificationSender
 {
@@ -45,17 +47,21 @@ final readonly class NotificationSender
 
     private OnceSender $onceByRequest;
 
+    private OnceSender $onceByCorrection;
+
     public function __construct(
         private OrderRepository $orders,
         private ReturnRequestRepository $requests,
         NotificationLedger $notifications,
         NotificationLedger $returnNotifications,
         NotificationLedger $requestNotifications,
+        NotificationLedger $accessLinkNotifications,
         private Clock $clock,
     ) {
         $this->once = new OnceSender($notifications);
         $this->onceByReturn = new OnceSender($returnNotifications);
         $this->onceByRequest = new OnceSender($requestNotifications);
+        $this->onceByCorrection = new OnceSender($accessLinkNotifications);
     }
 
     /**
@@ -118,9 +124,29 @@ final readonly class NotificationSender
     }
 
     /**
+     * The new link of a guest order after a correction of its address, once per correction (so a later correction
+     * sends it again). It goes to the address and with the token the order has when it is sent: of two corrections in
+     * a row, both emails carry the last ones, never an old address or a token that no longer opens the order.
+     *
+     * @param \Closure(Order): void $send sends the email; a failure of the mail transport is thrown
+     *
+     * @throws UnrecoverableMessageHandlingException the order does not exist; the message goes to `failed`
+     * @throws RecoverableMessageHandlingException   another handler holds the sending; retried after its lease
+     * @throws \Throwable                            what $send threw; the claim is released and Messenger retries
+     */
+    public function sendOnceForCorrection(GuestOrderEmailCorrected $event, \Closure $send): void
+    {
+        $order = $this->order($event);
+        if ($order->contact()->isAnonymized()) {
+            return;
+        }
+        $this->onceByCorrection->send($event->orderId.'/'.$event->position, NotificationKind::AccessLink->value, $this->clock->now(...), static fn () => $send($order));
+    }
+
+    /**
      * @throws UnrecoverableMessageHandlingException
      */
-    private function order(OrderPlaced|OrderPaid|OrderCancelled|OrderShipped|OrderReturned|ReturnRequestSubmitted|ReturnRequestRejected $event): Order
+    private function order(GuestOrderEmailCorrected|OrderPlaced|OrderPaid|OrderCancelled|OrderShipped|OrderReturned|ReturnRequestSubmitted|ReturnRequestRejected $event): Order
     {
         try {
             return $this->orders->get(OrderId::fromString($event->orderId));

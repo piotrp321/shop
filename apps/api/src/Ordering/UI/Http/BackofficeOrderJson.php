@@ -8,6 +8,7 @@ use App\Ordering\Application\Port\CatalogImage;
 use App\Ordering\Application\Query\BackofficeOrderList;
 use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\View\BackofficeOrderView;
+use App\Ordering\Application\View\OrderDetailsChangeView;
 use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderNoteView;
 use App\Ordering\Application\View\OrderReturnView;
@@ -26,14 +27,14 @@ use App\Shared\UI\Http\BoundedCountResponse;
 final class BackofficeOrderJson
 {
     /**
-     * @param list<StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView> $timeline           the history, the returns, their restocks and the internal notes, oldest first
-     * @param list<string>                                                           $allowedTransitions the transitions of the status the staff member may make
-     * @param list<ReturnRequestView>                                                $returnRequests     the requests of the customer, by their number
-     * @param array<string, CatalogImage>                                            $images             the images of the products of the lines by variant id
+     * @param list<StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView|OrderDetailsChangeView> $timeline           the history, the returns, their restocks, the changes of the details and the internal notes, oldest first
+     * @param list<string>                                                                                  $allowedTransitions the transitions of the status the staff member may make
+     * @param list<ReturnRequestView>                                                                       $returnRequests     the requests of the customer, by their number
+     * @param array<string, CatalogImage>                                                                   $images             the images of the products of the lines by variant id
      *
      * @return array<string, mixed>
      */
-    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn, array $returnRequests, array $images): array
+    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn, bool $canEditDetails, array $returnRequests, array $images): array
     {
         $refund = $order->refund;
         $restocked = [];
@@ -144,7 +145,9 @@ final class BackofficeOrderJson
             'canCompleteRefund' => $canCompleteRefund,
             'canChangeTrackingNumber' => $canChangeTrackingNumber,
             'canRestockReturn' => $canRestockReturn,
-            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView $entry): array => match (true) {
+            'canEditDetails' => $canEditDetails,
+            'emailChangeable' => $order->emailChangeable,
+            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView|OrderDetailsChangeView $entry): array => match (true) {
                 $entry instanceof OrderNoteView => [
                     'type' => 'note',
                     'noteId' => $entry->noteId,
@@ -161,6 +164,13 @@ final class BackofficeOrderJson
                     'staffId' => $entry->staffId,
                     'staffUsername' => $entry->staffUsername,
                     'note' => $entry->note,
+                ],
+                $entry instanceof OrderDetailsChangeView => [
+                    'type' => 'details',
+                    'occurredAt' => self::utc($entry->occurredAt),
+                    'staffId' => $entry->staffId,
+                    'staffUsername' => $entry->staffUsername,
+                    'changes' => $entry->changes,
                 ],
                 $entry instanceof ReturnRestockView => ['type' => 'restock', 'returnId' => $entry->returnId, 'sequence' => $entry->returnSequence, ...self::restock($entry)],
                 default => ['type' => 'status', ...self::change($entry)],
