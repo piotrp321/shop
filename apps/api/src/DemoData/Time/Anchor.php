@@ -31,9 +31,17 @@ final class Anchor
         }
 
         try {
-            return new \DateTimeImmutable($option, $utc)->setTimezone($utc);
+            $moment = new \DateTimeImmutable($option, $utc);
         } catch (\Exception $e) {
             throw new \InvalidArgumentException(\sprintf('The anchor "%s" is not a date.', $option), 0, $e);
         }
+
+        // A date that does not exist (2026-02-30) is not an error of the parser: it rolls over and only warns.
+        $errors = \DateTimeImmutable::getLastErrors();
+        if (false !== $errors && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
+            throw new \InvalidArgumentException(\sprintf('The anchor "%s" is not a date.', $option));
+        }
+
+        return $moment->setTimezone($utc);
     }
 }

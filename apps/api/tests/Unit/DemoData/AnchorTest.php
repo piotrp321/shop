@@ -51,6 +51,8 @@ final class AnchorTest extends TestCase
     {
         yield 'now' => ['now'];
         yield 'relative' => ['-1 day'];
+        yield 'a date that does not exist' => ['2026-02-30'];
+        yield 'a time that does not exist' => ['2026-01-05T25:00:00Z'];
         yield 'with a space' => ['2026-01-05 12:30:00'];
     }
 

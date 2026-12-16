@@ -18,10 +18,10 @@ final class StaffNotes
         'Nie udało się skontaktować z klientem.',
     ];
     private const array REFUND = [
-        'Zwrot środków przelewem.',
-        'Zwrot na kartę płatniczą klienta.',
+        'Zwrot rozliczony.',
         'Zwrot środków zrealizowany w całości.',
-        'Zwrot po potwierdzeniu przez księgowość.',
+        'Zwrot rozliczony po weryfikacji płatności.',
+        'Zwrot zaksięgowany.',
     ];
 
     private function __construct()
