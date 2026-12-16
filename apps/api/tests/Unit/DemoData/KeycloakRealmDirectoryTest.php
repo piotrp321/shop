@@ -74,19 +74,36 @@ final class KeycloakRealmDirectoryTest extends TestCase
     public function testAnImportBatchRefusedWithA401IsSentAgainWithANewToken(): void
     {
         $json = ['response_headers' => ['content-type: application/json']];
-        $client = new MockHttpClient([
+        $answers = [
             new MockResponse('{"access_token":"old","expires_in":300}', $json),
             new MockResponse('{"error":"expired"}', ['http_code' => 401] + $json),
             new MockResponse('{"access_token":"new","expires_in":300}', $json),
             new MockResponse('{"added":1,"results":[]}', $json),
-        ], 'http://keycloak.test');
+        ];
+        $sent = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$answers, &$sent): MockResponse {
+            $headers = implode("\n", \is_array($options['headers']) ? $options['headers'] : []);
+            $sent[] = [$method, $url, 1 === preg_match('/Bearer (\w+)/', $headers, $token) ? $token[1] : null, $options['body']];
+
+            return array_shift($answers) ?? throw new \LogicException('More requests than prepared answers.');
+        });
         $directory = new KeycloakRealmDirectory(KeycloakAdminSession::administrator($client, 'http://keycloak.test', 'admin', 'secret'), 'shop');
         $account = new GeneratedAccount('0b1c2d3e-0000-4000-8000-000000000001', 1, 'a@example.com', 'a@example.com', 'Ala', 'Nowak', false, new Person('Ala', 'Nowak', true, 'ala.nowak', 'example.com', '500100100', 'Prosta 1', '00-001', 'Warszawa'));
 
         $outcomes = iterator_to_array($directory->import([[$account]], 'customers', 1), false);
 
         self::assertCount(1, $outcomes);
-        self::assertSame(4, $client->getRequestsCount());
+        self::assertNull($outcomes[0]->rejectedWith);
+        self::assertSame(1, $outcomes[0]->added);
+        self::assertCount(4, $sent);
+        [, $firstUrl, $firstToken, $firstBody] = $sent[1];
+        [$method, $secondUrl, $secondToken, $secondBody] = $sent[3];
+        self::assertSame('POST', $method);
+        self::assertSame('http://keycloak.test/admin/realms/shop/partialImport', $firstUrl);
+        self::assertSame($firstUrl, $secondUrl);
+        self::assertSame($firstBody, $secondBody);
+        self::assertSame('old', $firstToken);
+        self::assertSame('new', $secondToken);
     }
 
     public function testATokenRefusedAgainAfterTheRenewalIsAnError(): void

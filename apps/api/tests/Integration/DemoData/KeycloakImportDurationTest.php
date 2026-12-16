@@ -49,6 +49,8 @@ final class KeycloakImportDurationTest extends KernelTestCase
         $outcomes = iterator_to_array($directory->import([[$account]], 'customers', 1), false);
 
         self::assertCount(1, $outcomes);
+        self::assertNull($outcomes[0]->rejectedWith);
+        self::assertSame(0, $outcomes[0]->added);
         self::assertGreaterThan(6.0, Monotonic::seconds() - $started, 'The answer must have taken longer than the 5 s of the shared client.');
     }
 
