@@ -70,6 +70,7 @@ final readonly class BackofficeOrderView
         public array $transitionEffects,
         public bool $detailsChangeable,
         public array $detailsHistory,
+        public bool $emailChangeable,
     ) {
     }
 
@@ -130,6 +131,7 @@ final readonly class BackofficeOrderView
             array_map(static fn (StaffTransition $transition): TransitionEffectsView => TransitionEffectsView::of($order, $transition, $now), $order->status()->allowedStaffTransitions()),
             $order->detailsChangeable(),
             array_map(OrderDetailsChangeView::of(...), $order->detailsHistory()),
+            $order->emailChangeable(),
         );
     }
 

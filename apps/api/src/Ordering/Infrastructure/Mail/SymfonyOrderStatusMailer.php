@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Infrastructure\Mail;
 
+use App\Ordering\Application\AccessLinkText;
 use App\Ordering\Application\OrderCancelledByStaffText;
 use App\Ordering\Application\OrderCancelledText;
 use App\Ordering\Application\OrderShippedText;
@@ -20,7 +21,7 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 /**
- * Sends the emails about the payment, the shipment, the cancellation, the return and the return requests as plain text through the mail transport, synchronously,
+ * Sends the emails about the payment, the shipment, the cancellation, the return, the return requests and the new link of a guest order as plain text through the mail transport, synchronously,
  * like SymfonyOrderConfirmationMailer (no message bus, so a transport failure reaches the caller).
  */
 final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
@@ -33,6 +34,7 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
         private OrderShippedText $orderShipped,
         private ReturnReceivedText $returnReceived,
         private ReturnRequestText $returnRequest,
+        private AccessLinkText $accessLink,
         private OrderStatusLink $link,
         #[Autowire('%env(MAILER_FROM)%')]
         private string $from,
@@ -72,6 +74,11 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
     public function sendReturnRequestRejected(OrderView $order, ReturnRequestView $request): void
     {
         $this->send($order, $this->returnRequest->rejectedSubject($request), $this->returnRequest->rejectedBody($order, $request));
+    }
+
+    public function sendAccessLink(OrderView $order): void
+    {
+        $this->send($order, $this->accessLink->subject($order), $this->accessLink->body($order));
     }
 
     private function send(OrderView $order, string $subject, string $body): void

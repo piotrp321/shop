@@ -241,9 +241,16 @@ const crumbs = computed(() => [
                     :data-testid="`${field.key}-input`"
                     :autocomplete="field.autocomplete"
                     :inputmode="field.inputmode"
+                    :disabled="field.key === 'email' && !view.emailChangeable"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
                   />
+                </template>
+                <template
+                  v-if="field.key === 'email' && !view.emailChangeable"
+                  #hint
+                >
+                  <span data-testid="email-locked-hint">E-mail zamówienia gościa poprawisz po jego opłaceniu: gość płaci linkiem wysłanym na obecny adres.</span>
                 </template>
               </FormField>
             </div>

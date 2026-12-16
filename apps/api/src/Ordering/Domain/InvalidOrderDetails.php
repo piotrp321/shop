@@ -45,6 +45,11 @@ final class InvalidOrderDetails extends \DomainException implements InvalidInput
         return new self('pickupPointId', 'Wybierz dostępny punkt odbioru.');
     }
 
+    public static function guestEmailBeforePayment(): self
+    {
+        return new self('email', 'E-mail zamówienia gościa można poprawić dopiero po jego opłaceniu.');
+    }
+
     public static function billingForPickupPoint(): self
     {
         return new self('billingDetails', 'Przy odbiorze w punkcie podaj dane do faktury.');

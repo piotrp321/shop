@@ -23,7 +23,8 @@ wystawionej faktury robi `docs/features/invoicing/spec.md`, D7).
 | E6 | Historia: zmiana dopisuje do agregatu wpis `OrderDetailsChange` (chwila, pracownik: `sub` i nazwa, lista zmienionych pól z wartością przed i po), widoczny na osi czasu zamówienia w panelu jako „Zmiana danych”. Żądanie bez żadnej zmiany (wartości po normalizacji równe zapisanym) nie zapisuje nic i nie podnosi wersji (200). |
 | E7 | Dane osobowe wpisu (wartości przed i po) są tylko w bazie i w odpowiedzi panelu dla `orders.view` (ci sami pracownicy widzą bieżące dane zamówienia). Nie trafiają do zdarzeń, wiadomości, komunikatów wyjątków ani logów. Retencja (`DbalOrderPersonalData`, ta sama partia co zamówienie) zostawia we wpisach zamówień rzeczywistych tylko nazwy pól, czas i pracownika (privacy P1). |
 | E8 | Faktura: powstaje przy wysyłce z bieżących danych zamówienia (`QueryBusInvoicedOrders`), więc zmiana przed wysyłką nie wymaga korekty. Model klientów panelu: gdy zmieniane zamówienie jest najnowszym zamówieniem klienta (`ordering_customer.last_order_id`), kopia kontaktu klienta zmienia się w tej samej transakcji. Wyszukiwanie listy zamówień czyta kolumny zamówienia, więc znajduje nowe dane od razu. Odcisk żądania złożenia (`request_fingerprint`) się nie zmienia: powtórzenie złożenia z tym samym kluczem i treścią daje dalej 200. |
-| E9 | Powiadomienie klienta: decyzja właściciela (sekcja „Otwarte”). |
+| E9 | Powiadomienie klienta o zmianie danych: decyzja właściciela (sekcja „Otwarte”). Nowy link zamówienia gościa po poprawie adresu e-mail to osobna decyzja (E10). |
+| E10 | E-mail zamówienia gościa (decyzja właściciela z 2026-12-16, wariant A). Stary adres mógł dostać link statusu zamówienia (`checkout`, P11), więc poprawa adresu w zamówieniu `paid` w tej samej transakcji i pod tą samą blokadą zastępuje token dostępu nowym (`AccessToken::generate()`): stary link i stary token przestają działać (404). Zdarzenie `GuestOrderEmailCorrected` (id zamówienia, pozycja wpisu historii, chwila; bez tokenu i adresu) idzie przez outbox do `notifications`, a `SendAccessLink` wysyła na bieżący adres zamówienia e-mail „Link do zamówienia <numer>” z bieżącym linkiem. Dedup po poprawce (`ordering_order_access_link_notification`, klucz `<id zamówienia>/<pozycja>`): każda kolejna poprawa adresu wysyła link ponownie, ponowione zdarzenie nie. W zamówieniu `new` gość płaci tokenem ze złożenia (ciasteczko potwierdzenia w sklepie), więc rzeczywista zmiana e-maila to 422 przy `email` „E-mail zamówienia gościa można poprawić dopiero po jego opłaceniu.”, a pozostałe pola zapisują się normalnie; panel blokuje pole z wyjaśnieniem (`emailChangeable`). Bez rotacji i e-maila: zmiana innych pól, zamówienie klienta (dostęp przez konto), żądanie bez zmiany po normalizacji. Token nie trafia do historii, zdarzeń ani logów. Checkout i płatność się nie zmieniają. |
 
 ## API
 
@@ -44,7 +45,8 @@ wystawionej faktury robi `docs/features/invoicing/spec.md`, D7).
 - Kolejność: token (401), uprawnienie (403), treść (400, 415, 422 pól), zamówienie (404), wersja (409), status
   i retencja (409, E2), zgodność z metodą i punkt (422). Odpowiedź 200: `BackofficeOrder`. Wszystkie odpowiedzi
   `private, no-store`.
-- `BackofficeOrder` ma `canEditDetails` (E3) i na osi czasu wpis `{type: "details", occurredAt, staffId,
+- E-mail zamówienia gościa w statusie `new`: 422 przy `email` (E10), sprawdzane z regułami pól po zgodności z metodą.
+- `BackofficeOrder` ma `canEditDetails` (E3), `emailChangeable` (E10) i na osi czasu wpis `{type: "details", occurredAt, staffId,
   staffUsername, changes: [{field, before, after}]}`; `field`: `email`, `fullName`, `phone`, `street`, `postalCode`,
   `city`, `pickupPoint` (wartość: „nazwa (kod), ulica, kod miejscowość”), `billingType`, `billingName`, `billingNip`,
   `billingStreet`, `billingPostalCode`, `billingCity`; wartość `null` to brak (np. usunięte dane do faktury), a po
@@ -58,6 +60,10 @@ wystawionej faktury robi `docs/features/invoicing/spec.md`, D7).
   PK `(order_id, position)`, klucz obcy do `ordering_order`; wiersze tylko dopisywane, jak historia statusów
   (dopisanie po zapisie wersjonowanym, `DoctrineOrderRepository::save`).
 - Retencja: ta sama instrukcja partii zamienia `changes` wpisów zanonimizowanych zamówień na listę samych nazw pól.
+- Token dostępu zapisuje się razem z danymi (`DoctrineOrderRepository::writeDetails`).
+- Tabela `ordering_order_access_link_notification (correction, kind, claimed_until, sent_at)`, PK `(correction, kind)`,
+  bez klucza obcego (klucz to tekst `<id zamówienia>/<pozycja>`): rejestr `DbalNotificationLedger`
+  (`ordering.access_link_notification_ledger`), czyszczony z danymi demo.
 
 ## Panel
 
@@ -69,6 +75,8 @@ wystawionej faktury robi `docs/features/invoicing/spec.md`, D7).
   ze stanami ładowania, braku wyników i błędu w `aria-live`. Błędy pól z `violations` przy polach; 409 wersji zostawia
   szkic i daje standardowe „Odrzuć moje zmiany i pokaż stan z serwera” (`useFormSafety`), 409 `order-details-not-changeable`
   pokazuje komunikat API z „Wróć do zamówienia”.
+- Pole „E-mail” zamówienia gościa przed opłaceniem jest zablokowane z podpowiedzią „E-mail zamówienia gościa poprawisz
+  po jego opłaceniu: gość płaci linkiem wysłanym na obecny adres.” (`emailChangeable` z API, E10).
 - Po zapisie powrót do szczegółów z komunikatem „Zapisano dane zamówienia.”; bez zmian SaveBar jest nieaktywny.
 - Oś czasu: wpis „Zmiana danych” z pracownikiem i listą „pole: przed → po” (etykiety pól po polsku, brak wartości
   jako „—”).
@@ -82,9 +90,11 @@ wystawionej faktury robi `docs/features/invoicing/spec.md`, D7).
 | Wysyłka i zmiana danych równolegle: jedna wygrywa, druga 409 | `ChangeOrderStatusConcurrencyTest` (forkowani uczestnicy) |
 | Retencja czyści wartości wpisów | `DbalOrderPersonalDataTest` |
 | Kopia kontaktu klienta | `ChangeOrderDetailsEndpointTest` |
-| Formularz, ukrycie akcji, oś czasu | testy Vitest `OrderDetailsFormView`, `OrderDetailView` i `OrderTimeline` |
+| E10: rotacja tokenu (stary 404, nowy 200), zdarzenie bez tokenu i adresu, brak tokenu w historii; 422 e-maila w `new`, zapis pozostałych pól i płatność starym tokenem; brak rotacji i zdarzeń dla innych pól, zamówienia klienta i żądania bez zmiany | `ChangeOrderDetailsEndpointTest` |
+| E10: link na poprawiony adres z bieżącym tokenem, nic na stary adres, ponowne wysłanie po kolejnej poprawie, bez duplikatu po ponowionym zdarzeniu | `SendOrderStatusEmailsFlowTest` (Mailpit), `SendOrderEmailsTest` |
+| Formularz, ukrycie akcji, oś czasu, blokada e-maila | testy Vitest `OrderDetailsFormView`, `OrderDetailView` i `OrderTimeline` |
 
 ## Otwarte
 
 - E9: czy zmiana danych wysyła e-mail do klienta. Rekomendacja: bez e-maila (pracownik poprawia dane na prośbę
-  klienta; e-mail o wysyłce i tak podaje adres, na który poszła paczka).
+  klienta; e-mail o wysyłce i tak podaje adres, na który poszła paczka). Dziś wychodzi tylko link z E10.

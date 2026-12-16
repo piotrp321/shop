@@ -10,6 +10,7 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\MarkOrderPaid;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
+use App\Ordering\Domain\GuestOrderEmailCorrected;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Cart\CartFixture;
@@ -18,6 +19,8 @@ use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -42,7 +45,8 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
     public function testCustomerServiceCorrectsTheDetailsOfAPaidCourierOrderAndTheTimelineShowsTheChange(): void
     {
         [$orderId] = $this->paidOrder();
-        $messages = $this->scalarInt('SELECT count(*) FROM messenger_messages');
+        $oldToken = $this->tokenOf($orderId);
+        $this->clearSentEvents();
 
         $order = $this->change($orderId, ['version' => 2, ...self::COURIER, 'email' => ' Anna.Nowak@example.com ', 'phone' => '+48 601-200-300', 'street' => 'Krótka 2/4', 'billingDetails' => self::BILLING], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'ola'));
 
@@ -67,7 +71,18 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
             ['field' => 'billingPostalCode', 'before' => null, 'after' => '31-000'],
             ['field' => 'billingCity', 'before' => null, 'after' => 'Kraków'],
         ], $details[0]['changes']);
-        self::assertSame($messages, $this->scalarInt('SELECT count(*) FROM messenger_messages'), 'no event and no email');
+        $events = $this->sentEvents();
+        self::assertCount(2, $events, 'only the event of the new address, for `events` and for `notifications`');
+        foreach ($events as $event) {
+            self::assertInstanceOf(GuestOrderEmailCorrected::class, $event);
+            self::assertSame(['orderId', 'position', 'occurredAt'], array_keys(get_object_vars($event)), 'neither the token nor the address');
+            self::assertSame([$orderId, 0], [$event->orderId, $event->position]);
+        }
+        $newToken = $this->tokenOf($orderId);
+        self::assertNotSame($oldToken, $newToken);
+        $this->assertGuestAccess($orderId, $oldToken, 404);
+        $this->assertGuestAccess($orderId, $newToken, 200);
+        self::assertSame(0, $this->scalarInt("SELECT count(*) FROM ordering_order_details_change WHERE changes::text LIKE '%' || ? || '%' OR changes::text LIKE '%' || ? || '%'", [$oldToken, $newToken]), 'no token in the history');
 
         $reread = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertSame($details, $this->detailsEntries($reread), 'the entry is stored');
@@ -95,28 +110,35 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         $this->change($newest, ['version' => 1, ...self::COURIER, 'email' => 'nowy@example.com', 'fullName' => 'Jan Nowak', 'phone' => '601200300'], $token);
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['nowy@example.com', 'Jan Nowak', '+48601200300'], $this->connection->fetchNumeric('SELECT email, full_name, phone FROM ordering_customer WHERE customer_id = ?', [$customerId]));
+        self::assertSame([0, null], [\count($this->sentEvents()), $this->connection->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$newest])], 'an order of a customer has no token and the account is its access');
     }
 
     public function testTheSameDetailsAgainChangeNothingAndKeepTheVersion(): void
     {
         [$orderId] = $this->paidOrder();
+        $token = $this->tokenOf($orderId);
+        $this->clearSentEvents();
 
-        $order = $this->change($orderId, ['version' => 2, ...self::COURIER, 'fullName' => ' Jan Kowalski ', 'phone' => '600 100 200'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        $order = $this->change($orderId, ['version' => 2, ...self::COURIER, 'email' => ' jan@example.com ', 'fullName' => ' Jan Kowalski ', 'phone' => '600 100 200'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(2, $order['version']);
         self::assertSame([], $this->detailsEntries($order));
         self::assertSame(0, $this->scalarInt('SELECT count(*) FROM ordering_order_details_change WHERE order_id = ?', [$orderId]));
+        self::assertSame([$token, 0], [$this->tokenOf($orderId), \count($this->sentEvents())], 'no new token and no email');
     }
 
     public function testAnOrderToAPickupPointTakesAnotherPointOrKeepsItsOwn(): void
     {
         [$orderId, $pointId] = $this->pickupOrder();
         $otherId = $this->point(self::OTHER_POINT);
+        $token = $this->tokenOf($orderId);
+        $this->clearSentEvents();
         $body = ['version' => 2, ...self::COURIER, 'street' => null, 'postalCode' => null, 'city' => null, 'billingDetails' => self::BILLING];
 
         $kept = $this->change($orderId, ['pickupPointId' => null, 'fullName' => 'Anna Nowak'] + $body, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertResponseStatusCodeSame(200);
+        self::assertSame([$token, 0], [$this->tokenOf($orderId), \count($this->sentEvents())], 'other details of a guest order keep its token and send nothing');
         self::assertIsArray($kept['pickupPoint']);
         self::assertSame(self::POINT['code'], $kept['pickupPoint']['code'], 'null keeps the point');
 
@@ -216,6 +238,31 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['new', 2], [$order['status'], $order['version']]);
+    }
+
+    /**
+     * E10: the guest pays a new order with the token of the placement, so its e-mail address waits for the payment;
+     * the other details are corrected and the guest still pays.
+     */
+    public function testTheEmailOfANewGuestOrderIsA422AndItsOtherDetailsAreCorrectedAndItIsStillPaid(): void
+    {
+        [$orderId] = $this->newOrder();
+        $token = $this->tokenOf($orderId);
+        $staff = self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]);
+        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, $staff)['emailChangeable']);
+
+        $refused = $this->change($orderId, ['version' => 1, ...self::COURIER, 'email' => 'anna@example.com', 'fullName' => 'Anna Nowak'], $staff);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([['propertyPath' => 'email', 'title' => 'E-mail zamówienia gościa można poprawić dopiero po jego opłaceniu.']], array_map(static fn (mixed $v): array => \is_array($v) ? ['propertyPath' => $v['propertyPath'] ?? null, 'title' => $v['title'] ?? null] : [], \is_array($refused['violations'] ?? null) ? $refused['violations'] : []));
+        self::assertSame(['jan@example.com', 'Jan Kowalski', 1], $this->connection->fetchNumeric('SELECT email, full_name, version FROM ordering_order WHERE id = ?', [$orderId]), 'nothing changed');
+
+        $order = $this->change($orderId, ['version' => 1, ...self::COURIER, 'fullName' => 'Anna Nowak'], $staff);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['Anna Nowak', 2], [$order['fullName'], $order['version']]);
+        self::assertSame($token, $this->tokenOf($orderId));
+
+        $this->client->request('POST', '/api/v1/orders/'.$orderId.'/payments', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'pay-'.$orderId, 'HTTP_ORDER_ACCESS_TOKEN' => $token], content: '{"provider":"demo-transfer"}');
+        self::assertResponseStatusCodeSame(201);
     }
 
     public function testTheWarehouseMayNotAndThePermissionIsCheckedBeforeTheBodyAndTheOrder(): void
@@ -329,6 +376,41 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         self::assertIsArray($order['timeline']);
 
         return array_values(array_filter($order['timeline'], static fn (mixed $entry): bool => \is_array($entry) && 'details' === ($entry['type'] ?? null)));
+    }
+
+    /**
+     * @return list<object> the messages the last request sent to the outbox (the `test` kernel keeps them in memory)
+     */
+    private function sentEvents(): array
+    {
+        $outbox = self::getContainer()->get('messenger.transport.outbox');
+        self::assertInstanceOf(InMemoryTransport::class, $outbox);
+
+        return array_values(array_map(static fn (Envelope $envelope): object => $envelope->getMessage(), $outbox->getSent()));
+    }
+
+    /**
+     * Forgets what the setup sent: the first request runs in the kernel of the setup.
+     */
+    private function clearSentEvents(): void
+    {
+        $outbox = self::getContainer()->get('messenger.transport.outbox');
+        self::assertInstanceOf(InMemoryTransport::class, $outbox);
+        $outbox->reset();
+    }
+
+    private function tokenOf(string $orderId): string
+    {
+        $token = $this->connection->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$orderId]);
+        self::assertIsString($token);
+
+        return $token;
+    }
+
+    private function assertGuestAccess(string $orderId, string $token, int $status): void
+    {
+        $this->client->request('GET', '/api/v1/orders/'.$orderId, server: ['HTTP_ORDER_ACCESS_TOKEN' => $token]);
+        self::assertResponseStatusCodeSame($status);
     }
 
     /**

@@ -1813,7 +1813,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, paymentState, allowedTransitions, transitionEffects, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, canEditDetails, timeline, returnRequests]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, paymentState, allowedTransitions, transitionEffects, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, canEditDetails, emailChangeable, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1969,6 +1969,9 @@ nelmio_api_doc:
                                 canEditDetails:
                                     type: boolean
                                     description: The order is new or paid, still has its personal data, and the staff member of the token may correct its contact, address or pickup point and billing details (`orders.edit`).
+                                emailChangeable:
+                                    type: boolean
+                                    description: A correction may change the e-mail address; false only for a guest order before its payment, whose new address is refused with 422 at `email`.
                                 timeline:
                                     type: array
                                     description: >-

@@ -146,6 +146,7 @@ final class BackofficeOrderJson
             'canChangeTrackingNumber' => $canChangeTrackingNumber,
             'canRestockReturn' => $canRestockReturn,
             'canEditDetails' => $canEditDetails,
+            'emailChangeable' => $order->emailChangeable,
             'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView|OrderDetailsChangeView $entry): array => match (true) {
                 $entry instanceof OrderNoteView => [
                     'type' => 'note',

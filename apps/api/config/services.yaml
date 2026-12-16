@@ -403,6 +403,9 @@ services:
     ordering.return_request_notification_ledger:
         class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
         arguments: ['@doctrine.dbal.default_connection', 'ordering_return_request_notification', 'request_id']
+    ordering.access_link_notification_ledger:
+        class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
+        arguments: ['@doctrine.dbal.default_connection', 'ordering_order_access_link_notification', 'correction']
     invoicing.notification_ledger:
         class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
         arguments: ['@doctrine.dbal.default_connection', 'invoicing_invoice_notification', 'invoice_id']
@@ -411,6 +414,7 @@ services:
             $notifications: '@ordering.notification_ledger'
             $returnNotifications: '@ordering.return_notification_ledger'
             $requestNotifications: '@ordering.return_request_notification_ledger'
+            $accessLinkNotifications: '@ordering.access_link_notification_ledger'
     App\Invoicing\Application\EventHandler\SendInvoice:
         arguments:
             $notifications: '@invoicing.notification_ledger'

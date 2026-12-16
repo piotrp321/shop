@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\CustomerSummaries;
 use App\Ordering\Application\Port\OrderDeliveryQuotes;
@@ -23,6 +24,7 @@ use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\ShippingAddress;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\UuidFormat;
+use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -30,7 +32,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * command.bus: the lock of the order and the version the staff member saw (StaffOrderLock, so the correction and the
  * shipment exclude each other, E5), whether the order still takes a correction (409), the fields against the kind of
  * its delivery (422 at the field), the domain, the save. The contact of the customer's newest order is the customer's
- * in the panel, so it changes with it (E8). Corrected details equal to the stored ones change nothing.
+ * in the panel, so it changes with it (E8). A new address of a paid guest order replaces its access token and sends the
+ * new link there through the outbox (E10). Corrected details equal to the stored ones change nothing.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ChangeOrderDetailsHandler
@@ -42,6 +45,7 @@ final readonly class ChangeOrderDetailsHandler
         private OrderDeliveryQuotes $deliveries,
         private CustomerSummaries $customers,
         private Clock $clock,
+        private DomainEventPublisher $events,
     ) {
     }
 
@@ -72,6 +76,10 @@ final readonly class ChangeOrderDetailsHandler
             $customerId = $order->owner()->customerId();
             if (null !== $customerId) {
                 $this->customers->changeContact($customerId, $order->id(), $order->contact());
+            }
+            $events = IntegrationEvents::translate($order->releaseEvents());
+            if ([] !== $events) {
+                $this->events->publish(...$events);
             }
         }
 

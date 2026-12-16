@@ -2554,6 +2554,8 @@ export interface components {
             canRestockReturn: boolean;
             /** @description The order is new or paid, still has its personal data, and the staff member of the token may correct its contact, address or pickup point and billing details (`orders.edit`). */
             canEditDetails: boolean;
+            /** @description A correction may change the e-mail address; false only for a guest order before its payment, whose new address is refused with 422 at `email`. */
+            emailChangeable: boolean;
             /** @description The changes of the status (`history`), the returns and their restocks (`returns`), the corrections of the details and the internal notes of staff, oldest first; at the same moment a return, a restock or a correction comes before the change of the status, all before the note, and the notes keep the order they were added in. */
             timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineReturn"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"] | components["schemas"]["BackofficeOrderTimelineDetails"])[];
             /** @description The return and complaint requests of the customer for the order, by their number. */

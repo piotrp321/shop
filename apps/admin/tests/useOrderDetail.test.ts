@@ -61,6 +61,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     returnRequests: [],
     canRestockReturn: false,
     canEditDetails: false,
+    emailChangeable: true,
     ...overrides,
   };
 }

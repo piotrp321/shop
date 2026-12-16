@@ -52,7 +52,7 @@ final class Order
         private readonly OrderId $id,
         private readonly OrderNumber $number,
         private readonly OrderOwner $owner,
-        private readonly ?AccessToken $accessToken,
+        private ?AccessToken $accessToken,
         private Contact $contact,
         private ?ShippingAddress $shippingAddress,
         private readonly array $lines,
@@ -360,13 +360,32 @@ final class Order
         if ([] === $changes) {
             return false;
         }
+        $newAddress = \array_key_exists('email', $changes) && $this->owner->isGuest();
+        if ($newAddress && !$this->emailChangeable()) {
+            throw InvalidOrderDetails::guestEmailBeforePayment();
+        }
         $this->contact = $contact;
         $this->shippingAddress = $shippingAddress;
         $this->pickupPoint = $pickupPoint;
         $this->billingDetails = $billingDetails;
         $this->detailsHistory[] = new OrderDetailsChange($now, $staff, $changes);
+        if ($newAddress) {
+            // The old address may have got the link of the order: its token stops opening it, the new one goes to the
+            // corrected address (E10). The event names the correction, never the token or the address.
+            $this->accessToken = AccessToken::generate();
+            $this->events[] = new GuestOrderEmailCorrected($this->id->toString(), \count($this->detailsHistory) - 1, $now);
+        }
 
         return true;
+    }
+
+    /**
+     * Whether a correction may change the e-mail address. Not that of a guest order before its payment: the guest pays
+     * with the token of the placement, which a new address replaces (E10); a customer order has no token.
+     */
+    public function emailChangeable(): bool
+    {
+        return !$this->owner->isGuest() || OrderStatus::New !== $this->status;
     }
 
     /**

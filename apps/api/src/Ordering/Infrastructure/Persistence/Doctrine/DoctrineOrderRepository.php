@@ -255,7 +255,6 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->deliveryVat = $delivery?->vat()->amount() ?? 0;
         $record->idempotencyKey = $order->idempotencyKey()->toString();
         $record->requestFingerprint = $order->requestFingerprint()->toString();
-        $record->accessToken = $order->accessToken()?->toString();
         $record->placedAt = $order->placedAt();
         $record->paymentDeadline = $order->paymentDeadline();
         self::writeChanges($order, $record);
@@ -274,6 +273,8 @@ final readonly class DoctrineOrderRepository implements OrderRepository
     {
         $contact = $order->contact();
         $address = $order->shippingAddress();
+        // The token goes with the details: a correction of the address of a guest replaces it (E10).
+        $record->accessToken = $order->accessToken()?->toString();
         $record->email = $contact->email()->toString();
         $record->fullName = $contact->fullName();
         $record->phone = $contact->phone();

@@ -58,6 +58,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     returnRequests: [],
     canRestockReturn: false,
     canEditDetails: true,
+    emailChangeable: true,
     timeline: [],
     ...overrides,
   };
@@ -216,5 +217,15 @@ describe("OrderDetailsFormView", () => {
     expect(mounted.wrapper.get("[data-testid=not-editable]").text()).toContain("przed wysyłką");
     expect(mounted.wrapper.get("[data-testid=not-editable] a").attributes("href")).toBe("/orders/o-1");
     expect(mounted.wrapper.get("fieldset").attributes("disabled")).toBeDefined();
+  });
+
+  it("locks the e-mail of a guest order before its payment and keeps the other fields editable", async () => {
+    serve(order({ status: "new", emailChangeable: false }));
+    mounted = await mountForm();
+
+    const email = mounted.wrapper.get<HTMLInputElement>("[data-testid=email-input]");
+    expect(email.element.disabled).toBe(true);
+    expect(email.attributes("aria-describedby")).toContain(mounted.wrapper.get("[data-testid=email-locked-hint]").element.parentElement?.id);
+    expect(mounted.wrapper.get<HTMLInputElement>("[data-testid=fullName-input]").element.disabled).toBe(false);
   });
 });
