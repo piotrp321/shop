@@ -223,7 +223,7 @@ const crumbs = computed(() => [
         >
           <FormSection
             title="Kontakt"
-            description="Klient nie dostaje wiadomości o zmianie."
+            :description="view.customerId === null ? 'Nowy e-mail opłaconego zamówienia dostaje nowy link do zamówienia, a dotychczasowy link przestaje działać. O innych zmianach klient nie dostaje wiadomości.' : 'Klient nie dostaje wiadomości o zmianie.'"
           >
             <div class="grid gap-4 md:grid-cols-2">
               <FormField

@@ -9,6 +9,7 @@ use App\Invoicing\Infrastructure\Messaging\CorrectInvoiceOnReturn;
 use App\Invoicing\Infrastructure\Messaging\IssueInvoiceOnShipment;
 use App\Ordering\Application\EventHandler\SendOrderCancelled;
 use App\Ordering\Application\EventHandler\SendOrderConfirmation;
+use App\Ordering\Application\EventHandler\SendAccessLink;
 use App\Ordering\Application\EventHandler\SendOrderShipped;
 use App\Ordering\Application\EventHandler\SendPaymentReceived;
 use App\Ordering\Application\EventHandler\SendReturnReceived;
@@ -39,6 +40,7 @@ final class EventSubscriberTransportTest extends TestCase
         SendReturnReceived::class,
         SendReturnRequestReceived::class,
         SendReturnRequestRejected::class,
+        SendAccessLink::class,
     ];
 
     public function testTheEmailSubscribersTakeOnlyNotificationsAndTheOthersOnlyEvents(): void

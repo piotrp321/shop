@@ -24,6 +24,7 @@ final class BackofficeOrderFixture
         $connection->executeStatement('DELETE FROM ordering_order_return_notification');
         $connection->executeStatement('DELETE FROM ordering_order_return');
         $connection->executeStatement('DELETE FROM ordering_order_notification');
+        $connection->executeStatement('DELETE FROM ordering_order_access_link_notification');
         $connection->executeStatement('DELETE FROM ordering_order_note');
         $connection->executeStatement('DELETE FROM ordering_order_status_change');
         $connection->executeStatement('DELETE FROM ordering_order_details_change');

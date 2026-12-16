@@ -119,7 +119,7 @@ final class OrderStepsTest extends KernelTestCase
         $first = $this->orderChecksums();
         $secrets = $this->secrets();
 
-        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_return_request_notification, ordering_order_return_notification, ordering_return_request, ordering_order_return, ordering_order_note, ordering_order_status_change, ordering_order_details_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_stock_transfer_line, inventory_stock_transfer, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, review_product_review, review_product_rating RESTART IDENTITY');
+        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_return_request_notification, ordering_order_return_notification, ordering_order_access_link_notification, ordering_return_request, ordering_order_return, ordering_order_note, ordering_order_status_change, ordering_order_details_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_stock_transfer_line, inventory_stock_transfer, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item, invoicing_invoice_notification, invoicing_invoice, review_product_review, review_product_rating RESTART IDENTITY');
         $this->orderSteps();
 
         self::assertSame($first, $this->orderChecksums());

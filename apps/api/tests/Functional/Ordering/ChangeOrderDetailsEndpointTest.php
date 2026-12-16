@@ -256,9 +256,9 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         self::assertSame([['propertyPath' => 'email', 'title' => 'E-mail zamówienia gościa można poprawić dopiero po jego opłaceniu.']], array_map(static fn (mixed $v): array => \is_array($v) ? ['propertyPath' => $v['propertyPath'] ?? null, 'title' => $v['title'] ?? null] : [], \is_array($refused['violations'] ?? null) ? $refused['violations'] : []));
         self::assertSame(['jan@example.com', 'Jan Kowalski', 1], $this->connection->fetchNumeric('SELECT email, full_name, version FROM ordering_order WHERE id = ?', [$orderId]), 'nothing changed');
 
-        $order = $this->change($orderId, ['version' => 1, ...self::COURIER, 'fullName' => 'Anna Nowak'], $staff);
+        $order = $this->change($orderId, ['version' => 1, ...self::COURIER, 'email' => 'Jan@Example.com', 'fullName' => 'Anna Nowak'], $staff);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['Anna Nowak', 2], [$order['fullName'], $order['version']]);
+        self::assertSame(['Jan@Example.com', 'Anna Nowak', 2], [$order['email'], $order['fullName'], $order['version']], 'the case of the letters is the same mailbox');
         self::assertSame($token, $this->tokenOf($orderId));
 
         $this->client->request('POST', '/api/v1/orders/'.$orderId.'/payments', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'pay-'.$orderId, 'HTTP_ORDER_ACCESS_TOKEN' => $token], content: '{"provider":"demo-transfer"}');

@@ -269,6 +269,7 @@ final class OrderingFixture
         $connection->executeStatement('DELETE FROM ordering_order_return_notification WHERE return_id IN (SELECT id FROM ordering_order_return WHERE order_id IN (?))', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_return WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_notification WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement("DELETE FROM ordering_order_access_link_notification WHERE split_part(correction, '/', 1) IN (?)", [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_note WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_status_change WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_details_change WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);

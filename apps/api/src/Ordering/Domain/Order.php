@@ -327,8 +327,9 @@ final class Order
      * shipment (docs/features/order-edit/spec.md). The delivery method does not change, so an order to a pickup point
      * takes only another point (null keeps its point) and keeps billing details, a courier order only an address. The
      * changed fields go to the history of the details with their values before and after; corrected details equal to
-     * the stored ones change nothing. No event: nothing outside the order reacts (the invoice is issued at the shipment
-     * from the details the order has then).
+     * the stored ones change nothing. The invoice is issued at the shipment from the details the order has then. A new
+     * e-mail address of a guest order is refused before its payment and replaces its access token after it, with
+     * GuestOrderEmailCorrected for the link to the new address (E10): the caller publishes the released events.
      *
      * @return bool whether anything changed
      *
@@ -360,7 +361,9 @@ final class Order
         if ([] === $changes) {
             return false;
         }
-        $newAddress = \array_key_exists('email', $changes) && $this->owner->isGuest();
+        // Another mailbox, not another spelling: the case of the letters alone keeps the token (E10).
+        $newAddress = $this->owner->isGuest()
+            && mb_strtolower($this->contact->email()->toString()) !== mb_strtolower($contact->email()->toString());
         if ($newAddress && !$this->emailChangeable()) {
             throw InvalidOrderDetails::guestEmailBeforePayment();
         }
