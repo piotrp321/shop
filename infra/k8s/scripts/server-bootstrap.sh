@@ -253,10 +253,10 @@ if [ -n "$key_file" ]; then
   # Before the controller starts, so it uses this key instead of making a new one.
   # A copy from the backup of another cluster has its resourceVersion, uid and creationTimestamp, which fail the apply on
   # a repeated run (the Secret exists with others), so they are left out.
-  key_dir="$(mktemp -d)"
-  grep -Ev '^[[:space:]-]*(resourceVersion|uid|creationTimestamp):' "$key_file" > "$key_dir/sealed-secrets-key.yaml" || true
-  kubectl apply -f "$key_dir/sealed-secrets-key.yaml"
-  rm -rf "$key_dir"
+  # The copy lives in the payload directory, which bootstrap.sh removes on every exit, also after a failed apply.
+  mkdir -p "$payload/key-clean"
+  grep -Ev '^[[:space:]-]*(resourceVersion|uid|creationTimestamp):' "$key_file" > "$payload/key-clean/sealed-secrets-key.yaml" || true
+  kubectl apply -f "$payload/key-clean/sealed-secrets-key.yaml"
   echo "the key of the controller from the backup is in place"
 else
   echo "no backup of the key given: the controller makes a new key (the certificate goes to the repository)"
