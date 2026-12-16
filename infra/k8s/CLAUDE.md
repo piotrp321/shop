@@ -36,6 +36,9 @@ komentarze w `Makefile`, nagłówki skryptów w `scripts/` i `charts/shop/files/
 - Realmy w klastrze aktualizuje wyłącznie Job `keycloak-config` (`docs/features/deploy/spec.md`, D9): zakłada brakujące
   zasoby i ustawia wartości z konfiguracji, niczego nie usuwa. Inna zmiana istniejącego klienta, roli albo ustawienia
   realmu wymaga ręcznego `kcadm` albo nowego kroku w Jobie.
+- `kubeconform` czyta schematy z `infra/k8s/schemas/` i nie ma sieci; chart z nowym rodzajem zasobu albo nowa wersja
+  Kubernetesa wymaga `sh scripts/fetch-schemas.sh` (lista rodzajów w skrypcie) i zacommitowanych plików. Brak schematu
+  to błąd, `-ignore-missing-schemas` się nie używa.
 
 ## Serwer
 

@@ -6,7 +6,7 @@
 # Plain kubectl, helm and ssh are fine for anything else.
 
 # Static checks: lint, render and schema of the chart, kubeconform, shellcheck, actionlint, the tests of the render (tests/),
-# the alert rules through promtool and the log masking in a real Alloy. Needs Docker, the network once for the charts, and git.
+# the alert rules through promtool and the log masking in a real Alloy. Needs Docker, git and the network once for the charts (kubeconform needs none: its schemas are in schemas/).
 check:
 	sh scripts/check.sh
 
