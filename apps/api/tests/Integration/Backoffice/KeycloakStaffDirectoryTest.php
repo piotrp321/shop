@@ -180,7 +180,8 @@ final class KeycloakStaffDirectoryTest extends TestCase
 
         $this->accounts->grantTotpExemption($this->anna);
         $this->accounts->grantTotpExemption($this->anna);
-        self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $this->user($this->anna)['requiredActions'], 'The grant maps the role only.');
+        $granted = $this->user($this->anna);
+        self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $granted['requiredActions'], 'The grant maps the role only.');
         $this->accounts->clearPendingTotpSetup($this->anna);
         $this->accounts->clearPendingTotpSetup($this->anna);
 
