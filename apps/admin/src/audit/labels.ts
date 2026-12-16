@@ -50,6 +50,7 @@ export const ACTIONS: Record<string, string> = {
   return_restocked: "Przyjęto zwrot na stan",
   buyer_corrected: "Poprawiono dane nabywcy",
   ksef_retried: "Ponowiono wysyłkę do KSeF",
+  sent_again: "Wysłano ponownie",
   received: "Przyjęto na stan",
   corrected: "Skorygowano stan",
   downloaded: "Pobrano",
