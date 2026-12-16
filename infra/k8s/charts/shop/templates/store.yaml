@@ -13,7 +13,7 @@ env:
   - name: API_CATALOG_URL
     value: http://varnish
   - name: STORE_URL
-    value: {{ include "shop.url" (dict "root" . "sub" "") | quote }}
+    value: {{ include "shop.url" (dict "root" . "sub" .Values.global.storeSubdomain) | quote }}
   - name: REDIS_URL
     value: redis://redis:6379
   - name: KEYCLOAK_PUBLIC_URL

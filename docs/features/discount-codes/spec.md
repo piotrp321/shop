@@ -101,8 +101,8 @@ Decyzje DDD i architektoniczne:
 
 | Metoda | Działanie | Błędy |
 |---|---|---|
-| `create(id, code, value, minimum, period, limit, actor, now)` | nowy kod, włączony | reguły VO: `InvalidDiscountCode` (`InvalidInput`, 422) |
-| `revise(value, minimum, period, limit, enabled, activeUses, actor, now)` | zmiana według reguł edycji (Q3); limit nie mniejszy od liczby aktywnych użyć; nowy koniec (różny od zapisanego) musi być późniejszy niż `now` (natychmiastowe zatrzymanie kodu to wyłączenie) | `DiscountCodeNotEditable` (409, `…/discount-code-not-editable`); `InvalidDiscountCode` |
+| `create(id, code, value, minimum, period, limit, enabled, combinations, actor, now)` | nowy kod (`enabled` ustala stan początkowy) | reguły VO: `InvalidDiscountCode` (`InvalidInput`, 422) |
+| `revise(value, minimum, period, limit, enabled, combinations, activeUses, actor, now)` | zmiana według reguł edycji (Q3); limit nie mniejszy od liczby aktywnych użyć; nowy koniec (różny od zapisanego) musi być późniejszy niż `now` (natychmiastowe zatrzymanie kodu to wyłączenie) | `DiscountCodeNotEditable` (409, `…/discount-code-not-editable`); `InvalidDiscountCode` |
 | `rejectionFor(subtotal, activeUses, now)` | `null` albo `DiscountCodeRejection`: pierwszy spełniony powód w kolejności `invalid` (wyłączony, nieobowiązujący, wygasły), `used_up` (limit osiągnięty), `below_minimum` | |
 
 - `DiscountCodeRejection {reason, minimumOrderGross | null}` daje też `type` problemu i polski `detail` (tabela

@@ -57,6 +57,20 @@
             "http",
             "https"
           ]
+        },
+        "storeSubdomain": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?)?$",
+          "not": {
+            "enum": [
+              "admin",
+              "api",
+              "auth",
+              "img",
+              "files"
+            ]
+          },
+          "description": "Subdomain of the store; empty: the store is served at the domain itself."
         }
       }
     },

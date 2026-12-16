@@ -217,7 +217,7 @@ kodów i jedynym miejscem tekstów ich odrzucenia.
   - Tekst kodu się nie zmienia, kodu nie da się usunąć. Unikalność tekstu (bez rozróżniania wielkości liter, bo zapis
     jest znormalizowany) pilnuje unikalny indeks; repozytorium tłumaczy naruszenie na `DiscountCodeTaken` (409).
 - `DiscountCodeUsage {id, codeId, orderId, usedAt, releasedAt | null}`: osobny agregat z repozytorium
-  `DiscountCodeUsageRepository` (`add`, `activeUsesOf`), nie kolekcja kodu; aktywne użycie ma `releasedAt = null`,
+  `DiscountCodeUsageRepository` (`add`, `activeUsesOf`, `ofOrder`, `save` zwolnienia), nie kolekcja kodu; aktywne użycie ma `releasedAt = null`,
   zamówienie ma najwyżej jedno użycie. Liczba aktywnych użyć jest liczona zapytaniem, kod nie ma licznika. Użycie
   zapisuje komenda `RedeemDiscountCode` (tylko zagnieżdżona w `PlaceOrder`) i zwalnia `ReleaseDiscountCodeUsage`
   (zagnieżdżona w `ExpireUnpaidOrder`, idempotentna); opisuje je `docs/features/discount-codes/spec.md` („Warstwa

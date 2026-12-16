@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Ordering\Application;
 
 use App\Ordering\Application\View\BackofficeOrderTimeline;
+use App\Ordering\Application\View\OrderDetailsChangeView;
 use App\Ordering\Application\View\OrderNoteView;
 use App\Ordering\Application\View\OrderReturnView;
 use App\Ordering\Application\View\RefundView;
@@ -68,6 +69,17 @@ final class BackofficeOrderTimelineTest extends TestCase
             [$placed, $delivered, $first, $note, $second, $secondRestock],
             BackofficeOrderTimeline::of([$placed, $delivered], [$note], [$first, $second]),
         );
+    }
+
+    public function testACorrectionOfTheDetailsGoesByItsMomentBeforeAChangeOfTheSameMoment(): void
+    {
+        $placed = self::change(null, 'new', '10:00:00');
+        $paid = self::change('new', 'paid', '12:00:00');
+        $note = self::note('a', '11:00:00');
+        $early = new OrderDetailsChangeView(new \DateTimeImmutable('2026-12-06 10:30:00+00:00'), 'kc-1', 'anna', []);
+        $atPayment = new OrderDetailsChangeView(new \DateTimeImmutable('2026-12-06 12:00:00+00:00'), 'kc-1', 'anna', []);
+
+        self::assertSame([$placed, $early, $note, $atPayment, $paid], BackofficeOrderTimeline::of([$placed, $paid], [$note], [], [$early, $atPayment]));
     }
 
     public function testAnOrderWithoutNotesHasItsHistory(): void

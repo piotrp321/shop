@@ -42,6 +42,22 @@ final readonly class EmailAddress
         return new self($value);
     }
 
+    /**
+     * The same mailbox (RFC 5321): the local part before the last `@` is compared exactly, the domain without the
+     * case of the letters (E10 of docs/features/order-edit/spec.md).
+     */
+    public function sameMailboxAs(self $other): bool
+    {
+        $at = mb_strrpos($this->value, '@');
+        $otherAt = mb_strrpos($other->value, '@');
+        if (false === $at || false === $otherAt) {
+            return $this->value === $other->value;
+        }
+
+        return mb_substr($this->value, 0, $at) === mb_substr($other->value, 0, $otherAt)
+            && mb_strtolower(mb_substr($this->value, $at + 1)) === mb_strtolower(mb_substr($other->value, $otherAt + 1));
+    }
+
     public function toString(): string
     {
         return $this->value;

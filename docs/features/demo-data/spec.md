@@ -59,8 +59,8 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
 - **P1. Generator jako płaski moduł.** `DemoData` poza contextami (jak `PaymentSimulator`), z jedną warstwą Deptrac
-  z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`. Pisze tabele wszystkich modułów przez `COPY`
-  i SQL, bez importu klas contextów; reguły, które powtarza, pilnują testy kontraktu porównujące wynik generatora
+  z dostępem do `Native`, `Vendor`, `Shared_Infrastructure` i warstw Domain `Catalog`, `Pricing` i `Ordering` (P1a). Pisze tabele wszystkich modułów przez `COPY`
+  i SQL, bez agregatów i repozytoriów contextów; reguły, które powtarza, pilnują testy kontraktu porównujące wynik generatora
   z kodem modułów (testy nie podlegają Deptrac). Teksty pod regułą tekstu (`Text`) generator pisze
   z pominięciem domeny, więc testy kontraktu wymagają, żeby teksty słowników i wygenerowane (nazwy, opisy, osie,
   wartości wariantów, tekst alternatywny, kategorie, imię, ulica, miejscowość) były w postaci, którą reguła zachowuje.
@@ -281,7 +281,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   50), część klientów bez zamówień. 1–4 linie, ilości 1–3, tylko warianty produktów opublikowanych przed złożeniem
   (szkice nigdy). Popularność wariantów z rozkładu Pareto (20% produktów to około 80% sprzedaży). Cena jednostkowa
   linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji katalogowej ma kopię promocji
-  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie według `LineAmounts`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
+  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie przez `BasketQuote::allocate`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
   (zwroty: punkt „Zwroty, zgłoszenia i wpłaty do zwrotu”), około 6% `cancelled` (nieopłacone po terminie, z historią
   `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot należny po
   14 dniach, rozliczony przez pracownika od godziny do 24 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
@@ -606,9 +606,11 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   4 strumieniach trwa dłużej niż 5 s. Limit bezczynności żądania to 120 s, limit całego żądania 300 s (parametry
   `app.demo_data.keycloak_idle_timeout` i `app.demo_data.keycloak_max_duration` w `config/services.yaml`), więc
   zawieszony Keycloak nadal kończy polecenie błędem.
-- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
+- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka i login administratora z opcji albo zmiennych
   (`DEMO_DATA_KEYCLOAK_URL`, domyślnie `http://keycloak:8080`; login domyślnie `admin` jak w compose i Jobie
-  `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami polecenia
+  `keycloak-config`). Hasło administratora pochodzi wyłącznie ze zmiennej `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu:
+  opcji w wierszu poleceń nie ma, bo argument jest widoczny na liście procesów; bez zmiennej polecenie kończy się błędem
+  bez zmian i bez wypisania wartości. Nazwy realmów są opcjami polecenia
   (domyślnie `shop` i `backoffice`).
 - **Własność (W1).** W każdym realmie generator zakłada (jeśli jej nie ma) grupę `demo-data-generated` z atrybutem
   opisu „konta generatora danych demo; nie dodawaj do niej innych kont”. Każde konto generatora należy do tej grupy od
@@ -654,7 +656,12 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora. Endpoint, nazwa bucketu i klucze są w pliku użytkownika poza repo (domyślnie
   `~/.config/shop/demo-photos.env`, zmienne `DEMO_PHOTOS_*`); narzędzia czytają go bez wypisywania wartości. Testy i CI
   biorą zdjęcia lokalne (`--local-photos`) i dostępu nie potrzebują.
-- **Pobieranie.** Krok zdjęć każdego profilu pobiera archiwum przez osobny filesystem Flysystem
+- **Pobieranie.** Krok zdjęć każdego profilu najpierw sprawdza rozmiar archiwum w buckecie (HEAD, bez czytania pliku) względem
+  limitu z manifestu (liczba plików × (blok nagłówka tar + 2 MiB zaokrąglone do bloku) + koniec archiwum, `PhotoPoolLoader::archiveLimit`;
+  większe archiwum: błąd bez pobrania i bez zmian w Garage i bazie, także w `--preflight`); limit działa też w trakcie
+  transferu (klient HTTP puli ma `on_progress`, `PhotoTransferLimit`: rozmiar z `Content-Length` albo przyjęte bajty ponad
+  limit przerywają żądanie, zanim adapter S3 zapisze całość do `php://temp`), a `demo-data:photos:check --archive` odmawia
+  archiwum ponad ten sam limit i usuwa je przed wysłaniem na R2; potem pobiera archiwum przez osobny filesystem Flysystem
   (adapter AsyncAws S3, już w zależnościach) z danymi odczytu ze zmiennych `DEMO_PHOTOS_*`, sprawdza SHA-256 każdego
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest

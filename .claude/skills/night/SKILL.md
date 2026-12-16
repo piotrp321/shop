@@ -81,7 +81,7 @@ zadanie wymagało zmiany (raport to podaje).
 
 `make -C infra/k8s status HOST=… SSH_OPTS=…`: aplikacja `shop` `Synced` i `Healthy` na wdrożonym commicie, pody
 gotowe, bez restartów. Gdy `status` pokazuje `shop: closed`, sklep i API odpowiadają 502 z założenia: pomiń HTTP i
-zapisz to. Inaczej `curl -sS -o /dev/null -w '%{http_code}'` na `https://worf.pl/`, stronę kategorii, stronę produktu
+zapisz to. Inaczej `curl -sS -o /dev/null -w '%{http_code}'` na `https://store.worf.pl/`, stronę kategorii, stronę produktu
 i `https://admin.worf.pl/` (każdy kod poza 5xx), a `curl -fsS https://api.worf.pl/health` z `"status":"ok"`. Błąd: od
 razu powiadomienie na telefon („worf.pl po <operacja/sha>: <objaw>”), krótka diagnoza (`status`, Sentry i Grafana do
 odczytu) i naprawa u przyczyny zwykłą drogą (PR do `develop` albo revert własnej zmiany, promocja), jeśli zdążysz.

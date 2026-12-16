@@ -122,11 +122,13 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 
 ## Adresy
 
-Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik poda ją przed uruchomieniem.
+Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik poda ją przed uruchomieniem. Sklep stoi
+pod `<sklep>.<domena>` (`global.storeSubdomain`; pusta wartość: sama domena). W `prod` to `store.worf.pl`, a samej
+domeny `worf.pl` klaster nie obsługuje (decyzja właściciela).
 
 | Host | Usługa | Dostęp |
 |---|---|---|
-| `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
+| `<sklep>.<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
 | `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i limit żądań na adres IP |
@@ -420,8 +422,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
 
 ## Weryfikacja bez serwera
 
-- `make -C infra/k8s check`: `helm lint`, render dla `prod` i `ci` (`prod` z testowym SHA), `kubeconform`,
-  `shellcheck` (także `deploy-ref.sh`), `actionlint` workflowów, testy renderu i skryptów: zgodność ConfigMap
+- `make -C infra/k8s check`: `helm lint`, render dla `prod` i `ci` (`prod` z testowym SHA), `kubeconform`
+  (bez sieci, ze schematami przypiętymi w `infra/k8s/schemas/`: rodzaj bez schematu jest błędem; schematy pobiera ręcznie
+  `scripts/fetch-schemas.sh`), `shellcheck` (także `deploy-ref.sh`), `actionlint` workflowów, testy renderu i skryptów: zgodność ConfigMap
   z oryginałami przez symlinki, sekrety (każdy klucz `init-env.sh` w szablonie, SealedSecrety), przełączniki D10,
   utwardzenie (tokeny API tylko w initContainerach `kubectl`, `progressDeadlineSeconds`), zasoby `prod` na serwer,
   workflow `deploy.yml`, generator pliku digestów, skrypty `keycloak-config`, `initialize`, `create-admin`,

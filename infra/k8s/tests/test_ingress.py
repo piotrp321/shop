@@ -154,6 +154,17 @@ class IngressTest(unittest.TestCase):
             self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout", "/api/site")], paths_of(api), case)
             self.assertIn(BUFFERING, middlewares_of(api), case)
 
+    def test_the_store_is_at_its_subdomain_in_prod_and_at_the_domain_elsewhere(self):
+        """global.storeSubdomain: prod serves the store at store.worf.pl and nothing at worf.pl itself; ci at the domain."""
+        for case, store in (("prod", "store.worf.pl"), ("prod-domain", "store.other.example.net"), ("ci", "localhost")):
+            ingresses = of_kind(case, "Ingress")
+            hosts = {name(i): i["spec"]["rules"][0]["host"] for i in ingresses}
+            for key in ("store", "store-api", "store-checkout", "store-checkout-api"):
+                self.assertEqual(store, hosts[key], f"{case} {key}")
+            domain = hosts["api"][len("api."):]
+            if case != "ci":
+                self.assertNotIn(domain, hosts.values(), case)
+
     def test_the_pages_of_the_store_go_through_varnish_without_buffering(self):
         """The cache of the store pages (docs/features/frontend-cache/spec.md): every path of the host but the cart, the checkout, the login,
         the chunks and the BFF goes to Varnish, which also serves the sitemap from Garage; the pages are streamed, never buffered."""

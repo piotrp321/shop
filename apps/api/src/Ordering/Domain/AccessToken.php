@@ -6,7 +6,8 @@ namespace App\Ordering\Domain;
 
 /**
  * The secret a guest reaches the order with (starting a payment, reading its status): 32 random bytes in base64url
- * without padding, 43 characters. The handler of the placement makes it; a customer order has none.
+ * without padding, 43 characters. A guest order gets one at the placement and a new one when staff correct its e-mail
+ * address once it is paid (docs/features/order-edit/spec.md, E10); a customer order has none.
  */
 final readonly class AccessToken
 {
@@ -26,6 +27,14 @@ final readonly class AccessToken
         }
 
         return new self($value);
+    }
+
+    /**
+     * 32 random bytes in base64url without padding: the guest's key to the order, like the id of a guest cart.
+     */
+    public static function generate(): self
+    {
+        return new self(rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
     }
 
     /**

@@ -17,6 +17,8 @@ final class InMemoryCustomerSummaries implements CustomerSummaries
     public array $orders = [];
     /** @var list<array{customerId: string, orderId: string, gross: int}> */
     public array $payments = [];
+    /** @var list<array{customerId: string, orderId: string, email: string}> */
+    public array $contactChanges = [];
 
     public function addOrder(string $customerId, OrderId $orderId, Contact $contact, \DateTimeImmutable $placedAt): void
     {
@@ -26,5 +28,10 @@ final class InMemoryCustomerSummaries implements CustomerSummaries
     public function addPayment(string $customerId, OrderId $orderId, int $gross): void
     {
         $this->payments[] = ['customerId' => $customerId, 'orderId' => $orderId->toString(), 'gross' => $gross];
+    }
+
+    public function changeContact(string $customerId, OrderId $orderId, Contact $contact): void
+    {
+        $this->contactChanges[] = ['customerId' => $customerId, 'orderId' => $orderId->toString(), 'email' => $contact->email()->toString()];
     }
 }

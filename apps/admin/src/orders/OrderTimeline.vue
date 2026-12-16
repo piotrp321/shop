@@ -8,7 +8,35 @@ type Entry =
   | components["schemas"]["BackofficeOrderTimelineStatus"]
   | components["schemas"]["BackofficeOrderTimelineNote"]
   | components["schemas"]["BackofficeOrderTimelineReturn"]
-  | components["schemas"]["BackofficeOrderTimelineRestock"];
+  | components["schemas"]["BackofficeOrderTimelineRestock"]
+  | components["schemas"]["BackofficeOrderTimelineDetails"];
+type DetailsChange = components["schemas"]["BackofficeOrderTimelineDetails"]["changes"][number];
+
+/** The names of the fields of a correction of the details (docs/features/order-edit/spec.md). */
+const FIELD_LABELS: Record<DetailsChange["field"], string> = {
+  email: "E-mail",
+  fullName: "Imię i nazwisko",
+  phone: "Telefon",
+  street: "Ulica",
+  postalCode: "Kod pocztowy",
+  city: "Miejscowość",
+  pickupPoint: "Punkt odbioru",
+  billingType: "Faktura dla",
+  billingName: "Faktura: nazwa",
+  billingNip: "Faktura: NIP",
+  billingStreet: "Faktura: ulica",
+  billingPostalCode: "Faktura: kod pocztowy",
+  billingCity: "Faktura: miejscowość",
+};
+const BILLING_TYPES: Record<string, string> = { company: "Firma", person: "Osoba prywatna" };
+
+/** A value of a change: „—” for none (also after the retention removed it), the kind of the invoice in words. */
+function changeValue(change: DetailsChange, value: string | null): string {
+  if (value === null) {
+    return "—";
+  }
+  return change.field === "billingType" ? (BILLING_TYPES[value] ?? value) : value;
+}
 type Line = components["schemas"]["BackofficeOrderLine"];
 type Return = components["schemas"]["BackofficeOrderReturn"];
 
@@ -19,7 +47,8 @@ type Return = components["schemas"]["BackofficeOrderReturn"];
  * in), who made it and the note; an internal note has the time, the staff member and the text with its lines kept.
  * A return (docs/features/order-management/spec.md) has its number, when, who, the returned pieces of each line and the
  * note; the restock of a return has the same number, when, who, the pieces put back on the stock of each line and the
- * note. The pieces come from the return of the entry in `returns` and the names from `lines`.
+ * note. The pieces come from the return of the entry in `returns` and the names from `lines`. A correction of the
+ * details (docs/features/order-edit/spec.md) has when, who and every changed field as „pole: przed → po”.
  */
 const props = withDefaults(defineProps<{ timeline: Entry[]; lines?: Line[]; returns?: Return[] }>(), { lines: () => [], returns: () => [] });
 
@@ -41,7 +70,7 @@ function returnLines(returnId: string): Return["lines"] {
   <ol class="flex flex-col">
     <template
       v-for="(entry, index) in timeline"
-      :key="entry.type === 'note' ? entry.noteId : entry.type === 'return' || entry.type === 'restock' ? `${entry.type}-${entry.returnId}` : index"
+      :key="entry.type === 'note' ? entry.noteId : entry.type === 'return' || entry.type === 'restock' ? `${entry.type}-${entry.returnId}` : `${entry.type}-${index}`"
     >
       <li
         v-if="entry.type === 'note'"
@@ -173,6 +202,45 @@ function returnLines(returnId: string): Return["lines"] {
           >
             {{ entry.note }}
           </p>
+        </div>
+      </li>
+      <li
+        v-else-if="entry.type === 'details'"
+        data-testid="history-details"
+        class="group flex gap-x-3"
+      >
+        <div class="w-15 shrink-0 pt-0.5 text-right md:w-25">
+          <time
+            data-testid="history-at"
+            :datetime="entry.occurredAt"
+            class="text-xs text-muted-foreground"
+          >{{ formatDateTime(entry.occurredAt) }}</time>
+        </div>
+        <div
+          aria-hidden="true"
+          class="relative -ms-px after:absolute after:start-1/2 after:top-4 after:bottom-0 after:w-px after:border-e after:border-dashed after:border-separator group-last:after:hidden"
+        >
+          <div class="relative z-10 flex items-center justify-center pt-1">
+            <span class="size-3.5 rounded-full bg-muted-foreground" />
+          </div>
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1 pb-7.5 group-last:pb-0">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="text-sm font-semibold">Zmiana danych</span>
+          </div>
+          <p class="text-sm">
+            <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ entry.staffUsername }}</span>
+          </p>
+          <ul class="text-sm">
+            <li
+              v-for="change in entry.changes"
+              :key="change.field"
+              data-testid="history-details-change"
+              class="break-words"
+            >
+              <span class="text-muted-foreground">{{ FIELD_LABELS[change.field] }}: </span>{{ changeValue(change, change.before) }} → {{ changeValue(change, change.after) }}
+            </li>
+          </ul>
         </div>
       </li>
       <li

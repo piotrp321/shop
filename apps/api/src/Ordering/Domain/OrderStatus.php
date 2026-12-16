@@ -49,6 +49,15 @@ enum OrderStatus: string
     }
 
     /**
+     * Whether staff may correct the contact, the shipping address, the pickup point and the billing details: before
+     * the shipment, while the order is new or paid (docs/features/order-edit/spec.md, E2), the only place of the rule.
+     */
+    public function allowsDetailsChange(): bool
+    {
+        return self::New === $this || self::Paid === $this;
+    }
+
+    /**
      * Whether a payment paid the order and it went on from there without a cancellation: paid, shipped, delivered
      * or returned.
      */

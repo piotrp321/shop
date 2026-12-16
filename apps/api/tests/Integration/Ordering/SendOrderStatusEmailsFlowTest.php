@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering;
 
 use App\Ordering\Application\CartReference;
+use App\Ordering\Application\Command\ChangeOrderDetails;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\ChangeTrackingNumber;
 use App\Ordering\Application\Command\ExpireUnpaidOrder;
@@ -15,6 +16,7 @@ use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Application\Event\OrderReturned;
 use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\View\OrderView;
+use App\Ordering\Domain\GuestOrderEmailCorrected;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderPaid;
 use App\Ordering\Domain\StaffTransition;
@@ -175,6 +177,63 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         self::assertStringContainsString('Zamówienie '.$order->number.' wróciło do nas. Zwrócimy płatność.', $emails[0]['text']);
         self::assertNotNull($this->connection()->fetchOne("SELECT sent_at FROM ordering_order_return_notification WHERE return_id = ? AND kind = 'return_received'", [$this->returnIdOf($order->orderId)]), 'the email of a return is keyed by the return');
         self::assertSame(0, $this->rows('failed'));
+    }
+
+    /**
+     * E10: each correction of the address of a paid guest order sends the current link once, to the corrected address;
+     * the old address gets nothing and the link of the first correction no longer opens the order after the second.
+     */
+    public function testEachCorrectionOfTheAddressOfAGuestOrderSendsTheCurrentLinkToTheNewAddressOnly(): void
+    {
+        $order = $this->placeAndPay();
+        $this->consumeOutboxAndNotifications(6);
+        $first = new MailpitInbox(\sprintf('link1-%s@example.test', bin2hex(random_bytes(6))));
+        $second = new MailpitInbox(\sprintf('link2-%s@example.test', bin2hex(random_bytes(6))));
+        $subject = 'Link do zamówienia '.$order->number;
+
+        try {
+            $this->correctEmail($order->orderId, 2, $first->recipient);
+            $this->consumeOutboxAndNotifications(3);
+            $firstLink = $this->linkIn($first, $subject);
+            $this->redeliver(new GuestOrderEmailCorrected($order->orderId, 0, $this->clock->now));
+            $this->correctEmail($order->orderId, 3, $second->recipient);
+            $this->consumeOutboxAndNotifications(3);
+            $secondLink = $this->linkIn($second, $subject);
+
+            self::assertSame($order->orderId.'#'.$this->tokenOf($order->orderId), $secondLink, 'the link carries the current token');
+            self::assertNotSame($firstLink, $secondLink);
+            self::assertCount(1, $first->awaitMessages(2), 'the first address got its link once and nothing after the second correction');
+            self::assertSame([], $this->emails($subject), 'the address of the placement gets no link');
+            self::assertSame(0, $this->rows('failed'));
+        } finally {
+            $first->clear();
+            $second->clear();
+        }
+    }
+
+    private function correctEmail(string $orderId, int $version, string $email): void
+    {
+        $this->bus()->dispatch(new ChangeOrderDetails($orderId, $version, $email, 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa', null, null, 'kc-staff-1', 'anna'));
+    }
+
+    /**
+     * @return string the order id and the token of the one link email in the inbox
+     */
+    private function linkIn(MailpitInbox $inbox, string $subject): string
+    {
+        $emails = array_values(array_filter($inbox->awaitMessages(1), static fn (array $message): bool => $message['subject'] === $subject));
+        self::assertCount(1, $emails);
+        self::assertSame(1, preg_match('~/zamowienie/(\S+#[A-Za-z0-9_-]{43})\s~', $emails[0]['text'], $match));
+
+        return $match[1];
+    }
+
+    private function tokenOf(string $orderId): string
+    {
+        $token = $this->connection()->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$orderId]);
+        self::assertIsString($token);
+
+        return $token;
     }
 
     private function placeAndPay(): OrderView
