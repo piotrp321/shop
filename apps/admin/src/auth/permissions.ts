@@ -47,6 +47,8 @@ export type Permission =
   | "system.delivery_methods.view"
   | "system.delivery_methods.manage"
   | "system.transfers.view_all"
+  | "system.audit.view"
+  | "system.audit.export"
   | "staff.view"
   | "staff.roles.manage"
   | "staff.security.manage";

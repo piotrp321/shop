@@ -82,6 +82,7 @@ function createTestRouter() {
         ],
       },
       { path: "/payment-refunds", name: "payment-refunds", component: empty },
+      { path: "/audit-log", name: "audit-log", component: empty },
       {
         path: "/invoices",
         children: [
@@ -179,6 +180,7 @@ const ALL_LINKS = [
   ["Importy", "/imports"],
   ["Stan systemu", "/system"],
   ["Ustawienia sklepu", "/settings"],
+  ["Dziennik zmian", "/audit-log"],
   ["Metody dostawy", "/delivery"],
   ["Pracownicy", "/staff"],
   ["Role i uprawnienia", "/roles"],
@@ -201,6 +203,7 @@ const ENTRY_PERMISSIONS: [string[], Permission][] = [
   [["Banery", "Sekcje strony głównej", "Strony informacyjne"], "marketing.content.manage"],
   [["Stan systemu"], "system.status.view"],
   [["Ustawienia sklepu"], "system.shop_settings.manage"],
+  [["Dziennik zmian"], "system.audit.view"],
   [["Metody dostawy"], "system.delivery_methods.view"],
   [["Pracownicy", "Role i uprawnienia"], "staff.view"],
   [["Zasady logowania"], "staff.security.manage"],
@@ -327,6 +330,8 @@ describe("AppMenu: the current item", () => {
     ["/content/home-sections/new", "Sekcje strony głównej"],
     ["/content/pages/kontakt", "Strony informacyjne"],
     ["/system", "Stan systemu"],
+    ["/audit-log", "Dziennik zmian"],
+    ["/audit-log?resourceType=promotion", "Dziennik zmian"],
     ["/exports", "Eksporty"],
     ["/staff", "Pracownicy"],
     ["/staff/6f1d0b8e", "Pracownicy"],
