@@ -44,11 +44,11 @@ final readonly class SeedDemoPricesCommand
 
     public function __invoke(
         SymfonyStyle $io,
-        #[Option(description: 'Allow the reset in prod, where it deletes all prices, their history and all promotions')]
+        #[Option(description: 'Allow the reset in prod, where it deletes all prices, their history, all promotions, all discount codes and their usage history')]
         bool $forceReset = false,
     ): int {
         if (\in_array($this->environment, ['prod', 'profiler'], true) && !$forceReset) {
-            $io->error('The seed deletes all prices, their history and all promotions. In prod it needs --force-reset; nothing was changed.');
+            $io->error('The seed deletes all prices, their history, all promotions, all discount codes and their usage history. In prod it needs --force-reset; nothing was changed.');
 
             return Command::FAILURE;
         }
