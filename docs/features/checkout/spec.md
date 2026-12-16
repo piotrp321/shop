@@ -96,7 +96,8 @@ Reguły Deptrac (nowe warstwy `Ordering_Domain`, `Ordering_Application`, `Orderi
 - `IdempotencyKey`: 1–100 znaków `[A-Za-z0-9._:-]` (ten sam format co klucze Inventory).
 - Teksty kontaktu i adresu podlegają regule tekstu (`App\Shared\Domain\Text`, specyfikacja
   `docs/features/api-input-contract/spec.md`, „Etap 2: reguła tekstu”): znaki niedozwolone (wszystkie znaki sterujące,
-  także C1, U+2028, U+2029 i tekst, który nie jest poprawnym UTF-8) są szukane w wartości w takiej postaci, w jakiej
+  także C1, U+2028, U+2029 i tekst, który nie jest poprawnym UTF-8; ten ostatni przez HTTP daje 400 z dekodera JSON przed
+  walidatorem, więc naruszenie przy polu dotyczy tylko wartości przekazanych do DTO bezpośrednio) są szukane w wartości w takiej postaci, w jakiej
   przyszła, bo przycięcie usunęłoby część z nich z brzegów i zmieniło wartość po cichu; z brzegów znikają białe znaki
   Unicode i znaki niewidoczne (U+200B, U+2060, U+FEFF, U+00AD); tekst bez znaku widocznego jest pusty. DTO sprawdza znaki
   ograniczeniem `TextCharacters`, a puste pole i długość ograniczeniami z normalizacją reguły; VO rzucają
