@@ -21,12 +21,23 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * outside the directory); the complete set of files, the SHA-256 of each and the rules of the upload of Catalog are
  * checked next; only then each file is stored once in the bucket of the originals under `originals/<sha256>.<extension>`
  * (one that is already there is skipped; a file is stored only under the key that the manifest gives, the one the products already
- * point at, see PhotoKeys). The products are not touched. The work directory is
+ * point at, see PhotoKeys). Before the download the size of the archive is checked against the limit of the manifest (a request
+ * that reads no file), an archive over it is refused. The products are not touched. The work directory is
  * removed on every ending. The messages never repeat a value of the DEMO_PHOTOS_* variables or the message of the exception
  * of the client.
  */
 final readonly class PhotoPoolLoader
 {
+    /**
+     * What one file of the pool may take in the archive: the pool is scaled to 1600 px (a photo is some hundred kilobytes), so
+     * 2 MiB is generous (the real pool has about 370 KB a file) and the limit of the archive stays about the real size of the pool, not the 64 MiB of the upload
+     * rules per file. The limit is the sum of it over the files of the manifest and of their tar blocks (one header of 512
+     * bytes and the padding to a block of each file) plus the end of the archive.
+     */
+    private const int FILE_ALLOWANCE = 2 * 1024 * 1024;
+    private const int TAR_BLOCK = 512;
+    private const int TAR_END = 20 * 512;
+
     public function __construct(
         private Dictionaries $dictionaries,
         private PhotoRules $rules,
@@ -72,6 +83,7 @@ final readonly class PhotoPoolLoader
             if (!$exists) {
                 throw PhotoSourceUnavailable::missing($manifest->key);
             }
+            $this->assertArchiveSize($manifest);
         }
 
         return $manifest;
@@ -91,6 +103,7 @@ final readonly class PhotoPoolLoader
 
         $work = $this->createWorkDirectory();
         try {
+            $this->assertArchiveSize($manifest);
             $this->download($manifest->key, $work.'/photos.tar');
             mkdir($work.'/files', 0o700);
             new TarExtractor($this->rules->maxBytes)->extract($work.'/photos.tar', $work.'/files', $manifest->fileNames());
@@ -120,6 +133,35 @@ final readonly class PhotoPoolLoader
         }
 
         return true;
+    }
+
+    /**
+     * The size of the archive in the bucket (a request that reads no file: HEAD) against the limit of the manifest, before
+     * anything is downloaded, so a replaced archive cannot fill the disk of the process or the Job.
+     *
+     * @throws \RuntimeException
+     */
+    private function assertArchiveSize(PhotoManifest $manifest): void
+    {
+        try {
+            $size = $this->source->fileSize($manifest->key);
+        } catch (\Throwable $e) {
+            throw PhotoSourceUnavailable::because($e, $manifest->key);
+        }
+        $limit = self::archiveLimit(\count($manifest->files));
+        if ($size > $limit) {
+            throw PhotoSourceUnavailable::tooLarge($manifest->key, $size, $limit);
+        }
+    }
+
+    /**
+     * The most bytes an archive of the given number of files may have.
+     */
+    public static function archiveLimit(int $files): int
+    {
+        $block = static fn (int $bytes): int => (int) (ceil($bytes / self::TAR_BLOCK) * self::TAR_BLOCK);
+
+        return $files * (self::TAR_BLOCK + $block(self::FILE_ALLOWANCE)) + self::TAR_END;
     }
 
     private function download(string $key, string $path): void
