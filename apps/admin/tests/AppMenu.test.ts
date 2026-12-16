@@ -487,6 +487,15 @@ describe("AppMenu: choosing an item", () => {
     expect(router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
   });
 
+  it("F6: a click on the item of the open list on its second page returns the list to the first page", async () => {
+    const { wrapper: menu, router } = await mountMenu("/orders?page=2", ["admin"]);
+
+    await menu.get("a[href='/orders']").trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.fullPath).toBe("/orders");
+  });
+
   it.each([["/orders?refund=pending"], ["/orders"], ["/promotions"]])(
     "does not navigate again to the current location %s, only the parent is told",
     async (address) => {
