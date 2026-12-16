@@ -108,6 +108,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'grant_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'revoke_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
@@ -120,6 +121,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertSame(['find', 'removeTotp '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'reset_totp', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
@@ -166,7 +168,12 @@ final class StaffSecurityEndpointsTest extends WebTestCase
 
         $this->send($method, '/api/v1/admin/staff/'.self::THIRD.$suffix, token: $manager);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame([['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']], array_map(
+        $expected = [['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']];
+        if ('PUT' !== $method) {
+            // The revocation and the reset end the sessions of the account, logged as an operation of its own.
+            $expected[] = ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done'];
+        }
+        self::assertSame($expected, array_map(
             static fn (array $operation): array => array_diff_key($operation, ['operation' => true]),
             $this->operations(),
         ));
@@ -202,6 +209,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'stop_requiring_totp', 'target' => null, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'require_totp', 'target' => null, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => null, 'result' => 'done'],
         ], $this->operations());
     }
 
