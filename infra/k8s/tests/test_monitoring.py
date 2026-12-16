@@ -15,9 +15,8 @@ ALERT_METRICS = [
     "node_filesystem_size_bytes", "kube_node_info", "kube_deployment_status_replicas_available", "kube_deployment_spec_replicas",
     "kube_statefulset_status_replicas_ready", "kube_statefulset_replicas",
 ]
-# The metrics that hypercare of /oncall reads (docs/features/oncall/spec.md: Przebieg, Hypercare): the image tag and the owner
-# of a pod, its readiness and the restarts of its containers.
-ONCALL_METRICS = [
+# The metrics of the pods: the image tag and the owner of a pod, its readiness and the restarts of its containers.
+POD_METRICS = [
     "kube_pod_container_info", "kube_pod_owner", "kube_pod_status_ready", "kube_pod_container_status_restarts_total",
 ]
 # The disk of the node (#976): latency, IOPS, throughput and queue of the block device.
@@ -446,7 +445,7 @@ class AllowedMetrics(unittest.TestCase):
 
     def test_alloy_keeps_every_metric_of_the_alerts_and_only_a_list(self):
         for component, wanted in (
-            ("kube_state_metrics", [m for m in ALERT_METRICS + ONCALL_METRICS if m.startswith("kube_")]),
+            ("kube_state_metrics", [m for m in ALERT_METRICS + POD_METRICS if m.startswith("kube_")]),
             ("node_exporter", [m for m in ALERT_METRICS + DISK_METRICS if m.startswith("node_")]),
         ):
             expressions = self.keep_expressions(component)
