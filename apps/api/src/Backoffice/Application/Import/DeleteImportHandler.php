@@ -10,8 +10,10 @@ use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * The files first, then the rows in the same transaction (R3): a failure to remove a file rolls the removal back. The
- * status is read under the lock of the job's row, so an approval that starts the job meanwhile is not lost.
+ * The rows and the audit entry first, then the files, all in the transaction of command.bus (R3): a failure to remove a
+ * file rolls the removal and the entry back, and a failure of the entry stops before the files, which cannot be brought
+ * back. The status is read under the lock of the job's row, so an approval that starts the job meanwhile is not lost.
+ * The entry of an approved job keeps the counts of what its execution did.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class DeleteImportHandler
@@ -31,8 +33,9 @@ final readonly class DeleteImportHandler
             throw new ImportStillActive();
         }
         $job = $this->jobs->find($command->id) ?? throw new ImportNotFound();
-        $this->files->discard($command->id, $this->jobs->uploadOf($command->id));
+        $uploadId = $this->jobs->uploadOf($command->id);
         $this->jobs->delete($command->id);
-        $this->audit->record(TransferAudit::ofImport($this->types, $job->type, AuditChange::deleted(TransferAudit::import(), $job->id, $job->fileName, ['type' => $job->type, 'fileName' => $job->fileName, 'size' => $job->size, 'status' => $job->status->value])));
+        $this->audit->record(TransferAudit::executed($job, TransferAudit::ofImport($this->types, $job->type, AuditChange::deleted(TransferAudit::import(), $job->id, $job->fileName, ['type' => $job->type, 'fileName' => $job->fileName, 'size' => $job->size, 'status' => $job->status->value]))));
+        $this->files->discard($command->id, $uploadId);
     }
 }

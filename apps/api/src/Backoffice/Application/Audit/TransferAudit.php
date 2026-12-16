@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\Application\Audit;
 
 use App\Backoffice\Application\Export\ExportTypes;
+use App\Backoffice\Application\Import\ImportJob;
 use App\Backoffice\Application\Import\ImportTypes;
 use App\Shared\Application\Audit\AuditChange;
 use App\Shared\Application\Audit\AuditResource;
@@ -22,6 +23,28 @@ final class TransferAudit
     public const string UPLOADED = 'uploaded';
     public const string APPROVED = 'approved';
     public const string COMPLETED = 'completed';
+
+    /**
+     * The counts of what the execution of an import wrote, the summary of its entry of completion.
+     *
+     * @return array{created: int, changed: int, unchanged: int, applied: int, failed: int}
+     */
+    public static function importCounts(int $created, int $changed, int $unchanged, int $applied, int $failed): array
+    {
+        return ['created' => $created, 'changed' => $changed, 'unchanged' => $unchanged, 'applied' => $applied, 'failed' => $failed];
+    }
+
+    /**
+     * The entry of a cancelled or deleted import with the counts of what its execution wrote, when it was approved: the
+     * units applied before stay, and a job stopped before its end has no entry of completion. Before the approval the
+     * counts are those the validation expected, so the entry has none.
+     */
+    public static function executed(ImportJob $job, AuditChange $change): AuditChange
+    {
+        return null === $job->approvedAt
+            ? $change
+            : $change->withSummary(self::importCounts($job->created, $job->changed, $job->unchanged, $job->appliedRows, $job->failedRows));
+    }
 
     public static function export(): AuditResource
     {

@@ -632,7 +632,7 @@ final readonly class DbalImportJobs implements ImportJobs
             return;
         }
         $change = AuditChange::action(TransferAudit::import(), $id, $row['file_name'], TransferAudit::COMPLETED, null, ['type' => $row['type'], 'status' => $row['status']])
-            ->withSummary(['created' => $row['created'], 'changed' => $row['changed'], 'unchanged' => $row['unchanged'], 'applied' => $row['applied_rows'], 'failed' => $row['failed_rows']]);
+            ->withSummary(TransferAudit::importCounts($row['created'], $row['changed'], $row['unchanged'], $row['applied_rows'], $row['failed_rows']));
         if (null !== $row['approved_by_id']) {
             $change = $change->by(AuditActor::staff($row['approved_by_id'], $row['approved_by_name'] ?? $row['approved_by_id']));
         }

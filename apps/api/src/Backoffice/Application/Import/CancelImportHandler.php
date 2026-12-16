@@ -15,7 +15,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * Marks the job (I15). A pending job has its upload aborted here and a job awaiting the approval its working tables
  * removed, since no batch of theirs runs; a validating or running job is cleaned up by its batch, which stops before
- * its next unit. The applied units stay.
+ * its next unit. The applied units stay, and the audit entry of an approved job has their counts.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class CancelImportHandler
@@ -38,7 +38,8 @@ final readonly class CancelImportHandler
             throw null === $this->jobs->find($command->id) ? new ImportNotFound() : new ImportNotCancellable();
         }
         $job = $this->jobs->find($command->id) ?? throw new ImportNotFound();
-        $this->trail->record(TransferAudit::ofImport($this->types, $job->type, AuditChange::action(TransferAudit::import(), $job->id, $job->fileName, TransferAudit::CANCELLED, ['status' => $was->value])));
+        // The counts are read under the lock of the job's row, which every applied unit takes too (I11).
+        $this->trail->record(TransferAudit::executed($job, TransferAudit::ofImport($this->types, $job->type, AuditChange::action(TransferAudit::import(), $job->id, $job->fileName, TransferAudit::CANCELLED, ['status' => $was->value]))));
         if (ImportStatus::Pending === $was) {
             $this->audit->audit(new TransferAuditEntry($command->id, self::AUDIT, $command->staffId, $command->staffName, $this->clock->now(), $command->clientIp));
             if (null !== $uploadId) {
