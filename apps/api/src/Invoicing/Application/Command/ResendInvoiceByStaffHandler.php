@@ -6,9 +6,9 @@ namespace App\Invoicing\Application\Command;
 
 use App\Invoicing\Application\Audit\InvoicingAudit;
 use App\Invoicing\Application\InvoiceDocuments;
-use App\Invoicing\Application\ResendInvoice;
 use App\Invoicing\Application\InvoiceWithoutEmail;
 use App\Invoicing\Application\Port\InvoiceMailFailed;
+use App\Invoicing\Application\ResendInvoice;
 use App\Invoicing\Domain\InvoiceId;
 use App\Invoicing\Domain\InvoiceNotFound;
 use App\Shared\Application\Audit\AuditChange;

@@ -24,7 +24,7 @@ final readonly class DbalAuditEntryRetention implements AuditEntryRetention
         $before = $this->clock->now()->modify(self::PERIOD);
         $removed = 0;
         do {
-            $batch = (int) $this->connection->transactional(fn (Connection $connection): int|string => $connection->executeStatement(
+            $batch = (int) $this->connection->transactional(static fn (Connection $connection): int|string => $connection->executeStatement(
                 'DELETE FROM backoffice_audit_entry WHERE id IN (
                      SELECT id FROM backoffice_audit_entry WHERE occurred_at < :before ORDER BY occurred_at, id LIMIT :size FOR UPDATE SKIP LOCKED)',
                 ['before' => $before, 'size' => $batchSize],

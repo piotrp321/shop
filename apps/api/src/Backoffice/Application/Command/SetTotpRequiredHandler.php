@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Backoffice\Application\Command;
 
 use App\Backoffice\Application\Access\AccessAudit;
-use App\Shared\Application\Audit\AuditChange;
-use App\Shared\Application\Audit\AuditTrail;
 use App\Backoffice\Application\Port\LoginPolicy;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Staff\StaffSecurityLog;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**

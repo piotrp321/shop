@@ -21,7 +21,7 @@ final readonly class AuditChange
     /**
      * @param array<string, mixed>|null $before
      * @param array<string, mixed>|null $after
-     * @param array<string, mixed>|null $summary   the counts of a bulk operation
+     * @param array<string, mixed>|null $summary    the counts of a bulk operation
      * @param string|null               $permission the permission the operation needed, when not the one of the route
      */
     private function __construct(
