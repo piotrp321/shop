@@ -12,7 +12,10 @@ namespace App\Pricing\Application\Query;
 final readonly class QuotedBasket
 {
     /**
-     * @param list<QuotedBasketLine> $lines
+     * @param list<QuotedBasketLine>     $lines
+     * @param int                        $discountGross the cart discount plus the discount of the code
+     * @param int                        $gross         the goods to pay, without the delivery
+     * @param list<QuotedDeliveryOption> $deliveries    the delivery methods of the query, in its order
      */
     public function __construct(
         public array $lines,
@@ -24,6 +27,9 @@ final readonly class QuotedBasket
         public string $currency,
         public ?QuotedDiscount $discount,
         public ?QuotedRejection $rejection,
+        public ?QuotedCartPromotion $cartDiscount = null,
+        public ?QuotedCartPromotion $freeDelivery = null,
+        public array $deliveries = [],
     ) {
     }
 }

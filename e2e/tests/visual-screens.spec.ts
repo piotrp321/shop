@@ -40,7 +40,7 @@ for (const viewport of [DESKTOP, PHONE]) {
       await page.goto("/cart");
       await expect(page.getByRole("heading", { level: 1, name: "Koszyk" })).toBeVisible();
       await expect(page.getByTestId("cart-total")).toBeVisible();
-      await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
+      await expect(page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem")).toHaveCount(1);
       await expectNoSeriousViolation(page, viewport);
     });
 

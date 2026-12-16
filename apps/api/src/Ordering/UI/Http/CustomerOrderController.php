@@ -36,7 +36,7 @@ final readonly class CustomerOrderController
             .'Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the '
             .'token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` '
             .'is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). '
-            .'The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. '
+            .'The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. '
             .'The `Idempotency-Key` identifies the request: sending it again with the same '
             .'content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other '
             .'content is a 409 that tells nothing about the order.',

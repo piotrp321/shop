@@ -20,6 +20,7 @@ spec:
   restartPolicy: Never
   enableServiceLinks: false
   automountServiceAccountToken: false
+  {{- include "shop.podSecurity" (dict "root" .root "user" "alpine") | nindent 2 }}
   initContainers:
     {{- include "shop.wait" (dict "root" .root "name" "garage" "check" "nc -z -w 2 garage 3903") | nindent 4 }}
     # The image of Garage has only the binary: it is mounted from the image (a volume of type image) and the script of
@@ -45,6 +46,7 @@ spec:
           readOnly: true
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
+        {{- include "shop.containerSecurity" . | nindent 6 }}
   volumes:
     - name: garage-bin
       image:
@@ -63,9 +65,11 @@ spec:
   restartPolicy: Never
   enableServiceLinks: false
   automountServiceAccountToken: false
+  {{- include "shop.podSecurity" (dict "root" .root "user" "api") | nindent 2 }}
   initContainers:
     {{- include "shop.wait" (dict "root" .root "name" "postgres" "check" "nc -z -w 2 postgres 5432") | nindent 4 }}
-    {{- include "shop.wait" (dict "root" .root "name" "elasticsearch" "check" "wget -T 3 -qO /dev/null 'http://elasticsearch:9200/_cluster/health?wait_for_status=yellow&timeout=2s'") | nindent 4 }}
+    {{- /* Elasticsearch takes only authenticated requests: the user shop of the API (cluster monitoring), its password from the environment. */}}
+    {{- include "shop.wait" (dict "root" .root "name" "elasticsearch" "secret" "wait-elasticsearch" "check" "wget -T 3 -qO /dev/null --header \"Authorization: Basic $(printf 'shop:%s' \"$ELASTICSEARCH_PASSWORD\" | base64)\" 'http://elasticsearch:9200/_cluster/health?wait_for_status=yellow&timeout=2s'") | nindent 4 }}
     # The statistics and the metrics role in a database that exists (the init directory of Postgres runs only on an empty one):
     # the script of the ConfigMap postgres-init, as the superuser; idempotent, and it sets the password of the role again.
     - name: postgres-setup
@@ -88,6 +92,7 @@ spec:
           readOnly: true
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
+        {{- include "shop.containerSecurity" . | nindent 6 }}
   containers:
     - name: migrate
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
@@ -104,6 +109,7 @@ spec:
         {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
+        {{- include "shop.containerSecurity" . | nindent 6 }}
   volumes:
     - name: postgres-init
       configMap:
@@ -119,11 +125,13 @@ spec:
   restartPolicy: Never
   enableServiceLinks: false
   automountServiceAccountToken: false
+  {{- include "shop.podSecurity" (dict "root" .root "user" "keycloak") | nindent 2 }}
   initContainers:
     {{- include "shop.wait" (dict "root" .root "name" "keycloak" "check" "wget -T 3 -qO /dev/null http://keycloak:9000/health/ready") | nindent 4 }}
   containers:
     - name: keycloak-config
-      image: {{ .root.Values.images.keycloak }}
+      image: {{ include "shop.appImage" (dict "root" .root "app" "keycloak") }}
+      imagePullPolicy: {{ .root.Values.image.pullPolicy }}
       command: ["/bin/sh", "/scripts/keycloak-config.sh"]
       env:
         - name: KC_BOOTSTRAP_ADMIN_USERNAME
@@ -153,6 +161,7 @@ spec:
           readOnly: true
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
+        {{- include "shop.containerSecurity" . | nindent 6 }}
   volumes:
     - name: scripts
       configMap:
@@ -178,6 +187,7 @@ spec:
   restartPolicy: Never
   enableServiceLinks: false
   automountServiceAccountToken: false
+  {{- include "shop.podSecurity" (dict "root" .root "user" "api") | nindent 2 }}
   serviceAccountName: shop-wait
   initContainers:
     {{- include "shop.waitRollout" (dict "root" .root "name" "api") | nindent 4 }}
@@ -206,6 +216,7 @@ spec:
           readOnly: true
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
+        {{- include "shop.containerSecurity" . | nindent 6 }}
   volumes:
     - name: scripts
       configMap:
@@ -219,6 +230,7 @@ spec:
   restartPolicy: Never
   enableServiceLinks: false
   automountServiceAccountToken: false
+  {{- include "shop.podSecurity" (dict "root" .root "user" "api") | nindent 2 }}
   serviceAccountName: shop-wait
   initContainers:
     {{- include "shop.waitRollout" (dict "root" .root "name" "api") | nindent 4 }}
@@ -237,6 +249,7 @@ spec:
         {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
+        {{- include "shop.containerSecurity" . | nindent 6 }}
   volumes:
     {{- include "shop.kubeApiAccessVolume" . | nindent 4 }}
 {{- end }}
@@ -280,6 +293,7 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          {{- include "shop.podSecurity" (dict "root" . "user" "api") | nindent 10 }}
           initContainers:
             {{- include "shop.networkReady" (dict "root" . "services" (list "postgres")) | nindent 12 }}
           containers:
@@ -292,6 +306,7 @@ spec:
                 {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}
 ---
 {{- /* Expired CSV transfers and leftover uploads (docs/features/csv-transfer/spec.md, R2), daily. */}}
 apiVersion: batch/v1
@@ -320,6 +335,7 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          {{- include "shop.podSecurity" (dict "root" . "user" "api") | nindent 10 }}
           initContainers:
             {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "garage")) | nindent 12 }}
           containers:
@@ -332,3 +348,4 @@ spec:
                 {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}
+                {{- include "shop.containerSecurity" . | nindent 14 }}

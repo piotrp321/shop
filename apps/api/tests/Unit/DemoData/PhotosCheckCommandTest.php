@@ -6,6 +6,7 @@ namespace App\Tests\Unit\DemoData;
 
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Console\PhotosCheckCommand;
+use App\DemoData\Photo\PhotoPoolLoader;
 use App\DemoData\Photo\PhotoPoolVerifier;
 use App\DemoData\Photo\PhotoRules;
 use App\DemoData\Photo\TarExtractor;
@@ -69,6 +70,17 @@ final class PhotosCheckCommandTest extends TestCase
             self::assertSame($file['sha256'], hash_file('sha256', $this->dir.'/unpacked/'.$file['file']));
         }
         self::assertCount(37, glob($this->dir.'/unpacked/*') ?: []);
+    }
+
+    public function testAnArchiveOverTheLimitOfTheLoaderIsRemovedAndRefused(): void
+    {
+        $this->manifest();
+        // An allowance of 0 bytes a file leaves room only for the tar blocks, so any archive of photos is over the limit.
+        $tester = $this->tester(0);
+
+        self::assertSame(1, $tester->execute(['directory' => $this->dir.'/photos', '--manifest' => $this->dir.'/photos.yaml', '--archive' => $this->dir.'/photos.tar']));
+        self::assertStringContainsString(PhotoPoolLoader::archiveLimit(37, 0).' bytes', $tester->getDisplay());
+        self::assertFileDoesNotExist($this->dir.'/photos.tar');
     }
 
     public function testAFileOfAnotherSumIsRefusedByNameAndNoArchiveIsBuilt(): void
@@ -151,10 +163,10 @@ final class PhotosCheckCommandTest extends TestCase
         return $files[0];
     }
 
-    private function tester(): CommandTester
+    private function tester(int $fileAllowance = PhotoPoolLoader::FILE_ALLOWANCE): CommandTester
     {
         $application = new Application();
-        $application->addCommand(new PhotosCheckCommand(new PhotoPoolVerifier(new PhotoRules(67108864, 50000000)), $this->dictionaries, $this->dir.'/default-photos.yaml'));
+        $application->addCommand(new PhotosCheckCommand(new PhotoPoolVerifier(new PhotoRules(67108864, 50000000)), $this->dictionaries, $this->dir.'/default-photos.yaml', $fileAllowance));
 
         return new CommandTester($application->find('demo-data:photos:check'));
     }

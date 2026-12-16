@@ -7,58 +7,104 @@ namespace App\Pricing\Domain\Promotion;
 use App\Pricing\Domain\Price\GrossPrice;
 
 /**
- * The Omnibus price of a variant in a promotion: the lowest effective price in the window W = [start − 30 days,
- * start). The effective price at a moment of W is the gross of the history entry in force then (the last one changed
- * at or before it), lowered by an earlier promotion of the variant active then (Q4 rules out two at once). The
- * moments of W are cut into segments by the entries and the promotion boundaries inside it; a segment before the
- * first price of the variant does not count, so a variant sold for less than 30 days gets the lowest price since
- * its first one. Pure: the history and the promotions are given.
+ * The Omnibus price of a variant in a promotion (decision R7): the lowest effective price of the 30 days before the
+ * moment from which its current lowered price is in force. The effective price at a moment is the catalog price then,
+ * lowered by the best of the catalog promotions that covered the variant then (EffectivePrice::best): those listing it
+ * and those of a category that held its product at that moment (CategoryMembership). The moment T0 is the start of the
+ * last unbroken stretch of the current price, so overlapping promotions, a promotion that starts covering the product
+ * when it joins a category and a change of an amount promotion are read as they were. Computed from the stored
+ * history, never materialized.
+ *
+ * The input is the history since a horizon (and the last entry before it). Overlapping promotions may hold the same
+ * price for longer than one promotion lasts, so the stretch has no limit: when it, or its window, reaches back before
+ * the horizon of the input, the result is `false` and the caller reads again from an earlier horizon (earlier()). All
+ * moments are compared in UTC days of 24 hours.
  */
 final class LowestPriorPrice
 {
     public const int WINDOW_DAYS = 30;
+    /** The depth of one read of the history: a promotion of 90 days and the window before it. */
+    public const int READ_DAYS = 120;
 
     /**
-     * The start of W: 30 days of 24 hours before the start of the promotion (in UTC, so no change of the clocks
-     * makes it longer or shorter).
+     * The horizon of the first read for the Omnibus price at now: the history, promotions and changes of categories
+     * since then are its input.
      */
-    public static function windowStart(\DateTimeImmutable $promotionStart): \DateTimeImmutable
+    public static function horizon(\DateTimeImmutable $now): \DateTimeImmutable
     {
-        return $promotionStart->setTimezone(new \DateTimeZone('UTC'))->modify('-'.self::WINDOW_DAYS.' days');
+        return self::daysBefore($now, self::READ_DAYS);
     }
 
     /**
-     * @param list<PriorPrice>     $history    the entries of the variant in W and the last one before it; of entries of
-     *                                         the same moment the later in the list is the price
-     * @param list<PriorPromotion> $promotions the other promotions of the variant; those outside W change nothing
-     *
-     * @return GrossPrice|null null when the variant had no price before the start (there was no price to lower)
+     * The horizon of the next read when the input since $horizon did not reach back far enough: twice as far before now,
+     * so a reduction held for years takes a few reads (120, 240, 480 days...), not one for every 120 days.
      */
-    public static function of(\DateTimeImmutable $promotionStart, array $history, array $promotions): ?GrossPrice
+    public static function earlier(\DateTimeImmutable $horizon, \DateTimeImmutable $now): \DateTimeImmutable
     {
-        $from = self::windowStart($promotionStart);
-        $until = $promotionStart;
+        return new \DateTimeImmutable('@'.(2 * $horizon->getTimestamp() - $now->getTimestamp()));
+    }
 
+    /**
+     * @param GrossPrice              $current    the effective price now (lower than the catalog price: the variant is in a promotion)
+     * @param list<PriorPrice>        $history    the entries of the variant since the horizon and the last one before it;
+     *                                            of entries of the same moment the later in the list is the price
+     * @param list<PriorPromotion>    $promotions the catalog promotions of the variant and of every category whose period
+     *                                            intersects the horizon
+     * @param CategoryMembership|null $membership the categories of the product since the horizon; null when no promotion
+     *                                            of a category is among the promotions
+     * @param \DateTimeImmutable|null $horizon    the moment since which the input is complete (default: horizon())
+     *
+     * @return GrossPrice|false|null null when the variant had no price in the 30 days (there was no price to lower);
+     *                               false when the stretch or its window reaches back before the horizon while the
+     *                               variant had a price then: the input since an earlier horizon decides
+     */
+    public static function of(\DateTimeImmutable $now, GrossPrice $current, array $history, array $promotions, ?CategoryMembership $membership, string $productId, ?\DateTimeImmutable $horizon = null): GrossPrice|false|null
+    {
+        $horizon ??= self::horizon($now);
         // A stable sort: of entries of the same moment the later one in the list stays the later one.
         usort($history, static fn (PriorPrice $a, PriorPrice $b): int => $a->changedAt <=> $b->changedAt);
 
-        $boundaries = [$from];
+        $boundaries = [$horizon->format('U.u') => $horizon];
+        $add = static function (\DateTimeImmutable $moment) use (&$boundaries, $horizon, $now): void {
+            if ($moment > $horizon && $moment < $now) {
+                $boundaries[$moment->format('U.u')] = $moment;
+            }
+        };
         foreach ($history as $entry) {
-            $boundaries[] = $entry->changedAt;
+            $add($entry->changedAt);
         }
         foreach ($promotions as $promotion) {
-            $boundaries[] = $promotion->period->startsAt();
-            $boundaries[] = $promotion->period->endsAt();
+            $add($promotion->period->startsAt());
+            $add($promotion->period->endsAt());
+        }
+        foreach ($membership?->changesOf($productId) ?? [] as $moment) {
+            $add($moment);
+        }
+        usort($boundaries, static fn (\DateTimeImmutable $a, \DateTimeImmutable $b): int => $a <=> $b);
+
+        // The segments [start, next start) with their constant effective price; the last one ends at now.
+        $segments = [];
+        foreach ($boundaries as $index => $start) {
+            $segments[] = [$start, $boundaries[$index + 1] ?? $now, self::effectiveAt($start, $history, $promotions, $membership, $productId)];
         }
 
-        $lowest = null;
-        foreach ($boundaries as $moment) {
-            // Every segment of W starts at one of the boundaries inside it; the price is constant until the next one.
-            if ($moment < $from || $moment >= $until) {
-                continue;
+        $from = $now;
+        for ($index = \count($segments) - 1; $index >= 0; --$index) {
+            [$start, , $price] = $segments[$index];
+            if (null === $price || $price->amount() !== $current->amount()) {
+                break;
             }
-            $price = self::effectiveAt($moment, $history, $promotions);
-            if (null !== $price && (null === $lowest || $price->amount() < $lowest->amount())) {
+            $from = $start;
+        }
+
+        $windowStart = self::daysBefore($from, self::WINDOW_DAYS);
+        // Before the horizon only the last entry is known: an earlier price, promotion or category may have counted.
+        if ($windowStart < $horizon && [] !== $history && $history[0]->changedAt < $horizon) {
+            return false;
+        }
+        $lowest = null;
+        foreach ($segments as [$start, $end, $price]) {
+            if (null !== $price && $start < $from && $end > $windowStart && (null === $lowest || $price->amount() < $lowest->amount())) {
                 $lowest = $price;
             }
         }
@@ -70,7 +116,7 @@ final class LowestPriorPrice
      * @param list<PriorPrice>     $history    ordered by the moment of the change
      * @param list<PriorPromotion> $promotions
      */
-    private static function effectiveAt(\DateTimeImmutable $moment, array $history, array $promotions): ?GrossPrice
+    private static function effectiveAt(\DateTimeImmutable $moment, array $history, array $promotions, ?CategoryMembership $membership, string $productId): ?GrossPrice
     {
         $catalog = null;
         foreach ($history as $entry) {
@@ -82,12 +128,27 @@ final class LowestPriorPrice
         if (null === $catalog) {
             return null;
         }
+
+        $covering = null;
+        $active = [];
         foreach ($promotions as $promotion) {
-            if ($promotion->period->isActiveAt($moment)) {
-                return PromotionalPrice::apply($catalog, $promotion->percentOff);
+            if (!$promotion->period->isActiveAt($moment)) {
+                continue;
             }
+            if (null !== $promotion->categoryId) {
+                $covering ??= $membership?->coveringAt($productId, $moment) ?? [];
+                if (!isset($covering[$promotion->categoryId])) {
+                    continue;
+                }
+            }
+            $active[] = $promotion->promotion;
         }
 
-        return $catalog;
+        return EffectivePrice::best($catalog, $active)[0];
+    }
+
+    private static function daysBefore(\DateTimeImmutable $moment, int $days): \DateTimeImmutable
+    {
+        return $moment->setTimezone(new \DateTimeZone('UTC'))->modify('-'.$days.' days');
     }
 }

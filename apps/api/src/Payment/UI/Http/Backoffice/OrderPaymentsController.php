@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Payment\UI\Http\Backoffice;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Payment\Application\Query\ListOrderPayments;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -32,7 +33,7 @@ final readonly class OrderPaymentsController
         operationId: 'listOrderPayments',
         summary: 'Payments of an order',
         description: 'The payment attempts of an order, newest first (at most 100), each with the refund it needs and its completion. '
-            .'An unknown order has none. Administrators, support and the warehouse.',
+            .'An unknown order has none. Requires the `orders.view` permission.',
         tags: ['Payment'],
         parameters: [
             new OA\Parameter(name: 'orderId', in: 'path', required: true, description: 'Order id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -40,12 +41,12 @@ final readonly class OrderPaymentsController
         responses: [
             new OA\Response(response: 200, description: 'The payments of the order. Possibly none.', content: new OA\JsonContent(ref: '#/components/schemas/OrderPayments')),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not see orders (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `orders.view` permission (problem details).'),
             new ProblemResponse(404, 'The id is not a UUID (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(PaymentAttributes::VIEW_ORDER_PAYMENTS)]
+    #[IsGranted(PermissionCatalog::ORDERS_VIEW)]
     public function __invoke(string $orderId): JsonResponse
     {
         $payments = $this->queryBus->dispatch(new ListOrderPayments($orderId))->last(HandledStamp::class)?->getResult();

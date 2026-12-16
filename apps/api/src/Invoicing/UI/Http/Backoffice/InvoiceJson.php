@@ -7,6 +7,7 @@ namespace App\Invoicing\UI\Http\Backoffice;
 use App\Invoicing\Application\InvoiceDocument;
 use App\Invoicing\Application\Query\BackofficeInvoiceListItem;
 use App\Invoicing\Application\Query\BackofficeInvoicePage;
+use App\Invoicing\Domain\CorrectionKind;
 use App\Invoicing\Domain\Invoice;
 use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\InvoiceLine;
@@ -48,13 +49,14 @@ final class InvoiceJson
     }
 
     /**
-     * The card of a document with the documents of its order (itself among them) and the actions its state allows.
+     * The card of a document with the documents of its order (itself among them) and the actions its state allows to
+     * the staff member: a change needs finance.invoices.manage ($manages), the UPO is read with the card.
      *
      * @param list<Invoice> $orderDocuments oldest first
      *
      * @return array<string, mixed>
      */
-    public static function card(InvoiceDocument $document, array $orderDocuments): array
+    public static function card(InvoiceDocument $document, array $orderDocuments, bool $manages): array
     {
         $invoice = $document->invoice;
         $buyer = $invoice->buyer();
@@ -71,6 +73,7 @@ final class InvoiceJson
             'version' => $invoice->version(),
             'orderId' => $invoice->order()->orderId,
             'orderNumber' => $invoice->order()->orderNumber,
+            'customerId' => $invoice->order()->customerId,
             'issuedAt' => self::moment($invoice->issuedAt()),
             'saleDate' => $invoice->saleDate()->format('Y-m-d'),
             'paidAt' => null === $invoice->paidAt() ? null : self::moment($invoice->paidAt()),
@@ -126,31 +129,41 @@ final class InvoiceJson
             'related' => self::documents($orderDocuments),
             'actions' => [
                 'downloadUpo' => KsefStatus::Accepted === $invoice->ksefStatus(),
-                'retryKsef' => KsefStatus::Rejected === $invoice->ksefStatus(),
-                'resendEmail' => null !== $invoice->buyerEmail(),
-                'correctBuyer' => null !== $current && $current->id()->equals($invoice->id()) && !$invoice->personalDataRemoved(),
+                'retryKsef' => $manages && KsefStatus::Rejected === $invoice->ksefStatus(),
+                'resendEmail' => $manages && null !== $invoice->buyerEmail(),
+                'correctBuyer' => $manages && null !== $current && $current->id()->equals($invoice->id()) && !$invoice->personalDataRemoved(),
             ],
         ];
     }
 
     /**
+     * The documents with the number of the return a correction of a return corrects: the n-th correction of a return
+     * is the one of the n-th return of the order (OrderDocuments::returnCorrections()).
+     *
      * @param list<Invoice> $documents oldest first
      *
      * @return list<array<string, mixed>>
      */
     public static function documents(array $documents): array
     {
-        return array_map(static fn (Invoice $invoice): array => [
-            'invoiceId' => $invoice->id()->toString(),
-            'kind' => self::kind($invoice->kind()),
-            'correctionKind' => $invoice->correctionKind()?->value,
-            'number' => $invoice->number()->toString(),
-            'issuedAt' => self::moment($invoice->issuedAt()),
-            'totalGross' => $invoice->totalGross(),
-            'currency' => 'PLN',
-            'ksefStatus' => $invoice->ksefStatus()->value,
-            'correctedInvoiceId' => $invoice->correctedInvoiceId()?->toString(),
-        ], $documents);
+        $returnSequence = 0;
+
+        return array_map(static function (Invoice $invoice) use (&$returnSequence): array {
+            $correctsReturn = CorrectionKind::Return === $invoice->correctionKind();
+
+            return [
+                'invoiceId' => $invoice->id()->toString(),
+                'kind' => self::kind($invoice->kind()),
+                'correctionKind' => $invoice->correctionKind()?->value,
+                'number' => $invoice->number()->toString(),
+                'issuedAt' => self::moment($invoice->issuedAt()),
+                'totalGross' => $invoice->totalGross(),
+                'currency' => 'PLN',
+                'ksefStatus' => $invoice->ksefStatus()->value,
+                'correctedInvoiceId' => $invoice->correctedInvoiceId()?->toString(),
+                'returnSequence' => $correctsReturn ? ++$returnSequence : null,
+            ];
+        }, $documents);
     }
 
     private static function kind(InvoiceKind $kind): string

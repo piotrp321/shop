@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { customers, staff } from "../support/accounts";
+import { staff } from "../support/accounts";
+import { registerCustomer } from "../support/customer-account";
 import { waitForOrderEmail } from "../support/mailpit";
 import { historyEntry, openOrderHistory, placeAndPayOrder } from "../support/orders";
 import { confirmWithNote, openOrderDetail, openOrderList, openPanelAs } from "../support/panel-orders";
 import { WEBHOOK_TIMEOUT_MS } from "../support/payment";
-import { logInAs } from "../support/shop";
 
 // The tracking number of a shipment (docs/features/delivery/spec.md, W8, W8a, W10; criteria 9, 10): the warehouse ships an
 // order with a number in the panel, the customer sees the number and the link in the store and in the e-mail, the staff
@@ -15,7 +15,8 @@ const PRODUCT = "Buty szosowe Norvane Tempo 600";
 const METHOD = "Kurier standardowy";
 const TRACKING_URL = "https://tracking.example.com/";
 const LINK = "Śledź przesyłkę (otwiera się w nowej karcie)";
-const ORDER_FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 2 * 15_000 + 30_000 + 30_000 + 150_000;
+// The payment webhook, the panel login, the e-mails of the registration and of the shipment, and 150 s for the rest.
+const ORDER_FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 2 * 15_000 + 30_000 + 2 * 30_000 + 150_000;
 
 /** A number of its own for each run, in the shape the API accepts (ASCII letters, digits and hyphens, at most 40). */
 const uniqueNumber = (suffix: string): string => `E2E-${Date.now()}-${suffix}`;
@@ -23,8 +24,8 @@ const uniqueNumber = (suffix: string): string => `E2E-${Date.now()}-${suffix}`;
 /** Opens the detail of the order in "Moje zamówienia" of the customer (the page is logged in and shows the history). */
 async function openCustomerOrder(page: Page, number: string): Promise<void> {
   await openOrderHistory(page);
-  await historyEntry(page, number).getByRole("link", { name: number }).click();
-  await expect(page.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeVisible();
+  await historyEntry(page, number).getByRole("link", { name: number, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: `Zamówienie ${number}` })).toBeVisible();
 }
 
 test("the warehouse ships with a number, the customer sees it with its link in the store and in the e-mail, and a correction and a removal reach the store", async ({
@@ -35,8 +36,7 @@ test("the warehouse ships with a number, the customer sees it with its link in t
   const first = uniqueNumber("A");
   const corrected = uniqueNumber("B");
 
-  await page.goto("/");
-  await logInAs(page, customers.jan);
+  const customer = await registerCustomer(page, "przesylka");
   const { number } = await placeAndPayOrder(page, PRODUCT, "Karta płatnicza (demo)");
   await openCustomerOrder(page, number);
   await expect(page.getByTestId("order-delivery"), "the delivery of the order with its method").toContainText(`Dostawa (${METHOD})`);
@@ -88,7 +88,7 @@ test("the warehouse ships with a number, the customer sees it with its link in t
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // The e-mail about the shipment has the method, the number and the link, and no line of a carrier.
-    const email = await waitForOrderEmail(customers.jan.email, number, "shipped");
+    const email = await waitForOrderEmail(customer.email, number, "shipped");
     expect(email.text).toContain(`Sposób dostawy: ${METHOD}`);
     expect(email.text).toContain(`Numer przesyłki: ${first}`);
     expect(email.text).toContain(`Śledzenie przesyłki: ${TRACKING_URL}${first}`);

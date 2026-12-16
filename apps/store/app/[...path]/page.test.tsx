@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn(), loadSimilarForRequest: vi.fn() }));
 vi.mock("@/catalog/load-product", () => ({ loadProductForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 vi.mock("@/catalog/category-redirect", async (importOriginal) => ({
@@ -15,8 +15,8 @@ vi.mock("@/catalog/category-redirect", async (importOriginal) => ({
 
 import { loadCategoryRedirectForRequest as loadRedirect } from "@/catalog/category-redirect";
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
-import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeVariant } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog } from "@/catalog/load-catalog";
+import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeReviews, makeVariant } from "@/catalog/fixtures";
+import { loadCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets, loadSimilarForRequest as loadSimilar } from "@/catalog/load-catalog";
 import { loadProductForRequest as loadProduct } from "@/catalog/load-product";
 import CatalogPage, { generateMetadata } from "./page";
 
@@ -27,7 +27,7 @@ const metaProps = (path: string[], query: Query = {}) => props(path, query) as u
 
 const okPage = (page = 1, total = 1) => ({
   kind: "ok" as const,
-  products: { items: [makeProduct(1)], page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets: EMPTY_FACETS },
+  products: { items: [makeProduct(1)], page, perPage: 24, total, pageCount: Math.ceil(total / 24) },
   offers: { [makeProduct(1).id]: makeOffer(1) },
 });
 const html = async (path: string[], query: Query = {}) => renderToStaticMarkup(await CatalogPage(props(path, query)));
@@ -38,6 +38,8 @@ const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
+  vi.mocked(loadFacets).mockReset().mockResolvedValue(EMPTY_FACETS);
+  vi.mocked(loadSimilar).mockReset().mockResolvedValue({ products: [], offers: {} });
   vi.mocked(loadRedirect).mockReset().mockResolvedValue(null);
   vi.mocked(loadProduct).mockReset();
   vi.stubEnv("STORE_URL", "http://store.test");
@@ -48,13 +50,23 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const ok = (details = makeDetails(1), offer = makeOffer(1)) => ({ kind: "ok" as const, details, offer });
+const ok = (details = makeDetails(1), offer = makeOffer(1)) => ({ kind: "ok" as const, details, offer, reviews: makeReviews() });
 
 describe("the product page /p<id>-<slug>", () => {
   it("loads the product by the public id of the address", async () => {
     vi.mocked(loadProduct).mockResolvedValue(ok(makeDetails(123, { slug: "buty-asfalt" })));
     await CatalogPage(props(["p123-buty-asfalt"]));
     expect(loadProduct).toHaveBeenCalledWith("123");
+  });
+
+  it("reads the similar products of the product by its id, once, and hands them to the page", async () => {
+    const details = makeDetails(123, { slug: "buty-asfalt" });
+    vi.mocked(loadProduct).mockResolvedValue(ok(details));
+    const similar = { products: [makeProduct(5)], offers: { [makeProduct(5).id]: makeOffer(5) } };
+    vi.mocked(loadSimilar).mockResolvedValue(similar);
+    const element = await CatalogPage(props(["p123-buty-asfalt"]));
+    expect(loadSimilar).toHaveBeenCalledExactlyOnceWith(details.id);
+    expect(JSON.stringify(element)).toContain(makeProduct(5).id);
   });
 
   it("redirects permanently (308) to the canonical address for a wrong or missing slug, keeping the query", async () => {
@@ -149,7 +161,7 @@ describe("the pages of the list of all products /<n>", () => {
     const markup = await html(["2"]);
     expect(loadCatalog).toHaveBeenCalledWith({ page: "2" });
     expect(markup).toMatch(/<h1[^>]*>Wszystkie produkty<\/h1>/);
-    expect(markup).not.toContain("Sprzęt na każdy szlak");
+    expect(markup).not.toContain("home-hero");
     expect(markup).toContain('href="/3"');
     expect(markup).toContain('href="/"');
   });

@@ -1,7 +1,7 @@
-# ADMIN-SCREENS: ceny, stany, promocje, kody rabatowe i zamówienia w standardach panelu, bez PrimeVue
+# ADMIN-SCREENS: stany, okna cen, promocje, kody rabatowe i zamówienia w standardach panelu, bez PrimeVue
 
-Część 2 przebudowy panelu `apps/admin` (część 1: ADMIN-DESIGN, `docs/features/admin-design/spec.md`). Ekrany cen,
-stanów magazynowych, promocji, kodów rabatowych i zamówień są na tokenach, komponentach shadcn-vue i standardach
+Część 2 przebudowy panelu `apps/admin` (część 1: ADMIN-DESIGN, `docs/features/admin-design/spec.md`). Ekrany stanów magazynowych,
+okna ceny, promocji, kodów rabatowych i zamówień są na tokenach, komponentach shadcn-vue i standardach
 listy, formularza i okien z ADMIN-DESIGN, a PrimeVue nie ma w panelu. API i wygenerowany klient się nie zmieniły: panel
 pokazuje wyłącznie dane, które API już zwraca, a wszystkie liczby (ceny, sumy, stany, poziomy, statusy) liczy API.
 
@@ -10,49 +10,47 @@ Zakres: `apps/admin`, `e2e/support/price-change.ts`, `e2e/support/panel-orders.t
 
 ## Cel i zakres
 
-Cel: każdy ekran panelu ma wygląd i zachowanie według standardów ADMIN-DESIGN, spełnia WCAG 2.2 AA, a panel nie ma
-PrimeVue. Kryterium: axe (reguły WCAG 2.0–2.2 A i AA) nie zgłasza naruszeń na ekranach i oknach tej funkcji przy
+Cel: każdy ekran panelu ma wygląd i zachowanie według standardów ADMIN-DESIGN, spełnia reguły WCAG 2.2 AA poza kontrastem kolorów (panel go nie musi spełniać,
+`docs/adr/ui-reference-templates.md`), a panel nie ma PrimeVue. Kryterium: axe (reguły WCAG 2.0–2.2 A i AA bez `color-contrast`) nie zgłasza naruszeń na ekranach i oknach tej funkcji przy
 1280 i 768 px, reflow przy 320 px przechodzi, okna mieszczą się przy 375 px, każda funkcja ze spisu „Zachowane
 funkcje” działa, a `primevue`, `@primeuix/themes` i `primeicons` nie ma w `package.json` ani w kodzie.
 
 W zakresie:
 
-- Ceny (`/prices`) i Stany magazynowe (`/inventory`) z oknami zmiany ceny, przyjęcia, korekty i historii.
+- Stany magazynowe (`/inventory`) z oknami przyjęcia, korekty i historii oraz okna zmiany ceny i historii ceny w karcie
+  „Ceny i stany” formularza produktu (wspólne `PriceDialogs.vue`). Osobnego ekranu cen (`/prices`) nie ma.
 - Promocje (`/promotions`, `/promotions/new`, `/promotions/:id`) z wyborem wariantów, i kody rabatowe
   (`/discount-codes`, `/discount-codes/new`, `/discount-codes/:id`).
-- Dostawa: lista i formularz metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; sekcja „Dostawa”).
-- Zamówienia: lista (`/orders`, także „Zwroty do wykonania” `?refund=pending`) i szczegóły (`/orders/:id`) z osią czasu.
+- Metody dostawy: lista i formularz (`/delivery`, `/delivery/new`, `/delivery/:id`; sekcja „Metody dostawy”).
+- Treści: banery, sekcje strony głównej z wyróżnionymi kategoriami i strony informacyjne (`/content/…`; sekcja „Treści”).
+- Zamówienia: lista (`/orders`, także „Zwroty pieniędzy” `?refund=pending`) i szczegóły (`/orders/:id`) z osią czasu.
 - Panel bez PrimeVue, bez listy `LEGACY_FILES` w konfiguracji ESLint i bez mostu „starych list” w menu (sekcja
   „Usunięcie PrimeVue”).
 - Toasty w całym panelu: położenie względem paska zapisu i nazwa regionu (#507, #508, sekcja „Toasty”).
-- Wspólne wyszukiwanie po nazwie (`useNameSearch`) dla listy produktów, Cen, Stanów i wyboru wariantów promocji.
+- Wspólne wyszukiwanie po nazwie (`useNameSearch`) dla listy produktów, Stanów i wyboru wariantów promocji.
 - Zgłoszenia #135, #260, #261, #272, #273, #304, #336, #337, #343, #393, #446, #507, #508 (sekcja „Zgłoszenia
   zamykane przez epik”).
 
 Standardy, tokeny, powłoka i decyzje D1–D14 ADMIN-DESIGN obowiązują na tych ekranach; ta specyfikacja opisuje tylko
-ekrany i dopowiedzenia standardów potrzebne tym ekranom. Użytkownicy i uprawnienia: role `admin`, `support`,
-`warehouse`, `marketing` z `GET /api/v1/admin/me`; panel tylko ukrywa elementy, uprawnienia egzekwuje API (403 widoku
+ekrany i dopowiedzenia standardów potrzebne tym ekranom. Użytkownicy i uprawnienia: klucze uprawnień
+z `GET /api/v1/admin/me` (`docs/features/staff-rbac/spec.md`); panel tylko ukrywa elementy, uprawnienia egzekwuje API (403 widoku
 jest zabezpieczeniem).
 
 ## Dopowiedzenia standardów
 
-- **Lista pogrupowana po produkcie** (Ceny, Stany): API stronicuje produkty (`perPage` liczy produkty, każdy ze
+- **Lista pogrupowana po produkcie** (Stany): API stronicuje produkty (`perPage` liczy produkty, każdy ze
   wszystkimi wariantami). `useCursorPager` stronicuje produkty (jego `Row` to produkt z API), a composable listy
   rozbija je na wiersze w `computed`, więc „Pokazano produkty X–Y” liczy produkty. `DataTable` dostaje wiersz grupy
-  produktu (`product-row`: komórka `<th scope="rowgroup">` na całą szerokość z nazwą `name` pogrubioną, na Cenach
-  z klasą podatkową `tax-class`) i pod nim wiersze wariantów (`price-row` / `stock-row`, każdy z `variant-label`);
-  wiersz grupy nie ma akcji i nie ma `price-row` / `stock-row`. Helpery E2E (`e2e/support/price-change.ts`,
+  produktu (`product-row`: komórka `<th scope="rowgroup">` na całą szerokość z nazwą `name` pogrubioną)
+  i pod nim wiersze wariantów (`stock-row`, każdy z `variant-label`); wiersz grupy nie ma akcji i nie ma `stock-row`. Helpery E2E (`e2e/support/price-change.ts`,
   `e2e/support/catalog-admin.ts`) znajdują `name` w wierszu grupy, a wiersz wariantu bezpośrednio pod nim.
-- **Nadpisanie po zapisie**: wynik zapisu ceny albo stanu (`savedPrices` w `usePriceList`, `savedStocks`
-  w `useStockList`) jest nakładką w `computed` nad `items` pagera; composable nie zapisuje do `items`. Nakładka
+- **Nadpisanie po zapisie**: wynik zapisu stanu (`savedStocks` w `useStockList`) jest nakładką w `computed` nad `items` pagera; composable nie zapisuje do `items`. Nakładka
   obowiązuje, dopóki wersja z listy nie jest nowsza od zapisanej (`saved.version > listed.version` albo wartość z listy
-  jest `null`), i nie jest czyszczona na starcie żądania, więc w trakcie odświeżenia wiersz nie wraca do starej ceny.
-- **Wybór wariantów promocji** (`PromotionVariantPicker`) nie korzysta z `usePriceList`: `src/prices/` eksportuje
-  czyste funkcje `fetchPricePage({ query, after })` i `priceRows(items)`, z których `usePriceList` składa listę
-  z `useListUrlState` i `useCursorPager` (jak `useProductList`), a wybór wariantów woła
-  `useCursorPager(fetchPricePage, …)` z zapytaniem w pamięci: własne pole wyszukiwania, 25 produktów na stronę, bez
-  wyboru rozmiaru i bez stanu w adresie (ADMIN-DESIGN, „Standard listy”). Klasy podatkowe Ceny czytają tą samą funkcją
-  co formularz produktu (`fetchTaxClasses` z `GET /api/v1/admin/tax-classes` i `taxClassName`, wspólny moduł
+  jest `null`), i nie jest czyszczona na starcie żądania, więc w trakcie odświeżenia wiersz nie wraca do starego stanu.
+- **Wybór wariantów promocji** (`PromotionVariantPicker`) składa własną listę z czystych funkcji `src/prices/pricePage.ts`,
+  `fetchPricePage({ query, after })` i `priceRows(items)`: woła `useCursorPager(fetchPricePage, …)` z zapytaniem w pamięci: własne pole wyszukiwania, 25 produktów na stronę, bez
+  wyboru rozmiaru i bez stanu w adresie (ADMIN-DESIGN, „Standard listy”). Klasy podatkowe czyta formularz produktu
+  (`fetchTaxClasses` z `GET /api/v1/admin/tax-classes` i `taxClassName`, wspólny moduł
   `src/products/taxClasses.ts`).
 - **Dwie kolumny i kolejność fokusu**: formularze promocji i kodu oraz szczegóły zamówienia mają układ standardu
   formularza: kolumna boczna stoi w DOM przed główną, poniżej 1280 px jest nad nią, a od 1280 px po prawej i Tab zaczyna
@@ -67,10 +65,10 @@ jest zabezpieczeniem).
   liczbowe `Input` (`inputmode="numeric"` albo `"decimal"`, parsowanie w `parseGross` i `parseCount` z komunikatami
   walidacji), rodzaj rabatu kodu grupa opcji `RadioGroup` (komponent shadcn-vue skopiowany do `src/components/ui/`,
   prymityw Reka UI), komunikaty `Alert` (błędy na stronach formularzy promocji i kodu, szczegółów zamówienia i w wyborze
-  wariantów: tokeny `status-danger`, kontrast ≥ 4,5:1, #446; alerty błędów w oknach Cen, Stanów i zmiany statusu
-  zamówienia: wariant `destructive`, ten sam kontrast), statusy `Badge` z tokenami `status-*`.
+  wariantów: tokeny `status-danger`, #446; alerty błędów w oknach ceny, Stanów i zmiany statusu
+  zamówienia: wariant `destructive`), statusy `Badge` z tokenami `status-*`.
 - **Wspólne wyszukiwanie po nazwie** (`src/composables/useNameSearch.ts`): jedno miejsce reguł wyszukiwania po nazwie
-  dla listy produktów, Cen, Stanów i wyboru wariantów promocji: fraza po przycięciu ma od 2 do 100 znaków (punkty
+  dla listy produktów, Stanów i wyboru wariantów promocji: fraza po przycięciu ma od 2 do 100 znaków (punkty
   kodowe, jak liczy API), opóźnienie 300 ms, podpowiedź dla frazy za krótkiej („Wpisz co najmniej 2 znaki, aby
   wyszukać.”) i za długiej („Wpisz najwyżej 100 znaków, aby wyszukać.”), pusta fraza to brak filtra. Zwraca pole
   wyszukiwania, podpowiedź, `reset` (anuluje oczekujące opóźnienie, także przy odmontowaniu) i `setFromAddress`, a
@@ -79,7 +77,7 @@ jest zabezpieczeniem).
   Wstecz: `setFromAddress`) ustawia pole bez ponownego `apply`. Testy reguł są raz, w `tests/useNameSearch.test.ts`;
   testy list sprawdzają tylko połączenie z adresem albo zapytaniem. Reguły kodów rabatowych (1–32 znaki, przycinanie
   `\p{Cf}`) i zamówień (po Enterze, 3–254 znaki) są w ich composables.
-- **Fokus po zmianie strony listy, po błędzie i po 403** według standardu: widoki list cen, stanów, promocji, kodów
+- **Fokus po zmianie strony listy, po błędzie i po 403** według standardu: widoki list stanów, promocji, kodów
   i zamówień nie mają własnej obsługi fokusu. Fokus pagera prowadzi `usePagerFocus` (`ListPager`, wybór wariantów
   promocji): zostaje na naciśniętym przycisku, a gdy kolejna strona go wyłącza (ostatnia albo pierwsza), przechodzi na
   drugi, ale tylko wtedy, gdy fokus jest wolny (`body`) albo wciąż w pagerze, i najwyżej raz na naciśnięcie, więc
@@ -89,9 +87,9 @@ jest zabezpieczeniem).
 - **Testowe identyfikatory**: elementy ekranów mają stabilne `data-testid`, których używają testy komponentów i E2E;
   nowe i zmienione opisuje sekcja „Testowe identyfikatory”.
 
-## Ceny i Stany magazynowe
+## Stany magazynowe i okna cen
 
-Obie listy: H1 i okruszki („Pulpit › Katalog › Ceny”, „Pulpit › Katalog › Stany magazynowe”), karta listy ze
+Lista stanów: H1 i okruszki („Pulpit › Magazyn › Stany magazynowe”), karta listy ze
 standardowym paskiem narzędzi: wyszukiwanie po nazwie produktu (`useNameSearch`: od 2 do 100 znaków, z opóźnieniem i
 podpowiedzią; pole `searchbox` „Szukaj po nazwie produktu”), filtr kategorii `CategoryCombobox` (z podkategoriami, nazwa
 dostępna „Kategoria”, #343), rozmiar strony 10/25/50 produktów (domyślnie 10; wartość 10 nie trafia do adresu, a do
@@ -99,29 +97,26 @@ dostępna „Kategoria”, #343), rozmiar strony 10/25/50 produktów (domyślnie
 (`useListUrlState`). Pusta lista: „Nie ma jeszcze produktów z wariantami.” albo wspólne „Brak wyników dla wybranych
 filtrów.”. Błąd przy zmianie zapytania ukrywa tabelę i pager do udanego ponowienia (#272); 403 bez ponowienia.
 
-Wiersz produktu: nazwa pogrubiona; na Cenach obok polska nazwa klasy podatkowej z `GET /api/v1/admin/tax-classes`
-(`{ code, name }`), a dla kodu spoza listy albo przy błędzie tego żądania sam kod, bez komunikatu. Pod nim wiersze
+Wiersz produktu: nazwa pogrubiona. Pod nim wiersze
 wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
 
-- **Ceny** (`/prices`, H1 „Ceny”): kolumny Wariant, Brutto (wyróżnione, pogrubione; „Brak ceny” dla wariantu bez ceny),
-  Netto, VAT, Stawka (z etykietą nieaktualnej stawki, `outdated`), Akcje: „Zmień cenę” (tylko `admin`) i „Historia”
-  (wszyscy), przyciski ikon z nazwą dostępną i podpowiedzią z nazwą produktu i wariantu („Zmień cenę: Hantle regulowane
-  Lumora Para 10 / 10 kg”). Poniżej 1024 px Netto i VAT są ukryte jako kolumny i pojawiają się z etykietą jako linia
-  komórki Wariant.
+Zmiana ceny i historia ceny są w karcie „Ceny i stany” formularza produktu (`/products/:id`, wiersz `price-stock-row`,
+przycisk `change-price`); okna są wspólnym `PriceDialogs.vue`.
+
 - **Okno „Zmień cenę”** (`change-dialog`): tytuł „Zmień cenę”, nazwa produktu i wariantu, bieżąca cena brutto, podgląd
   stawki, pole „Nowa cena brutto (zł)” (`gross-input`) z fokusem po otwarciu także z klawiatury (#273), przycisk „Zapisz
-  cenę” (wariant `interface`, #135) i „Anuluj”. Szerokość mieści się w 375 px (#393). Błędy (`usePriceList`): 422 i 409
+  cenę” (wariant `interface`, #135) i „Anuluj”. Szerokość mieści się w 375 px (#393). Błędy: 422 i 409
   `price-locked-by-promotion` przy polu (z komunikatem z API), 403 i 404 w komunikacie okna (`change-error`); inny 409
   to komunikat `change-conflict` i odświeżenie bieżącej strony bez gubienia jej. Po zapisie okno się zamyka, fokus wraca
   na „Zmień cenę” wiersza, toast „Cena zapisana: Hantle regulowane Lumora Para 10 / 10 kg”, a wiersz ma cenę z
   odpowiedzi API.
 - **Okno „Historia ceny”** (`history-dialog`): kolumny Data zmiany, Brutto, Netto, VAT, Stawka, Klasa, Źródło,
   Pracownik; poniżej 1024 px szerokości ekranu zostają Data zmiany, Brutto i Źródło, a pozostałe są liniami komórki
-  daty. „Klasa” to polska nazwa ze słownika klas podatkowych, który widok już wczytał (lista cen, a w karcie „Ceny
+  daty. „Klasa” to polska nazwa ze słownika klas podatkowych, który widok już wczytał (w karcie „Ceny
   i stany” słownik przekazany przez formularz produktu); bez słownika albo klasy w nim widać kod.
 - **Stany** (`/inventory`, H1 „Stany magazynowe”): kolumny Wariant, Fizycznie, Zarezerwowane, Dostępne, Poziom (etykieta
   `Badge`: „Dostępny”, „Ostatnie sztuki”, „Niedostępny”; wariant bez rekordu stanu: „—” w liczbach i bez etykiety),
-  Akcje: „Przyjęcie” i „Korekta” (`admin`, `warehouse`), „Historia” (wszyscy). Poniżej 1024 px Zarezerwowane jako linia
+  Akcje: „Przyjęcie” i „Korekta” (`inventory.stock.change`), „Historia” (wszyscy). Poniżej 1024 px Zarezerwowane jako linia
   komórki Wariant.
 - **Okna przyjęcia i korekty** (`receive-dialog`, `correct-dialog`): klucz idempotencji tworzony przy otwarciu okna
   przyjęcia, wersja wiersza w korekcie, powód korekty jako `Select` (Inwentaryzacja, Uszkodzenie, Zaginięcie, Inne),
@@ -144,10 +139,10 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
   Zaplanowane, Aktywne, Wygasłe, Wyłączone), na kodach wyszukiwanie po początku kodu (od 1 do 32 znaków, dłuższa fraza
   nie idzie do API, a podpowiedź mówi „Kod ma najwyżej 32 znaki.”), rozmiar strony 10/25/50 (domyślnie 25, nie trafia
   do adresu), stan w adresie (`status` i `perPage`, na kodach także `q`; API promocji nie ma wyszukiwania), przycisk
-  główny „Dodaj promocję” / „Dodaj kod” tylko dla ról z prawem zmiany (`admin`, `marketing`), także w pustym stanie
+  główny „Dodaj promocję” / „Dodaj kod” tylko z uprawnieniem zmiany (`marketing.promotions.manage` albo `marketing.discount_codes.manage`), także w pustym stanie
   bez filtrów. Kolumny (promocje: Nazwa, Obniżka, Początek, Koniec, Status, Warianty; kody: Kod, Rabat, Minimum,
   Okres, Użycia, Status; obie z kolumną Akcje), status jako `Badge`, nazwa albo kod jako link, akcja wiersza „Edytuj:
-  <nazwa albo kod>” dla ról z prawem zmiany. Puste stany: „Nie ma jeszcze promocji.”, „Nie ma jeszcze kodów
+  <nazwa albo kod>” z uprawnieniem zmiany (`marketing.promotions.manage` albo `marketing.discount_codes.manage`). Puste stany: „Nie ma jeszcze promocji.”, „Nie ma jeszcze kodów
   rabatowych.”. Priorytety kolumn: poniżej 1024 px Początek i Koniec promocji oraz Minimum i Okres kodu jako linie
   komórki nazwy albo kodu.
 - **Wyszukiwanie kodów** przycina z brzegów białe znaki, znaki kategorii Z i wszystkie znaki formatujące
@@ -220,36 +215,40 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
 
 ## Zamówienia
 
-- **Lista** (`/orders`, H1 „Zamówienia”; na `?refund=pending` H1 „Zwroty do wykonania”; okruszki „Pulpit › Zamówienia”
-  albo „Pulpit › Zamówienia › Zwroty do wykonania”): wyszukiwanie numeru, e-maila albo fragmentu numeru, e-maila lub nazwiska po Enterze (3–254 znaki
-  po przycięciu, z podpowiedzią; pola daty „Od” i „Do”; ponowny Enter z tą samą frazą odświeża listę), filtr statusu (`Select` „Status”),
-  przełącznik `Switch` „Zwroty do wykonania” (`refund-pending`), rozmiar strony 10/25/50 (domyślnie 25), stan w adresie
-  (`q`, `status`, `refund`, `placedFrom`, `placedTo`, `perPage`; e-mail w `q` trafia do adresu, przyjęte w ADMIN-DESIGN). Kolumny: Numer (link,
-  bez łamania, #261), Data (data i godzina), Klient (imię i nazwisko, pod spodem e-mail obcięty (`truncate`) z pełną
-  wartością w podpowiedzi `title`), Pozycje (`itemCount`), Kwota (do prawej), Status (`Badge`); przy zwrotach dodatkowo
-  Kwota zwrotu i Termin zwrotu (z etykietą „Po terminie”). Poniżej 1024 px Pozycje i Data jako linie komórki Numer;
+- **Lista** (`/orders`, H1 „Zamówienia”; na `?refund=pending` H1 „Zwroty pieniędzy”; okruszki „Pulpit › Zamówienia”
+  albo „Pulpit › Zamówienia › Zwroty pieniędzy”): wyszukiwanie numeru, e-maila albo fragmentu numeru, e-maila lub nazwiska po Enterze (3–254 znaki
+  po przycięciu, z podpowiedzią; ponowny Enter z tą samą frazą odświeża listę), nad listą kafle kolejek (`OrderQueues`),
+  zwarte filtry `Select` z ikoną: „Status”, „Płatność” (stany płatności poza stanem zwrotu do wykonania, „Zwroty do
+  wykonania”, „Zwroty po terminie”), „Dostawa” (wyłączona z opisem w czasie wczytywania metod i po błędzie) i „Data” (okresy i „Własny zakres” z polami „Od” i „Do”), rozmiar strony 10/25/50 (domyślnie 25), stan
+  w adresie (`q`, `status`, `payment`, `deliveryMethodId`, `refund`, `placedFrom`, `placedTo`, `perPage`; e-mail w `q`
+  trafia do adresu, przyjęte w ADMIN-DESIGN). Kolumny: Numer (link, bez łamania, #261), Data (data i godzina), Klient
+  (imię i nazwisko, pod spodem e-mail obcięty (`truncate`) z pełną wartością w podpowiedzi `title`), Pozycje
+  (`itemCount`), Kwota (do prawej), Płatność (stan płatności), Status (`Badge`), Dostawa (metoda), Akcje („Zobacz”
+  w `RowActions`); przy zwrotach dodatkowo Kwota zwrotu i Termin zwrotu (z etykietą „Po terminie”). Poniżej 1024 px Pozycje i Data jako linie komórki Numer;
   poniżej 640 px tabela zamienia się w listę kart (numer jako link, status, klient z e-mailem, kwota, liczba pozycji,
-  data; w widoku „Zwroty do wykonania” także kwota i termin zwrotu, jak kolumny tabeli), bez przewijania w poziomie.
+  data; w widoku „Zwroty pieniędzy” także kwota i termin zwrotu, jak kolumny tabeli), bez przewijania w poziomie.
   Widok renderuje dokładnie jeden układ według `useMediaQuery("(min-width: 640px)")` (`@vueuse/core`, jak `AppLayout`),
   więc `order-row` i jego identyfikatory (`number`, `status`, `total`, …) są na wierszu tabeli albo na karcie, nigdy w
   obu; karty to lista `<ul>` z nazwą „Zamówienia”. Puste stany: „Nie ma jeszcze zamówień.” i wspólne „Brak wyników dla
   wybranych filtrów.”; 403 „Nie masz dostępu do zamówień.” bez ponowienia, 400 „Nieprawidłowe parametry wyszukiwania
   (HTTP 400).”.
-- **Szczegóły** (`/orders/:id`, H1 „Zamówienie R-100002” z etykietą statusu obok; okruszki „Pulpit › Zamówienia ›
-  R-100002” zamiast „Wróć do listy”), od 1280 px dwie kolumny, poniżej jedna (boczna nad główną):
-  - kolumna główna: karta „Pozycje” (tabela `line-row` w przewijanym regionie z kolumnami: Produkt (`line-name` z
+- **Szczegóły** (`/orders/:id`, H1 „Zamówienie R-100002”; okruszki „Pulpit › Zamówienia › R-100002” zamiast „Wróć do
+  listy”), od 1024 px siatka czterech kolumn (główna na trzy, boczna na jedną), poniżej jedna (główna nad boczną):
+  - kolumna główna: karta podsumowania (`order-summary`): nagłówek z datą i godziną złożenia (`placed-at`), stanem
+    płatności (`payment-state`), statusem (`status`) i grupą przycisków „Akcje” (`actions`: przyciski
+    z `allowedTransitions`, „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i „Zmień numer przesyłki” („Dodaj
+    numer przesyłki”, gdy numeru nie ma) przy `canChangeTrackingNumber`, czyli z `orders.fulfil` w zamówieniu
+    `shipped` albo `delivered`; grupy nie ma bez żadnej akcji), a pod nim „Pozycje” (tabela z obramowaniem `line-row` w przewijanym regionie z kolumnami: Produkt (`line-name` z
     wariantem i opisem promocji `line-promotion`), Ilość (`line-quantity`), Cena brutto (jednostkowa), a przy `discount`
     dodatkowo Wartość przed rabatem (`line-gross-before-discount`) i Rabat (`line-discount`); na końcu „Wartość brutto”,
-    a przy `discount` „Wartość po rabacie” (`line-gross`); linia kodu rabatowego `discount-line` i sumy `totals` z API
-    (Netto, VAT, Brutto albo „Brutto po rabacie”); poniżej 640 px widoczne Produkt, Ilość i ostatnia Wartość, a
+    a przy `discount` „Wartość po rabacie” (`line-gross`); stopka tabeli `totals` z wierszami z API: promocja koszykowa
+    `cart-promotion-line`, kod rabatowy `discount-line`, dostawa `delivery-line` „Dostawa (<nazwa metody>)” z kosztem
+    (także „0,00 zł” przy darmowej dostawie), darmowa dostawa `free-delivery-line`, Netto, VAT i „Razem brutto” albo
+    „Razem brutto po rabacie” (`total-gross`); poniżej 640 px widoczne Produkt, Ilość i ostatnia Wartość, a
     pozostałe kolumny są liniami komórki produktu), karta „Historia” z osią czasu i karta „Zwrot pieniędzy” (gdy
     `refund`: kwota, termin z „Po terminie”, stan „Do wykonania” albo „Wykonany”, wykonanie: data, pracownik, notatka,
-    płatność do zwrotu); nad sumami wiersz `delivery-line` „Dostawa (<nazwa metody>): 19,99 zł” (także „0,00 zł” przy
-    darmowej dostawie), gdy zamówienie ma metodę dostawy; sumy z API obejmują dostawę;
-  - kolumna boczna: karta „Akcje” (przyciski z `allowedTransitions`, „Oznacz zwrot jako wykonany” przy
-    `canCompleteRefund` i „Zmień numer przesyłki” („Dodaj numer przesyłki”, gdy numeru nie ma) przy
-    `canChangeTrackingNumber`, czyli dla `admin` i `warehouse` w zamówieniu `shipped` albo `delivered`; karta jest ukryta
-    bez żadnej akcji), „Klient” (imię i nazwisko, e-mail jako `mailto:` z
+    płatność do zwrotu); sumy z API obejmują dostawę;
+  - kolumna boczna: „Klient” (imię i nazwisko, e-mail jako `mailto:` z
     zawijaniem w karcie, telefon, link „Inne zamówienia klienta” → `/orders?q=<e-mail>`), „Adres dostawy”, „Przesyłka”
     (tylko z `shipment`: „Numer przesyłki” krojem o stałej szerokości i link „Śledź przesyłkę (otwiera się w nowej
     karcie)” z `target="_blank"` i `rel="noopener noreferrer"`, tylko przy `trackingUrl`), „Płatność”
@@ -264,20 +263,18 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
     R-100002?”, „Oznaczyć zwrot pieniędzy za R-100002 jako wykonany?”), pole „Notatka” z fokusem po otwarciu (wymagane
     przy anulowaniu i przyjęciu zwrotu, 500 znaków), przy wysyłce także opcjonalne pole „Numer przesyłki (opcjonalnie)”
     z podpowiedzią „Litery, cyfry i myślniki, do 40 znaków” (puste pole to brak numeru; żądanie niesie `trackingNumber`
-    tylko przy wysyłce, przy innych zmianach `null`; wysyłka niesie też plan z sekcji „Kompletacja”, `docs/features/warehouses/spec.md`, P5), przycisk skutku (czerwony przy anulowaniu i zwrocie) i „Wróć”. 422
+    tylko przy wysyłce, przy innych zmianach `null`; wysyłka niesie też plan z sekcji „Kompletacja”, `docs/features/warehouses/spec.md`, P5), lista „Skutki” z `transitionEffects` (zwrot pieniędzy z kwotą i terminem, e-mail do klienta, zwolnienie rezerwacji, faktura, korekta faktury przy zwrocie), przy anulowaniu zamówienia `new` ostrzeżenie „Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.”, gdy płatność jest w toku, opłacona albo nieznana, przycisk skutku (czerwony przy anulowaniu i zwrocie) i „Wróć”. 422
     przy polu notatki albo numeru przesyłki (z fokusem w polu i `aria-describedby`), 403 i inne błędy w komunikacie okna z fokusem na nim (#260 F8), 409 zamyka okno, pokazuje
     komunikat `conflict` (`tabindex="-1"`) z fokusem na nim i wczytuje zamówienie ponownie. Po udanej akcji toast
     „Status zamówienia zmieniony: Wysłane.” (polska etykieta pola `status` z odpowiedzi API na zmianę statusu, ta sama
     co w etykiecie statusu, `statusLabel`; nigdy pusta: nieznany status pokazuje wartość z API) albo „Zwrot oznaczony
-    jako wykonany.”, a fokus trafia na nagłówek karty „Akcje” (zestaw przycisków się zmienił); gdy karta „Akcje”
-    zniknęła (brak dalszych akcji, np. po anulowaniu nieopłaconego zamówienia albo po wykonaniu zwrotu), na nagłówek
-    karty „Historia”.
+    jako wykonany.”, a fokus trafia na H1 (zestaw przycisków w nagłówku karty podsumowania się zmienił albo zniknął).
   - **Okno numeru przesyłki** (akcja „Zmień numer przesyłki” albo „Dodaj numer przesyłki”, osobne małe okno): tytuł
     „Zmienić numer przesyłki zamówienia R-100002?” („Dodać …”), pole „Numer przesyłki” z fokusem po otwarciu i z obecnym
     numerem, podpowiedź „Litery, cyfry i myślniki, do 40 znaków. Puste pole usuwa numer.”, „Zapisz numer” i „Wróć”;
     Enter w polu zapisuje. Wysyła `PUT /api/v1/admin/orders/{id}/tracking-number` z `version` widoku; pusty tekst to
     `null` (usunięcie). Po zapisie toast „Numer przesyłki zapisany.” albo „Numer przesyłki usunięty.”, okno się zamyka
-    i fokus wraca na akcję (a gdy jej nie ma, na nagłówek karty „Akcje” albo „Historia”). Odmowy zostają w oknie:
+    i fokus wraca na akcję (a gdy jej nie ma, na H1). Odmowy zostają w oknie:
     422 przy polu numeru (z fokusem w polu), 409 (wersja albo status: zamówienie jest wczytywane ponownie, komunikat jak
     w oknie zmiany statusu), 403 i inne błędy w komunikacie okna (`role="alert"`, fokus na nim).
   - **Okna zamówienia w trakcie zapisu** (zmiana statusu, numer przesyłki): okno, z którego wyszło żądanie, zostaje
@@ -301,22 +298,22 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
   `actorLabel`; `customer` „Klient”; `system` „System”, z etykietą „Kto:”) i notatka (`history-note`). Lista `<ol>`, bez
   sortowania i bez dokładania zdarzeń z innych pól; zwrot nie jest wpisem osi (karta „Zwrot pieniędzy”).
 
-## Dostawa
+## Metody dostawy
 
 Ekran metod dostawy (`/delivery`, `/delivery/new`, `/delivery/:id`; jedna ścieżka `delivery`, więc pozycja menu zostaje
-aktywna na formularzu), dla roli `admin`; opis metod, API i reguł: `docs/features/delivery/spec.md` (W1, W9, P7, P16).
+aktywna na formularzu), lista z `system.delivery_methods.view`, formularze z `system.delivery_methods.manage`; opis metod, API i reguł: `docs/features/delivery/spec.md` (W1, W9, P7, P16).
 Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy kwot, kolejności i formę linku sprawdza API
 (422 trafia do pola).
 
-- **Dostęp**: pozycja menu „Dostawa” (Sklep, po „Klientach”) jest tylko dla roli `admin` (`canManageDelivery`), a trasy
-  mają strażnika jak „Stan systemu” i „Klienci”: inna rola na każdym z trzech adresów trafia na pulpit z komunikatem „Nie
+- **Dostęp**: pozycja menu „Metody dostawy” (System, po „Ustawieniach sklepu”) jest tylko z `system.delivery_methods.view` (listę widzi też Obsługa klienta i Magazyn; formularze tylko z `system.delivery_methods.manage`), a trasy
+  mają strażnika jak „Stan systemu” i „Klienci”: pracownik bez uprawnienia na każdym z trzech adresów trafia na pulpit z komunikatem „Nie
   masz dostępu do tej strony.”. Gdy nie da się odczytać `/me`, trasa jest przepuszczana, a widok pokazuje 403 z API
   („Nie masz dostępu do metod dostawy.”, bez „Spróbuj ponownie”).
-- **Lista** (H1 „Dostawa”, okruszki „Pulpit › Sklep › Dostawa”; bez stronicowania, wyszukiwania i filtrów): tabela
+- **Lista** (H1 „Metody dostawy”, okruszki „Pulpit › System › Metody dostawy”; bez stronicowania, wyszukiwania i filtrów): tabela
   w kolejności API (aktywne po kolejności, pod nimi nieaktywne) z kolumnami Nazwa (link do formularza), Cena, Darmowa od
   („—” bez progu), Kolejność, Status i Akcje („Edytuj: <nazwa>”); status jako `Badge` „Aktywna” albo „Nieaktywna”,
   a wiersz nieaktywnej metody w wyciszonym tonie. Poniżej 1024 px Darmowa od i Kolejność są liniami komórki nazwy. Nad
-  tabelą „Aktywne: N z 20” (N to liczba aktywnych wierszy listy, limit 20 sprawdza API) i „Dodaj metodę”. Stany:
+  tabelą „Dodaj metodę” (bez licznika aktywnych: limit 20 sprawdza API, P16). Stany:
   ładowanie (szkielet), błąd z „Spróbuj ponownie” (`role="alert"`), pusta lista „Brak metod dostawy. Dodaj pierwszą, żeby
   sklep przyjmował zamówienia.” z przyciskiem „Dodaj metodę”.
 - **Formularz** (standard formularza, jedna kolumna; H1 „Nowa metoda dostawy” albo nazwa metody; karty „Metoda
@@ -329,14 +326,45 @@ Panel tylko pokazuje i wysyła to, co API przyjmuje: długości, znaki, zakresy 
   zmiana wpisana w tym czasie zostałaby nadpisana, a powrót na listę nie ostrzegłby o niej. Po błędzie (422, 409, brak
   połączenia) pola wracają do edycji, zanim fokus trafi w pierwsze pole z błędem albo w komunikat.
 - **Błędy zapisu**: 422 trafia do pól z komunikatami API (pierwsze pole z błędem w kolejności dokumentu dostaje fokus);
-  każdy 409 (`delivery-method-name-taken`, `delivery-method-limit-reached`, `about:blank` przy innej wersji) jest
-  komunikatem nad formularzem (`role="alert"`) z fokusem. Nazwa zajęta i limit zostawiają wpisane wartości; inna wersja
+  409 `delivery-method-name-taken` jest błędem pola „Nazwa” (`aria-invalid`, fokus na polu, jak zajęty kod rabatowy);
+  `delivery-method-limit-reached` i `about:blank` przy innej wersji są komunikatem nad formularzem (`role="alert"`)
+  z fokusem. Komunikaty nad formularzem mają szerokość kolumny kart. Nazwa zajęta i limit zostawiają wpisane wartości; inna wersja
   odczytuje metodę ponownie (formularz pokazuje jej aktualny stan, komunikat zostaje). 403, 404, 503 i brak połączenia
   to komunikaty nad formularzem.
 - **Po zapisie** toast „Metoda dostawy zapisana.” i powrót na listę (fokus na H1 listy daje powłoka). Metoda, której nie
   da się wczytać, ma H1 „Nie udało się wczytać metody dostawy”, komunikat („Ta metoda dostawy nie istnieje.” przy 404)
   i link „Wróć do listy metod dostawy”.
 - Testy: Vitest (`DeliveryMethodsView`, `DeliveryMethodFormView`, `routerDelivery`, `AppMenu`, `noStaffRole`) i API (`DeliveryMethodsEndpointTest`).
+
+## Treści
+
+Model, API i działanie sklepu: `docs/features/content/spec.md`.
+
+- **Dostęp**: grupa menu „Treści” (Marketing, po „Kodach rabatowych”) z pozycjami „Banery”, „Sekcje strony głównej”
+  i „Strony informacyjne” jest z `marketing.content.manage`; trasy `/content/…` pracownikowi bez niego
+  dają przekierowanie na pulpit z komunikatem, a 403 API komunikat „Nie masz dostępu do treści sklepu.”.
+- **Trasy**: `/content/banners`, `/new`, `/:id`; `/content/home-sections`, `/new`, `/:id`; `/content/pages`, `/:slug`
+  (nowej strony informacyjnej nie ma: zestaw jest stały). Pozycja menu zostaje aktywna na formularzu swojej listy.
+- **Listy** (bez stronicowania, w kolejności API): „Banery” (miniatura, tytuł, kolejność, okno wyświetlania w czasie
+  polskim, stan; „Banery: N z 10”, przy limicie zamiast „Dodaj baner” informacja o limicie), „Sekcje strony głównej”
+  (tytuł, rodzaj z nazwą kategorii, kolejność, stan; „Sekcje: N z 8”) i „Strony informacyjne” (tytuł, adres, liczba
+  sekcji, czas zmiany). Stany loading, empty i error jak w pozostałych listach.
+- **Formularze** na `ContentFormFrame` (standard formularza: `PageHeader`, `FormSafetyNotices`, pola w `fieldset`
+  zablokowanym na czas żądania, `SaveBar`, `UnsavedChangesDialog`, toast po zapisie i powrót na listę). Wersja idzie z
+  odczytu; 422 trafia do pola (`imageKey`, `sections[i].heading`), 409 starej wersji zostawia szkic i oferuje „Odrzuć moje
+  zmiany i pokaż stan z serwera”, 409 limitu przy tworzeniu to komunikat z API.
+  - Baner: zdjęcie (upload `POST /product-images` jak w produkcie, podgląd, `role="status"` z wynikiem wysyłki; zdjęcie
+    jest wysyłane od razu, baner zapisuje „Zapisz”), opis zdjęcia (alt), etykieta, tytuł, tekst, adres w sklepie z
+    etykietą przycisku, kolejność, „Aktywny”, „Widoczny od” i „Widoczny do” (`datetime-local`, czas `Europe/Warsaw`,
+    nieistniejąca godzina to błąd pola). Brak zdjęcia blokuje zapis komunikatem przy polu.
+  - Sekcja: rodzaj (nowości, promocje, kategoria), wybór kategorii tylko dla rodzaju „kategoria”, tytuł, kolejność,
+    „Aktywna”.
+  - Wyróżnione kategorie na ekranie sekcji: wybór kategorii (`CategoryCombobox`), lista w kolejności ze strzałkami i
+    usuwaniem, „Zapisz wyróżnione kategorie” (cała lista z `version`, 0 przed pierwszym zapisem) i „Odrzuć zmiany”.
+  - Strona informacyjna: tytuł, wstęp i dynamiczna lista sekcji (nagłówek, treść; dodaj, usuń, przesuń w górę i w dół;
+    najwyżej 20) z podpowiedzią o formacie (czysty tekst, pusta linia to nowy akapit, adresy zamieniane w linki). Fokus po
+    dodaniu trafia w nagłówek nowej sekcji, po usunięciu i przesunięciu na ten sam przycisk albo „Dodaj sekcję”.
+- Testy: Vitest (`ContentBannerFormView`, `ContentSectionFormView`, `ContentPageFormView`, `ContentLists`, `AppMenu`).
 
 ## Toasty
 
@@ -359,7 +387,7 @@ nazywają):
 
 | Identyfikator | Znaczenie |
 |---|---|
-| `product-row` (Ceny, Stany) | wiersz grupy produktu z `name` (i `tax-class` na Cenach); `name` nie jest w `price-row` / `stock-row` |
+| `product-row` (Stany) | wiersz grupy produktu z `name`; `name` nie jest w `stock-row` |
 | `order-row` (lista zamówień) | na wierszu tabeli albo na karcie, zależnie od układu (jeden w DOM) |
 | `history-row` (szczegóły zamówienia) | wpis osi czasu (`<li>`), a w nim `history-change`, `history-at`, `history-actor`, `history-note` |
 | `copy-payment-id`, `copy-status` (szczegóły zamówienia) | przycisk kopiowania i komunikat jego wyniku |
@@ -380,7 +408,7 @@ identyfikatorów `back`, `success-message`, `confirm-box`, `confirm-action` ani 
   `src/`; `eslint.config.d.ts` nie deklaruje `LEGACY_FILES`.
 - Menu nie ma mostu „starych list”: `src/layout/AppMenuItem.vue` nie ma gałęzi `force`. Lista na `useListUrlState` ma
   filtry i rozmiar strony w adresie (pozycji w stronicowaniu adres nie ma), a `useListUrlState` obserwuje
-  `route.query`, więc wybór w menu „Zwroty do wykonania” na otwartej liście zamówień przełącza ją; klik z Ctrl, Cmd,
+  `route.query`, więc wybór w menu „Zwroty pieniędzy” na otwartej liście zamówień przełącza ją; klik z Ctrl, Cmd,
   Shift, Alt albo środkowym przyciskiem zostaje przeglądarce, a klik w pozycję menu z adresem, na którym lista już
   jest, nie wraca na pierwszą stronę. Composables zamówień, promocji i kodów nie mają obserwatorów `route.query` ani
   `filtersOf` / `statusOf`.
@@ -409,12 +437,13 @@ funkcje” `docs/features/admin-design/spec.md` jest w panelu. Funkcje, które m
 | wynik zapisu promocji i kodu | toast i fokus według „Standardu formularza” |
 | potwierdzenie „Zakończ teraz” i „Usuń” | `ConfirmDialog` (okno potwierdzenia) |
 | e-mail na liście zamówień | druga linia kolumny Klient |
-| klasa podatkowa na Cenach | polska nazwa w wierszu produktu |
+| klasa podatkowa przy cenie | polska nazwa w kolumnie „Klasa” okna historii ceny |
+| lista cen (dawna `/prices`) | zmiana ceny i historia w karcie „Ceny i stany” formularza produktu; eksport CSV cen: przycisk „Eksportuj ceny” na liście produktów |
 | opuszczenie formularza promocji i kodu z niezapisanymi zmianami | okno strażnika zmian |
 | teksty pustych list | teksty ze „Standardu listy” |
 | kolumny tabel przy każdej szerokości | kolumny niższego priorytetu jako linie komórki głównej, lista zamówień jako karty poniżej 640 px |
 
-Logika ekranów jest w composables (`usePriceList`, `usePriceHistory`, `useStockList`, `useStockHistory`,
+Logika ekranów jest w composables (`usePriceHistory`, `useStockList`, `useStockHistory`,
 `usePromotionList`, `usePromotionForm`, `useDiscountCodeList`, `useDiscountCodeForm`, `useOrderList`,
 `useOrderDetail`) z ich testami w `apps/admin/tests`: stronicowanie idzie przez `useCursorPager`, a stan listy
 w adresie przez `useListUrlState`.
@@ -427,17 +456,16 @@ otwarte z komentarzem, czego brakuje. Test weryfikacji ma numer zgłoszenia w na
 
 | Issue | Co zamyka | Gdzie | Weryfikacja |
 |---|---|---|---|
-| #135 | kontrast „Zapisz” w oknie ceny i numeru strony | Ceny | E2E: axe w otwartym oknie „Zmień cenę” i na `/prices` bez `color-contrast` |
-| #260 | F7 fokus po zmianie strony listy zamówień, F8 fokus po 403 w oknie, F9 kontrasty | Zamówienia | test komponentu F7 i F8; E2E: axe na liście i szczegółach (z otwartym oknem) bez `color-contrast` |
+| #135 | przycisk „Zapisz cenę” w oknie ceny i numer strony (kontrast poza kryteriami panelu) | Okno ceny, pager | E2E: axe w otwartym oknie „Zmień cenę” bez naruszeń |
+| #260 | F7 fokus po zmianie strony listy zamówień, F8 fokus po 403 w oknie, F9 kontrasty (poza kryteriami panelu) | Zamówienia | test komponentu F7 i F8; E2E: axe na liście i szczegółach (z otwartym oknem) |
 | #261 | numer zamówienia w jednej linii | Zamówienia | E2E: wysokość elementu `number` nie większa niż 1,5 × jego `line-height` przy 1280 px na `/orders` i `/orders?refund=pending` |
-| #272 | brak starych wierszy po błędzie wyszukiwania cen | Ceny | E2E z kryterium zgłoszenia (500 przy wyszukiwaniu „hantle”: komunikat i 0 `price-row`) |
-| #273 | fokus w polu ceny po otwarciu okna klawiaturą | Ceny | E2E z kryterium zgłoszenia |
+| #273 | fokus w polu ceny po otwarciu okna klawiaturą | Okno ceny | E2E z kryterium zgłoszenia |
 | #304 | F3 komunikat zapisu w widoku z fokusem, F4 fokus w wyborze wariantów, F5 nazwy przycisków, F6 okno potwierdzenia, F7 ponowny odczyt po „Zakończ teraz” | Promocje | testy komponentu F3, F4, F6, F7 (z fałszywym zegarem); E2E: F4, F5 (nazwy z nazwą wariantu), F6 (`Escape` zamyka, fokus na „Wróć”) i F7 |
 | #336 | wyszukiwanie samym znakiem niewidocznym | Kody | Vitest dla U+200B, U+00AD, U+2060 i „spacja U+200B spacja”: bez żądania z `q` |
 | #337 | fokus po ponowieniu listy kodów zakończonym 403 | Kody | test `DiscountCodesView` (`attachTo: document.body`): 500, ponowienie z 403, fokus nie na `body` |
-| #343 | nazwa przycisku rozwijania filtra kategorii | Ceny, Stany | E2E: axe na `/prices` i `/inventory` bez `aria-command-name` i bez nienazwanych przycisków |
-| #393 | okno „Zmień cenę” mieści się przy 375 px | Ceny | E2E z kryterium zgłoszenia (`x ≥ 0`, `x + width ≤ 375`) |
-| #446 | kontrast komunikatu 404 formularza | Kody, Promocje | E2E: axe na `/discount-codes/<nieistniejący>` i `/promotions/<nieistniejący>` bez `color-contrast` |
+| #343 | nazwa przycisku rozwijania filtra kategorii | Produkty, Stany | E2E: axe na `/products` i `/inventory` bez `aria-command-name` i bez nienazwanych przycisków |
+| #393 | okno „Zmień cenę” mieści się przy 375 px | Okno ceny | E2E z kryterium zgłoszenia (`x ≥ 0`, `x + width ≤ 375`) |
+| #446 | komunikat 404 formularza (kontrast poza kryteriami panelu) | Kody, Promocje | E2E: axe na `/discount-codes/<nieistniejący>` i `/promotions/<nieistniejący>` bez naruszeń |
 | #507 | toast nie zasłania paska zapisu | Powłoka, wszystkie formularze | E2E z kryterium zgłoszenia (pole przecięcia prostokątów toastu i każdego przycisku paska równe 0, potem klik „Zapisz” w 3 s) na formularzu produktu i kodu przy 1280 × 720, 375 × 812 i 320 × 640 px |
 | #508 | nazwa regionu toastów | Powłoka | E2E: `getByRole("region", { name: "Powiadomienia", exact: true })` ma 1 element |
 
@@ -454,8 +482,8 @@ otwarte z komentarzem, czego brakuje. Test weryfikacji ma numer zgłoszenia w na
 
 ## Kryteria akceptacji
 
-1. Test E2E przy 1280 i 768 px (axe z `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) nie dostaje żadnego
-   naruszenia na: `/prices` z otwartym oknem „Zmień cenę” i oknem historii, `/inventory` z oknami przyjęcia, korekty
+1. Test E2E przy 1280 i 768 px (axe z `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` bez reguły `color-contrast`) nie dostaje żadnego
+   naruszenia na: `/products/<id>` z otwartym oknem „Zmień cenę” i oknem historii ceny, `/inventory` z oknami przyjęcia, korekty
    i historii, `/promotions`, `/promotions/new` z otwartym wyborem wariantów, `/promotions/<aktywna>` z oknem „Zakończ
    teraz”, `/promotions/<nieistniejąca>`, `/discount-codes`, `/discount-codes/new`, `/discount-codes/<nieistniejący>`,
    `/orders`, `/orders?refund=pending`, `/orders/<id>` z otwartym oknem zmiany statusu, oraz na oknie niezapisanych
@@ -466,19 +494,18 @@ otwarte z komentarzem, czego brakuje. Test weryfikacji ma numer zgłoszenia w na
 3. Przy 375 px każde okno z kryterium 1 mieści się w szerokości ekranu (`x ≥ 0`, `x + width ≤ 375`); lista zamówień
    ma karty z numerem, statusem i kwotą widocznymi bez przewijania w poziomie; szczegóły zamówienia nie przewijają
    strony w poziomie, a tabela pozycji pokazuje produkt, ilość i wartość.
-4. Przy 768 px akcje pierwszego wiersza wariantu na Cenach i Stanach (i poziom na Stanach), akcja i status pierwszego
+4. Przy 768 px akcje pierwszego wiersza wariantu na Stanach (i poziom), akcja i status pierwszego
    wiersza na Promocjach i Kodach oraz numer, status i kwota pierwszego wiersza na Zamówieniach są w całości widoczne
-   bez przewijania w poziomie; ukryte kolumny są liniami komórki głównej (E2E przy 768 i 320 px: Netto ceny,
-   Zarezerwowane stanu; data zamówienia przy 768 px jako linia komórki Numer, a przy 320 px jako data na karcie
+   bez przewijania w poziomie; ukryte kolumny są liniami komórki głównej (E2E przy 768 i 320 px: Zarezerwowane
+   stanu; data zamówienia przy 768 px jako linia komórki Numer, a przy 320 px jako data na karcie
    zamówienia).
-5. Lista z adresu: `/prices?q=hantle&perPage=25` i `/inventory?category=<id>` pokazują wypełnione filtry i wyniki;
+5. Lista z adresu: `/products?q=hantle` i `/inventory?category=<id>` pokazują wypełnione filtry i wyniki;
    `/promotions?status=active`, `/discount-codes?status=active&q=LATO` (na danych `make seed` bez wyników: stan pusty z
    „Wyczyść filtry”), `/orders?status=paid&perPage=10` i `/orders?refund=pending` pokazują przefiltrowane listy; zmiana
    filtra zmienia adres bez nowego wpisu historii; „Wyczyść filtry” wraca do adresu bez parametrów; wybór „Zwroty do
    wykonania” w menu na otwartej liście zamówień przełącza ją bez przeładowania (`useListUrlState.test.ts`, `OrdersViewSearch.test.ts`).
-6. Ceny i Stany: druga strona przy 10 produktach na stronę mówi „Pokazano produkty 11–20” niezależnie od liczby
-   wariantów; zmiana rozmiaru strony wraca na pierwszą stronę (test composable). Wiersz produktu na Cenach ma polską
-   nazwę klasy podatkowej, a przy błędzie `GET /tax-classes` kod (test komponentu).
+6. Stany: druga strona przy 10 produktach na stronę mówi „Pokazano produkty 11–20” niezależnie od liczby
+   wariantów; zmiana rozmiaru strony wraca na pierwszą stronę (test composable).
 7. Zmiana ceny, przyjęcie i korekta: toast z nazwą produktu i wariantu, fokus po zapisie na wyzwalaczu, po błędzie
    na komunikacie albo polu z błędem; 409 korekty odświeża bieżącą stronę i pokazuje polski komunikat, także gdy
    odświeżenie się nie powiodło (`InventoryChange.test.ts` i `useStockList.test.ts`);
@@ -510,7 +537,7 @@ otwarte z komentarzem, czego brakuje. Test weryfikacji ma numer zgłoszenia w na
     zapisie formularza produktu i kodu nie przecina prostokąta żadnego przycisku paska zapisu ani topbaru, a „Zapisz”
     da się kliknąć, gdy toast jest widoczny (#507, E2E).
 14. Wspólne wyszukiwanie: `tests/useNameSearch.test.ts` sprawdza 1 znak, 2 znaki, 100 i 101 znaków (punkty kodowe),
-    same spacje, opóźnienie 300 ms, `reset` i odmontowanie przed upływem opóźnienia; lista produktów, Ceny, Stany
+    same spacje, opóźnienie 300 ms, `reset` i odmontowanie przed upływem opóźnienia; lista produktów, Stany
     i wybór wariantów używają `useNameSearch`, a testy wyszukiwania listy produktów (`useProductList`, `ProductsView`,
     `catalog-admin.spec.ts`) przechodzą.
 15. Toast po zmianie statusu zamówienia zawiera polską etykietę statusu z odpowiedzi API („Status zamówienia
@@ -538,7 +565,7 @@ Obowiązują decyzje D1–D14 ADMIN-DESIGN (`docs/features/admin-design/spec.md`
 #462. Decyzje właściciela (2026-11-14):
 
 - D15. #507 i #508 są w zakresie tej funkcji i działają w całym panelu; #509 (pulpit) jest poza zakresem.
-- D16. Wspólne wyszukiwanie po nazwie (`useNameSearch`) dla listy produktów, Cen, Stanów i wyboru wariantów (2–100
+- D16. Wspólne wyszukiwanie po nazwie (`useNameSearch`) dla listy produktów, Stanów i wyboru wariantów (2–100
   znaków, 300 ms).
 - D17. Po usunięciu wybranego wariantu bez następnego wiersza fokus trafia na pole wyszukiwania otwartego wyboru, a przy
   zamkniętym na przycisk otwierający wybór.
@@ -546,8 +573,8 @@ Obowiązują decyzje D1–D14 ADMIN-DESIGN (`docs/features/admin-design/spec.md`
 
 Decyzje techniczne:
 
-- A1. Ceny i Stany stronicują produkty przez `useCursorPager` i rozbijają je na wiersze wariantów w composable; wybór
-  wariantów promocji składa własną listę z czystych funkcji `fetchPricePage` i `priceRows`, bez `usePriceList`.
+- A1. Stany stronicują produkty przez `useCursorPager` i rozbijają je na wiersze wariantów w composable; wybór
+  wariantów promocji składa własną listę z czystych funkcji `fetchPricePage` i `priceRows`.
 - A2. Rodzaj rabatu kodu jako `RadioGroup` shadcn-vue (kod w repo, prymityw Reka UI już w zależnościach).
 - A3. Lista zamówień poniżej 640 px jako karty z tych samych danych co tabela; widok renderuje jeden układ według
   `useMediaQuery`, nie oba ukrywane CSS-em.
@@ -568,8 +595,8 @@ zamówienia” na pulpicie). Pełna wersja na telefon ekranów innych niż lista
 - **Regresje zachowania.** Ekrany mają dużo dopracowanej logiki (wersje, idempotencja, 409, blokada promocją, reguły
   edycji promocji i kodów, przejścia zamówień). Logika jest w composables z testami, a testy widoków używają ról,
   etykiet i `data-testid`.
-- **Wspólne stronicowanie Cen, Stanów i wyboru wariantów.** `useCursorPager` i `perPage` w żądaniu stronicują Ceny,
-  Stany i (przez `fetchPricePage`) wybór wariantów promocji; testy obu ekranów i wyboru wariantów to sprawdzają.
+- **Wspólne stronicowanie Stanów i wyboru wariantów.** `useCursorPager` i `perPage` w żądaniu stronicują Stany
+  i (przez `fetchPricePage`) wybór wariantów promocji; testy ekranu i wyboru wariantów to sprawdzają.
 - **Zegar przy „Zakończ teraz”.** Oczekiwanie zależy od różnicy zegarów przeglądarki i serwera; ponowienia mają górną
   granicę, a stan po niej jest jawnie opisany.
 - **Reka UI w jsdom.** Okna, `Select`, `RadioGroup` i `Switch` wymagają atrap z `tests/setup/jsdom-mocks.ts`.

@@ -26,6 +26,7 @@ final readonly class ReviseDeliveryMethod
         public bool $active,
         public int $position,
         public ?string $trackingUrlTemplate,
+        public string $kind,
     ) {
     }
 }

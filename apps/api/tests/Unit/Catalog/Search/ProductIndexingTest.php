@@ -19,6 +19,7 @@ use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -214,7 +215,7 @@ final class ProductIndexingTest extends TestCase
 
     private function indexing(): ProductIndexing
     {
-        return new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock);
+        return new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock, new InMemoryProductRatings());
     }
 
     private static function snapshot(ProductStatus $status = ProductStatus::Published, string $id = self::PRODUCT_ID): ProductSearchSnapshot

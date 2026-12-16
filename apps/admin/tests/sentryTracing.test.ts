@@ -82,7 +82,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
   envelopes.length = 0;
   calls.length = 0;
-  mocks.get.mockReset().mockResolvedValue({ data: { id: SUB, username: "jan.kowalski", roles: ["admin"] } });
+  mocks.get.mockReset().mockResolvedValue({ data: { id: SUB, username: "jan.kowalski", superAdmin: true, roles: [], permissions: [] } });
 });
 
 describe("propagation of the trace (D7)", () => {

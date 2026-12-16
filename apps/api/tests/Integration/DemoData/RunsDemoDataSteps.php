@@ -112,6 +112,7 @@ trait RunsDemoDataSteps
         $this->succeeds('demo-data:orders');
         $this->succeeds('demo-data:stock');
         $this->succeeds('demo-data:invoices');
+        $this->succeeds('demo-data:reviews');
     }
 
     private function pricingSteps(): void

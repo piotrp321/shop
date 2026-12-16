@@ -8,6 +8,7 @@ import { CART_COOKIE, clearCartCookie, readCartId } from "@/cart/cookies";
 import type { CartDeps } from "@/cart/deps";
 import { applyGuestCartMerge, type GuestCartMerge, mergeGuestCart } from "@/cart/merge";
 import {
+  CUSTOMER_ONLY_ORDER_FIELDS,
   CUSTOMER_ORDER_FIELDS,
   GUEST_ORDER_FIELDS,
   type OrderResult,
@@ -19,7 +20,7 @@ import {
   withRetryAfter,
 } from "./api";
 import { GUEST_BUYER } from "./buyer";
-import { forwardingClientIp } from "./client-ip";
+import { forwardingClientIp } from "@/lib/client-ip";
 import { setOrderConfirmation } from "./cookies";
 import { listPaymentProviders, startCustomerPayment, startGuestPayment } from "./payment-api";
 import { CART_EMPTY_TYPE, CHECKOUT_BUYER_CHANGED_TYPE } from "./problems";
@@ -72,7 +73,7 @@ export async function runCheckout(request: NextRequest, cartDeps: CartDeps): Pro
   }
   if (!Object.hasOwn(body, "buyer")) {
     // A checkout page opened before the buyer check sends none; it shows the `detail` of a 422 without violations.
-    return json({ detail: CHECKOUT_UPDATED }, 422);
+    return problem({ detail: CHECKOUT_UPDATED }, 422);
   }
   if (typeof body.buyer !== "string" || body.buyer === "") {
     return invalidBody();
@@ -108,7 +109,7 @@ export async function runCheckout(request: NextRequest, cartDeps: CartDeps): Pro
 }
 
 function finish({ status, body, retryAfter }: Outcome, effects: Effects, { config }: CartDeps): Response {
-  const response = withRetryAfter(json(body, status), retryAfter);
+  const response = withRetryAfter(status >= 400 ? problem(body, status) : json(body, status), retryAfter);
   if (effects.clearCart) {
     clearCartCookie(response, config.storeUrl);
   }
@@ -120,6 +121,13 @@ function finish({ status, body, retryAfter }: Outcome, effects: Effects, { confi
     setOrderConfirmation(response, { orderId, number, email, totalGross: totals.gross, currency: totals.currency, accessToken }, config);
   }
   return effects.endedSession ? clearSessionCookie(response, config.storeUrl) : noStore(response);
+}
+
+/** A refusal of the checkout as a problem (RFC 9457): the browser tells it by this media type from a page of a proxy (K14). */
+function problem(body: unknown, status: number) {
+  const response = json(body, status);
+  response.headers.set("Content-Type", "application/problem+json");
+  return response;
 }
 
 /**
@@ -225,7 +233,7 @@ async function placeForCustomer(
   if (effects.merge.kind === "rejected") {
     return endSession(sessionId, deps, effects);
   }
-  const result = await placeCustomerOrder(api, idempotencyKey, pickFields(body, CUSTOMER_ORDER_FIELDS));
+  const result = await placeCustomerOrder(api, idempotencyKey, pickFields(body, [...CUSTOMER_ORDER_FIELDS, ...CUSTOMER_ONLY_ORDER_FIELDS]));
   if (!result.ok && result.status === 401) {
     return endSession(sessionId, deps, effects);
   }

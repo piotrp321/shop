@@ -53,6 +53,29 @@ final class GetOrderForInvoiceHandlerTest extends KernelTestCase
         self::assertSame([], $order->returns);
     }
 
+    /**
+     * An order to a pickup point has no shipping address: the buyer has the address of its required billing details
+     * (docs/features/checkout-delivery/spec.md, D12).
+     */
+    public function testAnOrderToAPickupPointHasTheAddressOfItsBillingDetails(): void
+    {
+        $connection = $this->connection();
+        $orderId = OrderingFixture::order($connection, paid: true);
+        $connection->executeStatement(
+            "UPDATE ordering_order SET street = NULL, postal_code = NULL, city = NULL,
+                pickup_point = '{\"code\":\"KRA001\",\"name\":\"Punkt Rynek\",\"street\":\"Rynek 1\",\"postalCode\":\"31-042\",\"city\":\"Kraków\",\"openingHours\":\"pn–pt 8–20\"}',
+                billing_details = '{\"type\":\"person\",\"name\":\"Jan Kowalski\",\"nip\":null,\"street\":\"Polna 2\",\"postalCode\":\"31-000\",\"city\":\"Kraków\"}'
+             WHERE id = ?",
+            [$orderId],
+        );
+
+        $order = $this->ask($orderId);
+
+        self::assertInstanceOf(OrderForInvoice::class, $order);
+        self::assertSame(['Jan Kowalski', 'Polna 2', '31-000', 'Kraków', 'PL'], [$order->fullName, $order->street, $order->postalCode, $order->city, $order->country]);
+        self::assertEquals(new OrderForInvoiceBilling('person', 'Jan Kowalski', null, 'Polna 2', '31-000', 'Kraków', 'PL'), $order->billing);
+    }
+
     public function testAnOrderCarriesItsReturnsOldestFirstEachWithItsOwnRefund(): void
     {
         $connection = $this->connection();

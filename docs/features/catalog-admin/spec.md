@@ -46,7 +46,7 @@ Poza zakresem:
 |---|---|
 | K1 | Status produktu: `draft` (szkic) albo `published` (opublikowany). Nowy produkt z panelu jest szkicem. Publikacja i wycofanie (powrót do szkicu) to osobne akcje. Produktów się nie usuwa. Istniejące produkty i dane demo są opublikowane. |
 | K2 | Publikacja szkicu wymaga co najmniej jednego zdjęcia. Cena i stan nie są wymagane: opublikowany produkt bez ceny albo stanu jest w sklepie „Niedostępny” (E3 VARIANTS). Zapis opublikowanego produktu, który miał zdjęcia, nie może usunąć ostatniego. Opublikowany produkt bez zdjęć (dane demo `imagelessEvery: 50`, `PhotoPlaceholder` w sklepie) jest edytowalny bez dodawania zdjęcia. |
-| K3 | Uprawnienia: tworzenie, edycja, upload zdjęć, publikacja i wycofanie: role `admin` i `marketing`. Lista i podgląd produktu: każdy pracownik z rolą personelu (`admin`, `support`, `warehouse`, `marketing`). |
+| K3 | Uprawnienia: tworzenie, edycja, upload zdjęć, publikacja i wycofanie: uprawnienie `catalog.products.manage`. Lista i podgląd produktu: `catalog.products.view`. |
 | K4 | Produkt nie ma zapisanego sluga: adres strony to `/p<publicId>-<slug>`, gdzie `publicId` to niezmienny numer nadany przez bazę, a `slug` liczy API z bieżącej nazwy (`ProductSlug::of()`). Zmiana nazwy zmienia tylko slug w adresie, numer zostaje; adres ze starym slugiem przekierowuje sklep (`docs/features/storefront-urls/spec.md`). |
 | K5 | Warianty: osie, wartości i lista wariantów zmieniają się dowolnie, dopóki produkt nie był nigdy opublikowany. Po pierwszej publikacji: wariant zachowuje tożsamość, więc jego wartości mogą zmienić się tylko bez zmiany tożsamości tekstu (tekst przycięty według reguły tekstów, bez względu na wielkość liter: wielkość liter i znaki przycinane z brzegów, np. „czarne” → „Czarne”); osi nie da się dodać, usunąć ani przestawić (zmiana nazwy osi tylko bez zmiany tożsamości tekstu); zapisana nazwa osi albo wartość ze znakiem niedozwolonym zachowuje tożsamość swojej poprawki (tego samego tekstu bez znaków niedozwolonych i białych znaków), a bez znaku widocznego nie ma tożsamości; wyjątek (decyzja właściciela z 2026-11-25): druga oś, której zapisana nazwa powtarza zapisaną nazwę pierwszej osi (po zastąpieniu znaków niedozwolonych odstępem i przycięciu T2, bez względu na wielkość liter, np. „Kolor” i „Kolor” U+200B), może jednorazowo dostać nową nazwę, a pierwsza zostaje chroniona; nowy wariant można dodać; inna zmiana znaczenia to usunięcie starego wariantu i dodanie nowego (nowy identyfikator). Usunięcie wariantu jest zablokowane, gdy ma stan fizyczny > 0 albo zarezerwowany > 0. Cena, stan i historie usuniętego wariantu zostają w Pricing i Inventory, niewidoczne w panelu; linie koszyka z nim mają stan `unavailable_product`. |
 | K6 | Zmiana klasy podatkowej przelicza ceny wariantów produktu: to samo brutto, nowa stawka i netto, nowy wpis historii cen (Omnibus) ze źródłem systemowym `tax_reconciliation`, bez pracownika (pracownika zmiany klasy wskazuje `updated_by` produktu). |
@@ -247,9 +247,9 @@ ProductCreated, ProductChanged → RabbitMQ (events) ─┬→ Catalog IndexProd
 
 ## API panelu
 
-Wszystkie pod `/api/v1/admin`, `Cache-Control: private, no-store`, firewall `backoffice`, voter `ProductVoter`
-(K3: `VIEW_PRODUCTS` każdy pracownik z rolą personelu, `MANAGE_PRODUCTS` `admin` i `marketing`). Konto `backoffice`
-bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie panelu poza `GET /api/v1/admin/me`.
+Wszystkie pod `/api/v1/admin`, `Cache-Control: private, no-store`, firewall `backoffice`, `#[IsGranted]` z kluczem `PermissionCatalog`
+(K3: odczyt `catalog.products.view`, zapis `catalog.products.manage`). Konto `backoffice`
+bez uprawnień nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie panelu poza `GET /api/v1/admin/me`.
 
 | Endpoint | Uprawnienie | Odpowiedzi |
 |---|---|---|
@@ -325,8 +325,8 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 ## Panel (`apps/admin`)
 
 - Menu „Produkty” (`/products`), trasy `/products/new` i `/products/:id`. Widoki tras w `src/views/`
-  (`ProductsView`, `ProductFormView`), logika i komponenty w `src/products/`. `/products/new` bez roli `admin` albo
-  `marketing` przekierowuje na listę.
+  (`ProductsView`, `ProductFormView`), logika i komponenty w `src/products/`. `/products/new` bez `catalog.products.manage`
+  przekierowuje na listę.
 - Lista (`useProductList` na `useListUrlState` i `useCursorPager`, standard listy z `docs/features/admin-design/spec.md`):
   wyszukiwanie od 2 znaków z opóźnieniem, filtr kategorii (`CategoryCombobox` na `useCategoryTree`), filtr statusu
   (Select: Wszystkie, Szkice, Opublikowane), filtr „Zdjęcia” (Select: Wszystkie, Bez zdjęć; `images=none` w adresie), `Select` „Sortuj” („Nazwa A–Z”, „Nazwa Z–A”, „Ostatnio zmienione”,
@@ -334,15 +334,15 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   w adresie (`q`, `category`, `status`, `sort` (domyślny `name` nie jest zapisywany ani wysyłany), `perPage`),
   stronicowanie kursorem ze stosem kursorów i „Pokazano X–Y”. Kolumny: produkt (miniatura albo placeholder,
   nazwa jako link do edycji), kategoria główna, liczba wariantów, status (etykieta: „Szkic”, „Opublikowany”),
-  ostatnia zmiana, akcje („Edytuj”, „Podgląd w sklepie” dla opublikowanego: `/p<publicId>-<slug>` z odpowiedzi API). Przycisk „Dodaj produkt” tylko dla
-  `admin` i `marketing` (role z `/me`).
+  ostatnia zmiana, akcje („Edytuj”, „Podgląd w sklepie” dla opublikowanego: `/p<publicId>-<slug>` z odpowiedzi API). Przycisk „Dodaj produkt” tylko z
+  `catalog.products.manage` (uprawnienia z `/me`).
 - Formularz (`useProductForm`, układ według standardu formularza z `docs/features/admin-design/spec.md`): H1 („Nowy
   produkt”, nazwa produktu, a gdy istniejący produkt się nie wczytał, „Nie udało się wczytać produktu”) z okruszkami
   „Katalog › Produkty › produkt”. Kolumna główna: „Dane produktu” (nazwa, marka (`maxlength` 60), krótki opis z licznikiem znaków, opis
   z licznikiem `n/5000`, klasa podatkowa z `GET /tax-classes` jako lista wyboru „Klasa podatkowa”), „Parametry”,
   „Zdjęcia”, „Warianty”. Kolumna boczna: „Status” (tylko
   zapisany produkt: etykieta, „Opublikuj” albo „Wycofaj z publikacji”) i „Organizacja” (kategoria główna i dodatkowe
-  z drzewa, wybór z wyszukiwaniem po nazwie i ścieżce). Pracownik bez `MANAGE_PRODUCTS` widzi formularz tylko do
+  z drzewa, wybór z wyszukiwaniem po nazwie i ścieżce). Pracownik bez `catalog.products.manage` widzi formularz tylko do
   odczytu, bez akcji i bez paska zapisu. Pola tekstowe mają wtedy `readonly`, nie `disabled` : wartość
   szerszą niż pole (długi parametr, SKU) da się sfokusować, zaznaczyć, przewinąć i odczytać czytnikiem ekranu. `disabled` zostaje na czas
   żądania (zablokowany `fieldset`) i dla list wyboru.
@@ -436,7 +436,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 | Plik za duży, zły typ, za duża rozdzielczość, nieczytelny | 422 przy pliku (plik ponad limit panel odrzuca bez wysyłania), pozostałe pliki wysyłane dalej |
 | Klucz zdjęcia bez oryginału w Garage | 422 przy zdjęciu |
 | Garage niedostępny przy uploadzie albo zapisie produktu | upload: 503 ogólny komunikat, plik można ponowić; zapis produktu: nieznany wynik (szkic zostaje, „Sprawdź stan”) |
-| Pracownik bez roli | 403; panel ukrywa akcje |
+| Pracownik bez uprawnienia | 403; panel ukrywa akcje |
 | Unieważnienie sklepu nie powiodło się | ponowienia transportu `events`, potem `failed`; sklep pokazuje stary stan do końca TTL obiektu w Varnishu |
 | Reindeksacja nie powiodła się | ponowienia, potem `failed`; listy pokazują stary stan do kolejnej reindeksacji |
 
@@ -462,7 +462,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
    w klasie A.
 7. Zmiana nazwy opublikowanego produktu: numer publiczny bez zmian, slug w odpowiedziach z nowej nazwy.
 8. Dwie karty edytują ten sam produkt: druga dostaje 409 `product-modified`.
-9. `support` i `warehouse`: lista i podgląd, 403 na zapis, upload, publikację; panel bez akcji.
+9. Pracownik tylko z `catalog.products.view`: lista i podgląd, 403 na zapis, upload, publikację; panel bez akcji.
 10. Upload: JPEG 5 MB przyjęty z miniaturą; plik SVG, tekst z rozszerzeniem `.jpg`, plik > 64 MB i obraz > 50 MP
     odrzucone 422 z komunikatem.
 
@@ -483,7 +483,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   w odwrotnym kierunku (publikacja po wycofaniu); powtórzony zapis tej samej wersji jest przyjęty
   (`external_gte`) i nie zmienia dokumentu. Brak usuwania
   dokumentów, więc test nie zależy od czasu (`gc_deletes`).
-- Funkcjonalne: każdy endpoint panelu z przypadkami bez tokena, token klienta, rola bez uprawnień, złe dane (422
+- Funkcjonalne: każdy endpoint panelu z przypadkami bez tokena, token klienta, pracownik bez uprawnienia, złe dane (422
   z dokładną listą `violations`), 404, każdy typ 409; upload z prawdziwym plikiem i każdym rodzajem odrzucenia;
   `GET /api/v1/products/{publicId}` szkicu 404 i tagi `product-page-<publicId>`.
 - Panel (Vitest): `useProductList`, `useProductForm` (zapis, 409 po `type`, 422 przy polach, niezapisane zmiany,

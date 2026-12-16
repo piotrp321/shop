@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { logFailure, noStore } from "@/auth/responses";
+import { logFailure, noStore, withRequestDeadline } from "@/auth/responses";
 import { type CartDeps, getCartDeps } from "./deps";
 
 /**
@@ -16,6 +16,6 @@ export function withCartDeps<Context = void>(handler: (request: NextRequest, dep
       logFailure("The cart is not configured", error);
       return noStore(new Response(null, { status: 503 }));
     }
-    return handler(request, deps, context as Context);
+    return handler(request, withRequestDeadline(deps), context as Context);
   };
 }

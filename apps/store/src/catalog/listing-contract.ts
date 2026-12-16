@@ -2,10 +2,14 @@ import type { components } from "@/api/schema";
 
 type ProductPage = components["schemas"]["ProductPage"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
+type ProductFacets = components["schemas"]["ProductFacets"];
+type SimilarProducts = components["schemas"]["SimilarProducts"];
+type SearchSuggestions = components["schemas"]["SearchSuggestions"];
 
 /**
- * The shape of the two answers of a listing (`GET /api/v1/products`, `GET /api/v1/product-offers`) as the OpenAPI
- * contract of the API requires it, for the fields the listing renders: `ListingFilters` (facets), `ProductTile` and
+ * The shape of the answers of a listing (`GET /api/v1/products`, `GET /api/v1/product-facets`,
+ * `GET /api/v1/product-offers`) as the OpenAPI contract of the API requires it, for the fields the listing renders:
+ * `ListingFilters` (facets), `ProductTile` and
  * `ProductPhoto` (items), `TileOffer` and `formatPrice` (offers), the pagination and the metadata (numbers of the page).
  * The client of the API is typed but does not check an answer, so a 200 of another shape (a proxy, a broken upstream or
  * deploy) would otherwise throw while rendering or show garbage (docs/features/overload-protection/spec.md, R3).
@@ -33,18 +37,33 @@ const isImage = (value: unknown) =>
 const isItem = (value: unknown) =>
   isRecord(value) && hasTexts(value, "id", "name", "slug", "shortDescription") && Number.isSafeInteger(value.publicId) && isImage(value.image);
 
+const isCount = (list: unknown) => isListOf(list, (entry) => isRecord(entry) && isText(entry.value) && isInt(entry.count));
+
 const isFacets = (value: unknown) =>
   isRecord(value) &&
   isListOf(value.categories, (category) => isRecord(category) && hasTexts(category, "id", "name", "slug", "path") && isInt(category.count)) &&
-  isListOf(value.options, (option) => isRecord(option) && isText(option.axis) && isListOf(option.values, (entry) => isRecord(entry) && isText(entry.value) && isInt(entry.count))) &&
+  isListOf(value.options, (option) => isRecord(option) && isText(option.axis) && isCount(option.values)) &&
+  isCount(value.brands) &&
+  isListOf(value.parameters, (parameter) => isRecord(parameter) && isText(parameter.name) && isCount(parameter.values)) &&
   (value.price === null || (isRecord(value.price) && isInt(value.price.min) && isInt(value.price.max))) &&
   isInt(value.availableCount);
 
+export const isProductFacets = (value: unknown): value is ProductFacets => isFacets(value);
+
 export const isProductPage = (value: unknown): value is ProductPage =>
+  isRecord(value) && ["page", "perPage", "total", "pageCount"].every((field) => isInt(value[field])) && isListOf(value.items, isItem);
+
+/** `GET /api/v1/products/{id}/similar`: the items of a list, nothing else. */
+export const isSimilarProducts = (value: unknown): value is SimilarProducts => isRecord(value) && isListOf(value.items, isItem);
+
+const isSuggestedProduct = (value: unknown) =>
+  isRecord(value) && hasTexts(value, "id", "name", "slug") && Number.isSafeInteger(value.publicId) && (value.brand === null || isText(value.brand)) && isImage(value.image);
+
+/** `GET /api/v1/search-suggestions`: what the box of the header renders. */
+export const isSearchSuggestions = (value: unknown): value is SearchSuggestions =>
   isRecord(value) &&
-  ["page", "perPage", "total", "pageCount"].every((field) => isInt(value[field])) &&
-  isListOf(value.items, isItem) &&
-  isFacets(value.facets);
+  isListOf(value.products, isSuggestedProduct) &&
+  isListOf(value.categories, (category) => isRecord(category) && hasTexts(category, "id", "name", "slug", "path"));
 
 const isPromotion = (value: unknown, ...texts: string[]) => value === null || (isRecord(value) && isIntOrNull(value.lowestPriorGross) && hasTexts(value, ...texts));
 

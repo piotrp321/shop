@@ -55,13 +55,13 @@ final class QueryBusProductCatalog implements ProductCatalog
         }, $summaries));
     }
 
-    public function variantsOf(array $ids): array
+    public function variantsOf(array $ids, bool $includeDrafts = false): array
     {
         if ([] === $ids) {
             return [];
         }
 
-        $lists = $this->ask(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $ids)));
+        $lists = $this->ask(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $ids), includeDrafts: $includeDrafts));
 
         return array_values(array_map(static function (mixed $list): ProductVariants {
             \assert($list instanceof ProductVariantList);

@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Ordering\Persistence;
 
 use App\Ordering\Application\Port\ListedReturnRequest;
 use App\Ordering\Application\Query\BackofficeReturnRequestCursor;
+use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Domain\ReturnRequestKind;
 use App\Ordering\Domain\ReturnRequestStatus;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeReturnRequestReader;
@@ -74,6 +75,37 @@ final class ReturnRequestListPlanTest extends KernelTestCase
     }
 
     /**
+     * The search by number (docs/features/post-sale/spec.md, R8) goes from the unique number of the order to the requests
+     * of that order by its index, with or without a status: never a walk along the order of the list. The orders of the
+     * requests are in a temporary table, like the requests, so the planner sees as many orders as requests.
+     */
+    #[DataProvider('searches')]
+    public function testTheSearchByNumberReadsTheRequestsOfTheOrderByItsIndex(?ReturnRequestStatus $status, string $q): void
+    {
+        $this->ordersOfTheRequests();
+        $recording = RecordingConnection::like($this->connection);
+        $reader = new DbalBackofficeReturnRequestReader($recording, new BoundedCounter($recording));
+
+        $reader->page($status, null, null, 26, null, ReturnRequestSearch::parse($q));
+        // The planner on its own statistics: the few requests of one order are sorted, which is right here.
+        $plan = $recording->planOfTheLastQuery($this->connection, false);
+
+        self::assertMatchesRegularExpression('/ using ordering_order_number_\w+ on ordering_order o\s/', $plan, $plan);
+        self::assertMatchesRegularExpression('/ using ordering_return_request_order_\w+ on ordering_return_request r\s/', $plan, $plan);
+        self::assertDoesNotMatchRegularExpression('/(Seq Scan|submitted_idx) on ordering_return_request r\s/', $plan, $plan);
+    }
+
+    /**
+     * @return iterable<string, array{?ReturnRequestStatus, string}>
+     */
+    public static function searches(): iterable
+    {
+        yield 'the requests of an order' => [null, 'R-100001'];
+        yield 'one request' => [null, 'r-100001/2'];
+        yield 'the waiting requests of an order' => [ReturnRequestStatus::Submitted, 'R-100001'];
+    }
+
+    /**
      * The pages of the export (E4 of docs/features/csv-transfer/spec.md) are the pages of the list with the bound of the
      * start of the job: the bound is one more condition on the index scan, never a sort or a scan of the table.
      */
@@ -113,6 +145,30 @@ final class ReturnRequestListPlanTest extends KernelTestCase
         foreach ($renames as $copy => $name) {
             $this->connection->executeStatement(\sprintf('ALTER INDEX pg_temp.%s RENAME TO %s', $copy, $name));
         }
+    }
+
+    /**
+     * One order for each request, R-100001 the first; the table of the test database stays untouched, as for the requests.
+     */
+    private function ordersOfTheRequests(): void
+    {
+        $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
+        $this->connection->executeStatement(
+            <<<'SQL'
+                INSERT INTO ordering_order (
+                    id, number, status, owner_type, access_token, email, full_name, phone, street, postal_code, city, country, currency,
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id,
+                    shipped_at, delivered_at, payment_state, version
+                )
+                SELECT r.order_id, 'R-'||(100000 + row_number() OVER (ORDER BY r.submitted_at)), 'delivered', 'guest', md5(r.order_id::text),
+                       'jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000,
+                       'plan-'||r.order_id, repeat('a', 64), r.submitted_at - interval '10 days', r.submitted_at - interval '9 days',
+                       r.submitted_at - interval '10 days', gen_random_uuid(), r.submitted_at - interval '8 days', r.submitted_at - interval '7 days',
+                       'paid', 1
+                FROM ordering_return_request r
+                SQL,
+        );
+        $this->connection->executeStatement('ANALYZE ordering_order');
     }
 
     /**

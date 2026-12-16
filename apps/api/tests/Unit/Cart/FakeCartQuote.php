@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Cart;
 
+use App\Cart\Application\Port\CartDeliveryOption;
 use App\Cart\Application\Port\CartQuote;
 use App\Cart\Application\Port\CartQuoteLine;
 use App\Cart\Application\Port\CartQuoteResult;
+use App\Cart\Application\Port\QuotedCartDelivery;
 use App\Cart\Application\Port\QuotedCartLine;
 use App\Cart\Application\View\AppliedCartDiscount;
+use App\Cart\Application\View\CartPromotionView;
 use App\Cart\Application\View\RejectedCartDiscount;
 use App\Cart\Domain\Currency;
 use App\Cart\Domain\Money;
@@ -25,6 +28,12 @@ final class FakeCartQuote implements CartQuote
     private AppliedCartDiscount|RejectedCartDiscount|null $discount = null;
     /** @var list<array{list<array{string, int}>, ?string}> the lines (variant id, units) and the code of every call */
     public array $calls = [];
+    /** @var list<list<string>> the method ids of every call */
+    public array $methodCalls = [];
+    private ?CartPromotionView $cartPromotion = null;
+    private ?CartPromotionView $freeDelivery = null;
+    /** @var array<string, array{int, int|null, int}> */
+    private array $deliveries = [];
 
     public function price(string $variantId, int $unitGross): self
     {
@@ -41,8 +50,21 @@ final class FakeCartQuote implements CartQuote
         return $this;
     }
 
-    public function quote(array $lines, ?string $discountCode): CartQuoteResult
+    /**
+     * @param array<string, array{int, int|null, int}> $deliveries the cost, the amount missing to free delivery and the total by method id
+     */
+    public function promotions(?CartPromotionView $cartPromotion, ?CartPromotionView $freeDelivery = null, array $deliveries = []): self
     {
+        $this->cartPromotion = $cartPromotion;
+        $this->freeDelivery = $freeDelivery;
+        $this->deliveries = $deliveries;
+
+        return $this;
+    }
+
+    public function quote(array $lines, ?string $discountCode, array $methods = []): CartQuoteResult
+    {
+        $this->methodCalls[] = array_map(static fn (CartDeliveryOption $method): string => $method->methodId, $methods);
         $this->calls[] = [array_map(static fn (CartQuoteLine $line): array => [$line->variantId->toString(), $line->quantity], $lines), $discountCode];
         $quoted = [];
         $subtotal = 0;
@@ -60,6 +82,9 @@ final class FakeCartQuote implements CartQuote
             Money::of($this->discountGross, Currency::PLN),
             Money::of($subtotal - $this->discountGross, Currency::PLN),
             $this->discount,
+            $this->cartPromotion,
+            $this->freeDelivery,
+            array_map(fn (array $delivery): QuotedCartDelivery => new QuotedCartDelivery($delivery[0], $delivery[1], $delivery[2], $this->cartPromotion, $this->discount instanceof AppliedCartDiscount ? $this->discount->amountGross : null, $this->freeDelivery), $this->deliveries),
         );
     }
 }

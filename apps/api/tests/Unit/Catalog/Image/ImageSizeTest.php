@@ -37,6 +37,15 @@ final class ImageSizeTest extends TestCase
         self::assertSame('sm', ImageSize::Thumbnail->gravity());
     }
 
+    public function testBannerDefinitionIsAPortraitCropOfTheHomePage(): void
+    {
+        self::assertSame('4:5', ImageSize::Banner->aspectRatio());
+        self::assertSame([320, 480, 768], ImageSize::Banner->widths());
+        self::assertSame([ImageFormat::Webp], ImageSize::Banner->formats());
+        self::assertSame('fill', ImageSize::Banner->resize());
+        self::assertSame('sm', ImageSize::Banner->gravity());
+    }
+
     public function testZoomDefinitionHasNoFixedAspectRatioAndFitsTheWholeImage(): void
     {
         self::assertNull(ImageSize::Zoom->aspectRatio());

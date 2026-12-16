@@ -26,6 +26,7 @@ final class TextFieldExceptions
         $categories = ['POST /api/v1/admin/categories', 'PUT /api/v1/admin/categories/{id}'];
         $products = ['POST /api/v1/admin/products', 'PUT /api/v1/admin/products/{id}'];
         $deliveryMethods = ['POST /api/v1/admin/delivery-methods', 'PUT /api/v1/admin/delivery-methods/{id}'];
+        $banners = ['POST /api/v1/admin/content/banners', 'PUT /api/v1/admin/content/banners/{id}'];
         $closed = 'a closed alphabet or a closed list of values, no text typed by people';
 
         return [
@@ -39,8 +40,12 @@ final class TextFieldExceptions
             ['field' => 'code', 'operations' => ['POST /api/v1/admin/warehouses'], 'reason' => $closed],
             ['field' => 'trackingNumber', 'operations' => ['POST /api/v1/admin/orders/{orderId}/status-changes', 'PUT /api/v1/admin/orders/{orderId}/tracking-number'], 'reason' => 'a format with its own trimming (docs/features/order-management/spec.md)'],
             ['field' => 'trackingUrlTemplate', 'operations' => $deliveryMethods, 'reason' => 'a format with its own trimming (docs/features/delivery/spec.md)'],
+            ['field' => 'imageKey', 'operations' => $banners, 'reason' => 'the key of an original in the image storage, a closed format checked by the rule of the image keys and by its existence (docs/features/content/spec.md)'],
+            ['field' => 'linkPath', 'operations' => $banners, 'reason' => 'an internal path of the store, a format with its own rule: one leading `/`, no scheme, host, white space or backslash (docs/features/content/spec.md)'],
             ['field' => 'discountCode', 'operations' => ['POST /api/v1/orders', 'POST /api/v1/me/orders'], 'reason' => 'a text empty by T3 places the order without a code and a wrong code is the rejection of the code, not an error of the input'],
+            ['field' => 'query q', 'operations' => ['GET /api/v1/admin/return-requests'], 'reason' => 'a closed format, never a fragment: the whole number of an order or of a request; T1 on the value as it came, then T2, then the format (docs/features/post-sale/spec.md)'],
             ['field' => 'query q', 'operations' => ['GET /api/v1/admin/invoices'], 'reason' => 'a closed format, never a fragment: the whole number of a document, of an order or a NIP; T1 on the value as it came, then T2, then the format (docs/features/invoicing/spec.md, F14)'],
+            ['field' => 'permissions[]', 'operations' => ['POST /api/v1/admin/roles', 'PUT /api/v1/admin/roles/{id}', 'PUT /api/v1/admin/staff/{id}/access'], 'reason' => $closed.' (the keys of the catalog of permissions; an unknown one, a non-text or a missing required permission is a 422 at `permissions`)'],
             ['field' => 'type', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => $closed.' (the registry of the export types; an unknown one is a 422 at `type`)'],
             ['field' => 'filters.*', 'operations' => ['POST /api/v1/admin/exports'], 'reason' => 'the list query parameters of the grid, each checked by the rules and the messages of the grid\'s list (its phrase `q` by the rule of texts, docs/features/csv-transfer/spec.md, E1); an unknown name or a value that is not a text is a 422 at `filters.<name>`'],
             ['field' => 'type', 'operations' => ['POST /api/v1/admin/imports'], 'reason' => $closed.' (the registry of the import types; an unknown one is a 422 at `type`)'],

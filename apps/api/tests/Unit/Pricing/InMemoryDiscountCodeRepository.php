@@ -91,6 +91,7 @@ final class InMemoryDiscountCodeRepository implements DiscountCodeRepository
             $code->period(),
             $code->usageLimit(),
             $code->isEnabled(),
+            $code->combinations(),
             $code->createdAt(),
             $code->createdBy(),
             $code->updatedAt(),

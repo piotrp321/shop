@@ -33,6 +33,10 @@ class OrderLineRecord
     #[ORM\Column(length: 255)]
     public string $variantLabel;
 
+    /** The SKU of the variant at the placement, null when it had none. */
+    #[ORM\Column(length: 40, nullable: true)]
+    public ?string $sku = null;
+
     #[ORM\Column(type: Types::INTEGER)]
     public int $quantity;
 
@@ -60,7 +64,7 @@ class OrderLineRecord
     #[ORM\Column(type: Types::BIGINT)]
     public int $lineGross;
 
-    /** The share of the line in the discount of the code; 0 for a line of an order without one. */
+    /** The share of the line in the cart discount and the code; 0 for a line of an order without them. */
     #[ORM\Column(type: Types::BIGINT, options: ['default' => 0])]
     public int $discountGross = 0;
 
@@ -70,8 +74,12 @@ class OrderLineRecord
     #[ORM\Column(length: 100, nullable: true)]
     public ?string $promotionName = null;
 
+    /** The percent of a promotion of a percent off; the migration requires it or the amount with a promotion. */
     #[ORM\Column(type: Types::SMALLINT, nullable: true)]
     public ?int $promotionPercentOff = null;
+
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $promotionAmountOff = null;
 
     #[ORM\Column(type: Types::INTEGER, nullable: true)]
     public ?int $regularUnitGross = null;

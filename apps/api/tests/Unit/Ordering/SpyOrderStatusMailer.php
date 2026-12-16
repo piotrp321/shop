@@ -57,6 +57,11 @@ final class SpyOrderStatusMailer implements OrderStatusMailer
         $this->send('return_request_rejected', $order);
     }
 
+    public function sendAccessLink(OrderView $order): void
+    {
+        $this->send('access_link', $order);
+    }
+
     private function send(string $kind, OrderView $order): void
     {
         if (null !== $this->failure) {

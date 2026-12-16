@@ -70,8 +70,8 @@ final class AccountReconcilerTest extends TestCase
         foreach (range(1, $target->count) as $number) {
             $account = $target->account($number);
             $user = $this->directory->users[$account->id];
-            self::assertSame([$account->username, $account->email, $account->firstName, $account->lastName, false], [$user['username'], $user['email'], $user['firstName'], $user['lastName'], $user['enabled']]);
-            self::assertSame(null === $account->role ? [] : [$account->role], $user['roles']);
+            self::assertSame([$account->username, $account->email, $account->firstName, $account->lastName, $account->enabled], [$user['username'], $user['email'], $user['firstName'], $user['lastName'], $user['enabled']]);
+            self::assertSame([], $user['roles'], 'no generated account has a realm role');
         }
         self::assertSame([], self::reconciler()->differences($this->directory, $target));
     }
@@ -88,13 +88,14 @@ final class AccountReconcilerTest extends TestCase
         $this->assertExactlyTheTarget(self::customers(10));
     }
 
-    public function testStaffGetTheRoleOfTheirNumber(): void
+    public function testStaffAreEnabledAsThePlanSaysAndHaveNoRealmRole(): void
     {
-        self::reconciler()->reconcile($this->directory, self::staff(12));
+        self::reconciler()->reconcile($this->directory, self::staff(500));
 
-        $this->assertExactlyTheTarget(self::staff(12));
-        self::assertSame(['admin'], $this->directory->users[self::staff(12)->id(10)]['roles']);
-        self::assertSame(['support'], $this->directory->users[self::staff(12)->id(11)]['roles']);
+        $this->assertExactlyTheTarget(self::staff(500));
+        $enabled = array_count_values(array_map(static fn (array $user): string => $user['enabled'] ? 'on' : 'off', $this->directory->users));
+        self::assertGreaterThan(0, $enabled['off'] ?? 0, 'the plan has inactive accounts');
+        self::assertGreaterThan(400, $enabled['on'] ?? 0);
     }
 
     public function testASecondRunWithTheSameOptionsChangesNothing(): void
@@ -178,10 +179,8 @@ final class AccountReconcilerTest extends TestCase
     public function testAMemberWithChangedDataIsReplaced(): void
     {
         self::reconciler()->reconcile($this->directory, self::staff(4));
-        $enabled = self::staff(4)->id(2);
-        $promoted = self::staff(4)->id(3);
-        $this->directory->enable($enabled);
-        $this->directory->grantRole($promoted, 'marketing');
+        $this->directory->disable(self::staff(4)->id(2));
+        $this->directory->disable(self::staff(4)->id(3));
 
         $report = self::reconciler()->reconcile($this->directory, self::staff(4));
 

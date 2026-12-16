@@ -9,6 +9,7 @@ use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -32,7 +33,7 @@ final class DoctrineCategoryRepositoryTest extends KernelTestCase
         $entityManager = $doctrine->getManager();
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
-        $this->repository = new DoctrineCategoryRepository($this->entityManager);
+        $this->repository = new DoctrineCategoryRepository($this->entityManager, new SystemClock());
     }
 
     public function testSavedChildIsReadBackWithPathAndParent(): void

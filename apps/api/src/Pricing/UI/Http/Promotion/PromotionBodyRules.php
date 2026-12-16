@@ -18,10 +18,15 @@ final class PromotionBodyRules
     public const string MOMENT = 'Podaj czas w formacie RFC 3339 ze strefą, np. 2026-11-10T12:00:00Z.';
     public const string VARIANT_LIST = 'Podaj listę identyfikatorów wariantów.';
     public const string VARIANT_ID = 'Identyfikator wariantu musi być UUID.';
+    public const string CATEGORY_ID = 'Identyfikator kategorii musi być UUID.';
+    public const string FLAG = 'Podaj wartość tak albo nie.';
     private const string UUID = '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/D';
 
-    public static function validate(ExecutionContextInterface $context, mixed $startsAt, mixed $endsAt, mixed $variantIds): void
+    public static function validate(ExecutionContextInterface $context, mixed $startsAt, mixed $endsAt, mixed $variantIds, mixed $categoryId): void
     {
+        if (null !== $categoryId && (!\is_string($categoryId) || 1 !== preg_match(self::UUID, $categoryId))) {
+            $context->buildViolation(self::CATEGORY_ID)->atPath('categoryId')->addViolation();
+        }
         if (null !== $startsAt && null === Rfc3339::parse($startsAt)) {
             $context->buildViolation(self::MOMENT)->atPath('startsAt')->addViolation();
         }

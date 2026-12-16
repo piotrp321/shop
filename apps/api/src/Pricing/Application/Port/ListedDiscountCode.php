@@ -27,6 +27,9 @@ final readonly class ListedDiscountCode
         public int $activeUses,
         public int $version,
         public \DateTimeImmutable $createdAt,
+        public bool $combinesWithCatalog,
+        public bool $combinesWithCart,
+        public bool $combinesWithFreeDelivery,
     ) {
     }
 }

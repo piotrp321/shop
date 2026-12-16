@@ -10,7 +10,7 @@ namespace App\Backoffice\Application\Staff;
 final readonly class StaffAccount
 {
     /**
-     * @param list<string> $staffRoles the staff roles of the account (admin, support, warehouse, marketing), effective
+     * @param bool $superAdmin the account has the realm role of the superadministrator (docs/features/staff-rbac/spec.md, D4)
      */
     public function __construct(
         public string $id,
@@ -19,7 +19,7 @@ final readonly class StaffAccount
         public ?string $lastName,
         public ?string $email,
         public bool $enabled,
-        public array $staffRoles,
+        public bool $superAdmin,
         public bool $totpConfigured,
         public bool $totpExempt,
         public bool $testAccount,

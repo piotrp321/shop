@@ -109,6 +109,9 @@ export async function requestReceipt(
     }
     if (result.response.status === 409) {
       await hooks.refresh();
+      // The key of the window was used by a receipt that may be saved already (its answer was lost): say what to do (#581 F7).
+      const detail = problemDetail(result.error) ?? "API odrzuciło przyjęcie";
+      return { status: "failed", message: `${detail} Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie.` };
     }
     return changeFailure(result.response.status, result.error, "API odrzuciło przyjęcie");
   } catch {

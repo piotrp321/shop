@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\View\OrderCartPromotionView;
 use App\Ordering\Application\View\OrderDeliveryView;
 use App\Ordering\Application\View\OrderDiscountView;
 use App\Ordering\Application\View\OrderLineView;
+use App\Ordering\Application\View\OrderPickupPointView;
 use App\Ordering\Application\View\OrderShipmentView;
+use App\Ordering\Application\View\ShippingAddressView;
 
 /**
  * The lines, the discount code, the delivery and the shipment of an order in the bodies of the store and the panel (schemas
@@ -30,6 +33,19 @@ final class OrderLineJson
             'grossBeforeDiscount' => $line->grossBeforeDiscount,
             'discountGross' => $line->discountGross,
             'lineGross' => $line->lineGross,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function cartPromotion(?OrderCartPromotionView $promotion): ?array
+    {
+        return null === $promotion ? null : [
+            'name' => $promotion->name,
+            'kind' => $promotion->kind,
+            'value' => $promotion->value,
+            'amountGross' => $promotion->amountGross,
         ];
     }
 
@@ -67,5 +83,21 @@ final class OrderLineJson
             'trackingNumber' => $shipment->trackingNumber,
             'trackingUrl' => $shipment->trackingUrl,
         ];
+    }
+
+    /**
+     * @return array{street: string, postalCode: string, city: string, country: string}|null
+     */
+    public static function shippingAddress(?ShippingAddressView $address): ?array
+    {
+        return null === $address ? null : ['street' => $address->street, 'postalCode' => $address->postalCode, 'city' => $address->city, 'country' => $address->country];
+    }
+
+    /**
+     * @return array{code: string, name: string, street: string, postalCode: string, city: string, openingHours: string}|null
+     */
+    public static function pickupPoint(?OrderPickupPointView $point): ?array
+    {
+        return null === $point ? null : ['code' => $point->code, 'name' => $point->name, 'street' => $point->street, 'postalCode' => $point->postalCode, 'city' => $point->city, 'openingHours' => $point->openingHours];
     }
 }

@@ -1,43 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
-import { waitForEmail } from "../support/mailpit";
+import { expect, test } from "@playwright/test";
+import { newCustomerPassword, openRegistration, registerAndOpenTheLink, setPassword } from "../support/customer-account";
 
-const password = "E2e-Haslo-123";
-
-async function openRegistration(page: Page) {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Zaloguj się" }).click();
-  await page.getByRole("link", { name: "Rejestracja" }).click();
-}
-
-/**
- * Registers `email` and opens the link of the verification e-mail. With registration and "Verify Email" in the realm,
- * Keycloak's form has no password: the account is created without one, and the link verifies the address and asks for
- * the password on the page "Update password".
- */
-async function registerAndOpenTheLink(page: Page, email: string) {
-  await openRegistration(page);
-  await expect(page.locator("#email")).toBeVisible();
-  await expect(page.locator("#password")).toHaveCount(0);
-  await page.locator("#email").fill(email);
-  await page.locator("#firstName").fill("Ewa");
-  await page.locator("#lastName").fill("Testowa");
-  await page.locator("input[type=submit]").click();
-
-  // The realm requires a verified e-mail address: the account waits for the link from the message.
-  await expect(page).toHaveURL(/execution=VERIFY_EMAIL/);
-
-  const { html } = await waitForEmail(email);
-  const link = /href="([^"]*login-actions\/action-token[^"]*)"/.exec(html)?.[1];
-  expect(link, "the e-mail has a login-actions/action-token link").toBeTruthy();
-  await page.goto(link!.replaceAll("&amp;", "&"));
-  await expect(page.locator("#password-new")).toBeVisible();
-}
-
-async function setPassword(page: Page, chosenPassword: string) {
-  await page.locator("#password-new").fill(chosenPassword);
-  await page.locator("#password-confirm").fill(chosenPassword);
-  await page.locator("#kc-submit").click();
-}
+const password = newCustomerPassword;
 
 test("a new customer registers, sets the password from the e-mail link and is logged in", async ({ page }) => {
   const email = `e2e+${Date.now()}@example.com`;

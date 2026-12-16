@@ -27,10 +27,9 @@ Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.gith
   zmienia).
 - Komenda wygaszająca zamówienia `new` po terminie (siatka bezpieczeństwa dla `ExpireUnpaidOrder`) i komenda
   zamykająca płatności `pending` zamówień, których nie da się już opłacić (B3); w klastrze CronJob `order-expiry`.
-- Liczba wiadomości w `failed` i wiek najstarszej gotowej wiadomości każdej kolejki w Postgresie: pulpit API (sekcja
-  `system`), OpenAPI, wygenerowany klient i ekran „Stan systemu” panelu; ta sama ocena w komendzie sprawdzającej.
+- Liczba wiadomości w `failed` i wiek najstarszej gotowej wiadomości każdej kolejki w Postgresie: `GET /admin/system`, OpenAPI, wygenerowany klient i ekran „Stan systemu” panelu; ta sama ocena w komendzie sprawdzającej.
 - Alert na niepowodzenie CronJobu `order-expiry`.
-- Przegląd, ponowienie i usunięcie wiadomości z `failed`: ekran „Stan systemu” i `kubectl exec` (W10).
+- Przegląd, ponowienie i usunięcie wiadomości z `failed`: `kubectl exec` (W10); ekran „Stan systemu” je tylko pokazuje.
 - Test zgodności wersji wiadomości (R13) i poprawiona zasada wersjonowania wiadomości.
 
 Kryterium ukończenia z audytu: przy zatrzymanym RabbitMQ `ExpireUnpaidOrder` po terminie jest obsłużone; wiadomość
@@ -332,18 +331,18 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   z `redeliver_timeout` w DSN transportu w `messenger.yaml` (3600 s, gdy DSN go nie podaje).
   Wiadomość opóźniona (np. `ExpireUnpaidOrder`, utworzona 35 minut wcześniej) ma wiek od chwili, w której stała się
   gotowa, nie od utworzenia. Zapytania korzystają z indeksu `(queue_name, available_at, delivered_at, id)`; czas pulpitu
-  mieści się w limitach `DashboardTimingTest`.
+  mieści się w limitach `SystemStatusTimingTest`.
 - Lista kolejek adaptera to transporty `doctrine://` z `messenger.yaml` poza `failed`, w stałej kolejności `outbox`,
   `scheduled`, `payment_simulator`, `promotions`, `jobs`; test porównuje ją z konfiguracją (nowy transport Doctrine bez
   wpisu kończy test błędem).
 - Ocenę zdrowia liczy API, w jednym miejscu: kolejka stoi, gdy wiek najstarszej gotowej wiadomości przekracza próg
   (parametr, 600 s); całość jest zdrowa, gdy `failed` jest puste i żadna kolejka nie stoi.
-- `GET /api/v1/admin/dashboard`, sekcja `system` (tylko `admin`), nowe wymagane pole `messages`:
+- `GET /api/v1/admin/system` (uprawnienie `system.status.view`), pole `messages`:
   `{ healthy: bool, failed: { count: int, capped: bool, oldestAt: date-time|null }, transports: [{ name, ready: int,
-  capped: bool, oldestReadyAgeSeconds: int|null, stalled: bool }] }`. `outbox` to `{ pending: int, capped: bool }` (liczone do 1000, panel
-  pokazuje „1000+”), `queues` (RabbitMQ) bez zmian.
+  capped: bool, oldestReadyAgeSeconds: int|null, stalled: bool }] }` (liczone do 1000, panel pokazuje „1000+”; outbox to
+  transport `outbox` tej listy), `queues` (RabbitMQ) obok.
   Eksport `openapi-admin.json` i klient panelu (`make -C apps/api openapi`, `make api-client`) w tym samym zadaniu, razem
-  z typowanymi danymi testowymi panelu (`apps/admin/tests/dashboardSupport.ts`). Inne role: `system` dalej `null`.
+  z typowanymi danymi testowymi panelu (`apps/admin/tests/dashboardSupport.ts`). Bez tego uprawnienia: 403.
 - Komenda `app:messaging:check` (warstwa UI Backoffice) wypisuje tę samą ocenę: linię `failed` i linię na transport (bez
   treści wiadomości). Kod wyjścia: 0 – zdrowe, 1 – `failed` niepuste albo kolejka stoi, 2 – błąd odczytu (np. niedostępna
   baza). Nie łączy się z RabbitMQ, więc działa przy jego awarii.
@@ -360,7 +359,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
     w tle”, `indexing_finalize` „Finalizacja przebudowy indeksu”.
   - Wiek: „—” przy `null`, „N s” poniżej minuty, „N min” poniżej godziny, „N h” powyżej (zaokrąglenie w dół).
   - Podsumowanie z `healthy`: „Kolejki działają” albo „Wymaga uwagi”.
-- Panel nie liczy progu: wyświetla `stalled` i `healthy` z API. Pulpit nie pokazuje stanu systemu (bez zmian, decyzja
+- Panel nie liczy progu: wyświetla `stalled` i `healthy` z API. Pulpit nie pokazuje stanu systemu (decyzja
   ADMIN-SCREENS).
 - Testy komponentu (vitest) i asercja w `e2e/tests/staff-dashboard.spec.ts`: sekcja widoczna, liczba nieudanych
   w formacie liczby albo „Brak”, wiersz każdej kolejki (asercja strukturalna, jak dziś liczba outboxa, bo stan `failed`
@@ -382,9 +381,10 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 ### W10. Wiadomości w `failed` na serwerze
 
-Przegląd, ponowienie i usunięcie: ekran „Stan systemu” albo `kubectl -n shop exec deploy/worker-scheduled --
+Przegląd, ponowienie i usunięcie: `kubectl -n shop exec deploy/worker-scheduled --
 bin/console messenger:failed:show|retry|remove` (zbiorczo `app:messaging:failed-retry`, W12, z `php -d memory_limit=128M`,
-żeby drugi proces PHP nie przekroczył limitu kontenera obok workera). Webhooka płatności się nie usuwa. Przy zatorze
+żeby drugi proces PHP nie przekroczył limitu kontenera obok workera). Ekran „Stan systemu” pokazuje liczbę i wiek najstarszej wiadomości
+z `failed`, ale niczego nie ponawia ani nie usuwa (tylko do odczytu). Webhooka płatności się nie usuwa. Przy zatorze
 `worker-payments` dłuższym niż okno webhooków (5 minut) sprawdza się zamówienia anulowane z płatnością do zwrotu.
 
 ### W11. Zgodność wersji wiadomości (R13)
@@ -504,8 +504,8 @@ bin/console messenger:failed:show|retry|remove` (zbiorczo `app:messaging:failed-
    błąd nieodwracalny od razu w `failed`.
 7. **Uzgodnienie VAT.** Testy: `VariantPriceChanged` ze źródłem `tax_reconciliation` nie wywołuje `ProductIndexing`
    ani unieważnienia cache; ze źródłem `staff` wywołuje oba.
-8. **Pulpit i panel.** Test funkcjonalny `GET /dashboard`: `system.messages` dla `admin` z liczbami, ograniczeniem do
-   1000 i `stalled`, `system` `null` dla innych ról, 401 bez tokena; `DashboardTimingTest` przechodzi; lista transportów
+8. **Pulpit i panel.** Test funkcjonalny `GET /admin/system`: `messages` dla pracownika z `system.status.view` z liczbami, ograniczeniem do
+   1000 i `stalled`, 403 bez tego uprawnienia, 401 bez tokena; `SystemStatusTimingTest` przechodzi; lista transportów
    adaptera zgodna z konfiguracją; commitowane `openapi-admin.json` i klient są aktualne (CI). Testy panelu: liczba,
    `1000+`, „Brak”, „Zator”, etykiety, format wieku, `null`; E2E: sekcja na stosie (asercja strukturalna).
 9. **Zgodność wiadomości.** Test złotych serializacji przechodzi; celowo dodane pole w klasie wiadomości, usunięte pole

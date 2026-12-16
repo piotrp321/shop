@@ -227,7 +227,7 @@ final class DiscountCodePlacementConcurrencyTest extends KernelTestCase
         $id = Uuid::v7()->toRfc4122();
         $text = 'C'.strtoupper(bin2hex(random_bytes(6)));
         $this->control->executeStatement(
-            "INSERT INTO pricing_discount_code (id, code, kind, percent_off, starts_at, usage_limit, enabled, created_at, updated_at, version) VALUES (?, ?, 'percent', 10, now() - interval '1 day', ?, true, now(), now(), 1)",
+            "INSERT INTO pricing_discount_code (id, code, kind, percent_off, starts_at, usage_limit, enabled, created_at, updated_at, version, combines_with_catalog, combines_with_cart, combines_with_free_delivery) VALUES (?, ?, 'percent', 10, now() - interval '1 day', ?, true, now(), now(), 1, true, false, true)",
             [$id, $text, $usageLimit],
         );
         $this->codes[] = $id;
@@ -240,7 +240,7 @@ final class DiscountCodePlacementConcurrencyTest extends KernelTestCase
         $startsAt = $this->control->fetchOne('SELECT starts_at FROM pricing_discount_code WHERE id = ?', [$codeId]);
         \assert(\is_string($startsAt));
 
-        return new ReviseDiscountCode($codeId, 1, DiscountKind::Percent, 10, null, new \DateTimeImmutable($startsAt), null, null, false, 'kc-staff', 'marketing');
+        return new ReviseDiscountCode($codeId, 1, DiscountKind::Percent, 10, null, new \DateTimeImmutable($startsAt), null, null, false, true, false, true, 'kc-staff', 'marketing');
     }
 
     private function place(string $cart, int $expectedTotalGross, ?string $code): PlaceOrder

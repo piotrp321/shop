@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Ordering;
 use App\Ordering\Application\Port\OrderPrices;
 use App\Ordering\Application\Port\OrderQuote;
 use App\Ordering\Application\Port\QuotedCodeRejection;
+use App\Ordering\Application\Port\QuotedDeliveryMethod;
 use App\Ordering\Application\Port\QuotedOrderLine;
+use App\Ordering\Domain\CartPromotionCopy;
 use App\Ordering\Domain\Currency;
 use App\Ordering\Domain\LineAmounts;
 use App\Ordering\Domain\Money;
@@ -32,8 +34,12 @@ final class InMemoryOrderPrices implements OrderPrices
     private array $codes = [];
     /** @var array<string, QuotedCodeRejection> by text */
     private array $rejections = [];
+    private ?CartPromotionCopy $cartPromotion = null;
+    private ?CartPromotionCopy $freeDelivery = null;
     /** @var list<list<string>> */
     public array $asked = [];
+    /** @var list<?QuotedDeliveryMethod> the delivery method of each quote */
+    public array $askedDeliveries = [];
     /** @var list<?string> the code of each quote */
     public array $askedCodes = [];
     public ?OrderQuote $lastQuote = null;
@@ -72,8 +78,21 @@ final class InMemoryOrderPrices implements OrderPrices
         return $this;
     }
 
-    public function quote(array $lines, ?string $discountCode): OrderQuote
+    /**
+     * A cart discount the quote applies (taken off the lines first, in their order, then the code), or a free delivery
+     * promotion that makes a method with a threshold free.
+     */
+    public function cartPromotion(?CartPromotionCopy $discount, ?CartPromotionCopy $freeDelivery = null): self
     {
+        $this->cartPromotion = $discount;
+        $this->freeDelivery = $freeDelivery;
+
+        return $this;
+    }
+
+    public function quote(array $lines, ?string $discountCode, ?QuotedDeliveryMethod $delivery = null): OrderQuote
+    {
+        $this->askedDeliveries[] = $delivery;
         $this->journal->record('prices');
         $this->asked[] = array_map(static fn ($line): string => $line->variantId->toString(), $lines);
         $this->askedCodes[] = $discountCode;
@@ -91,9 +110,10 @@ final class InMemoryOrderPrices implements OrderPrices
         $code = null === $discountCode ? null : ($this->codes[$discountCode] ?? null);
         $rejection = null === $discountCode ? null : ($this->rejections[$discountCode] ?? null);
         $discount = null === $code || null !== $rejection ? 0 : (OrderDiscountKind::Percent === $code[1] ? intdiv($subtotal * $code[2], 100) : $code[2]);
+        $cartDiscount = $this->cartPromotion?->amount()?->amount() ?? 0;
 
         $quoted = [];
-        $left = $discount;
+        $left = $discount + $cartDiscount;
         foreach ($priced as $variantId => [$price, $quantity]) {
             $before = $price->gross()->amount() * $quantity;
             $lineDiscount = min($left, $before);
@@ -112,7 +132,9 @@ final class InMemoryOrderPrices implements OrderPrices
             $codeId = $code[0];
         }
 
-        return $this->lastQuote = new OrderQuote($quoted, $subtotal, $applied, $codeId, $rejection);
+        $deliveryGross = null === $delivery ? null : (null !== $delivery->freeFromGross && (null !== $this->freeDelivery || $subtotal >= $delivery->freeFromGross) ? 0 : $delivery->priceGross);
+
+        return $this->lastQuote = new OrderQuote($quoted, $subtotal, $applied, $codeId, $rejection, $this->cartPromotion, null !== $deliveryGross && 0 < $delivery->priceGross && 0 === $deliveryGross && null !== $this->freeDelivery ? $this->freeDelivery : null, $deliveryGross);
     }
 
     /**

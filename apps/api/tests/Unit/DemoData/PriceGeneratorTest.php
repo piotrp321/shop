@@ -10,15 +10,21 @@ use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Catalog\ProductSpec;
 use App\DemoData\Catalog\ProductType;
-use App\DemoData\Identity\StaffRoles;
+use App\DemoData\Identity\DemoUuid;
+use App\DemoData\Identity\StaffPlan;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PriceTimeline;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\Profiles;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\PriceBreakdown;
 use App\Pricing\Domain\Promotion\PercentOff;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionPeriod;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use PHPUnit\Framework\TestCase;
@@ -183,10 +189,10 @@ final class PriceGeneratorTest extends TestCase
     {
         $variants = 0;
         $changed = 0;
-        // The actor is a generated staff account with the role admin: its id (with the fingerprint) and its name.
+        // The actor is a generated staff account whose roles grant the change of prices: its id (with the fingerprint) and its name.
         $accounts = new AccountGenerator(self::profiles()->namespace, self::people());
         $admins = [];
-        foreach (StaffRoles::adminNumbers(20) as $number) {
+        foreach ($accounts->plan()->numbersWith(20, [StaffPlan::PRICES_CHANGE]) as $number) {
             $admins[$accounts->staffId($number)] = $accounts->staff($number)->person->fullName();
         }
         $windowStart = self::anchor()->modify('-90 days');
@@ -263,10 +269,10 @@ final class PriceGeneratorTest extends TestCase
         foreach (\array_slice(self::products(), 0, 400) as $product) {
             $promotions = [];
             foreach ($product->variants as $variant) {
-                $promotions[$variant->id] = [new PromotionSpec('promotion-'.$variant->id, 'Promocja', PercentOff::of(20), PromotionPeriod::of($promotionStart, $promotionEnd), $promotionStart->modify('-3 days'), [$variant->id])];
+                $promotions[$variant->id] = [self::promotion($variant->id, PromotionPeriod::of($promotionStart, $promotionEnd), $promotionStart->modify('-3 days'))];
             }
 
-            foreach (self::generator()->forProduct($product, $promotions) as $timeline) {
+            foreach (self::generator()->forProduct($product, new PromotionIndex($promotions, [], [])) as $timeline) {
                 $entries = $timeline->entries();
                 if (2 === \count($entries)) {
                     ++$changedAfter;
@@ -277,13 +283,40 @@ final class PriceGeneratorTest extends TestCase
         self::assertGreaterThan(0, $changedAfter);
     }
 
+    public function testAChangeNeverFallsInsideAPromotionOfTheCategoryOfTheProduct(): void
+    {
+        // A promotion of the category of the product locks the prices of its variants like a promotion that lists them.
+        $promotionStart = self::anchor()->modify('-91 days');
+        $promotionEnd = self::anchor()->modify('-1 day');
+        $changedAfter = 0;
+        foreach (\array_slice(self::products(), 0, 400) as $product) {
+            $category = new PromotionSpec(DemoUuid::v5('8d3b6f1e-5a27-4c90-b1e4-7f02a96c35d8', 'category-promotion'), 'Kategoria', PromotionType::Catalog, PromotionBenefit::percent(PercentOff::of(20)), PromotionPeriod::of($promotionStart, $promotionEnd), $promotionStart->modify('-3 days'), [], Combinations::defaultsFor(DiscountType::Catalog), $product->primaryCategoryId);
+            $index = new PromotionIndex([], [$category], []);
+
+            foreach (self::generator()->forProduct($product, $index) as $timeline) {
+                self::assertSame([$category], $timeline->promotions());
+                $entries = $timeline->entries();
+                if (2 === \count($entries)) {
+                    ++$changedAfter;
+                    self::assertGreaterThanOrEqual($promotionEnd, $entries[1]->changedAt);
+                }
+            }
+        }
+        self::assertGreaterThan(0, $changedAfter);
+    }
+
+    private static function promotion(string $variantId, PromotionPeriod $period, \DateTimeImmutable $createdAt): PromotionSpec
+    {
+        return new PromotionSpec(DemoUuid::v5('8d3b6f1e-5a27-4c90-b1e4-7f02a96c35d8', 'promotion:'.$variantId), 'Promocja', PromotionType::Catalog, PromotionBenefit::percent(PercentOff::of(20)), $period, $createdAt, [$variantId], Combinations::defaultsFor(DiscountType::Catalog));
+    }
+
     public function testThePromotionsOfAVariantComeWithItsTimeline(): void
     {
         $product = self::products()[10];
         $variant = $product->variants[0];
-        $promotion = new PromotionSpec('promotion-1', 'Promocja', PercentOff::of(20), PromotionPeriod::of(self::anchor()->modify('-200 days'), self::anchor()->modify('-190 days')), self::anchor()->modify('-203 days'), [$variant->id]);
+        $promotion = self::promotion($variant->id, PromotionPeriod::of(self::anchor()->modify('-200 days'), self::anchor()->modify('-190 days')), self::anchor()->modify('-203 days'));
 
-        $timelines = self::generator()->forProduct($product, [$variant->id => [$promotion]]);
+        $timelines = self::generator()->forProduct($product, new PromotionIndex([$variant->id => [$promotion]], [], []));
 
         self::assertSame([$promotion], $timelines[0]->promotions());
         self::assertSame([], \count($timelines) > 1 ? $timelines[1]->promotions() : []);

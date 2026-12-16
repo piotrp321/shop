@@ -1,9 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
+import { useAuthStore } from "@/stores/auth";
 import { ACCEPT_UNKNOWN_MESSAGE, CONFLICT_MESSAGE, REJECT_UNKNOWN_MESSAGE } from "@/return-requests/useReturnRequestDetail";
 import ReturnRequestDetailView from "@/views/ReturnRequestDetailView.vue";
 
@@ -45,6 +47,8 @@ function card(overrides: Partial<ReturnRequest> = {}): ReturnRequest {
     quoteAmount: 44497,
     currency: "PLN",
     canDecide: true,
+    answerDueOn: null,
+    answerOverdue: false,
     ...overrides,
   };
 }
@@ -54,14 +58,33 @@ const accepted = (overrides: Partial<ReturnRequest> = {}) =>
 const rejected = (overrides: Partial<ReturnRequest> = {}) =>
   card({ status: "rejected", version: 5, canDecide: false, quoteAmount: null, decidedAt: "2026-11-13T09:00:00+00:00", decidedBy: { staffId: "u1", username: "anna" }, rejectionReason: "Termin minął.", ...overrides });
 
-function serve(data: ReturnRequest | number) {
-  mocks.get.mockImplementation(async () => (typeof data === "number" ? { data: undefined, response: { status: data } } : { data, response: { status: 200 } }));
+const ORDER = "/api/v1/admin/orders/{orderId}";
+const ORDER_INVOICES = "/api/v1/admin/orders/{orderId}/invoices";
+type Order = components["schemas"]["BackofficeOrder"];
+type OrderInvoice = components["schemas"]["BackofficeInvoiceDocument"];
+
+/**
+ * Serves the card (a request, or a status) to every read of it; the order of the request and its documents are
+ * `order` and `invoices` (by default a 404 and none, which leave out what they would add).
+ */
+function serve(data: ReturnRequest | number, order: Order | number = 404, invoices: OrderInvoice[] = []) {
+  mocks.get.mockImplementation(async (path: string) => {
+    if (path === ORDER) {
+      return typeof order === "number" ? { data: undefined, response: { status: order } } : { data: order, response: { status: 200 } };
+    }
+    if (path === ORDER_INVOICES) {
+      return { data: { items: invoices }, response: { status: 200 } };
+    }
+    return typeof data === "number" ? { data: undefined, response: { status: data } } : { data, response: { status: 200 } };
+  });
 }
+
+const cardReads = () => mocks.get.mock.calls.filter(([path]) => path === DETAIL).length;
 
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(requestId = "q-1") {
+async function mountView(requestId = "q-1", roles: string[] | null = null) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -71,11 +94,16 @@ async function mountView(requestId = "q-1") {
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/return-requests", name: "return-requests", component: empty },
       { path: "/return-requests/:requestId", name: "return-request", component: ReturnRequestDetailView },
+      { path: "/customers/:customerId", name: "customer", component: empty },
+      { path: "/invoices/:invoiceId", name: "invoice", component: empty },
     ],
   });
   await router.push(`/return-requests/${requestId}`);
   const pinia = createPinia();
   setActivePinia(pinia);
+  if (roles !== null) {
+    useAuthStore().staff = staffWith(roles);
+  }
   const wrapper = mount(ReturnRequestDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -226,6 +254,136 @@ describe("ReturnRequestDetailView", () => {
     });
   });
 
+  describe("what the order adds", () => {
+    const returned: Order["returns"][number] = {
+      returnId: "r-1",
+      sequence: 2,
+      registeredAt: "2026-11-13T09:00:00+00:00",
+      staffId: "u1",
+      staffUsername: "anna",
+      note: "Paczka dotarła",
+      lines: [{ variantId: "v-1", quantity: 2, restockedQuantity: 2 }],
+      refund: { amount: 39998, currency: "PLN", dueAt: "2026-11-27T09:00:00+00:00", overdue: false, completedAt: "2026-11-15T08:00:00+00:00", completedByStaffId: "u2", completedByUsername: "bartek", note: "Przelew wysłany" },
+      restock: { restockedAt: "2026-11-14T10:00:00+00:00", staffId: "u3", staffUsername: "marek", note: null },
+      requestId: "q-1",
+    };
+    const orderOfRequest = (overrides: Partial<Order> = {}) =>
+      ({
+        orderId: "o-1",
+        customerId: "c-1",
+        number: "R-100001",
+        status: "delivered",
+        version: 7,
+        email: "anna.nowak@example.com",
+        fullName: "Anna Nowak",
+        phone: "+48600100200",
+        lines: [{ productId: "p-1", sku: "TAR-200-42", image: null, variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 3 }],
+        deliveredAt: "2026-11-10T12:00:00+00:00",
+        returns: [returned],
+        ...overrides,
+      }) as Order;
+    const correctionOf = (sequence: number | null): OrderInvoice => ({
+      invoiceId: `kor-${sequence}`,
+      kind: "correction",
+      correctionKind: "return",
+      number: `KOR/${sequence}/11/2026`,
+      issuedAt: "2026-11-13T09:00:05+00:00",
+      totalGross: -39998,
+      currency: "PLN",
+      ksefStatus: "accepted",
+      correctedInvoiceId: "fv-1",
+      returnSequence: sequence,
+    });
+
+    it("shows the customer of the order with a link to their card, the SKU of the lines and the delivery", async () => {
+      serve(card(), orderOfRequest());
+      wrapper = await mountView("q-1", ["admin"]);
+
+      expect(wrapper.get("[data-testid=request-customer-link]").text()).toBe("Anna Nowak");
+      expect(wrapper.get("[data-testid=request-customer-link]").attributes("href")).toBe("/customers/c-1");
+      expect(text("request-customer-email")).toBe("anna.nowak@example.com");
+      expect(text("request-delivered-at")).toBe("10.11.2026, 13:00:00");
+      expect(text("request-line-sku")).toBe("SKU: TAR-200-42");
+    });
+
+    it("shows the return of an accepted request: its amount, the refund made, the restock and its correction, and the whole history in time", async () => {
+      serve(accepted(), orderOfRequest(), [correctionOf(1), correctionOf(2)]);
+      wrapper = await mountView("q-1", ["admin"]);
+
+      expect(text("return-sequence")).toBe("2 z 13.11.2026, 10:00:00");
+      expect(text("return-amount")).toBe("399,98 zł");
+      expect(text("return-refund")).toContain("Zwrócone");
+      expect(text("return-restock")).toBe("Przyjęty na stan");
+      expect(wrapper.get("[data-testid=return-correction]").text()).toBe("KOR/2/11/2026");
+      expect(wrapper.get("[data-testid=return-correction]").attributes("href")).toBe("/invoices/kor-2");
+      const history = wrapper.findAll("[data-testid=request-history] > li");
+      expect(history.map((entry) => entry.attributes("data-testid"))).toEqual(["history-submitted", "history-decided", "history-corrected", "history-restocked", "history-refunded"]);
+      expect(wrapper.get("[data-testid=history-decided]").text()).toContain("Przyjęte, zarejestrowano zwrot 2");
+      expect(wrapper.get("[data-testid=history-decided]").text()).toContain("Paczka dotarła");
+      expect(wrapper.get("[data-testid=history-refunded]").text()).toContain("bartek");
+    });
+
+    it("says a refund to do with its term, and leaves out the correction for a role without the invoices", async () => {
+      serve(accepted(), orderOfRequest({ returns: [{ ...returned, refund: { ...returned.refund, completedAt: null, completedByStaffId: null, completedByUsername: null, note: null, overdue: true }, restock: null }] }), [correctionOf(2)]);
+      wrapper = await mountView("q-1", ["warehouse"]);
+
+      expect(text("return-refund")).toBe("Po terminiedo 27.11.2026, 10:00:00");
+      expect(text("return-restock")).toBe("Czeka na przyjęcie");
+      expect(wrapper.find("[data-testid=return-correction]").exists()).toBe(false);
+      expect(mocks.get.mock.calls.some(([path]) => path === ORDER_INVOICES)).toBe(false);
+      expect(wrapper.findAll("[data-testid=request-history] > li").map((entry) => entry.attributes("data-testid"))).toEqual(["history-submitted", "history-decided"]);
+    });
+
+    it("shows the term of the answer to a waiting complaint, marked when it has passed", async () => {
+      serve(card({ kind: "complaint", reason: "defective", answerDueOn: "2026-11-26", answerOverdue: true }));
+      wrapper = await mountView();
+
+      expect(text("request-answer-due")).toBe("Termin odpowiedzi: 26.11.2026 Po terminie");
+    });
+
+    it("says in the customer and the return that the order cannot be read", async () => {
+      serve(accepted(), 500);
+      wrapper = await mountView();
+
+      expect(text("request-customer-state")).toBe("Nie udało się wczytać danych klienta z zamówienia.");
+      expect(wrapper.find("[data-testid=request-customer-email]").exists()).toBe(false);
+      expect(text("request-return")).toContain("Nie udało się wczytać zwrotu z zamówienia.");
+    });
+
+    it("says that the documents cannot be read in the place of the correction", async () => {
+      serve(accepted(), orderOfRequest());
+      const served = mocks.get.getMockImplementation()!;
+      mocks.get.mockImplementation(async (path: string, options?: unknown) => (path === ORDER_INVOICES ? { data: undefined, response: { status: 500 } } : served(path, options)));
+      wrapper = await mountView("q-1", ["admin"]);
+
+      expect(text("return-correction-error")).toBe("Nie udało się wczytać dokumentów zamówienia.");
+      expect(wrapper.find("[data-testid=return-correction]").exists()).toBe(false);
+    });
+
+    it("never shows the customer of the previous request while the order of the next one is on its way", async () => {
+      const next = card({ id: "q-2", number: "R-100002/1", orderId: "o-2", orderNumber: "R-100002" });
+      mocks.get.mockImplementation(async (path: string, options?: { params: { path: Record<string, string> } }) => {
+        const keys = options?.params.path ?? {};
+        if (path === ORDER) {
+          return keys.orderId === "o-1" ? { data: orderOfRequest(), response: { status: 200 } } : new Promise(() => {});
+        }
+        if (path === ORDER_INVOICES) {
+          return { data: { items: [] }, response: { status: 200 } };
+        }
+        return { data: keys.requestId === "q-2" ? next : card(), response: { status: 200 } };
+      });
+      wrapper = await mountView("q-1", ["admin"]);
+      expect(text("request-customer-email")).toBe("anna.nowak@example.com");
+
+      await wrapper.router.push("/return-requests/q-2");
+      await flushPromises();
+
+      expect(text("request-customer-state")).toBe("Wczytywanie danych klienta…");
+      expect(wrapper.text()).not.toContain("anna.nowak@example.com");
+      expect(wrapper.find("[data-testid=request-line-sku]").exists()).toBe(false);
+    });
+  });
+
   describe("the acceptance", () => {
     it("opens on the pieces requested, with the quote of the API, and the focus on the first field", async () => {
       serve(card());
@@ -274,7 +432,7 @@ describe("ReturnRequestDetailView", () => {
       expect(successToast).toHaveBeenCalledWith("Zgłoszenie przyjęte. Zwrot jest w zamówieniu.");
       expect(dialogOpen()).toBe(false);
       // The card is the one of the answer: no read follows the decision.
-      expect(mocks.get).toHaveBeenCalledTimes(1);
+      expect(cardReads()).toBe(1);
       expect(wrapper.get("[data-testid=request-status]").text()).toBe("Przyjęte");
       expect(wrapper.find("[data-testid=accept-request]").exists()).toBe(false);
       expect(text("request-decided")).toMatch(/anna$/);
@@ -385,7 +543,7 @@ describe("ReturnRequestDetailView", () => {
       expect(successToast).not.toHaveBeenCalled();
       // Nothing is sent again by the panel and nothing is read: the staff member checks the card themselves.
       expect(mocks.post.mock.calls.filter(([path]) => path === ACCEPTANCE)).toHaveLength(2);
-      expect(mocks.get).toHaveBeenCalledTimes(1);
+      expect(cardReads()).toBe(1);
       expect(wrapper.get("[data-testid=request-status]").text()).toBe("Zgłoszone");
     });
 
@@ -401,7 +559,7 @@ describe("ReturnRequestDetailView", () => {
 
       expect(dialogOpen()).toBe(false);
       expect(text("request-conflict")).toBe("Zgłoszenie rozpatrzył już inny pracownik.");
-      expect(mocks.get).toHaveBeenCalledTimes(2);
+      expect(cardReads()).toBe(2);
       expect(wrapper.get("[data-testid=request-status]").text()).toBe("Odrzucone");
       expect(wrapper.find("[data-testid=accept-request]").exists()).toBe(false);
       expect(document.activeElement).toBe(wrapper.get("[data-testid=request-conflict]").element);
@@ -511,7 +669,7 @@ describe("ReturnRequestDetailView", () => {
       await submit();
 
       expect(text("request-conflict")).toBe("Zgłoszenie zmieniło się w międzyczasie.");
-      expect(mocks.get).toHaveBeenCalledTimes(2);
+      expect(cardReads()).toBe(2);
       expect(document.activeElement).toBe(wrapper.get("[data-testid=request-conflict]").element);
     });
   });

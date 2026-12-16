@@ -66,6 +66,7 @@ final class CategorySlugTest extends TestCase
         yield 'search' => ['szukaj', true];
         yield 'account' => ['konto', true];
         yield 'information page' => ['zwroty-i-reklamacje', true];
+        yield 'favourites page' => ['ulubione', true];
         yield 'contact' => ['kontakt', true];
         yield 'product address' => ['p123-buty', true];
         yield 'product address without a slug' => ['p7', true];

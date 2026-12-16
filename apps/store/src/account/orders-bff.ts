@@ -54,32 +54,39 @@ export async function withSession(
       return await endSession();
     }
     const outcome = await read(deps.api(accessToken));
-    switch (outcome.kind) {
-      case "ok":
-        return json(outcome.body);
-      case "answer":
-        return outcome.body === null ? noStore(new Response(null, { status: outcome.status })) : json(outcome.body, outcome.status);
-      case "file":
-        return noStore(outcome.response);
-      case "rate_limited": {
-        const response = json(outcome.detail === undefined ? {} : { detail: outcome.detail }, 429);
-        if (outcome.retryAfter !== null) {
-          response.headers.set("Retry-After", outcome.retryAfter);
-        }
-        return response;
-      }
-      case "not_found":
-        return json({ detail: outcome.detail ?? ORDER_NOT_FOUND }, 404);
-      case "bad_request":
-        return json({}, 400);
-      case "unauthorized":
-        return await endSession();
-      case "unavailable":
-        return json({}, 503);
-    }
+    return outcome.kind === "unauthorized" ? await endSession() : outcomeResponse(outcome);
   } catch (error) {
     logFailure(failure, error);
     return json({}, 503);
+  }
+}
+
+/**
+ * The answer of the BFF to an outcome. `unauthorized` is a 503 here: only a call with the session of a customer ends it
+ * (`withSession`); without one a 401 of the API is a bug of the store.
+ */
+export function outcomeResponse(outcome: Outcome): Response {
+  switch (outcome.kind) {
+    case "ok":
+      return json(outcome.body);
+    case "answer":
+      return outcome.body === null ? noStore(new Response(null, { status: outcome.status })) : json(outcome.body, outcome.status);
+    case "file":
+      return noStore(outcome.response);
+    case "rate_limited": {
+      const response = json(outcome.detail === undefined ? {} : { detail: outcome.detail }, 429);
+      if (outcome.retryAfter !== null) {
+        response.headers.set("Retry-After", outcome.retryAfter);
+      }
+      return response;
+    }
+    case "not_found":
+      return json({ detail: outcome.detail ?? ORDER_NOT_FOUND }, 404);
+    case "bad_request":
+      return json({}, 400);
+    case "unauthorized":
+    case "unavailable":
+      return json({}, 503);
   }
 }
 
@@ -197,6 +204,9 @@ export const ORDER_ACCESS_TOKEN_HEADER = "Order-Access-Token";
 // The access token of the API is 43 characters of base64url; the bound only keeps junk away from the API.
 const ACCESS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 
+/** Whether a value has the form of an access token of a guest order; only such a value goes on to the API. */
+export const isAccessToken = (value: string) => ACCESS_TOKEN.test(value);
+
 /**
  * `GET /api/orders/{orderId}` with the header `Order-Access-Token`: the order of a guest, by the access token of the
  * link of the status page (`GET /api/v1/orders/{orderId}`). No session is used or needed. 404 with one text for an id
@@ -205,7 +215,7 @@ const ACCESS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
  */
 export async function runGuestOrderRead(request: NextRequest, deps: Pick<AuthDeps, "api">, orderId: string): Promise<Response> {
   const accessToken = request.headers.get(ORDER_ACCESS_TOKEN_HEADER) ?? "";
-  if (!isUuid(orderId) || !ACCESS_TOKEN.test(accessToken)) {
+  if (!isUuid(orderId) || !isAccessToken(accessToken)) {
     return json({ detail: ORDER_NOT_FOUND }, 404);
   }
   try {

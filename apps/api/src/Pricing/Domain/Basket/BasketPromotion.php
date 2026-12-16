@@ -4,24 +4,25 @@ declare(strict_types=1);
 
 namespace App\Pricing\Domain\Basket;
 
-use App\Pricing\Domain\Promotion\PercentOff;
+use App\Pricing\Domain\Promotion\CatalogPromotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 
 /**
- * The promotion that gives the effective price of a line, as the quote copies it.
+ * The catalog promotion that gives the effective price of a line, as the quote copies it; its combinations decide
+ * whether the line takes the cart discount, the code and the free delivery (R10, R11).
  */
 final readonly class BasketPromotion
 {
     public function __construct(
-        private PromotionId $id,
+        private CatalogPromotion $promotion,
         private string $name,
-        private PercentOff $percentOff,
     ) {
     }
 
     public function id(): PromotionId
     {
-        return $this->id;
+        return $this->promotion->id;
     }
 
     public function name(): string
@@ -29,8 +30,13 @@ final readonly class BasketPromotion
         return $this->name;
     }
 
-    public function percentOff(): PercentOff
+    public function benefit(): PromotionBenefit
     {
-        return $this->percentOff;
+        return $this->promotion->benefit;
+    }
+
+    public function promotion(): CatalogPromotion
+    {
+        return $this->promotion;
     }
 }

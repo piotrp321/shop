@@ -91,7 +91,7 @@ class CronJobTest(unittest.TestCase):
 
 class SettingsTest(unittest.TestCase):
     def test_k6_reaches_the_services_of_the_cluster_and_the_origin_is_the_public_address_of_the_store(self):
-        origins = {"prod": "https://worf.pl", "prod-domain": "https://other.example.net", "ci": "http://localhost",
+        origins = {"prod": "https://store.worf.pl", "prod-domain": "https://store.other.example.net", "ci": "http://localhost",
                    "load": "http://localhost"}
         for case, origin in origins.items():
             env = env_of(container(case))
@@ -110,7 +110,7 @@ class SettingsTest(unittest.TestCase):
 
 
 class WaitForTheApiTest(unittest.TestCase):
-    """The Job of make generate runs while the shop is closed: under the NetworkPolicy shop-closed a pod that was just created gets
+    """The Job of make generate runs while the shop is closed: under the default-deny NetworkPolicy a pod that was just created gets
     "connection refused" for its first connections to a service of the namespace (about 0.1 s on k3d, until the controller of the
     policies knows its address), and k6 asks the API once in its setup, without a retry. So the pod first waits in an init container
     until the API answers from it; only then does k6 start, in the same network of the pod."""

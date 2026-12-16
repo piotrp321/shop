@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nameOrRemoved, REMOVED_NAME, valueOrDash } from "@/lib/personalData";
 import { utf16MaxLength } from "@/lib/textLimit";
-import { Copy } from "lucide-vue-next";
+import { useMediaQuery } from "@vueuse/core";
+import { CalendarDays, Copy, Image as ImageIcon, Truck } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
@@ -17,8 +18,11 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { focusAfterAction } from "@/lib/focus";
-import { canCompleteRefunds, canManageInvoices, canViewCustomers } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import OrderInvoices from "@/invoices/OrderInvoices.vue";
+import type { OrderInvoice } from "@/invoices/useOrderInvoices";
+import PaymentStateLabel from "@/orders/PaymentState.vue";
+import { thumbnailSources } from "@/products/thumbnail";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
 import OrderNoteForm from "@/orders/OrderNoteForm.vue";
 import OrderReturnRequests from "@/orders/OrderReturnRequests.vue";
@@ -30,12 +34,13 @@ import WarehouseCombobox from "@/inventory/WarehouseCombobox.vue";
 import { useWarehouses } from "@/inventory/warehouses";
 import { useOrderPayments } from "@/orders/useOrderPayments";
 import { paymentStatusLabel, providerLabel, refundReasonLabel } from "@/payment-refunds/format";
-import { formatDateTime, formatMoney } from "@/prices/format";
+import { formatDate, formatDateTime, formatMoney, formatTime } from "@/prices/format";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
 const auth = useAuthStore();
+const seesStock = computed(() => can(auth.staff, "inventory.stock.view"));
 const {
   order,
   loading,
@@ -77,10 +82,24 @@ const {
   reload: reloadPlan,
 } = usePickingPlan(
   () => String(route.params.orderId),
-  () => order.value?.status === "paid",
+  // The plan is the inventory's (inventory.stock.view, which orders.fulfil requires): without it there is no card.
+  () => order.value?.status === "paid" && seesStock.value,
   () => order.value?.version ?? null,
 );
 // While the plan is read again (after a conflict, a new version or „Spróbuj ponownie”) the old one is not sent.
+// The columns of the discount are there when the lines carry one: a code, or an automatic cart discount (R14).
+/** „−10%”, „−30,00 zł” of the cart promotion copy, as the order stored it. */
+function cartPromotionBenefit(promotion: { kind: "percent" | "amount" | "free_delivery"; value: number | null }, currency: string): string {
+  if (promotion.kind === "percent") {
+    return `${promotion.value}%`;
+  }
+  return promotion.value === null ? "" : formatMoney(promotion.value, currency);
+}
+const hasDiscount = computed(() => order.value?.discount != null || order.value?.cartPromotion != null);
+// From 640 px the table has the columns of the unit price (and of the discount); below it the product, the quantity and the value.
+const wideLines = useMediaQuery("(min-width: 640px)");
+// The label of a row of the sums spans every column but the last one, the value.
+const labelSpan = computed(() => (wideLines.value ? (hasDiscount.value ? 5 : 3) : 2));
 const planBlocksShipment = computed(() => picking.value === null || planLoading.value);
 function lineName(variantId: string): string {
   const line = order.value?.lines.find((candidate) => candidate.variantId === variantId);
@@ -101,11 +120,12 @@ const returnRefundsToDo = computed(() => (canCompleteRefund.value ? (order.value
 const returnsToRestock = computed(() => (canRestockReturn.value ? (order.value?.returns ?? []).filter((candidate) => candidate.restock === null) : []));
 
 // The refunds of payments are completed on their own screen, which only the staff who complete them open.
-const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
+const seesProducts = computed(() => can(auth.staff, "catalog.products.view"));
+const showPaymentRefundsLink = computed(() => can(auth.staff, "finance.refunds.manage"));
 // The section „Faktury”: only for the staff who may open the invoices.
-const showInvoices = computed(() => canManageInvoices(auth.staff));
+const showInvoices = computed(() => can(auth.staff, "finance.invoices.view"));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
-const showCustomerCard = computed(() => order.value?.customerId != null && canViewCustomers(auth.staff));
+const showCustomerCard = computed(() => order.value?.customerId != null && can(auth.staff, "customers.view"));
 
 // The draft of an internal note is guarded like a form (docs/features/admin-tools/spec.md, N7); it belongs to one order.
 const noteDraft = ref("");
@@ -118,9 +138,16 @@ watch(
 );
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
-const actionsCard = ref<InstanceType<typeof FormSection> | null>(null);
-const historyCard = ref<InstanceType<typeof FormSection> | null>(null);
 const planCard = ref<InstanceType<typeof FormSection> | null>(null);
+// The operations of the header of the order: the transitions the API allows and the work to finish (refunds, the tracking number, restocking).
+// The refunds and restocks of the returns are the actions in the rows of „Zwroty”.
+// The correction of the details (docs/features/order-edit/spec.md): the API says whether this staff member may make it now.
+const canEditDetails = computed(() => order.value?.canEditDetails ?? false);
+const hasActions = computed(() => actions.value.length > 0 || cancellationRefundToDo.value || canChangeTrackingNumber.value || canEditDetails.value);
+const refundableReturns = computed(() => returnRefundsToDo.value.map((item) => item.returnId));
+const restockableReturns = computed(() => returnsToRestock.value.map((item) => item.returnId));
+// The documents „Faktury” read, for the corrections of the returns.
+const documents = ref<OrderInvoice[] | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 
 const title = computed(() => {
@@ -191,11 +218,9 @@ type Pending =
   | { kind: "refund"; returnId: null }
   | { kind: "refund"; returnId: string; sequence: number }
   | { kind: "restock"; returnId: string; sequence: number };
+const CANCEL_PAYMENT_WARNING = "Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.";
 const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] max-w-none overflow-y-auto sm:max-w-none";
 const REFUND_LABEL = "Oznacz zwrot jako wykonany";
-const returnRefundLabel = (sequence: number): string => `Zwrot ${sequence}: oznacz zwrot pieniędzy jako wykonany`;
-const restockLabel = (sequence: number): string => `Zwrot ${sequence}: przyjmij towar na stan`;
-const CANCEL_PAYMENT_WARNING = "Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.";
 
 const dialogOpen = ref(false);
 // What the window is about; it stays after the window closes, so that the title does not go empty while it fades.
@@ -210,7 +235,7 @@ const trackingNumberError = ref<string | null>(null);
 const pieces = ref<(string | number)[]>([]);
 const pieceErrors = ref<(string | null)[]>([]);
 // The refund of the pieces typed, as the API counts it (F8 of docs/features/invoicing/spec.md): the panel counts no money.
-const quote = ref<{ state: "idle" | "loading" } | { state: "quoted"; amount: number; currency: string } | { state: "error"; message: string }>({
+const quote = ref<{ state: "idle" | "loading" } | { state: "quoted"; amount: number; currency: string; dueAt: string } | { state: "error"; message: string }>({
   state: "idle",
 });
 // Counts the questions about the refund: only the answer to the newest one is shown.
@@ -310,8 +335,14 @@ const pieceLines = computed<PieceLine[]>(() => {
       : [],
   );
 });
-// A staff cancel of a new order does not wait for a late payment as the expiry does: a payment in progress or paid, or
-// payments not known, is a refund to make afterwards, which the staff member sees before deciding.
+// What the change in the window does besides the status, as the API says (never counted here): the refund with its due
+// date, the email to the customer, the stock released and the invoice.
+const effects = computed(() => {
+  const current = pending.value;
+  return current?.kind === "status" ? (order.value?.transitionEffects.find((candidate) => candidate.transition === current.transition) ?? null) : null;
+});
+// Cancelling a new order does not wait for a late webhook the way an expiry does: the effects of the API know no payment
+// yet, so the window warns while one is in progress, paid or not known.
 const cancelPaymentWarning = computed(
   () => pending.value?.kind === "status" && pending.value.transition === "cancel" && order.value?.status === "new" && mayHaveBeenPaid.value,
 );
@@ -436,7 +467,7 @@ async function askQuote(): Promise<void> {
   }
   switch (answer.status) {
     case "quoted":
-      quote.value = { state: "quoted", amount: answer.amount, currency: answer.currency };
+      quote.value = { state: "quoted", amount: answer.amount, currency: answer.currency, dueAt: answer.dueAt };
       break;
     case "invalid":
       applyPieceErrors(answer.fields);
@@ -483,15 +514,14 @@ function onCloseAutoFocus(event: Event): void {
     } else if (mode === "done") {
       focusDoneTarget();
     } else {
-      focusAfterAction(trigger, actionsCard.value?.heading ?? historyCard.value?.heading ?? null);
+      focusAfterAction(trigger, header.value?.heading ?? null);
     }
   });
 }
 
-// The card „Akcje” has a new set of buttons; when it is gone (no further action) the focus goes to „Historia”.
+// The operations of the header have a new set of buttons (or none): the focus goes to the H1 of the order, right above them.
 function focusDoneTarget(): void {
-  const target = actionsCard.value ?? historyCard.value;
-  target?.focusHeading();
+  header.value?.focus();
 }
 
 async function focusProblem(): Promise<void> {
@@ -684,7 +714,7 @@ function onTrackingCloseAutoFocus(event: Event): void {
   event.preventDefault();
   const trigger = trackingOpener;
   trackingOpener = null;
-  void nextTick(() => focusAfterAction(trigger, actionsCard.value?.heading ?? historyCard.value?.heading ?? null));
+  void nextTick(() => focusAfterAction(trigger, header.value?.heading ?? null));
 }
 
 async function focusTrackingProblem(): Promise<void> {
@@ -737,19 +767,7 @@ function statusName(status: string | undefined): string {
       ref="header"
       :title="title"
       :crumbs="crumbs"
-    >
-      <template
-        v-if="order"
-        #status
-      >
-        <Badge
-          data-testid="status"
-          :variant="statusLabel(order.status).variant"
-        >
-          {{ statusLabel(order.status).label }}
-        </Badge>
-      </template>
-    </PageHeader>
+    />
 
     <Alert
       v-if="notFound"
@@ -809,77 +827,668 @@ function statusName(status: string | undefined): string {
       class="h-80 w-full"
     />
 
-    <!-- From 1280 px two columns: the main one on the left, the side column of 320 px on the right. Below that one
-         column with the side one above, which is the order of the source (and of Tab). -->
+    <!-- The grid of Paces from 1024 px: the main column of three quarters on the left, the side cards on the right. Below
+         that one column with the main one first, which is the order of the source (and of Tab). -->
     <div
       v-if="order"
-      class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
+      class="grid gap-3 lg:grid-cols-4 lg:items-start"
     >
       <div
-        data-testid="order-side"
-        class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1"
+        data-testid="order-main"
+        class="flex min-w-0 flex-col gap-3 lg:col-span-3"
       >
-        <FormSection
-          v-if="actions.length > 0 || cancellationRefundToDo || returnRefundsToDo.length > 0 || canChangeTrackingNumber || returnsToRestock.length > 0"
-          ref="actionsCard"
-          title="Akcje"
-          data-testid="actions"
+        <section
+          aria-labelledby="order-summary-heading"
+          data-testid="order-summary"
+          class="flex flex-col rounded-lg bg-card text-card-foreground"
         >
-          <div class="flex flex-wrap gap-2">
-            <Button
-              v-for="action in actions"
-              :key="action.transition"
-              type="button"
-              :variant="action.transition === 'cancel' ? 'destructive' : 'interface'"
-              :data-testid="`action-${action.transition}`"
-              :disabled="action.transition === 'ship' && planBlocksShipment"
-              @click="open({ kind: 'status', transition: action.transition }, $event.currentTarget)"
+          <!-- The header of the order of Paces: the moment of placement, the badges of the payment and the status, the
+               operations the API allows on the right. -->
+          <div class="block items-start border-b border-separator p-5 md:flex md:p-7.5">
+            <div class="min-w-0">
+              <p
+                data-testid="placed-at"
+                class="mb-5 flex items-center gap-1 text-muted-foreground"
+              >
+                <CalendarDays
+                  class="size-4"
+                  aria-hidden="true"
+                />
+                {{ formatDate(order.placedAt) }}
+                <small>{{ formatTime(order.placedAt) }}</small>
+              </p>
+              <div class="flex flex-wrap items-center gap-1">
+                <span data-testid="payment-state"><PaymentStateLabel :state="order.paymentState" /></span>
+                <Badge
+                  data-testid="status"
+                  :variant="statusLabel(order.status).variant"
+                >
+                  <Truck
+                    class="size-3.5"
+                    aria-hidden="true"
+                  />
+                  {{ statusLabel(order.status).label }}
+                </Badge>
+              </div>
+            </div>
+            <div
+              v-if="hasActions"
+              data-testid="actions"
+              role="group"
+              aria-label="Akcje"
+              class="mt-4 flex flex-wrap gap-1 md:ms-auto md:mt-0 md:max-w-[60%] md:justify-end"
             >
-              {{ action.label }}
-            </Button>
-            <Button
-              v-if="cancellationRefundToDo"
-              type="button"
-              variant="interface"
-              data-testid="complete-refund"
-              @click="open({ kind: 'refund', returnId: null }, $event.currentTarget)"
-            >
-              {{ REFUND_LABEL }}
-            </Button>
-            <Button
-              v-for="toDo in returnRefundsToDo"
-              :key="`refund-${toDo.returnId}`"
-              type="button"
-              variant="interface"
-              :data-testid="`complete-return-refund-${toDo.sequence}`"
-              class="h-auto min-h-9.25 max-w-full whitespace-normal text-left"
-              @click="open({ kind: 'refund', returnId: toDo.returnId, sequence: toDo.sequence }, $event.currentTarget)"
-            >
-              {{ returnRefundLabel(toDo.sequence) }}
-            </Button>
-            <Button
-              v-if="canChangeTrackingNumber"
-              type="button"
-              variant="interface"
-              data-testid="change-tracking-number"
-              @click="openTracking($event.currentTarget)"
-            >
-              {{ trackingActionLabel }}
-            </Button>
-            <Button
-              v-for="toRestock in returnsToRestock"
-              :key="`restock-${toRestock.returnId}`"
-              type="button"
-              variant="interface"
-              :data-testid="`restock-return-${toRestock.sequence}`"
-              class="h-auto min-h-9.25 max-w-full whitespace-normal text-left"
-              @click="open({ kind: 'restock', returnId: toRestock.returnId, sequence: toRestock.sequence }, $event.currentTarget)"
-            >
-              {{ restockLabel(toRestock.sequence) }}
-            </Button>
+              <Button
+                v-for="action in actions"
+                :key="action.transition"
+                type="button"
+                :variant="action.transition === 'cancel' ? 'destructive' : 'secondary'"
+                :data-testid="`action-${action.transition}`"
+                :disabled="action.transition === 'ship' && planBlocksShipment"
+                @click="open({ kind: 'status', transition: action.transition }, $event.currentTarget)"
+              >
+                {{ action.label }}
+              </Button>
+              <Button
+                v-if="cancellationRefundToDo"
+                type="button"
+                variant="secondary"
+                data-testid="complete-refund"
+                @click="open({ kind: 'refund', returnId: null }, $event.currentTarget)"
+              >
+                {{ REFUND_LABEL }}
+              </Button>
+              <Button
+                v-if="canChangeTrackingNumber"
+                type="button"
+                variant="secondary"
+                data-testid="change-tracking-number"
+                @click="openTracking($event.currentTarget)"
+              >
+                {{ trackingActionLabel }}
+              </Button>
+              <Button
+                v-if="canEditDetails && order"
+                as-child
+                variant="secondary"
+              >
+                <RouterLink
+                  data-testid="edit-details"
+                  :to="{ name: 'order-details-edit', params: { orderId: order.orderId } }"
+                >
+                  Edytuj dane
+                </RouterLink>
+              </Button>
+            </div>
           </div>
+          <div class="flex flex-col gap-4 p-5 md:px-7.5">
+            <h2
+              id="order-summary-heading"
+              ref="summaryHeading"
+              tabindex="-1"
+              class="text-base font-semibold text-heading"
+            >
+              Pozycje
+            </h2>
+            <div
+              role="region"
+              aria-label="Pozycje zamówienia"
+              tabindex="0"
+              class="overflow-x-auto"
+            >
+              <table
+                data-testid="lines"
+                class="w-full border border-separator text-sm [&_td]:border [&_td]:border-separator [&_th]:border [&_th]:border-separator"
+              >
+                <TableHeader class="bg-table-head">
+                  <TableRow class="hover:bg-transparent">
+                    <TableHead class="px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
+                      Produkt
+                    </TableHead>
+                    <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
+                      Ilość
+                    </TableHead>
+                    <TableHead class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell">
+                      Cena brutto
+                    </TableHead>
+                    <TableHead
+                      v-if="hasDiscount"
+                      class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
+                    >
+                      Wartość przed rabatem
+                    </TableHead>
+                    <TableHead
+                      v-if="hasDiscount"
+                      class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
+                    >
+                      Rabat
+                    </TableHead>
+                    <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
+                      {{ hasDiscount ? "Wartość po rabacie" : "Wartość brutto" }}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow
+                    v-for="line in order.lines"
+                    :key="line.variantId"
+                    data-testid="line-row"
+                  >
+                    <TableCell class="px-2 py-3 whitespace-normal">
+                      <div class="flex items-start gap-3">
+                        <img
+                          v-if="line.image && thumbnailSources(line.image.variants)"
+                          data-testid="line-image"
+                          class="size-9 shrink-0 rounded-md object-cover"
+                          :src="thumbnailSources(line.image.variants)!.src"
+                          :srcset="thumbnailSources(line.image.variants)!.srcset"
+                          sizes="36px"
+                          width="36"
+                          height="36"
+                          :alt="line.image.alt"
+                        >
+                        <span
+                          v-else
+                          data-testid="line-image-placeholder"
+                          class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+                        >
+                          <ImageIcon
+                            class="size-4"
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <div class="min-w-0">
+                          <RouterLink
+                            v-if="seesProducts"
+                            data-testid="line-name"
+                            class="rounded-sm font-semibold break-words hover:text-primary hover:underline"
+                            :to="{ name: 'product', params: { id: line.productId } }"
+                          >{{ line.productName }}</RouterLink>
+                          <span
+                            v-else
+                            data-testid="line-name"
+                            class="font-semibold break-words"
+                          >{{ line.productName }}</span>
+                          <span
+                            v-if="line.variantLabel"
+                            class="text-muted-foreground"
+                          > ({{ line.variantLabel }})</span>
+                          <div
+                            v-if="line.sku"
+                            data-testid="line-sku"
+                            class="text-xs text-muted-foreground"
+                          >
+                            SKU: {{ line.sku }}
+                          </div>
+                          <div
+                            v-if="line.promotion"
+                            data-testid="line-promotion"
+                            class="text-xs text-muted-foreground"
+                          >
+                            Promocja „{{ line.promotion.name }}”: −{{ line.promotion.percentOff !== null ? `${line.promotion.percentOff}%` : formatMoney(line.promotion.amountOff ?? 0, order.totals.currency) }} od ceny katalogowej
+                            {{ formatMoney(line.promotion.regularUnitGross, order.totals.currency) }}
+                          </div>
+                          <div
+                            v-if="line.returnedQuantity !== null"
+                            data-testid="line-returned"
+                            class="text-xs text-muted-foreground"
+                          >
+                            Zwrócono: {{ line.returnedQuantity }} z {{ line.quantity }}
+                          </div>
+                          <div
+                            v-if="line.restockedQuantity !== null"
+                            data-testid="line-restocked"
+                            class="text-xs text-muted-foreground"
+                          >
+                            Przyjęto na stan: {{ line.restockedQuantity }} z {{ line.quantity }}
+                          </div>
+                          <div class="mt-1 flex flex-col text-xs text-muted-foreground sm:hidden">
+                            <span data-testid="line-meta-unit">Cena brutto: {{ formatMoney(line.unitGross, order.totals.currency) }}</span>
+                            <template v-if="hasDiscount">
+                              <span data-testid="line-meta-before-discount">Wartość przed rabatem: {{ formatMoney(line.grossBeforeDiscount, order.totals.currency) }}</span>
+                              <span data-testid="line-meta-discount">Rabat: {{ line.discountGross === 0 ? "—" : `−${formatMoney(line.discountGross, order.totals.currency)}` }}</span>
+                            </template>
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell class="px-2 py-3 text-right tabular-nums">
+                      <span data-testid="line-quantity">{{ line.quantity }}</span>
+                    </TableCell>
+                    <TableCell class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell">
+                      {{ formatMoney(line.unitGross, order.totals.currency) }}
+                    </TableCell>
+                    <TableCell
+                      v-if="hasDiscount"
+                      class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell"
+                    >
+                      <span data-testid="line-gross-before-discount">{{ formatMoney(line.grossBeforeDiscount, order.totals.currency) }}</span>
+                    </TableCell>
+                    <TableCell
+                      v-if="hasDiscount"
+                      class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell"
+                    >
+                      <span data-testid="line-discount">{{ line.discountGross === 0 ? "—" : `−${formatMoney(line.discountGross, order.totals.currency)}` }}</span>
+                    </TableCell>
+                    <TableCell class="px-2 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
+                      <span data-testid="line-gross">{{ formatMoney(line.lineGross, order.totals.currency) }}</span>
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+                <!-- The rows of the sums of Paces under the lines: what the API sent, the panel adds nothing up. -->
+                <tfoot data-testid="totals">
+                  <tr
+                    v-if="order.cartPromotion"
+                    data-testid="cart-promotion-line"
+                  >
+                    <td
+                      :colspan="labelSpan"
+                      class="px-4 py-3 text-right font-medium whitespace-normal text-heading"
+                    >
+                      Promocja koszykowa „{{ order.cartPromotion.name }}” ({{ cartPromotionBenefit(order.cartPromotion, order.totals.currency) }})
+                    </td>
+                    <td class="px-2 py-3 text-right font-semibold whitespace-nowrap text-status-danger tabular-nums">
+                      −{{ formatMoney(order.cartPromotion.amountGross ?? 0, order.totals.currency) }}
+                    </td>
+                  </tr>
+                  <tr
+                    v-if="order.discount"
+                    data-testid="discount-line"
+                  >
+                    <td
+                      :colspan="labelSpan"
+                      class="px-4 py-3 text-right font-medium whitespace-normal text-heading"
+                    >
+                      Kod {{ order.discount.code }}
+                    </td>
+                    <td class="px-2 py-3 text-right font-semibold whitespace-nowrap text-status-danger tabular-nums">
+                      −{{ formatMoney(order.discount.amountGross, order.totals.currency) }}
+                    </td>
+                  </tr>
+                  <tr
+                    v-if="order.delivery"
+                    data-testid="delivery-line"
+                  >
+                    <td
+                      :colspan="labelSpan"
+                      class="px-4 py-3 text-right font-medium whitespace-normal wrap-anywhere text-heading"
+                    >
+                      Dostawa ({{ order.delivery.methodName }})
+                    </td>
+                    <td class="px-2 py-3 text-right whitespace-nowrap tabular-nums">
+                      {{ formatMoney(order.delivery.gross, order.totals.currency) }}
+                    </td>
+                  </tr>
+                  <tr
+                    v-if="order.freeDelivery"
+                    data-testid="free-delivery-line"
+                  >
+                    <td
+                      :colspan="labelSpan + 1"
+                      class="px-4 py-3 text-right font-medium whitespace-normal wrap-anywhere text-heading"
+                    >
+                      Darmowa dostawa: promocja „{{ order.freeDelivery.name }}”
+                    </td>
+                  </tr>
+                  <tr data-testid="net-line">
+                    <td
+                      :colspan="labelSpan"
+                      class="px-4 py-3 text-right font-medium text-heading"
+                    >
+                      Netto
+                    </td>
+                    <td class="px-2 py-3 text-right whitespace-nowrap tabular-nums">
+                      {{ formatMoney(order.totals.net, order.totals.currency) }}
+                    </td>
+                  </tr>
+                  <tr data-testid="vat-line">
+                    <td
+                      :colspan="labelSpan"
+                      class="px-4 py-3 text-right font-medium text-heading"
+                    >
+                      VAT
+                    </td>
+                    <td class="px-2 py-3 text-right whitespace-nowrap tabular-nums">
+                      {{ formatMoney(order.totals.vat, order.totals.currency) }}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      :colspan="labelSpan"
+                      class="px-4 py-3 text-right font-bold text-heading uppercase"
+                    >
+                      {{ hasDiscount ? "Razem brutto po rabacie" : "Razem brutto" }}
+                    </td>
+                    <td
+                      data-testid="total-gross"
+                      class="bg-background px-2 py-3 text-right font-bold whitespace-nowrap text-heading tabular-nums"
+                    >
+                      {{ formatMoney(order.totals.gross, order.totals.currency) }}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <FormSection
+          v-if="order.status === 'paid' && seesStock"
+          ref="planCard"
+          title="Kompletacja"
+          data-testid="picking-plan"
+        >
+          <p class="mb-3 text-sm text-muted-foreground">
+            Z tych magazynów pobierz towar do wysyłki. „Oznacz jako wysłane” zdejmuje sztuki dokładnie według tego planu.
+          </p>
+          <Skeleton
+            v-if="planLoading && planLines === null"
+            data-testid="picking-plan-loading"
+            class="h-16 w-full"
+          />
+          <Alert
+            v-else-if="planError"
+            data-testid="picking-plan-error"
+            variant="destructive"
+          >
+            <AlertDescription class="flex flex-wrap items-center gap-2">
+              {{ planError }}
+              <Button
+                id="picking-plan-retry"
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="picking-plan-retry"
+                @click="retryPlan()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </AlertDescription>
+          </Alert>
+          <ul
+            v-else-if="planLines"
+            class="flex flex-col gap-3"
+            aria-live="polite"
+          >
+            <li
+              v-for="line in planLines"
+              :key="line.variantId"
+              data-testid="picking-plan-line"
+              class="text-sm"
+            >
+              <span class="font-semibold break-words">{{ lineName(line.variantId) }}</span>
+              <span class="tabular-nums"> – {{ line.quantity }} szt.</span>
+              <ul
+                v-if="line.warehouses.length > 0"
+                class="mt-1 ml-4 list-disc"
+              >
+                <li
+                  v-for="part in line.warehouses"
+                  :key="part.warehouseId"
+                  data-testid="picking-plan-warehouse"
+                  class="wrap-anywhere"
+                >
+                  {{ part.code }} — {{ part.name }}: <span class="tabular-nums">{{ part.quantity }} szt.</span>
+                </li>
+              </ul>
+              <p
+                v-else
+                data-testid="picking-plan-empty"
+                class="mt-1 text-status-danger"
+              >
+                Brak w magazynach.
+              </p>
+            </li>
+          </ul>
         </FormSection>
 
+        <FormSection
+          title="Historia"
+        >
+          <OrderTimeline
+            :timeline="order.timeline"
+            :lines="order.lines"
+            :returns="order.returns"
+          />
+          <OrderNoteForm
+            v-model="noteDraft"
+            class="mt-6"
+            :busy="saving"
+            :submit="addNote"
+          />
+        </FormSection>
+
+        <FormSection
+          v-if="order.refund"
+          title="Zwrot pieniędzy za anulowanie"
+          data-testid="refund"
+        >
+          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+            <dt class="text-muted-foreground">
+              Kwota
+            </dt>
+            <dd
+              data-testid="refund-amount"
+              class="min-w-0 tabular-nums"
+            >
+              {{ formatMoney(order.refund.amount, order.refund.currency) }}
+            </dd>
+            <dt class="text-muted-foreground">
+              Termin
+            </dt>
+            <dd class="flex min-w-0 flex-wrap items-center gap-2">
+              <span data-testid="refund-due">{{ formatDateTime(order.refund.dueAt) }}</span>
+              <Badge
+                v-if="order.refund.overdue"
+                data-testid="refund-overdue"
+                variant="danger"
+              >
+                Po terminie
+              </Badge>
+            </dd>
+            <dt class="text-muted-foreground">
+              Stan
+            </dt>
+            <dd
+              data-testid="refund-state"
+              class="min-w-0"
+            >
+              {{ order.refund.completedAt ? "Wykonany" : "Do wykonania" }}
+            </dd>
+            <template v-if="order.refund.completedAt">
+              <dt class="text-muted-foreground">
+                Wykonany
+              </dt>
+              <dd
+                data-testid="refund-completed"
+                class="min-w-0 break-words"
+              >
+                {{ formatDateTime(order.refund.completedAt) }}<span v-if="order.refund.completedByUsername">, {{ order.refund.completedByUsername }}</span>
+              </dd>
+              <template v-if="order.refund.note">
+                <dt class="text-muted-foreground">
+                  Notatka
+                </dt>
+                <dd
+                  data-testid="refund-note"
+                  class="min-w-0 break-words whitespace-pre-line"
+                >
+                  {{ order.refund.note }}
+                </dd>
+              </template>
+            </template>
+            <template v-if="order.paymentId">
+              <dt class="text-muted-foreground">
+                Płatność do zwrotu
+              </dt>
+              <dd
+                data-testid="refund-payment-id"
+                class="min-w-0 font-mono text-xs break-all"
+              >
+                {{ order.paymentId }}
+              </dd>
+            </template>
+          </dl>
+        </FormSection>
+
+        <FormSection
+          v-if="order.returns.length > 0"
+          title="Zwroty"
+          data-testid="order-returns"
+        >
+          <OrderReturns
+            :returns="order.returns"
+            :lines="order.lines"
+            :payment-id="order.paymentId"
+            :documents="documents"
+            :refundable="refundableReturns"
+            :restockable="restockableReturns"
+            @refund="(item, trigger) => open({ kind: 'refund', returnId: item.returnId, sequence: item.sequence }, trigger)"
+            @restock="(item, trigger) => open({ kind: 'restock', returnId: item.returnId, sequence: item.sequence }, trigger)"
+          />
+        </FormSection>
+
+        <FormSection
+          v-if="order.returnRequests.length > 0"
+          title="Zgłoszenia"
+          data-testid="order-return-requests"
+        >
+          <OrderReturnRequests :requests="order.returnRequests" />
+        </FormSection>
+
+        <FormSection
+          title="Płatności"
+          data-testid="payments"
+        >
+          <Skeleton
+            v-if="payments === null && paymentsLoading"
+            data-testid="payments-loading"
+            class="h-16 w-full"
+          />
+          <Alert
+            v-else-if="paymentsError"
+            data-testid="payments-error"
+            variant="destructive"
+          >
+            <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span>{{ paymentsError }}</span>
+              <Button
+                v-if="!paymentsForbidden"
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="payments-retry"
+                @click="retryPayments()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </AlertDescription>
+          </Alert>
+          <p
+            v-else-if="payments !== null && payments.length === 0"
+            data-testid="payments-empty"
+            class="text-sm text-muted-foreground"
+          >
+            Zamówienie nie ma płatności.
+          </p>
+          <ul
+            v-else-if="payments !== null"
+            class="flex flex-col divide-y divide-separator"
+          >
+            <li
+              v-for="item in payments"
+              :key="item.paymentId"
+              data-testid="payment-row"
+              class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0"
+            >
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span
+                  data-testid="payment-provider"
+                  class="font-semibold"
+                >{{ providerLabel(item.provider) }}</span>
+                <Badge
+                  data-testid="payment-status"
+                  :variant="paymentStatusLabel(item.status).variant"
+                >
+                  {{ paymentStatusLabel(item.status).label }}
+                </Badge>
+                <span
+                  data-testid="payment-amount"
+                  class="ml-auto font-semibold tabular-nums"
+                >{{ formatMoney(item.amount, item.currency) }}</span>
+              </div>
+              <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                <dt class="text-muted-foreground">
+                  Rozpoczęta
+                </dt>
+                <dd
+                  data-testid="payment-created"
+                  class="min-w-0"
+                >
+                  {{ formatDateTime(item.createdAt) }}
+                </dd>
+                <template v-if="item.executedAt">
+                  <dt class="text-muted-foreground">
+                    Zapłacona
+                  </dt>
+                  <dd
+                    data-testid="payment-executed"
+                    class="min-w-0"
+                  >
+                    {{ formatDateTime(item.executedAt) }}
+                  </dd>
+                </template>
+                <dt class="text-muted-foreground">
+                  Identyfikator
+                </dt>
+                <dd
+                  data-testid="payment-row-id"
+                  class="min-w-0 font-mono text-xs break-all"
+                >
+                  {{ item.paymentId }}
+                </dd>
+              </dl>
+              <div
+                v-if="item.refund"
+                data-testid="payment-refund"
+                class="flex flex-col gap-1 text-sm"
+              >
+                <span
+                  data-testid="payment-refund-state"
+                  class="font-semibold"
+                >{{ item.refund.completion ? "Zwrócona" : "Do zwrotu" }}: {{ refundReasonLabel(item.refund.reason) }}</span>
+                <template v-if="item.refund.completion">
+                  <span
+                    data-testid="payment-refund-completed"
+                    class="break-words"
+                  >{{ formatDateTime(item.refund.completion.completedAt) }}, {{ item.refund.completion.staffUsername }}</span>
+                  <span
+                    v-if="item.refund.completion.note"
+                    data-testid="payment-refund-note"
+                    class="break-words"
+                  >{{ item.refund.completion.note }}</span>
+                </template>
+                <template v-else>
+                  <span data-testid="payment-refund-since">Od {{ formatDateTime(item.refund.requiredAt) }}</span>
+                  <RouterLink
+                    v-if="showPaymentRefundsLink"
+                    data-testid="payment-refund-link"
+                    class="w-fit rounded-sm text-interface underline underline-offset-4"
+                    :to="{ name: 'payment-refunds' }"
+                  >
+                    Przejdź do zwrotów płatności
+                  </RouterLink>
+                </template>
+              </div>
+            </li>
+          </ul>
+        </FormSection>
+      </div>
+
+      <div
+        data-testid="order-side"
+        class="flex min-w-0 flex-col gap-3"
+      >
         <FormSection title="Klient">
           <dl
             data-testid="contact"
@@ -937,19 +1546,36 @@ function statusName(status: string | undefined): string {
           </div>
         </FormSection>
 
-        <FormSection title="Adres dostawy">
+        <FormSection
+          v-if="order.pickupPoint"
+          title="Punkt odbioru"
+        >
+          <address
+            data-testid="pickup-point"
+            class="min-w-0 text-sm not-italic wrap-anywhere"
+          >
+            <span class="font-semibold">{{ order.pickupPoint.name }} ({{ order.pickupPoint.code }})</span><br>
+            {{ order.pickupPoint.street }}<br>
+            {{ order.pickupPoint.postalCode }} {{ order.pickupPoint.city }}<br>
+            <span class="text-muted-foreground">{{ order.pickupPoint.openingHours }}</span>
+          </address>
+        </FormSection>
+        <FormSection
+          v-else
+          title="Adres dostawy"
+        >
           <address
             data-testid="address"
             class="min-w-0 text-sm not-italic wrap-anywhere"
           >
-            <template v-if="order.shippingAddress.street">
+            <template v-if="order.shippingAddress?.street">
               {{ order.shippingAddress.street }}<br>
               {{ order.shippingAddress.postalCode }} {{ order.shippingAddress.city }}<br>
             </template>
             <template v-else>
               {{ REMOVED_NAME }}<br>
             </template>
-            {{ order.shippingAddress.country }}
+            {{ order.shippingAddress?.country ?? "PL" }}
           </address>
         </FormSection>
 
@@ -1119,475 +1745,11 @@ function statusName(status: string | undefined): string {
             </div>
           </div>
         </FormSection>
-      </div>
-
-      <div
-        data-testid="order-main"
-        class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1"
-      >
-        <FormSection title="Pozycje">
-          <div
-            role="region"
-            aria-label="Pozycje zamówienia"
-            tabindex="0"
-            class="overflow-x-auto"
-          >
-            <table
-              data-testid="lines"
-              class="w-full caption-bottom text-sm"
-            >
-              <TableHeader>
-                <TableRow class="hover:bg-transparent">
-                  <TableHead class="px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
-                    Produkt
-                  </TableHead>
-                  <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
-                    Ilość
-                  </TableHead>
-                  <TableHead class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell">
-                    Cena brutto
-                  </TableHead>
-                  <TableHead
-                    v-if="order.discount"
-                    class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
-                  >
-                    Wartość przed rabatem
-                  </TableHead>
-                  <TableHead
-                    v-if="order.discount"
-                    class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
-                  >
-                    Rabat
-                  </TableHead>
-                  <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
-                    {{ order.discount ? "Wartość po rabacie" : "Wartość brutto" }}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow
-                  v-for="line in order.lines"
-                  :key="line.variantId"
-                  data-testid="line-row"
-                >
-                  <TableCell class="px-2 py-3 whitespace-normal">
-                    <span
-                      data-testid="line-name"
-                      class="font-semibold break-words"
-                    >{{ line.productName }}</span>
-                    <span
-                      v-if="line.variantLabel"
-                      class="text-muted-foreground"
-                    > ({{ line.variantLabel }})</span>
-                    <div
-                      v-if="line.promotion"
-                      data-testid="line-promotion"
-                      class="text-xs text-muted-foreground"
-                    >
-                      Promocja „{{ line.promotion.name }}”: −{{ line.promotion.percentOff }}% od ceny katalogowej
-                      {{ formatMoney(line.promotion.regularUnitGross, order.totals.currency) }}
-                    </div>
-                    <div
-                      v-if="line.returnedQuantity !== null"
-                      data-testid="line-returned"
-                      class="text-xs text-muted-foreground"
-                    >
-                      Zwrócono: {{ line.returnedQuantity }} z {{ line.quantity }}
-                    </div>
-                    <div
-                      v-if="line.restockedQuantity !== null"
-                      data-testid="line-restocked"
-                      class="text-xs text-muted-foreground"
-                    >
-                      Przyjęto na stan: {{ line.restockedQuantity }} z {{ line.quantity }}
-                    </div>
-                    <div class="mt-1 flex flex-col text-xs text-muted-foreground sm:hidden">
-                      <span data-testid="line-meta-unit">Cena brutto: {{ formatMoney(line.unitGross, order.totals.currency) }}</span>
-                      <template v-if="order.discount">
-                        <span data-testid="line-meta-before-discount">Wartość przed rabatem: {{ formatMoney(line.grossBeforeDiscount, order.totals.currency) }}</span>
-                        <span data-testid="line-meta-discount">Rabat: {{ line.discountGross === 0 ? "—" : `−${formatMoney(line.discountGross, order.totals.currency)}` }}</span>
-                      </template>
-                    </div>
-                  </TableCell>
-                  <TableCell class="px-2 py-3 text-right tabular-nums">
-                    <span data-testid="line-quantity">{{ line.quantity }}</span>
-                  </TableCell>
-                  <TableCell class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell">
-                    {{ formatMoney(line.unitGross, order.totals.currency) }}
-                  </TableCell>
-                  <TableCell
-                    v-if="order.discount"
-                    class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell"
-                  >
-                    <span data-testid="line-gross-before-discount">{{ formatMoney(line.grossBeforeDiscount, order.totals.currency) }}</span>
-                  </TableCell>
-                  <TableCell
-                    v-if="order.discount"
-                    class="hidden px-2 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell"
-                  >
-                    <span data-testid="line-discount">{{ line.discountGross === 0 ? "—" : `−${formatMoney(line.discountGross, order.totals.currency)}` }}</span>
-                  </TableCell>
-                  <TableCell class="px-2 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
-                    <span data-testid="line-gross">{{ formatMoney(line.lineGross, order.totals.currency) }}</span>
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </table>
-          </div>
-          <p
-            v-if="order.discount"
-            data-testid="discount-line"
-            class="self-end text-sm"
-          >
-            Kod {{ order.discount.code }}: −{{ formatMoney(order.discount.amountGross, order.totals.currency) }}
-          </p>
-          <p
-            v-if="order.delivery"
-            data-testid="delivery-line"
-            class="max-w-full self-end text-sm break-words"
-          >
-            Dostawa ({{ order.delivery.methodName }}): {{ formatMoney(order.delivery.gross, order.totals.currency) }}
-          </p>
-          <dl
-            class="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-end text-sm"
-            data-testid="totals"
-          >
-            <dt class="text-muted-foreground">
-              Netto
-            </dt>
-            <dd class="text-right tabular-nums">
-              {{ formatMoney(order.totals.net, order.totals.currency) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              VAT
-            </dt>
-            <dd class="text-right tabular-nums">
-              {{ formatMoney(order.totals.vat, order.totals.currency) }}
-            </dd>
-            <dt class="font-bold">
-              {{ order.discount ? "Brutto po rabacie" : "Brutto" }}
-            </dt>
-            <dd
-              data-testid="total-gross"
-              class="text-right font-bold tabular-nums"
-            >
-              {{ formatMoney(order.totals.gross, order.totals.currency) }}
-            </dd>
-          </dl>
-        </FormSection>
-
-        <FormSection
-          v-if="order.status === 'paid'"
-          ref="planCard"
-          title="Kompletacja"
-          data-testid="picking-plan"
-        >
-          <p class="mb-3 text-sm text-muted-foreground">
-            Z tych magazynów pobierz towar do wysyłki. „Oznacz jako wysłane” zdejmuje sztuki dokładnie według tego planu.
-          </p>
-          <Skeleton
-            v-if="planLoading && planLines === null"
-            data-testid="picking-plan-loading"
-            class="h-16 w-full"
-          />
-          <Alert
-            v-else-if="planError"
-            data-testid="picking-plan-error"
-            variant="destructive"
-          >
-            <AlertDescription class="flex flex-wrap items-center gap-2">
-              {{ planError }}
-              <Button
-                id="picking-plan-retry"
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="picking-plan-retry"
-                @click="retryPlan()"
-              >
-                Spróbuj ponownie
-              </Button>
-            </AlertDescription>
-          </Alert>
-          <ul
-            v-else-if="planLines"
-            class="flex flex-col gap-3"
-            aria-live="polite"
-          >
-            <li
-              v-for="line in planLines"
-              :key="line.variantId"
-              data-testid="picking-plan-line"
-              class="text-sm"
-            >
-              <span class="font-semibold break-words">{{ lineName(line.variantId) }}</span>
-              <span class="tabular-nums"> – {{ line.quantity }} szt.</span>
-              <ul
-                v-if="line.warehouses.length > 0"
-                class="mt-1 ml-4 list-disc"
-              >
-                <li
-                  v-for="part in line.warehouses"
-                  :key="part.warehouseId"
-                  data-testid="picking-plan-warehouse"
-                  class="wrap-anywhere"
-                >
-                  {{ part.code }} — {{ part.name }}: <span class="tabular-nums">{{ part.quantity }} szt.</span>
-                </li>
-              </ul>
-              <p
-                v-else
-                data-testid="picking-plan-empty"
-                class="mt-1 text-status-danger"
-              >
-                Brak w magazynach.
-              </p>
-            </li>
-          </ul>
-        </FormSection>
-
-        <FormSection
-          ref="historyCard"
-          title="Historia"
-        >
-          <OrderTimeline
-            :timeline="order.timeline"
-            :lines="order.lines"
-            :returns="order.returns"
-          />
-          <OrderNoteForm
-            v-model="noteDraft"
-            class="mt-6"
-            :busy="saving"
-            :submit="addNote"
-          />
-        </FormSection>
-
-        <FormSection
-          v-if="order.refund"
-          title="Zwrot pieniędzy za anulowanie"
-          data-testid="refund"
-        >
-          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-            <dt class="text-muted-foreground">
-              Kwota
-            </dt>
-            <dd
-              data-testid="refund-amount"
-              class="min-w-0 tabular-nums"
-            >
-              {{ formatMoney(order.refund.amount, order.refund.currency) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              Termin
-            </dt>
-            <dd class="flex min-w-0 flex-wrap items-center gap-2">
-              <span data-testid="refund-due">{{ formatDateTime(order.refund.dueAt) }}</span>
-              <Badge
-                v-if="order.refund.overdue"
-                data-testid="refund-overdue"
-                variant="danger"
-              >
-                Po terminie
-              </Badge>
-            </dd>
-            <dt class="text-muted-foreground">
-              Stan
-            </dt>
-            <dd
-              data-testid="refund-state"
-              class="min-w-0"
-            >
-              {{ order.refund.completedAt ? "Wykonany" : "Do wykonania" }}
-            </dd>
-            <template v-if="order.refund.completedAt">
-              <dt class="text-muted-foreground">
-                Wykonany
-              </dt>
-              <dd
-                data-testid="refund-completed"
-                class="min-w-0 break-words"
-              >
-                {{ formatDateTime(order.refund.completedAt) }}<span v-if="order.refund.completedByUsername">, {{ order.refund.completedByUsername }}</span>
-              </dd>
-              <template v-if="order.refund.note">
-                <dt class="text-muted-foreground">
-                  Notatka
-                </dt>
-                <dd
-                  data-testid="refund-note"
-                  class="min-w-0 break-words whitespace-pre-line"
-                >
-                  {{ order.refund.note }}
-                </dd>
-              </template>
-            </template>
-            <template v-if="order.paymentId">
-              <dt class="text-muted-foreground">
-                Płatność do zwrotu
-              </dt>
-              <dd
-                data-testid="refund-payment-id"
-                class="min-w-0 font-mono text-xs break-all"
-              >
-                {{ order.paymentId }}
-              </dd>
-            </template>
-          </dl>
-        </FormSection>
-
-        <FormSection
-          v-if="order.returns.length > 0"
-          title="Zwroty"
-          data-testid="order-returns"
-        >
-          <OrderReturns
-            :returns="order.returns"
-            :lines="order.lines"
-            :payment-id="order.paymentId"
-          />
-        </FormSection>
-
-        <FormSection
-          v-if="order.returnRequests.length > 0"
-          title="Zgłoszenia"
-          data-testid="order-return-requests"
-        >
-          <OrderReturnRequests :requests="order.returnRequests" />
-        </FormSection>
-
-        <FormSection
-          title="Płatności"
-          data-testid="payments"
-        >
-          <Skeleton
-            v-if="payments === null && paymentsLoading"
-            data-testid="payments-loading"
-            class="h-16 w-full"
-          />
-          <Alert
-            v-else-if="paymentsError"
-            data-testid="payments-error"
-            variant="destructive"
-          >
-            <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span>{{ paymentsError }}</span>
-              <Button
-                v-if="!paymentsForbidden"
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="payments-retry"
-                @click="retryPayments()"
-              >
-                Spróbuj ponownie
-              </Button>
-            </AlertDescription>
-          </Alert>
-          <p
-            v-else-if="payments !== null && payments.length === 0"
-            data-testid="payments-empty"
-            class="text-sm text-muted-foreground"
-          >
-            Zamówienie nie ma płatności.
-          </p>
-          <ul
-            v-else-if="payments !== null"
-            class="flex flex-col divide-y divide-separator"
-          >
-            <li
-              v-for="item in payments"
-              :key="item.paymentId"
-              data-testid="payment-row"
-              class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0"
-            >
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span
-                  data-testid="payment-provider"
-                  class="font-semibold"
-                >{{ providerLabel(item.provider) }}</span>
-                <Badge
-                  data-testid="payment-status"
-                  :variant="paymentStatusLabel(item.status).variant"
-                >
-                  {{ paymentStatusLabel(item.status).label }}
-                </Badge>
-                <span
-                  data-testid="payment-amount"
-                  class="ml-auto font-semibold tabular-nums"
-                >{{ formatMoney(item.amount, item.currency) }}</span>
-              </div>
-              <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-                <dt class="text-muted-foreground">
-                  Rozpoczęta
-                </dt>
-                <dd
-                  data-testid="payment-created"
-                  class="min-w-0"
-                >
-                  {{ formatDateTime(item.createdAt) }}
-                </dd>
-                <template v-if="item.executedAt">
-                  <dt class="text-muted-foreground">
-                    Zapłacona
-                  </dt>
-                  <dd
-                    data-testid="payment-executed"
-                    class="min-w-0"
-                  >
-                    {{ formatDateTime(item.executedAt) }}
-                  </dd>
-                </template>
-                <dt class="text-muted-foreground">
-                  Identyfikator
-                </dt>
-                <dd
-                  data-testid="payment-row-id"
-                  class="min-w-0 font-mono text-xs break-all"
-                >
-                  {{ item.paymentId }}
-                </dd>
-              </dl>
-              <div
-                v-if="item.refund"
-                data-testid="payment-refund"
-                class="flex flex-col gap-1 text-sm"
-              >
-                <span
-                  data-testid="payment-refund-state"
-                  class="font-semibold"
-                >{{ item.refund.completion ? "Zwrócona" : "Do zwrotu" }}: {{ refundReasonLabel(item.refund.reason) }}</span>
-                <template v-if="item.refund.completion">
-                  <span
-                    data-testid="payment-refund-completed"
-                    class="break-words"
-                  >{{ formatDateTime(item.refund.completion.completedAt) }}, {{ item.refund.completion.staffUsername }}</span>
-                  <span
-                    v-if="item.refund.completion.note"
-                    data-testid="payment-refund-note"
-                    class="break-words"
-                  >{{ item.refund.completion.note }}</span>
-                </template>
-                <template v-else>
-                  <span data-testid="payment-refund-since">Od {{ formatDateTime(item.refund.requiredAt) }}</span>
-                  <RouterLink
-                    v-if="showPaymentRefundsLink"
-                    data-testid="payment-refund-link"
-                    class="w-fit rounded-sm text-interface underline underline-offset-4"
-                    :to="{ name: 'payment-refunds' }"
-                  >
-                    Przejdź do zwrotów płatności
-                  </RouterLink>
-                </template>
-              </div>
-            </li>
-          </ul>
-        </FormSection>
-
         <OrderInvoices
           v-if="showInvoices"
           :order-id="order.orderId"
           :version="order.version"
+          @documents="(read) => (documents = read)"
         />
       </div>
     </div>
@@ -1604,7 +1766,7 @@ function statusName(status: string | undefined): string {
       >
         <DialogHeader>
           <DialogTitle>{{ dialogTitle.before }}<span class="whitespace-nowrap">{{ order?.number }}</span>{{ dialogTitle.after }}</DialogTitle>
-          <DialogDescription class="font-semibold text-foreground">
+          <DialogDescription class="sr-only">
             Zamówienie {{ order?.number }}
           </DialogDescription>
         </DialogHeader>
@@ -1624,6 +1786,48 @@ function statusName(status: string | undefined): string {
         >
           <AlertDescription>{{ CANCEL_PAYMENT_WARNING }}</AlertDescription>
         </Alert>
+        <section
+          v-if="effects"
+          data-testid="transition-effects"
+          aria-labelledby="transition-effects-title"
+          class="flex flex-col gap-1.5 rounded-md bg-muted px-3 py-2.5 text-sm"
+        >
+          <h3
+            id="transition-effects-title"
+            class="font-semibold text-heading"
+          >
+            Skutki
+          </h3>
+          <ul class="flex list-disc flex-col gap-1 ps-5">
+            <li
+              v-if="effects.refund"
+              data-testid="effect-refund"
+            >
+              Zwrot pieniędzy: <span class="font-semibold tabular-nums">{{ formatMoney(effects.refund.amount, effects.refund.currency) }}</span>, termin do {{ formatDateTime(effects.refund.dueAt) }}
+            </li>
+            <li data-testid="effect-email">
+              {{ effects.customerNotified ? "Klient dostanie e-mail" : "Klient nie dostanie e-maila" }}
+            </li>
+            <li
+              v-if="effects.stockReleased"
+              data-testid="effect-stock"
+            >
+              Rezerwacja wróci na stan
+            </li>
+            <li
+              v-if="effects.invoiceIssued"
+              data-testid="effect-invoice"
+            >
+              Zostanie wystawiona faktura
+            </li>
+            <li
+              v-if="effects.invoiceCorrected"
+              data-testid="effect-invoice-correction"
+            >
+              Zostanie wystawiona korekta faktury
+            </li>
+          </ul>
+        </section>
         <fieldset
           v-if="askingPieces"
           class="flex min-w-0 flex-col gap-3"
@@ -1734,6 +1938,10 @@ function statusName(status: string | undefined): string {
           >
             <template v-if="quote.state === 'quoted'">
               Kwota zwrotu: <span class="font-semibold">{{ formatMoney(quote.amount, quote.currency) }}</span>
+              <span
+                data-testid="return-quote-due"
+                class="block"
+              >Termin zwrotu: {{ formatDateTime(quote.dueAt) }}</span>
             </template>
             <template v-else-if="quote.state === 'error'">
               <span class="text-status-danger">{{ quote.message }}</span>
@@ -1845,7 +2053,7 @@ function statusName(status: string | undefined): string {
       >
         <DialogHeader>
           <DialogTitle>{{ trackingTitle.before }}<span class="whitespace-nowrap">{{ order?.number }}</span>{{ trackingTitle.after }}</DialogTitle>
-          <DialogDescription class="font-semibold text-foreground">
+          <DialogDescription class="sr-only">
             Zamówienie {{ order?.number }}
           </DialogDescription>
         </DialogHeader>

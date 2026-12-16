@@ -1,10 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import DiscountCodeFormView from "@/views/DiscountCodeFormView.vue";
 
 type Code = components["schemas"]["DiscountCodeResponse"];
@@ -29,6 +30,9 @@ function code(overrides: Partial<Code> = {}): Code {
     usageLimit: null,
     activeUses: 0,
     enabled: true,
+    combinesWithCatalog: true,
+    combinesWithCart: false,
+    combinesWithFreeDelivery: true,
     status: "planned",
     version: 3,
     ...overrides,
@@ -59,10 +63,10 @@ async function settle() {
   await flushPromises();
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["marketing"]) {
+async function mountForm(path: string, roles: string[] = ["marketing"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -105,7 +109,7 @@ describe("DiscountCodeFormView", () => {
     vi.useRealTimers();
   });
 
-  async function open(path = "/discount-codes/code-1", roles?: StaffMe["roles"], data?: Code | null) {
+  async function open(path = "/discount-codes/code-1", roles?: string[], data?: Code | null) {
     if (data !== undefined) {
       serve(data);
     }
@@ -120,6 +124,7 @@ describe("DiscountCodeFormView", () => {
     await settle();
   };
   const input = (wrapper: Wrapper, testid: string) => wrapper.get(`[data-testid=${testid}]`).element as HTMLInputElement;
+  const readonly = (wrapper: Wrapper, testid: string) => wrapper.get(`[data-testid=${testid}]`).attributes("readonly") !== undefined;
   const disabled = (wrapper: Wrapper, testid: string) => wrapper.get(`[data-testid=${testid}]`).attributes("disabled") !== undefined;
   const pickKind = async (wrapper: Wrapper, kind: "percent" | "amount") => {
     await click(wrapper, `kind-${kind}`);
@@ -147,7 +152,7 @@ describe("DiscountCodeFormView", () => {
       const wrapper = await open();
 
       const titles = [...document.body.querySelectorAll("h2")].map((title) => title.textContent?.trim());
-      expect(titles).toEqual(["Status", "Kod i rabat", "Okres i limit"]);
+      expect(titles).toEqual(["Status", "Kod i rabat", "Łączenie z promocjami", "Okres i limit"]);
       const crumbs = wrapper.get("nav[aria-label=Okruszki]");
       expect(crumbs.text()).toMatch(/^Pulpit.*Marketing.*Kody rabatowe.*WITAJ10$/);
       expect(crumbs.get("a[href='/discount-codes']").text()).toBe("Kody rabatowe");
@@ -239,6 +244,9 @@ describe("DiscountCodeFormView", () => {
           endsAt: "2026-12-31T22:59:00Z",
           usageLimit: 100,
           enabled: true,
+          combinesWithCatalog: true,
+          combinesWithCart: false,
+          combinesWithFreeDelivery: true,
         },
       });
       expect(mounted!.router.currentRoute.value.name).toBe("discount-code");
@@ -341,7 +349,8 @@ describe("DiscountCodeFormView", () => {
       expect(wrapper.get("h1").text()).toBe("WITAJ10");
       expect(wrapper.get("[data-testid=code-status]").text()).toBe("Zaplanowany");
       expect(input(wrapper, "code-input").value).toBe("WITAJ10");
-      expect(disabled(wrapper, "code-input")).toBe(true);
+      expect(readonly(wrapper, "code-input")).toBe(true);
+      expect(disabled(wrapper, "code-input")).toBe(false);
       expect(wrapper.get("[data-testid=kind-amount]").attributes("aria-checked")).toBe("true");
       expect(input(wrapper, "value-input").value).toBe("50,00");
       expect(input(wrapper, "minimum-input").value).toBe("123,45");
@@ -381,6 +390,9 @@ describe("DiscountCodeFormView", () => {
           endsAt: null,
           usageLimit: null,
           enabled: true,
+          combinesWithCatalog: true,
+          combinesWithCart: false,
+          combinesWithFreeDelivery: true,
           version: 3,
         },
       });
@@ -447,17 +459,49 @@ describe("DiscountCodeFormView", () => {
     });
   });
 
+  describe("the combinations (PROMOTIONS-2)", () => {
+    it("shows the three switches with the defaults of a new code and sends them", async () => {
+      const wrapper = await open("/discount-codes/new");
+
+      expect(["combinesWithCatalog", "combinesWithCart", "combinesWithFreeDelivery"].map((key) => wrapper.get(`[data-testid=combines-${key}]`).attributes("aria-checked"))).toEqual(["true", "false", "true"]);
+      expect(labelled("Z promocją katalogową")).toBe(wrapper.get("[data-testid=combines-combinesWithCatalog]").element);
+      expect(labelled("Z automatycznym rabatem koszykowym")).toBe(wrapper.get("[data-testid=combines-combinesWithCart]").element);
+      expect(labelled("Z darmową dostawą")).toBe(wrapper.get("[data-testid=combines-combinesWithFreeDelivery]").element);
+
+      await wrapper.get("[data-testid=code-input]").setValue("minus10");
+      await wrapper.get("[data-testid=value-input]").setValue("10");
+      await wrapper.get("[data-testid=starts-input]").setValue("2026-11-21T00:00");
+      await click(wrapper, "combines-combinesWithCart");
+      await click(wrapper, "combines-combinesWithCatalog");
+      mocks.post.mockResolvedValue({ data: code(), response: { status: 201 } });
+      await click(wrapper, "save");
+
+      expect(mocks.post.mock.calls[0]![1].body).toMatchObject({ combinesWithCatalog: false, combinesWithCart: true, combinesWithFreeDelivery: true });
+    });
+
+    it("locks them once the code has started and sends the stored ones", async () => {
+      const wrapper = await open("/discount-codes/code-1", undefined, started({ combinesWithCart: true }));
+
+      expect(disabled(wrapper, "combines-combinesWithCart")).toBe(true);
+      expect(wrapper.get("[data-testid=combines-combinesWithCart]").attributes("aria-checked")).toBe("true");
+    });
+  });
+
   describe("a started code", () => {
     it.each(["active", "expired"] as const)("%s: locks the kind, the value, the minimum and the start and says so", async (status) => {
       const wrapper = await open("/discount-codes/code-1", undefined, started({ status }));
 
-      for (const field of ["kind-percent", "kind-amount", "value-input", "minimum-input", "starts-input"]) {
+      for (const field of ["kind-percent", "kind-amount"]) {
         expect(disabled(wrapper, field), field).toBe(true);
       }
-      for (const field of ["ends-input", "limit-input", "enabled"]) {
-        expect(disabled(wrapper, field), field).toBe(false);
+      for (const field of ["value-input", "minimum-input", "starts-input"]) {
+        expect(readonly(wrapper, field), field).toBe(true);
       }
-      expect(wrapper.get("[data-testid=terms-locked-note]").text()).toContain("rodzaj, wartość, minimum i początek są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.");
+      for (const field of ["ends-input", "limit-input"]) {
+        expect(readonly(wrapper, field), field).toBe(false);
+      }
+      expect(disabled(wrapper, "enabled")).toBe(false);
+      expect(wrapper.get("[data-testid=terms-locked-note]").text()).toContain("rodzaj, wartość, minimum, początek i łączenie z promocjami są zablokowane. Możesz zmienić koniec, „Aktywny” i limit.");
       expect(wrapper.get("[data-testid=active-uses]").text()).toBe("7");
     });
 
@@ -478,6 +522,9 @@ describe("DiscountCodeFormView", () => {
         endsAt: "2026-12-31T22:59:00Z",
         usageLimit: 40,
         enabled: false,
+        combinesWithCatalog: true,
+        combinesWithCart: false,
+        combinesWithFreeDelivery: true,
         version: 3,
       });
     });
@@ -495,10 +542,10 @@ describe("DiscountCodeFormView", () => {
     it("cannot add a limit to a code that has none, and says so", async () => {
       const wrapper = await open("/discount-codes/code-1", undefined, started({ usageLimit: null }));
 
-      expect(disabled(wrapper, "limit-input")).toBe(true);
-      expect(wrapper.get("[data-testid=limit-locked-note]").text()).toBe("Limitu nie można dodać kodowi, który już obowiązuje.");
+      expect(readonly(wrapper, "limit-input")).toBe(true);
+      expect(wrapper.get("[data-testid=limit-locked-note]").text()).toBe("Kod już obowiązuje bez limitu, więc limitu nie można dodać.");
       expect(wrapper.get("[data-testid=limit-input]").attributes("aria-describedby")).toContain(wrapper.get("[data-testid=limit-locked-note]").element.parentElement!.id);
-      expect(disabled(wrapper, "ends-input")).toBe(false);
+      expect(readonly(wrapper, "ends-input")).toBe(false);
     });
 
     it("does not note the limit of a planned code without a limit", async () => {
@@ -509,13 +556,13 @@ describe("DiscountCodeFormView", () => {
 
     it("treats a disabled code whose start has passed as started, and one that has not as planned", async () => {
       const after = await open("/discount-codes/code-1", undefined, started({ status: "disabled", enabled: false, usageLimit: null }));
-      expect(disabled(after, "value-input")).toBe(true);
-      expect(disabled(after, "limit-input")).toBe(true);
+      expect(readonly(after, "value-input")).toBe(true);
+      expect(readonly(after, "limit-input")).toBe(true);
       mounted!.wrapper.unmount();
 
       const before = await open("/discount-codes/code-1", undefined, code({ status: "disabled", enabled: false }));
-      expect(disabled(before, "value-input")).toBe(false);
-      expect(disabled(before, "limit-input")).toBe(false);
+      expect(readonly(before, "value-input")).toBe(false);
+      expect(readonly(before, "limit-input")).toBe(false);
     });
 
     it("shows the detail of a 409 not-editable, keeps the draft and does not read the code, with the focus on the message", async () => {
@@ -533,7 +580,7 @@ describe("DiscountCodeFormView", () => {
         "Tej zmiany nie można wprowadzić w kodzie, który już obowiązuje albo był użyty.",
       );
       expect(wrapper.get("[data-testid=code-status]").text()).toBe("Zaplanowany");
-      expect(disabled(wrapper, "value-input")).toBe(false);
+      expect(readonly(wrapper, "value-input")).toBe(false);
       expect(input(wrapper, "value-input").value).toBe("15");
       expect(document.activeElement).toBe(wrapper.get("[data-testid=form-error]").element);
       expect(mocks.get).not.toHaveBeenCalled();
@@ -595,11 +642,20 @@ describe("DiscountCodeFormView", () => {
       expect(saveBar()).toBeNull();
     });
 
-    it.each([["support"], ["warehouse"]] as StaffMe["roles"][])("shows the code read-only to %s, without a save bar", async (...roles) => {
+    it.each([["support"], ["warehouse"]] as string[][])("shows the code read-only to %s, without a save bar", async (...roles) => {
       const wrapper = await open("/discount-codes/code-1", roles, code({ usageLimit: 10 }));
 
-      for (const field of ["value-input", "minimum-input", "starts-input", "ends-input", "limit-input", "code-input", "kind-percent", "kind-amount", "enabled"]) {
+      for (const field of ["kind-percent", "kind-amount", "enabled"]) {
         expect(disabled(wrapper, field), field).toBe(true);
+      }
+      for (const field of ["value-input", "minimum-input", "starts-input", "ends-input", "limit-input", "code-input"]) {
+        const element = input(wrapper, field);
+        expect(readonly(wrapper, field), field).toBe(true);
+        expect(element.matches(":disabled"), field).toBe(false);
+        // Reachable by the keyboard; the browser refuses typing into a read-only field.
+        element.focus();
+        expect(document.activeElement, field).toBe(element);
+        expect(element.readOnly, field).toBe(true);
       }
       expect(saveBar()).toBeNull();
       expect(wrapper.find("[data-testid=save]").exists()).toBe(false);
@@ -613,7 +669,7 @@ describe("DiscountCodeFormView", () => {
       expect(saveBar()).toBeNull();
     });
 
-    it.each([["admin"], ["marketing"]] as StaffMe["roles"][])("offers saving to %s", async (...roles) => {
+    it.each([["admin"], ["marketing"]] as string[][])("offers saving to %s", async (...roles) => {
       const wrapper = await open("/discount-codes/code-1", roles);
       await wrapper.get("[data-testid=value-input]").setValue("11");
 

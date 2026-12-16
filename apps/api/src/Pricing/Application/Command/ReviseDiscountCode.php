@@ -27,6 +27,9 @@ final readonly class ReviseDiscountCode
         public ?\DateTimeImmutable $endsAt,
         public ?int $usageLimit,
         public bool $enabled,
+        public bool $combinesWithCatalog,
+        public bool $combinesWithCart,
+        public bool $combinesWithFreeDelivery,
         public string $actorId,
         public string $actorName,
     ) {

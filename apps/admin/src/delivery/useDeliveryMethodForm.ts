@@ -8,10 +8,13 @@ import { groszeToInput } from "@/discount-codes/format";
 import { parseGross } from "@/prices/parseGross";
 
 export type DeliveryMethodView = components["schemas"]["DeliveryMethodResponse"];
+export type DeliveryKind = DeliveryMethodView["kind"];
 
 /** What the staff member edits: amounts are the typed text in złoty, the rest is text as typed. */
 export interface DeliveryMethodFormData {
   name: string;
+  /** Where the parcel goes: the address of the customer or a pickup point (docs/features/checkout-delivery/spec.md). */
+  kind: DeliveryKind;
   description: string;
   price: string;
   /** Złoty; empty: no threshold. */
@@ -37,7 +40,7 @@ export interface DeliveryMethodFormOptions {
 /** How an action ended; null when it did not start or its answer came after the form was left. */
 export type ActionResult = "success" | "failure" | null;
 
-const FIELD_ROOTS = new Set(["name", "description", "priceGross", "freeFromGross", "active", "position", "trackingUrlTemplate"]);
+const FIELD_ROOTS = new Set(["name", "kind", "description", "priceGross", "freeFromGross", "active", "position", "trackingUrlTemplate"]);
 
 export const SAVED_MESSAGE = "Metoda dostawy zapisana.";
 /** The version of a method changed while the staff member edited it: the draft stays. */
@@ -49,12 +52,13 @@ const POSITION_MESSAGE = "Kolejność musi być liczbą całkowitą od 0 do 999.
 type Report = (path: string, title: string) => void;
 
 function emptyForm(): DeliveryMethodFormData {
-  return { name: "", description: "", price: "", freeFrom: "", active: true, position: "0", trackingUrlTemplate: "" };
+  return { name: "", kind: "courier", description: "", price: "", freeFrom: "", active: true, position: "0", trackingUrlTemplate: "" };
 }
 
 function fromView(view: DeliveryMethodView): DeliveryMethodFormData {
   return {
     name: view.name,
+    kind: view.kind,
     description: view.description,
     price: groszeToInput(view.priceGross),
     freeFrom: view.freeFromGross === null ? "" : groszeToInput(view.freeFromGross),
@@ -66,6 +70,7 @@ function fromView(view: DeliveryMethodView): DeliveryMethodFormData {
 
 interface Body {
   name: string;
+  kind: DeliveryKind;
   description: string | null;
   priceGross: number;
   freeFromGross: number | null;
@@ -81,8 +86,8 @@ interface Body {
  * (lengths, characters, ranges, the form of the link) is the API's: its 422 answers land at the field they name. The
  * version comes from the API and the form only sends it back.
  *
- * Every 409 is shown above the form and keeps what was typed (spec „Etap 2”): the name that is taken and the limit of active
- * methods ask the staff member to change the name or to switch another method off; a changed version keeps the draft, the base
+ * Every 409 keeps what was typed (spec „Etap 2”): the name that is taken is shown at the field „Nazwa”, the limit of active
+ * methods above the form asks the staff member to switch another method off; a changed version keeps the draft, the base
  * and the version, offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and reads nothing by itself.
  *
  * The draft is only changed by the staff member. A save is run by `safety` (`useFormSafety`): the fields are locked from the
@@ -246,6 +251,7 @@ export function useDeliveryMethodForm(options: DeliveryMethodFormOptions) {
     }
     return {
       name: typed.name,
+      kind: typed.kind,
       description: typed.description.trim() === "" ? null : typed.description,
       priceGross,
       freeFromGross,
@@ -271,7 +277,7 @@ export function useDeliveryMethodForm(options: DeliveryMethodFormOptions) {
     const detail = problemDetail(body);
     switch (type) {
       case "delivery-method-name-taken":
-        error.value = safety.withDuplicateNote(detail ?? NAME_TAKEN_MESSAGE);
+        addFieldError("name", safety.withDuplicateNote(detail ?? NAME_TAKEN_MESSAGE));
         return false;
       case "delivery-method-limit-reached":
         error.value = detail ?? LIMIT_REACHED_MESSAGE;

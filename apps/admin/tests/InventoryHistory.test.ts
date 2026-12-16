@@ -1,9 +1,10 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import InventoryView from "@/views/InventoryView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -25,7 +26,8 @@ function item(name: string, overrides: { stock?: ListedStock | null; variants?: 
   return {
     productId: `id-${name}`,
     name,
-    variants: overrides.variants ?? [{ variantId: `var-${name}`, label: "", stock: overrides.stock === undefined ? { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00" } : overrides.stock, matchesLevel: false }],
+    image: null,
+    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00" } : overrides.stock, matchesLevel: false, inTransit: 0, warehouse: null }],
   };
 }
 
@@ -72,10 +74,10 @@ async function settle() {
 /** Everything is in the body: the windows are teleported there, so a query goes through the whole document. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(roles: StaffMe["roles"] = ["support"]) {
+async function mountView(roles: string[] = ["support"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -112,7 +114,7 @@ describe("InventoryView: stock history", () => {
 
   const cells = (testId: string) => page().findAll(`[data-testid=${testId}]`).map((cell) => cell.text());
 
-  it.each([[["admin"]], [["marketing"]], [["support"]], [["warehouse"]], [[]]] as StaffMe["roles"][][])(
+  it.each([[["admin"]], [["marketing"]], [["support"]], [["warehouse"]], [[]]] as string[][][])(
     "offers the history on every row to a staff member with the roles %j, without asking the API yet",
     async (roles) => {
       serve({}, [item("A"), item("B")]);
@@ -206,7 +208,7 @@ describe("InventoryView: stock history", () => {
 
   it("opens the history of the variant of the row, named after its product and label", async () => {
     serve({ "": { items: [entry()], next: null } }, [
-      item("Kajak", { variants: [{ variantId: "v-green", label: "zielony", stock: null, matchesLevel: false }, { variantId: "v-orange", label: "pomarańczowy", stock: null, matchesLevel: false }] }),
+      item("Kajak", { variants: [{ variantId: "v-green", sku: "", label: "zielony", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }, { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: null, matchesLevel: false, inTransit: 0, warehouse: null }] }),
     ]);
     wrapper = await mountView();
 

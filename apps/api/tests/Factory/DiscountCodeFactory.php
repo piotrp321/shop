@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Factory;
 
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeActor;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
@@ -76,6 +78,7 @@ final class DiscountCodeFactory extends ObjectFactory
             ValidityPeriod::of(new \DateTimeImmutable($startsAt), null === $endsAt ? null : new \DateTimeImmutable($endsAt)),
             null === $limit ? null : UsageLimit::of($limit),
             $enabled,
+            Combinations::defaultsFor(DiscountType::Code),
             $actor,
             new \DateTimeImmutable($createdAt),
         );

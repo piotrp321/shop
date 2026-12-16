@@ -32,3 +32,10 @@ describe("security headers of the store", () => {
     expect([...headers.keys()].filter((key) => /^(cache-control|surrogate-key|cache-tag|vary)$/i.test(key))).toEqual([]);
   });
 });
+
+// docs/features/identity-hardening/spec.md, D9: the store does not name its framework.
+describe("the server header of the store", () => {
+  it("has no X-Powered-By", () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
+  });
+});

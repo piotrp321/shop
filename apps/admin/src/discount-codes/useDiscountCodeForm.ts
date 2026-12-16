@@ -25,6 +25,10 @@ export interface DiscountCodeFormData {
   /** Empty: no limit. */
   usageLimit: string;
   enabled: boolean;
+  /** Whether the code also works with a catalog promotion, an automatic cart discount and a free delivery promotion. */
+  combinesWithCatalog: boolean;
+  combinesWithCart: boolean;
+  combinesWithFreeDelivery: boolean;
 }
 
 export interface DiscountCodeFormOptions {
@@ -54,7 +58,7 @@ const PERCENT_NOT_WHOLE = "Podaj procent jako liczbę całkowitą.";
 const LIMIT_NOT_WHOLE = "Podaj limit jako liczbę całkowitą.";
 
 function emptyForm(): DiscountCodeFormData {
-  return { code: "", kind: "percent", value: "", minimum: "", startsAt: "", endsAt: "", usageLimit: "", enabled: true };
+  return { code: "", kind: "percent", value: "", minimum: "", startsAt: "", endsAt: "", usageLimit: "", enabled: true, combinesWithCatalog: true, combinesWithCart: false, combinesWithFreeDelivery: true };
 }
 
 function fromView(view: DiscountCodeView): DiscountCodeFormData {
@@ -67,6 +71,9 @@ function fromView(view: DiscountCodeView): DiscountCodeFormData {
     endsAt: view.endsAt === null ? "" : instantToWarsaw(view.endsAt),
     usageLimit: view.usageLimit === null ? "" : String(view.usageLimit),
     enabled: view.enabled,
+    combinesWithCatalog: view.combinesWithCatalog,
+    combinesWithCart: view.combinesWithCart,
+    combinesWithFreeDelivery: view.combinesWithFreeDelivery,
   };
 }
 
@@ -80,6 +87,9 @@ interface Body {
   endsAt: string | null;
   usageLimit: number | null;
   enabled: boolean;
+  combinesWithCatalog: boolean;
+  combinesWithCart: boolean;
+  combinesWithFreeDelivery: boolean;
 }
 
 /** Whether a code has started: only its end, `enabled` and a limit it already has can change then. */
@@ -307,7 +317,20 @@ export function useDiscountCodeForm(options: DiscountCodeFormOptions) {
     }
 
     if (current !== null && started) {
-      return valid ? { kind: current.kind, value: current.value, minimumOrderGross: current.minimumOrderGross, startsAt: current.startsAt, endsAt, usageLimit, enabled: typed.enabled } : null;
+      return valid
+        ? {
+            kind: current.kind,
+            value: current.value,
+            minimumOrderGross: current.minimumOrderGross,
+            startsAt: current.startsAt,
+            endsAt,
+            usageLimit,
+            enabled: typed.enabled,
+            combinesWithCatalog: current.combinesWithCatalog,
+            combinesWithCart: current.combinesWithCart,
+            combinesWithFreeDelivery: current.combinesWithFreeDelivery,
+          }
+        : null;
     }
 
     const value = typed.kind === "percent" ? wholeNumber("value", typed.value, PERCENT_NOT_WHOLE, report) : grosze("value", typed.value, report);
@@ -324,7 +347,18 @@ export function useDiscountCodeForm(options: DiscountCodeFormOptions) {
     if (!valid || value === null || startsAt === null) {
       return null;
     }
-    return { kind: typed.kind, value, minimumOrderGross: minimum, startsAt, endsAt, usageLimit, enabled: typed.enabled };
+    return {
+      kind: typed.kind,
+      value,
+      minimumOrderGross: minimum,
+      startsAt,
+      endsAt,
+      usageLimit,
+      enabled: typed.enabled,
+      combinesWithCatalog: typed.combinesWithCatalog,
+      combinesWithCart: typed.combinesWithCart,
+      combinesWithFreeDelivery: typed.combinesWithFreeDelivery,
+    };
   }
 
   function validationFailure(body: unknown, status: number): void {

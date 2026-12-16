@@ -87,6 +87,26 @@ final class InvalidOrderInput extends \DomainException implements InvalidInput
         return new self('Nieprawidłowy sposób dostawy. Odśwież stronę i wybierz go ponownie.');
     }
 
+    public static function addressWithPickupPoint(): self
+    {
+        return new self('Przy odbiorze w punkcie nie podawaj adresu dostawy.');
+    }
+
+    public static function deliveryKind(): self
+    {
+        return new self('Wybrany sposób dostawy wymaga innego miejsca dostawy. Odśwież stronę i wybierz go ponownie.');
+    }
+
+    public static function pickupPoint(): self
+    {
+        return new self('Wybierz dostępny punkt odbioru.');
+    }
+
+    public static function billingForPickupPoint(): self
+    {
+        return new self('Przy odbiorze w punkcie podaj dane do faktury.');
+    }
+
     public static function expectedLines(): self
     {
         return new self('Nieprawidłowa lista pozycji zamówienia. Odśwież stronę.');

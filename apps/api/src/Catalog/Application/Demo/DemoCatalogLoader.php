@@ -6,7 +6,9 @@ namespace App\Catalog\Application\Demo;
 
 use App\Catalog\Application\Command\CreateCategory;
 use App\Catalog\Application\Command\CreateProduct;
+use App\Catalog\Application\Port\FilterableParameters;
 use App\Catalog\Application\Port\ProductImageStorage;
+use App\Catalog\Domain\Product\ProductParameter;
 use App\Catalog\Domain\Product\ProductStatus;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -19,11 +21,14 @@ final readonly class DemoCatalogLoader
     public function __construct(
         private MessageBusInterface $commandBus,
         private ProductImageStorage $imageStorage,
+        private FilterableParameters $filterableParameters,
     ) {
     }
 
     /**
-     * Categories first (parents before children), then the photos (each file stored once), then the products.
+     * Categories first (parents before children), then the photos (each file stored once), the global list of
+     * filterable parameters (every parameter name of the demo products: the documents of the products are written
+     * from it), then the products.
      */
     public function load(DemoCatalog $catalog): void
     {
@@ -39,6 +44,15 @@ final readonly class DemoCatalogLoader
             }
             $keys[$file] = $this->imageStorage->store($contents);
         }
+
+        // The names as the products store them (ProductParameter::of() as CreateProduct), so the list holds the same form.
+        $names = [];
+        foreach ($catalog->products as $product) {
+            foreach ($product->parameters as $parameter) {
+                $names[] = ProductParameter::of($parameter['name'], $parameter['value'])->name();
+            }
+        }
+        $this->filterableParameters->add(array_values(array_unique($names)));
 
         foreach ($catalog->products as $product) {
             $this->commandBus->dispatch(new CreateProduct(

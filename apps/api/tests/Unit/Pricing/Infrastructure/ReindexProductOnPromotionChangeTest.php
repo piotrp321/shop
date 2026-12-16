@@ -18,6 +18,7 @@ use App\Pricing\Domain\Promotion\PromotionPricesChanged;
 use App\Pricing\Infrastructure\Search\ReindexProductOnPromotionChange;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
@@ -129,7 +130,7 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
         ]);
 
         return new ReindexProductOnPromotionChange(
-            new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock()),
+            new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock(), new InMemoryProductRatings()),
             $this->storefront,
         );
     }

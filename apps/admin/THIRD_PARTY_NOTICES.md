@@ -112,3 +112,20 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Login pages of Keycloak (`infra/keycloak/themes/worf-panel/login/`)
+
+### Photo
+
+| File | Source address | Author | Licence | SHA-256 of the file |
+|---|---|---|---|---|
+| `resources/img/auth-photo.webp` | `https://commons.wikimedia.org/wiki/File:Handing_a_package_over_for_delivery.jpg` (original `https://upload.wikimedia.org/wikipedia/commons/5/56/Handing_a_package_over_for_delivery.jpg`, SHA-1 of the original `2e3c9cda568a97ed038458adcc8726fa5d0c290d`) | Meanwell Packaging (2022, via Flickr `https://www.flickr.com/photos/195311218@N08/52176868869/`) | CC BY 2.0, `https://creativecommons.org/licenses/by/2.0/` | `53b8f94fc520c3836e79540cc1c385915e81f3ee1537ead50414e57db4eeb411` |
+
+The file is the original scaled down to 1500 px of width and saved as WebP (quality 86, about 66 KB); a dark gradient is laid over it in
+the CSS. The photo is shown on the right of the card of the login pages.
+
+### Icons
+
+The icons of the fields (user, mail, lock, shield) in `field.ftl` are paths of Tabler Icons (MIT licence, Copyright (c) 2020-2024 Pawel
+Kuna, `https://github.com/tabler/tabler-icons`), inlined as SVG. `resources/img/favicon.svg` is the favicon of the panel
+(`public/favicon.svg`), `resources/img/auth-bg.svg` a drawing of our own.

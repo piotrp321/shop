@@ -87,7 +87,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         self::assertSame($order->number()->toString(), $stored->number()->toString());
         self::assertSame('kc-sub-1', $stored->owner()->customerId());
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200'], [$stored->contact()->email()->toString(), $stored->contact()->fullName(), $stored->contact()->phone()]);
-        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$stored->shippingAddress()->street(), $stored->shippingAddress()->postalCode(), $stored->shippingAddress()->city(), $stored->shippingAddress()->country()]);
+        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$stored->shippingAddress()?->street(), $stored->shippingAddress()?->postalCode(), $stored->shippingAddress()?->city(), $stored->shippingAddress()?->country()]);
         self::assertSame(
             array_map(self::lineData(...), $order->lines()),
             array_map(self::lineData(...), $stored->lines()),
@@ -131,7 +131,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
 
         $stored = $this->orders->get($order->id());
 
-        self::assertSame(['', '', ''], [$stored->shippingAddress()->street(), $stored->shippingAddress()->postalCode(), $stored->shippingAddress()->city()]);
+        self::assertSame(['', '', ''], [$stored->shippingAddress()?->street(), $stored->shippingAddress()?->postalCode(), $stored->shippingAddress()?->city()]);
     }
 
     public function testAnOrderWithACodeAndAPromotionIsStoredAndReadBackWithTheirCopies(): void
@@ -368,12 +368,18 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $bartek = StaffActor::of('kc-staff-2', 'bartek');
         $at = static fn (int $minutes): \DateTimeImmutable => $placedAt->modify(\sprintf('+%d minutes', $minutes));
 
+        // The payment state column (the filter of the panel list) follows every save, never only the placement.
+        $states = [$this->paymentStateOf($id)];
         $this->change($id, static fn (Order $o) => $o->markPaid(PaymentId::fromString($paymentId), 77_800, 'PLN', $placedAt, $at(1)));
+        $states[] = $this->paymentStateOf($id);
         $this->change($id, static fn (Order $o) => $o->ship($anna, null, null, $at(60)));
         $this->change($id, static fn (Order $o) => $o->deliver($anna, 'Odebrane', $at(120)));
         $this->change($id, static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString(self::RETURN), $bartek, 'Paczka wróciła', $at(180)));
+        $states[] = $this->paymentStateOf($id);
         $this->change($id, static fn (Order $o) => $o->completeRefund($bartek, 'Przelew', $at(240), OrderReturnId::fromString(self::RETURN)));
+        $states[] = $this->paymentStateOf($id);
         $this->entityManager->clear();
+        self::assertSame(['awaiting', 'paid', 'refund_pending', 'refunded'], $states);
 
         $stored = $this->orders->get($id);
         self::assertSame(OrderStatus::Returned, $stored->status());
@@ -733,6 +739,11 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         $this->change($order->id(), static fn (Order $o) => $o->registerReturn(OrderReturnId::fromString(self::RETURN), $anna, 'Paczka wróciła', $o->placedAt()->modify('+2 hours')));
 
         return $order;
+    }
+
+    private function paymentStateOf(OrderId $id): mixed
+    {
+        return $this->connection->fetchOne('SELECT payment_state FROM ordering_order WHERE id = ?', [$id->toString()]);
     }
 
     /**

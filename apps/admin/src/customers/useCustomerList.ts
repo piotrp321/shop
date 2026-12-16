@@ -33,7 +33,7 @@ const CUSTOMER_SORTS: readonly SortOption<CustomerSort>[] = [
   { value: "-lastOrderAt", label: "Ostatnie zamówienie" },
   { value: "name", label: "Nazwa A–Z" },
   { value: "-orderCount", label: "Najwięcej zamówień" },
-  { value: "-paidGross", label: "Najwyższa wartość" },
+  { value: "-paidGross", label: "Najwyższe wpłaty" },
 ];
 
 interface CustomerQuery {
@@ -117,13 +117,13 @@ export function useCustomerList() {
       if (result.data) {
         return { items: result.data.items, next: result.data.nextCursor, total: result.data.total };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać klientów. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // What the staff member typed; it reaches the list only through `submitSearch`, or from the address.
   const search = ref(url.address.value.q ?? "");

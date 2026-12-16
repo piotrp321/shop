@@ -23,12 +23,17 @@ const FACETS: ProductFacets = {
     { axis: "Kolor", values: [{ value: "czarne", count: 4 }, { value: "białe", count: 0 }] },
     { axis: "Rozmiar", values: [{ value: "42", count: 5 }] },
   ],
+  brands: [{ value: "Puls", count: 5 }, { value: "Żółw", count: 2 }],
+  parameters: [
+    { name: "Materiał", values: [{ value: "bawełna", count: 3 }, { value: "len: 100%", count: 1 }] },
+    { name: "Kraj: pochodzenia", values: [{ value: "PL", count: 1 }] },
+  ],
   price: { min: 24900, max: 49900 },
   availableCount: 6,
 };
 
 function setup(state: Partial<ListingState> = {}, facets: ProductFacets = FACETS, over: { basePath?: string; mode?: "list" | "search" } = {}) {
-  const full: ListingState = { options: [], ...state };
+  const full: ListingState = { options: [], brands: [], parameters: [], ...state };
   render(
     <ListingProvider basePath={over.basePath ?? "/bieganie"} state={full}>
       <ListingFilters mode={over.mode ?? "list"} facets={facets} total={24} />
@@ -44,7 +49,7 @@ const priceTo = () => screen.getByLabelText("Cena do") as HTMLInputElement;
 
 describe("ListingFilters: the panel", () => {
   it("lists the subcategories with their counts as links to their pages, keeping the filters", () => {
-    setup({ options: ["Kolor:czarne"], sort: "cena-rosnaco", page: "2" });
+    setup({ options: ["Kolor:czarne"], brands: [], parameters: [], sort: "cena-rosnaco", page: "2" });
     const nav = screen.getByRole("navigation", { name: "Kategorie" });
     const links = [
       ["Buty (7)", "/bieganie/buty?sort=cena-rosnaco&o=Kolor%3Aczarne"],
@@ -61,7 +66,7 @@ describe("ListingFilters: the panel", () => {
   });
 
   it("shows a group of checkboxes with the counts for every axis, the selected values checked, a value with 0 included", () => {
-    setup({ options: ["Kolor:czarne"] });
+    setup({ options: ["Kolor:czarne"], brands: [], parameters: [] });
     expect(screen.getByRole("group", { name: "Kolor" })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Rozmiar" })).toBeTruthy();
     expect(box("czarne (4)").checked).toBe(true);
@@ -93,7 +98,7 @@ describe("ListingFilters: the panel", () => {
 
   it("is a GET form to the listing address (the phrase is in the path) carrying the category of the search", () => {
     const html = renderToStaticMarkup(
-      <ListingProvider basePath="/szukaj/kurtka%20zimowa" state={{ q: "kurtka zimowa", options: [], category: "bieganie/buty" }}>
+      <ListingProvider basePath="/szukaj/kurtka%20zimowa" state={{ q: "kurtka zimowa", options: [], brands: [], parameters: [], category: "bieganie/buty" }}>
         <ListingFilters mode="search" facets={FACETS} total={24} />
       </ListingProvider>,
     );
@@ -106,7 +111,7 @@ describe("ListingFilters: the panel", () => {
 
   it("has the „Pokaż wyniki” button for a browser without JavaScript, and no hidden phrase on a listing", () => {
     const html = renderToStaticMarkup(
-      <ListingProvider basePath="/bieganie" state={{ options: [] }}>
+      <ListingProvider basePath="/bieganie" state={{ options: [], brands: [], parameters: [] }}>
         <ListingFilters mode="list" facets={FACETS} total={24} />
       </ListingProvider>,
     );
@@ -118,7 +123,7 @@ describe("ListingFilters: the panel", () => {
 
 describe("ListingFilters: navigation", () => {
   it("navigates at once when a value is checked, keeping the rest and dropping the page", () => {
-    setup({ options: ["Kolor:czarne"], sort: "nazwa", page: "3" });
+    setup({ options: ["Kolor:czarne"], brands: [], parameters: [], sort: "nazwa", page: "3" });
     fireEvent.click(box("42 (5)"));
     expect(push).toHaveBeenCalledExactlyOnceWith("/bieganie?sort=nazwa&o=Kolor%3Aczarne&o=Rozmiar%3A42");
   });
@@ -134,7 +139,7 @@ describe("ListingFilters: navigation", () => {
   });
 
   it("applies the price on Enter, in whole zloty as typed, from both fields, without submitting the form", () => {
-    setup({ options: ["Kolor:czarne"], page: "2" });
+    setup({ options: ["Kolor:czarne"], brands: [], parameters: [], page: "2" });
     fireEvent.change(priceFrom(), { target: { value: "100" } });
     fireEvent.change(priceTo(), { target: { value: " 250 " } });
     expect(push).not.toHaveBeenCalled(); // typing does not navigate
@@ -199,7 +204,7 @@ describe("ListingFilters: narrow screens", () => {
       this.removeAttribute("open");
     };
     render(
-      <ListingProvider basePath="/bieganie" state={{ options: ["Kolor:czarne"], available: "1" }}>
+      <ListingProvider basePath="/bieganie" state={{ options: ["Kolor:czarne"], brands: [], parameters: [], available: "1" }}>
         <FiltersButton count={2} />
         <ListingFilters mode="list" facets={FACETS} total={24} />
       </ListingProvider>,
@@ -213,5 +218,87 @@ describe("ListingFilters: narrow screens", () => {
     expect(screen.getByRole("link", { name: "Wyczyść wszystko" }).getAttribute("href")).toBe("/bieganie");
     fireEvent.click(screen.getByRole("button", { name: "Pokaż 24 produkty" }));
     expect(dialog.open).toBe(false);
+  });
+});
+
+describe("ListingFilters: brands and parameters", () => {
+  it("shows a group „Marka” with the brands and their counts and a group for every parameter, the chosen values checked", () => {
+    setup({ brands: ["Puls"], parameters: ["Materiał:len: 100%"] });
+    expect(screen.getByRole("group", { name: "Marka" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Materiał" })).toBeTruthy();
+    expect(box("Puls (5)").checked).toBe(true);
+    expect(box("Żółw (2)").checked).toBe(false);
+    expect(box("bawełna (3)").checked).toBe(false);
+    expect(box("len: 100% (1)").checked).toBe(true);
+  });
+
+  it("names the fields `marka` and `parametr`, so a form without JavaScript sends what the address takes", () => {
+    setup();
+    expect(box("Puls (5)").getAttribute("name")).toBe("marka");
+    expect(box("Puls (5)").getAttribute("value")).toBe("Puls");
+    expect(box("len: 100% (1)").getAttribute("name")).toBe("parametr");
+    expect(box("len: 100% (1)").getAttribute("value")).toBe("Materiał:len: 100%");
+  });
+
+  it("puts the brands after the categories and before the axes of the variants", () => {
+    setup();
+    const heads = screen.getAllByText(/^(Kategorie|Marka|Kolor|Rozmiar|Materiał|Cena \(zł\))$/, { selector: "summary" }).map((head) => head.textContent);
+    expect(heads).toEqual(["Kategorie", "Marka", "Kolor", "Rozmiar", "Materiał", "Cena (zł)"]);
+  });
+
+  it("does not offer a parameter whose name has a colon: the API would split its token on that colon", () => {
+    setup();
+    expect(screen.queryByRole("group", { name: "Kraj: pochodzenia" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /PL/ })).toBeNull();
+  });
+
+  it.each([
+    ["checks a brand", "Żółw (2)", "/bieganie?sort=nazwa&o=Kolor%3Aczarne&marka=Puls&marka=%C5%BB%C3%B3%C5%82w"],
+    ["checks a parameter value", "len: 100% (1)", "/bieganie?sort=nazwa&o=Kolor%3Aczarne&marka=Puls&parametr=Materia%C5%82%3Alen%3A+100%25"],
+    ["unchecks a brand", "Puls (5)", "/bieganie?sort=nazwa&o=Kolor%3Aczarne"],
+  ])("navigates at once when the visitor %s, keeping the rest and dropping the page", (_name, label, href) => {
+    setup({ options: ["Kolor:czarne"], brands: ["Puls"], parameters: [], sort: "nazwa", page: "2" });
+    fireEvent.click(box(label));
+    expect(push).toHaveBeenCalledExactlyOnceWith(href);
+  });
+
+  it("scrolls a long list inside its group (the filter-scroll of the template) and leaves a short one as it is", () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({ value: `Marka ${index}`, count: index }));
+    setup({}, { ...FACETS, brands: many });
+    expect(box("Marka 0 (0)").closest(".filter-scroll")).not.toBeNull();
+    expect(box("czarne (4)").closest(".filter-scroll")).toBeNull();
+  });
+
+  it("shows a selected brand with a count of 0, which the API keeps in the list", () => {
+    setup({ brands: ["Nieznana"] }, { ...FACETS, brands: [{ value: "Nieznana", count: 0 }] });
+    expect(box("Nieznana (0)").checked).toBe(true);
+  });
+
+  // The limits of the API (20 brands; 50 values of 5 different names for parameters and options): past them the listing
+  // would be a 400 „Nieprawidłowy filtr”, so the panel offers no more and says why.
+  it("offers no 21st brand: the unchecked brands are disabled, the checked ones may still be unchecked", () => {
+    const brands = Array.from({ length: 21 }, (_, index) => ({ value: `M${index}`, count: 1 }));
+    setup({ brands: brands.slice(0, 20).map((brand) => brand.value) }, { ...FACETS, brands });
+    expect(box("M20 (1)").disabled).toBe(true);
+    expect(box("M0 (1)").disabled).toBe(false);
+    expect(screen.getByText("Można wybrać najwyżej 20 marek.")).toBeTruthy();
+  });
+
+  it("offers no parameter of a 6th name but more values of the 5 chosen ones", () => {
+    const parameters = Array.from({ length: 6 }, (_, index) => ({ name: `P${index}`, values: [{ value: "a", count: 1 }, { value: "b", count: 1 }] }));
+    setup({ parameters: parameters.slice(0, 5).map((parameter) => `${parameter.name}:a`) }, { ...FACETS, parameters });
+    const group = (name: string) => within(screen.getByRole("group", { name }));
+    expect((group("P5").getByRole("checkbox", { name: "a (1)" }) as HTMLInputElement).disabled).toBe(true);
+    expect((group("P0").getByRole("checkbox", { name: "b (1)" }) as HTMLInputElement).disabled).toBe(false);
+    expect(group("P5").getByText("Można wybrać najwyżej 50 wartości z 5 różnych parametrów.")).toBeTruthy();
+    expect(group("P0").queryByText(/Można wybrać/)).toBeNull();
+  });
+
+  it("offers no 51st option value, even of a chosen axis", () => {
+    const values = Array.from({ length: 51 }, (_, index) => ({ value: `v${index}`, count: 1 }));
+    setup({ options: values.slice(0, 50).map((value) => `Kolor:${value.value}`) }, { ...FACETS, options: [{ axis: "Kolor", values }] });
+    expect(box("v50 (1)").disabled).toBe(true);
+    expect(box("v0 (1)").disabled).toBe(false);
+    expect(screen.getByText("Można wybrać najwyżej 50 opcji z 5 różnych cech.")).toBeTruthy();
   });
 });

@@ -18,7 +18,7 @@ final readonly class ExportPricesHandler
 
     public function __invoke(ExportPrices $query): PriceExportPage
     {
-        $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $query->limit);
+        $page = $this->snapshots->read($query->term, $query->categoryId, $query->status, $query->withoutImages, $query->cursor, $query->limit, $query->purchasable, $query->priceMin, $query->priceMax, $query->brands);
 
         return new PriceExportPage($this->items->of($page->products), $page->cursor, $page->ended);
     }

@@ -15,6 +15,7 @@ final readonly class ListImports
         public array $types,
         public ?string $after,
         public int $perPage,
+        public ?string $status = null,
     ) {
     }
 }

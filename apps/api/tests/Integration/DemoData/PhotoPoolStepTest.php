@@ -229,6 +229,30 @@ final class PhotoPoolStepTest extends KernelTestCase
         self::assertStringContainsString('demo-photos/v1/photos.tar', $tester->getDisplay());
     }
 
+    public function testAnArchiveOverTheLimitOfTheManifestIsRefusedBeforeTheDownloadWithoutAnyChange(): void
+    {
+        $this->products();
+        $before = $this->checksums($this->connection());
+        $this->growArchiveBeyondTheLimit();
+
+        $tester = $this->photos();
+
+        $this->assertNothingChanged($tester, $before);
+        self::assertSame(0, $this->source->reads, 'The archive was not downloaded.');
+        self::assertStringContainsString('more than the '.PhotoPoolLoader::archiveLimit(\count($this->manifest['files'])).' bytes the manifest allows', $tester->getDisplay());
+        $this->assertNoCredentials($tester->getDisplay());
+    }
+
+    public function testThePreflightRefusesAnArchiveOverTheLimitOfTheManifest(): void
+    {
+        $this->growArchiveBeyondTheLimit();
+
+        $tester = $this->photos(['--preflight' => true]);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('the manifest allows', $tester->getDisplay());
+    }
+
     public function testErrorsOfTheSourceDoNotRepeatTheCredentialsTheAddressOrTheBucket(): void
     {
         $this->products();
@@ -487,6 +511,17 @@ final class PhotoPoolStepTest extends KernelTestCase
             }
         }
         TarBuilder::terminate($archive);
+        fclose($archive);
+    }
+
+    /**
+     * Makes the archive of the source larger than the limit of the manifest (a sparse file: nothing is written to the disk).
+     */
+    private function growArchiveBeyondTheLimit(): void
+    {
+        $archive = fopen($this->dir.'/source/demo-photos/v1/photos.tar', 'r+');
+        self::assertIsResource($archive);
+        ftruncate($archive, max(0, PhotoPoolLoader::archiveLimit(\count($this->manifest['files'])) + 1));
         fclose($archive);
     }
 }

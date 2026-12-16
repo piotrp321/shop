@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Ordering\UI\Http\BackofficeOrderListQuery;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -33,7 +35,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         $older = $this->order('paid', '-2 days', 'R-100001', quantities: [2, 3]);
         $newer = $this->order('cancelled_by_staff', '-1 day', 'R-100002', email: 'Anna.Nowak@Example.com', refundDueAt: '-1 hour');
 
-        $list = $this->list('', self::staff(['admin']));
+        $list = $this->list('', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -70,7 +72,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         $wanted = $this->order('paid', '-2 days', 'R-100002');
         $this->order('paid', '-1 day', 'R-100003');
 
-        self::assertSame([$wanted], $this->ids($this->list('q='.$q, self::staff(['support']))));
+        self::assertSame([$wanted], $this->ids($this->list('q='.$q, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))));
     }
 
     /**
@@ -87,7 +89,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     {
         $this->order('paid', '-1 day', 'R-100001');
 
-        $list = $this->list('q='.$q, self::staff(['admin']));
+        $list = $this->list('q='.$q, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['items' => [], 'nextCursor' => null, 'total' => ['value' => 0, 'capped' => false]], $list);
@@ -100,7 +102,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         $cancelledOverdue = $this->order('cancelled_by_staff', '-8 days', 'R-100003', refundDueAt: '-1 day');
         $returnedOverdue = $this->order('returned', '-7 days', 'R-100004', refundDueAt: '-3 days');
         $this->order('returned', '-6 days', 'R-100005', refundDueAt: '-2 days', refundCompletedAt: '-3 days');
-        $support = self::staff(['support']);
+        $support = self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]);
 
         $overdue = $this->list('refund=overdue', $support);
         $pending = $this->list('refund=pending', $support);
@@ -130,7 +132,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     #[DataProvider('overdueWithExcluded')]
     public function testTheOverdueRefundsHaveTheirOwnSortAndRejectWhatTheyDoNotCombineWith(string $query, array $paths): void
     {
-        $actual = $this->violationPaths(400, $this->list($query, self::staff(['admin'])));
+        $actual = $this->violationPaths(400, $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR])));
         sort($actual);
 
         self::assertSame($paths, $actual);
@@ -148,7 +150,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     #[DataProvider('badParameters')]
     public function testBadParametersAreA400(string $query, string $path): void
     {
-        $problem = $this->list($query, self::staff(['admin']));
+        $problem = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame([$path], $this->violationPaths(400, $problem));
         self::assertStringNotContainsString('garbage', (string) $this->response()->getContent());
@@ -166,7 +168,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     #[DataProvider('badRefundFilters')]
     public function testTheViolationOfTheRefundFilterIsInPolishAlsoForAnArray(string $query): void
     {
-        $problem = $this->list($query, self::staff(['admin']));
+        $problem = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['refund'], $this->violationPaths(400, $problem));
         self::assertIsArray($problem['violations']);
@@ -179,13 +181,13 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     {
         $this->order('returned', '-2 days', 'R-100001', refundDueAt: '+1 day');
         $this->order('returned', '-1 day', 'R-100002', refundDueAt: '+2 days');
-        $byDate = $this->list('perPage=1', self::staff(['admin']))['nextCursor'];
-        $byRefund = $this->list('refund=pending&perPage=1', self::staff(['admin']))['nextCursor'];
+        $byDate = $this->list('perPage=1', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['nextCursor'];
+        $byRefund = $this->list('refund=pending&perPage=1', self::staff([DefaultStaffRoles::ADMINISTRATOR]))['nextCursor'];
         self::assertIsString($byDate);
         self::assertIsString($byRefund);
 
-        self::assertSame(['after'], $this->violationPaths(400, $this->list('refund=pending&after='.$byDate, self::staff(['admin']))));
-        self::assertSame(['after'], $this->violationPaths(400, $this->list('after='.$byRefund, self::staff(['admin']))));
+        self::assertSame(['after'], $this->violationPaths(400, $this->list('refund=pending&after='.$byDate, self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertSame(['after'], $this->violationPaths(400, $this->list('after='.$byRefund, self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
     }
 
     private const array SORTS = ['-placedAt', 'placedAt', '-total', 'total'];
@@ -244,7 +246,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         $seen = [];
         $query = 'sort='.rawurlencode($key).'&perPage=3';
         for ($page = 0; $page < 5; ++$page) {
-            $list = $this->list($query, self::staff(['admin']));
+            $list = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
             self::assertResponseStatusCodeSame(200);
             $seen = [...$seen, ...$this->ids($list)];
             if (null === $list['nextCursor']) {
@@ -279,7 +281,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     #[DataProvider('badSortKeysInPolish')]
     public function testAKeyOutsideTheClosedListIsRefusedWithAPolishMessage(string $query): void
     {
-        $problem = $this->list($query, self::staff(['admin']));
+        $problem = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['sort'], $this->violationPaths(400, $problem));
         self::assertIsArray($problem['violations']);
@@ -294,7 +296,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
      */
     public static function viewers(): iterable
     {
-        yield 'warehouse' => [['warehouse']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -314,7 +316,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
      */
     public static function nonViewers(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
         yield 'no staff role' => [[]];
     }
 
@@ -339,14 +341,14 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
         OrderingFixture::order($this->connection, email: 'anna@example.com', customerId: 'kc-anna-2', placedAt: '2026-11-03 10:00:00+00:00');
         OrderingFixture::order($this->connection, email: 'anna@example.com', placedAt: '2026-11-04 10:00:00+00:00');
 
-        $all = $this->list('customerId=kc-anna', self::staff(['warehouse']));
+        $all = $this->list('customerId=kc-anna', self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseIsSuccessful();
         $this->assertPrivateAndNotStored();
         self::assertSame([$newer, $older], self::customerOrderIds($all));
         self::assertSame(['value' => 2, 'capped' => false], $all['total']);
-        self::assertSame([$older], self::customerOrderIds($this->list('customerId=kc-anna&status=new', self::staff(['support']))));
-        self::assertSame([], self::customerOrderIds($this->list('customerId=kc-nobody', self::staff(['admin']))));
+        self::assertSame([$older], self::customerOrderIds($this->list('customerId=kc-anna&status=new', self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))));
+        self::assertSame([], self::customerOrderIds($this->list('customerId=kc-nobody', self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
     }
 
     public function testTheOrdersOfACustomerPageWithTheCursorAndCountTheFirstPage(): void
@@ -356,9 +358,9 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
             $ids[] = OrderingFixture::order($this->connection, customerId: 'kc-anna', placedAt: \sprintf('2026-11-0%d 10:00:00+00:00', $day));
         }
 
-        $first = $this->list('customerId=kc-anna&perPage=2', self::staff(['admin']));
+        $first = $this->list('customerId=kc-anna&perPage=2', self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertIsString($first['nextCursor']);
-        $second = $this->list('customerId=kc-anna&perPage=2&after='.$first['nextCursor'], self::staff(['admin']));
+        $second = $this->list('customerId=kc-anna&perPage=2&after='.$first['nextCursor'], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['value' => 3, 'capped' => false], $first['total']);
         self::assertSame(array_reverse($ids), [...self::customerOrderIds($first), ...self::customerOrderIds($second)]);
@@ -380,13 +382,13 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     #[DataProvider('excludedWithACustomer')]
     public function testTheOrdersOfACustomerRejectTheSearchTheSortTheRangeAndTheRefunds(string $query, array $paths): void
     {
-        $problem = $this->list($query, self::staff(['admin']));
+        $problem = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame($paths, $this->violationPaths(400, $problem));
         self::assertIsArray($problem['violations']);
         foreach ($problem['violations'] as $violation) {
             self::assertIsArray($violation);
-            self::assertSame('Zamówienia klienta łączą się tylko z filtrem statusu: bez wyszukiwania, sortowania, zakresu dat i zwrotów.', $violation['title']);
+            self::assertSame(BackofficeOrderListQuery::CUSTOMER_EXCLUDES, $violation['title']);
         }
     }
 
@@ -403,7 +405,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     #[DataProvider('badCustomerIds')]
     public function testACustomerIdNoCustomerCanHaveIsA400InPolish(string $query): void
     {
-        $problem = $this->list($query, self::staff(['admin']));
+        $problem = $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['customerId'], $this->violationPaths(400, $problem));
         self::assertIsArray($problem['violations']);
@@ -416,7 +418,7 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
     {
         OrderingFixture::order($this->connection, email: 'anna@example.com', customerId: 'kc-anna');
 
-        $this->assertProblem(403, $this->list('customerId=kc-anna', self::staff(['marketing'])));
+        $this->assertProblem(403, $this->list('customerId=kc-anna', self::staff([DefaultStaffRoles::MARKETING])));
         self::assertStringNotContainsString('anna@example.com', (string) $this->response()->getContent());
     }
 
@@ -435,6 +437,76 @@ final class ListBackofficeOrdersEndpointTest extends WebTestCase
 
             return $item['orderId'];
         }, array_values($list['items']));
+    }
+
+    public function testThePaymentFilterListsTheOrdersOfOnePaymentStateWithTheStateAndTheDeliveryInTheList(): void
+    {
+        $paid = $this->order('paid', '-5 days', 'R-100001');
+        $awaiting = $this->order('new', '-4 days', 'R-100002');
+        $unpaid = $this->order('cancelled', '-3 days', 'R-100003');
+        $pending = $this->order('cancelled_by_staff', '-2 days', 'R-100004');
+        $refunded = $this->order('returned', '-1 day', 'R-100005', refundCompletedAt: '-1 hour');
+        $token = self::staff([DefaultStaffRoles::ADMINISTRATOR]);
+
+        foreach (['paid' => [$paid], 'awaiting' => [$awaiting], 'unpaid' => [$unpaid], 'refund_pending' => [$pending], 'refunded' => [$refunded], 'partially_refunded' => []] as $state => $expected) {
+            $list = $this->list('payment='.$state, $token);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame($expected, $this->ids($list), $state);
+            self::assertSame(['value' => \count($expected), 'capped' => false], $list['total'], $state);
+            self::assertIsArray($list['items']);
+            foreach ($list['items'] as $item) {
+                self::assertIsArray($item);
+                self::assertSame($state, $item['paymentState']);
+            }
+        }
+        $list = $this->list('payment=paid&sort=-total&status=paid', $token);
+        self::assertSame([$paid], $this->ids($list));
+        self::assertIsArray($list['items']);
+        self::assertIsArray($list['items'][0]);
+        self::assertSame([null, false], [$list['items'][0]['deliveryMethodName'], $list['items'][0]['pickup']]);
+    }
+
+    public function testTheDeliveryFilterListsTheOrdersOfOneMethodInAnyLetterCase(): void
+    {
+        $courier = '0192f0c4-7c1a-7c4e-9a6e-0000000000c1';
+        $withCourier = BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-05 10:00:00+00:00', 'R-100001', deliveryMethodId: $courier, deliveryMethodName: 'Kurier');
+        BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-05 11:00:00+00:00', 'R-100002', deliveryMethodId: '0192f0c4-7c1a-7c4e-9a6e-0000000000c2', deliveryMethodName: 'Paczkomat');
+        BackofficeOrderFixture::order($this->connection, 'paid', '2026-11-05 12:00:00+00:00', 'R-100003');
+        $token = self::staff([DefaultStaffRoles::WAREHOUSE]);
+
+        foreach ([$courier, strtoupper($courier)] as $id) {
+            $list = $this->list('deliveryMethodId='.$id.'&status=paid', $token);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame([$withCourier], $this->ids($list));
+            self::assertIsArray($list['items']);
+            self::assertIsArray($list['items'][0]);
+            self::assertSame('Kurier', $list['items'][0]['deliveryMethodName']);
+        }
+        self::assertSame([], $this->ids($this->list('deliveryMethodId=0192f0c4-7c1a-7c4e-9a6e-0000000000c9', $token)));
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function badPaymentAndDeliveryFilters(): iterable
+    {
+        yield 'an unknown payment state' => ['payment=lost', ['payment']];
+        yield 'a payment state as an array' => ['payment[]=paid', ['payment']];
+        yield 'payments with the pending refunds' => ['payment=paid&refund=pending', ['payment']];
+        yield 'payments with the overdue refunds' => ['payment=refunded&refund=overdue', ['payment']];
+        yield 'a method that is no UUID' => ['deliveryMethodId=kurier', ['deliveryMethodId']];
+        yield 'an empty method' => ['deliveryMethodId=', ['deliveryMethodId']];
+        yield 'payments of a customer' => ['customerId=kc-1&payment=paid', ['payment']];
+        yield 'a method of a customer' => ['customerId=kc-1&deliveryMethodId=0192f0c4-7c1a-7c4e-9a6e-0000000000c1', ['deliveryMethodId']];
+    }
+
+    /**
+     * @param list<string> $paths
+     */
+    #[DataProvider('badPaymentAndDeliveryFilters')]
+    public function testThePaymentAndTheDeliveryFiltersRejectWhatTheyDoNotTakeOrCombineWith(string $query, array $paths): void
+    {
+        self::assertSame($paths, $this->violationPaths(400, $this->list($query, self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
     }
 
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void

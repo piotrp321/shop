@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Ordering\Infrastructure\Delivery;
 
 use App\Delivery\Application\Query\DeliveryQuoteView;
+use App\Delivery\Application\Query\GetPickupPoint;
+use App\Delivery\Application\Query\PickupPointView;
 use App\Delivery\Application\Query\QuoteDelivery;
 use App\Ordering\Application\Port\OrderDeliveryQuotes;
 use App\Ordering\Application\Port\QuotedDeliveryMethod;
@@ -26,17 +28,25 @@ final class QueryBusOrderDeliveryQuotes implements OrderDeliveryQuotes
         $this->messageBus = $queryBus;
     }
 
-    public function quote(string $methodId, int $goodsGross): ?QuotedDeliveryMethod
+    public function method(string $methodId): ?QuotedDeliveryMethod
     {
-        $quote = $this->handle(new QuoteDelivery($goodsGross));
+        $quote = $this->handle(new QuoteDelivery());
         \assert($quote instanceof DeliveryQuoteView);
 
         foreach ($quote->options as $option) {
             if (strtolower($option->methodId) === $methodId) {
-                return new QuotedDeliveryMethod($methodId, $option->name, $option->trackingUrlTemplate, $option->costGross);
+                return new QuotedDeliveryMethod($methodId, $option->name, $option->trackingUrlTemplate, $option->priceGross, 'pickup_point' === $option->kind, $option->freeFromGross);
             }
         }
 
         return null;
+    }
+
+    public function pickupPoint(string $pointId): ?array
+    {
+        $point = $this->handle(new GetPickupPoint($pointId));
+        \assert(null === $point || $point instanceof PickupPointView);
+
+        return null === $point ? null : ['code' => $point->code, 'name' => $point->name, 'street' => $point->street, 'postalCode' => $point->postalCode, 'city' => $point->city, 'openingHours' => $point->openingHours];
     }
 }

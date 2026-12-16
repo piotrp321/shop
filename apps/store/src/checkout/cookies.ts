@@ -1,11 +1,11 @@
 import type { NextResponse } from "next/server";
-import { cookieOptions, readSignedValue, signValue } from "@/auth/cookies";
+import { cookieOptions, hostCookie, readSignedValue, signValue } from "@/auth/cookies";
 
 /**
  * Holds what the confirmation page shows of the order just placed, signed like `store_cart` (the signature proves the
  * store issued it; it does not hide it). The guest has no other way to read the order (decision P7).
  */
-export const CONFIRMATION_COOKIE = "store_order_confirmation";
+export const CONFIRMATION_COOKIE = hostCookie("store_order_confirmation");
 export const CONFIRMATION_COOKIE_MAX_AGE_SECONDS = 60 * 60;
 
 /**

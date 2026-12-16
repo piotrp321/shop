@@ -74,7 +74,7 @@ interface ImportJobs
      *
      * @return list<ImportJob>
      */
-    public function page(?string $staffId, array $types, ?ExportListCursor $after, int $limit): array;
+    public function page(?string $staffId, array $types, ?string $status, ?ExportListCursor $after, int $limit): array;
 
     /**
      * @return list<string> the ids of jobs expired at the moment (R2), at most $limit, the oldest first

@@ -96,6 +96,24 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('A returned order of the generator has no correction of its return (orders): '.$number);
     }
 
+    public function testItListsADocumentWithTheKsefStateOfAnotherDate(): void
+    {
+        $this->allSteps();
+        $document = $this->text($this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE kind = 'VAT' AND ksef_status = 'accepted' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET ksef_status = 'off', ksef_reference = NULL, ksef_number = NULL, ksef_accepted_at = NULL WHERE number = ?", [$document]);
+
+        $this->assertViolation('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents): '.$document);
+    }
+
+    public function testItListsADocumentAfterKsefInAnotherStateThanAccepted(): void
+    {
+        $this->allSteps();
+        $document = $this->text($this->connection()->fetchOne("SELECT number FROM invoicing_invoice WHERE kind = 'VAT' AND ksef_status = 'accepted' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE invoicing_invoice SET ksef_status = 'rejected' WHERE number = ?", [$document]);
+
+        $this->assertViolation('A document of the generator has not the KSeF state of its date (off before KSeF was turned on, accepted with a reference and a number after) (documents): '.$document);
+    }
+
     public function testItListsASeriesWithAGap(): void
     {
         $this->allSteps();
@@ -105,24 +123,13 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('A series of documents has a gap, a repeated number or a number not of its series and sequence (series): '.$series);
     }
 
-    public function testAnOrderWithItsDeliveryInItsTotalsPasses(): void
-    {
-        $this->allSteps();
-        $number = $this->unpaidOrder();
-        $this->connection()->executeStatement("UPDATE ordering_order SET delivery_method_id = gen_random_uuid(), delivery_method_name = 'Kurier', delivery_gross = 1999, delivery_net = 1625, delivery_vat = 374, total_net = total_net + 1625, total_vat = total_vat + 374, total_gross = total_gross + 1999 WHERE number = ?", [$number]);
-
-        $tester = $this->verify();
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
-    }
-
     /**
-     * @return iterable<string, array{string}> the change of an order with a delivery that its totals do not follow
+     * @return iterable<string, array{string}> the change of the delivery of an order that its totals do not follow
      */
     public static function deliveriesNotInTheTotals(): iterable
     {
-        yield 'a delivery not added' => ["UPDATE ordering_order SET delivery_method_id = gen_random_uuid(), delivery_method_name = 'Kurier', delivery_gross = 1999, delivery_net = 1625, delivery_vat = 374 WHERE number = ?"];
-        yield 'the net and the VAT of the delivery apart from the totals' => ["UPDATE ordering_order SET delivery_method_id = gen_random_uuid(), delivery_method_name = 'Kurier', delivery_gross = 1999, delivery_net = 1625, delivery_vat = 374, total_net = total_net + 1626, total_vat = total_vat + 373, total_gross = total_gross + 1999 WHERE number = ?"];
+        yield 'a delivery not added to the totals' => ['UPDATE ordering_order SET delivery_gross = delivery_gross + 1999, delivery_net = delivery_net + 1625, delivery_vat = delivery_vat + 374 WHERE number = ?'];
+        yield 'the net and the VAT of the delivery apart from the totals' => ['UPDATE ordering_order SET delivery_net = delivery_net + 1, delivery_vat = delivery_vat - 1 WHERE number = ?'];
     }
 
     #[DataProvider('deliveriesNotInTheTotals')]
@@ -136,11 +143,91 @@ final class OrderVerifyTest extends KernelTestCase
     }
 
     /**
-     * A generated order without a payment (whose total no payment has to match).
+     * A generated order without a payment (whose total no payment has to match) and with a delivery cost.
      */
     private function unpaidOrder(): string
     {
-        return $this->text($this->connection()->fetchOne('SELECT number FROM ordering_order WHERE paid_at IS NULL ORDER BY number LIMIT 1'));
+        return $this->text($this->connection()->fetchOne('SELECT number FROM ordering_order WHERE paid_at IS NULL AND delivery_gross > 0 ORDER BY number LIMIT 1'));
+    }
+
+    public function testItListsAnOrderWhosePaymentStateIsNotTheOneItsStatusAndItsRefundsGive(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("UPDATE ordering_order SET payment_state = 'refunded' WHERE number = ?", [$number]);
+
+        $this->assertViolation('The payment state of an order is not the one its status, payment and refunds give: '.$number);
+    }
+
+    public function testItListsAReturnedOrderWhoseRefundIsNotTransferredButWhosePaymentStateIsRefunded(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id WHERE r.refund_completed_at IS NULL ORDER BY o.number LIMIT 1'));
+        $this->connection()->executeStatement("UPDATE ordering_order SET payment_state = 'refunded' WHERE number = ?", [$number]);
+
+        $this->assertViolation('The payment state of an order is not the one its status, payment and refunds give: '.$number);
+    }
+
+    public function testItListsALineWithoutTheSkuOfItsVariant(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o ORDER BY o.number LIMIT 1 OFFSET 20'));
+        $this->connection()->executeStatement("UPDATE ordering_order_line SET sku = 'OTHER-1' WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND position = 0", [$number]);
+
+        $this->assertViolation('A line of an order of the generator has not the SKU of its variant: '.$number);
+    }
+
+    public function testItListsAnOrderWhoseDeliverySharesAreNotItsDelivery(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT number FROM ordering_order WHERE delivery_gross > 0 ORDER BY number LIMIT 1'));
+        $this->connection()->executeStatement('DELETE FROM ordering_order_delivery_vat WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
+
+        $this->assertViolation('The delivery of an order is not the sum of its shares by VAT rate (or a share has a rate no line has): '.$number);
+    }
+
+    public function testItListsTheRequestsOfAnOrderNotNumberedInTheOrderTheyCameIn(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o JOIN ordering_return_request r ON r.order_id = o.id WHERE r.sequence = 2 ORDER BY o.number LIMIT 1'));
+        $this->connection()->executeStatement("UPDATE ordering_return_request SET submitted_at = (SELECT p.submitted_at - interval '1 hour' FROM ordering_return_request p WHERE p.order_id = ordering_return_request.order_id AND p.sequence = 1)
+            WHERE sequence = 2 AND order_id = (SELECT id FROM ordering_order WHERE number = ?)", [$number]);
+
+        $this->assertViolation('The requests of an order of the generator are not numbered in the order they were submitted: '.$number);
+    }
+
+    public function testItListsARefundThatIsNotTheGrossTotalOfTheOrder(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne('SELECT o.number FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id ORDER BY o.number LIMIT 1'));
+        $this->connection()->executeStatement('UPDATE ordering_order_return SET refund_amount = refund_amount - 1 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
+
+        $this->assertViolation('A refund of an order of the generator is not its gross total (a cancellation) or the value of its returned pieces (the returns): '.$number);
+    }
+
+    /**
+     * @return iterable<string, array{string}> the change of an order whose delivery breaks the rules of its method and status
+     */
+    public static function inconsistentDeliveries(): iterable
+    {
+        $shipped = 'o.shipped_at IS NOT NULL AND o.delivery_tracking_url_template IS NOT NULL AND o.pickup_point IS NULL';
+        yield 'no delivery method' => ['UPDATE ordering_order SET delivery_method_id = NULL, delivery_method_name = NULL, delivery_tracking_url_template = NULL, tracking_number = NULL WHERE number = (SELECT o.number FROM ordering_order o WHERE o.delivery_gross = 0 AND o.pickup_point IS NULL ORDER BY o.number LIMIT 1) RETURNING number'];
+        yield 'a tracking number of a shape Ordering refuses' => ["UPDATE ordering_order SET tracking_number = 'two words' WHERE number = (SELECT o.number FROM ordering_order o WHERE $shipped ORDER BY o.number LIMIT 1) RETURNING number"];
+        yield 'a tracking number of a method without a template' => ["UPDATE ordering_order SET tracking_number = 'DEMO-1' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND o.delivery_tracking_url_template IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
+        yield 'a pickup point without billing details' => ['UPDATE ordering_order SET billing_details = NULL WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number'];
+        yield 'a courier order with billing details of a person' => ['UPDATE ordering_order SET billing_details = \'{"type": "person", "name": "Jan Kowalski", "nip": null, "street": "ul. Polna 1", "postalCode": "00-001", "city": "Warszawa"}\' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number'];
+        yield 'a courier order with a company without a valid NIP' => ["UPDATE ordering_order SET billing_details = jsonb_build_object('type', 'company', 'name', 'Firma', 'nip', '12', 'street', 'ul. Polna 1', 'postalCode', '00-001', 'city', 'Warszawa') WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
+        yield 'a pickup point without its city' => ["UPDATE ordering_order SET pickup_point = pickup_point - 'city' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number"];
+        yield 'an order to an address without its street' => ["UPDATE ordering_order SET street = NULL, postal_code = NULL, city = NULL, pickup_point = '{}' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
+    }
+
+    #[DataProvider('inconsistentDeliveries')]
+    public function testItListsAnOrderWhoseDeliveryDoesNotFitItsMethodAndStatus(string $sql): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne($sql));
+
+        $this->assertViolation('An order of the generator has no delivery method, or its pickup point, shipping address, billing details or tracking number do not fit its method and status: '.$number);
     }
 
     public function testItListsAPaidOrderWithoutAPaymentOfItsTotal(): void
@@ -207,7 +294,7 @@ final class OrderVerifyTest extends KernelTestCase
     {
         $this->allSteps();
         $id = $this->connection()->fetchOne("SELECT id FROM ordering_order o WHERE status = 'delivered' AND discount_code IS NULL AND placed_at < now() - interval '200 days' AND NOT EXISTS (SELECT 1 FROM ordering_return_request r WHERE r.order_id = o.id) AND NOT EXISTS (SELECT 1 FROM ordering_order_return t WHERE t.order_id = o.id) ORDER BY number LIMIT 1");
-        foreach (['ordering_order_line', 'ordering_order_status_change', 'payment_payment'] as $table) {
+        foreach (['ordering_order_line', 'ordering_order_delivery_vat', 'ordering_order_status_change', 'payment_payment'] as $table) {
             $this->connection()->executeStatement('DELETE FROM '.$table.' WHERE order_id = ?', [$id]);
         }
         $this->connection()->executeStatement('DELETE FROM ordering_order WHERE id = ?', [$id]);

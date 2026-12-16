@@ -30,13 +30,6 @@ interface AccountDirectory
     public function groupMembers(string $groupId, int $first, int $max): array;
 
     /**
-     * One page of the ids of the accounts with the realm role, in a stable order.
-     *
-     * @return list<string>
-     */
-    public function roleMembers(string $role, int $first, int $max): array;
-
-    /**
      * @return list<string>|null the ids of the groups of the account, null when it does not exist
      */
     public function groupsOf(string $userId): ?array;

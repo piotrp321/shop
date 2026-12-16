@@ -67,6 +67,41 @@ export function withQuery(path: string, query: Record<string, string | string[] 
   return search ? `${path}?${search}` : path;
 }
 
+/**
+ * The values of a repeated query parameter of the request, in the order they came; empty ones (a form sends every field)
+ * and an absent parameter give none.
+ */
+export function repeated(value: string | string[] | undefined): string[] {
+  return (Array.isArray(value) ? value : [value]).filter((item): item is string => item !== undefined && item !== "");
+}
+
+/**
+ * The brands and the parameters of the filters of a listing as they stand in the address: `marka=<brand>` and
+ * `parametr=<name>:<value>`, both repeated. A parameter is the token `<name>:<value>` the API takes as it is, split on
+ * its first colon, so the name cannot hold a colon and the value can. The only place that writes and reads them.
+ */
+export type ListingFilterParams = { brands: string[]; parameters: string[] };
+
+export function readFilterParams(query: Record<string, string | string[] | undefined>): ListingFilterParams {
+  return { brands: repeated(query.marka), parameters: repeated(query.parametr) };
+}
+
+export function appendFilterParams(params: URLSearchParams, { brands, parameters }: ListingFilterParams): void {
+  for (const brand of brands) params.append("marka", brand);
+  for (const parameter of parameters) params.append("parametr", parameter);
+}
+
+/** The token of a parameter filter, or `null` for a name the token cannot carry (one with a colon). */
+export function parameterToken(name: string, value: string): string | null {
+  return name.includes(":") ? null : `${name}:${value}`;
+}
+
+/** The name and the value of a parameter token (split on the first colon); a token without a colon is all name. */
+export function splitParameterToken(token: string): { name: string; value: string } {
+  const colon = token.indexOf(":");
+  return colon < 0 ? { name: token, value: "" } : { name: token.slice(0, colon), value: token.slice(colon + 1) };
+}
+
 /** A slug of a category (`CategorySlug` in the API). */
 const CATEGORY_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** The depth of the category tree (`CategoryTree::MAX_DEPTH` in the API). */

@@ -136,37 +136,6 @@ final class DeliveryMethodTest extends TestCase
         self::assertSame(2, $method->version());
     }
 
-    /**
-     * @return iterable<string, array{int, ?int, int, int, ?int}>
-     */
-    public static function costs(): iterable
-    {
-        yield 'no threshold' => [1999, null, 1_000_000, 1999, null];
-        yield 'below the threshold' => [1999, 29_900, 24_999, 1999, 4901];
-        yield 'one grosz below the threshold' => [1999, 29_900, 29_899, 1999, 1];
-        yield 'at the threshold' => [1999, 29_900, 29_900, 0, null];
-        yield 'above the threshold' => [1999, 29_900, 50_000, 0, null];
-        yield 'a free method below its threshold' => [0, 29_900, 100, 0, null];
-        yield 'a free method without a threshold' => [0, null, 0, 0, null];
-        yield 'no goods' => [1999, 29_900, 0, 1999, 29_900];
-    }
-
-    #[DataProvider('costs')]
-    public function testTheCostIsZeroFromTheThresholdAndTheMissingAmountOnlyWhenTheCostIsNot(int $price, ?int $freeFrom, int $goods, int $cost, ?int $missing): void
-    {
-        $method = DeliveryMethods::stored(price: $price, freeFrom: $freeFrom);
-
-        self::assertSame($cost, $method->costFor($goods));
-        self::assertSame($missing, $method->missingToFreeFor($goods));
-    }
-
-    public function testNegativeGoodsAreALogicError(): void
-    {
-        $this->expectException(\InvalidArgumentException::class);
-
-        DeliveryMethods::stored()->costFor(-1);
-    }
-
     private function create(bool $active, int $activeMethods, ?\DateTimeImmutable $now = null): DeliveryMethod
     {
         return DeliveryMethod::create(

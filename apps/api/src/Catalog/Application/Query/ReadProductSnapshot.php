@@ -19,6 +19,7 @@ final readonly class ReadProductSnapshot
      * @param string|null               $status     `draft` or `published`
      * @param array<string, mixed>|null $cursor
      * @param positive-int              $limit
+     * @param BackofficeOfferFilter     $offer      the offer filters of the product list
      */
     public function __construct(
         public ?string $term,
@@ -27,6 +28,7 @@ final readonly class ReadProductSnapshot
         public bool $withoutImages,
         public ?array $cursor,
         public int $limit,
+        public BackofficeOfferFilter $offer = new BackofficeOfferFilter(),
     ) {
     }
 }

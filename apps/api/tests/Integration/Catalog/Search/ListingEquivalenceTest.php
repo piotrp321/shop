@@ -105,13 +105,45 @@ final class ListingEquivalenceTest extends TestCase
         $differences = [];
         foreach ($criteria as $label => $one) {
             $expected = $oracle->listing($one);
-            $actual = ListingOracle::shape($search->search($one));
+            $actual = ListingOracle::shape($search->search($one), $search->facets($one));
+            if (null !== $termsSize) {
+                // Past the size of terms over `attrs` the ranking of the unselected parameters is approximate (spec,
+                // "Ryzyka"): the names may differ, the values of a name listed in both and the selected ones may not.
+                [$expected, $actual] = self::withoutApproximateParameters($expected, $actual, $one);
+            }
             if ($expected !== $actual) {
                 $differences[] = ['criteria' => $label, 'expected' => $expected, 'actual' => $actual];
             }
         }
 
         self::assertSame([], \array_slice($differences, 0, self::SHOWN), \sprintf('%d of %d criteria differ from the model of the spec.', \count($differences), \count($criteria)));
+    }
+
+    /**
+     * @param array<string, mixed> $expected
+     * @param array<string, mixed> $actual
+     *
+     * @return array{array<string, mixed>, array<string, mixed>}
+     */
+    private static function withoutApproximateParameters(array $expected, array $actual, ProductSearchCriteria $criteria): array
+    {
+        $selected = array_map(strval(...), array_keys($criteria->parameters));
+        $expectedFacets = \is_array($expected['parameters']) ? $expected['parameters'] : [];
+        $expectedNames = array_column($expectedFacets, 0);
+        $kept = [];
+        foreach (\is_array($actual['parameters']) ? $actual['parameters'] : [] as $facet) {
+            if (\is_array($facet) && (\in_array($facet[0], $selected, true) || \in_array($facet[0], $expectedNames, true))) {
+                $kept[] = $facet;
+            }
+        }
+        $actual['parameters'] = $kept;
+        $keptNames = array_column($kept, 0);
+        $expected['parameters'] = array_values(array_filter(
+            $expectedFacets,
+            static fn (mixed $facet): bool => \is_array($facet) && \in_array($facet[0], $keptNames, true),
+        ));
+
+        return [$expected, $actual];
     }
 
     /**

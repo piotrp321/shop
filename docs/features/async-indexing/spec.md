@@ -154,6 +154,12 @@ IndexDocuments {
   (zob. niżej); wczytuje migawki jednym zapytaniem (`ProductSearchSource::findMany`, ta sama definicja zapytania co `page`
   i `find`), woła `ProductBatchIndexer::write(target_index, …)` i rozlicza paczkę w rejestrze. Rozmiar wiadomości: UUID
   to 36 znaków, paczka 500 to około 20 KB, 5000 około 200 KB.
+- `ProductRefreshIndexer` (Catalog, typ `product-refresh`): paczka odświeżenia cen produktów poddrzewa kategorii po starcie
+  albo końcu promocji kategorii (`docs/features/promotions/spec.md`, R9). Nie należy do przebiegu przebudowy indeksu:
+  wiadomości `IndexDocuments` typu `product-refresh` (1–500 identyfikatorów, inaczej błąd trwały) wysyła krok przebiegu
+  `catalog_category_reindex` z `price_refresh = true` (po 5000 id poddrzewa z indeksu na krok, paczkami po 500, na
+  transport `indexing`). Konsument woła `ProductIndexing::reindexMany` na żywym indeksie (`external_gte`: nowszy dokument
+  zostaje) i `invalidateProducts`; błąd przejściowy jest ponawiany, trwały błąd indeksu idzie od razu do `failed`.
 
 ### Rozmiar paczki
 
@@ -281,8 +287,8 @@ i skróty plików wydanych wersji (pliku wydanej wersji się nie edytuje). Indek
 kodu w wersji 2 nie jest bieżący: `setup` zgłasza go jako nieaktualny, a przebieg na nim kończy się jak na indeksie innej
 wersji. Indeks jest bieżący, gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Wersja 2 to pola listy
 produktów panelu (`name_order`, `updated_at`, `has_images`, `product_version`). Wzorzec przypina to, co Elasticsearch
-przechowuje w `_source`, czyli dokument z `source()` bez pól z `_source.excludes` mapowania (`name_order` jest tylko
-w doc values i ma własne testy). Sprawdzają to:
+przechowuje w `_source`, czyli dokument z `source()` bez pól z `_source.excludes` mapowania (klucze sortu, tokeny
+i ceny do filtra są tylko w indeksie i doc values i mają własne testy). Sprawdzają to:
 - `setup` przy aktywnym przebiegu (wyżej): wdrożenie, które nie potwierdza indeksu przebiegu, odmawia, więc kod innej
   wersji nie pracuje obok przebiegu;
 - paczka, przed zapisem: indeks docelowy przebiegu innej wersji kończy przebieg `failed` (warunkowo, tylko z `producing`
@@ -599,8 +605,8 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     `workers.indexing.rebuildReplicas` 12 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
-    („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
-    reindeks + unieważnienie): każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE.
+    („Wsadowe odświeżanie produktów”). Promocję wariantów i produkt obsługuje się nadal po jednej wiadomości (para handlerów
+    reindeks + unieważnienie); promocja kategorii idzie paczkami `product-refresh`: każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE.
   - Unieważnienie idzie po zapisie do indeksu, ale bez czekania na jego odświeżenie (1 s): drugi PURGE po 30 s
     i okno listingów (30 s) usuwają stronę wyrenderowaną w tym oknie ze starą ceną. Dotyczy to także wsadu cen
     i stanów.

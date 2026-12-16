@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { Download, FileCheck, FileCode, Mail, Pencil, Printer, RefreshCw } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
+import { can } from "@/auth/permissions";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import FormSection from "@/components/FormSection.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -17,6 +19,7 @@ import { type InvoiceFile, NOT_FOUND_MESSAGE, useInvoiceDetail } from "@/invoice
 import { focusAfterAction } from "@/lib/focus";
 import { nameOrRemoved, REMOVED_NAME } from "@/lib/personalData";
 import { formatDateTime, formatMoney, formatRate } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
 
 /**
  * The card of a document (docs/features/invoicing/spec.md, F15): the copy of the document, its state in KSeF, the
@@ -25,6 +28,10 @@ import { formatDateTime, formatMoney, formatRate } from "@/prices/format";
 const route = useRoute();
 const invoiceId = () => String(route.params.invoiceId);
 const detail = useInvoiceDetail(invoiceId);
+const auth = useAuthStore();
+// The link to the card of the customer is for the roles that open it (the route checks it again).
+const seesOrders = computed(() => can(auth.staff, "orders.view"));
+const showCustomerLink = computed(() => invoice.value?.customerId != null && can(auth.staff, "customers.view"));
 const { invoice, loading, error, forbidden, notFound, busy } = detail;
 
 const HEAD = "px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase";
@@ -45,7 +52,7 @@ const title = computed(() => {
   return error.value ? "Nie udało się wczytać dokumentu" : "Dokument";
 });
 const crumbs = computed(() => [
-  { label: "Zamówienia", to: { name: "orders" } },
+  seesOrders.value ? { label: "Zamówienia", to: { name: "orders" } } : { label: "Zamówienia" },
   { label: "Faktury", to: { name: "invoices" } },
   { label: invoice.value?.number ?? "Dokument" },
 ]);
@@ -92,6 +99,38 @@ async function download(kind: InvoiceFile): Promise<void> {
     return;
   }
   saveFile(result.file, result.fileName);
+}
+
+/** How long the address of the printed PDF lives: the tab has long loaded it, and the viewer prints from its own copy. */
+const PRINT_URL_LIFETIME_MS = 60_000;
+
+/**
+ * „Drukuj”: the tab is opened at the click (a popup the browser allows only in the handler of a click), the PDF is read
+ * with the same request as „Pobierz PDF” and shown in that tab from a `blob:` address, where the browser prints it. A
+ * failure closes the tab and is said next to the buttons.
+ */
+async function print(): Promise<void> {
+  if (downloading.value !== null) {
+    return;
+  }
+  const tab = window.open("", "_blank");
+  fileError.value = null;
+  if (tab === null) {
+    fileError.value = "Przeglądarka zablokowała nową kartę. Zezwól tej stronie na wyskakujące okna albo pobierz PDF.";
+    return;
+  }
+  tab.opener = null;
+  downloading.value = "pdf";
+  const result = await detail.file("pdf");
+  downloading.value = null;
+  if ("error" in result) {
+    tab.close();
+    fileError.value = result.error;
+    return;
+  }
+  const url = URL.createObjectURL(result.file);
+  tab.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), PRINT_URL_LIFETIME_MS);
 }
 
 // The email and the KSeF retry: a confirmation whose refusal is said in the dialog.
@@ -238,52 +277,105 @@ function correctionClosed(): void {
       class="h-80 w-full"
     />
 
-    <!-- From 1280 px two columns: the document on the left, the side column of 320 px on the right. Below that one
-         column with the side one above, which is the order of the source (and of Tab), as in the order details. -->
+    <!-- The grid of Paces from 1280 px: the document of three quarters on the left, the side cards of one quarter on the
+         right. Below that one column with the side one above, which is the order of the source (and of Tab), as in the
+         order details. -->
     <div
       v-if="invoice"
-      class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start"
+      class="grid gap-3 xl:grid-cols-4 xl:items-start"
     >
       <div
         data-testid="invoice-side"
-        class="flex min-w-0 flex-col gap-3 xl:col-start-2 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-start-4 xl:row-start-1"
       >
         <FormSection
           ref="actionsCard"
           title="Pliki i akcje"
         >
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-col gap-2.5">
+            <Button
+              type="button"
+              class="w-full"
+              data-testid="print"
+              :aria-disabled="downloading !== null ? 'true' : undefined"
+              @click="print"
+            >
+              <Printer aria-hidden="true" />
+              Drukuj
+            </Button>
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              class="w-full"
               data-testid="download-pdf"
               :aria-disabled="downloading !== null ? 'true' : undefined"
               @click="download('pdf')"
             >
+              <Download aria-hidden="true" />
               Pobierz PDF
             </Button>
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              class="w-full"
               data-testid="download-xml"
               :aria-disabled="downloading !== null ? 'true' : undefined"
               @click="download('xml')"
             >
+              <FileCode aria-hidden="true" />
               Pobierz XML
             </Button>
             <Button
               v-if="invoice.actions.downloadUpo"
               type="button"
               variant="outline"
-              size="sm"
+              class="w-full"
               data-testid="download-upo"
               :aria-disabled="downloading !== null ? 'true' : undefined"
               @click="download('upo')"
             >
+              <FileCheck aria-hidden="true" />
               Pobierz UPO
             </Button>
+            <template v-if="hasActions">
+              <Button
+                v-if="invoice.actions.resendEmail"
+                type="button"
+                variant="outline"
+                class="w-full"
+                data-testid="resend-email"
+                :aria-disabled="busy ? 'true' : undefined"
+                @click="ask('email')"
+              >
+                <Mail aria-hidden="true" />
+                Wyślij ponownie e-mail
+              </Button>
+              <Button
+                v-if="invoice.actions.retryKsef"
+                type="button"
+                variant="outline"
+                class="w-full"
+                data-testid="retry-ksef"
+                :aria-disabled="busy ? 'true' : undefined"
+                @click="ask('ksef')"
+              >
+                <RefreshCw aria-hidden="true" />
+                Ponów wysyłkę do KSeF
+              </Button>
+              <Button
+                v-if="invoice.actions.correctBuyer"
+                ref="correctionButton"
+                type="button"
+                variant="outline"
+                class="w-full"
+                data-testid="correct-buyer"
+                :aria-disabled="busy ? 'true' : undefined"
+                @click="startCorrection"
+              >
+                <Pencil aria-hidden="true" />
+                Popraw dane nabywcy
+              </Button>
+            </template>
           </div>
           <!-- Always in the page, so that the refusal is read when it appears; without one it takes no space. -->
           <p
@@ -294,45 +386,6 @@ function correctionClosed(): void {
           >
             {{ fileError ?? "" }}
           </p>
-          <div
-            v-if="hasActions"
-            class="flex flex-col items-start gap-2 border-t border-separator pt-4"
-          >
-            <Button
-              v-if="invoice.actions.resendEmail"
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="resend-email"
-              :aria-disabled="busy ? 'true' : undefined"
-              @click="ask('email')"
-            >
-              Wyślij ponownie e-mail
-            </Button>
-            <Button
-              v-if="invoice.actions.retryKsef"
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="retry-ksef"
-              :aria-disabled="busy ? 'true' : undefined"
-              @click="ask('ksef')"
-            >
-              Ponów wysyłkę do KSeF
-            </Button>
-            <Button
-              v-if="invoice.actions.correctBuyer"
-              ref="correctionButton"
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="correct-buyer"
-              :aria-disabled="busy ? 'true' : undefined"
-              @click="startCorrection"
-            >
-              Popraw dane nabywcy
-            </Button>
-          </div>
         </FormSection>
 
         <FormSection title="KSeF">
@@ -345,12 +398,12 @@ function correctionClosed(): void {
             </dt>
             <dd>{{ ksef?.label }}</dd>
             <template v-if="invoice.ksef.number">
-              <dt class="text-muted-foreground">
+              <dt class="col-span-2 text-muted-foreground">
                 Numer KSeF
               </dt>
               <dd
                 data-testid="ksef-number"
-                class="min-w-0 break-all"
+                class="col-span-2 -mt-1 min-w-0 break-all"
               >
                 {{ invoice.ksef.number }}
               </dd>
@@ -364,12 +417,12 @@ function correctionClosed(): void {
               </dd>
             </template>
             <template v-if="invoice.ksef.reference">
-              <dt class="text-muted-foreground">
+              <dt class="col-span-2 text-muted-foreground">
                 Numer referencyjny
               </dt>
               <dd
                 data-testid="ksef-reference"
-                class="min-w-0 break-all"
+                class="col-span-2 -mt-1 min-w-0 break-all"
               >
                 {{ invoice.ksef.reference }}
               </dd>
@@ -420,113 +473,154 @@ function correctionClosed(): void {
 
       <div
         data-testid="invoice-main"
-        class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1"
+        class="flex min-w-0 flex-col gap-3 xl:col-span-3 xl:col-start-1 xl:row-start-1"
       >
-        <FormSection title="Dokument">
-          <dl
-            data-testid="document"
-            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
-          >
-            <dt class="text-muted-foreground">
-              Zamówienie
-            </dt>
-            <dd>
-              <RouterLink
-                data-testid="order-link"
-                class="rounded-sm text-interface underline underline-offset-4"
-                :to="{ name: 'order-detail', params: { orderId: invoice.orderId } }"
-              >
-                {{ invoice.orderNumber }}
-              </RouterLink>
-            </dd>
-            <dt class="text-muted-foreground">
-              Data wystawienia
-            </dt>
-            <dd data-testid="issued-at">
-              {{ formatDateTime(invoice.issuedAt) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              Data sprzedaży
-            </dt>
-            <dd data-testid="sale-date">
-              {{ formatDay(invoice.saleDate) }}
-            </dd>
-            <template v-if="invoice.paidAt">
-              <dt class="text-muted-foreground">
-                Zapłacono
-              </dt>
-              <dd>{{ formatDateTime(invoice.paidAt) }}</dd>
-            </template>
-            <template v-if="invoice.corrected">
-              <dt class="text-muted-foreground">
-                Korygowany dokument
-              </dt>
-              <dd>
-                <RouterLink
-                  data-testid="corrected-link"
-                  class="rounded-sm break-all text-interface underline underline-offset-4"
-                  :to="{ name: 'invoice', params: { invoiceId: invoice.corrected.invoiceId } }"
-                >
-                  {{ invoice.corrected.number }}
-                </RouterLink>
-              </dd>
-            </template>
-            <template v-if="invoice.correctionReason">
-              <dt class="text-muted-foreground">
-                Przyczyna korekty
-              </dt>
-              <dd
-                data-testid="correction-reason"
-                class="min-w-0 break-words"
-              >
-                {{ invoice.correctionReason }}
-              </dd>
-            </template>
-          </dl>
-        </FormSection>
-
-        <div class="grid gap-3 md:grid-cols-2">
-          <FormSection title="Sprzedawca">
-            <address
-              data-testid="seller"
-              class="text-sm break-words not-italic"
+        <!-- One document in the layout of the PDF: the header, the parties and the dates, the lines, the rates and the totals. -->
+        <section
+          aria-labelledby="invoice-document-heading"
+          data-testid="invoice-document"
+          class="flex flex-col gap-6 rounded-lg bg-card p-5 text-card-foreground md:p-7.5"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-separator pb-5">
+            <h2
+              id="invoice-document-heading"
+              class="text-base font-semibold text-heading"
             >
-              <span class="block font-semibold">{{ invoice.seller.name }}</span>
-              <span class="block">NIP {{ invoice.seller.nip }}</span>
-              <span class="block">{{ invoice.seller.street }}</span>
-              <span class="block">{{ invoice.seller.postalCode }} {{ invoice.seller.city }}</span>
-            </address>
-          </FormSection>
-          <FormSection title="Nabywca">
+              {{ documentKindLabel(invoice.kind, invoice.correctionKind) }}
+            </h2>
             <p
-              v-if="invoice.buyer.type === 'removed'"
-              data-testid="buyer"
-              class="text-sm text-muted-foreground"
+              data-testid="document-number"
+              class="text-lg font-bold break-all text-heading"
             >
-              {{ REMOVED_NAME }}
+              {{ invoice.number }}
             </p>
-            <address
-              v-else
-              data-testid="buyer"
-              class="text-sm break-words not-italic"
-            >
-              <span class="block font-semibold">{{ nameOrRemoved(invoice.buyer.name) }}</span>
-              <span
-                v-if="invoice.buyer.nip"
-                class="block"
-              >NIP {{ invoice.buyer.nip }}</span>
-              <span class="block">{{ invoice.buyer.street }}</span>
-              <span class="block">{{ invoice.buyer.postalCode }} {{ invoice.buyer.city }}</span>
-              <span
-                v-if="invoice.buyerEmail"
-                data-testid="buyer-email"
-                class="mt-1 block"
-              >{{ invoice.buyerEmail }}</span>
-            </address>
-          </FormSection>
-        </div>
+          </div>
 
-        <FormSection title="Pozycje">
+          <div class="grid gap-6 md:grid-cols-3">
+            <div>
+              <h3 class="mb-2.5 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
+                Sprzedawca
+              </h3>
+              <address
+                data-testid="seller"
+                class="text-sm break-words not-italic"
+              >
+                <span class="block font-semibold">{{ invoice.seller.name }}</span>
+                <span class="block">NIP {{ invoice.seller.nip }}</span>
+                <span class="block">{{ invoice.seller.street }}</span>
+                <span class="block">{{ invoice.seller.postalCode }} {{ invoice.seller.city }}</span>
+              </address>
+            </div>
+            <div>
+              <h3 class="mb-2.5 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
+                Nabywca
+              </h3>
+              <p
+                v-if="invoice.buyer.type === 'removed'"
+                data-testid="buyer"
+                class="text-sm text-muted-foreground"
+              >
+                {{ REMOVED_NAME }}
+              </p>
+              <address
+                v-else
+                data-testid="buyer"
+                class="text-sm break-words not-italic"
+              >
+                <span class="block font-semibold">{{ nameOrRemoved(invoice.buyer.name) }}</span>
+                <span
+                  v-if="invoice.buyer.nip"
+                  class="block"
+                >NIP {{ invoice.buyer.nip }}</span>
+                <span class="block">{{ invoice.buyer.street }}</span>
+                <span class="block">{{ invoice.buyer.postalCode }} {{ invoice.buyer.city }}</span>
+                <span
+                  v-if="invoice.buyerEmail"
+                  data-testid="buyer-email"
+                  class="mt-1 block"
+                >{{ invoice.buyerEmail }}</span>
+              </address>
+              <RouterLink
+                v-if="showCustomerLink"
+                data-testid="customer-link"
+                class="mt-2 inline-block rounded-sm text-sm text-interface underline underline-offset-4"
+                :to="{ name: 'customer', params: { customerId: invoice.customerId as string } }"
+              >
+                Karta klienta
+              </RouterLink>
+            </div>
+            <div>
+              <h3 class="mb-2.5 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
+                Daty i zamówienie
+              </h3>
+              <dl
+                data-testid="document"
+                class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+              >
+                <dt class="text-muted-foreground">
+                  Zamówienie
+                </dt>
+                <dd>
+                  <RouterLink
+                    v-if="seesOrders"
+                    data-testid="order-link"
+                    class="rounded-sm text-interface underline underline-offset-4"
+                    :to="{ name: 'order-detail', params: { orderId: invoice.orderId } }"
+                  >
+                    {{ invoice.orderNumber }}
+                  </RouterLink>
+                  <span
+                    v-else
+                    data-testid="order-number"
+                  >{{ invoice.orderNumber }}</span>
+                </dd>
+                <dt class="text-muted-foreground">
+                  Data wystawienia
+                </dt>
+                <dd data-testid="issued-at">
+                  {{ formatDateTime(invoice.issuedAt) }}
+                </dd>
+                <dt class="text-muted-foreground">
+                  Data sprzedaży
+                </dt>
+                <dd data-testid="sale-date">
+                  {{ formatDay(invoice.saleDate) }}
+                </dd>
+                <template v-if="invoice.paidAt">
+                  <dt class="text-muted-foreground">
+                    Zapłacono
+                  </dt>
+                  <dd>{{ formatDateTime(invoice.paidAt) }}</dd>
+                </template>
+                <template v-if="invoice.corrected">
+                  <dt class="text-muted-foreground">
+                    Korygowany dokument
+                  </dt>
+                  <dd>
+                    <RouterLink
+                      data-testid="corrected-link"
+                      class="rounded-sm break-all text-interface underline underline-offset-4"
+                      :to="{ name: 'invoice', params: { invoiceId: invoice.corrected.invoiceId } }"
+                    >
+                      {{ invoice.corrected.number }}
+                    </RouterLink>
+                  </dd>
+                </template>
+                <template v-if="invoice.correctionReason">
+                  <dt class="text-muted-foreground">
+                    Przyczyna korekty
+                  </dt>
+                  <dd
+                    data-testid="correction-reason"
+                    class="min-w-0 break-words"
+                  >
+                    {{ invoice.correctionReason }}
+                  </dd>
+                </template>
+              </dl>
+            </div>
+          </div>
+
           <div
             role="region"
             aria-label="Pozycje dokumentu"
@@ -595,81 +689,83 @@ function correctionClosed(): void {
               </TableBody>
             </table>
           </div>
-          <div
-            role="region"
-            aria-label="Podsumowanie według stawek VAT"
-            tabindex="0"
-            class="overflow-x-auto"
-          >
-            <table
-              data-testid="rates"
-              class="w-full caption-bottom text-sm"
+          <div class="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+            <div
+              role="region"
+              aria-label="Podsumowanie według stawek VAT"
+              tabindex="0"
+              class="min-w-0 flex-1 overflow-x-auto"
             >
-              <TableHeader>
-                <TableRow class="hover:bg-transparent">
-                  <TableHead :class="HEAD">
-                    Stawka
-                  </TableHead>
-                  <TableHead :class="[HEAD, 'text-right']">
-                    Netto
-                  </TableHead>
-                  <TableHead :class="[HEAD, 'text-right']">
-                    VAT
-                  </TableHead>
-                  <TableHead :class="[HEAD, 'text-right']">
-                    Brutto
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow
-                  v-for="rate in invoice.rates"
-                  :key="rate.rateBp"
-                  data-testid="rate-row"
-                >
-                  <TableCell class="px-2 py-2 tabular-nums">
-                    {{ formatRate(rate.rateBp) }}
-                  </TableCell>
-                  <TableCell class="px-2 py-2 text-right whitespace-nowrap tabular-nums">
-                    {{ formatMoney(rate.net, invoice.currency) }}
-                  </TableCell>
-                  <TableCell class="px-2 py-2 text-right whitespace-nowrap tabular-nums">
-                    {{ formatMoney(rate.vat, invoice.currency) }}
-                  </TableCell>
-                  <TableCell class="px-2 py-2 text-right whitespace-nowrap tabular-nums">
-                    {{ formatMoney(rate.gross, invoice.currency) }}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </table>
+              <table
+                data-testid="rates"
+                class="w-full caption-bottom text-sm"
+              >
+                <TableHeader>
+                  <TableRow class="hover:bg-transparent">
+                    <TableHead :class="HEAD">
+                      Stawka
+                    </TableHead>
+                    <TableHead :class="[HEAD, 'text-right']">
+                      Netto
+                    </TableHead>
+                    <TableHead :class="[HEAD, 'text-right']">
+                      VAT
+                    </TableHead>
+                    <TableHead :class="[HEAD, 'text-right']">
+                      Brutto
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow
+                    v-for="rate in invoice.rates"
+                    :key="rate.rateBp"
+                    data-testid="rate-row"
+                  >
+                    <TableCell class="px-2 py-2 tabular-nums">
+                      {{ formatRate(rate.rateBp) }}
+                    </TableCell>
+                    <TableCell class="px-2 py-2 text-right whitespace-nowrap tabular-nums">
+                      {{ formatMoney(rate.net, invoice.currency) }}
+                    </TableCell>
+                    <TableCell class="px-2 py-2 text-right whitespace-nowrap tabular-nums">
+                      {{ formatMoney(rate.vat, invoice.currency) }}
+                    </TableCell>
+                    <TableCell class="px-2 py-2 text-right whitespace-nowrap tabular-nums">
+                      {{ formatMoney(rate.gross, invoice.currency) }}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </table>
+            </div>
+            <dl
+              class="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 shrink-0 text-sm"
+              data-testid="totals"
+            >
+              <dt class="text-muted-foreground">
+                Netto
+              </dt>
+              <dd class="text-right tabular-nums">
+                {{ formatMoney(invoice.totalNet, invoice.currency) }}
+              </dd>
+              <dt class="text-muted-foreground">
+                VAT
+              </dt>
+              <dd class="text-right tabular-nums">
+                {{ formatMoney(invoice.totalVat, invoice.currency) }}
+              </dd>
+              <dt class="font-bold">
+                Brutto
+              </dt>
+              <dd
+                data-testid="total-gross"
+                class="text-right font-bold tabular-nums"
+              >
+                {{ formatMoney(invoice.totalGross, invoice.currency) }}
+              </dd>
+            </dl>
           </div>
-          <dl
-            class="grid grid-cols-[auto_auto] gap-x-6 gap-y-1 self-end text-sm"
-            data-testid="totals"
-          >
-            <dt class="text-muted-foreground">
-              Netto
-            </dt>
-            <dd class="text-right tabular-nums">
-              {{ formatMoney(invoice.totalNet, invoice.currency) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              VAT
-            </dt>
-            <dd class="text-right tabular-nums">
-              {{ formatMoney(invoice.totalVat, invoice.currency) }}
-            </dd>
-            <dt class="font-bold">
-              Brutto
-            </dt>
-            <dd
-              data-testid="total-gross"
-              class="text-right font-bold tabular-nums"
-            >
-              {{ formatMoney(invoice.totalGross, invoice.currency) }}
-            </dd>
-          </dl>
-        </FormSection>
+        </section>
       </div>
     </div>
 

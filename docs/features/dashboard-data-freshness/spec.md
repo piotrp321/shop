@@ -4,17 +4,16 @@ Status: zaimplementowana. Ryzyko: FAST.
 
 ## Problem
 
-Ekrany panelu z danymi z `GET /api/v1/admin/dashboard` (`apps/admin`, `useDashboard`: pulpit `DashboardView.vue`
-i „Stan systemu” `SystemView.vue`) odświeżają dane co 30 s. Gdy odświeżenie się nie uda, zostają poprzednie dane
+Pulpit z `GET /api/v1/admin/dashboard` (`apps/admin`, `useDashboard`, `DashboardView.vue`) odświeża dane co 30 s.
+(„Stan systemu” ma własny `GET /api/v1/admin/system` i odświeżanie tylko ręczne: `docs/features/admin-design/spec.md`.) Gdy odświeżenie się nie uda, zostają poprzednie dane
 i komunikat błędu, ale pracownik nie wie, z której chwili są dane, więc „zielony” stan usług może być nieaktualny.
-Ekrany odpytują też API co 30 s w karcie, której nikt nie ogląda, a każde zapytanie uruchamia sondy usług (Postgres,
-Elasticsearch, RabbitMQ i inne).
+Pulpit odpytywał też API co 30 s w karcie, której nikt nie ogląda.
 
 ## Zachowanie
 
 Tylko panel (`apps/admin`). Bez zmian w API, kliencie TS i sklepie. Dotyczy pulpitu (kafle katalogu i karta
-„Ostatnie zamówienia”, odświeżana razem z nimi, ze stanem w swojej karcie; jej błąd też podaje czas pokazanych zamówień) oraz ekranu „Stan systemu”
-(`/system`), każdy z własnym `useDashboard` i tym samym `FreshnessBar`.
+„Ostatnie zamówienia”, odświeżana razem z nimi, ze stanem w swojej karcie; jej błąd też podaje czas pokazanych zamówień).
+`FreshnessBar` i napis „Dane z …” współdzieli też ekran „Stan systemu”.
 
 - Obok przycisku „Odśwież” widać czas ostatniego udanego pobrania danych: `Dane z <data, GG:MM:SS>` w czasie polskim
   niezależnie od strefy przeglądarki (`formatDateTime`, np. `Dane z 01.11.2026, 14:03:12`), kolorem `muted-foreground`,
@@ -39,5 +38,5 @@ Tylko panel (`apps/admin`). Bez zmian w API, kliencie TS i sklepie. Dotyczy pulp
 
 ## Zakres i ograniczenia
 
-- Bez zmian w zawartości kafli katalogu i ekranu „Stan systemu”.
+- Bez zmian w zawartości kafli katalogu.
 - Bez nowych zależności.

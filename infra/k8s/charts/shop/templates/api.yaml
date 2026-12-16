@@ -19,7 +19,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
 - name: ADMIN_URL
   value: {{ include "shop.url" (dict "root" . "sub" "admin") | quote }}
 - name: STORE_URL
-  value: {{ include "shop.url" (dict "root" . "sub" "") | quote }}
+  value: {{ include "shop.url" (dict "root" . "sub" .Values.global.storeSubdomain) | quote }}
 - name: GARAGE_S3_ENDPOINT
   value: http://garage:3900
 - name: IMAGES_BUCKET
@@ -35,8 +35,11 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
   value: shop
 - name: RABBITMQ_VHOST
   value: /
+# The URL carries no credentials; the password is ELASTICSEARCH_PASSWORD of the secret (shop.secretEnv).
 - name: ELASTICSEARCH_URL
   value: http://elasticsearch:9200
+- name: ELASTICSEARCH_USERNAME
+  value: shop
 # The refresh interval of the product index (SEARCH_REFRESH_INTERVAL of compose): setup, which the Job migrate runs, sets it on the
 # index that exists, so a change needs no rebuild.
 - name: SEARCH_REFRESH_INTERVAL
@@ -122,6 +125,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
     {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 4 }}
   resources:
     {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 4 }}
+    {{- include "shop.containerSecurity" . | nindent 2 }}
 {{- end }}
 
 {{- define "shop.api.container" -}}
@@ -141,13 +145,33 @@ ports:
   # The metrics of Caddy and FrankenPHP (docker/frankenphp/Caddyfile), read by Alloy; the Ingress routes only http.
   - name: metrics
     containerPort: 9180
+# Every probe goes to the server probes of the Caddyfile (port 8081): the same /health, outside the metrics of the requests of
+# clients and the access log.
 readinessProbe:
   httpGet:
     path: /health
-    port: 80
+    port: 8081
   periodSeconds: 5
   timeoutSeconds: 5
   failureThreshold: 20
+# A hung server is restarted (docs/features/ops-guards/spec.md, D10). /health checks no dependency, so a database or Redis that is down
+# restarts nothing. An overloaded API answered /health in up to 20 s (overload-protection, E2) and restarting pods under load would
+# make it worse, so one probe waits 25 s and a restart needs about 2 minutes without an answer in time. The start has 5 minutes
+# before the liveness probe counts.
+startupProbe:
+  httpGet:
+    path: /health
+    port: 8081
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8081
+  periodSeconds: 30
+  timeoutSeconds: 25
+  failureThreshold: 4
 {{- end }}
 
 {{/*
@@ -175,43 +199,43 @@ readinessProbe:
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "api" "ports" (list (dict "name" "http" "port" 80) (dict "name" "metrics" "port" 9180))) }}
 ---
-{{ include "shop.deployment" (dict "root" . "name" "api" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "api" "user" "api" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)
   "container" (include "shop.api.container" .)) }}
 ---
 {{- /* The relay of the outbox (Postgres) to RabbitMQ: it only forwards, so an event leaves the outbox in milliseconds whatever
 waits in the queues of RabbitMQ (docs/features/async-indexing/spec.md, D14). Needs the broker. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker-relay" "resources" "workerRelay" "replicas" .Values.workers.relay.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker-relay" "user" "api" "resources" "workerRelay" "replicas" .Values.workers.relay.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "outbox")))) }}
 ---
 {{- /* The events of RabbitMQ (events): the refresh of the search index, the purges of the caches, the stock records. A worker of
 its own, so that a backlog here never delays the relay of the outbox or an email. Needs the broker. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker" "replicas" .Values.workers.events.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker" "user" "api" "replicas" .Values.workers.events.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "events")))) }}
 ---
 {{- /* The emails of the orders (notifications), apart from the events of the catalog. Needs the broker and the mail server. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker-notifications" "resources" "workerNotifications" "replicas" .Values.workers.notifications.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker-notifications" "user" "api" "resources" "workerNotifications" "replicas" .Values.workers.notifications.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "notifications")))) }}
 ---
 {{- /* The commands that wait in Postgres, a worker each so that a backlog of one never delays the others and each scales apart
 (docs/features/csv-transfer/spec.md, W1). None waits for RabbitMQ or needs it. worker-payments: the webhook deliveries of the
 payment simulator. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker-payments" "resources" "workerPayments" "replicas" .Values.workers.payments.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker-payments" "user" "api" "resources" "workerPayments" "replicas" .Values.workers.payments.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "payment_simulator")))) }}
 ---
 {{- /* worker-scheduled: the messages delayed to a moment of a schedule, the expiry of unpaid orders and the promotion boundaries
 (promotions is a queue of its own only because ordering:seed-demo clears scheduled). */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker-scheduled" "resources" "workerScheduled" "replicas" .Values.workers.scheduled.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker-scheduled" "user" "api" "resources" "workerScheduled" "replicas" .Values.workers.scheduled.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "scheduled" "promotions")))) }}
 ---
 {{- /* worker-jobs: the batch chains of background jobs (the reindex of category subtrees, the CSV exports and imports). A chain is
 serial, so one task occupies at most one replica at a time and more replicas run more tasks at once. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker-jobs" "resources" "workerJobs" "replicas" .Values.workers.jobs.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker-jobs" "user" "api" "resources" "workerJobs" "replicas" .Values.workers.jobs.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "jobs")))) }}
 ---
@@ -224,6 +248,6 @@ workers.indexing.maxReplicas is the most the budget of the node fits. Needs the 
 {{- if or (gt (int $indexing.replicas) (int $indexing.rebuildReplicas)) (gt (int $indexing.rebuildReplicas) (int $indexing.maxReplicas)) }}
 {{- fail (printf "workers.indexing needs replicas <= rebuildReplicas <= maxReplicas, got %v, %v and %v" $indexing.replicas $indexing.rebuildReplicas $indexing.maxReplicas) }}
 {{- end }}
-{{ include "shop.deployment" (dict "root" . "name" "worker-indexing" "resources" "workerIndexing" "replicas" .Values.workers.indexing.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{ include "shop.deployment" (dict "root" . "name" "worker-indexing" "user" "api" "resources" "workerIndexing" "replicas" .Values.workers.indexing.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "indexing_finalize" "indexing")))) }}

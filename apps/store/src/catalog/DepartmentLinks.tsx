@@ -7,7 +7,7 @@ import { categoryHref } from "./catalog-href";
 import type { MenuDepartment } from "./menu";
 
 /**
- * The links of the departments in the navigation row of the header (from `xl`; at `lg` the row has room for „Wszystkie działy” only): 40 px, 15/500 in the soft text, the soft grey under the
+ * The links of the departments in the navigation row of the header (only when the row has room for them: 69 rem wide, 62 rem when the header is stuck and the account and the cart take their column; otherwise the row has „Wszystkie działy” only): 40 px, 15/500 in the soft text, the soft grey under the
  * pointer, the department of the page in 600 ink with the 2 px blue line at the bottom of the link (`aria-current`). The address is the key of the page in Varnish, so
  * marking it keeps the HTML shared. A long name wraps in its place instead of running over its neighbours. Only the
  * part that reads the address is in `Suspense` (as in `SearchBox`): a page rendered without it gets the links unmarked.
@@ -26,7 +26,7 @@ function CurrentDepartmentLinks({ departments }: { departments: MenuDepartment[]
 
 function DepartmentList({ departments, pathname }: { departments: MenuDepartment[]; pathname: string }) {
   return (
-    <ul className="hidden min-w-0 flex-1 flex-wrap items-center xl:flex">
+    <ul className="hidden min-w-0 flex-1 flex-wrap items-center @min-[69rem]:flex group-data-stuck/header:@min-[62rem]:flex">
       {departments.map((department) => {
         const href = categoryHref(department.path);
         const current = pathname === href || pathname.startsWith(`${href}/`);

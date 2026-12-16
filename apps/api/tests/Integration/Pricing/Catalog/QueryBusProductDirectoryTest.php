@@ -10,8 +10,9 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Pricing\Application\Port\CategoryNotFound;
-use App\Pricing\Application\Port\DirectoryProduct;
+use App\Pricing\Application\Port\DescribedProduct;
 use App\Pricing\Application\Port\DirectoryVariant;
 use App\Pricing\Application\Port\InvalidPriceListCursor;
 use App\Pricing\Domain\Price\ProductId;
@@ -55,13 +56,12 @@ final class QueryBusProductDirectoryTest extends KernelTestCase
         $first = $this->directory->page('alfa', null, null, 1);
         $second = $this->directory->page('alfa', $category->id()->toString(), $first->next, 1);
 
-        self::assertSame(['Alfa baton'], array_map(static fn (DirectoryProduct $product): string => $product->name, $first->items));
+        self::assertCount(1, $first->items);
         self::assertNotNull($first->next);
-        self::assertCount(1, $second->items);
-        self::assertSame($gel->id()->toString(), $second->items[0]->id->toString());
-        self::assertSame('Alfa żel', $second->items[0]->name);
-        self::assertSame('energy_gel', $second->items[0]->taxClass->toString());
+        self::assertSame([$gel->id()->toString()], array_map(static fn (ProductId $id): string => $id->toString(), $second->items));
         self::assertNull($second->next);
+        $described = $this->directory->describeMany($second->items)[$gel->id()->toString()];
+        self::assertSame(['Alfa żel', 'energy_gel'], [$described->product->name, $described->product->taxClass->toString()]);
     }
 
     public function testVariantsOfTheProductsWithTheirLabelsInPositionOrderKeyedByProduct(): void
@@ -79,11 +79,11 @@ final class QueryBusProductDirectoryTest extends KernelTestCase
         $gel = $this->saveProduct($category, 'Żel', TaxClassCode::EnergyGel);
         $unknown = ProductId::fromString('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5aff');
 
-        $variants = $this->directory->variantsOf([ProductId::fromString($gel->id()->toString()), $unknown, ProductId::fromString($shoes->id()->toString())]);
+        $described = $this->directory->describeMany([ProductId::fromString($gel->id()->toString()), $unknown, ProductId::fromString($shoes->id()->toString())]);
 
         $summary = array_map(
-            static fn (array $ofProduct): array => array_map(static fn (DirectoryVariant $variant): array => [$variant->id->toString(), $variant->label], $ofProduct),
-            $variants,
+            static fn (DescribedProduct $product): array => array_map(static fn (DirectoryVariant $variant): array => [$variant->id->toString(), $variant->label], $product->variants),
+            $described,
         );
         $gelVariant = $gel->variants()->toList()[0]->id()->toString();
         self::assertNotSame($gel->id()->toString(), $gelVariant);
@@ -157,7 +157,7 @@ final class QueryBusProductDirectoryTest extends KernelTestCase
     private function saveCategory(): Category
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
 
         return $category;
     }

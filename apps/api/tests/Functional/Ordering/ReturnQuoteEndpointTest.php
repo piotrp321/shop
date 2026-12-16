@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
@@ -27,12 +28,17 @@ final class ReturnQuoteEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->shippedOrder(1_999);
 
-        $quote = $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['support']));
+        $quote = $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
         self::assertMatchesSchema('ReturnQuote', $quote);
-        self::assertSame(['amount' => 12_300, 'currency' => 'PLN'], $quote);
+        $before = new \DateTimeImmutable('+14 days -1 minute');
+        self::assertSame([12_300, 'PLN', true], [$quote['amount'], $quote['currency'], $quote['customerNotified']]);
+        self::assertUtc($quote['dueAt']);
+        \assert(\is_string($quote['dueAt']));
+        $dueAt = new \DateTimeImmutable($quote['dueAt']);
+        self::assertTrue($dueAt > $before && $dueAt < new \DateTimeImmutable('+14 days +1 minute'), 'the refund is due 14 days from now');
         self::assertSame(['delivered', 4], $this->connection->fetchNumeric('SELECT status, version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -40,32 +46,34 @@ final class ReturnQuoteEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->shippedOrder(1_999);
 
-        self::assertSame(['amount' => 24_600 + 1_999, 'currency' => 'PLN'], $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['admin'])));
-        self::assertSame(['amount' => 24_600 + 1_999, 'currency' => 'PLN'], $this->quote($orderId, ['lines' => null], self::staff(['admin'])));
+        foreach ([[['variantId' => $variant, 'quantity' => 2]], null] as $lines) {
+            $quote = $this->quote($orderId, ['lines' => $lines], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
+            self::assertSame([24_600 + 1_999, 'PLN'], [$quote['amount'], $quote['currency']]);
+        }
     }
 
     public function testRefusedLinesAreA422AtTheirField(): void
     {
         [$orderId, $variant] = $this->shippedOrder();
 
-        self::assertSame(['lines[0].quantity'], $this->violationPaths(422, $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 3]]], self::staff(['admin']))));
-        self::assertSame(['lines'], $this->violationPaths(422, $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 0]]], self::staff(['admin']))));
-        self::assertSame(['lines[0].variantId'], $this->violationPaths(422, $this->quote($orderId, ['lines' => [['variantId' => 'abc', 'quantity' => 1]]], self::staff(['admin']))));
-        self::assertRequiredAt(['lines'], $this->quote($orderId, [], self::staff(['admin']))['violations'] ?? null);
+        self::assertSame(['lines[0].quantity'], $this->violationPaths(422, $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 3]]], self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertSame(['lines'], $this->violationPaths(422, $this->quote($orderId, ['lines' => [['variantId' => $variant, 'quantity' => 0]]], self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertSame(['lines[0].variantId'], $this->violationPaths(422, $this->quote($orderId, ['lines' => [['variantId' => 'abc', 'quantity' => 1]]], self::staff([DefaultStaffRoles::ADMINISTRATOR]))));
+        self::assertRequiredAt(['lines'], $this->quote($orderId, [], self::staff([DefaultStaffRoles::ADMINISTRATOR]))['violations'] ?? null);
     }
 
     public function testOnlyTheStaffWhoRegisterReturnsGetAQuote(): void
     {
         [$orderId] = $this->shippedOrder();
 
-        $this->assertProblem(403, $this->quote($orderId, ['lines' => null], self::staff(['warehouse'])));
-        $this->assertProblem(403, $this->quote($orderId, ['lines' => null], self::staff(['marketing'])));
+        $this->assertProblem(403, $this->quote($orderId, ['lines' => null], self::staff([DefaultStaffRoles::WAREHOUSE])));
+        $this->assertProblem(403, $this->quote($orderId, ['lines' => null], self::staff([DefaultStaffRoles::MARKETING])));
         $this->assertUnauthorized($this->quote($orderId, ['lines' => null], null));
     }
 
     public function testAnUnknownOrderIsA404(): void
     {
-        $this->assertProblem(404, $this->quote(self::UNKNOWN_ORDER, ['lines' => null], self::staff(['admin'])));
+        $this->assertProblem(404, $this->quote(self::UNKNOWN_ORDER, ['lines' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     /**
@@ -86,7 +94,7 @@ final class ReturnQuoteEndpointTest extends WebTestCase
             $this->entityManager->clear();
         }
 
-        $this->assertConflict('tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed', 'Tej zmiany nie można wykonać w obecnym statusie zamówienia.', $this->quote($orderId, ['lines' => null], self::staff(['admin'])));
+        $this->assertConflict('tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed', 'Tej zmiany nie można wykonać w obecnym statusie zamówienia.', $this->quote($orderId, ['lines' => null], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     /**

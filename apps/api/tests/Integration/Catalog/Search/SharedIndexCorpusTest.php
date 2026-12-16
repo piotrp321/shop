@@ -170,7 +170,7 @@ final class SharedIndexCorpusTest extends KernelTestCase
         $differences = [];
         foreach ($this->connection->fetchAllKeyValue('SELECT name, lower(name) FROM corpus') as $name => $lower) {
             $name = (string) $name;
-            $response = self::esClient()->indices()->analyze(['body' => ['tokenizer' => 'keyword', 'filter' => ['lowercase'], 'text' => $name]]);
+            $response = self::esClient()->indices()->analyze(['index' => $this->alias(), 'body' => ['tokenizer' => 'keyword', 'filter' => ['lowercase'], 'text' => $name]]);
             \assert($response instanceof Elasticsearch);
             $token = self::esValue($response->asArray(), 'tokens', 0, 'token');
             if ($token !== $lower) {

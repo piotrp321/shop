@@ -27,6 +27,6 @@ final readonly class QueryBusCatalogStatistics implements CatalogStatistics
         /** @var CatalogStatisticsView $view */
         $view = self::ask($this->queryBus, new GetCatalogStatistics($withoutImages));
 
-        return new CatalogCounts($view->productCount, $view->categoryCount, $view->productsWithoutImages, $view->indexedProducts);
+        return new CatalogCounts($view->productCount, $view->categoryCount, $view->productsWithoutImages);
     }
 }

@@ -8,7 +8,7 @@ import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
 import { CatalogListing } from "@/catalog/CatalogListing";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
 import { invalidFilterExit, isShortPhrase, listingHref, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
-import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
+import { type ListingResult, loadListingForRequest } from "@/catalog/load-listing";
 import { buildSearchMetadata } from "@/catalog/page-metadata";
 import { parseSearchPath } from "@/catalog/search-path";
 import { ShortPhrase } from "@/catalog/ShortPhrase";
@@ -19,7 +19,7 @@ type Search =
   | { kind: "redirect"; href: string }
   | { kind: "short-phrase"; state: ListingState }
   | { kind: "invalid-filter"; state: ListingState }
-  | { kind: "ok"; state: ListingState; listing: Extract<CatalogResult, { kind: "ok" }>; chain: CategoryNode[] };
+  | { kind: "ok"; state: ListingState; listing: Extract<ListingResult, { kind: "ok" }>; chain: CategoryNode[] };
 
 /**
  * What `/szukaj/<phrase>` and its pages show; `null` is a 404 (a path `parseSearchPath` rejects, a page past the last
@@ -44,7 +44,7 @@ async function read(segment: string, rest: string[] | undefined, query: SearchPa
   const apiQuery = toApiQuery(state, chain.at(-1)?.id);
   if (apiQuery === null) return { kind: "invalid-filter", state };
 
-  const listing = await loadCatalogForRequest(apiQuery);
+  const listing = await loadListingForRequest(apiQuery);
   if (listing.kind !== "ok") return { kind: "invalid-filter", state };
   return isPastLastPage(path.page, listing.products.pageCount) ? null : { kind: "ok", state, listing, chain };
 }
@@ -62,7 +62,7 @@ function crumbsOf(state: ListingState, chain: CategoryNode[]): BreadcrumbItem[] 
   const crumbs: BreadcrumbItem[] = [{ name: "Wszystkie produkty", href: catalogHref() }];
   if (chain.length === 0) return [...crumbs, { name: "Wyniki wyszukiwania" }];
   const base = searchHref(state.q ?? "");
-  const phraseOnly: ListingState = { q: state.q, options: [] };
+  const phraseOnly: ListingState = { q: state.q, options: [], brands: [], parameters: [] };
   crumbs.push({ name: "Wyniki wyszukiwania", href: base });
   chain.forEach((category, index) => {
     crumbs.push(index === chain.length - 1 ? { name: category.name } : { name: category.name, href: listingHref(base, phraseOnly, { category: category.path }) });

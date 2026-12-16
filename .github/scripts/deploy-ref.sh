@@ -49,7 +49,7 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 DIGEST_API="$(digest_of api)" DIGEST_STORE="$(digest_of store)" DIGEST_ADMIN="$(digest_of admin)" \
-    DIGEST_ELASTICSEARCH="$(digest_of elasticsearch)" DIGEST_PROFILER="$(digest_of profiler)" sh "$generator" "$sha" "$work/expected.yaml" 2> "$work/generator-error" ||
+    DIGEST_ELASTICSEARCH="$(digest_of elasticsearch)" DIGEST_KEYCLOAK="$(digest_of keycloak)" DIGEST_PROFILER="$(digest_of profiler)" sh "$generator" "$sha" "$work/expected.yaml" 2> "$work/generator-error" ||
     fail "the values file '$values' is not valid: $(cat "$work/generator-error")"
 cmp -s "$values" "$work/expected.yaml" || fail "the values file '$values' is not what images-values.sh writes for $sha and its digests"
 
@@ -90,7 +90,8 @@ source: $sha
 image.api: $(digest_of api)
 image.store: $(digest_of store)
 image.admin: $(digest_of admin)
-image.elasticsearch: $(digest_of elasticsearch)"
+image.elasticsearch: $(digest_of elasticsearch)
+image.keycloak: $(digest_of keycloak)"
     [ -z "$(digest_of profiler)" ] || message="$message
 image.profiler: $(digest_of profiler)"
     parents="-p $sha"

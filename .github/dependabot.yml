@@ -14,6 +14,7 @@ updates:
       - /apps/store
       - /apps/admin
       - /infra/elasticsearch
+      - /infra/keycloak
     schedule:
       interval: weekly
     groups:

@@ -2,7 +2,7 @@
 # Replaces the data of the shop with the demo data of a profile, or with the seed again:
 # make -C infra/k8s generate PROFILE=<seed|profile>. It REPLACES the data, so it runs only after the consent of the
 # user in the conversation that names the operation, the host and the profile. It neither closes nor opens the shop and
-# does not touch the rule shop-closed: the shop stays as it was (make close and make open change it). The run and the checks:
+# does not touch the policy public-entry: the shop stays as it was (make close and make open change it). The run and the checks:
 # docs/features/demo-scale/spec.md, "Cel make -C infra/k8s generate".
 #
 # Environment:
@@ -54,7 +54,7 @@ refuse() {
 stage=checked
 fail() {
   printf 'generate: FAILED: %s\n' "$1" >&2
-  echo "generate: the rule shop-closed was not touched: the shop is as it was (make status)" >&2
+  echo "generate: the policy public-entry was not touched: the shop is as it was (make status)" >&2
   case "$stage" in
     checked) echo "generate: the data is as it was" >&2 ;;
     *) echo "generate: the data may be replaced in part (the log of the Job $job is in Grafana Cloud); a step that has its own target, such as make reindex, runs alone" >&2 ;;
@@ -167,8 +167,7 @@ done
 server="$(kubectl config view --minify -o 'jsonpath={.clusters[0].cluster.server}' 2>/dev/null)" || server="(unknown)"
 counts="$(kc exec statefulset/postgres -- psql -U shop -d shop -tA -c "$counts_sql" 2>/dev/null | tr -d '\r' | head -n 1)" || counts=""
 case "$counts" in *"|"*) ;; *) counts="unknown|unknown" ;; esac
-rule="$(kc get networkpolicy shop-closed --ignore-not-found -o name)" || rule=""
-if [ -n "$rule" ]; then shop_text="closed (the rule shop-closed)"; else shop_text="open (no rule shop-closed)"; fi
+shop_text="$(shop_state 2> /dev/null)" || shop_text="in an unknown state"
 cat <<EOT
 generate: the cluster $server ($KUBECONFIG), namespace $namespace
   - DELETED now: ${counts%%|*} products and ${counts#*|} orders, with the rest of the data of the catalog, pricing, inventory, ordering and payment modules; REPLACED with PROFILE=$profile (a Job $job of the CronJob demo-data)

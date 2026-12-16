@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Command\CreateProduct;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\UnknownVariant;
@@ -24,9 +25,6 @@ use Symfony\Component\Uid\Uuid;
 
 final class CreateProductController
 {
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
-
     public function __construct(
         #[Autowire(service: 'command.bus')] private readonly MessageBusInterface $commandBus,
         private readonly ProductViewResponder $responder,
@@ -38,7 +36,7 @@ final class CreateProductController
     #[OA\Post(
         operationId: 'createProduct',
         summary: 'Create a product',
-        description: 'Creates a product as a draft (it is not in the store until it is published). Administrators and marketing only. The API gives the product and its new variants their ids, and PostgreSQL its public number. '
+        description: 'Creates a product as a draft (it is not in the store until it is published). Requires the `catalog.products.manage` permission. The API gives the product and its new variants their ids, and PostgreSQL its public number. '
             .'A `variantId` in this body names no variant of the new product, so it is a 422. The product records the staff member of the token and the time of the change.',
         tags: ['Catalog'],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateProductRequest::class))),
@@ -50,14 +48,14 @@ final class CreateProductController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.manage` permission (problem details).'),
             new ProblemResponse(409, 'The code belongs to another product (`type` product-code-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).', 'ProductConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
             new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored (problem details with `violations`, each at the path of its field).'),
             new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.'),
         ],
     )]
-    #[IsGranted(self::MANAGE_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_MANAGE)]
     public function __invoke(
         #[CurrentUser] AuthenticatedStaffMember $staffMember,
         #[MapRequestPayload(

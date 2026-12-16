@@ -43,7 +43,7 @@ describe("the billing details of the account", () => {
     expect(screen.getByText("Wczytywanie…")).toBeTruthy();
     await act(async () => {});
 
-    expect(screen.getByRole("heading", { level: 1, name: "Dane do faktury" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Dane do faktury" })).toBeTruthy();
     expect((screen.getByRole("radio", { name: "Firma" }) as HTMLInputElement).checked).toBe(true);
     expect(field("Nazwa firmy").value).toBe("Firma Żółw");
     expect(field("NIP").value).toBe("5260250274");

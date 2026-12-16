@@ -118,7 +118,7 @@ final class AccountsStepTest extends KernelTestCase
     }
 
     #[\PHPUnit\Framework\Attributes\Group('demo-data-smoke')]
-    public function testTheGeneratedAccountsAreDisabledMembersWithoutCredentialsWithComputedIdsAndTheRolesOfTheirNumbers(): void
+    public function testTheGeneratedAccountsAreDisabledMembersWithoutCredentialsWithComputedIdsAndNoRealmRole(): void
     {
         $this->succeeds(5, 12);
 
@@ -136,19 +136,17 @@ final class AccountsStepTest extends KernelTestCase
                 self::assertSame($account->username, $user['username']);
                 self::assertSame($account->email, $user['email'] ?? null);
                 self::assertSame([$account->firstName, $account->lastName], [$user['firstName'], $user['lastName']]);
-                self::assertFalse($user['enabled']);
+                self::assertSame($staff ? $account->enabled : false, $user['enabled']);
                 self::assertSame([], $user['attributes'] ?? [], 'no attributes');
                 self::assertSame([], $this->realms->json('GET', '/'.$realm.'/users/'.$account->id.'/credentials'), 'no credentials');
                 $roles = array_values(array_intersect($this->realms->realmRoles($realm, $account->id), self::ROLES));
-                self::assertSame($staff ? [$account->role] : [], $roles);
+                self::assertSame([], $roles, 'a generated account has no realm role');
                 if (!$staff) {
                     self::assertIsString($user['email']);
                     self::assertMatchesRegularExpression('/^[a-z-]+\.[a-z-]+\.'.$number.'@example\.(com|net|org)$/D', $user['email']);
                 }
             }
         }
-        self::assertSame('admin', $generator->staff(10)->role);
-        self::assertSame('support', $generator->staff(11)->role);
     }
 
     public function testAGeneratedCustomerCanNeitherLogInNorAskForAResetOfThePassword(): void
@@ -274,13 +272,67 @@ final class AccountsStepTest extends KernelTestCase
     }
 
     /**
+     * The password of the administrator comes only from the environment (#747): there is no option, an argument would be
+     * visible in the list of processes. A missing, an empty or a wrong value fails the step before any change and the message
+     * never repeats the value.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('administratorPasswords')]
+    public function testThePasswordOfTheAdministratorComesOnlyFromTheEnvironment(?string $value, string $message): void
+    {
+        $original = getenv('KC_BOOTSTRAP_ADMIN_PASSWORD');
+        self::ensureKernelShutdown();
+        $this->setAdministratorPassword($value);
+        try {
+            $tester = $this->step(3, 2);
+            $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+        } finally {
+            self::ensureKernelShutdown();
+            $this->setAdministratorPassword(false === $original ? null : $original);
+        }
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString($message, $display);
+        self::assertStringNotContainsString('not-the-password', $display);
+        self::assertSame([], $this->memberIds($this->realms->shop));
+        self::assertSame([], $this->memberIds($this->realms->backoffice));
+    }
+
+    public function testTheOptionOfThePasswordNoLongerExists(): void
+    {
+        $definition = new Application(self::$kernel ?? self::bootKernel())->find('demo-data:accounts')->getDefinition();
+
+        self::assertFalse($definition->hasOption('keycloak-password'));
+        self::assertTrue($definition->hasOption('keycloak-user'));
+    }
+
+    /**
+     * @return iterable<string, array{?string, string}>
+     */
+    public static function administratorPasswords(): iterable
+    {
+        yield 'not set' => [null, 'No password of the Keycloak administrator: set KC_BOOTSTRAP_ADMIN_PASSWORD.'];
+        yield 'empty' => ['', 'No password of the Keycloak administrator'];
+        yield 'wrong' => ['not-the-password', 'refused the token of the administrator admin (HTTP 4'];
+    }
+
+    private function setAdministratorPassword(?string $value): void
+    {
+        if (null === $value) {
+            putenv('KC_BOOTSTRAP_ADMIN_PASSWORD');
+            unset($_ENV['KC_BOOTSTRAP_ADMIN_PASSWORD'], $_SERVER['KC_BOOTSTRAP_ADMIN_PASSWORD']);
+
+            return;
+        }
+        putenv('KC_BOOTSTRAP_ADMIN_PASSWORD='.$value);
+        $_ENV['KC_BOOTSTRAP_ADMIN_PASSWORD'] = $_SERVER['KC_BOOTSTRAP_ADMIN_PASSWORD'] = $value;
+    }
+
+    /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */
     public static function refusals(): iterable
     {
         yield 'Keycloak does not answer' => [['--keycloak-url' => 'http://127.0.0.1:9'], 'Keycloak at http://127.0.0.1:9 does not answer'];
-        yield 'a wrong password' => [['--keycloak-password' => 'not-the-password'], 'refused the token of the administrator admin (HTTP 4'];
-        yield 'an empty password' => [['--keycloak-password' => ''], 'No password of the Keycloak administrator'];
         yield 'no batch' => [['--batch-size' => 0], '--batch-size and --streams have to be at least 1'];
         yield 'one realm for both' => [['--backoffice-realm' => 'same', '--shop-realm' => 'same'], 'two different names'];
         yield 'negative count' => [['--customers' => -1], 'cannot be negative'];

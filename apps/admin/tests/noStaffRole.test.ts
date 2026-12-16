@@ -6,17 +6,18 @@ import App from "@/App.vue";
 import { clearLoginProblem } from "@/auth/loginProblem";
 import { createAppRouter } from "@/router";
 
-const MESSAGE = "Twoje konto nie ma roli w panelu. Skontaktuj się z administratorem.";
+const MESSAGE = "Twoje konto nie ma uprawnień w panelu. Skontaktuj się z administratorem.";
 const ID = "5d0b6f4e-8c1a-4c55-9a43-7a0f8d3c2b11";
 
 const mocks = vi.hoisted(() => ({
   userManager: { getUser: vi.fn(), signinRedirect: vi.fn(), signoutRedirect: vi.fn() },
   get: vi.fn(),
-  roles: [] as string[],
+  permissions: [] as string[],
+  roles: [] as { id: string; name: string }[],
 }));
 
 vi.mock("@/auth/userManager", () => ({ getUserManager: () => mocks.userManager }));
-// /me answers with the roles of the test; every other read is refused, as the API does for an account without a role.
+// /me answers with the permissions of the test; every other read is refused, as the API does for an account without any.
 vi.mock("@/api/client", () => ({
   getApiClient: () => ({ GET: mocks.get, POST: mocks.get, PUT: mocks.get, DELETE: mocks.get }),
 }));
@@ -35,10 +36,11 @@ async function open(path: string) {
   return { wrapper, router };
 }
 
-describe("a staff member without a staff role", () => {
+describe("a staff member without permissions", () => {
   beforeEach(() => {
     clearLoginProblem();
     sessionStorage.clear();
+    mocks.permissions = [];
     mocks.roles = [];
     mocks.userManager.getUser.mockReset().mockResolvedValue({ expired: false });
     mocks.userManager.signinRedirect.mockReset().mockResolvedValue(undefined);
@@ -46,7 +48,7 @@ describe("a staff member without a staff role", () => {
     mocks.get.mockReset().mockImplementation((path: string) =>
       Promise.resolve(
         path === "/api/v1/admin/me"
-          ? { data: { id: "1", username: "nowy.pracownik", roles: mocks.roles }, response: { status: 200 } }
+          ? { data: { id: "1", username: "nowy.pracownik", superAdmin: false, roles: mocks.roles, permissions: mocks.permissions }, response: { status: 200 } }
           : { error: { type: "about:blank", title: "Forbidden", status: 403 }, response: { status: 403 } },
       ),
     );
@@ -63,7 +65,6 @@ describe("a staff member without a staff role", () => {
     "/products",
     "/products/new",
     `/products/${ID}`,
-    "/prices",
     "/promotions",
     "/promotions/new",
     `/promotions/${ID}`,
@@ -135,19 +136,27 @@ describe("a staff member without a staff role", () => {
         ? new Promise((resolve) => (answer = resolve))
         : Promise.resolve({ error: { status: 403 }, response: { status: 403 } }),
     );
-    const { wrapper: app } = await open("/products");
+    // The dashboard has no guard, so the page renders while /me still loads.
+    const { wrapper: app } = await open("/");
     const search = app.get<HTMLInputElement>("header input[type=search]").element;
     search.focus();
 
-    answer({ data: { id: "1", username: "nowy.pracownik", roles: [] }, response: { status: 200 } });
+    answer({ data: { id: "1", username: "nowy.pracownik", superAdmin: false, roles: [], permissions: [] }, response: { status: 200 } });
     await flushPromises();
 
     expect(app.find("[data-testid=no-staff-role]").exists()).toBe(true);
     expect(document.activeElement).toBe(search);
   });
 
-  it("sees the menu and the page once the account has a staff role", async () => {
-    mocks.roles = ["marketing"];
+  it("sees the message also with roles that grant no permission", async () => {
+    mocks.roles = [{ id: "r1", name: "Nowa rola" }];
+    const { wrapper: app } = await open("/products");
+
+    expect(app.get("[data-testid=no-staff-role]").text()).toBe(MESSAGE);
+  });
+
+  it("sees the menu and the page once the account has a permission", async () => {
+    mocks.permissions = ["catalog.products.view"];
     const { wrapper: app } = await open("/products");
 
     expect(app.find("[data-testid=no-staff-role]").exists()).toBe(false);

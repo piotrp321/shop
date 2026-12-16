@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { Plus } from "lucide-vue-next";
+import { ChevronsDownUp, ChevronsUpDown, Plus, Search } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { toast } from "vue-sonner";
+import { can } from "@/auth/permissions";
+import type { CategoryActionKey } from "@/categories/actions";
 import CategoryFormDialog from "@/categories/CategoryFormDialog.vue";
 import CategoryMoveDialog from "@/categories/CategoryMoveDialog.vue";
 import CategoryTree from "@/categories/CategoryTree.vue";
-import { canManageCategories } from "@/auth/permissions";
-import { type CategoryRow, comboboxNodes, findRow, type MoveCommand, moveCommand, moveToCommand, placeOf, subtreeIds } from "@/categories/tree";
+import { type CategoryRow, filterRows, findRow, type MoveCommand, moveCommand, placeOf } from "@/categories/tree";
 import { type CategoryInput, type CategoryOutcome, useCategoryScreen } from "@/categories/useCategoryScreen";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
@@ -14,52 +15,100 @@ import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { restoreListScroll } from "@/composables/listMemory";
+import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
+import { readUrl } from "@/config";
+import { foldText } from "@/lib/fold";
 import { focusAfterAction } from "@/lib/focus";
 import { useAuthStore } from "@/stores/auth";
 
 const screen = useCategoryScreen();
 const { rows, loading, loaded, error, busy } = screen;
+const storeUrl = readUrl("VITE_STORE_URL");
 
 // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canManage = computed(() => canManageCategories(auth.staff));
+const canManage = computed(() => can(auth.staff, "catalog.categories.manage"));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const headingElement = computed<HTMLElement | null>(() => header.value?.heading ?? null);
 const treeRegion = ref<HTMLElement | null>(null);
 
-// Every node with subcategories is open when the tree first appears; after that the staff member decides.
+// The search of the tree lives in the address (`q`); it filters the loaded tree by the name and the slug.
+const SEARCH_MAX = 100;
+const url = useListUrlState({ q: { parse: (raw) => raw.slice(0, SEARCH_MAX), fallback: null } satisfies ListParam<string, null> });
+const search = computed(() => url.query.value.q ?? "");
+const searching = computed(() => foldText(search.value) !== "");
+const filtered = computed(() => (searching.value ? filterRows(rows.value, search.value, foldText) : null));
+const shownRows = computed(() => filtered.value?.rows ?? rows.value);
+const matches = computed(() => filtered.value?.matches ?? new Set<string>());
+const setSearch = (value: string) => url.set({ q: value === "" ? null : value });
+
+const countAll = (level: CategoryRow[]): number => level.reduce((sum, row) => sum + 1 + countAll(row.children), 0);
+const total = computed(() => countAll(rows.value));
+
+// The open nodes: the roots when the tree first appears (the second level shows); after that the staff member decides.
+// A search opens the ancestors of what it found, in a state of its own, so clearing it brings back the tree as it was.
 const expanded = ref<string[]>([]);
+const searchExpanded = ref<string[]>([]);
 const parentIds = (level: CategoryRow[]): string[] => level.flatMap((row) => (row.children.length > 0 ? [row.id, ...parentIds(row.children)] : []));
 let opened = false;
 watch(loaded, (isLoaded) => {
   if (isLoaded && !opened) {
     opened = true;
-    expanded.value = parentIds(rows.value);
+    expanded.value = rows.value.filter((row) => row.children.length > 0).map((row) => row.id);
+    // A return to the tree scrolls back to where it was left, as a list does (`listMemory`).
+    restoreListScroll();
   }
+}, { immediate: true });
+watch(filtered, (current) => {
+  searchExpanded.value = current?.open ?? [];
+}, { immediate: true });
+const treeExpanded = computed({
+  get: () => (searching.value ? searchExpanded.value : expanded.value),
+  set: (value: string[]) => {
+    if (searching.value) {
+      searchExpanded.value = value;
+    } else {
+      expanded.value = value;
+    }
+  },
 });
+// Opens the parent of a changed category in the tree on screen (the search tree while searching).
 const reveal = (id: string | null) => {
-  if (id !== null && !expanded.value.includes(id)) {
-    expanded.value = [...expanded.value, id];
+  if (id !== null && !treeExpanded.value.includes(id)) {
+    treeExpanded.value = [...treeExpanded.value, id];
   }
 };
+const expandAll = () => (treeExpanded.value = parentIds(shownRows.value));
+const collapseAll = () => (treeExpanded.value = []);
 
-const nodes = computed(() => comboboxNodes(rows.value));
+// Dragging needs the whole tree in view: the hidden siblings of a search would make the place of a drop a guess.
+const dragEnabled = computed(() => canManage.value && !searching.value && !busy.value);
 
 // What the open window is about; kept after it closes so that the text does not change while it fades out.
-type Panel = { kind: "add"; parent: CategoryRow | null } | { kind: "edit"; row: CategoryRow } | { kind: "move"; row: CategoryRow; place: string } | { kind: "delete"; row: CategoryRow };
+type Panel =
+  | { kind: "add"; parent: CategoryRow | null }
+  | { kind: "edit"; row: CategoryRow }
+  | { kind: "move"; row: CategoryRow; place: string }
+  | { kind: "delete"; row: CategoryRow }
+  | { kind: "reparent"; row: CategoryRow; command: MoveCommand; place: string };
 const panel = ref<Panel | null>(null);
 const formOpen = ref(false);
 const moveOpen = ref(false);
 const deleteOpen = ref(false);
 const deleteError = ref<string | null>(null);
+const reparentOpen = ref(false);
+const reparentError = ref<string | null>(null);
 const opener = ref<HTMLElement | null>(null);
 const changeError = ref<string | null>(null);
 
 const formPanel = computed(() => (panel.value?.kind === "add" || panel.value?.kind === "edit" ? panel.value : null));
 const movePanel = computed(() => (panel.value?.kind === "move" ? panel.value : null));
 const deletePanel = computed(() => (panel.value?.kind === "delete" ? panel.value : null));
+const reparentPanel = computed(() => (panel.value?.kind === "reparent" ? panel.value : null));
 
 const formTitle = computed(() => {
   const current = formPanel.value;
@@ -84,7 +133,7 @@ function openAdd(parent: CategoryRow | null, trigger: HTMLElement) {
   formOpen.value = true;
 }
 
-function onAction(key: string, row: CategoryRow, trigger: HTMLElement) {
+function onAction(key: CategoryActionKey, row: CategoryRow, trigger: HTMLElement) {
   changeError.value = null;
   opener.value = trigger;
   switch (key) {
@@ -105,8 +154,14 @@ function onAction(key: string, row: CategoryRow, trigger: HTMLElement) {
       deleteOpen.value = true;
       break;
     case "up":
-    case "down":
-      void shift(row.id, key, trigger);
+    case "down": {
+      const command = moveCommand(rows.value, row.id, key);
+      if (command !== null) {
+        void change(command);
+      }
+      break;
+    }
+    case "store":
       break;
   }
 }
@@ -116,49 +171,78 @@ function submitForm(input: CategoryInput): Promise<CategoryOutcome> {
   return current.kind === "edit" ? screen.revise(current.row.id, current.row.version, input) : screen.create({ ...input, parentId: current.parent?.id ?? null });
 }
 
-function onFormSaved(outcome: Extract<CategoryOutcome, { status: "saved" }>) {
+function onSaved(outcome: Extract<CategoryOutcome, { status: "saved" }>) {
   toast.success(outcome.message);
-  reveal(outcome.created?.parentId ?? null);
+  reveal(outcome.created?.parentId ?? outcome.moved?.parentId ?? null);
 }
 
-const NO_CHANGE: CategoryOutcome = { status: "problem", problem: { kind: "failed", message: "Kategoria już jest w tym miejscu." } };
-
-async function submitMove(parentId: string | null): Promise<CategoryOutcome> {
-  const current = movePanel.value!;
-  const command = moveToCommand(rows.value, current.row.id, parentId);
-  return command === null ? NO_CHANGE : screen.move(command);
+/**
+ * After a change without a window the focus goes back where the action came from, found again in the reloaded tree (a moved
+ * row is moved in the page, which takes the focus away): „Więcej” of the row when the action came from it, else the row.
+ */
+async function focusRow(id: string, fromMenu = false) {
+  await nextTick();
+  const row = treeRegion.value?.querySelector<HTMLElement>(`[data-category-id="${id}"]`);
+  (fromMenu ? row?.querySelector<HTMLElement>("[data-testid=action-more]") : row)?.focus();
 }
 
-function onMoveSaved(outcome: Extract<CategoryOutcome, { status: "saved" }>) {
-  toast.success(outcome.message);
-  reveal(outcome.moved?.parentId ?? null);
+/** A version conflict in a window of a move or a delete: the tree is reloaded, so the window closes and the alert above the tree says to start again. */
+function onStale(message: string) {
+  changeError.value = message;
 }
 
 /** A change without a window (up, down, a drop): the outcome is a toast or, for a refusal, the alert above the tree. */
-async function change(command: MoveCommand): Promise<boolean> {
+async function change(command: MoveCommand): Promise<void> {
   changeError.value = null;
+  const fromMenu = opener.value?.dataset.testid === "action-more";
   const outcome = await screen.move(command);
   if (outcome.status === "saved") {
-    toast.success(outcome.message);
-    reveal(outcome.moved?.parentId ?? null);
-    return true;
-  }
-  changeError.value = outcome.problem.message;
-  return false;
-}
-
-// The row moves in the DOM, which takes the focus from its button: the focus goes back to the same button, to the other
-// direction when this one is gone (the edge of the siblings), to the row otherwise.
-async function shift(id: string, direction: "up" | "down", trigger: HTMLElement) {
-  const command = moveCommand(rows.value, id, direction);
-  if (command === null || !(await change(command))) {
+    onSaved(outcome);
+    await focusRow(command.id, fromMenu);
     return;
   }
+  changeError.value = outcome.problem.message;
   await nextTick();
-  const row = treeRegion.value?.querySelector<HTMLElement>(`[data-category-id="${id}"]`) ?? null;
-  const button = (key: string) => row?.querySelector<HTMLElement>(`[data-testid="action-${key}"]`) ?? null;
-  const other = direction === "up" ? "down" : "up";
-  (button(direction) ?? button(other) ?? row ?? (trigger.isConnected ? trigger : headingElement.value))?.focus();
+  focusAfterAction(null, headingElement.value);
+}
+
+/** A drop: another place among the same siblings is saved at once, another parent asks first (the addresses and the index of the subtree change). */
+function onDrop(command: MoveCommand) {
+  const found = findRow(rows.value, command.id);
+  if (found === null) {
+    return;
+  }
+  if ((found.parent?.id ?? null) === command.parentId) {
+    opener.value = null;
+    void change(command);
+    return;
+  }
+  const parent = command.parentId === null ? null : findRow(rows.value, command.parentId);
+  const place = parent === null ? "kategorii głównych" : `kategorii ${[placeOf(rows.value, parent.row.id), parent.row.name].filter((part) => part !== "Poziom główny").join(" › ")}`;
+  changeError.value = null;
+  opener.value = treeRegion.value?.querySelector<HTMLElement>(`[data-category-id="${command.id}"]`) ?? null;
+  panel.value = { kind: "reparent", row: found.row, command, place };
+  reparentError.value = null;
+  reparentOpen.value = true;
+}
+
+async function confirmReparent() {
+  const current = reparentPanel.value;
+  if (current === null) {
+    return;
+  }
+  reparentError.value = null;
+  const outcome = await screen.move(current.command);
+  if (outcome.status === "saved") {
+    reparentOpen.value = false;
+    onSaved(outcome);
+    await focusRow(current.command.id);
+  } else if (outcome.problem.kind === "modified") {
+    reparentOpen.value = false;
+    onStale(outcome.problem.message);
+  } else {
+    reparentError.value = outcome.problem.message;
+  }
 }
 
 async function confirmDelete() {
@@ -171,6 +255,9 @@ async function confirmDelete() {
   if (outcome.status === "saved") {
     deleteOpen.value = false;
     toast.success(outcome.message);
+  } else if (outcome.problem.kind === "modified") {
+    deleteOpen.value = false;
+    onStale(outcome.problem.message);
   } else {
     deleteError.value = outcome.problem.message;
   }
@@ -182,8 +269,6 @@ async function retry(event: MouseEvent) {
   await nextTick();
   focusAfterAction(trigger, headingElement.value);
 }
-
-const movingIds = computed(() => (movePanel.value === null ? [] : subtreeIds(findRow(rows.value, movePanel.value.row.id)?.row ?? movePanel.value.row)));
 </script>
 
 <template>
@@ -195,22 +280,56 @@ const movingIds = computed(() => (movePanel.value === null ? [] : subtreeIds(fin
     />
 
     <Card class="gap-0 py-0">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-separator px-4 py-3">
-        <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
-          Kolejność kategorii jest kolejnością w sklepie.
-          <template v-if="canManage">
-            Przeciągnij kategorię, żeby zmienić jej miejsce, albo użyj przycisków przy niej.
-          </template>
-        </p>
-        <Button
-          v-if="canManage && loaded"
-          type="button"
-          data-testid="add-category"
-          @click="openAdd(null, $event.currentTarget as HTMLElement)"
-        >
-          <Plus aria-hidden="true" />
-          Dodaj kategorię
-        </Button>
+      <div class="flex flex-col gap-3 border-b border-dashed border-separator px-5 py-4 md:flex-row md:flex-wrap md:items-center">
+        <div class="relative w-full md:w-64 md:shrink-0">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            :model-value="search"
+            type="search"
+            data-testid="search"
+            class="pl-9"
+            :maxlength="SEARCH_MAX"
+            placeholder="Szukaj kategorii…"
+            aria-label="Szukaj kategorii po nazwie albo slugu"
+            :disabled="!loaded"
+            @update:model-value="setSearch(String($event ?? ''))"
+          />
+        </div>
+        <div class="flex items-center gap-2 md:ml-auto">
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="expand-all"
+            :disabled="shownRows.length === 0"
+            @click="expandAll"
+          >
+            <ChevronsUpDown aria-hidden="true" />
+            <span class="sr-only sm:not-sr-only">Rozwiń wszystko</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="collapse-all"
+            :disabled="shownRows.length === 0"
+            @click="collapseAll"
+          >
+            <ChevronsDownUp aria-hidden="true" />
+            <span class="sr-only sm:not-sr-only">Zwiń wszystko</span>
+          </Button>
+          <Button
+            v-if="canManage && loaded"
+            type="button"
+            data-testid="add-category"
+            class="ml-auto md:ml-0"
+            @click="openAdd(null, $event.currentTarget as HTMLElement)"
+          >
+            <Plus aria-hidden="true" />
+            Dodaj kategorię
+          </Button>
+        </div>
       </div>
 
       <Alert
@@ -247,31 +366,36 @@ const movingIds = computed(() => (movePanel.value === null ? [] : subtreeIds(fin
       >
         <span class="sr-only">Wczytywanie kategorii…</span>
         <Skeleton
-          v-for="line in 5"
+          v-for="line in 6"
           :key="line"
-          class="h-8 w-full"
+          class="h-9 w-full"
           aria-hidden="true"
         />
       </div>
 
       <div
-        v-else-if="rows.length > 0"
+        v-else-if="shownRows.length > 0"
         ref="treeRegion"
-        :aria-busy="loading ? 'true' : undefined"
+        :aria-busy="loading || busy ? 'true' : undefined"
       >
         <CategoryTree
-          v-model:expanded="expanded"
-          :rows="rows"
+          v-model:expanded="treeExpanded"
+          :rows="shownRows"
+          :tree="rows"
           :can-manage="canManage"
+          :drag-enabled="dragEnabled"
+          :matches="matches"
+          :store-url="storeUrl"
           @action="onAction"
-          @move="change"
+          @move="onDrop"
         />
       </div>
 
       <ListEmpty
         v-else-if="loaded"
-        :filtered="false"
+        :filtered="searching"
         empty-text="Nie ma jeszcze żadnych kategorii."
+        @clear="setSearch('')"
       >
         <template
           v-if="canManage"
@@ -287,6 +411,21 @@ const movingIds = computed(() => (movePanel.value === null ? [] : subtreeIds(fin
           </Button>
         </template>
       </ListEmpty>
+
+      <div
+        v-if="loaded && rows.length > 0"
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-separator px-5 py-4 text-sm text-muted-foreground"
+      >
+        <p
+          role="status"
+          data-testid="tree-summary"
+        >
+          {{ searching ? `Pasuje: ${matches.size} z ${total} kategorii` : `Kategorie: ${total}` }}
+        </p>
+        <p v-if="canManage">
+          Kolejność drzewa jest kolejnością w sklepie. {{ searching ? "Wyczyść wyszukiwanie, żeby przeciągać kategorie." : "Przeciągnij kategorię za uchwyt albo użyj „Przenieś…”." }}
+        </p>
+      </div>
     </Card>
 
     <CategoryFormDialog
@@ -298,18 +437,31 @@ const movingIds = computed(() => (movePanel.value === null ? [] : subtreeIds(fin
       :submit="submitForm"
       :return-focus-to="opener"
       :fallback-focus="headingElement"
-      @saved="onFormSaved"
+      @saved="onSaved"
+      @stale="onStale"
     />
     <CategoryMoveDialog
       v-model:open="moveOpen"
-      :name="movePanel?.row.name ?? ''"
+      :row="movePanel?.row ?? null"
       :place="movePanel?.place ?? ''"
-      :nodes="nodes"
-      :disabled-ids="movingIds"
-      :submit="submitMove"
+      :rows="rows"
+      :submit="screen.move"
       :return-focus-to="opener"
       :fallback-focus="headingElement"
-      @saved="onMoveSaved"
+      @saved="onSaved"
+      @stale="onStale"
+    />
+    <ConfirmDialog
+      v-model:open="reparentOpen"
+      :title="`Przenieść kategorię ${reparentPanel?.row.name ?? ''}?`"
+      :description="`Kategoria trafi do ${reparentPanel?.place ?? ''} razem z podkategoriami. Zmienią się ich adresy w sklepie (stare przekierują na nowe), a ich produkty zostaną przeindeksowane w wyszukiwarce.`"
+      confirm-label="Przenieś"
+      :close-on-confirm="false"
+      :busy="busy"
+      :error="reparentError"
+      :fallback-focus="headingElement"
+      data-testid="reparent-dialog"
+      @confirm="confirmReparent"
     />
     <ConfirmDialog
       v-model:open="deleteOpen"

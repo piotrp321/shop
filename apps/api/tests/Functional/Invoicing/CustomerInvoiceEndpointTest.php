@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Invoicing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Tests\Integration\Invoicing\InvoicingFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -19,6 +21,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class CustomerInvoiceEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
     private const string OTHER_CUSTOMER = 'another-customer';
 
     private KernelBrowser $client;
@@ -103,7 +106,7 @@ final class CustomerInvoiceEndpointTest extends WebTestCase
         foreach (['/api/v1/me/orders/'.$orderId.'/invoices', '/api/v1/me/invoices/'.$id.'/pdf'] as $path) {
             $this->client->request('GET', $path);
             self::assertResponseStatusCodeSame(401, $path);
-            $this->client->request('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['support'])]);
+            $this->client->request('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE])]);
             self::assertResponseStatusCodeSame(401, $path.' with a token of the backoffice realm');
         }
     }

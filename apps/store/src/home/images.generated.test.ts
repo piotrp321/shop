@@ -46,11 +46,11 @@ describe("images.generated.ts", () => {
     }
   });
 
-  it("keeps the crops and budgets the spec names: the hero one portrait 4:5 in 480, 640, 828 (828 120 KB), a tile 768 80 KB", () => {
-    const hero = MARKETING_IMAGES.find((image) => image.id === "hero")!;
-    expect(Object.keys(hero.crops)).toEqual(["portrait"]);
-    expect(hero.crops.portrait).toMatchObject({ aspect: [4, 5], widths: [480, 640, 828] });
-    expect(hero.crops.portrait!.budgetKb[828]).toBe(120);
-    for (const image of MARKETING_IMAGES.filter((candidate) => candidate.id !== "hero")) expect(image.crops.tile!.budgetKb[768]).toBe(80);
+  it("keeps the crops and budgets the spec names: every department a 3:4 tile in 320, 480, 768 (768 80 KB)", () => {
+    for (const image of MARKETING_IMAGES) {
+      expect(Object.keys(image.crops)).toEqual(["tile"]);
+      expect(image.crops.tile).toMatchObject({ aspect: [3, 4], widths: [320, 480, 768] });
+      expect(image.crops.tile!.budgetKb[768]).toBe(80);
+    }
   });
 });

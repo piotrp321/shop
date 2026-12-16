@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Catalog\Search;
 
+use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
+use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
 use App\Tests\Support\Monotonic;
+use App\Tests\Support\Search\EnvElasticsearchFactory;
 use Elastic\Elasticsearch\Client;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +54,25 @@ final class ElasticsearchClientTest extends TestCase
             self::assertStringContainsString('Could not resolve host: elasticsearch', $e->getMessage());
             self::assertStringNotContainsString('Exceeded maximum number of retries', $e->getMessage());
         }
+    }
+
+    public function testTheCredentialsAuthenticateWithoutEnteringTheUriOfTheRequest(): void
+    {
+        $client = EnvElasticsearchFactory::create()->create(2.0);
+
+        $client->info();
+
+        $request = $client->getTransport()->getLastRequest();
+        self::assertNotNull($request);
+        self::assertSame('', $request->getUri()->getUserInfo());
+        self::assertFalse($request->hasHeader('Authorization'), 'the HTTP client adds the header, after the logs of the transport');
+    }
+
+    public function testAUserWithoutAPasswordIsAConfigurationError(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        new ElasticsearchClientFactory('http://elasticsearch:9200', 1.0, false, 'shop', '');
     }
 
     /**
@@ -108,6 +130,44 @@ final class ElasticsearchClientTest extends TestCase
         $response = ElasticsearchErrorClassifier::request('ping', static fn () => $client->info());
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(2, $http->getRequestsCount());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function partialAnswers(): iterable
+    {
+        yield 'a failed shard' => [['timed_out' => false, '_shards' => ['total' => 1, 'successful' => 0, 'skipped' => 0, 'failed' => 1]], '1 failed shards'];
+        yield 'a timed out search' => [['timed_out' => true, '_shards' => ['total' => 1, 'successful' => 1, 'skipped' => 0, 'failed' => 0]], 'timed out'];
+    }
+
+    /**
+     * A partial answer of Elasticsearch (200 with a failed shard or timed out) is a transient failure, never a listing
+     * with some products or facets missing; the searches ask Elasticsearch for no partial results in the first place.
+     *
+     * @param array<string, mixed> $partial
+     */
+    #[DataProvider('partialAnswers')]
+    public function testAPartialAnswerOfAListingIsUnavailableAndNotAResult(array $partial, string $cause): void
+    {
+        $bodies = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$bodies, $partial): MockResponse {
+            $body = \is_string($options['body'] ?? null) ? $options['body'] : '';
+            $bodies[] = $body;
+            $searches = intdiv(\count(array_filter(explode("\n", $body), static fn (string $line): bool => '' !== $line)), 2);
+            $part = $partial + ['took' => 1, 'hits' => ['total' => ['value' => 0, 'relation' => 'eq'], 'hits' => []], 'status' => 200];
+
+            return self::okResponse(['took' => 1, 'responses' => array_fill(0, $searches, $part)]);
+        });
+        $search = new ElasticsearchProductSearch(new ElasticsearchClientFactory('http://elasticsearch:9200', 1.0)->createWith(new Psr18Client($http)), 'test_products');
+
+        try {
+            $search->search(new ProductSearchCriteria(1, 24));
+            self::fail('A partial answer passed for a listing.');
+        } catch (SearchUnavailable $e) {
+            self::assertStringContainsString($cause, $e->getMessage());
+        }
+        self::assertStringContainsString('"allow_partial_search_results":false', $bodies[0]);
     }
 
     private function clientAnswering(MockResponse $response): Client

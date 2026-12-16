@@ -47,7 +47,7 @@ final class ProductListFallback
 
         $http = new FaultingHttpClient($factory->httpClient(2.0), $fault);
         $source = new IndexFirstBackofficeProductSource(
-            new ElasticsearchBackofficeProductSource($factory->createWith($http), $alias, $definition, $connection),
+            new ElasticsearchBackofficeProductSource($factory->createWith($http), $alias, $definition),
             $database,
             new PostgresFallbackSlots($connection),
             $used,

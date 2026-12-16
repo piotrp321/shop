@@ -26,6 +26,7 @@ final readonly class DeliveryMethodView
         public int $position,
         public ?string $trackingUrlTemplate,
         public int $version,
+        public string $kind = 'courier',
     ) {
     }
 
@@ -41,6 +42,7 @@ final readonly class DeliveryMethodView
             $method->position()->value(),
             $method->trackingUrlTemplate()?->toString(),
             $method->version(),
+            $method->kind()->value,
         );
     }
 }

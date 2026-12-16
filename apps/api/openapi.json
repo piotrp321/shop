@@ -1330,7 +1330,7 @@
                     "Catalog"
                 ],
                 "summary": "Product list",
-                "description": "A page of products, optionally searched by a phrase and narrowed by filters, with the counts that go with it (`facets`). The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean \"any of them\", different axes mean \"all\". Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:bia\u0142y`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.",
+                "description": "A page of products, optionally searched by a phrase and narrowed by filters; the counts for the filters come from `GET /api/v1/product-facets` with the same filters. The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean \"any of them\", different axes mean \"all\". The brand and the parameters are conditions on the product: several brands mean \"any of them\", several values of one parameter \"any of them\", different parameters \"all\". Send `option`, `parameter` and `brand` as repeated keys (`?option=Kolor:czarne&option=Kolor:bia\u0142y`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.",
                 "operationId": "listProducts",
                 "parameters": [
                     {
@@ -1357,7 +1357,7 @@
                     {
                         "name": "option",
                         "in": "query",
-                        "description": "Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes.",
+                        "description": "Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40, neither only white space nor with a control character or line separator), repeated for more; at most 50 entries of at most 5 different axes.",
                         "required": false,
                         "style": "form",
                         "explode": true,
@@ -1368,6 +1368,39 @@
                                 "minLength": 3
                             },
                             "maxItems": 50
+                        }
+                    },
+                    {
+                        "name": "parameter",
+                        "in": "query",
+                        "description": "Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200, neither only white space nor with a control character or line separator), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 3
+                            },
+                            "maxItems": 50
+                        }
+                    },
+                    {
+                        "name": "brand",
+                        "in": "query",
+                        "description": "Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly with the values of `brands` in the facets; repeated for more, at most 20.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "minLength": 1
+                            },
+                            "maxItems": 20
                         }
                     },
                     {
@@ -1569,6 +1602,905 @@
                 }
             }
         },
+        "/api/v1/product-facets": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Product list facets",
+                "description": "The counts for the filters of the product list (`GET /api/v1/products`) with the same filters: each one computed with every condition of the search except its own. The page, the page size and the sort play no part. Send `option`, `parameter` and `brand` as repeated keys. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.",
+                "operationId": "getProductFacets",
+                "parameters": [
+                    {
+                        "name": "category",
+                        "in": "query",
+                        "description": "Category id (UUID).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Search phrase, as in `GET /api/v1/products`; small typos only when it matches no product exactly, the same rule as the list.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 2
+                        }
+                    },
+                    {
+                        "name": "option",
+                        "in": "query",
+                        "description": "Wanted variant option as `<axis>:<value>`, as in `GET /api/v1/products`.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 3
+                            },
+                            "maxItems": 50
+                        }
+                    },
+                    {
+                        "name": "parameter",
+                        "in": "query",
+                        "description": "Wanted filterable parameter as `<name>:<value>`, as in `GET /api/v1/products`.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "minLength": 3
+                            },
+                            "maxItems": 50
+                        }
+                    },
+                    {
+                        "name": "brand",
+                        "in": "query",
+                        "description": "Wanted brand, as in `GET /api/v1/products`.",
+                        "required": false,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "minLength": 1
+                            },
+                            "maxItems": 20
+                        }
+                    },
+                    {
+                        "name": "priceMin",
+                        "in": "query",
+                        "description": "Lowest gross price of a buyable variant, in grosze.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "priceMax",
+                        "in": "query",
+                        "description": "Highest gross price of a buyable variant, in grosze; not lower than `priceMin`.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "available",
+                        "in": "query",
+                        "description": "Only products with a variant that can be bought now. The only accepted value is `true`.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "enum": [
+                                true
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The facets.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductFacets"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The `category` filter names a category that does not exist (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt (only when the search is unavailable or busy).",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/product-tiles": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Tiles of the given products",
+                "description": "The tiles of the published products with the given ids, in the order sent; a product that does not exist or is a draft is left out. Send the ids as a repeated `productId` key (`?productId=<uuid>&productId=<uuid>`), 1 to 48. Prices and availability come from `GET /api/v1/product-offers`.",
+                "operationId": "getProductTiles",
+                "parameters": [
+                    {
+                        "name": "productId",
+                        "in": "query",
+                        "description": "Product ids (UUID), 1 to 48.",
+                        "required": true,
+                        "style": "form",
+                        "explode": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "maxItems": 48,
+                            "minItems": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tiles that exist.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "items"
+                                    ],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ProductListItem"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No id, more than 48 ids, or an id that is not a UUID (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without technical details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/search-suggestions": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Search suggestions",
+                "description": "Suggestions while typing in the search box: at most 8 published products whose name or brand has every word of the phrase, the last one as the beginning of a word (missing Polish characters are tolerated, typos are not), and at most 5 categories whose name has every word of the phrase as the beginning of a word, in the order of the category tree. The response is public, kept for 60 s and tagged for purging.",
+                "operationId": "getSearchSuggestions",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The phrase typed, 2 to 100 characters once trimmed, by the rules of `q` of `GET /api/v1/products`.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 2
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The suggestions.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SearchSuggestions"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The phrase is missing or invalid (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt (only when the search is unavailable or busy).",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{id}/similar": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Similar products",
+                "description": "At most 8 published products that can be bought now, of the main category of the product, with a lowest price of 50 to 200% of its own, those of the same brand first, then those sharing more filterable parameters. Fewer matches give a shorter list; a product that is not published or has no price, also an unknown one, an empty list. The response is public, kept for 60 s and tagged for purging.",
+                "operationId": "listSimilarProducts",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Id of the product (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The similar products.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SimilarProducts"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt (only when the search is unavailable or busy).",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/content/home": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "The editable content of the home page",
+                "description": "The banners whose window of display includes now (active ones, by position), the active sections by position and the ids of the featured categories in their order. Without any of them the lists are empty. No token is needed.",
+                "operationId": "getHomeContent",
+                "responses": {
+                    "200": {
+                        "description": "The content of the home page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HomeResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/content/pages/{slug}": {
+            "get": {
+                "tags": [
+                    "Content"
+                ],
+                "summary": "An information page",
+                "description": "The title, the introduction and the sections of one of the fixed information pages. No token is needed.",
+                "operationId": "getInfoPage",
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "description": "The address of the page.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kontakt",
+                                "dostawa-i-platnosci",
+                                "zwroty-i-reklamacje",
+                                "regulamin",
+                                "o-demo",
+                                "polityka-prywatnosci"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PublicPageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such page, also one that was never saved (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/addresses": {
+            "get": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Saved addresses of the customer",
+                "operationId": "listAddresses",
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Save a new address",
+                "description": "The first address becomes the default.",
+                "operationId": "addAddress",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddressRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The book with the new address.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The customer already has 20 addresses (`type` address-limit-reached, Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field breaks its rule (problem details with `violations` at the keys).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/addresses/{addressId}": {
+            "put": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Change a saved address",
+                "operationId": "changeAddress",
+                "parameters": [
+                    {
+                        "name": "addressId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[^/]+"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddressRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address of the customer.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field breaks its rule (problem details with `violations` at the keys).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Remove a saved address",
+                "description": "Removing the default leaves the book without one.",
+                "operationId": "removeAddress",
+                "parameters": [
+                    {
+                        "name": "addressId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[^/]+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address of the customer.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/addresses/{addressId}/default": {
+            "put": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Make a saved address the default",
+                "operationId": "makeAddressDefault",
+                "parameters": [
+                    {
+                        "name": "addressId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[^/]+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The book.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddressBookResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address of the customer.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
         "/api/v1/me": {
             "get": {
                 "tags": [
@@ -1614,6 +2546,320 @@
                         "shop": []
                     }
                 ]
+            }
+        },
+        "/api/v1/me/wishlist": {
+            "get": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Favourite products of the customer",
+                "operationId": "getWishlist",
+                "responses": {
+                    "200": {
+                        "description": "The list.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WishlistResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/wishlist/merge": {
+            "post": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Join the list of a guest to the favourites of the customer",
+                "description": "Without repeats, behind the products of the account; what does not fit under the limit of 500 is left out.",
+                "operationId": "mergeWishlist",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MergeWishlistRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The list after the merge.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WishlistResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "More than 500 ids or an id that is not a UUID (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/me/wishlist/{productId}": {
+            "put": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Add a product to the favourites",
+                "description": "A product already on the list stays where it is.",
+                "operationId": "addToWishlist",
+                "parameters": [
+                    {
+                        "name": "productId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WishlistResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The customer already has 500 favourite products (`type` wishlist-limit-reached, Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Remove a product from the favourites",
+                "description": "A product that is not on the list is the same answer.",
+                "operationId": "removeFromWishlist",
+                "parameters": [
+                    {
+                        "name": "productId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The list.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WishlistResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/pickup-points": {
+            "get": {
+                "tags": [
+                    "Delivery"
+                ],
+                "summary": "Search pickup points",
+                "description": "The pickup points whose postal code or city (without letter case) begins with `query`, by city and code, at most 20.",
+                "operationId": "searchPickupPoints",
+                "parameters": [
+                    {
+                        "name": "query",
+                        "in": "query",
+                        "description": "The beginning of a postal code or a city, 2 to 60 characters once trimmed.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "minLength": 2
+                        },
+                        "example": "Kra"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The points, maybe none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "items"
+                                    ],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PickupPointResponse"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/me/billing-details": {
@@ -2041,7 +3287,7 @@
                     "Ordering"
                 ],
                 "summary": "Place an order of the cart of the customer",
-                "description": "Orders every line of the cart of the customer in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other content is a 409 that tells nothing about the order.",
+                "description": "Orders every line of the cart of the customer in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other content is a 409 that tells nothing about the order.",
                 "operationId": "placeCustomerOrder",
                 "parameters": [
                     {
@@ -2250,7 +3496,7 @@
                     "Ordering"
                 ],
                 "summary": "Place an order of a guest cart",
-                "description": "Orders every line of the guest cart in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied (it stays open). The order takes no lines, quantities or prices from the body; unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same cart and content answers 200 with the same order and changes nothing, also once the cart expired or was merged; the same key with another cart or other content is a 409 that tells nothing about the order. The order cannot be read later, so there is no `Location`.",
+                "description": "Orders every line of the guest cart in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied (it stays open). The order takes no lines, quantities or prices from the body; unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same cart and content answers 200 with the same order and changes nothing, also once the cart expired or was merged; the same key with another cart or other content is a 409 that tells nothing about the order. The order cannot be read later, so there is no `Location`.",
                 "operationId": "placeGuestOrder",
                 "parameters": [
                     {
@@ -2395,7 +3641,7 @@
                     "Ordering"
                 ],
                 "summary": "An order of a guest",
-                "description": "The order with its lines, totals, address, shipment and the moments of its statuses, as `getCustomerOrder` gives the order of a customer. The access token of the order is the only key: it stays valid as long as the order exists, also once its personal data were removed (the address is then empty). No history of changes, notes, data of staff or refunds.",
+                "description": "The order with its lines, totals, address, shipment and the moments of its statuses, as `getCustomerOrder` gives the order of a customer. The access token of the order is the only key: it stays valid as long as the order exists, also once its personal data were removed (the address is then empty), until staff correct the e-mail address of the paid order, which replaces it (the new link goes to the corrected address). No history of changes, notes, data of staff or refunds.",
                 "operationId": "getGuestOrder",
                 "parameters": [
                     {
@@ -3293,6 +4539,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
+                            "pattern": "demo\\-transfer|demo\\-card",
                             "enum": [
                                 "demo-transfer",
                                 "demo-card"
@@ -3404,6 +4651,307 @@
                     }
                 }
             }
+        },
+        "/api/v1/me/reviews/{productId}": {
+            "get": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "The review of a product by the customer",
+                "description": "Whether the customer may review the product (an order with it delivered, also returned later, or a review already) and their review with its status.",
+                "operationId": "getOwnReview",
+                "parameters": [
+                    {
+                        "name": "productId",
+                        "in": "path",
+                        "description": "Id of the product (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The state of the review.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OwnReviewState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "Write the review of a product",
+                "description": "Writes the first review of the product by the customer or changes it. Every write waits for moderation (`pending`); a published review leaves the store until it is approved again. The signature is the first name and the initial of the last name of the account at the moment of the write. Only a customer with an order in which the product was delivered may review it.",
+                "operationId": "writeOwnReview",
+                "parameters": [
+                    {
+                        "name": "productId",
+                        "in": "path",
+                        "description": "Id of the product (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WriteReviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The first review of the product, waiting for moderation.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OwnReview"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "The review changed, waiting for moderation.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OwnReview"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The customer has no delivered order with the product, or the first review was written twice at once (problem details with a stable `type`, see `ReviewConflictProblem`). Nothing is stored.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field breaks its rules (problem details with Polish `violations` at the field).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many writes (10 an hour of the account): the rate limit of the reviews. Nothing is stored. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt.",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "shop": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/products/{productId}/reviews": {
+            "get": {
+                "tags": [
+                    "Reviews"
+                ],
+                "summary": "Published reviews of a product",
+                "description": "The summary of the published ratings (count, average with one decimal, the number and share of each rating) and a page of 10 published reviews, the latest published first, up to page 100. A product without published reviews, also an unknown one, has an empty summary and no items. The 200 may be kept by a shared cache for an hour and is tagged for purging.",
+                "operationId": "getProductReviews",
+                "parameters": [
+                    {
+                        "name": "productId",
+                        "in": "path",
+                        "description": "Id of the product (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number, 1 to 100.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The reviews.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductReviews"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The page is not a number from 1 to 100 (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -3414,8 +4962,7 @@
                     "page",
                     "perPage",
                     "total",
-                    "pageCount",
-                    "facets"
+                    "pageCount"
                 ],
                 "properties": {
                     "items": {
@@ -3444,9 +4991,6 @@
                         "type": "integer",
                         "example": 18,
                         "minimum": 0
-                    },
-                    "facets": {
-                        "$ref": "#/components/schemas/ProductFacets"
                     }
                 },
                 "type": "object"
@@ -3456,6 +5000,8 @@
                 "required": [
                     "categories",
                     "options",
+                    "brands",
+                    "parameters",
                     "price",
                     "availableCount"
                 ],
@@ -3472,6 +5018,20 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/OptionFacet"
+                        }
+                    },
+                    "brands": {
+                        "description": "The brands of the products found without the `brand` condition, most products first, then by name (at most 20; the selected brands are always listed, beyond that limit, with a count of 0 when nothing matches). The count is the number of products of the brand.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OptionValue"
+                        }
+                    },
+                    "parameters": {
+                        "description": "The filterable parameters of the products found, most products first (at most 10; the selected parameters are always listed, beyond that limit).",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ParameterFacet"
                         }
                     },
                     "price": {
@@ -3545,6 +5105,26 @@
                 },
                 "type": "object"
             },
+            "ParameterFacet": {
+                "required": [
+                    "name",
+                    "values"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Materia\u0142"
+                    },
+                    "values": {
+                        "description": "Most products first, then by value (at most 30; the selected values are always listed, beyond that limit, with a count of 0 when nothing matches). The count of a value is the number of products with it, with every condition but the one of this parameter.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OptionValue"
+                        }
+                    }
+                },
+                "type": "object"
+            },
             "OptionValue": {
                 "required": [
                     "value",
@@ -3588,7 +5168,8 @@
                     "name",
                     "slug",
                     "shortDescription",
-                    "image"
+                    "image",
+                    "rating"
                 ],
                 "properties": {
                     "id": {
@@ -3623,6 +5204,152 @@
                                 "$ref": "#/components/schemas/ProductImage"
                             }
                         ]
+                    },
+                    "rating": {
+                        "description": "The published ratings of the product, null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProductRatingBrief"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "SimilarProducts": {
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductListItem"
+                        },
+                        "maxItems": 8
+                    }
+                },
+                "type": "object"
+            },
+            "SearchSuggestions": {
+                "required": [
+                    "products",
+                    "categories"
+                ],
+                "properties": {
+                    "products": {
+                        "description": "Best match first.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SuggestedProduct"
+                        },
+                        "maxItems": 8
+                    },
+                    "categories": {
+                        "description": "In the order of the category tree.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SuggestedCategory"
+                        },
+                        "maxItems": 5
+                    }
+                },
+                "type": "object"
+            },
+            "SuggestedProduct": {
+                "required": [
+                    "id",
+                    "publicId",
+                    "name",
+                    "slug",
+                    "brand",
+                    "image"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "publicId": {
+                        "description": "The address of the store page is `/p<publicId>-<slug>`.",
+                        "type": "integer",
+                        "format": "int64",
+                        "example": 123456,
+                        "maximum": 9007199254740991,
+                        "minimum": 1
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Buty do biegania Puls 2 granatowe"
+                    },
+                    "slug": {
+                        "type": "string",
+                        "example": "buty-do-biegania-puls-2-granatowe"
+                    },
+                    "brand": {
+                        "type": "string",
+                        "example": "Puls",
+                        "nullable": true
+                    },
+                    "image": {
+                        "description": "The main image, null when the product has no images.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProductImage"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "SuggestedCategory": {
+                "required": [
+                    "id",
+                    "name",
+                    "slug",
+                    "path"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Buty"
+                    },
+                    "slug": {
+                        "type": "string",
+                        "example": "buty"
+                    },
+                    "path": {
+                        "description": "The slugs from the top-level category joined with `/`.",
+                        "type": "string",
+                        "example": "bieganie/buty"
+                    }
+                },
+                "type": "object"
+            },
+            "ProductRatingBrief": {
+                "required": [
+                    "average",
+                    "count"
+                ],
+                "properties": {
+                    "average": {
+                        "description": "The average rating with one decimal, rounded half up.",
+                        "type": "number",
+                        "format": "float",
+                        "example": 4.7,
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "count": {
+                        "type": "integer",
+                        "example": 128,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -3918,7 +5645,9 @@
                     "totals",
                     "hasExcludedLines",
                     "discount",
-                    "delivery"
+                    "delivery",
+                    "cartPromotion",
+                    "freeDelivery"
                 ],
                 "properties": {
                     "id": {
@@ -3967,13 +5696,67 @@
                         ]
                     },
                     "delivery": {
-                        "description": "The delivery of the cart, computed from the goods after the discount code of the read; null for a cart without a purchasable line. Where the customer picks a method is the checkout.",
+                        "description": "The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout.",
                         "nullable": true,
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/CartDelivery"
                             }
                         ]
+                    },
+                    "cartPromotion": {
+                        "description": "The automatic cart discount of the quote (R4, R5); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CartPromotion"
+                            }
+                        ]
+                    },
+                    "freeDelivery": {
+                        "description": "The free delivery promotion that makes the methods with a threshold free; null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CartPromotion"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "CartPromotion": {
+                "description": "A cart promotion the quote applied.",
+                "required": [
+                    "name",
+                    "kind",
+                    "value",
+                    "amountGross"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Rabat od 300 z\u0142"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "value": {
+                        "description": "The percent (1\u201390) or the amount in grosze; null for `free_delivery`.",
+                        "type": "integer",
+                        "example": 10,
+                        "nullable": true
+                    },
+                    "amountGross": {
+                        "description": "The discount in grosze, part of `totals.discountGross`; null for `free_delivery`.",
+                        "type": "integer",
+                        "example": 3000,
+                        "nullable": true
                     }
                 },
                 "type": "object"
@@ -4017,9 +5800,21 @@
                     "costGross",
                     "freeFromGross",
                     "missingToFreeGross",
-                    "totalGross"
+                    "totalGross",
+                    "kind",
+                    "cartPromotion",
+                    "codeDiscountGross",
+                    "freeDelivery"
                 ],
                 "properties": {
+                    "kind": {
+                        "description": "`courier` delivers to the shipping address; `pickup_point` to a pickup point chosen in the checkout, with the billing details required (docs/features/checkout-delivery/spec.md, D8, D12).",
+                        "type": "string",
+                        "enum": [
+                            "courier",
+                            "pickup_point"
+                        ]
+                    },
                     "methodId": {
                         "type": "string",
                         "format": "uuid"
@@ -4033,12 +5828,12 @@
                         "type": "string"
                     },
                     "costGross": {
-                        "description": "The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive) or for a free method.",
+                        "description": "The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive), with a free delivery promotion for a method with a threshold, or for a free method.",
                         "type": "integer",
                         "example": 1999
                     },
                     "freeFromGross": {
-                        "description": "The threshold of free delivery (the goods after discounts); null without one.",
+                        "description": "The threshold of free delivery (the goods after the catalog promotions, before the cart discount and the code); null without one.",
                         "type": "integer",
                         "example": 29900,
                         "nullable": true
@@ -4050,9 +5845,33 @@
                         "nullable": true
                     },
                     "totalGross": {
-                        "description": "The total of the cart with this method in grosze, `totals.gross` plus `costGross`. To show; the placement of an order checks the total again.",
+                        "description": "The total to pay with this method in grosze. With the method alone another combination of the cart promotions and the code may win than the one of the cart (R13), so it can differ from `totals.gross` plus `costGross`; the checkout shows `cartPromotion`, `codeDiscountGross` and `freeDelivery` of the chosen option. To show; the placement of an order checks the total again.",
                         "type": "integer",
                         "example": 41989
+                    },
+                    "cartPromotion": {
+                        "description": "The cart discount with this method; null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CartPromotion"
+                            }
+                        ]
+                    },
+                    "codeDiscountGross": {
+                        "description": "What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).",
+                        "type": "integer",
+                        "example": 4498,
+                        "nullable": true
+                    },
+                    "freeDelivery": {
+                        "description": "The free delivery promotion with this method; null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CartPromotion"
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -4120,12 +5939,14 @@
                         "example": "LATO15"
                     },
                     "reason": {
-                        "description": "`invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code.",
+                        "description": "`invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code; `not_combinable`: valid, but a combination without it (another discount it does not combine with) is cheaper; `no_eligible_items`: valid, but every line is in a catalog promotion it does not combine with. The last two do not stop an order: it is placed without the code, whose usage stays free.",
                         "type": "string",
                         "enum": [
                             "invalid",
                             "used_up",
-                            "below_minimum"
+                            "below_minimum",
+                            "not_combinable",
+                            "no_eligible_items"
                         ]
                     },
                     "detail": {
@@ -4181,7 +6002,7 @@
                         ]
                     },
                     "lineTotal": {
-                        "description": "Unit price \u00d7 quantity before the discount code, only for a `purchasable` line.",
+                        "description": "Unit price \u00d7 quantity before the cart discount and the code, only for a `purchasable` line.",
                         "nullable": true,
                         "allOf": [
                             {
@@ -4274,7 +6095,7 @@
                         "example": 44988
                     },
                     "discountGross": {
-                        "description": "The discount of the applied code in grosze, 0 without one.",
+                        "description": "The cart discount plus the discount of the applied code in grosze, 0 without them.",
                         "type": "integer",
                         "example": 4498
                     },
@@ -4347,8 +6168,11 @@
                     "fullName",
                     "phone",
                     "shippingAddress",
+                    "pickupPoint",
                     "lines",
                     "discount",
+                    "cartPromotion",
+                    "freeDelivery",
                     "delivery",
                     "shipment",
                     "totals",
@@ -4384,7 +6208,22 @@
                         "example": "+48600100200"
                     },
                     "shippingAddress": {
-                        "$ref": "#/components/schemas/OrderShippingAddress"
+                        "description": "The shipping address; null for an order to a pickup point.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderShippingAddress"
+                            }
+                        ]
+                    },
+                    "pickupPoint": {
+                        "description": "The copy of the pickup point of the order; null for an order to an address.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderPickupPoint"
+                            }
+                        ]
                     },
                     "lines": {
                         "description": "The lines of the cart, in its order.",
@@ -4399,6 +6238,24 @@
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/OrderDiscount"
+                            }
+                        ]
+                    },
+                    "cartPromotion": {
+                        "description": "The automatic cart discount the order was placed with (a copy, R14); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderCartPromotion"
+                            }
+                        ]
+                    },
+                    "freeDelivery": {
+                        "description": "The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderCartPromotion"
                             }
                         ]
                     },
@@ -4443,6 +6300,44 @@
                         "nullable": true,
                         "maxLength": 43,
                         "minLength": 43
+                    }
+                },
+                "type": "object"
+            },
+            "OrderPickupPoint": {
+                "description": "A pickup point as it was when the order was placed.",
+                "required": [
+                    "code",
+                    "name",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "openingHours"
+                ],
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "example": "WAW001"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Automat paczkowy WAW001"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "openingHours": {
+                        "type": "string",
+                        "example": "ca\u0142odobowo"
                     }
                 },
                 "type": "object"
@@ -4557,9 +6452,45 @@
                         "example": 10
                     },
                     "amountGross": {
-                        "description": "The discount of the order in grosze, the sum of `discountGross` of its lines.",
+                        "description": "The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).",
                         "type": "integer",
                         "example": 4000
+                    }
+                },
+                "type": "object"
+            },
+            "OrderCartPromotion": {
+                "description": "The copy of a cart promotion of an order (R14).",
+                "required": [
+                    "name",
+                    "kind",
+                    "value",
+                    "amountGross"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "Rabat od 300 z\u0142"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "percent",
+                            "amount",
+                            "free_delivery"
+                        ]
+                    },
+                    "value": {
+                        "description": "The percent (1\u201390) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.",
+                        "type": "integer",
+                        "example": 10,
+                        "nullable": true
+                    },
+                    "amountGross": {
+                        "description": "The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.",
+                        "type": "integer",
+                        "example": 3000,
+                        "nullable": true
                     }
                 },
                 "type": "object"
@@ -4863,8 +6794,11 @@
                     "number",
                     "status",
                     "shippingAddress",
+                    "pickupPoint",
                     "lines",
                     "discount",
+                    "cartPromotion",
+                    "freeDelivery",
                     "delivery",
                     "shipment",
                     "totals",
@@ -4892,7 +6826,22 @@
                         "$ref": "#/components/schemas/CustomerOrderStatus"
                     },
                     "shippingAddress": {
-                        "$ref": "#/components/schemas/OrderShippingAddress"
+                        "description": "The shipping address; null for an order to a pickup point.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderShippingAddress"
+                            }
+                        ]
+                    },
+                    "pickupPoint": {
+                        "description": "The copy of the pickup point of the order; null for an order to an address.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderPickupPoint"
+                            }
+                        ]
                     },
                     "lines": {
                         "type": "array",
@@ -4906,6 +6855,24 @@
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/OrderDiscount"
+                            }
+                        ]
+                    },
+                    "cartPromotion": {
+                        "description": "The automatic cart discount the order was placed with (a copy, R14); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderCartPromotion"
+                            }
+                        ]
+                    },
+                    "freeDelivery": {
+                        "description": "The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OrderCartPromotion"
                             }
                         ]
                     },
@@ -5442,6 +7409,212 @@
                 },
                 "type": "object"
             },
+            "ProductReviews": {
+                "description": "A page of the published reviews of a product with the summary of its ratings.",
+                "required": [
+                    "summary",
+                    "items",
+                    "nextPage"
+                ],
+                "properties": {
+                    "summary": {
+                        "$ref": "#/components/schemas/RatingSummary"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PublishedReview"
+                        },
+                        "maxItems": 10
+                    },
+                    "nextPage": {
+                        "description": "The number of the next page; null on the last one (at most page 100).",
+                        "type": "integer",
+                        "example": 2,
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "RatingSummary": {
+                "required": [
+                    "average",
+                    "count",
+                    "stars"
+                ],
+                "properties": {
+                    "average": {
+                        "description": "The average of the published ratings with one decimal, rounded half up; null without ratings.",
+                        "type": "number",
+                        "format": "float",
+                        "example": 4.7,
+                        "nullable": true
+                    },
+                    "count": {
+                        "type": "integer",
+                        "example": 128,
+                        "minimum": 0
+                    },
+                    "stars": {
+                        "description": "The ratings 5 to 1, each with its number and its share in whole per cent.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "rating",
+                                "count",
+                                "percent"
+                            ],
+                            "properties": {
+                                "rating": {
+                                    "type": "integer",
+                                    "maximum": 5,
+                                    "minimum": 1
+                                },
+                                "count": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "percent": {
+                                    "type": "integer",
+                                    "maximum": 100,
+                                    "minimum": 0
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 5,
+                        "minItems": 5
+                    }
+                },
+                "type": "object"
+            },
+            "PublishedReview": {
+                "required": [
+                    "id",
+                    "authorName",
+                    "rating",
+                    "body",
+                    "publishedAt",
+                    "verifiedPurchase"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "authorName": {
+                        "description": "The first name and the initial of the last name of the customer, or `Klient`.",
+                        "type": "string",
+                        "example": "Jan K."
+                    },
+                    "rating": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "body": {
+                        "description": "The text of the review; null for a rating without text.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "publishedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "verifiedPurchase": {
+                        "description": "Always true, only a customer who received the product reviews it.",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "OwnReviewState": {
+                "required": [
+                    "eligible",
+                    "review"
+                ],
+                "properties": {
+                    "eligible": {
+                        "description": "Whether the customer may write or change a review of the product (a delivered order with it, or a review already).",
+                        "type": "boolean"
+                    },
+                    "review": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/OwnReview"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "OwnReview": {
+                "required": [
+                    "rating",
+                    "body",
+                    "status",
+                    "submittedAt"
+                ],
+                "properties": {
+                    "rating": {
+                        "type": "integer",
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "body": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "status": {
+                        "description": "`pending` waits for moderation after every write, `approved` is shown in the store, `rejected` is hidden.",
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected"
+                        ]
+                    },
+                    "submittedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "ReviewConflictProblem": {
+                "description": "A 409 of the write of a review. `type` names the cause (the `detail` is Polish text for people and may change): the customer has no delivered order with the product (`review-not-allowed`) or the first review was written twice at once (`review-modified-concurrently`). Nothing is stored.",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "tag:piotrp321.github.io,2026:shop/problems/review-not-allowed",
+                            "tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Conflict"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "enum": [
+                            409
+                        ]
+                    },
+                    "detail": {
+                        "description": "Polish text for the customer.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "CartQuery": {
                 "properties": {
                     "discountCode": {
@@ -5566,6 +7739,135 @@
                 },
                 "type": "object"
             },
+            "ProductFacetsQuery": {
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100,
+                        "minLength": 2
+                    },
+                    "priceMin": {
+                        "type": "string",
+                        "pattern": "\\d{1,12}\\z.*",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "priceMax": {
+                        "type": "string",
+                        "pattern": "\\d{1,12}\\z.*",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "available": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "true"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "SearchSuggestionsQuery": {
+                "properties": {
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100,
+                        "minLength": 2
+                    }
+                },
+                "type": "object"
+            },
+            "AddressRequest": {
+                "description": "A saved address of the customer.",
+                "required": [
+                    "fullName",
+                    "phone",
+                    "street",
+                    "postalCode",
+                    "city"
+                ],
+                "properties": {
+                    "fullName": {
+                        "description": "Full name, 1 to 100 characters by the rule of texts.",
+                        "type": "string",
+                        "example": "Jan Kowalski",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100
+                    },
+                    "phone": {
+                        "description": "A Polish phone number: 9 digits, optionally after +48; spaces and hyphens are dropped. Kept as +48 and the 9 digits.",
+                        "type": "string",
+                        "example": "600 100 200",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "street": {
+                        "description": "Street and number, 1 to 100 characters by the rule of texts.",
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 100
+                    },
+                    "postalCode": {
+                        "description": "Polish postal code NN-NNN.",
+                        "type": "string",
+                        "example": "00-950",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "city": {
+                        "description": "City, 1 to 60 characters by the rule of texts. The country is always Poland.",
+                        "type": "string",
+                        "example": "Warszawa",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 60
+                    }
+                },
+                "type": "object"
+            },
+            "MergeWishlistRequest": {
+                "description": "The favourite products of a guest, to join the list of the customer.",
+                "required": [
+                    "productIds"
+                ],
+                "properties": {
+                    "productIds": {
+                        "description": "Product ids (UUID), at most 500.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "nullable": true,
+                        "default": null,
+                        "maxItems": 500
+                    }
+                },
+                "type": "object"
+            },
+            "PickupPointsQuery": {
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "default": ""
+                    }
+                },
+                "type": "object"
+            },
             "BillingDetailsRequest": {
                 "description": "Billing details to remember: a company with a NIP or a person without one, in Poland.",
                 "required": [
@@ -5632,9 +7934,6 @@
                 "required": [
                     "fullName",
                     "phone",
-                    "street",
-                    "postalCode",
-                    "city",
                     "expectedTotalGross",
                     "deliveryMethodId",
                     "expectedLines"
@@ -5652,20 +7951,23 @@
                         "example": "600 100 200"
                     },
                     "street": {
-                        "description": "Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "description": "Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
                         "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
                         "maxLength": 100
                     },
                     "postalCode": {
-                        "description": "Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
+                        "description": "Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
                         "type": "string",
-                        "example": "00-950"
+                        "example": "00-950",
+                        "nullable": true
                     },
                     "city": {
-                        "description": "City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
+                        "description": "Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
                         "type": "string",
                         "example": "Warszawa",
+                        "nullable": true,
                         "maxLength": 60
                     },
                     "expectedTotalGross": {
@@ -5764,6 +8066,18 @@
                         "type": "object",
                         "nullable": true,
                         "default": null
+                    },
+                    "pickupPointId": {
+                        "description": "The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "saveAddress": {
+                        "description": "Save the shipping address in the address book of the account (docs/features/checkout-delivery/spec.md, D3), optional, false by default: an address already there or a full book is skipped without an error. Ignored for a pickup point. Part of the request fingerprint only when true.",
+                        "type": "boolean",
+                        "default": false
                     }
                 },
                 "type": "object"
@@ -5793,9 +8107,6 @@
                     "email",
                     "fullName",
                     "phone",
-                    "street",
-                    "postalCode",
-                    "city",
                     "expectedTotalGross",
                     "deliveryMethodId",
                     "expectedLines"
@@ -5825,20 +8136,23 @@
                         "example": "600 100 200"
                     },
                     "street": {
-                        "description": "Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "description": "Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
                         "example": "ul. D\u0142uga 5/3",
+                        "nullable": true,
                         "maxLength": 100
                     },
                     "postalCode": {
-                        "description": "Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
+                        "description": "Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.",
                         "type": "string",
-                        "example": "00-950"
+                        "example": "00-950",
+                        "nullable": true
                     },
                     "city": {
-                        "description": "City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
+                        "description": "Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.",
                         "type": "string",
                         "example": "Warszawa",
+                        "nullable": true,
                         "maxLength": 60
                     },
                     "expectedTotalGross": {
@@ -5937,6 +8251,13 @@
                         "type": "object",
                         "nullable": true,
                         "default": null
+                    },
+                    "pickupPointId": {
+                        "description": "The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "default": null
                     }
                 },
                 "type": "object"
@@ -6027,6 +8348,43 @@
                             "demo-transfer",
                             "demo-card"
                         ]
+                    }
+                },
+                "type": "object"
+            },
+            "WriteReviewRequest": {
+                "description": "The review of a product by the customer: a rating and an optional text.",
+                "required": [
+                    "rating"
+                ],
+                "properties": {
+                    "rating": {
+                        "description": "The rating, 1 to 5 stars.",
+                        "type": "integer",
+                        "example": 5,
+                        "nullable": true,
+                        "default": null,
+                        "maximum": 5,
+                        "minimum": 1
+                    },
+                    "body": {
+                        "description": "The text in lines (only a line feed among the control characters), at most 2000 characters once trimmed; null or empty for a rating without text.",
+                        "type": "string",
+                        "example": "Wygodne i dobrze wykonane.",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2000
+                    }
+                },
+                "type": "object"
+            },
+            "ProductReviewsQuery": {
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "default": 1,
+                        "maximum": 100,
+                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -6274,6 +8632,297 @@
                 },
                 "type": "object"
             },
+            "BannerImageResponse": {
+                "description": "The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants.",
+                "required": [
+                    "alt",
+                    "size",
+                    "aspectRatio",
+                    "variants"
+                ],
+                "properties": {
+                    "alt": {
+                        "description": "Alternative text.",
+                        "type": "string"
+                    },
+                    "size": {
+                        "description": "The image size.",
+                        "type": "string",
+                        "example": "banner"
+                    },
+                    "aspectRatio": {
+                        "description": "Width to height of every variant.",
+                        "type": "string",
+                        "example": "4:5"
+                    },
+                    "variants": {
+                        "description": "Signed URLs by output format (the file extension), widths ascending.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "required": [
+                                    "width",
+                                    "url"
+                                ],
+                                "properties": {
+                                    "width": {
+                                        "type": "integer",
+                                        "example": 320
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "format": "uri"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "HomeBannerResponse": {
+                "description": "A banner of the home page, as the store shows it.",
+                "required": [
+                    "id",
+                    "eyebrow",
+                    "title",
+                    "text",
+                    "linkPath",
+                    "linkLabel",
+                    "image"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "eyebrow": {
+                        "type": "string",
+                        "example": "Nowa kolekcja",
+                        "nullable": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Sprz\u0119t na ka\u017cd\u0105 wypraw\u0119"
+                    },
+                    "text": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "linkPath": {
+                        "description": "An internal path of the store; null without a link.",
+                        "type": "string",
+                        "example": "/turystyka",
+                        "nullable": true
+                    },
+                    "linkLabel": {
+                        "description": "The label of the button; null without a link.",
+                        "type": "string",
+                        "example": "Zobacz ofert\u0119",
+                        "nullable": true
+                    },
+                    "image": {
+                        "$ref": "#/components/schemas/BannerImageResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "HomeSectionPublicResponse": {
+                "description": "A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store.",
+                "required": [
+                    "id",
+                    "kind",
+                    "title",
+                    "categoryId",
+                    "products"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "description": "What the section shows: the newest products, the products on promotion or the products of the category.",
+                        "type": "string",
+                        "example": "new",
+                        "enum": [
+                            "new",
+                            "promotions",
+                            "category"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Nowo\u015bci"
+                    },
+                    "categoryId": {
+                        "description": "The category of a `category` section; null for the other kinds.",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "products": {
+                        "description": "The tiles of the published products in a promotion active now, the newest promotion first, at most 8 (empty without any); null for a section of the other kinds. The same shape as a row of the listing; the prices come from the offers endpoint.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductListItem"
+                        },
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "HomeResponse": {
+                "description": "What the home page of the store shows from the content: the banners in the window of their display, the active sections and the featured categories, each in its order.",
+                "required": [
+                    "banners",
+                    "sections",
+                    "featuredCategoryIds"
+                ],
+                "properties": {
+                    "banners": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HomeBannerResponse"
+                        }
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HomeSectionPublicResponse"
+                        }
+                    },
+                    "featuredCategoryIds": {
+                        "description": "Ids of the featured categories; the names and the paths come from the category tree of the catalog.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "InfoPageSectionResponse": {
+                "description": "A section of an information page.",
+                "required": [
+                    "heading",
+                    "body"
+                ],
+                "properties": {
+                    "heading": {
+                        "type": "string",
+                        "example": "Czas dostawy"
+                    },
+                    "body": {
+                        "description": "Plain text; a blank line separates the paragraphs.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "PublicPageResponse": {
+                "description": "An information page of the store.",
+                "required": [
+                    "slug",
+                    "title",
+                    "lead",
+                    "sections",
+                    "updatedAt"
+                ],
+                "properties": {
+                    "slug": {
+                        "type": "string",
+                        "example": "kontakt"
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Kontakt"
+                    },
+                    "lead": {
+                        "description": "The introduction; empty without one.",
+                        "type": "string"
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InfoPageSectionResponse"
+                        }
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-11T12:00:00Z"
+                    }
+                },
+                "type": "object"
+            },
+            "AddressResponse": {
+                "description": "A saved address of the customer.",
+                "required": [
+                    "id",
+                    "fullName",
+                    "phone",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country",
+                    "isDefault"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "fullName": {
+                        "type": "string",
+                        "example": "Jan Kowalski"
+                    },
+                    "phone": {
+                        "description": "+48 and 9 digits.",
+                        "type": "string",
+                        "example": "+48600100200"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "country": {
+                        "description": "Always PL.",
+                        "type": "string",
+                        "example": "PL"
+                    },
+                    "isDefault": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "AddressBookResponse": {
+                "description": "The saved addresses of the customer, the default first, then the oldest first; at most 20.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AddressResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
             "MeResponse": {
                 "description": "The customer identified by the access token.",
                 "required": [
@@ -6295,6 +8944,66 @@
                         "description": "Full name, empty when the account has none.",
                         "type": "string",
                         "example": "Jan Kowalski"
+                    }
+                },
+                "type": "object"
+            },
+            "WishlistResponse": {
+                "description": "The favourite products of the customer, the newest first; at most 500.",
+                "required": [
+                    "productIds"
+                ],
+                "properties": {
+                    "productIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 500
+                    }
+                },
+                "type": "object"
+            },
+            "PickupPointResponse": {
+                "description": "A pickup point.",
+                "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "openingHours"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "WAW001"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Automat paczkowy WAW001"
+                    },
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "openingHours": {
+                        "type": "string",
+                        "example": "ca\u0142odobowo"
                     }
                 },
                 "type": "object"
@@ -6369,8 +9078,16 @@
             "description": "Catalog"
         },
         {
+            "name": "Content",
+            "description": "Content"
+        },
+        {
             "name": "Customer",
             "description": "Customer"
+        },
+        {
+            "name": "Delivery",
+            "description": "Delivery"
         },
         {
             "name": "Invoicing",
@@ -6383,6 +9100,10 @@
         {
             "name": "Payment",
             "description": "Payment"
+        },
+        {
+            "name": "Reviews",
+            "description": "Reviews"
         }
     ]
 }

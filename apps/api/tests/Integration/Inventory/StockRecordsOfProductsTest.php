@@ -9,6 +9,7 @@ use App\Catalog\Application\Event\ProductCreated;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Catalog\SyncStockRecordsOnProductChange;
@@ -170,7 +171,7 @@ final class StockRecordsOfProductsTest extends KernelTestCase
     private function product(array $colours): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne([
             'mainCategory' => $category,
             'variantAxes' => ['Kolor'],

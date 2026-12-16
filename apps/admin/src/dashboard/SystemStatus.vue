@@ -4,11 +4,12 @@ import CardHeader from "@/components/CardHeader.vue";
 import { Card } from "@/components/ui/card";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatAge, formatBrowserDateTime, serviceLabel, serviceStatusLabel, transportLabel } from "./labels";
-import type { Dashboard } from "./useDashboard";
+import type { SystemStatus } from "./useSystemStatus";
 
-type System = NonNullable<Dashboard["system"]>;
+defineProps<{ system: SystemStatus }>();
 
-defineProps<{ system: System }>();
+// A build sets the release to the full revision (40 hex digits); the panel shows its short form, any other value as it is.
+const shortRelease = (release: string): string => (/^[0-9a-f]{40}$/.test(release) ? release.slice(0, 7) : release);
 
 /** A number of messages; „1000+” when the API counted up to its limit. */
 function countText(count: number, capped: boolean): string {
@@ -18,6 +19,13 @@ function countText(count: number, capped: boolean): string {
 
 <template>
   <div class="flex flex-col gap-3">
+    <p
+      v-if="system.release"
+      data-testid="release"
+      class="text-sm text-muted-foreground"
+    >
+      Wersja aplikacji: <strong class="font-mono text-heading">{{ shortRelease(system.release) }}</strong>
+    </p>
     <section
       aria-labelledby="services-heading"
       class="flex flex-col gap-3"
@@ -54,13 +62,6 @@ function countText(count: number, capped: boolean): string {
         </Card>
       </div>
     </section>
-
-    <Card class="gap-0 py-0">
-      <CardHeader title="Zdarzenia czekające na wysłanie" />
-      <p class="p-5 text-2xl font-bold text-heading tabular-nums">
-        <span data-testid="outbox-pending">{{ countText(system.outbox.pending, system.outbox.capped) }}</span>
-      </p>
-    </Card>
 
     <section
       data-testid="messages"
@@ -181,11 +182,11 @@ function countText(count: number, capped: boolean): string {
     </section>
 
     <Card class="gap-0 py-0">
-      <CardHeader title="Kolejki" />
+      <CardHeader title="Kolejki brokera (RabbitMQ)" />
       <div
         v-if="system.queues !== null"
         role="region"
-        aria-label="Kolejki"
+        aria-label="Kolejki brokera"
         tabindex="0"
         class="overflow-x-auto p-5"
       >
@@ -201,9 +202,6 @@ function countText(count: number, capped: boolean): string {
               <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Wiadomości
               </TableHead>
-              <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
-                Konsumenci
-              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -217,16 +215,13 @@ function countText(count: number, capped: boolean): string {
               <TableCell class="px-3 text-right tabular-nums">
                 {{ queue.messages }}
               </TableCell>
-              <TableCell class="px-3 text-right tabular-nums">
-                {{ queue.consumers }}
-              </TableCell>
             </TableRow>
             <TableRow
               v-if="system.queues.length === 0"
               class="hover:bg-transparent"
             >
               <TableCell
-                colspan="3"
+                colspan="2"
                 class="px-3 text-muted-foreground"
               >
                 Brak kolejek.
@@ -239,40 +234,8 @@ function countText(count: number, capped: boolean): string {
         v-else
         class="p-5 text-sm text-muted-foreground"
       >
-        Brak danych o kolejkach
+        Brak danych o kolejkach: API zarządzania brokera nie odpowiada.
       </p>
-    </Card>
-
-    <Card class="gap-0 py-0">
-      <CardHeader title="Indeks wyszukiwania" />
-      <div class="flex flex-col gap-3 p-5">
-        <p
-          data-testid="search-index"
-          class="text-sm"
-        >
-          Dokumenty w Elasticsearch: <strong>{{ system.searchIndex.indexedProducts ?? "brak danych" }}</strong>,
-          produkty w bazie:
-          <strong v-if="system.searchIndex.catalogProducts !== null">ok. {{ system.searchIndex.catalogProducts }}</strong>
-          <strong v-else>brak danych</strong>
-        </p>
-        <p
-          v-if="system.searchIndex.inSync === null"
-          data-testid="not-comparable"
-          role="status"
-          class="text-sm text-muted-foreground"
-        >
-          Nie można porównać: brak statystyk bazy.
-        </p>
-        <p
-          v-else-if="!system.searchIndex.inSync"
-          data-testid="out-of-sync"
-          role="status"
-          class="rounded-lg border border-status-warning bg-status-warning-soft px-4 py-3 text-sm text-status-warning"
-        >
-          Rozbieżność: w indeksie {{ system.searchIndex.indexedProducts ?? "nieznana liczba" }} dokumentów,
-          a w bazie {{ system.searchIndex.catalogProducts }} produktów.
-        </p>
-      </div>
     </Card>
   </div>
 </template>

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\DemoData\Accounts;
 
-use App\DemoData\Identity\StaffRoles;
-
 /**
  * The reconciliation of the generated accounts of one realm (spec: "Konta w Keycloak", W1). Every run does the same,
  * whatever the previous one did (another seed, count or fingerprint, an interrupted step, a rejected batch):
@@ -13,8 +11,8 @@ use App\DemoData\Identity\StaffRoles;
  * 1. ensures the group `demo-data-generated` (the mark of ownership: membership comes with the account, in the same
  *    representation of the import, so no account of the generator exists without it);
  * 2. reads the whole member list page by page, changing nothing meanwhile, and compares it with the target set: a member
- *    with an id of the target and the current data (username, e-mail address, names, disabled, and for the staff the
- *    roles of the cycle) is kept, every other member is to be deleted and its number, when it has one, to be imported;
+ *    with an id of the target and the current data (username, e-mail address, names, enabled or not) is kept, every other
+ *    member is to be deleted and its number, when it has one, to be imported;
  * 3. deletes those members one by one, each only after reading its groups and confirming the membership (an account that
  *    is no longer a member is skipped and reported, one that no longer exists is skipped); without the group nothing is
  *    deleted, since the group is created empty;
@@ -37,7 +35,7 @@ final readonly class AccountReconciler
     private const string OTHER_ID = '#################';
 
     /**
-     * @param positive-int $pageSize  members (and role holders) read per request
+     * @param positive-int $pageSize  members read per request
      * @param positive-int $batchSize accounts per import request
      * @param positive-int $streams   import requests at a time
      */
@@ -142,20 +140,10 @@ final readonly class AccountReconciler
      */
     private function compare(AccountDirectory $directory, string $groupId, TargetAccounts $target): array
     {
-        $roles = [];
-        if ($target->staff) {
-            foreach (array_keys(StaffRoles::rule()) as $role) {
-                foreach ($this->pages(fn (int $first): array => $directory->roleMembers($role, $first, $this->pageSize)) as $id) {
-                    $roles[$id][] = $role;
-                }
-            }
-        }
-
         $members = [];
         foreach ($this->pages(fn (int $first): array => $directory->groupMembers($groupId, $first, $this->pageSize)) as $member) {
-            $members[self::key($member->id)] = self::digest($member->username, $member->email, $member->firstName, $member->lastName, $member->enabled, $roles[$member->id] ?? []);
+            $members[self::key($member->id)] = self::digest($member->username, $member->email, $member->firstName, $member->lastName, $member->enabled);
         }
-        unset($roles);
 
         $missing = [];
         $kept = 0;
@@ -163,7 +151,7 @@ final readonly class AccountReconciler
             $key = self::key($target->id($number));
             if (isset($members[$key])) {
                 $account = $target->account($number);
-                if ($members[$key] === self::digest($account->username, $account->email, $account->firstName, $account->lastName, false, null === $account->role ? [] : [$account->role])) {
+                if ($members[$key] === self::digest($account->username, $account->email, $account->firstName, $account->lastName, $account->enabled)) {
                     unset($members[$key]);
                     ++$kept;
                     continue;
@@ -259,12 +247,9 @@ final readonly class AccountReconciler
         throw new \RuntimeException(\sprintf('The import of %s (id %s) was rejected%s, and no account explains it.', $account->username, $account->id, null === $status ? '' : ' with HTTP '.$status));
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private static function digest(string $username, ?string $email, ?string $firstName, ?string $lastName, bool $enabled, array $roles): int
+    private static function digest(string $username, ?string $email, ?string $firstName, ?string $lastName, bool $enabled): int
     {
-        $digest = unpack('q', hash('xxh3', json_encode([$username, $email, $firstName, $lastName, $enabled, $roles], \JSON_THROW_ON_ERROR), true));
+        $digest = unpack('q', hash('xxh3', json_encode([$username, $email, $firstName, $lastName, $enabled], \JSON_THROW_ON_ERROR), true));
 
         return \is_array($digest) && \is_int($digest[1]) ? $digest[1] : 0;
     }

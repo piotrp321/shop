@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\UI\Http\Import;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Inventory\Application\Command\CorrectStock;
 use App\Inventory\Application\Query\GetImportStock;
 use App\Inventory\Application\Query\ImportStock;
@@ -39,8 +40,6 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  */
 final readonly class StockImportApplier implements ImportApplier
 {
-    /** Attribute of StockVoter (Infrastructure): the applier only knows its name. */
-    private const string IMPORT_STOCK = 'IMPORT_STOCK';
     private const string SKU = 'sku';
     private const string WAREHOUSE = 'magazyn';
     private const string PHYSICAL = 'stan_fizyczny';
@@ -65,7 +64,7 @@ final readonly class StockImportApplier implements ImportApplier
 
     public function attribute(): string
     {
-        return self::IMPORT_STOCK;
+        return PermissionCatalog::INVENTORY_STOCK_IMPORT;
     }
 
     public function fileName(): string

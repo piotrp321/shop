@@ -276,7 +276,10 @@ class DemoDataLib(unittest.TestCase):
         self.assertIn("exec statefulset/postgres -- psql -U shop -d shop", calls)
         for what in ("pg_database_size", "pg_table_size", "pg_indexes_size", "pg_total_relation_size", "pg_relation_size"):
             self.assertIn(what, calls)
-        self.assertIn("exec statefulset/elasticsearch -- curl -fsS http://localhost:9200/_cat/indices?v&bytes=b&s=index http://localhost:9200/_cat/aliases?v", calls)
+        self.assertIn(
+            "exec statefulset/elasticsearch -- sh -c curl -fsS -u \"shop:$ELASTICSEARCH_PASSWORD\" 'http://localhost:9200/_cat/indices?v&bytes=b&s=index' 'http://localhost:9200/_cat/aliases?v'",
+            calls,
+        )
         for heading in ("== postgres", "== elasticsearch: the indices (bytes) and the aliases"):
             self.assertIn(heading, result.stdout)
 

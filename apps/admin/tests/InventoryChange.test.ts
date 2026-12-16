@@ -1,11 +1,12 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import InventoryView from "@/views/InventoryView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -24,7 +25,7 @@ const CORRECTIONS = "/api/v1/admin/variants/{variantId}/stock/corrections";
 const WAREHOUSES = "/api/v1/admin/warehouses";
 const VARIANT_WAREHOUSES = "/api/v1/admin/variants/{variantId}/stock/warehouses";
 const MAIN = "0193a000-0000-7000-8000-000000000001";
-const ONE_WAREHOUSE = [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 }];
+const ONE_WAREHOUSE = [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 }];
 
 function stock(overrides: Partial<ListedStock> = {}): ListedStock {
   return { physical: 10, reserved: 4, available: 6, level: "in_stock", version: 3, updatedAt: "2026-11-02T12:30:00+00:00", ...overrides };
@@ -35,7 +36,8 @@ function item(name: string, overrides: { stock?: ListedStock | null; variants?: 
   return {
     productId: `id-${name}`,
     name,
-    variants: overrides.variants ?? [{ variantId: `var-${name}`, label: "", stock: overrides.stock === undefined ? stock() : overrides.stock, matchesLevel: false }],
+    image: null,
+    variants: overrides.variants ?? [{ variantId: `var-${name}`, sku: "", label: "", stock: overrides.stock === undefined ? stock() : overrides.stock, matchesLevel: false, inTransit: 0, warehouse: null }],
   };
 }
 
@@ -88,10 +90,10 @@ async function settle() {
 /** Everything is in the body: the windows are teleported there, so a query goes through the whole document. */
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(roles: StaffMe["roles"] = ["warehouse"]) {
+async function mountView(roles: string[] = ["warehouse"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -191,8 +193,8 @@ describe("InventoryView: receipts and corrections", () => {
         items: [
           item("Kajak", {
             variants: [
-              { variantId: "v-green", label: "zielony", stock: stock({ physical: 0, reserved: 0, available: 0, level: "out_of_stock", version: 1 }), matchesLevel: false },
-              { variantId: "v-orange", label: "pomarańczowy", stock: stock({ physical: 3, reserved: 0, available: 3, level: "low_stock", version: 2 }), matchesLevel: false },
+              { variantId: "v-green", sku: "", label: "zielony", stock: stock({ physical: 0, reserved: 0, available: 0, level: "out_of_stock", version: 1 }), matchesLevel: false, inTransit: 0, warehouse: null },
+              { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: stock({ physical: 3, reserved: 0, available: 3, level: "low_stock", version: 2 }), matchesLevel: false, inTransit: 0, warehouse: null },
             ],
           }),
         ],
@@ -314,7 +316,7 @@ describe("InventoryView: receipts and corrections", () => {
       await fillReceipt("5");
       await submitReceipt();
 
-      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia.");
+      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia. Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie.");
     });
 
     it("sends one request when Przyjmij is clicked again while saving", async () => {
@@ -373,8 +375,8 @@ describe("InventoryView: receipts and corrections", () => {
         items: [
           item("Kajak", {
             variants: [
-              { variantId: "v-green", label: "zielony", stock: stock({ version: 7 }), matchesLevel: false },
-              { variantId: "v-orange", label: "pomarańczowy", stock: stock({ version: 2 }), matchesLevel: false },
+              { variantId: "v-green", sku: "", label: "zielony", stock: stock({ version: 7 }), matchesLevel: false, inTransit: 0, warehouse: null },
+              { variantId: "v-orange", sku: "", label: "pomarańczowy", stock: stock({ version: 2 }), matchesLevel: false, inTransit: 0, warehouse: null },
             ],
           }),
         ],
@@ -535,7 +537,7 @@ describe("InventoryView: receipts and corrections", () => {
   });
   describe("the windows", () => {
     it("are dialogs with the title, the name of the variant, labelled number fields and the width of the standard", async () => {
-      serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", label: "zielony", stock: stock(), matchesLevel: false }] })], next: null }));
+      serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", sku: "", label: "zielony", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] })], next: null }));
       wrapper = await mountView();
 
       await open("receive-stock");
@@ -642,7 +644,7 @@ describe("InventoryView: receipts and corrections", () => {
 
   describe("after a save", () => {
     it("says so in a toast with the quantity, the warehouse code, the product and the variant, and gives the focus back to „Przyjęcie” of the row", async () => {
-      serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", label: "zielony", stock: stock(), matchesLevel: false }, { variantId: "v-o", label: "pomarańczowy", stock: stock(), matchesLevel: false }] })], next: null }));
+      serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", sku: "", label: "zielony", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }, { variantId: "v-o", sku: "", label: "pomarańczowy", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] })], next: null }));
       wrapper = await mountView();
       answer(201, state({ variantId: "v-o", physical: 20 }));
 
@@ -656,7 +658,7 @@ describe("InventoryView: receipts and corrections", () => {
     });
 
     it("says a correction in a toast with the warehouse code, the product and the variant, and gives the focus back to „Korekta” of the row", async () => {
-      serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", label: "zielony", stock: stock(), matchesLevel: false }] })], next: null }));
+      serve(() => ({ items: [item("Namiot", { variants: [{ variantId: "v-g", sku: "", label: "zielony", stock: stock(), matchesLevel: false, inTransit: 0, warehouse: null }] })], next: null }));
       wrapper = await mountView();
       answer(200, state({ variantId: "v-g", physical: 8 }));
 
@@ -774,7 +776,7 @@ describe("InventoryView: receipts and corrections", () => {
       await submitReceipt();
 
       expect(stockQueries().slice(calls)).toEqual([{ perPage: 10, after: "c1" }]);
-      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia.");
+      expect(dialog("receive-error").text()).toBe("Ten klucz został użyty dla innego przyjęcia. Przyjęcie mogło już zostać zapisane: sprawdź stan w liście i otwórz okno ponownie.");
       expect(page().get("[data-testid=page-number]").text()).toBe("Strona 2");
     });
 

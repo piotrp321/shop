@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Inventory;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Application\Query\ListBackofficeStock;
 use App\Inventory\Application\Query\StockList;
 use App\Inventory\Application\Query\StockListItem;
@@ -114,7 +115,7 @@ final class ListBackofficeStockTest extends KernelTestCase
     private function products(int $count, int $variantsPerProduct): array
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $products = [];
         for ($n = 1; $n <= $count; ++$n) {
             $attributes = ['mainCategory' => $category, 'name' => \sprintf('Produkt %02d', $n)];

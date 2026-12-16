@@ -8,6 +8,7 @@ use App\Backoffice\Application\Staff\LoginPolicyUnknown;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffPerson;
 use App\Backoffice\Infrastructure\Staff\KeycloakLoginPolicy;
 use App\Backoffice\Infrastructure\Staff\KeycloakRealmApi;
 use App\Backoffice\Infrastructure\Staff\KeycloakStaffAccounts;
@@ -66,9 +67,22 @@ final class KeycloakStaffDirectoryTest extends TestCase
 
         self::assertSame(2, $page->total);
         self::assertEquals([
-            new StaffAccount($this->anna, 'anna', 'Anna', 'Kowalska', 'anna@example.com', true, ['support'], true, false, false),
-            new StaffAccount($this->piotr, 'piotr', null, null, null, true, ['admin'], false, true, true),
+            new StaffAccount($this->anna, 'anna', 'Anna', 'Kowalska', 'anna@example.com', true, false, true, false, false),
+            new StaffAccount($this->piotr, 'piotr', null, null, null, true, true, false, true, true),
         ], $page->items);
+    }
+
+    /**
+     * The members of a role are found among every account (docs/features/staff-rbac/spec.md, "Członkowie roli"); the
+     * superadministrators are the holders of the realm role admin.
+     */
+    public function testTheDirectoryHasEveryStaffMemberAndTheSuperadministratorsAreTheHoldersOfAdmin(): void
+    {
+        self::assertEquals([
+            new StaffPerson($this->anna, 'anna', 'Anna', 'Kowalska', 'anna@example.com', true),
+            new StaffPerson($this->piotr, 'piotr', null, null, null, true),
+        ], $this->accounts->directory());
+        self::assertSame([$this->piotr], $this->accounts->superAdminIds());
     }
 
     public function testThePageSearchesAndPages(): void
@@ -184,7 +198,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
 
         $piotr = $this->accounts->find($this->piotr);
         self::assertFalse($piotr->totpExempt);
-        self::assertSame(['admin'], $piotr->staffRoles);
+        self::assertTrue($piotr->superAdmin);
         self::assertSame(['password'], $this->credentialTypes($this->piotr));
     }
 
@@ -303,7 +317,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
      */
     private function representation(): array
     {
-        $roles = ['admin', 'support', 'warehouse', 'marketing', 'totp-exempt'];
+        $roles = ['admin', 'totp-exempt'];
 
         return [
             'realm' => $this->realm,
@@ -334,7 +348,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
             'users' => [
                 [
                     'username' => 'anna', 'enabled' => true, 'firstName' => 'Anna', 'lastName' => 'Kowalska', 'email' => 'anna@example.com',
-                    'realmRoles' => ['support'], 'requiredActions' => ['CONFIGURE_TOTP', 'VERIFY_EMAIL'],
+                    'requiredActions' => ['CONFIGURE_TOTP', 'VERIFY_EMAIL'],
                     'credentials' => [
                         ['type' => 'password', 'value' => self::PASSWORD, 'temporary' => false],
                         ['type' => 'otp', 'userLabel' => 'Test', 'secretData' => '{"value":"staff-directory-test-otp"}', 'credentialData' => '{"subType":"totp","digits":6,"counter":0,"period":30,"algorithm":"HmacSHA1"}'],

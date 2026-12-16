@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\CompleteRefund;
 use App\Ordering\Domain\StaffTransition;
@@ -27,7 +28,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         [$orderId, $variant] = $this->paidOrder('Jan.Kowalski@Example.com');
         $paymentId = $this->connection->fetchOne('SELECT payment_id FROM ordering_order WHERE id = ?', [$orderId]);
 
-        $order = $this->getJson($this->path($orderId), self::staff(['admin']));
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -63,7 +64,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
     {
         $orderId = OrderingFixture::order($this->connection, customerId: 'kc-anna');
 
-        $order = $this->getJson($this->path($orderId), self::staff(['warehouse']));
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
@@ -75,14 +76,14 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         $withDelivery = OrderingFixture::order($this->connection, deliveryGross: 1_999);
         $without = OrderingFixture::order($this->connection);
 
-        $order = $this->getJson($this->path($withDelivery), self::staff(['admin']));
+        $order = $this->getJson($this->path($withDelivery), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
         self::assertSame(['methodName' => 'Kurier testowy', 'gross' => 1_999], $order['delivery']);
         self::assertSame(['net' => 1_000 + 1_625, 'vat' => 230 + 374, 'gross' => 1_230 + 1_999, 'currency' => 'PLN'], $order['totals']);
 
-        $order = $this->getJson($this->path($without), self::staff(['admin']));
+        $order = $this->getJson($this->path($without), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertMatchesSchema('BackofficeOrder', $order);
         self::assertArrayHasKey('delivery', $order);
         self::assertNull($order['delivery']);
@@ -99,13 +100,13 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         $billing = ['type' => 'company', 'name' => 'Firma Żółw sp. z o.o.', 'nip' => '5260250274', 'street' => 'ul. Długa 1', 'postalCode' => '00-950', 'city' => 'Kraków'];
         $this->connection->executeStatement('UPDATE ordering_order SET billing_details = ? WHERE id = ?', [json_encode($billing, \JSON_THROW_ON_ERROR), $withBilling]);
 
-        $order = $this->getJson($this->path($withBilling), self::staff(['support']));
+        $order = $this->getJson($this->path($withBilling), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertMatchesSchema('BackofficeOrder', $order);
         self::assertSame($billing + ['country' => 'PL'], $order['billingDetails']);
 
-        $order = $this->getJson($this->path($without), self::staff(['support']));
+        $order = $this->getJson($this->path($without), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
         self::assertMatchesSchema('BackofficeOrder', $order);
         self::assertArrayHasKey('billingDetails', $order);
         self::assertNull($order['billingDetails']);
@@ -115,7 +116,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $order = $this->getJson($this->path(strtoupper($orderId)), self::staff(['support']));
+        $order = $this->getJson($this->path(strtoupper($orderId)), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame($orderId, $order['orderId']);
@@ -126,9 +127,9 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
      */
     public static function rolesAndTransitions(): iterable
     {
-        yield 'admin' => [['admin'], ['ship', 'cancel'], ['deliver', 'return']];
-        yield 'warehouse' => [['warehouse'], ['ship'], ['deliver']];
-        yield 'support' => [['support'], ['cancel'], ['return']];
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], ['ship', 'cancel'], ['deliver', 'return']];
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], ['ship'], ['deliver']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], ['cancel'], ['return']];
     }
 
     /**
@@ -147,12 +148,84 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         self::assertSame($whenShipped, $this->getJson($this->path($orderId), self::staff($roles))['allowedTransitions']);
     }
 
+    public function testTheEffectsOfEveryAllowedTransitionComeFromTheRulesOfTheOrder(): void
+    {
+        [$orderId] = $this->paidOrder();
+
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
+
+        self::assertSame('paid', $order['paymentState']);
+        self::assertIsArray($order['transitionEffects']);
+        self::assertSame(['ship', 'cancel'], array_column($order['transitionEffects'], 'transition'));
+        [$ship, $cancel] = $order['transitionEffects'];
+        self::assertIsArray($ship);
+        self::assertIsArray($cancel);
+        self::assertSame(['transition' => 'ship', 'refund' => null, 'customerNotified' => true, 'stockReleased' => false, 'invoiceIssued' => true, 'invoiceCorrected' => false], $ship);
+        self::assertSame([true, true, false, false], [$cancel['customerNotified'], $cancel['stockReleased'], $cancel['invoiceIssued'], $cancel['invoiceCorrected']]);
+        self::assertIsArray($cancel['refund']);
+        self::assertSame([24_600, 'PLN'], [$cancel['refund']['amount'], $cancel['refund']['currency']], 'the whole gross of a paid order');
+        self::assertUtc($cancel['refund']['dueAt']);
+        \assert(\is_string($cancel['refund']['dueAt']));
+        $dueAt = new \DateTimeImmutable($cancel['refund']['dueAt']);
+        self::assertTrue($dueAt > new \DateTimeImmutable('+14 days -1 minute') && $dueAt < new \DateTimeImmutable('+14 days +1 minute'));
+
+        $support = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertIsArray($support['transitionEffects']);
+        self::assertSame(['cancel'], array_column($support['transitionEffects'], 'transition'), 'only the transitions the staff member may make');
+
+        // A return of a shipped order gets a correction of its invoice (CorrectInvoiceOnReturn); its refund is quoted.
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek', null, PickingPlans::of(self::getContainer(), $orderId)));
+        $shipped = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
+        self::assertIsArray($shipped['transitionEffects']);
+        self::assertSame(
+            [['transition' => 'deliver', 'refund' => null, 'customerNotified' => false, 'stockReleased' => false, 'invoiceIssued' => false, 'invoiceCorrected' => false], ['transition' => 'return', 'refund' => null, 'customerNotified' => true, 'stockReleased' => false, 'invoiceIssued' => false, 'invoiceCorrected' => true]],
+            $shipped['transitionEffects'],
+        );
+    }
+
+    public function testAnUnpaidOrderIsCancelledWithoutARefund(): void
+    {
+        [$orderId] = $this->newOrder();
+
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
+
+        self::assertSame('awaiting', $order['paymentState']);
+        self::assertSame([['transition' => 'cancel', 'refund' => null, 'customerNotified' => true, 'stockReleased' => true, 'invoiceIssued' => false, 'invoiceCorrected' => false]], $order['transitionEffects']);
+    }
+
+    public function testALineHasItsProductItsSkuAndTheImageOfTheCurrentCatalogAndNoImageOnceTheProductIsGone(): void
+    {
+        [$orderId, $variant] = $this->paidOrder();
+        $productId = $this->connection->fetchOne('SELECT product_id FROM catalog_product_variant WHERE id = ?', [$variant]);
+        $this->connection->executeStatement('UPDATE ordering_order_line SET sku = ? WHERE order_id = ?', ['KUB-001', $orderId]);
+        $this->connection->executeStatement("UPDATE catalog_product SET images = '[{\"key\": \"originals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg\", \"alt\": \"Kubek z przodu\"}]' WHERE id = ?", [$productId]);
+
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::WAREHOUSE]));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['lines']);
+        $line = $order['lines'][0];
+        self::assertIsArray($line);
+        self::assertSame([$productId, 'KUB-001'], [$line['productId'], $line['sku']]);
+        self::assertIsArray($line['image']);
+        self::assertSame('Kubek z przodu', $line['image']['alt']);
+        self::assertNotEmpty($line['image']['variants']);
+
+        $this->connection->executeStatement('DELETE FROM catalog_product_variant WHERE id = ?', [$variant]);
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::WAREHOUSE]));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['lines']);
+        self::assertIsArray($order['lines'][0]);
+        self::assertSame([$productId, 'KUB-001', null], [$order['lines'][0]['productId'], $order['lines'][0]['sku'], $order['lines'][0]['image']]);
+    }
+
     public function testThePendingRefundWithItsDueDateOverdueAndWhoMayCompleteIt(): void
     {
         [$orderId] = $this->paidOrder();
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Cancel, 2, 'Klient zrezygnował', 'kc-staff-1', 'anna'));
 
-        $order = $this->getJson($this->path($orderId), self::staff(['support']));
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertSame(['cancelled', 'staff', 3, []], [$order['status'], $order['cancellationReason'], $order['version'], $order['allowedTransitions']]);
         self::assertUtc($order['cancelledAt']);
@@ -166,12 +239,12 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         self::assertIsArray($order['history']);
         self::assertSame(['paid', 'cancelled', 'staff', 'kc-staff-1', 'anna', 'Klient zrezygnował'], array_values(array_intersect_key((array) end($order['history']), array_flip(['from', 'to', 'actorType', 'staffId', 'staffUsername', 'note']))));
         self::assertTrue($order['canCompleteRefund']);
-        self::assertTrue($this->getJson($this->path($orderId), self::staff(['admin']))['canCompleteRefund']);
-        self::assertFalse($this->getJson($this->path($orderId), self::staff(['warehouse']))['canCompleteRefund']);
+        self::assertTrue($this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR]))['canCompleteRefund']);
+        self::assertFalse($this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::WAREHOUSE]))['canCompleteRefund']);
 
         $this->connection->executeStatement("UPDATE ordering_order SET refund_due_at = now() - interval '1 minute' WHERE id = ?", [$orderId]);
 
-        $overdue = $this->getJson($this->path($orderId), self::staff(['support']))['refund'];
+        $overdue = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['refund'];
         self::assertIsArray($overdue);
         self::assertTrue($overdue['overdue']);
     }
@@ -186,7 +259,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
         $this->dispatch(new CompleteRefund($orderId, 4, 'Przelew wysłany', 'kc-staff-2', 'bartek', $returnId));
         $this->connection->executeStatement("UPDATE ordering_order_return SET refund_due_at = now() - interval '1 day' WHERE id = ?", [$returnId]);
 
-        $order = $this->getJson($this->path($orderId), self::staff(['admin']));
+        $order = $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertSame(['returned', 5, []], [$order['status'], $order['version'], $order['allowedTransitions']]);
         foreach (['shippedAt', 'returnedAt'] as $moment) {
@@ -218,7 +291,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
     #[DataProvider('unknownOrders')]
     public function testAnUnknownOrderIsA404(string $orderId): void
     {
-        $this->assertProblem(404, $this->getJson($this->path($orderId), self::staff(['admin'])));
+        $this->assertProblem(404, $this->getJson($this->path($orderId), self::staff([DefaultStaffRoles::ADMINISTRATOR])));
     }
 
     /**
@@ -226,7 +299,7 @@ final class GetBackofficeOrderEndpointTest extends WebTestCase
      */
     public static function nonViewers(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
         yield 'no staff role' => [[]];
     }
 

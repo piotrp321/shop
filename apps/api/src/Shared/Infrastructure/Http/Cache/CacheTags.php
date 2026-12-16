@@ -16,6 +16,8 @@ final class CacheTags
     public const string CATALOG = 'catalog';
     /** Every page of the catalog (the HTML of the store), not the reads of the API. */
     public const string PAGES = 'pages';
+    /** The home page of the store (`/`): the banners, sections and featured categories of Content (set by the VCL). */
+    public const string HOME = 'home';
     /** Set by the VCL on the files of the sitemap (infra/varnish/default.vcl). */
     public const string SITEMAP = 'sitemap';
 

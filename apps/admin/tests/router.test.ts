@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearLoginProblem, loginProblem } from "@/auth/loginProblem";
 import { createAppRouter } from "@/router";
 import { useAuthStore } from "@/stores/auth";
+import { staffCan } from "./staffAccess";
 
 function setup(user: { expired: boolean } | null) {
   const userManager = {
@@ -45,27 +46,11 @@ describe("router guard", () => {
     expect(userManager.signinRedirect).not.toHaveBeenCalled();
   });
 
-  it("serves the price list at /prices to a signed-in user", async () => {
-    const { router, userManager } = setup({ expired: false });
-
-    await router.push("/prices");
-
-    expect(router.currentRoute.value.name).toBe("prices");
-    expect(router.currentRoute.value.path).toBe("/prices");
-    expect(userManager.signinRedirect).not.toHaveBeenCalled();
-  });
-
-  it("protects /prices like every other route", async () => {
-    const { router, userManager } = setup(null);
-
-    await router.push("/prices");
-
-    expect(userManager.signinRedirect).toHaveBeenCalledWith({ state: { returnTo: "/prices" } });
-    expect(router.currentRoute.value.name).not.toBe("prices");
-  });
-
   it("serves the stock list at /inventory to a signed-in user", async () => {
     const { router, userManager } = setup({ expired: false });
+    // The stock is guarded by a permission of the staff member (inventory.stock.view).
+    setActivePinia(createPinia());
+    useAuthStore().staff = staffCan("inventory.stock.view");
 
     await router.push("/inventory");
 
@@ -85,9 +70,9 @@ describe("router guard", () => {
 
   it("serves the order list at /orders to a signed-in user", async () => {
     const { router, userManager } = setup({ expired: false });
-    // The routes of the orders are guarded by the role of the staff member (tests/routerOrders.test.ts).
+    // The routes of the orders are guarded by a permission of the staff member (tests/routerOrders.test.ts).
     setActivePinia(createPinia());
-    useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+    useAuthStore().staff = staffCan("orders.view");
 
     await router.push("/orders");
 
@@ -98,9 +83,9 @@ describe("router guard", () => {
 
   it("serves the order detail at /orders/:orderId with the id as a parameter", async () => {
     const { router, userManager } = setup({ expired: false });
-    // The routes of the orders are guarded by the role of the staff member (tests/routerOrders.test.ts).
+    // The routes of the orders are guarded by a permission of the staff member (tests/routerOrders.test.ts).
     setActivePinia(createPinia());
-    useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+    useAuthStore().staff = staffCan("orders.view");
 
     await router.push("/orders/0192f0c4-0000-7000-8000-000000000001");
 

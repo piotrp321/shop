@@ -22,7 +22,7 @@ export interface PiecesOfLine {
 
 /** What the API answered about the refund a return of the given pieces would make; the amount is the API's, never the panel's. */
 export type ReturnQuote =
-  | { status: "quoted"; amount: number; currency: string }
+  | { status: "quoted"; amount: number; currency: string; dueAt: string; customerNotified: boolean }
   | { status: "invalid"; fields: Partial<Record<ChangeField, string>>; message: string | null }
   | { status: "failed"; message: string };
 
@@ -291,7 +291,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
         body: { lines },
       });
       if (result.data) {
-        return { status: "quoted", amount: result.data.amount, currency: result.data.currency };
+        return { status: "quoted", amount: result.data.amount, currency: result.data.currency, dueAt: result.data.dueAt, customerNotified: result.data.customerNotified };
       }
       switch (result.response.status) {
         case 422:

@@ -52,6 +52,10 @@ Kiedy stosować dwa wzorce ciągłości działania (są nieobowiązkowe na etapi
 - Test planu pierwszej strony listy panelu (nowy klucz sortu) używa `RecordingConnection` (`tests/Support`):
   zapamiętuje zapytania czytnika z wartościami w tej samej transakcji DAMA i planuje z wyłączonymi `enable_seqscan`
   i `enable_sort` (oczekiwany plan: `apps/api/CLAUDE.md`, „Infrastruktura”).
+- Test planu (wybór planera po `ANALYZE`) na tabeli większej niż 30 000 wierszy analizuje ją przez
+  `PlannerStatistics::analyze()` (`tests/Support`): zwykłe `ANALYZE` czyta losową próbkę 300 × cel statystyk wierszy,
+  więc rzadka wartość czasem trafia do histogramu i plan zmienia się między przebiegami (#1441); helper podnosi cel
+  tylko na to `ANALYZE`, tak żeby próbka objęła całą tabelę.
 - Test generatora demo, który po krokach czyta załadowane wiersze, kończy kroki `RunsDemoDataSteps::analyze()`
   w swojej transakcji: autovacuum innej sesji nie liczy jej wierszy i bez tego odczyty trwają minuty.
 - Tabele generatora i testów planów czyści przed suitą `TEST_TABLES` w `apps/api/Makefile`.

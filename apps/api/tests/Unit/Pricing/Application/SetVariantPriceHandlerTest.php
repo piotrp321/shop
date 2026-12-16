@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Pricing\Application;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Application\Command\SetVariantPriceHandler;
 use App\Pricing\Application\Query\ListedPrice;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\GrossPriceOutOfRange;
 use App\Pricing\Domain\Price\PriceBreakdown;
@@ -18,13 +20,16 @@ use App\Pricing\Domain\Price\VariantPrice;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\PriceLockedByPromotion;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\TaxClassWithoutRate;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Shared\Domain\Exception\NotFound;
 use App\Tests\Unit\Pricing\FixedPricingClock;
+use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPromotionRepository;
 use App\Tests\Unit\Pricing\InMemoryVariantPriceRepository;
 use App\Tests\Unit\Pricing\InMemoryVariantTaxClasses;
@@ -52,7 +57,7 @@ final class SetVariantPriceHandlerTest extends TestCase
         $this->promotions = new InMemoryPromotionRepository();
         $this->journal = new PricingJournal();
         $this->clock = new FixedPricingClock('2026-11-10T12:00:00.400000Z', $this->journal);
-        $this->handler = new SetVariantPriceHandler($this->prices, $this->taxClasses, new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock($this->journal), $this->clock);
+        $this->handler = new SetVariantPriceHandler($this->prices, $this->taxClasses, new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock($this->journal), $this->clock, new InMemoryCatalogCategories());
     }
 
     public function testTheChangeOfAPriceInAnActivePromotionIsRefusedBeforeTheVersionIsChecked(): void
@@ -281,7 +286,7 @@ final class SetVariantPriceHandlerTest extends TestCase
     public function testExistingPriceKeepsItsOwnClassEvenWhenCatalogNowSaysOtherwise(): void
     {
         $this->storePrice(gross: 10000, basisPoints: 2300, version: 1);
-        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'printed_book']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock);
+        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'printed_book']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock, new InMemoryCatalogCategories());
 
         $handler(SetVariantPrice::byStaff(self::VARIANT, 12300, 1, 'sub-1', 'Anna Admin'));
 
@@ -303,7 +308,7 @@ final class SetVariantPriceHandlerTest extends TestCase
 
     public function testClassWithoutRateIsRejected(): void
     {
-        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'luxury']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock);
+        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'luxury']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock, new InMemoryCatalogCategories());
 
         $this->expectException(TaxClassWithoutRate::class);
 
@@ -331,8 +336,18 @@ final class SetVariantPriceHandlerTest extends TestCase
     private function promotion(string $startsAt, string $endsAt): void
     {
         $this->promotions->store(Promotion::plan(
-            PromotionId::fromString('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5e00'), 'Jesień', PercentOff::of(20), new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt),
-            [VariantId::fromString(self::VARIANT)], null, new \DateTimeImmutable('2026-10-01T00:00:00Z'),
+            PromotionId::fromString('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5e00'),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable($startsAt),
+            new \DateTimeImmutable($endsAt),
+            [VariantId::fromString(self::VARIANT)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         ));
     }
 

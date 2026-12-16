@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Port\CatalogCategories;
+use App\Pricing\Domain\Combination\Combinations;
 use App\Pricing\Domain\Price\VariantId;
+use App\Pricing\Domain\Promotion\BenefitKind;
+use App\Pricing\Domain\Promotion\CategoryId;
+use App\Pricing\Domain\Promotion\InvalidPromotion;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionActor;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionNotFound;
-use App\Pricing\Domain\Promotion\PromotionOverlap;
 use App\Pricing\Domain\Promotion\PromotionRepository;
+use App\Pricing\Domain\Promotion\PromotionType;
 
 /**
  * The steps the handlers of the promotion writes share. They run under the exclusive lock of the promotion writes.
@@ -40,13 +46,40 @@ final class PromotionWrites
     }
 
     /**
-     * @throws PromotionOverlap when another promotion of an overlapping period has a common variant (Q4)
+     * The values of the terms of a write.
+     *
+     * @return array{PromotionType, PromotionBenefit, list<VariantId>, CategoryId|null, int|null, Combinations}
+     *
+     * @throws InvalidPromotion
      */
-    public static function assertNoOverlap(PromotionRepository $promotions, Promotion $promotion): void
+    public static function terms(PromotionTerms $terms): array
     {
-        $conflicting = $promotions->conflictingVariantIds($promotion);
-        if ([] !== $conflicting) {
-            throw new PromotionOverlap($conflicting);
+        $type = PromotionType::tryFrom($terms->type) ?? throw InvalidPromotion::type();
+        $benefit = PromotionBenefit::of(BenefitKind::tryFrom($terms->benefitKind) ?? throw InvalidPromotion::benefitKind(), $terms->benefitValue);
+
+        return [
+            $type,
+            $benefit,
+            self::variantIds($terms->variantIds),
+            null === $terms->categoryId ? null : CategoryId::fromString($terms->categoryId),
+            $terms->minimumOrderGross,
+            Combinations::of(
+                Promotion::discountTypeOf($type, $benefit),
+                $terms->combinesWithCatalog,
+                $terms->combinesWithCart,
+                $terms->combinesWithCode,
+                $terms->combinesWithFreeDelivery,
+            ),
+        ];
+    }
+
+    /**
+     * @throws InvalidPromotion when Catalog does not know the category of a catalog promotion
+     */
+    public static function assertCategoryExists(CatalogCategories $categories, ?CategoryId $categoryId): void
+    {
+        if (null !== $categoryId && [] === $categories->namesOf([$categoryId])) {
+            throw InvalidPromotion::unknownCategory();
         }
     }
 

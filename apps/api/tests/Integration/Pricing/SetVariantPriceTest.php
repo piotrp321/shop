@@ -8,6 +8,7 @@ use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Application\Command\SetVariantPriceHandler;
 use App\Pricing\Domain\Price\PriceModifiedConcurrently;
 use App\Pricing\Domain\Tax\PolishVatRates;
+use App\Pricing\Infrastructure\Catalog\QueryBusCatalogCategories;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\PostgresPromotionWriteLock;
@@ -17,6 +18,7 @@ use App\Tests\Unit\Pricing\InMemoryVariantTaxClasses;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -79,11 +81,17 @@ final class SetVariantPriceTest extends KernelTestCase
         $verify->close();
     }
 
+    private static function queryBus(): MessageBusInterface
+    {
+        $bus = self::getContainer()->get('query.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+
+        return $bus;
+    }
+
     /**
      * A handler as one request: its own entity manager and connection, inside a transaction like the
      * doctrine_transaction middleware of command.bus.
-     *
-     * @param (\Closure(): void)|null $afterRead the competing request, run after this one has read the price
      *
      * @return \Closure(SetVariantPrice): void
      */
@@ -96,6 +104,7 @@ final class SetVariantPriceTest extends KernelTestCase
             new DoctrinePromotionRepository($entityManager),
             new PostgresPromotionWriteLock($entityManager->getConnection()),
             new SystemClock(),
+            new QueryBusCatalogCategories(self::queryBus()),
         );
 
         return static function (SetVariantPrice $command) use ($entityManager, $handler): void {

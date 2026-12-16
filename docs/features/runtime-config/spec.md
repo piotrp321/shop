@@ -132,7 +132,8 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `log_lock_waits` | off | on | blokady dłuższe niż `deadlock_timeout` (1 s) widoczne w logu; sam komunikat ma tylko numery procesów i typ blokady | teraz |
 | `log_error_verbosity` | default | `terse` | bez linii DETAIL, HINT, QUERY i CONTEXT, które niosą wartości kluczy, wiersze `COPY` i treść zapytań zakleszczenia (sekcja „Dane w logach i metrykach”) | teraz |
 | `log_min_error_statement` | `error` | `panic` | bez tekstu zapytania przy błędzie; zapytanie identyfikuje `pg_stat_statements` | teraz |
-| `log_min_duration_statement` | -1 | bez zmiany | loguje parametry zapytań; źródłem wolnych zapytań jest `pg_stat_statements` | – |
+| `log_min_duration_statement` | -1 | 500 ms | tekst zapytania dłuższego niż 500 ms w logu (`docs/features/ops-guards/spec.md`, D1); literały w tekście maskuje Alloy | teraz |
+| `log_parameter_max_length` | -1 | 0 | log wolnego zapytania przygotowanego bez wartości jego parametrów | teraz |
 | `wal_compression` | off | `lz4` | mniej zapisu WAL z pełnymi obrazami stron przy generatorze i reindeksie, mniej I/O na wspólnym dysku | teraz |
 | `max_wal_size` | 1 GB | 8 GB (start) | rzadsze checkpointy wymuszone rozmiarem przy generatorze (4 procesy COPY; `medium`: 81 wymuszonych wobec 8 czasowych, raport zadania 1); miara: `pg_stat_checkpointer.num_requested` wobec `num_timed`. Limit miękki: przy ciężkim zapisie WAL rośnie ponad niego, dopóki checkpoint nie nadąży; budżet dysku liczy zmierzony szczyt `pg_wal` (D6) | wartość startowa; potwierdza ją pomiar na `server` |
 | `checkpoint_timeout` | 5 min | 15 min (start) | razem z `max_wal_size`; dłuższe odtwarzanie po awarii jest dopuszczalne na etapie demo | wartość startowa; potwierdza ją pomiar na `server` |
@@ -211,6 +212,7 @@ Trasa ograniczona stałym limitem albo indeksem wyjątku nie dostaje. Źródło:
 | `catalog_backoffice_products` (`GET /api/v1/admin/products`), `inventory_backoffice_stock` (`GET /api/v1/admin/stock`), `pricing_backoffice_prices` (`GET /api/v1/admin/prices`) | nie | K: strona i licznik idą z indeksu wyszukiwania (`filter`, `search_after`, `track_total_hits` 10001), reszta zapytań po id strony (`summaries`, klasy VAT, warianty, ceny i stany wariantów strony) albo po indeksie częściowym (tryb `level` stanów: `inventory_stock_item_*_stock_idx`, strona i licznik z limitem). Ścieżka awaryjna do bazy (indeks niedostępny, wolny albo starszej definicji) ma najwyżej 2 jednoczesne zapytania na całe API i limit 3 s żądania; przerwane dają 503 z `Retry-After` (`docs/features/admin-queries/spec.md`, D14) |
 | `ordering_backoffice_orders` (`GET /api/v1/admin/orders`) | tak | PM: fragment bez liter i cyfr (`#!#`, `---`) bierze kandydatów z indeksu bigramów, a pozostałe fragmenty z indeksu trygramów; koszt rośnie z liczbą trafień i długością list pozycji (fragment gęsty, np. `a.b` licznik ZM 258 ms), nie z tabelą. Wyjątek zostaje do pomiaru PERF-7-7 na `server` (przed zmianą skan dla `#!#`: SZ 1,2–1,5 s) |
 | `ordering_backoffice_customers` (`GET /api/v1/admin/customers`) | tak | PM: fragment bez liter i cyfr bierze kandydatów z indeksów bigramów, pozostałe z indeksów trygramów; koszt rośnie z liczbą trafień, nie z tabelą (przed zmianą skan `ordering_customer`: ZM 25 ms, SZ 0,22 s). Wyjątek zostaje do pomiaru PERF-7-7 na `server` |
+| `ordering_sales_report` (`GET /api/v1/admin/reports/sales`) | tak | K: sumy z `ordering_sales_hour` (do 16 wierszy na godzinę obu okresów) i ranking z `ordering_sales_product_day` (wiersze produktów dni okresu, 10 lat to dziesiątki milionów); koszt rośnie z długością zakresu (`docs/features/sales-reports/spec.md`, „Pomiar”) |
 | `backoffice_dashboard` | nie | K: liczniki z limitem (do 1000), sprzedaż z `ordering_sales_hour` (stała liczba wierszy), liczba produktów z `pg_class`; limit dotyczy każdej instrukcji osobno. Nie mierzone przez PERF-7 |
 | `catalog_backoffice_category_tree`, `catalog_category_tree`, `catalog_category_redirect`, `catalog_backoffice_tax_classes` | nie | K: tabele kategorii i klas VAT (rozmiar nie rośnie z produktami); liczniki produktów kategorii z limitem (`DbalCategoryProductCounts`, PM: ZM 10 ms) |
 | `catalog_product_list`, `cart_product_offers` | nie | K: wyszukiwanie w Elasticsearchu |
@@ -332,8 +334,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
   statystyki klastra i węzła. Etykiety serii to nazwy baz, nazwy węzłów i grupy sesji `pg_stat_activity_count` (rola, aplikacja, rodzaj backendu, stan,
   oczekiwanie: bez nich wiersze grup się zlewają i liczba sesji, z której liczy się budżet połączeń według ról, jest za niska);
   lista dozwolonych serii i ich etykiet jest w teście, który liczy też serie (ok. 140 przy trzech bazach, jednym węźle i 40
-  grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty jego celów (5432, 9200,
-  6379, 15692, 9180 i 9464; regułę na serwerze odświeża `make -C infra/k8s close`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
+  grupach sesji). Wiersze tabeli przepływów chartu przepuszczają Alloy z `monitoring` na porty jego celów (5432, 9200,
+  6379, 15692, 9180 i 9464) także przy zamkniętym sklepie, żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
 
 ## Budżet węzła
 
@@ -363,7 +365,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 
 - Bez PgBouncera, replik odczytu, huge pages, partycjonowania (audyt: niepotrzebne przy jednej replice API).
 - Bez limitów CPU dla Elasticsearcha, Postgresa, API i sklepu (throttling na ścieżce żądania).
-- Bez `log_min_duration_statement` i bez zmian `random_page_cost` i `work_mem` bez pomiaru.
+- Bez zmian `random_page_cost` i `work_mem` bez pomiaru.
 - Bez pliku `postgresql.conf` w ConfigMapie dla wartości pamięci: jeden plik dla ustawień stałych, `-c` dla zależnych
   od środowiska.
 - Bez zmian k3s (`system-reserved`, progi eksmisji) i bez własnych mechanizmów zarządzania zasobami (zatrzymywanie podów, skalowanie).

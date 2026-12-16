@@ -12,12 +12,18 @@ export interface ApiClientOptions {
   baseUrl: string;
   userManager: Pick<UserManager, "getUser" | "signinRedirect">;
   fetch?: (request: Request) => Promise<Response>;
+  /** Called after an answer 403 to anything but `/me`: the permissions may have changed since `/me` was read. */
+  onForbidden?: () => void;
 }
+
+/** The path of `/me`: its answer is never a 403 (it is the exception every account reads), and it is what a 403 reloads. */
+const ME_PATH = "/api/v1/admin/me";
 
 /**
  * The only place that talks to the API. Adds the bearer token of the signed-in user to every request;
  * a 401 answer sends the user to sign in again: once per page however many requests fail together, and once per
  * login cycle (a 401 right after that redirect shows a problem instead of looping; a successful response ends the cycle).
+ * A 403 tells `onForbidden`, which reloads the permissions of `/me` (docs/features/staff-rbac/spec.md, „Panel”).
  */
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const { userManager } = options;
@@ -31,9 +37,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       }
       return request;
     },
-    async onResponse({ response }) {
+    async onResponse({ request, response }) {
       if (response.ok) {
         clearSigninAttempt();
+      } else if (response.status === 403) {
+        if (new URL(request.url).pathname !== ME_PATH) {
+          options.onForbidden?.();
+        }
       } else if (response.status === 401 && !redirecting) {
         if (hasSigninAttempt()) {
           reportLoginProblem(SESSION_REJECTED_MESSAGE);
@@ -59,11 +69,18 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 }
 
 let instance: ApiClient | undefined;
+let forbiddenListener: (() => void) | undefined;
+
+/** Who is told about a 403 of the shared client (the store of the signed-in staff member, set once in `main.ts`). */
+export function setForbiddenListener(listener: (() => void) | undefined): void {
+  forbiddenListener = listener;
+}
 
 export function getApiClient(): ApiClient {
   instance ??= createApiClient({
     baseUrl: readUrl("VITE_API_URL"),
     userManager: getUserManager(),
+    onForbidden: () => forbiddenListener?.(),
   });
   return instance;
 }

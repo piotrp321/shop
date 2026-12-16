@@ -2,7 +2,6 @@ import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { ProductSort } from "@/composables/listSort";
 import type { PageRequest, PageResult } from "@/composables/useCursorPager";
-import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type PriceListItem = components["schemas"]["PriceListItemResponse"];
 export type ListedPrice = components["schemas"]["ListedPriceResponse"];
@@ -69,11 +68,6 @@ function priceFilters(query: PriceQuery): PriceFilters {
   return filters;
 }
 
-/** The filters of the export of the price list: the search, the category and the order of `query` (docs/features/csv-transfer/spec.md, P1). */
-export function priceExportFilters(query: PriceQuery): ExportFilters {
-  return exportFilters(priceFilters(query));
-}
-
 /**
  * One page of the price list (`GET /api/v1/admin/prices`): products, each with all its variants, `perPage` counting
  * products. The page size is always sent: the default of the API is 25, the lists of the panel start at 10. It is the
@@ -89,7 +83,7 @@ export async function fetchPricePage({ query, after, signal }: PageRequest<Price
     if (result.data) {
       return { items: result.data.items, next: result.data.next, total: result.data.total, degraded: result.data.degraded };
     }
-    return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+    return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
   } catch {
     return { error: "Nie udało się pobrać cen. Sprawdź połączenie z API." };
   }

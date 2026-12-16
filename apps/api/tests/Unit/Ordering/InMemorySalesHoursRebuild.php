@@ -8,17 +8,21 @@ use App\Ordering\Application\Port\SalesHoursRebuild;
 use App\Ordering\Application\Port\SalesTotals;
 
 /**
- * Hours with sales to rebuild, in memory: the rebuilt hours are recorded in order; a hour may fail.
+ * Hours and days with sales to rebuild, in memory: the rebuilt hours and days are recorded in order; an hour may fail.
  */
 final class InMemorySalesHoursRebuild implements SalesHoursRebuild
 {
     /** @var list<string> the rebuilt hours (UTC, Y-m-d H:i), in order */
     public array $rebuilt = [];
 
+    /** @var list<string> the rebuilt days (Y-m-d), in order */
+    public array $rebuiltDays = [];
+
     /**
      * @param array<string, SalesTotals> $hours the totals by hour (UTC, Y-m-d H:i)
+     * @param array<string, int>         $days  the products sold by day (Y-m-d)
      */
-    public function __construct(private readonly array $hours, private readonly ?string $failingHour = null)
+    public function __construct(private readonly array $hours, private readonly ?string $failingHour = null, private readonly array $days = [])
     {
     }
 
@@ -44,5 +48,24 @@ final class InMemorySalesHoursRebuild implements SalesHoursRebuild
         $this->rebuilt[] = $key;
 
         return $this->hours[$key];
+    }
+
+    public function nextDay(?string $from): ?string
+    {
+        $next = null;
+        foreach (array_keys($this->days) as $day) {
+            if ((null === $from || $day >= $from) && (null === $next || $day < $next)) {
+                $next = $day;
+            }
+        }
+
+        return $next;
+    }
+
+    public function rebuildDay(string $day): int
+    {
+        $this->rebuiltDays[] = $day;
+
+        return $this->days[$day];
     }
 }

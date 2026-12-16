@@ -4,8 +4,9 @@ import type { components } from "@/api/schema";
 
 type ProductDetails = components["schemas"]["ProductDetails"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
+type ProductReviews = components["schemas"]["ProductReviews"];
 
-export type ProductResult = { kind: "ok"; details: ProductDetails; offer: ProductOffer } | { kind: "not-found" };
+export type ProductResult = { kind: "ok"; details: ProductDetails; offer: ProductOffer; reviews: ProductReviews } | { kind: "not-found" };
 
 /** The reads of the product page go through Varnish (`API_CATALOG_URL`) like the other catalog reads. */
 function catalogClient() {
@@ -50,11 +51,39 @@ function isDetails(value: ProductDetails | undefined): value is ProductDetails {
   );
 }
 
+function isReviews(value: ProductReviews | undefined): value is ProductReviews {
+  const summary = value?.summary;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray(value.items) &&
+    typeof summary === "object" &&
+    summary !== null &&
+    Number.isSafeInteger(summary.count) &&
+    (summary.average === null || typeof summary.average === "number") &&
+    Array.isArray(summary.stars) &&
+    (value.nextPage === null || Number.isSafeInteger(value.nextPage))
+  );
+}
+
+/** The summary of the ratings and the first page of the published reviews of the product (through Varnish). */
+async function loadReviews(productId: string): Promise<ProductReviews> {
+  const response = await catalogClient().GET("/api/v1/products/{productId}/reviews", { params: { path: { productId } } });
+  if (response.data === undefined) {
+    throw new Error(`GET /api/v1/products/{productId}/reviews failed with status ${response.response.status}.`);
+  }
+  if (!isReviews(response.data)) {
+    throw new Error("GET /api/v1/products/{productId}/reviews returned an unexpected body.");
+  }
+  return response.data;
+}
+
 /**
  * The details of the published product with the public id (digits of the address, `parseProductSegment`), then its
- * offer (price, level, variants). A 404 (no such published product, an id out of range) is `not-found`.
- * Any other failure (status, network, an unexpected body) of the details or of the offer is thrown, so the page is an
- * error page that Varnish does not keep, not a page without a price.
+ * offer (price, level, variants) and its reviews (the summary of the ratings, the first page) at once. A 404 (no such
+ * published product, an id out of range) is `not-found`. Any other failure (status, network, an unexpected body) of
+ * the details, the offer or the reviews is thrown, so the page is an error page that Varnish does not keep, not a page
+ * without a price or with ratings that are not there.
  */
 export async function loadProduct(publicId: string): Promise<ProductResult> {
   const detailsResponse = await catalogClient().GET("/api/v1/products/{publicId}", { params: { path: { publicId } } });
@@ -69,9 +98,10 @@ export async function loadProduct(publicId: string): Promise<ProductResult> {
     throw new Error("GET /api/v1/products/{publicId} returned an unexpected body.");
   }
 
-  const offerResponse = await catalogClient().GET("/api/v1/product-offers", {
-    params: { query: { productId: [details.id] } },
-  });
+  const [offerResponse, reviews] = await Promise.all([
+    catalogClient().GET("/api/v1/product-offers", { params: { query: { productId: [details.id] } } }),
+    loadReviews(details.id),
+  ]);
   if (offerResponse.data === undefined) {
     throw new Error(`GET /api/v1/product-offers failed with status ${offerResponse.response.status}.`);
   }
@@ -79,7 +109,7 @@ export async function loadProduct(publicId: string): Promise<ProductResult> {
   if (offer === undefined || !isList(offer.variants)) {
     throw new Error("GET /api/v1/product-offers returned an unexpected body.");
   }
-  return { kind: "ok", details, offer };
+  return { kind: "ok", details, offer, reviews };
 }
 
 /** `loadProduct` shared by `generateMetadata` and the page within one request: the product is read once. */

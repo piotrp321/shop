@@ -18,7 +18,7 @@ final readonly class ImportDetailsResponse
     public function __construct(
         #[OA\Property(ref: new Model(type: ImportResponse::class))]
         public ImportResponse $import,
-        #[OA\Property(type: 'array', items: new OA\Items(ref: new Model(type: ImportAuditResponse::class)), nullable: true, description: 'The operations on the files, the oldest first; only for an administrator, `null` for everyone else.')]
+        #[OA\Property(type: 'array', items: new OA\Items(ref: new Model(type: ImportAuditResponse::class)), nullable: true, description: 'The operations on the files, the oldest first; only with `system.transfers.view_all`, `null` otherwise.')]
         public ?array $audit,
     ) {
     }

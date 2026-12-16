@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Import;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\UI\Http\Import\StockImportApplier;
 use App\Shared\Infrastructure\Import\ImportAuthor;
@@ -55,7 +57,7 @@ final class StockImportApplierTest extends KernelTestCase
 
     public function testTheTypeNamesItsColumnsAndTheTemplatePassesTheRules(): void
     {
-        self::assertSame(['stock', 'stany', 'IMPORT_STOCK'], [$this->applier->type(), $this->applier->fileName(), $this->applier->attribute()]);
+        self::assertSame(['stock', 'stany', PermissionCatalog::INVENTORY_STOCK_IMPORT], [$this->applier->type(), $this->applier->fileName(), $this->applier->attribute()]);
         self::assertSame(['sku', 'magazyn', 'stan_fizyczny'], $this->applier->required());
         self::assertSame(['produkt', 'wariant', 'id_wariantu'], $this->applier->descriptive());
         [, $example] = $this->applier->template();
@@ -250,7 +252,7 @@ final class StockImportApplierTest extends KernelTestCase
     private function variant(string $sku, ?int $physical = null, int $reserved = 0): string
     {
         $category = CategoryFactory::createOne(['id' => Uuid::v7()->toRfc4122()]);
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne([
             'mainCategory' => $category, 'variantAxes' => ['Kolor'],
             'variants' => [['id' => Uuid::v7()->toRfc4122(), 'values' => ['zielony'], 'sku' => $sku]],

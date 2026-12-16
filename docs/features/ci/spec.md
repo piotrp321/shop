@@ -13,7 +13,7 @@ zmiana trafi do `main` albo na serwer.
 
 | Poziom | Gdzie | Kiedy biegnie | Co sprawdza |
 |---|---|---|---|
-| 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Sposób pracy”) |
+| 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Epik, testy, przegląd”) |
 | 1. `quick` | PR do `develop`, niebędący szkicem (`quick.yml`) | otwarcie PR, `gh pr ready`, push do gotowego PR | dla aplikacji, które zmiana dotyka: analiza statyczna i lint, audyty zależności, testy jednostkowe API, Vitest sklepu i panelu; świeżość kontraktu, testy VCL, testy skryptów, kontrola typów pakietu E2E |
 | 2. `checks` i `e2e` | PR kandydata `promote/*` i hotfixu do `main` (`ci.yml`); ręcznie na dowolnej gałęzi | `main`: promocja na polecenie właściciela albo w trybie nocnym; ręcznie: przy rzeczywistej potrzebie albo na polecenie właściciela | poziom 1 w całości oraz testy integracyjne i funkcjonalne API, E2E w 2 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` i smoke chartu na k3d według zakresu, Lighthouse |
 | 3. Wdrożenie | `deploy.yml` z `main` | push do `main` (albo ręcznie) | obrazy, render `prod`, publikacja snapshotu i oczekiwanie na `release` z `/health`; testów nie powtarza (`docs/features/deploy/spec.md`) |
@@ -64,7 +64,15 @@ pominiętego joba z wyrażeniem nie jest udokumentowana). Skutki:
 - PR do `develop` nie ma na commicie checków `checks` ani `e2e`, więc zmiana bazy takiego PR na `main` nie spełnia
   wymagań `main`. Zmiana bazy nie uruchamia przebiegu; uruchamia go kolejny push albo zamknięcie i ponowne otwarcie PR.
 - Na szkicu PR do `develop` testy nie biegną i check `quick` nie powstaje, więc szkicu nie da się zmergować;
-  `gh pr ready` uruchamia właściwy przebieg. Sesja otwiera PR do `develop` po zakończeniu pracy.
+  `gh pr ready` uruchamia właściwy przebieg. Sesja otwiera PR do `develop` po zakończeniu pracy (implementacja,
+  testy, przegląd, poprawki), od razu jako gotowy, i czeka na `quick` raz: na commit, który idzie do merge'a.
+  Kolejne poprawki pushuje jednym wsadem; każdy push do gotowego PR anuluje poprzedni przebieg (`concurrency`).
+- PR w konflikcie z bazą nie dostaje przebiegu, a przebieg rozpoczęty przed konfliktem sprawdza merge, którego już
+  nie ma. `.github/scripts/ci-wait.sh <sha>` sprawdza stan PR-a z tą głową przy każdym odczycie, przed rejestracją
+  przebiegu i w jego trakcie: przy `CONFLICTING` anuluje niezakończone przebiegi commitów tego PR-a i kończy kodem 5. Sesja rozwiązuje
+  konflikt na tej samej gałęzi (`git merge origin/develop`), kończy poprawki, pushuje i dopiero wtedy czeka; nowego
+  PR-a nie otwiera. Kody skryptu: 0 sukces, 1 inny wynik, 2 złe użycie, 3 brak przebiegu w czasie oczekiwania, 4 błąd
+  `gh`, 5 konflikt.
 
 **D6. `main` wymaga gałęzi aktualnej względem bazy, `develop` nie.** PR do `develop` wchodzi po zielonym `quick` bez
 aktualizacji gałęzi, gdy w międzyczasie wszedł inny PR: bez konfliktu nie ma kolejnego przebiegu `quick` ani wyścigu
@@ -109,7 +117,7 @@ diagnoza.
 | Krok | Reguła |
 |---|---|
 | Powtórka | jedno `gh run rerun --failed`. Pada drugi raz: regresja |
-| Test przeszedł po powtórce | nie jest przez to nieszkodliwy. Sesja zakłada zgłoszenie z etykietą `flaky` (test, przebieg, komunikat). Jeśli test dotyczy obszaru zmienionego w tym wsadzie, jest podejrzeniem regresji: przed merge'em sesja wyjaśnia przyczynę (kod wsadu, powtórzenie testu lokalnie) i podaje ją właścicielowi razem z prośbą o merge. Test, który ma już otwarte zgłoszenie `flaky`, wymaga naprawy przyczyny, nie kolejnej powtórki. Testu nie osłabia się ani nie pomija |
+| Test przeszedł po powtórce | nie jest przez to nieszkodliwy. Ten sam commit raz czerwony, raz zielony to dowód niestabilności: sesja zakłada zgłoszenie z etykietą `flaky` (test, oba przebiegi, komunikat). Bez takiego dowodu czerwony test jest regresją, nie `flaky`. Jeśli test dotyczy obszaru zmienionego w tym wsadzie, jest podejrzeniem regresji: przed merge'em sesja wyjaśnia przyczynę (kod wsadu, powtórzenie testu lokalnie) i podaje ją właścicielowi razem z prośbą o merge. Test, który ma już otwarte zgłoszenie `flaky`, wymaga naprawy przyczyny, nie kolejnej powtórki. Testu nie osłabia się ani nie pomija |
 | Który epik | `git log --first-parent main..promote/<data>` daje listę epików; padający test zwykle wskazuje obszar |
 | `git bisect` | gdy test nie wskazuje epiku: po commitach pierwszego rodzica, z padającym testem uruchamianym lokalnie |
 | Poprawić czy wycofać | przyczyna oczywista i mała: poprawka przez PR do `develop`. Inaczej revert commita epiku przez PR do `develop` i naprawa w gałęzi epiku |

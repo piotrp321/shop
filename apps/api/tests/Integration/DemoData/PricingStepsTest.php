@@ -9,6 +9,7 @@ use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\PriceGenerator;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionPlanner;
 use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\Profiles;
@@ -19,6 +20,7 @@ use App\Pricing\Domain\Price\PriceBreakdown;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionStatus;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DbalPriceHistoryReader;
@@ -94,7 +96,7 @@ final class PricingStepsTest extends KernelTestCase
         $dictionaries = new Dictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data');
         $products = new ProductGenerator($dictionaries, $profiles->namespace, self::anchor(), 2_000, $profiles->partSize);
         $prices = new PriceGenerator($dictionaries, $profiles->namespace, self::anchor(), 20, new PersonDictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data'));
-        $byVariant = PromotionPlanner::byVariant(new PromotionPlanner($dictionaries, $products, $profiles->namespace, self::anchor(), 2_000, $profiles->partSize)->plan());
+        $byVariant = PromotionIndex::of(new PromotionPlanner($dictionaries, $products, $profiles->namespace, self::anchor(), 2_000, $profiles->partSize)->plan(), $dictionaries, $profiles->namespace);
 
         $checked = 0;
         foreach ($products->part(2) as $product) {
@@ -153,12 +155,26 @@ final class PricingStepsTest extends KernelTestCase
         $codes = new DoctrineDiscountCodeRepository($entityManager);
 
         $ids = array_map($this->text(...), $this->connection()->fetchFirstColumn('SELECT id FROM pricing_promotion ORDER BY id'));
+        $kinds = [];
         foreach ($ids as $id) {
             $promotion = $promotions->find(PromotionId::fromString($id));
             self::assertNotNull($promotion, $id);
             self::assertSame(PromotionStatus::Ended, $promotion->status(self::anchor()));
-            self::assertNotSame([], $promotion->variantIds());
             self::assertLessThanOrEqual(1_000, \count($promotion->variantIds()));
+            // The scope is the variants, a category (no variant rows) or none (a cart promotion with its minimum).
+            if (PromotionType::Cart === $promotion->type()) {
+                self::assertSame([], $promotion->variantIds());
+                self::assertNull($promotion->categoryId());
+                self::assertGreaterThan(0, $promotion->minimumOrderGross());
+            } elseif (null !== $promotion->categoryId()) {
+                self::assertSame([], $promotion->variantIds());
+            } else {
+                self::assertNotSame([], $promotion->variantIds());
+            }
+            $kinds[$promotion->type()->value.'/'.(null === $promotion->categoryId() ? 'variants' : 'category').'/'.$promotion->benefit()->kind()->value] = true;
+        }
+        foreach (['catalog/variants/percent', 'catalog/variants/amount', 'catalog/category/percent', 'catalog/category/amount', 'cart/variants/percent', 'cart/variants/amount', 'cart/variants/free_delivery'] as $kind) {
+            self::assertArrayHasKey($kind, $kinds);
         }
 
         $codeIds = array_map($this->text(...), $this->connection()->fetchFirstColumn('SELECT id FROM pricing_discount_code ORDER BY id'));
@@ -181,9 +197,27 @@ final class PricingStepsTest extends KernelTestCase
         $plannedIds = array_map(static fn (PromotionSpec $promotion): string => $promotion->id, $planned);
         sort($plannedIds);
         self::assertSame($plannedIds, array_map($this->text(...), $this->connection()->fetchFirstColumn('SELECT id FROM pricing_promotion ORDER BY id')));
+        foreach ($planned as $promotion) {
+            self::assertSame(
+                [$promotion->type->value, $promotion->benefit->kind()->value, $promotion->benefit->value(), $promotion->categoryId, $promotion->minimumOrderGross, $promotion->combinations->catalog, $promotion->combinations->cart, $promotion->combinations->code, $promotion->combinations->freeDelivery],
+                $this->promotionRow($promotion->id),
+                $promotion->name,
+            );
+        }
         $first = $planned[0];
         self::assertSame($first->name, $this->connection()->fetchOne('SELECT name FROM pricing_promotion WHERE id = ?', [$first->id]));
         self::assertSame(\count($first->variantIds), $this->int($this->connection()->fetchOne('SELECT count(*) FROM pricing_promotion_variant WHERE promotion_id = ?', [$first->id])));
+    }
+
+    /**
+     * @return list<mixed> the columns of the promotion in the order of the spec
+     */
+    private function promotionRow(string $id): array
+    {
+        $row = $this->connection()->fetchAssociative('SELECT type, benefit_kind, benefit_value, category_id, minimum_order_gross, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery FROM pricing_promotion WHERE id = ?', [$id]);
+        self::assertIsArray($row);
+
+        return [$row['type'], $row['benefit_kind'], null === $row['benefit_value'] ? null : $this->int($row['benefit_value']), $row['category_id'], null === $row['minimum_order_gross'] ? null : $this->int($row['minimum_order_gross']), $row['combines_with_catalog'], $row['combines_with_cart'], $row['combines_with_code'], $row['combines_with_free_delivery']];
     }
 
     public function testTwoRunsWithTheSameAnchorGiveTheSameRowsInThePricingTables(): void

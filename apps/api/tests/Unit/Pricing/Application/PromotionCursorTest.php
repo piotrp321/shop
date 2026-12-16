@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Pricing\Application;
 use App\Pricing\Application\Port\ListedPromotion;
 use App\Pricing\Application\Query\InvalidPromotionCursor;
 use App\Pricing\Application\Query\PromotionCursor;
+use App\Pricing\Application\Query\PromotionTermsView;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -16,7 +17,7 @@ final class PromotionCursorTest extends TestCase
 
     public function testEncodesToOpaqueUrlSafeTextThatDecodesToTheSamePosition(): void
     {
-        $promotion = new ListedPromotion(self::ID, 'Jesień', 20, new \DateTimeImmutable('2026-10-31 12:30:45+02:00'), new \DateTimeImmutable('2026-11-30 12:30:45+02:00'), 3, 1);
+        $promotion = new ListedPromotion(self::ID, 'Jesień', new PromotionTermsView('catalog', 'percent', 20, null, null, null, false, true, true, true), new \DateTimeImmutable('2026-10-31 12:30:45+02:00'), new \DateTimeImmutable('2026-11-30 12:30:45+02:00'), 3, 1);
 
         $text = PromotionCursor::after($promotion)->encode();
         $decoded = PromotionCursor::decode($text);

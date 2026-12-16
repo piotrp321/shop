@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Backoffice\Application\Security\PermissionCatalog as P;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Jose\Component\Core\JWK;
 use Jose\Component\Core\Util\RSAKey;
@@ -15,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class StaffMeEndpointTest extends WebTestCase
 {
+    use GrantsStaffAccess;
+
     public function testValidStaffTokenReturnsTheStaffMember(): void
     {
         $client = $this->requestStaffMe(TestTokenFactory::staff(['admin', 'offline_access', 'uma_authorization']));
@@ -22,32 +27,49 @@ final class StaffMeEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('application/json', (string) $client->getResponse()->headers->get('Content-Type'));
         self::assertSame(
-            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'roles' => ['admin']],
+            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'name' => null, 'email' => null, 'avatar' => null, 'superAdmin' => true, 'roles' => [], 'permissions' => P::all()],
             $this->json($client->getResponse()),
         );
         self::assertSame('no-store, private', $client->getResponse()->headers->get('Cache-Control'));
     }
 
-    /**
-     * @return iterable<string, array{list<string>, list<string>}>
-     */
-    public static function roles(): iterable
+    public function testNameAndEmailComeFromTheClaimsOfTheToken(): void
     {
-        yield 'one role' => [['support'], ['support']];
-        yield 'several roles, unknown ones dropped' => [['marketing', 'default-roles-backoffice', 'warehouse'], ['warehouse', 'marketing']];
+        $client = $this->requestStaffMe(TestTokenFactory::staff(['support'], ['name' => '  Anna Zielińska ', 'email' => 'anna@example.com']));
+
+        self::assertResponseStatusCodeSame(200);
+        $me = $this->json($client->getResponse());
+        self::assertSame('Anna Zielińska', $me['name']);
+        self::assertSame('anna@example.com', $me['email']);
+        self::assertNull($me['avatar']);
+    }
+
+    public function testANameOfOnlyInvisibleCharactersOrWithControlCharactersIsNoName(): void
+    {
+        $client = $this->requestStaffMe(TestTokenFactory::staff(['support'], ['name' => "\u{00A0}\u{200B}", 'email' => "anna\u{0000}@example.com"]));
+
+        self::assertResponseStatusCodeSame(200);
+        $me = $this->json($client->getResponse());
+        self::assertNull($me['name']);
+        self::assertNull($me['email']);
     }
 
     /**
-     * @param list<string> $tokenRoles
-     * @param list<string> $expected
+     * The roles by name and the effective permissions, the sum of the roles and the direct permissions in the order of the
+     * catalog (docs/features/staff-rbac/spec.md, "Semantyka"); a business role of the realm in the token gives nothing.
      */
-    #[DataProvider('roles')]
-    public function testRolesAreTheKnownStaffRolesOfTheToken(array $tokenRoles, array $expected): void
+    public function testRolesAndPermissionsComeFromTheDatabase(): void
     {
-        $client = $this->requestStaffMe(TestTokenFactory::staff($tokenRoles));
+        $client = static::createClient();
+        $token = self::staffWithAccess([DefaultStaffRoles::WAREHOUSE, DefaultStaffRoles::FINANCE], [P::STAFF_VIEW], ['realm_access' => ['roles' => ['support', 'marketing']]]);
+        $client->request('GET', '/api/v1/admin/me', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame($expected, $this->json($client->getResponse())['roles']);
+        $me = $this->json($client->getResponse());
+        self::assertFalse($me['superAdmin']);
+        self::assertSame([['id' => DefaultStaffRoles::FINANCE, 'name' => 'Finanse'], ['id' => DefaultStaffRoles::WAREHOUSE, 'name' => 'Magazyn']], $me['roles']);
+        $roles = DefaultStaffRoles::all();
+        self::assertSame(P::ordered([...$roles[DefaultStaffRoles::WAREHOUSE]['permissions'], ...$roles[DefaultStaffRoles::FINANCE]['permissions'], P::STAFF_VIEW]), $me['permissions']);
     }
 
     public function testResponseMatchesTheStaffMeResponseSchemaOfTheExportedSpecification(): void

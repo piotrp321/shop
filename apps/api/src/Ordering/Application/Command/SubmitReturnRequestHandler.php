@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Command;
 
 use App\Ordering\Application\Port\Clock;
+use App\Ordering\Application\Port\StaffAlerts;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Domain\IdempotencyKey;
 use App\Ordering\Domain\InvalidOrderInput;
@@ -36,6 +37,7 @@ final readonly class SubmitReturnRequestHandler
         private ReturnRequestRepository $requests,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private StaffAlerts $alerts,
     ) {
     }
 
@@ -71,10 +73,13 @@ final readonly class SubmitReturnRequestHandler
             }
         }
 
-        $request = ReturnRequest::submit(ReturnRequestId::fromString(Uuid::v7()->toRfc4122()), $order, $requests, $command->kind, $command->reason, $command->description, $lines, $key, $fingerprint, $this->clock->now());
+        $now = $this->clock->now();
+        $request = ReturnRequest::submit(ReturnRequestId::fromString(Uuid::v7()->toRfc4122()), $order, $requests, $command->kind, $command->reason, $command->description, $lines, $key, $fingerprint, $now);
         $this->requests->add($request);
+        $view = ReturnRequestView::of($request, $order->number()->toString());
+        $this->alerts->returnRequestSubmitted($request->id()->toString(), $view->number, $now);
         $this->events->publish(...$request->pullEvents());
 
-        return new SubmittedReturnRequest(ReturnRequestView::of($request, $order->number()->toString()), false);
+        return new SubmittedReturnRequest($view, false);
     }
 }

@@ -86,8 +86,8 @@ async function retryLoad(): Promise<void> {
 <template>
   <div class="flex flex-col gap-3">
     <PageHeader
-      title="Ustawienia logowania"
-      :crumbs="[{ label: 'Ustawienia logowania' }]"
+      title="Zasady logowania"
+      :crumbs="[{ label: 'Pracownicy i uprawnienia' }, { label: 'Zasady logowania' }]"
     />
 
     <FormSection

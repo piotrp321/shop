@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { PART_ATTEMPTS, sha256Base64 } from "@/csv/csvImport";
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }), putSignedPart: mocks.put }));
 
-const ADMIN: StaffMe = { id: "u1", username: "anna", roles: ["admin"] };
+const ADMIN: StaffMe = staffWith(["admin"]);
 const JOB = { id: "i-1", type: "prices", status: "pending" };
 const page = () => new DOMWrapper(document.body);
 
@@ -98,7 +99,7 @@ describe("ImportForm", () => {
 
   it("offers a warehouse worker only the stock and starts an import of that type", async () => {
     api();
-    wrapper = await mountForm({ id: "u2", username: "jan", roles: ["warehouse"] });
+    wrapper = await mountForm(staffWith(["warehouse"], { id: "u2", username: "jan" }));
     await choose("sku;magazyn;stan_fizyczny\nA;GLOWNY;1", "stany.csv");
     await send();
 
@@ -173,7 +174,7 @@ describe("ImportForm", () => {
     await send();
 
     expect(page().get("[data-testid=import-file-error]").text()).toBe("Brakuje kolumny sku.");
-    expect(document.activeElement).toBe(page().get("[data-testid=import-file]").element);
+    expect(document.activeElement).toBe(page().get("[data-testid=import-browse]").element);
     expect(wrapper.emitted("started")).toBeUndefined();
   });
 
@@ -191,13 +192,28 @@ describe("ImportForm", () => {
     expect(mocks.put).not.toHaveBeenCalled();
   });
 
+  it("takes a dropped file like a chosen one: shows its name and size and sends it", async () => {
+    api();
+    wrapper = await mountForm();
+    const zone = page().get("[data-testid=import-dropzone]");
+    const dropped = new File(["x".repeat(2048)], "zrzut.csv", { type: "text/csv" });
+    await zone.trigger("dragover");
+    expect(zone.classes()).toContain("bg-interface-soft");
+    await zone.trigger("drop", { dataTransfer: { files: [dropped] } });
+
+    expect(zone.classes()).not.toContain("bg-interface-soft");
+    expect(page().get("[data-testid=import-chosen-file]").text()).toBe("zrzut.csv (2 kB)");
+    await send();
+    expect(calls("/api/v1/admin/imports")[0]![1].body).toMatchObject({ fileName: "zrzut.csv", size: 2048 });
+  });
+
   it("asks for a file before sending, with the focus on the field", async () => {
     api();
     wrapper = await mountForm();
     await send();
 
     expect(page().get("[data-testid=import-file-error]").text()).toBe("Wybierz plik CSV.");
-    expect(document.activeElement).toBe(page().get("[data-testid=import-file]").element);
+    expect(document.activeElement).toBe(page().get("[data-testid=import-browse]").element);
     expect(mocks.post).not.toHaveBeenCalled();
   });
 

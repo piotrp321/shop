@@ -1,11 +1,11 @@
 #!/bin/sh
 # Writes the values file that tells Argo CD which images to deploy: the revision (the tag of the images) and the digest
-# of each of the four images built by us, and of the diagnostic image profiler when a deployment built it. The same file
+# of each of the five images built by us, and of the diagnostic image profiler when a deployment built it. The same file
 # is used by the render check and by the snapshot commit on the branch `deploy-images`
 # (infra/k8s/environments/prod/values-images.yaml there).
 #
 # Usage: images-values.sh <commit sha> <output file>
-# Environment: DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH (sha256:<64 hex> each), DIGEST_PROFILER (optional).
+# Environment: DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH, DIGEST_KEYCLOAK (sha256:<64 hex> each), DIGEST_PROFILER (optional).
 # The SHA must be a full lowercase commit SHA and every digest well formed, otherwise the script fails and writes
 # nothing. The output depends only on the arguments and the digests: the same inputs give the same bytes.
 set -eu
@@ -15,7 +15,7 @@ fail() {
   exit "${2:-2}"
 }
 
-[ $# -eq 2 ] || fail "usage: images-values.sh <commit sha> <output file> (digests in DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH, optional DIGEST_PROFILER)"
+[ $# -eq 2 ] || fail "usage: images-values.sh <commit sha> <output file> (digests in DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH, DIGEST_KEYCLOAK, optional DIGEST_PROFILER)"
 sha="$1"
 out="$2"
 case "$sha" in
@@ -34,11 +34,13 @@ api="${DIGEST_API:-}"
 store="${DIGEST_STORE:-}"
 admin="${DIGEST_ADMIN:-}"
 elasticsearch="${DIGEST_ELASTICSEARCH:-}"
+keycloak="${DIGEST_KEYCLOAK:-}"
 profiler="${DIGEST_PROFILER:-}"
 check_digest DIGEST_API "$api"
 check_digest DIGEST_STORE "$store"
 check_digest DIGEST_ADMIN "$admin"
 check_digest DIGEST_ELASTICSEARCH "$elasticsearch"
+check_digest DIGEST_KEYCLOAK "$keycloak"
 [ -z "$profiler" ] || check_digest DIGEST_PROFILER "$profiler"
 
 # Written aside and moved into place, so a failure never leaves a half-written file.
@@ -53,6 +55,7 @@ image:
     store: $store
     admin: $admin
     elasticsearch: $elasticsearch
+    keycloak: $keycloak
 VALUES
 [ -z "$profiler" ] || echo "    profiler: $profiler" >> "$tmp"
 mv "$tmp" "$out"

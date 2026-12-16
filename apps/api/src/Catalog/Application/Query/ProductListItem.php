@@ -17,6 +17,7 @@ final readonly class ProductListItem
         public string $slug,
         public string $shortDescription,
         public ?ImageView $image,
+        public ?ProductRatingView $rating = null,
     ) {
     }
 }

@@ -24,9 +24,6 @@ final class AccountsInput
     #[Option(description: 'Login of the Keycloak administrator (default: admin)')]
     public ?string $keycloakUser = null;
 
-    #[Option(description: 'Password of the Keycloak administrator (default: KC_BOOTSTRAP_ADMIN_PASSWORD)')]
-    public ?string $keycloakPassword = null;
-
     #[Option(description: 'Realm of the customers')]
     public string $shopRealm = 'shop';
 
@@ -59,7 +56,7 @@ final class AccountsInput
         if ('' === $this->shopRealm || '' === $this->backofficeRealm || $this->shopRealm === $this->backofficeRealm) {
             throw new \InvalidArgumentException('--shop-realm and --backoffice-realm have to be two different names.');
         }
-        $admin = $keycloak->connect($this->keycloakUrl, $this->keycloakUser, $this->keycloakPassword);
+        $admin = $keycloak->connect($this->keycloakUrl, $this->keycloakUser);
         $generator = new AccountGenerator($context->namespace, $people);
 
         return [

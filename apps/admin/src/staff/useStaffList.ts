@@ -76,13 +76,13 @@ export function useStaffList() {
           total: page === 1 ? { value: total, capped: false } : null,
         };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać pracowników. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // What the staff member typed; it reaches the list only through `submitSearch`, or from the address.
   const search = ref(url.address.value.q ?? "");

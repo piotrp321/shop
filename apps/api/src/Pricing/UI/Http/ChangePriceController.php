@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Application\Query\ListedPrice;
 use App\Shared\UI\Http\ProblemResponse;
@@ -24,9 +25,6 @@ final class ChangePriceController
 {
     use HandleTrait;
 
-    /** Attribute of PriceVoter (Infrastructure): the controller only knows its name. */
-    private const string CHANGE_PRICE = 'CHANGE_PRICE';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown variant. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -41,7 +39,7 @@ final class ChangePriceController
         operationId: 'changePrice',
         summary: 'Change the price of a product variant',
         description: 'Sets the gross price of one variant; the API computes the net and the VAT at the current rate of the price\'s '
-            .'tax class (the class of the variant\'s product for a first price). Administrators only. Send the `version` of the '
+            .'tax class (the class of the variant\'s product for a first price). Requires the `pricing.prices.change` permission. Send the `version` of the '
             .'price you saw (null for a variant without a price): a price changed since then is a 409 and nothing is overwritten. '
             .'The same gross at the same rate changes nothing: the version stays and no history entry is recorded. '
             .'The history entry names the staff member of the token. The price of a variant in an active promotion does not change.',
@@ -57,7 +55,7 @@ final class ChangePriceController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is not an administrator (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `pricing.prices.change` permission (problem details).'),
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new OA\Response(
                 response: 409,
@@ -71,7 +69,7 @@ final class ChangePriceController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(self::CHANGE_PRICE)]
+    #[IsGranted(PermissionCatalog::PRICING_PRICES_CHANGE)]
     public function __invoke(
         string $variantId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

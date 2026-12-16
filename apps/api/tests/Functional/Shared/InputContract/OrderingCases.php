@@ -10,6 +10,7 @@ use App\Ordering\Application\Query\BackofficeCustomerCursor;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
 use App\Ordering\Application\Query\BackofficeOrderCursor;
 use App\Ordering\Application\Query\BackofficeReturnRequestCursor;
+use App\Ordering\UI\Http\BackofficeReturnRequestListQuery;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -50,13 +51,28 @@ final class OrderingCases
         }
         yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'sort', 'sort=-total', 'Sortowanie może mieć tylko wartość -placedAt, placedAt, -total albo total.');
         yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'customerId', 'customerId=abc', 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.');
+        $badPayment = 'Filtr płatności może mieć tylko wartość awaiting, unpaid, paid, refund_pending, partially_refunded albo refunded.';
+        yield ValidatorRows::ofAnotherKind(self::ORDERS, $staff, $none, 'payment', 'payment=refunded', $badPayment);
+        yield InputCase::query(self::ORDERS, $staff, $none, 'payment', 'payment=unknown', 'payment=refunded', 'payment=unknown', [['payment', $badPayment]]);
+        $badMethod = 'Identyfikator metody dostawy jest nieprawidłowy.';
+        $method = Uuid::v7()->toRfc4122();
+        yield InputCase::query(self::ORDERS, $staff, $none, 'deliveryMethodId', 'deliveryMethodId[]=x', 'deliveryMethodId='.$method, 'deliveryMethodId[]=x', [['deliveryMethodId', ValidatorRows::TYPE]]);
+        yield InputCase::query(self::ORDERS, $staff, $none, 'deliveryMethodId', 'deliveryMethodId=abc', 'deliveryMethodId='.$method, 'deliveryMethodId=abc', [['deliveryMethodId', $badMethod]]);
 
-        $customer = new ListedCustomer(Uuid::v4()->toRfc4122(), 'jan@example.com', 'Jan Kowalski', 1, 1230, $now, 'kowalski jan');
+        $customer = new ListedCustomer(Uuid::v4()->toRfc4122(), 'jan@example.com', 'Jan Kowalski', '+48600100200', 1, 1230, $now, $now, 'kowalski jan');
         $customerCursor = BackofficeCustomerCursor::after($customer, BackofficeCustomerSort::LastOrderDescending)->encode();
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'q', 'q=jan', 'Szukana fraza to fragment e-maila albo imienia i nazwiska, od 3 do 100 znaków bez znaków sterujących.');
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'sort', 'sort=name', 'Sortowanie może mieć tylko wartość -lastOrderAt, name, -orderCount albo -paidGross.');
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'after', 'after='.$customerCursor, 'Kursor strony jest nieprawidłowy.');
         yield ValidatorRows::ofAnotherKind(self::CUSTOMERS, $staff, $none, 'perPage', 'perPage=100', 'Liczba wyników na stronie to liczba całkowita od 1 do 100.');
+
+        // The sales report: both days are required, so each invalid one comes with a valid other.
+        $report = 'GET /api/v1/admin/reports/sales';
+        $badDay = 'Podaj datę w formacie RRRR-MM-DD, od 2000 do 2999 roku.';
+        yield InputCase::query($report, $staff, $none, 'from', 'from[]=x', 'from=2026-01-01&to=2026-01-31', 'from[]=x&to=2026-01-31', [['from', $badDay]]);
+        yield InputCase::query($report, $staff, $none, 'from', 'from=2026-02-30', 'from=2026-01-01&to=2026-01-31', 'from=2026-02-30&to=2026-03-31', [['from', $badDay]]);
+        yield InputCase::query($report, $staff, $none, 'to', 'to[]=x', 'from=2026-01-01&to=2026-01-31', 'from=2026-01-01&to[]=x', [['to', $badDay]]);
+        yield InputCase::query($report, $staff, $none, 'to', 'to before from', 'from=2026-01-01&to=2026-01-31', 'from=2026-01-31&to=2026-01-01', [['to', 'Data „Do” nie może być wcześniejsza niż data „Od”.']]);
 
         // One unit of 12,30 zł with the free delivery method of the fixture.
         $details = '"fullName":"Anna Nowak","phone":"600100200","street":"ul. Długa 5/3","postalCode":"00-950","city":"Warszawa","expectedTotalGross":1230,"deliveryMethodId":"{deliveryMethodId}","expectedLines":[{"variantId":"{variantId}","quantity":1}]';
@@ -73,6 +89,9 @@ final class OrderingCases
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'status', 'status=unknown', 'status=submitted', 'status=unknown', [['status', 'Status zgłoszenia jest nieprawidłowy.']]);
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind[]=x', 'kind=complaint', 'kind[]=x', [['kind', ValidatorRows::TYPE]]);
         yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'kind', 'kind=unknown', 'kind=complaint', 'kind=unknown', [['kind', 'Rodzaj zgłoszenia jest nieprawidłowy.']]);
+        yield ValidatorRows::ofAnotherKind(self::RETURN_REQUESTS, $staff, $none, 'q', 'q=R-100001/1', BackofficeReturnRequestListQuery::BAD_TERM);
+        yield InputCase::query(self::RETURN_REQUESTS, $staff, $none, 'q', 'q=Kowalski', 'q=r-100001', 'q=Kowalski', [['q', BackofficeReturnRequestListQuery::BAD_TERM]]);
+        yield ValidatorRows::ofAnotherKind(self::RETURN_REQUESTS, $staff, $none, 'customerId', 'customerId=abc', 'Identyfikator klienta ma od 1 do 255 znaków bez znaków sterujących.');
 
         // A return of the one unit of a delivered order, a new request with every key.
         $returnRequest = '{"kind":"withdrawal","lines":[{"variantId":"{variantId}","quantity":1}]}';

@@ -34,7 +34,7 @@ expect() {
 expect "wrong mode" 2 "the mode is w7, p4 or shop" -- sh "$load/panel.sh" nonsense
 expect "no stack" 2 "the API of the stack is not running" -- env COMPOSE_PROJECT_NAME=load-panel-check-no-such-stack sh "$load/panel.sh" w7
 expect "token file missing" 2 "cannot read the token" -- python3 -I "$load/panel_mix.py" --api http://127.0.0.1:9 --store http://127.0.0.1:9 --token-file "$work/none.json" --out "$work/mix.json"
-printf '{"access_token":"a","refresh_token":"r","token_url":"http://127.0.0.1:9/token"}' > "$work/token.json"
+printf '{"access_token":"a","refresh_token":"r","token_url":"http://127.0.0.1:9/token","redirect_uri":"http://127.0.0.1:9/auth/callback","sso_cookie":"KEYCLOAK_IDENTITY=x"}' > "$work/token.json"
 expect "API down" 2 "could not be renewed" -- python3 -I "$load/panel_mix.py" --api http://127.0.0.1:9 --store http://127.0.0.1:9 --token-file "$work/token.json" --out "$work/mix.json"
 expect "report without runs" 2 "no w7 runs" -- python3 -I "$load/panel_report.py" "$work" w7
 expect "report of a wrong mode" 2 "usage" -- python3 -I "$load/panel_report.py" "$work" nonsense

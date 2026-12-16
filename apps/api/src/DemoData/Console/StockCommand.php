@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Step 6 of the generator: the stock of every variant without a stock record, the reservations and the stock movements
- * of the orders of the last 90 days, as one pass of SQL over the loaded orders (one process, after every part of the
+ * of the orders of the last 90 days and the stock transfers between the warehouses, as one pass of SQL over the loaded orders (one process, after every part of the
  * orders). Exit codes: 0 done, 1 refused (bad option).
  */
 #[AsCommand(name: 'demo-data:stock', description: 'Writes the stock, the reservations and the stock movements after the generated orders (step 6).')]
@@ -45,7 +45,7 @@ final readonly class StockCommand
         }
 
         $total = $this->loader->load($context);
-        $io->success(\sprintf('stock: %d stock records, %d reservations, %d movements', $total['items'], $total['reservations'], $total['movements']));
+        $io->success(\sprintf('stock: %d stock records, %d reservations, %d movements, %d transfers', $total['items'], $total['reservations'], $total['movements'], $total['transfers']));
 
         return Command::SUCCESS;
     }

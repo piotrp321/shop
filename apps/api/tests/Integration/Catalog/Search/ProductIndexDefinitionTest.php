@@ -73,13 +73,20 @@ final class ProductIndexDefinitionTest extends TestCase
         \assert($mapping instanceof Elasticsearch);
         $properties = self::at($mapping->asArray(), $index, 'mappings', 'properties');
 
-        self::assertSame(['type' => 'keyword', 'index' => false], self::at($properties, 'name_order'));
+        // Indexed, so that the sort skips the documents that cannot enter the page (spec es-index, variant N2).
+        self::assertSame(['type' => 'keyword'], self::at($properties, 'name_order'));
         self::assertSame(['type' => 'long'], self::at($properties, 'updated_at'));
         self::assertSame(['type' => 'boolean'], self::at($properties, 'has_images'));
         // The version of the product: only its doc values are read (docvalue_fields), never searched.
         self::assertSame(['type' => 'long', 'index' => false], self::at($properties, 'product_version'));
-        // The sort reads the doc values, so the key is not kept in the _source that every hit of the store would carry.
-        self::assertSame(['name_order', 'id_hi', 'id_lo'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
+        // The sort reads the doc values and the conditions the indexed terms, so neither is kept in the _source that every
+        // hit of the store would carry.
+        self::assertSame(['name_order', 'id_hi', 'id_lo', 'facets', 'buy_facets', 'pair_any', 'pair_buy', 'attrs', 'buy_prices', 'skus'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
+        // The search by a code or a SKU matches the indexed terms; the row of the list reads the rest from the _source only.
+        self::assertSame(['type' => 'keyword', 'doc_values' => false], self::at($properties, 'code'));
+        self::assertSame(['type' => 'keyword', 'doc_values' => false], self::at($properties, 'skus'));
+        self::assertSame(['type' => 'keyword', 'index' => false, 'doc_values' => false], self::at($properties, 'main_category_name'));
+        self::assertSame(['type' => 'integer', 'index' => false, 'doc_values' => false], self::at($properties, 'variant_count'));
         $ngram = self::at($properties, 'name', 'fields', 'ng');
         self::assertIsArray($ngram);
         self::assertSame('text', $ngram['type'] ?? null);
@@ -108,6 +115,23 @@ final class ProductIndexDefinitionTest extends TestCase
         self::assertSame(['żó', 'żół', 'ół', 'ółć', 'łć'], $this->tokens('name.ng', 'ŻÓŁć'));
         self::assertSame(['a%', 'a%b', '%b'], $this->tokens('name.ng', 'a%b'));
         self::assertSame([], $this->tokens('name.ng', 'a'));
+    }
+
+    public function testTheSuggestionsMatchAPrefixOfTheNameOrTheBrandAndTheTypoFieldJoinsTheFieldsOfThePhrase(): void
+    {
+        $this->maintenance()->setup();
+        $this->indexer()->index(self::document(brand: 'Zanrovik'));
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        // Z8: every word, the last one a prefix of a word of the name or the brand from two characters on.
+        self::assertSame(1, $this->countMatching(['match_bool_prefix' => ['suggest' => ['query' => 'kurtka za', 'operator' => 'and']]]));
+        self::assertSame(1, $this->countMatching(['match_bool_prefix' => ['suggest' => ['query' => 'pu', 'operator' => 'and']]]));
+        // The short description is not a suggestion.
+        self::assertSame(0, $this->countMatching(['match_bool_prefix' => ['suggest' => ['query' => 'ciep', 'operator' => 'and']]]));
+        // Z5 with typos: the words of the brand, the category names and the name in one field, Polish characters optional.
+        $typo = ['operator' => 'and', 'fuzziness' => 'AUTO', 'prefix_length' => 1];
+        self::assertSame(1, $this->countMatching(['match' => ['typo' => ['query' => 'zanrovk odziez puchowa', ...$typo]]]));
+        self::assertSame(0, $this->countMatching(['match' => ['typo' => ['query' => 'zanrovk rower', ...$typo]]]));
     }
 
     public function testTheDefinitionHashIsNotTheOneOfTheDefinitionWithoutTheAdminListFields(): void
@@ -199,7 +223,7 @@ final class ProductIndexDefinitionTest extends TestCase
         sort($ids, \SORT_STRING);
 
         foreach ([ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Relevance] as $sort) {
-            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->multiSearch(0, 10);
+            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
             $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
             \assert($response instanceof Elasticsearch);
             $hits = self::at($response->asArray(), 'hits', 'hits');
@@ -228,7 +252,7 @@ final class ProductIndexDefinitionTest extends TestCase
         }
 
         foreach (ProductSort::cases() as $sort) {
-            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->multiSearch(0, 10);
+            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
             $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
             \assert($response instanceof Elasticsearch);
 
@@ -336,7 +360,6 @@ final class ProductIndexDefinitionTest extends TestCase
         self::assertSame([['purchasable' => false, 'options' => [], 'axes' => []]], $source['variants']);
         self::assertArrayNotHasKey('max_gross', $source);
         self::assertFalse($source['purchasable']);
-        self::assertSame([], $source['buy_prices']);
         self::assertEquals($document, ProductIndexDefinition::document($source));
     }
 
@@ -369,7 +392,9 @@ final class ProductIndexDefinitionTest extends TestCase
         $source = self::esClient()->get(['index' => $this->alias(), 'id' => self::ID]);
         \assert($source instanceof Elasticsearch);
         self::assertTrue(self::at($source->asArray(), '_source', 'purchasable'));
-        self::assertSame([19_900], self::at($source->asArray(), '_source', 'buy_prices'));
+        $stored = self::at($source->asArray(), '_source');
+        self::assertIsArray($stored);
+        self::assertArrayNotHasKey('buy_prices', $stored, 'The prices to filter by are kept in the index only.');
         self::assertSame(19_900, self::at($source->asArray(), '_source', 'max_gross'));
 
         // The token of an option holds the separator U+001F, the one of a pair U+001E; both are found as they are.
@@ -533,7 +558,7 @@ final class ProductIndexDefinitionTest extends TestCase
      * @param list<VariantDocument>|null           $variants
      * @param array{key: string, alt: string}|null $mainImage
      */
-    private static function document(?int $fromGross = 19_900, ?array $variants = null, ProductStatus $status = ProductStatus::Published, string $name = 'Kurtka puchowa', string $id = self::ID, int $updatedAt = 0, ?array $mainImage = null, int $productVersion = 0): ProductDocument
+    private static function document(?int $fromGross = 19_900, ?array $variants = null, ProductStatus $status = ProductStatus::Published, string $name = 'Kurtka puchowa', string $id = self::ID, int $updatedAt = 0, ?array $mainImage = null, int $productVersion = 0, ?string $brand = null): ProductDocument
     {
         return new ProductDocument(
             id: $id,
@@ -556,6 +581,7 @@ final class ProductIndexDefinitionTest extends TestCase
             status: $status,
             updatedAt: $updatedAt,
             productVersion: $productVersion,
+            brand: $brand,
         );
     }
 }

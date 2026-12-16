@@ -24,18 +24,16 @@ final class CustomerOrderJson
             'orderId' => $order->orderId,
             'number' => $order->number,
             'status' => $order->status,
-            'shippingAddress' => [
-                'street' => $order->shippingAddress->street,
-                'postalCode' => $order->shippingAddress->postalCode,
-                'city' => $order->shippingAddress->city,
-                'country' => $order->shippingAddress->country,
-            ],
+            'shippingAddress' => OrderLineJson::shippingAddress($order->shippingAddress),
+            'pickupPoint' => OrderLineJson::pickupPoint($order->pickupPoint),
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
                 'returnedQuantity' => null === $order->returnedQuantities ? null : $order->returnedQuantities[$line->variantId] ?? 0,
                 'requestableQuantity' => $order->requestableQuantities[$line->variantId] ?? 0,
             ], $order->lines),
             'discount' => OrderLineJson::discount($order->discount),
+            'cartPromotion' => OrderLineJson::cartPromotion($order->cartPromotion),
+            'freeDelivery' => OrderLineJson::cartPromotion($order->freeDelivery),
             'delivery' => OrderLineJson::delivery($order->delivery),
             'shipment' => OrderLineJson::shipment($order->shipment),
             'totals' => [

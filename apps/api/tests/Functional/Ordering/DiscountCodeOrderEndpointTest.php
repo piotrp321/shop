@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
@@ -23,6 +25,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class DiscountCodeOrderEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use OrderEndpointTestTrait;
 
     private const string PATH = '/api/v1/orders';
@@ -136,7 +139,7 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
         $this->code(['code' => 'PANEL-F10']);
         [$shoes, $map] = $this->products();
         $promotion = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6f10';
-        $this->connection->executeStatement("INSERT INTO pricing_promotion (id, name, percent_off, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Jesień', 20, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)", [$promotion]);
+        $this->connection->executeStatement("INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Jesień', 'catalog', 'percent', 20, false, true, true, true, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)", [$promotion]);
         $this->connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotion, $shoes]);
         $cart = CartFixture::cart($this->connection, lines: [[$shoes, 2], [$map, 1]]);
         $this->shown[$cart] = [[$shoes, 2], [$map, 1]];
@@ -145,17 +148,72 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertIsString($order['orderId']);
 
-        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['support'])]);
+        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE])]);
 
         self::assertResponseIsSuccessful();
         $detail = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($detail);
         self::assertSame(['code' => 'PANEL-F10', 'kind' => 'percent', 'value' => 10, 'amountGross' => 2_091], $detail['discount']);
-        self::assertSame(['name' => 'Jesień', 'percentOff' => 20, 'regularUnitGross' => 12_300], self::line($detail, 0)['promotion']);
+        self::assertSame(['name' => 'Jesień', 'percentOff' => 20, 'amountOff' => null, 'regularUnitGross' => 12_300], self::line($detail, 0)['promotion']);
         self::assertSame([9_840, 19_680], [self::line($detail, 0)['unitGross'], self::line($detail, 0)['grossBeforeDiscount']]);
         self::assertNull(self::line($detail, 1)['promotion']);
         self::assertIsArray($detail['totals']);
         self::assertSame(18_819, $detail['totals']['gross']);
+    }
+
+    public function testACartPromotionIsAppliedWithoutACodeAndCopiedToTheOrderOfTheCustomerAndThePanel(): void
+    {
+        $promotion = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6f20';
+        $this->connection->executeStatement("INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, minimum_order_gross, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, 'Koszyk -10%', 'cart', 'percent', 10, 10000, true, false, false, true, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)", [$promotion]);
+        [, , $cart] = $this->cart();
+
+        // 258,30 zł less 10 % (25,83 zł).
+        $order = $this->place(self::PATH, $this->body($cart, 25_830 - 2_583));
+
+        self::assertResponseStatusCodeSame(201);
+        $this->assertOrderView($order);
+        self::assertSame(['name' => 'Koszyk -10%', 'kind' => 'percent', 'value' => 10, 'amountGross' => 2_583], $order['cartPromotion']);
+        self::assertNull($order['freeDelivery']);
+        self::assertNull($order['discount']);
+        self::assertSame(2_583, self::int(self::line($order, 0)['discountGross']) + self::int(self::line($order, 1)['discountGross']));
+        self::assertIsString($order['orderId']);
+        self::assertSame(
+            [$promotion, 'Koszyk -10%', 'percent', 10, 2_583],
+            $this->connection->fetchNumeric('SELECT cart_promotion_id, cart_promotion_name, cart_promotion_kind, cart_promotion_value, cart_promotion_gross FROM ordering_order WHERE id = ?', [$order['orderId']]),
+        );
+
+        $this->client->request('GET', '/api/v1/admin/orders/'.$order['orderId'], server: ['HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE])]);
+        self::assertResponseIsSuccessful();
+        $detail = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($detail);
+        self::assertSame($order['cartPromotion'], $detail['cartPromotion']);
+        self::assertNull($detail['freeDelivery']);
+    }
+
+    public function testAValidCodeIsUsedOnlyWithTheMethodWhoseCombinationItWinsAndNeitherOrderIsAConflict(): void
+    {
+        $code = $this->code(['code' => 'WITAJ-R13', 'value' => 10]);
+        $this->connection->executeStatement("INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, minimum_order_gross, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES ('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6f21', 'Darmowa dostawa', 'cart', 'free_delivery', NULL, 1, true, true, false, false, NOW() - interval '1 hour', NOW() + interval '1 day', NOW(), NOW(), 1)");
+        // 30 zł with a threshold: the free delivery (258,30 zł) beats the code (232,47 + 30 zł). 15 zł without one: the
+        // free delivery does not reach it and the code wins (232,47 + 15 zł).
+        $courier = OrderingFixture::deliveryMethod($this->connection, 3_000, 100_000);
+        $locker = OrderingFixture::deliveryMethod($this->connection, 1_500);
+        [, , $first] = $this->cart();
+        [, , $second] = $this->cart();
+
+        $withoutCode = $this->place(self::PATH, ['deliveryMethodId' => $courier] + $this->body($first, 25_830, 'WITAJ-R13'));
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertNull($withoutCode['discount']);
+        self::assertSame(['name' => 'Darmowa dostawa', 'kind' => 'free_delivery', 'value' => null, 'amountGross' => null], $withoutCode['freeDelivery']);
+        self::assertSame(0, $this->activeUses($code), 'a code the order does not use takes no usage');
+
+        $withCode = $this->place(self::PATH, ['deliveryMethodId' => $locker] + $this->body($second, 23_247 + 1_500, 'WITAJ-R13'), 'checkout-0192f0c4-7c1a-7c4e-9a6e-000000000002');
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['code' => 'WITAJ-R13', 'kind' => 'percent', 'value' => 10, 'amountGross' => 2_583], $withCode['discount']);
+        self::assertNull($withCode['freeDelivery']);
+        self::assertSame(1, $this->activeUses($code));
     }
 
     /**

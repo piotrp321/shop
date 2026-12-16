@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Command\ChangeTrackingNumber;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Shared\UI\Http\ProblemResponse;
@@ -41,7 +42,7 @@ final class ChangeTrackingNumberController
         operationId: 'changeOrderTrackingNumber',
         summary: 'Add, replace or remove the tracking number of an order',
         description: 'Sets the tracking number of a shipped or delivered order (1 to 40 ASCII letters, digits and hyphens), replacing the '
-            .'one it has; null or a text of nothing but white space removes it. Administrators and the warehouse only. Only an order '
+            .'one it has; null or a text of nothing but white space removes it. Requires the `orders.fulfil` permission. Only an order '
             .'that is shipped or delivered takes the change. The number is not an event of the order: no history entry is added and '
             .'no email is sent (the customer sees the current number and its link in the order; the email of the shipment keeps the '
             .'number it was sent with). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is '
@@ -55,7 +56,7 @@ final class ChangeTrackingNumberController
             new OA\Response(response: 200, description: 'The order as saved.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrder')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `orders.fulfil` permission (problem details).'),
             new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The order changed since the given version, or it is neither shipped nor delivered (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -63,7 +64,7 @@ final class ChangeTrackingNumberController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(BackofficeOrderAttributes::CHANGE_TRACKING_NUMBER)]
+    #[IsGranted(PermissionCatalog::ORDERS_FULFIL)]
     public function __invoke(
         string $orderId,
         #[RequiredKeysBody]

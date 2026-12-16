@@ -3,10 +3,10 @@ export interface ListColumn<Row> {
   key: string;
   header: string;
   /**
-   * The width below which the column is hidden: `lg` is 1024 px, `md` 900 px. Its value then shows as a line of the main
-   * cell, with the header as the label, so no information is lost on a narrow screen.
+   * The width below which the column is hidden: `2xl` is 1536 px, `xl` 1280 px, `lg` 1024 px, `md` 900 px. Its value then
+   * shows as a line of the main cell, with the header as the label, so no information is lost on a narrow screen.
    */
-  hideBelow?: "lg" | "md";
+  hideBelow?: "2xl" | "xl" | "lg" | "md";
   /** The text of the line in the main cell; required for a column that can be hidden. */
   text?: (row: Row) => string;
   align?: "right";
@@ -14,14 +14,18 @@ export interface ListColumn<Row> {
   main?: boolean;
   /** The direction the list is sorted by this column in; the header says so with `aria-sort`. A column the list is not sorted by has none. */
   sort?: "ascending" | "descending";
+  /** The header is a button that emits `sort` with the key of the column (the view says which order a press gives); an arrow shows the direction. */
+  sortable?: boolean;
 }
 </script>
 
 <script setup lang="ts" generic="Row">
-import { computed, nextTick, ref } from "vue";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-vue-next";
+import { computed, nextTick, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { restoreListScroll } from "@/composables/listMemory";
 import { cn } from "@/lib/utils";
 import { focusAfterAction } from "@/lib/focus";
 import ScrollEdgeShadows from "./ScrollEdgeShadows.vue";
@@ -40,8 +44,12 @@ import { useScrollEdges } from "./useScrollEdges";
  * slot `card`) instead of the table, for a narrow screen: the view picks one layout, never both. The states around it
  * (skeleton, error, empty) are the same.
  *
+ * A column with `sortable` has a button for a header (`sort` event); the slot `error-actions` adds buttons to the error next to „Spróbuj ponownie”.
+ *
  * A table wider than its card scrolls in its own region (`role="region"` named by the list, `tabindex="0"`), with a
  * shadow at the edge that has more behind it (WCAG 1.4.10); the page itself never scrolls sideways.
+ *
+ * Once the rows are shown, a list the staff member returned to scrolls back to where it was left (`restoreListScroll`).
  */
 const props = withDefaults(
   defineProps<{
@@ -60,6 +68,8 @@ const props = withDefaults(
     groupTestid?: string;
     /** Shows the rows as cards (slot `card`) instead of a table. */
     cards?: boolean;
+    /** Shows the rows as the tiles of a grid (1, 2 and from 1280 px 4 columns; slot `card`), with a grid of skeletons while loading. */
+    tiles?: boolean;
     /**
      * Hides the columns by the width of the table's own box instead of the window (container queries): `lg` is then
      * 48 rem and `md` 36 rem of the box. For a table in a card of a narrower column (a form), where the window width says
@@ -74,7 +84,19 @@ const props = withDefaults(
     forbidden: boolean;
     retry: () => Promise<void>;
   }>(),
-  { rowTestid: "row", groupKey: undefined, groupTestid: "group-row", cards: false, containerWidth: false, errorTestid: "list-error" },
+  { rowTestid: "row", groupKey: undefined, groupTestid: "group-row", cards: false, tiles: false, containerWidth: false, errorTestid: "list-error" },
+);
+
+const emit = defineEmits<{ sort: [key: string] }>();
+
+watch(
+  () => props.loaded,
+  (loaded) => {
+    if (loaded) {
+      restoreListScroll();
+    }
+  },
+  { immediate: true },
 );
 
 interface Section {
@@ -103,12 +125,13 @@ const sections = computed<Section[]>(() => {
 });
 
 // The hide classes are written out in full so that Tailwind finds them.
-const HIDDEN_CELL = { lg: "hidden lg:table-cell", md: "hidden min-[900px]:table-cell" } as const;
-const HIDDEN_LINE = { lg: "lg:hidden", md: "min-[900px]:hidden" } as const;
-const HIDDEN_CELL_BOX = { lg: "hidden @3xl:table-cell", md: "hidden @xl:table-cell" } as const;
-const HIDDEN_LINE_BOX = { lg: "@3xl:hidden", md: "@xl:hidden" } as const;
-const hiddenCell = (below: "lg" | "md") => (props.containerWidth ? HIDDEN_CELL_BOX : HIDDEN_CELL)[below];
-const hiddenLine = (below: "lg" | "md") => (props.containerWidth ? HIDDEN_LINE_BOX : HIDDEN_LINE)[below];
+type Below = NonNullable<ListColumn<Row>["hideBelow"]>;
+const HIDDEN_CELL = { "2xl": "hidden 2xl:table-cell", xl: "hidden xl:table-cell", lg: "hidden lg:table-cell", md: "hidden min-[900px]:table-cell" } as const;
+const HIDDEN_LINE = { "2xl": "2xl:hidden", xl: "xl:hidden", lg: "lg:hidden", md: "min-[900px]:hidden" } as const;
+const HIDDEN_CELL_BOX = { "2xl": "hidden @6xl:table-cell", xl: "hidden @5xl:table-cell", lg: "hidden @3xl:table-cell", md: "hidden @xl:table-cell" } as const;
+const HIDDEN_LINE_BOX = { "2xl": "@6xl:hidden", xl: "@5xl:hidden", lg: "@3xl:hidden", md: "@xl:hidden" } as const;
+const hiddenCell = (below: Below) => (props.containerWidth ? HIDDEN_CELL_BOX : HIDDEN_CELL)[below];
+const hiddenLine = (below: Below) => (props.containerWidth ? HIDDEN_LINE_BOX : HIDDEN_LINE)[below];
 
 const mainKey = computed(() => (props.columns.find((column) => column.main) ?? props.columns[0])?.key);
 const hiddenColumns = computed(() => props.columns.filter((column) => column.hideBelow !== undefined));
@@ -155,6 +178,7 @@ const { edges, measure } = useScrollEdges(region, table);
       >
         Spróbuj ponownie
       </Button>
+      <slot name="error-actions" />
     </div>
 
     <template v-if="loaded">
@@ -168,18 +192,18 @@ const { edges, measure } = useScrollEdges(region, table);
         <slot name="empty" />
       </div>
       <ul
-        v-else-if="cards"
+        v-else-if="cards || tiles"
         ref="cardList"
         :aria-label="label"
         :aria-busy="loading"
         tabindex="-1"
-        class="flex flex-col divide-y divide-separator focus:outline-none"
+        :class="tiles ? 'grid grid-cols-1 gap-2.5 focus:outline-none md:grid-cols-2 xl:grid-cols-4' : 'flex flex-col divide-y divide-separator focus:outline-none'"
       >
         <li
           v-for="row in rows"
           :key="rowKey(row)"
           :data-testid="rowTestid"
-          class="px-4 py-3"
+          :class="tiles ? '' : 'px-4 py-3'"
         >
           <slot
             name="card"
@@ -205,7 +229,8 @@ const { edges, measure } = useScrollEdges(region, table);
             class="w-full caption-bottom text-sm"
           >
             <TableHeader>
-              <TableRow class="bg-muted hover:bg-muted">
+              <!-- The `thead-sm` of the pattern: 11 px bold capitals, 8 px around (18 px at the card edges), `light` at 25%. -->
+              <TableRow class="bg-table-head hover:bg-table-head">
                 <TableHead
                   v-for="column in columns"
                   :key="column.key"
@@ -213,13 +238,39 @@ const { edges, measure } = useScrollEdges(region, table);
                   :aria-sort="column.sort"
                   :class="
                     cn(
-                      'px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
+                      'h-auto p-2 text-2xs font-bold whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
                       column.align === 'right' && 'text-right',
                       column.hideBelow && hiddenCell(column.hideBelow),
                     )
                   "
                 >
-                  {{ column.header }}
+                  <button
+                    v-if="column.sortable"
+                    type="button"
+                    :data-testid="`sort-${column.key}`"
+                    class="inline-flex items-center gap-1.5 rounded-sm uppercase hover:text-interface"
+                    @click="emit('sort', column.key)"
+                  >
+                    {{ column.header }}
+                    <ArrowUp
+                      v-if="column.sort === 'ascending'"
+                      class="size-3.25"
+                      aria-hidden="true"
+                    />
+                    <ArrowDown
+                      v-else-if="column.sort === 'descending'"
+                      class="size-3.25"
+                      aria-hidden="true"
+                    />
+                    <ArrowUpDown
+                      v-else
+                      class="size-3.25 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <template v-else>
+                    {{ column.header }}
+                  </template>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -248,6 +299,7 @@ const { edges, measure } = useScrollEdges(region, table);
                 v-for="row in section.rows"
                 :key="rowKey(row)"
                 :data-testid="rowTestid"
+                class="hover:bg-table-row-hover"
               >
                 <TableCell
                   v-for="column in columns"
@@ -275,7 +327,7 @@ const { edges, measure } = useScrollEdges(region, table);
                           v-for="hidden in hiddenColumns"
                           :key="hidden.key"
                           :data-testid="`line-${hidden.key}`"
-                          :class="hiddenLine(hidden.hideBelow!)"
+                          :class="['md:whitespace-nowrap', hiddenLine(hidden.hideBelow!)]"
                         >{{ hidden.header }}: {{ hidden.text?.(row) }}</span>
                       </div>
                     </div>
@@ -296,12 +348,12 @@ const { edges, measure } = useScrollEdges(region, table);
     <div
       v-else-if="loading && !error"
       data-testid="list-loading"
-      class="flex flex-col gap-2 p-4"
+      :class="tiles ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4' : 'flex flex-col gap-2 p-4'"
     >
       <Skeleton
-        v-for="index in 5"
+        v-for="index in tiles ? 8 : 5"
         :key="index"
-        class="h-12"
+        :class="tiles ? 'h-72 rounded-lg' : 'h-12'"
       />
     </div>
   </div>

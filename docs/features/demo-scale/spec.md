@@ -21,11 +21,11 @@ Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-dat
   (po zgodzie użytkownika, która nazywa operację, host i profil). Ten sam Job `demo-data-run` z zawieszonego
   CronJoba, ze zmiennymi `DEMO_DATA_CONFIRM=accounts` i `DEMO_DATA_PROFILE=<profil>` (skrypt chartu uruchamia wtedy
   `bin/console demo-data:accounts --demo-profile=<profil>`), więc nazwa Joba chroni też przed
-  równoczesnym generatorem. Nie zmienia danych sklepu ani reguły `shop-closed` i nie sprawdza dysku ani puli zdjęć;
+  równoczesnym generatorem. Nie zmienia danych sklepu ani polityki `public-entry` i nie sprawdza dysku ani puli zdjęć;
   odmawia, gdy CronJob nie jest zawieszony, profilu nie ma w `profiles.yaml` albo działa jakiś Job. Uruchamia się go,
   gdy zmienia się zbiór kont (`docs/features/demo-data/spec.md`, W1); przebieg powtórzony po błędzie robi to samo.
-- `generate` nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`: sklep zostaje taki, jaki był. Zamyka go
-  `close`, otwiera `open`; oba zmieniają tylko regułę i sprawdzają ją sondą, bez warunków wstępnych.
+- `generate` nie zamyka ani nie otwiera sklepu i nie rusza polityki `public-entry`: sklep zostaje taki, jaki był. Zamyka go
+  `close`, otwiera `open`; oba przełączają tylko selektor polityki i sprawdzają go sondą, bez warunków wstępnych.
 - Nieudane generowanie niczego nie zamyka: komunikat mówi, który krok się nie udał i czy dane są nietknięte.
 - Generator sam przerywa pracę, zanim skończy się miejsce na dysku serwera, a `generate` odmawia przed startem, gdy
   miejsce nie wystarcza na szczyt dysku profilu.
@@ -120,14 +120,16 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
 
 Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 
-- **Zamknięty** znaczy: w przestrzeni `shop` istnieje NetworkPolicy `shop-closed` (jeden wariant): ruch przychodzący do
-  każdego poda tylko z podów tej przestrzeni, z Alloy z przestrzeni `monitoring` wyłącznie na TCP portów jego celów (5432
-  i 9200 eksporterów baz, 6379 eksportera Redisa, 15692 metryk RabbitMQ, 9180 metryk FrankenPHP API i 9464 metryk procesu sklepu i Varnisha, bo pomiar programu
-  PERF działa przy zamkniętym sklepie) i z Traefika (`kube-system`) wyłącznie na TCP 8080. Sklep (`worf.pl`) i API
-  (`api.`) odpowiadają wtedy 502, a `admin.`, `auth.` i `img.` działają (logowanie do panelu, token zapisów pomiaru,
-  obrazy). Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada albo zastępuje `close`, usuwa
-  wyłącznie `open`; `generate` jej nie rusza. Reguła nie jest częścią chartu i nie ma etykiet ani adnotacji śledzenia
-  Argo CD, więc wdrożenie ani synchronizacja jej nie usuną (Z7). Cel `status` pokazuje, czy reguła istnieje.
+- **Zamknięty** znaczy: selektor podów (`spec.podSelector`) polityki `public-entry` w przestrzeni `shop` jest równy
+  selektorowi zamkniętemu (`shop/closed: "true"`, niepasującemu do żadnego poda). Polityka w stanie otwartym wpuszcza Traefika
+  (`kube-system`) do API, Varnisha, sklepu i kasy, każdego na jego port `http`; zamknięta nie wpuszcza go nigdzie, więc sklep (`worf.pl`)
+  i API (`api.`) odpowiadają 502, a `admin.`, `auth.` i `img.` działają (mają własne wiersze tabeli przepływów od Traefika:
+  logowanie do panelu, token zapisów pomiaru, obrazy). Alloy z `monitoring` sięga do portów eksporterów przez wiersze
+  tabeli zawsze, więc pomiar programu PERF działa przy zamkniętym sklepie. Pody działają, więc alert `WorkloadNotReady` się
+  nie odzywa. Selektor przełącza `close`, przywraca z adnotacji `shop/open-selector` polityki wyłącznie `open`; `generate` go
+  nie rusza. Argo CD zostawia przełączony selektor (`ignoreDifferences` na `/spec/podSelector` polityki
+  i `RespectIgnoreDifferences`), więc synchronizacja go nie cofa (Z7); odtworzona polityka wraca otwarta. Cel `status`
+  pokazuje, czy sklep jest zamknięty.
 - **Śladem przebiegu generatora jest Job `demo-data-run`** (stała nazwa, tworzony z CronJoba `demo-data` przez
   `kubectl create job --from`, poza chartem, bez śledzenia Argo CD). Stała nazwa to jedyna ochrona przed dwoma
   generatorami naraz: `generate` odmawia, gdy Job jest aktywny, a Job zakończony (`Complete` albo `Failed`) usuwa razem
@@ -146,7 +148,7 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 ### Sonda
 
 `close` i `open` pytają z komputera operatora o publiczne adresy przez ingress (`GENERATE_PROBE_URL`, na serwerze
-`https://api.worf.pl/` i `https://worf.pl/`): 502, 503 i 504 znaczą „zamknięty”, kod poniżej 500 „otwarty”, każdy inny
+`https://api.worf.pl/` i `https://store.worf.pl/`): 502, 503 i 504 znaczą „zamknięty”, kod poniżej 500 „otwarty”, każdy inny
 kod i brak odpowiedzi to odczyt nieudany (ponawiany do limitu czasu, nigdy nie liczony jako „zamknięty” ani „otwarty”).
 Sklep jest zamknięty albo otwarty dopiero wtedy, gdy mówi to każdy adres z listy. `GENERATE_PROBE_HOST` ustawia
 nagłówki `Host` (klaster testowy, gdzie adresem jest węzeł); na serwerze nie pomaga, bo `ipAllowList` Traefika odpowiada
@@ -165,7 +167,7 @@ przed uruchomieniem.
 dowolny profil z `apps/api/fixtures/demo-data/profiles.yaml` (jedyne źródło definicji profili), bez zmiany wartości
 chartu, PR-a, CI ani wdrożenia; chart i CronJob nie znają profilu. Łączy się z klastrem przez `KUBECONFIG` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
 użytkownika w rozmowie, która nazywa operację, host i profil. Nie zamyka ani nie otwiera
-sklepu, nie rusza reguły `shop-closed` i nie potrzebuje adresów sondy.
+sklepu, nie rusza polityki `public-entry` i nie potrzebuje adresów sondy.
 
 Przebieg:
 
@@ -193,7 +195,7 @@ Przebieg:
    czeka: niczego, co ma zostać po przebiegu, nie zbiera (zapis logów i metryk nie zależy od komputera operatora,
    „Logi i metryki”).
 4. **Wynik.** Job `Complete`: kod 0. Job nieudany albo po czasie: kod 1 i komunikat z powodem z logu zakończenia poda
-   (`/dev/termination-log`; bez poda: log w Grafana Cloud), z informacją, że reguła `shop-closed` nie została ruszona
+   (`/dev/termination-log`; bez poda: log w Grafana Cloud), z informacją, że polityka `public-entry` nie została ruszona
    i czy dane są nietknięte (błąd przed utworzeniem Joba albo Job, który odmówił przed startem: kod 64 lub 74 w logu
    zakończenia, „nothing was started”) czy mogą być zastąpione w części. Krok, który ma własny cel
    (np. `reindex`), uruchamia się osobno.
@@ -219,13 +221,15 @@ zmiennymi (zmienne sondy jak wyżej; `GENERATE_OPEN_WAIT` sekund, 300, na „otw
 operację i host (bez profilu danych). Żaden nie ma warunków wstępnych: nie czytają Jobów, indeksów ani danych i nie
 zakładają zamówienia próbnego. Oba są idempotentne.
 
-- **`open`** usuwa regułę `shop-closed` (jeśli jest) i czeka, aż sonda poda „otwarty” od każdego adresu. Kod 0 otwarty;
-  1 reguły nie dało się usunąć albo sonda nie poda „otwarty” w limicie (reguły już nie ma, ponowne `open` kończy
-  sprawdzenie); 2 złe argumenty.
-- **`close`** zakłada regułę `shop-closed` (zastępuje istniejącą; jedyny wariant, „Stan sklepu”), usuwa pody Traefika
-  w `kube-system` (reguła nie przerywa połączeń, które Traefik już trzyma do API i sklepu, Z2), nie rusząc danych ani
-  Jobów, i czeka, aż sonda poda „zamknięty” od każdego adresu. Kod 0 zamknięty; 1 reguły nie dało się założyć, podów
-  Traefika nie dało się usunąć albo sonda nie poda „zamknięty” w limicie (reguła zostaje, „Sonda”); 2 złe argumenty.
+- **`open`** przywraca w polityce `public-entry` selektor z adnotacji `shop/open-selector` (i usuwa starą politykę
+  `shop-closed`, jeśli została) i czeka, aż sonda poda „otwarty” od każdego adresu. Kod 0 otwarty; 1 polityki nie dało się
+  przełączyć albo sonda nie poda „otwarty” w limicie (selektor jest już przywrócony, ponowne `open` kończy sprawdzenie);
+  2 złe argumenty.
+- **`close`** ustawia w polityce `public-entry` selektor zamknięty („Stan sklepu”; usuwa też starą `shop-closed`, jeśli
+  została), usuwa pody Traefika w `kube-system` (polityka nie przerywa połączeń, które Traefik już trzyma do API i sklepu,
+  Z2), nie rusząc danych ani Jobów, i czeka, aż sonda poda „zamknięty” od każdego adresu. Kod 0 zamknięty; 1 polityki nie
+  dało się przełączyć, podów Traefika nie dało się usunąć albo sonda nie poda „zamknięty” w limicie (selektor zostaje,
+  „Sonda”); 2 złe argumenty.
 
 ### Job generatora na serwerze (chart)
 
@@ -417,19 +421,21 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
    nie jest usuwany), brak pliku puli zdjęć albo zmiennej odczytu (tylko gdy CronJob ma sekret puli i profil nie jest
    `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`
    wybranego profilu; `seed` bez wymogu), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
-   `KUBECONFIG`. Inne Joby przestrzeni, niegotowy workload i istnienie reguły `shop-closed` nie są powodem odmowy.
+   `KUBECONFIG`. Inne Joby przestrzeni, niegotowy workload i stan polityki `public-entry` nie są powodem odmowy.
 4. `generate` na ścieżce poprawnej (profil i `seed`): tworzy sekret (gdy wymagany), usuwa zakończony Job
-   `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM` i `DEMO_DATA_PROFILE`, czeka na niego i usuwa sekret przy wyjściu; kod 0. Nie tworzy,
-   nie zastępuje ani nie usuwa reguły `shop-closed`, nie restartuje Traefika i nie woła `open` ani `close`. Job
-   nieudany (także bez poda) albo po czasie, kod 75 Joba: kod 1, sekret usunięty, komunikat z powodem, że reguła nie
+   `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM` i `DEMO_DATA_PROFILE`, czeka na niego i usuwa sekret przy
+   wyjściu; kod 0. Nie zmienia polityki `public-entry`, nie restartuje Traefika i nie woła `open` ani `close`. Job
+   nieudany (także bez poda) albo po czasie, kod 75 Joba: kod 1, sekret usunięty, komunikat z powodem, że polityka nie
    została ruszona, i czy dane są nietknięte. Sekret jest usunięty także po HUP, INT i TERM.
-5. `open` usuwa regułę `shop-closed`, gdy jest, bez czytania Jobów, indeksów ani danych, i kończy kodem 0 po „otwarty”
-   od każdego adresu sondy; bez reguły też kończy kodem 0; sonda bez „otwarty” albo reguła, której nie da się usunąć,
-   to kod 1. `close` zakłada regułę (zastępuje istniejącą; jeden wariant), usuwa pody Traefika (testy: kolejność i błąd
-   kroku) i kończy kodem 0 po „zamknięty” od każdego adresu sondy; sonda bez „zamknięty” to kod 1 z regułą na miejscu. Brak adresów sondy albo konfiguracji klastra: kod 2.
+5. `open` przywraca selektor `public-entry` z adnotacji, bez czytania Jobów, indeksów ani danych, i kończy kodem 0 po
+   „otwarty” od każdego adresu sondy; przy już otwartym sklepie też kończy kodem 0; sonda bez „otwarty” albo polityka,
+   której nie da się przełączyć, to kod 1. `close` ustawia selektor zamknięty (jeden wariant), usuwa pody Traefika
+   (testy: kolejność i błąd
+   kroku) i kończy kodem 0 po „zamknięty” od każdego adresu sondy; sonda bez „zamknięty” to kod 1 z selektorem
+   zamkniętym na miejscu. Brak adresów sondy albo konfiguracji klastra: kod 2.
 6. Wartości `DEMO_PHOTOS_*` nie pojawiają się w wyjściu (także z `sh -x`) ani linii poleceń; token zapisu nie trafia
-   do klastra (testy jak dla `load`). Reguła `shop-closed`, Job `demo-data-run` i sekret nie mają etykiet ani adnotacji
-   śledzenia Argo CD.
+   do klastra (testy jak dla `load`). Job `demo-data-run` i sekret nie mają etykiet ani adnotacji
+   śledzenia Argo CD; polityka `public-entry` jest w chartcie, a Argo CD ignoruje jej selektor.
 7. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
    zdjęć i linię `initialize`.
 8. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`
@@ -499,7 +505,7 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   nie wymaga zakończenia ASH-V1 ani ABUSE-LIMITS, a zgoda na `generate` go nie zastępuje. Weryfikacja po wdrożeniu,
   wynik w komentarzu w #181:
   - odczyt bez zgody: `make -C infra/k8s status` pokazuje wdrożoną rewizję z cache i pod sklepu bez restartów;
-  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://<domena>/p<numer>-<slug>`
+  - próba po zgodzie użytkownika, jak inne sprawdzenia po wdrożeniu: 3000 żądań przez `https://store.<domena>/p<numer>-<slug>`
     z unikalnymi, nieistniejącymi numerami produktów (w zakresie ID), najwyżej 10 na sekundę;
   - odczyt w Grafana Cloud (tylko do odczytu) w czasie próby i godzinę po niej: wolne miejsce węzła
     (`node_filesystem_avail_bytes`) spada o mniej niż 200 MB; pamięć kontenera `store`

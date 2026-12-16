@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Payment\UI\Http\Backoffice;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Payment\Application\Command\CompletePaymentRefund;
 use App\Payment\Application\Query\InvalidPaymentRefundCursor;
 use App\Payment\Application\Query\ListPaymentRefunds;
@@ -31,7 +32,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * The refunds of payments in the panel (docs/features/payment/spec.md, „Zwroty płatności w panelu”): the list and the
- * completion. Administrators and support only. Every response is `private, no-store`
+ * completion, both under `finance.refunds.manage`. Every response is `private, no-store`
  * (PrivateResponseCacheSubscriber).
  */
 final readonly class PaymentRefundsController
@@ -53,7 +54,7 @@ final readonly class PaymentRefundsController
         description: 'The payments the shop must refund by hand, outside the shop: paid after the order was cancelled, after its '
             .'payment deadline, or a second time. `pending` (the default) lists the refunds to do, oldest first; `completed` '
             .'the ones done, newest first, with who marked them and the note. Keyset pages: `after` is the `nextCursor` of '
-            .'the previous page of the same state. Administrators and support only.',
+            .'the previous page of the same state. Requires the `finance.refunds.manage` permission.',
         tags: ['Payment'],
         parameters: [
             new OA\Parameter(name: 'state', in: 'query', required: false, description: 'Which refunds: to do or done.', schema: new OA\Schema(type: 'string', enum: PaymentRefundListQuery::STATES, default: 'pending')),
@@ -64,11 +65,11 @@ final readonly class PaymentRefundsController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentRefundList')),
             new ProblemResponse(400, 'Invalid query parameters or paging cursor, also a cursor of the other state (problem details with `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in support (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `finance.refunds.manage` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(PaymentAttributes::MANAGE_PAYMENT_REFUNDS)]
+    #[IsGranted(PermissionCatalog::FINANCE_REFUNDS_MANAGE)]
     public function list(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] PaymentRefundListQuery $query = new PaymentRefundListQuery()): JsonResponse
     {
         // The validation has accepted only one of the states.
@@ -91,7 +92,7 @@ final readonly class PaymentRefundsController
         summary: 'Mark the refund of a payment as done',
         description: 'Records that the money of the payment was returned outside the shop: when, by whom (from the token) and an '
             .'optional note. Once per payment: a payment that needs no refund, or whose refund is done already, is a 409. '
-            .'Administrators and support only.',
+            .'Requires the `finance.refunds.manage` permission.',
         tags: ['Payment'],
         parameters: [
             new OA\Parameter(name: 'paymentId', in: 'path', required: true, description: 'Payment id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
@@ -101,7 +102,7 @@ final readonly class PaymentRefundsController
             new OA\Response(response: 200, description: 'The completion as saved.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentRefundCompletion')),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in support (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `finance.refunds.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such payment, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The payment needs no refund, or its refund is done already (problem details with a stable `type`, see `PaymentRefundConflictProblem`). Nothing is changed.', 'PaymentRefundConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -109,7 +110,7 @@ final readonly class PaymentRefundsController
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(PaymentAttributes::MANAGE_PAYMENT_REFUNDS)]
+    #[IsGranted(PermissionCatalog::FINANCE_REFUNDS_MANAGE)]
     public function complete(
         string $paymentId,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

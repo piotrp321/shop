@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { canChangeStock as mayChangeStock } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { ClipboardPen, History, PackagePlus, Warehouse } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
@@ -19,9 +19,20 @@ import { Card } from "@/components/ui/card";
 import { SelectItem } from "@/components/ui/select";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { variantName } from "@/lib/variantName";
-import { levelLabel } from "@/inventory/format";
+import { levelLabel, physicalLevelLabel } from "@/inventory/format";
+import { useWarehouses, warehouseLabel } from "@/inventory/warehouses";
+import { Button } from "@/components/ui/button";
+import { thumbnailSources } from "@/products/thumbnail";
 import StockDialogs from "@/inventory/StockDialogs.vue";
-import { EMPTY_MESSAGE, LEVEL_EXCLUDES_MESSAGE, LEVEL_FILTERS, MAX_SEARCH_LENGTH, type StockRow, useStockList } from "@/inventory/useStockList";
+import {
+  EMPTY_MESSAGE,
+  LEVEL_EXCLUDES_MESSAGE,
+  LEVEL_FILTERS,
+  MAX_SEARCH_LENGTH,
+  type StockRow,
+  useStockList,
+  WAREHOUSE_EXCLUDES_LEVEL_MESSAGE,
+} from "@/inventory/useStockList";
 import { useAuthStore } from "@/stores/auth";
 
 const categories = useCategoryTree();
@@ -32,11 +43,30 @@ const { search, searchHint, query, filtered, items, rows, loading, loaded, error
 const levelHintId = useId();
 const ALL_LEVELS = "all";
 const levelFilterLabel = computed(() => (list.level.value === null ? "Wszystkie" : LEVEL_FILTERS.find((filter) => filter.value === list.level.value)?.label));
-const levelHint = computed(() => (list.level.value === null ? null : LEVEL_EXCLUDES_MESSAGE));
+const levelHint = computed(() => {
+  if (list.level.value !== null) {
+    return LEVEL_EXCLUDES_MESSAGE;
+  }
+  return list.warehouse.value === null ? null : WAREHOUSE_EXCLUDES_LEVEL_MESSAGE;
+});
+
+// The filter „Magazyn”: all warehouses, or one; with one the numbers are of that warehouse (decision D7 B).
+const warehouses = useWarehouses();
+const warehouseErrorId = useId();
+onMounted(() => void warehouses.load());
+const ALL_WAREHOUSES = "all";
+const warehouseFilterLabel = computed(() => {
+  const id = list.warehouse.value;
+  if (id === null) {
+    return "Wszystkie";
+  }
+  const found = warehouses.items.value.find((warehouse) => warehouse.warehouseId === id);
+  return found === undefined ? "Wybrany magazyn" : warehouseLabel(found);
+});
 
 // Only hides the actions: the API checks the permission on every change. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canChangeStock = computed(() => mayChangeStock(auth.staff));
+const canChangeStock = computed(() => can(auth.staff, "inventory.stock.change"));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
@@ -49,14 +79,39 @@ async function clearFilters() {
   toolbar.value?.focusSearch();
 }
 
-const columns: ListColumn<StockRow>[] = [
-  { key: "variant", header: "Wariant", main: true },
-  { key: "physical", header: "Fizycznie", align: "right" },
-  { key: "reserved", header: "Zarezerwowane", align: "right", hideBelow: "lg", text: (row) => number(row.stock?.reserved) },
-  { key: "available", header: "Dostępne", align: "right" },
-  { key: "level", header: "Poziom" },
-  { key: "actions", header: "Akcje", align: "right" },
-];
+// The pager keeps the old rows until the answer to a new query, but the columns and the cells follow the chosen
+// warehouse at once: rows of another scope would show its numbers under the headers of this one, so until the answer
+// the table shows its loading state instead.
+const shownWarehouse = ref(list.warehouse.value);
+watch(loading, (now) => {
+  if (!now) {
+    shownWarehouse.value = list.warehouse.value;
+  }
+});
+const scopeChanging = computed(() => loading.value && list.warehouse.value !== shownWarehouse.value);
+const shownRows = computed(() => (scopeChanging.value ? [] : rows.value));
+
+// The reservations are of the variant, not of a warehouse: scoped to one, the list shows its physical units, the units on
+// their way to it and their level, without the reserved and the available ones (decision D7 B).
+const columns = computed<ListColumn<StockRow>[]>(() =>
+  list.warehouse.value === null
+    ? [
+        { key: "variant", header: "Wariant", main: true },
+        { key: "physical", header: "Fizycznie", align: "right" },
+        { key: "reserved", header: "Zarezerwowane", align: "right", hideBelow: "lg", text: (row) => number(row.stock?.reserved) },
+        { key: "available", header: "Dostępne", align: "right" },
+        { key: "inTransit", header: "W drodze", align: "right", hideBelow: "lg", text: (row) => String(row.inTransit) },
+        { key: "level", header: "Poziom" },
+        { key: "actions", header: "Akcje", align: "right" },
+      ]
+    : [
+        { key: "variant", header: "Wariant", main: true },
+        { key: "physical", header: "Fizycznie", align: "right" },
+        { key: "inTransit", header: "W drodze", align: "right" },
+        { key: "level", header: "Stan fizyczny" },
+        { key: "actions", header: "Akcje", align: "right" },
+      ],
+);
 
 // A variant without a stock record has no numbers: the panel shows a dash and does not make up a level for it.
 const number = (value: number | undefined) => (value === undefined ? "—" : String(value));
@@ -91,19 +146,19 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
     <PageHeader
       ref="header"
       title="Stany magazynowe"
-      :crumbs="[{ label: 'Katalog' }, { label: 'Stany magazynowe' }]"
+      :crumbs="[{ label: 'Magazyn' }, { label: 'Stany magazynowe' }]"
     />
 
     <Card class="gap-0 py-0">
       <ListToolbar
         ref="toolbar"
         v-model:search="search"
-        search-label="Szukaj po nazwie produktu"
-        search-placeholder="Szukaj po nazwie"
+        search-label="Szukaj po nazwie produktu lub SKU wariantu"
+        search-placeholder="Szukaj po nazwie lub SKU"
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="searchHint"
         :search-disabled="list.level.value !== null"
-        :search-described-by="levelHint === null ? undefined : levelHintId"
+        :search-described-by="list.level.value === null ? undefined : levelHintId"
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"
@@ -124,14 +179,56 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
             :model-value="query.category"
             deselectable
             :disabled="categories.nodes.value.length === 0 || list.level.value !== null"
-            :described-by="levelHint === null ? undefined : levelHintId"
+            :described-by="list.level.value === null ? undefined : levelHintId"
             @update:model-value="list.selectCategory(($event as string | null) ?? null)"
           />
+          <div class="flex flex-col gap-1.5 md:w-64">
+            <ListSelect
+              label="Magazyn"
+              :model-value="list.warehouse.value ?? ALL_WAREHOUSES"
+              :value-text="warehouseFilterLabel"
+              testid="warehouse-filter"
+              :disabled="warehouses.loading.value || warehouses.error.value !== null"
+              :described-by="warehouses.error.value === null ? undefined : warehouseErrorId"
+              @update:model-value="list.selectWarehouse($event === ALL_WAREHOUSES ? null : String($event))"
+            >
+              <SelectItem :value="ALL_WAREHOUSES">
+                Wszystkie
+              </SelectItem>
+              <SelectItem
+                v-for="warehouse in warehouses.items.value"
+                :key="warehouse.warehouseId"
+                :value="warehouse.warehouseId"
+              >
+                {{ warehouseLabel(warehouse) }}
+              </SelectItem>
+            </ListSelect>
+            <p
+              v-if="warehouses.error.value !== null"
+              :id="warehouseErrorId"
+              role="alert"
+              data-testid="warehouse-filter-error"
+              class="flex flex-wrap items-center gap-2 text-xs text-destructive"
+            >
+              {{ warehouses.error.value }}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="warehouse-filter-retry"
+                @click="warehouses.load()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </p>
+          </div>
           <div class="flex flex-col gap-1.5 md:w-52">
             <ListSelect
               label="Poziom"
               :model-value="list.level.value ?? ALL_LEVELS"
               :value-text="levelFilterLabel ?? ''"
+              :disabled="list.warehouse.value !== null"
+              :described-by="list.warehouse.value === null ? undefined : levelHintId"
               testid="level-filter"
               @update:model-value="list.selectLevel(LEVEL_FILTERS.find((filter) => filter.value === $event)?.value ?? null)"
             >
@@ -178,35 +275,59 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
       <DataTable
         label="Lista stanów magazynowych"
         :columns="columns"
-        :rows="rows"
+        :rows="shownRows"
         :row-key="(row: StockRow) => row.variantId"
         row-testid="stock-row"
         :group-key="(row: StockRow) => row.productId"
         group-testid="product-row"
         error-testid="stock-error"
         :loading="loading"
-        :loaded="loaded"
+        :loaded="loaded && !scopeChanging"
         :error="error"
         :forbidden="forbidden"
         :retry="list.retry"
       >
         <template #group="{ row }">
-          <span
-            data-testid="name"
-            class="font-bold text-heading"
-          >{{ row.name }}</span>
+          <div class="flex items-center gap-3">
+            <img
+              v-if="row.image && thumbnailSources(row.image.variants)"
+              data-testid="product-image"
+              class="size-10.5 shrink-0 rounded-md object-cover"
+              :src="thumbnailSources(row.image.variants)!.src"
+              :srcset="thumbnailSources(row.image.variants)!.srcset"
+              sizes="42px"
+              width="42"
+              height="42"
+              :alt="row.image.alt"
+            >
+            <span
+              data-testid="name"
+              class="font-bold text-heading"
+            >{{ row.name }}</span>
+          </div>
         </template>
         <template #cell-variant="{ row }">
           <span
             data-testid="variant-label"
-            class="break-words"
+            class="block break-words"
           >{{ row.label === "" ? "Wariant domyślny" : row.label }}</span>
+          <span
+            v-if="row.sku !== ''"
+            data-testid="variant-sku"
+            class="block text-xs text-muted-foreground"
+          >SKU: {{ row.sku }}</span>
         </template>
         <template #cell-physical="{ row }">
           <span
             data-testid="physical"
             class="whitespace-nowrap"
-          >{{ number(row.stock?.physical) }}</span>
+          >{{ row.warehouse === null ? number(row.stock?.physical) : row.warehouse.physical }}</span>
+        </template>
+        <template #cell-inTransit="{ row }">
+          <span
+            data-testid="in-transit"
+            class="whitespace-nowrap"
+          >{{ row.inTransit }}</span>
         </template>
         <template #cell-reserved="{ row }">
           <span
@@ -222,7 +343,14 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
         </template>
         <template #cell-level="{ row }">
           <Badge
-            v-if="row.stock"
+            v-if="row.warehouse"
+            data-testid="level"
+            :variant="physicalLevelLabel(row.warehouse.level).variant"
+          >
+            {{ physicalLevelLabel(row.warehouse.level).label }}
+          </Badge>
+          <Badge
+            v-else-if="row.stock"
             data-testid="level"
             :data-matches-level="row.matchesLevel"
             :class="row.matchesLevel ? 'ring-2 ring-ring ring-offset-1' : undefined"

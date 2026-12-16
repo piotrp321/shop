@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -19,7 +20,7 @@ const CATEGORIES = "/api/v1/admin/categories";
 const STATUS = "/api/v1/admin/products/{id}/search-status";
 
 function item(name: string): ProductListItem {
-  return { id: `id-${name}`, publicId: 4711, code: `K-${name}`.toUpperCase(), name, slug: name.toLowerCase(), status: "published", mainCategory: { id: "c-1", name: "Sport" }, variantCount: 1, image: null, updatedAt: "2026-11-01T12:30:00+00:00" };
+  return { id: `id-${name}`, publicId: 4711, code: `K-${name}`.toUpperCase(), name, slug: name.toLowerCase(), status: "published", mainCategory: { id: "c-1", name: "Sport" }, variantCount: 1, image: null, updatedAt: "2026-11-01T12:30:00+00:00", ...{ brand: null, publishedAt: null, price: null, purchasable: false, rating: null } };
 }
 
 type StatusCall = { id: string; version: number; signal: AbortSignal };
@@ -32,6 +33,9 @@ function serve(answers: Record<string, StatusAnswer[]>, degraded = false) {
   mocks.get.mockImplementation(async (path: string, options?: { params?: { path?: { id: string }; query?: { version?: number } }; signal?: AbortSignal }) => {
     if (path === CATEGORIES) {
       return { data: [], response: { status: 200 } };
+    }
+    if (path === "/api/v1/admin/dashboard") {
+      return { data: undefined, response: { status: 500 } };
     }
     if (path === PRODUCTS) {
       return { data: { items: [item("Buty")], next: null, total: { value: 1, capped: false }, degraded }, response: { status: 200 } };
@@ -66,7 +70,7 @@ async function settle() {
 async function mountView() {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles: ["admin"] };
+  useAuthStore().staff = staffWith(["admin"]);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -74,6 +78,7 @@ async function mountView() {
       { path: "/products", name: "products", component: empty },
       { path: "/products/new", name: "product-new", component: empty },
       { path: "/products/:id", name: "product", component: empty },
+      { path: "/products/:id/edit", name: "product-edit", component: empty },
       { path: "/", name: "dashboard", component: empty },
     ],
   });

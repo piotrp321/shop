@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Pricing;
 
+use App\Pricing\Domain\Combination\Combinations;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Pricing\Domain\DiscountCode\DiscountValue;
 use App\Pricing\Domain\DiscountCode\MinimumOrder;
@@ -25,6 +26,7 @@ final readonly class DiscountCodeSpec
         public ?UsageLimit $usageLimit,
         public bool $enabled,
         public \DateTimeImmutable $createdAt,
+        public Combinations $combinations,
     ) {
     }
 }

@@ -66,7 +66,7 @@ Wszystko działa w Dockerze. Na komputerze nie jest potrzebny ani PHP, ani Node.
   ponad oryginał) i służy do powiększenia na karcie produktu.
 - API w odpowiedziach zwraca gotowe, podpisane adresy imgproxy dla każdego rozmiaru, szerokości i formatu.
   Podpisuje jeden serwis po stronie API, klucz podpisu nigdy nie trafia do frontów.
-- Wyjątek od imgproxy: zdjęcia marketingowe strony głównej (hero i kafelki działów) to statyczne, zoptymalizowane
+- Wyjątek od imgproxy: zdjęcia działów strony głównej (kafelki, kółka, karty) to statyczne, zoptymalizowane
   pliki WebP w repozytorium sklepu, responsywne (osobny kadr i szerokości dla telefonu, budżet rozmiaru na plik,
   telefon nie pobiera pliku szerokiego ekranu); generuje je skrypt sklepu z jednej listy rozmiarów, nie panel ani API.
 - Zdjęcia wychodzą w WebP. AVIF nie jest generowany, bo jego kodowanie na żądanie mocno obciąża CPU małego
@@ -402,7 +402,7 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    - treści strony głównej i stron informacyjnych w panelu, bez CMS-a i page buildera;
    - ulubione;
    - promocje kwotowe i na kategorie, automatyczne promocje koszyka z zasadami łączenia;
-   - przesunięcia międzymagazynowe.
+   - przesunięcia międzymagazynowe (`docs/features/stock-transfers/spec.md`).
 
    Po jego realizacji zakres funkcjonalny jest zamrożony: dalej tylko poprawki, UX, wydajność i operacje. Poza nim
    zostają newsletter i powiadomienia o dostępności.

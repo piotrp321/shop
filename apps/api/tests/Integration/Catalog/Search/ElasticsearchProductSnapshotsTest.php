@@ -48,7 +48,7 @@ final class ElasticsearchProductSnapshotsTest extends KernelTestCase
             $this->insertProduct($number);
         }
         $this->index(range(1, 9));
-        $this->snapshots = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0), $this->connection);
+        $this->snapshots = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0));
     }
 
     public function testThePagesHoldTheIdsOfTheMatchingProductsInTheOrderOfTheIdAndTheLastOneKeepsTheCursor(): void

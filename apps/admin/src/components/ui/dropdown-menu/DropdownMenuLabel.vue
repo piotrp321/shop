@@ -15,7 +15,7 @@ const forwardedProps = useForwardProps(delegatedProps)
   <DropdownMenuLabel
     data-slot="dropdown-menu-label"
     v-bind="forwardedProps"
-    :class="cn('px-2 py-1.5 text-sm font-medium', props.class)"
+    :class="cn('px-3.5 py-2 text-xs font-medium', props.class)"
   >
     <slot />
   </DropdownMenuLabel>

@@ -1,17 +1,17 @@
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StaffMe } from "@/stores/auth";
 import DashboardView from "@/views/DashboardView.vue";
-import { callsTo, count, dashboard, describeFreshness, mocks, mountScreen, ORDERS, order, queues, serve, system } from "./dashboardSupport";
+import { staffWith, type TestRole } from "./staffAccess";
+import { callsTo, count, dashboard, describeFreshness, mocks, mountScreen, ORDERS, order, queues, serve } from "./dashboardSupport";
 
 vi.mock("@/api/client", async () => {
   const { mocks: shared } = await import("./dashboardMocks");
   return { getApiClient: () => ({ GET: shared.get }) };
 });
 
-type Role = StaffMe["roles"][number];
+type Role = TestRole;
 
-const mountDashboard = (roles: StaffMe["roles"] | null = ["admin"]) => mountScreen(DashboardView, roles);
+const mountDashboard = (roles: TestRole[] | null = ["admin"]) => mountScreen(DashboardView, roles);
 
 /** The links of the card „Do obsługi” as [label, href]. */
 function todo(wrapper: VueWrapper) {
@@ -20,20 +20,23 @@ function todo(wrapper: VueWrapper) {
 
 const PAID = ["Opłacone do wysłania", "/orders?status=paid"];
 const NEW = ["Czekają na płatność", "/orders?status=new"];
-const REFUNDS = ["Zwroty do wykonania", "/orders?refund=pending"];
+const REQUESTS = ["Zgłoszenia do decyzji", "/return-requests"];
+const COMPLAINTS = ["Reklamacje po terminie", "/return-requests?kind=complaint"];
+const REFUNDS = ["Zwroty pieniędzy", "/orders?refund=pending"];
 const OVERDUE = ["Zwroty po terminie", "/orders?refund=overdue"];
-const PAYMENT_REFUNDS = ["Zwroty płatności do wykonania", "/payment-refunds"];
+const PAYMENT_REFUNDS = ["Wpłaty do zwrotu", "/payment-refunds"];
+const KSEF = ["Odrzucone w KSeF", "/invoices?ksefStatus=rejected"];
 const INVENTORY = ["Stany magazynowe", "/inventory?level=out_of_stock"];
 const LOW = ["Niski stan", "/inventory?level=low_stock"];
 const IMAGES = ["Produkty bez zdjęć", "/products?images=none"];
 const PROMOTIONS = ["Aktywne promocje", "/promotions?status=active"];
 const CODES = ["Kody rabatowe", "/discount-codes?status=active"];
 
-/** The queues the API gives a role (the voters of the modules that own them): 1, 2, 3, ... in the order of the rows, null for the rest. */
+/** The queues the API gives a role (the voters of the modules that own them): 1, 2, 3, ... (9 for the later row „Odrzucone w KSeF”, 10 and 11 for the requests), null for the rest. */
 const QUEUES_OF: Record<Role, ReturnType<typeof queues>> = {
-  admin: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }),
-  support: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5) }),
-  warehouse: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7) }),
+  admin: queues({ paidToShip: count(1), awaitingPayment: count(2), returnRequests: count(10), overdueComplaints: count(11), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), rejectedInKsef: count(9), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }),
+  support: queues({ paidToShip: count(1), awaitingPayment: count(2), returnRequests: count(10), overdueComplaints: count(11), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), rejectedInKsef: count(9) }),
+  warehouse: queues({ paidToShip: count(1), returnRequests: count(10), overdueComplaints: count(11), outOfStockVariants: count(6), lowStockVariants: count(7) }),
   marketing: queues({ productsWithoutImages: count(8) }),
 };
 
@@ -183,12 +186,35 @@ describe("DashboardView", () => {
       expect(wrapper.find("[data-testid=kpi-footer]").exists()).toBe(false);
     });
 
-    it("does not show the system status, which has its own screen, even to an administrator", async () => {
-      serve(dashboard({ system: system() }));
+    it("has no catalogue tiles when the API gives no catalogue to a staff member without its view", async () => {
+      serve(dashboard({ catalog: null, queues: QUEUES_OF.support }));
+      wrapper = await mountDashboard(["support"]);
+
+      expect(wrapper.find("section[aria-label=Katalog]").exists()).toBe(false);
+      expect(wrapper.find("[data-testid=dashboard-loading]").exists()).toBe(false);
+    });
+
+    it("says so when the permissions of the staff member cover no part of the dashboard", async () => {
+      serve(dashboard({ catalog: null, sales: null, queues: queues({}) }));
+      wrapper = await mountDashboard([]);
+
+      expect(wrapper.find("[data-testid=dashboard-empty]").text()).toContain("Na pulpicie nie ma części dostępnych dla Twoich uprawnień.");
+    });
+
+    it("has no empty state when the staff member sees a part of the dashboard", async () => {
+      serve(dashboard({ catalog: null, queues: QUEUES_OF.support }));
+      wrapper = await mountDashboard(["support"]);
+
+      expect(wrapper.find("[data-testid=dashboard-empty]").exists()).toBe(false);
+    });
+
+    it("does not show the system status, which has its own screen, even to an administrator, and does not ask for it", async () => {
+      serve(dashboard());
       wrapper = await mountDashboard(["admin"]);
 
       expect(wrapper.find("[data-testid=service]").exists()).toBe(false);
       expect(wrapper.text()).not.toContain("Stan systemu");
+      expect(callsTo("/api/v1/admin/system")).toHaveLength(0);
     });
   });
 
@@ -220,12 +246,12 @@ describe("DashboardView", () => {
 
   describe("„Do obsługi” by role", () => {
     it.each([
-      ["admin", [PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]],
-      ["support", [PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS]],
-      ["warehouse", [PAID, INVENTORY, LOW]],
+      ["admin", [PAID, NEW, REQUESTS, COMPLAINTS, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]],
+      ["support", [PAID, NEW, REQUESTS, COMPLAINTS, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF]],
+      ["warehouse", [PAID, REQUESTS, COMPLAINTS, INVENTORY, LOW]],
       ["marketing", [IMAGES, PROMOTIONS, CODES]],
     ] as [Role, string[][]][])("shows %s the rows of their role, in order", async (role, rows) => {
-      serve(dashboard({ queues: QUEUES_OF[role], system: null }));
+      serve(dashboard({ queues: QUEUES_OF[role] }));
       wrapper = await mountDashboard([role]);
 
       expect(todo(wrapper)).toEqual(rows);
@@ -233,22 +259,22 @@ describe("DashboardView", () => {
     });
 
     it("shows a member with several roles the rows of all of them once, in order", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }) }));
       wrapper = await mountDashboard(["warehouse", "marketing"]);
 
       expect(todo(wrapper)).toEqual([PAID, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]);
     });
 
     it("shows the count of the queue in its row, and none in the rows without a queue", async () => {
-      serve(dashboard({ queues: QUEUES_OF.admin, system: null }));
+      serve(dashboard({ queues: QUEUES_OF.admin }));
       wrapper = await mountDashboard(["admin"]);
 
       const counts = wrapper.findAll("[data-testid=todo-item]").map((item) => item.find("[data-testid=todo-count]").exists() && item.get("[data-testid=todo-count]").text());
-      expect(counts).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", false, false]);
+      expect(counts).toEqual(["1", "2", "10", "11", "3", "4", "5", "9", "6", "7", "8", false, false]);
     });
 
     it("shows „1000+” for a capped queue and keeps a row with 0", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(1000, true), awaitingPayment: count(0) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(1000, true), awaitingPayment: count(0) }) }));
       wrapper = await mountDashboard(["support"]);
 
       const items = wrapper.findAll("[data-testid=todo-item]");
@@ -258,7 +284,7 @@ describe("DashboardView", () => {
     });
 
     it("hides the row of a queue the API gave null, whatever the role says", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(2) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(2) }) }));
       wrapper = await mountDashboard(["support"]);
 
       expect(todo(wrapper)).toEqual([PAID]);
@@ -268,7 +294,7 @@ describe("DashboardView", () => {
       mocks.get.mockImplementation(async () => new Promise(() => {}));
       wrapper = await mountDashboard(["support"]);
 
-      expect(todo(wrapper)).toEqual([PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS]);
+      expect(todo(wrapper)).toEqual([PAID, NEW, REQUESTS, COMPLAINTS, REFUNDS, OVERDUE, PAYMENT_REFUNDS, KSEF]);
       expect(wrapper.find("[data-testid=todo-count]").exists()).toBe(false);
     });
 
@@ -306,7 +332,7 @@ describe("DashboardView", () => {
       expect(callsTo(ORDERS)).toHaveLength(0);
 
       const { useAuthStore } = await import("@/stores/auth");
-      useAuthStore().staff = { id: "u1", username: "anna", roles: ["support"] };
+      useAuthStore().staff = staffWith(["support"]);
       await flushPromises();
 
       expect(callsTo(ORDERS)).toHaveLength(1);
@@ -413,7 +439,7 @@ describe("DashboardView", () => {
         expect(card.get("[data-testid=orders-retry]").text()).toBe("Spróbuj ponownie");
         expect(wrapper.find("[data-testid=dashboard-error]").exists()).toBe(false);
         expect(wrapper.get("[data-testid=product-count]").text()).toBe("412");
-        expect(todo(wrapper)).toHaveLength(10);
+        expect(todo(wrapper)).toHaveLength(13);
       });
 
       it("gives no retry for a 403, which a retry would not change", async () => {

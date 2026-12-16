@@ -39,6 +39,7 @@ final class InvoicingCases
             yield ValidatorRows::ofAnotherKind(self::INVOICES, $staff, $none, $day, $day.'=2026-01-15', InvoiceListQuery::BAD_DAY);
         }
         yield ValidatorRows::ofAnotherKind(self::INVOICES, $staff, $none, 'sort', 'sort=issuedAt', InvoiceListQuery::BAD_SORT);
+        yield ValidatorRows::ofAnotherKind(self::INVOICES, $staff, $none, 'customerId', 'customerId=abc', InvoiceListQuery::BAD_CUSTOMER);
     }
 
     private static function listed(): BackofficeInvoiceListItem

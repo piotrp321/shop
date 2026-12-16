@@ -9,6 +9,8 @@ use App\Pricing\Application\Command\RedeemDiscountCode;
 use App\Pricing\Application\Command\RedeemDiscountCodeHandler;
 use App\Pricing\Application\Command\ReleaseDiscountCodeUsage;
 use App\Pricing\Application\Command\ReleaseDiscountCodeUsageHandler;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeRejectionReason;
@@ -201,6 +203,7 @@ final class DiscountCodeRedemptionTest extends TestCase
             ValidityPeriod::of(new \DateTimeImmutable('2026-11-01T00:00:00Z'), null === $endsAt ? null : new \DateTimeImmutable($endsAt)),
             null === $limit ? null : UsageLimit::of($limit),
             $enabled,
+            Combinations::defaultsFor(DiscountType::Code),
             null,
             new \DateTimeImmutable('2026-11-01T00:00:00Z'),
         );

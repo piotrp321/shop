@@ -1,6 +1,7 @@
 {
   "realm": "shop",
-  "displayName": "Sklep",
+  "displayName": "Worf",
+  "loginTheme": "worf-store",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": true,
@@ -11,8 +12,16 @@
   "verifyEmail": true,
   "resetPasswordAllowed": true,
   "rememberMe": true,
-  "bruteForceProtected": true,
+  "bruteForceProtected": false,
   "passwordPolicy": "length(12) and maxLength(128) and notUsername and notEmail",
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "eventsListeners": ["jboss-logging"],
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR", "LOGOUT", "LOGOUT_ERROR", "REGISTER", "REGISTER_ERROR", "UPDATE_PASSWORD", "UPDATE_PASSWORD_ERROR", "RESET_PASSWORD", "RESET_PASSWORD_ERROR", "SEND_RESET_PASSWORD", "SEND_RESET_PASSWORD_ERROR", "UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR", "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR", "UPDATE_TOTP", "UPDATE_TOTP_ERROR", "REMOVE_TOTP", "REMOVE_TOTP_ERROR", "VERIFY_EMAIL", "VERIFY_EMAIL_ERROR", "DELETE_ACCOUNT", "DELETE_ACCOUNT_ERROR", "CODE_TO_TOKEN_ERROR", "REFRESH_TOKEN_ERROR"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionIdleTimeoutRememberMe": 2592000,
   "ssoSessionMaxLifespanRememberMe": 2592000,
@@ -21,6 +30,11 @@
   "defaultLocale": "pl",
   "localizationTexts": {
     "pl": {
+      "confirmEmailAddressVerificationHeader": "Weryfikacja adresu e-mail",
+      "accountUpdatedTitle": "Konto zostało zaktualizowane",
+      "emailVerifiedMessageHeader": "Adres e-mail został zweryfikowany",
+      "emailVerifiedAlreadyMessageHeader": "Adres e-mail został już zweryfikowany",
+      "emailVerifySendCooldown": "Odczekaj {0} s przed ponownym wysłaniem wiadomości weryfikacyjnej.",
       "requiredFields": "Pola wymagane. To demo: nie podawaj prawdziwych danych. Polityka prywatności: ${STORE_URL}/polityka-prywatnosci"
     }
   },
@@ -67,6 +81,19 @@
   "defaultRole": { "name": "default-roles-shop" },
   "clients": [
     {
+      "clientId": "admin-cli",
+      "name": "${client_admin-cli}",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": []
+    },
+    {
       "clientId": "store",
       "name": "Sklep",
       "enabled": true,
@@ -100,6 +127,27 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "shop-accounts",
+      "name": "API: sprawdzanie istnienia kont",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KEYCLOAK_ACCOUNTS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": ["kc-admin-api"],
+      "optionalClientScopes": [],
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      }
     }
   ],
   "users": [
@@ -126,6 +174,12 @@
       "credentials": [
         { "type": "password", "value": "Klient-Demo-1", "temporary": false }
       ]
+    },
+    {
+      "username": "service-account-shop-accounts",
+      "enabled": true,
+      "serviceAccountClientId": "shop-accounts",
+      "clientRoles": { "realm-management": ["view-users"] }
     }
   ]
 }

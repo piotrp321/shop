@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Cart\Application\Port;
 
 /**
- * The delivery of a cart (Delivery's QuoteDelivery, the one place the cost of a delivery is computed): the active
- * methods with their cost for the goods of this value.
+ * The active delivery methods with their price and free delivery threshold; Pricing's quote computes their cost for
+ * the cart (R12, R13).
  */
 interface CartDelivery
 {
     /**
-     * @param int $goodsGross the gross value of the goods after discounts (promotions and the code), in grosze, not negative
+     * @return list<CartDeliveryOption> by position, then by name
      */
-    public function quote(int $goodsGross): CartDeliveryQuote;
+    public function methods(): array;
 }

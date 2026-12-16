@@ -2,7 +2,7 @@
 # `inventory:seed-demo` (`make seed`).
 #
 # Section `warehouses`: the warehouses besides the main one (GLOWNY, created by the schema), each with an id, a code
-# (A-Z, 0-9, "-"), a name and a priority (docs/features/warehouses/spec.md, X1).
+# (A-Z, 0-9, "-"), a name and a priority, optionally a street, postalCode, city, contactPerson, email and phone (docs/features/warehouses/spec.md, X1).
 #
 # Section `stock`: keys are patterns of variant keys, `<product slug>/<label slug>` (`<product slug>/standard` for the
 # default variant): `*` matches any run of characters, also `/`, and the pattern has to match the whole key.
@@ -40,8 +40,8 @@
 # Products with variants both in and out of stock: kajak-turystyczny-dravik-rzeka-2, narty-skiturowe-stavro-gran-95.
 
 warehouses:
-  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Magazyn Kraków, priority: 2}
-  - {id: 0193a000-0000-7000-8000-000000000003, code: GDANSK, name: Magazyn Gdańsk, priority: 3}
+  - {id: 0193a000-0000-7000-8000-000000000002, code: KRAKOW, name: Magazyn Kraków, priority: 2, street: ul. Zakopiańska 62, postalCode: 30-418, city: Kraków, contactPerson: Marek Nowicki, email: krakow@sklep.example, phone: +48 12 555 01 02}
+  - {id: 0193a000-0000-7000-8000-000000000003, code: GDANSK, name: Magazyn Gdańsk, priority: 3, street: ul. Kontenerowa 8, postalCode: 80-601, city: Gdańsk, contactPerson: Anna Wiśniewska, phone: "+48 58 555 03 04"}
 
 stock:
   # Out of stock

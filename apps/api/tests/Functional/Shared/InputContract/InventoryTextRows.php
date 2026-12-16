@@ -9,7 +9,7 @@ use App\Inventory\UI\Http\WarehouseBodyRules;
 
 /**
  * Rows of the contract of texts of the operations of Inventory (TextRow): the note of a correction of the stock and of
- * a receipt, a text of lines (a tab, a line feed and a carriage return are allowed), the name of a warehouse, and the
+ * a receipt and of a stock transfer, a text of lines (a tab, a line feed and a carriage return are allowed), the name of a warehouse, and the
  * phrase of the list of stocks.
  */
 final class InventoryTextRows
@@ -24,6 +24,7 @@ final class InventoryTextRows
     /** The note a staff member wrote, not the seed receipt of the fixture. */
     private const string CORRECTION_NOTE = "SELECT note FROM inventory_stock_movement WHERE variant_id = :variantId AND type = 'correction'";
     private const string WAREHOUSE_NAME = 'Nazwa magazynu musi mieć od 1 do 100 znaków, bez znaków sterujących.';
+    private const array NO_CONTACT = ['street' => null, 'postalCode' => null, 'city' => null, 'contactPerson' => null, 'email' => null, 'phone' => null];
     private const string RECEIPT_NOTE = "SELECT note FROM inventory_stock_movement WHERE variant_id = :variantId AND type = 'receipt' AND source = 'staff'";
 
     /**
@@ -57,18 +58,63 @@ final class InventoryTextRows
             allowed: self::ALLOWED,
             headers: ['Idempotency-Key' => '{idempotencyKey}']);
 
-        yield TextRow::required('POST /api/v1/admin/warehouses', $staff, InputContractFixtures::NONE, 'name', 'Magazyn Warszawa', ['code' => 'WAW-1', 'name' => null, 'priority' => 10],
+        yield TextRow::optional('POST /api/v1/admin/stock-transfers', $staff, 'transfer', 'note', 'Uzupełnienie Gdańska',
+            ['sourceWarehouseId' => Warehouse::MAIN_ID, 'destinationWarehouseId' => '{warehouseId}', 'note' => 'Uzupełnienie Gdańska', 'lines' => [['variantId' => '{variantId}', 'quantity' => 1]]],
+            noValue: null,
+            forbidden: self::NOTE,
+            wrongType: self::NOTE_TYPE,
+            stored: TextRow::column('SELECT note FROM inventory_stock_transfer WHERE id = :id', ['id' => '{response.transferId}']),
+            allowed: self::ALLOWED,
+            headers: ['Idempotency-Key' => '{idempotencyKey}']);
+
+        yield TextRow::required('POST /api/v1/admin/warehouses', $staff, InputContractFixtures::NONE, 'name', 'Magazyn Warszawa', ['code' => 'WAW-1', 'name' => null, 'priority' => 10, ...self::NO_CONTACT],
             empty: self::WAREHOUSE_NAME,
             forbidden: self::WAREHOUSE_NAME,
             wrongType: WarehouseBodyRules::NAME,
             stored: TextRow::column('SELECT name FROM inventory_warehouse WHERE id = :id', ['id' => '{response.warehouseId}']));
-        yield TextRow::required('PUT /api/v1/admin/warehouses/{id}', $staff, 'warehouse', 'name', 'Magazyn Warszawa', ['name' => null, 'priority' => 10, 'version' => 1],
+        yield TextRow::required('PUT /api/v1/admin/warehouses/{id}', $staff, 'warehouse', 'name', 'Magazyn Warszawa', ['name' => null, 'priority' => 10, ...self::NO_CONTACT, 'version' => 1],
             empty: self::WAREHOUSE_NAME,
             forbidden: self::WAREHOUSE_NAME,
             wrongType: WarehouseBodyRules::NAME,
             stored: TextRow::column('SELECT name FROM inventory_warehouse WHERE id = :id', ['id' => '{id}']));
 
+        yield from self::warehouseContacts($staff);
+
         yield from self::phrases();
+    }
+
+    /**
+     * The optional address and contact texts of a warehouse (a text empty by T3 is none), on its create and its change.
+     *
+     * @param InputCase::STAFF $staff
+     *
+     * @return iterable<TextRow>
+     */
+    private static function warehouseContacts(string $staff): iterable
+    {
+        $operations = [
+            ['POST /api/v1/admin/warehouses', InputContractFixtures::NONE, ['code' => 'WAW-1', 'name' => 'Magazyn Warszawa', 'priority' => 10, ...self::NO_CONTACT], 'SELECT %s FROM inventory_warehouse WHERE id = :id', '{response.warehouseId}'],
+            ['PUT /api/v1/admin/warehouses/{id}', 'warehouse', ['name' => 'Magazyn Warszawa', 'priority' => 10, ...self::NO_CONTACT, 'version' => 1], 'SELECT %s FROM inventory_warehouse WHERE id = :id', '{id}'],
+        ];
+        // field, column, sample, the message of a forbidden character, the message of a wrong type, whether the common preserved texts fit
+        $fields = [
+            ['street', 'street', 'ul. Zakopiańska 62', 'Ulica i numer mogą mieć do 200 znaków, bez znaków sterujących.', WarehouseBodyRules::STREET, true],
+            ['postalCode', 'postal_code', '30-418', 'Kod pocztowy może mieć do 20 znaków, bez znaków sterujących.', WarehouseBodyRules::POSTAL_CODE, true],
+            ['city', 'city', 'Kraków', 'Miejscowość może mieć do 100 znaków, bez znaków sterujących.', WarehouseBodyRules::CITY, true],
+            ['contactPerson', 'contact_person', 'Marek Nowicki', 'Osoba kontaktowa może mieć do 100 znaków, bez znaków sterujących.', WarehouseBodyRules::CONTACT_PERSON, true],
+            ['email', 'email', 'Magazyn@Sklep.example', 'Adres e-mail musi być poprawnym adresem do 254 znaków.', WarehouseBodyRules::EMAIL, false],
+            ['phone', 'phone', '+48 (12) 555-01-02', 'Telefon może mieć do 30 znaków: cyfry, spacje oraz znaki „+”, „-”, „(” i „)”.', WarehouseBodyRules::PHONE, false],
+        ];
+        foreach ($operations as [$operation, $fixture, $body, $sql, $id]) {
+            foreach ($fields as [$field, $column, $sample, $forbidden, $wrongType, $free]) {
+                yield TextRow::optional($operation, $staff, $fixture, $field, $sample, $body,
+                    noValue: null,
+                    forbidden: $forbidden,
+                    wrongType: $wrongType,
+                    stored: TextRow::column(\sprintf($sql, $column), ['id' => $id]),
+                    preserved: $free ? null : []);
+            }
+        }
     }
 
     /**

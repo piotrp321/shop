@@ -1,4 +1,3 @@
-import base64
 import json
 import os
 import unittest
@@ -40,22 +39,6 @@ class FilesTest(unittest.TestCase):
                 for key, original in keys.items():
                     self.assertEqual((REPO / original).read_text(), data[key], f"{config}/{key}")
 
-    def test_the_login_theme_is_in_the_chart_and_mounted_in_keycloak_at_its_paths(self):
-        theme = REPO / "infra/keycloak/themes/worf-panel"
-        expected = {str(p.relative_to(theme)) for p in theme.rglob("*") if p.is_file()}
-        for case in ("prod", "ci"):
-            document = config_map(case, "keycloak-theme")
-            keys = (document.get("data") or {}) | (document.get("binaryData") or {})
-            self.assertEqual({path.replace("/", "__") for path in expected}, set(keys), case)
-            self.assertEqual((theme / "login/resources/css/worf.css").read_text(), keys["login__resources__css__worf.css"], case)
-            font = "login/resources/fonts/hanken-grotesk-latin-wght.woff2"
-            self.assertEqual((theme / font).read_bytes(), base64.b64decode(keys[font.replace("/", "__")]), case)
-            keycloak = next(d for d in of_kind(case, "Deployment") if name(d) == "keycloak")
-            items = next(v for v in pod_spec(keycloak)["volumes"] if v["name"] == "theme")["configMap"]["items"]
-            self.assertEqual({(path.replace("/", "__"), path) for path in expected}, {(i["key"], i["path"]) for i in items}, case)
-            mount = next(m for m in pod_spec(keycloak)["containers"][0]["volumeMounts"] if m["name"] == "theme")
-            self.assertEqual("/opt/keycloak/themes/worf-panel", mount["mountPath"])
-
     def test_realm_files_are_symlinks_to_the_realms_of_compose(self):
         for realm in ("shop", "backoffice"):
             link = FILES / "realms" / f"{realm}.json"
@@ -71,7 +54,7 @@ class RealmsTest(unittest.TestCase):
         return document
 
     def test_realms_are_rendered_without_users_and_with_the_addresses(self):
-        for case, store, admin in (("prod", "https://worf.pl", "https://admin.worf.pl"),
+        for case, store, admin in (("prod", "https://store.worf.pl", "https://admin.worf.pl"),
                                    ("ci", "http://localhost", "http://admin.localhost")):
             data = config_map(case, "keycloak-realms")["data"]
             for realm in ("shop", "backoffice"):

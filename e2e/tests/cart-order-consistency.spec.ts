@@ -1,9 +1,9 @@
 import { type APIRequestContext, type BrowserContext, expect, type Page, type Route, test } from "@playwright/test";
-import { customers } from "../support/accounts";
+import { type CustomerAccount, type NewCustomer, registerCustomer } from "../support/customer-account";
 import { waitForOrderEmail } from "../support/mailpit";
 import { decideAtSimulator, expectSimulatorPage } from "../support/payment";
 import { findProduct } from "../support/product-path";
-import { chooseDelivery, chooseProvider, emptyCart, fillAddress, logInAs } from "../support/shop";
+import { chooseDelivery, chooseProvider, fillAddress, logInAs } from "../support/shop";
 import { urls } from "../support/urls";
 
 // CART-ORDER-CONSISTENCY (docs/features/cart-order-consistency/spec.md, "Testy", E2E): the checkout of one tab and
@@ -13,8 +13,11 @@ import { urls } from "../support/urls";
 // Stock (apps/api/fixtures/stock.yaml): R1 orders and pays 3 units of Buty trailowe Norvane Hala 500, R3, R4, R5 and
 // R7 1 unit each; R2 and R6 order nothing (the change is refused and the test ends there).
 //
-// R4 to R6 change the buyer in the other tab with the demo accounts Jan and Anna, which the whole suite shares:
-// each of them, and R7 with Jan, prepares the carts it needs, and both carts are emptied after it, also after a failure.
+// R2 stays below the demo cart promotion "Rabat 5% na zamówienie od 1 500 zł" (apps/api/fixtures/promotions.yaml): 2 units
+// of 549 zł, so the message has the quantity and the total only.
+//
+// R4 to R7 sign in with accounts of their own (Jan and Anna, registered by the test), so their carts start empty and
+// nothing a test leaves in them reaches another test.
 
 const SHOES = { name: "Buty trailowe Norvane Hala 500" };
 
@@ -163,7 +166,7 @@ test("R2: a quantity changed in another tab is told with the new summary in the 
   const checkout = await guestCheckout(context, [[a, 1]], `e2e-spojnosc-r2+${Date.now()}@example.com`);
   const shownTotal = (await checkout.getByTestId("checkout-total").innerText()).trim();
   const orders = await watchOrders(checkout);
-  await changeInAnotherTab(context, [[a, 3]]);
+  await changeInAnotherTab(context, [[a, 2]]);
   const reads = await holdCartReads(checkout);
   await watchFirstMessage(checkout);
 
@@ -182,8 +185,8 @@ test("R2: a quantity changed in another tab is told with the new summary in the 
   await expect(message).toContainText(CART_CHANGED);
   const newTotal = (await checkout.getByTestId("checkout-total").innerText()).trim();
   expect(newTotal).not.toBe(shownTotal);
-  expect(await firstMessage(checkout)).toEqual({ quantities: ["3 szt."], total: newTotal });
-  await expect(message.getByRole("listitem")).toHaveText([`${SHOES.name}, ${a.label}: było 1 szt., jest 3 szt.`, `Do zapłaty: było ${shownTotal}, jest ${newTotal}`]);
+  expect(await firstMessage(checkout)).toEqual({ quantities: ["2 szt."], total: newTotal });
+  await expect(message.getByRole("listitem")).toHaveText([`${SHOES.name}, ${a.label}: było 1 szt., jest 2 szt.`, `Do zapłaty: było ${shownTotal}, jest ${newTotal}`]);
   await expect(message.getByRole("link", { name: "Przejdź do koszyka" })).toHaveAttribute("href", "/cart");
   await expect(checkout.getByTestId("checkout-status")).toHaveText("");
   await expect(checkout.getByLabel("Telefon")).not.toHaveAttribute("aria-disabled", "true");
@@ -237,7 +240,7 @@ test("R3 (the boundary): a change of the cart page held on its way when another 
 
 const SESSION_EXPIRED = "Twoja sesja wygasła. Zaloguj się ponownie.";
 
-type Account = (typeof customers)[keyof typeof customers];
+type Account = CustomerAccount;
 type CartLine = { variantId: string; quantity: number };
 
 /** Signs out of the store when signed in; ends on the home page with the login link. */
@@ -271,6 +274,15 @@ const cartLinesOf = (page: Page): Promise<CartLine[]> =>
     return view.lines.map(({ variantId, quantity }) => ({ variantId, quantity }));
   });
 
+/** A new account (support/customer-account.ts), registered in a page of its own of the context, which ends signed out. */
+async function newAccount(context: BrowserContext, label: string, firstName: string, lastName: string): Promise<NewCustomer> {
+  const page = await context.newPage();
+  const account = await registerCustomer(page, label, firstName, lastName);
+  await logOut(page);
+  await page.close();
+  return account;
+}
+
 /** The checkout of the signed-in customer of the page, with the address, the standard delivery and the transfer. */
 async function customerCheckout(page: Page, account: Account): Promise<void> {
   await page.goto("/checkout");
@@ -298,24 +310,10 @@ async function confirmationCount(to: string): Promise<number> {
 }
 
 test.describe("the buyer changed in another tab", () => {
-  test.afterEach(async ({ context }) => {
-    // The demo accounts are shared by the whole suite: no line of these tests stays in their carts.
-    const page = await context.newPage();
-    for (const account of [customers.jan, customers.anna]) {
-      await signInAs(page, account);
-      await emptyCart(page);
-    }
-    await logOut(page);
-  });
-
   test("R4: a guest's checkout is not ordered after Jan logs in in another tab; the message names his account, the form keeps its data without the e-mail, and the next click orders for his account", async ({ context, request }) => {
     const [a] = await twoVariants(request, SHOES.name);
-    // Jan starts with an empty cart: after his login his cart is the guest's, merged.
-    const setupPage = await context.newPage();
-    await signInAs(setupPage, customers.jan);
-    await emptyCart(setupPage);
-    await logOut(setupPage);
-    await setupPage.close();
+    // Jan's new account has an empty cart: after his login his cart is the guest's, merged.
+    const jan = await newAccount(context, "spojnosc-r4", "Jan", "Pierwszy");
     const email = `e2e-spojnosc-r4+${Date.now()}@example.com`;
     const checkout = await guestCheckout(context, [[a, 1]], email);
     const total = (await checkout.getByTestId("checkout-total").innerText()).trim();
@@ -323,16 +321,16 @@ test.describe("the buyer changed in another tab", () => {
 
     const other = await context.newPage();
     await other.goto("/");
-    await logInAs(other, customers.jan);
+    await logInAs(other, jan);
     await orderButton(checkout).click();
 
     const message = orderMessage(checkout);
-    await expect(message).toHaveText(SIGNED_IN_AS(customers.jan.email));
+    await expect(message).toHaveText(SIGNED_IN_AS(jan.email));
     expect(orders()).toEqual([409]);
-    await expect(checkout.getByTestId("account-email")).toHaveText(customers.jan.email);
+    await expect(checkout.getByTestId("account-email")).toHaveText(jan.email);
     await expect(checkout.getByLabel("E-mail")).toHaveCount(0);
     // The header shows the same account as the checkout.
-    await expectHeaderSignedInAs(checkout, "Jan Kowalski");
+    await expectHeaderSignedInAs(checkout, jan.name);
     await expect(checkout.getByLabel("Imię i nazwisko")).toHaveValue("Anna Testowa");
     await expect(checkout.getByLabel("Miejscowość")).toHaveValue("Warszawa");
     await expect(checkout.getByRole("radio", { name: "Szybki przelew (demo)" })).toBeChecked();
@@ -345,35 +343,35 @@ test.describe("the buyer changed in another tab", () => {
     expect(orders()).toEqual([409, 201]);
     await decideAtSimulator(checkout, "Zapłać");
     const number = (await checkout.getByTestId("order-number").innerText()).trim();
-    const confirmation = await waitForOrderEmail(customers.jan.email, number);
+    const confirmation = await waitForOrderEmail(jan.email, number);
     expect(confirmation.text).toContain(`${SHOES.name}, ${a.label} × 1: `);
     expect(await confirmationCount(email)).toBe(0);
   });
 
   test("R5: Jan's checkout is not ordered after another tab signs out and in as Anna with the same lines and total; neither account orders, Anna's cart stays, and the next click orders for Anna", async ({ context, request }) => {
     const [a] = await twoVariants(request, SHOES.name);
+    const anna = await newAccount(context, "spojnosc-r5-anna", "Anna", "Druga");
+    const jan = await newAccount(context, "spojnosc-r5-jan", "Jan", "Pierwszy");
     const page = await context.newPage();
     // Anna's cart has the same line as Jan's checkout: the same lines and the same total.
-    await signInAs(page, customers.anna);
-    await emptyCart(page);
+    await signInAs(page, anna);
     await addLines(page, [[a, 1]]);
-    await signInAs(page, customers.jan);
-    await emptyCart(page);
+    await signInAs(page, jan);
     await addLines(page, [[a, 1]]);
-    await customerCheckout(page, customers.jan);
+    await customerCheckout(page, jan);
     const total = (await page.getByTestId("checkout-total").innerText()).trim();
     const orders = await watchOrders(page);
 
     const other = await context.newPage();
-    await signInAs(other, customers.anna);
+    await signInAs(other, anna);
     await orderButton(page).click();
 
     const message = orderMessage(page);
-    await expect(message).toHaveText(SIGNED_IN_AS(customers.anna.email));
+    await expect(message).toHaveText(SIGNED_IN_AS(anna.email));
     expect(orders()).toEqual([409]);
-    await expect(page.getByTestId("account-email")).toHaveText(customers.anna.email);
-    await expectHeaderSignedInAs(page, "Anna Nowak");
-    await expect(page.getByRole("banner")).not.toContainText("Jan Kowalski");
+    await expect(page.getByTestId("account-email")).toHaveText(anna.email);
+    await expectHeaderSignedInAs(page, anna.name);
+    await expect(page.getByRole("banner")).not.toContainText(jan.name);
     await expect(quantities(page)).toHaveText(["1 szt."]);
     await expect(page.getByTestId("checkout-total")).toHaveText(total);
     await expect(page.getByLabel("Imię i nazwisko")).toHaveValue("Klient Testowy");
@@ -385,21 +383,21 @@ test.describe("the buyer changed in another tab", () => {
     expect(orders()).toEqual([409, 201]);
     await decideAtSimulator(page, "Zapłać");
     const number = (await page.getByTestId("order-number").innerText()).trim();
-    const confirmation = await waitForOrderEmail(customers.anna.email, number);
+    const confirmation = await waitForOrderEmail(anna.email, number);
     expect(confirmation.text).toContain(`${SHOES.name}, ${a.label} × 1: `);
 
     // Jan's cart was never ordered: an order empties the cart it is placed from.
-    await signInAs(other, customers.jan);
+    await signInAs(other, jan);
     expect(await cartLinesOf(other)).toEqual([{ variantId: a.variantId, quantity: 1 }]);
   });
 
   test("R7: Jan's checkout whose answer was lost keeps the attempt over a reload, and its retry with the same key goes on with the order placed, not a second one", async ({ context, request }) => {
     const [a] = await twoVariants(request, SHOES.name);
+    const jan = await newAccount(context, "spojnosc-r7", "Jan", "Pierwszy");
     const page = await context.newPage();
-    await signInAs(page, customers.jan);
-    await emptyCart(page);
+    await signInAs(page, jan);
     await addLines(page, [[a, 1]]);
-    await customerCheckout(page, customers.jan);
+    await customerCheckout(page, jan);
 
     // The first order reaches the server, which places it and starts its payment, but its answer never reaches the
     // page (the connection fails): an uncertain result.
@@ -435,17 +433,17 @@ test.describe("the buyer changed in another tab", () => {
     expect(statuses).toEqual([201, 200]);
     expect(keys[1]).toBe(keys[0]);
     await decideAtSimulator(page, "Zapłać");
-    await waitForOrderEmail(customers.jan.email, placed.number);
-    await waitForOrderEmail(customers.jan.email, placed.number, "payment");
+    await waitForOrderEmail(jan.email, placed.number);
+    await waitForOrderEmail(jan.email, placed.number, "payment");
   });
 
   test("R6: Jan's checkout after a logout in another tab shows the expired session and places no order, not even one of the guest cart the browser has", async ({ context, request }) => {
     const [a] = await twoVariants(request, SHOES.name);
+    const jan = await newAccount(context, "spojnosc-r6", "Jan", "Pierwszy");
     const page = await context.newPage();
-    await signInAs(page, customers.jan);
-    await emptyCart(page);
+    await signInAs(page, jan);
     await addLines(page, [[a, 1]]);
-    await customerCheckout(page, customers.jan);
+    await customerCheckout(page, jan);
     const orders = await watchOrders(page);
 
     const other = await context.newPage();
@@ -463,7 +461,7 @@ test.describe("the buyer changed in another tab", () => {
     await expect(page).toHaveURL(/\/checkout$/);
     // Neither cart was ordered: the guest cart keeps its line, and Jan's has both after the merge of his login.
     expect(await cartLinesOf(other)).toEqual([{ variantId: a.variantId, quantity: 1 }]);
-    await signInAs(other, customers.jan);
+    await signInAs(other, jan);
     expect(await cartLinesOf(other)).toEqual([{ variantId: a.variantId, quantity: 2 }]);
   });
 });

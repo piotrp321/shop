@@ -1,11 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
 import { Toaster } from "@/components/ui/sonner";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import ProductFormView from "@/views/ProductFormView.vue";
 
 type ProductEditView = components["schemas"]["ProductEditViewResponse"];
@@ -27,7 +28,7 @@ const tree: CategoryNode[] = [
 const preview = { alt: "Zdjęcie", size: "thumbnail", aspectRatio: "1:1", variants: { webp: [{ width: 96, url: "https://img.test/a.webp" }] } };
 
 function image(key: string, alt: string) {
-  return { key, alt, preview };
+  return { key, alt, preview, large: preview };
 }
 
 function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
@@ -54,6 +55,9 @@ function view(overrides: Partial<ProductEditView> = {}): ProductEditView {
       { variantId: "v-2", values: ["białe"], sku: "", ean: "" },
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
+    rating: null,
+    price: null,
+    purchasable: false,
     ...overrides,
   };
 }
@@ -80,10 +84,10 @@ function problem(status: number, body: Record<string, unknown> = {}) {
   return { data: undefined, error: body, response: { status } };
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
+async function mountForm(path: string, roles: string[] = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -91,7 +95,7 @@ async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
       { path: "/", name: "dashboard", component: empty },
       { path: "/products", name: "products", component: empty },
       { path: "/products/new", name: "product-new", component: ProductFormView },
-      { path: "/products/:id", name: "product", component: ProductFormView },
+      { path: "/products/:id/edit", name: "product-edit", component: ProductFormView },
     ],
   });
   await router.push(path);
@@ -149,7 +153,7 @@ describe("ProductFormView", () => {
 
   describe("the data section", () => {
     it("fills the fields from the product and offers the tax classes of the API", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       expect((wrapper.get("[data-testid=name]").element as HTMLInputElement).value).toBe("Buty biegowe");
@@ -160,7 +164,7 @@ describe("ProductFormView", () => {
     });
 
     it("counts the characters of the short description", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       expect(mounted.wrapper.get("[data-testid=short-description-counter]").text()).toBe("12/500");
       await mounted.wrapper.get("[data-testid=short-description]").setValue("Ąę😀");
@@ -168,7 +172,7 @@ describe("ProductFormView", () => {
     });
 
     it("sends the categories chosen from the tree", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue({ data: view({ version: 4 }), response: { status: 200 } });
 
       await chooseCategory("Kategoria główna", "Sport");
@@ -182,7 +186,7 @@ describe("ProductFormView", () => {
     });
 
     it("#250 F13: names the tax class and the categories, and leaves no button without a name", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       expect(document.getElementById("product-tax-class")?.getAttribute("role")).toBe("combobox");
       expect((document.getElementById("product-tax-class") as HTMLButtonElement).labels?.[0]?.textContent?.trim()).toBe("Klasa podatkowa");
@@ -195,7 +199,7 @@ describe("ProductFormView", () => {
     });
 
     it("marks the category with the error invalid and points it at the message", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "mainCategoryId", title: "Wybierz kategorię." }] }));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -208,7 +212,7 @@ describe("ProductFormView", () => {
     });
 
     it("marks the field with the error invalid and points it at the message", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Nazwa jest wymagana." }] }));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("");
@@ -222,7 +226,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows an error at the field the API names", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Nazwa jest wymagana." }] }));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("");
@@ -235,7 +239,7 @@ describe("ProductFormView", () => {
 
   describe("actions", () => {
     it("saves an edited product with its version and says so in a toast", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -258,7 +262,7 @@ describe("ProductFormView", () => {
       await flushPromises();
 
       expect(mocks.post).toHaveBeenCalledWith(PRODUCTS, expect.objectContaining({ body: expect.objectContaining({ name: "Buty biegowe", variants: [{ variantId: null, values: [], sku: "", ean: "" }] }) }));
-      expect(mounted.router.currentRoute.value.name).toBe("product");
+      expect(mounted.router.currentRoute.value.name).toBe("product-edit");
       expect(mounted.router.currentRoute.value.params.id).toBe("p-9");
       expect(successToast).toHaveBeenCalledWith("Produkt zapisany. Ustaw cenę, inaczej produkt będzie w sklepie niedostępny.");
       expect(mounted.wrapper.get("h1").text()).toBe("Buty biegowe");
@@ -279,7 +283,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows the code of an existing product read-only and never sends it with a save", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue({ data: view({ version: 4 }), response: { status: 200 } });
       const code = mounted.wrapper.get("[data-testid=code]");
 
@@ -294,7 +298,7 @@ describe("ProductFormView", () => {
     });
 
     it("offers publication for a draft, only after the changes are saved, and withdrawal for a published product", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       expect(wrapper.get("[data-testid=publish]").attributes("disabled")).toBeUndefined();
@@ -307,14 +311,14 @@ describe("ProductFormView", () => {
 
       serve(view({ status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
       wrapper.unmount();
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       expect(mounted.wrapper.find("[data-testid=publish]").exists()).toBe(false);
       expect(mounted.wrapper.get("[data-testid=unpublish]").text()).toBe("Wycofaj z publikacji");
       expect(mounted.wrapper.get("[data-testid=product-status]").text()).toBe("Opublikowany");
     });
 
     it("publishes with the version, shows the status of the API and says so in a toast", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.post.mockResolvedValue({ data: view({ version: 4, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }), response: { status: 200 } });
 
       await mounted.wrapper.get("[data-testid=publish]").trigger("click");
@@ -327,7 +331,7 @@ describe("ProductFormView", () => {
 
     it("withdraws a published product and says so in a toast", async () => {
       serve(view({ status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }));
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.post.mockResolvedValue({ data: view({ version: 4, status: "draft", firstPublishedAt: "2026-11-02T10:00:00+00:00" }), response: { status: 200 } });
 
       await mounted.wrapper.get("[data-testid=unpublish]").trigger("click");
@@ -339,7 +343,7 @@ describe("ProductFormView", () => {
     });
 
     it("keeps the draft after a conflict of the version, reads nothing, and shows the server state only after „Odrzuć moje zmiany i pokaż stan z serwera”", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}product-modified`, detail: "x" }));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Moje");
@@ -362,7 +366,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows other failures as a message and keeps the data", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(403));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Moje");
@@ -378,7 +382,7 @@ describe("ProductFormView", () => {
 
     it("shows the toast in a polite live region (criterion 15)", async () => {
       successToast.mockRestore();
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -414,7 +418,7 @@ describe("ProductFormView", () => {
     }
 
     it("moves to the field the API names and focuses it", async () => {
-      await edited("/products/p-1", "");
+      await edited("/products/p-1/edit", "");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Podaj nazwę produktu." }] }));
 
       await click("save");
@@ -423,23 +427,23 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the first of several errors in the order of the document", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue(
         problem(422, {
           violations: [
-            { propertyPath: "taxClass", title: "Wybierz klasę." },
             { propertyPath: "brand", title: "Zła marka." },
+            { propertyPath: "name", title: "Zła nazwa." },
           ],
         }),
       );
 
       await click("save");
 
-      revealed("brand");
+      revealed("name");
     });
 
     it("moves to the message of the form when there is no field to show", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}product-modified`, detail: "x" }));
 
       await click("save");
@@ -448,7 +452,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the message that the result is unknown after a failure without a connection", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockRejectedValue(new Error("offline"));
 
       await click("save");
@@ -458,7 +462,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the error of the whole list of images", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "images", title: "Produkt może mieć najwyżej 10 zdjęć." }] }));
 
       await click("save");
@@ -467,7 +471,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the conflict about variants", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}variant-in-use`, detail: "Wariant ma stan magazynowy." }));
 
       await click("save");
@@ -476,7 +480,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the field of a value of a variant", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "variants[1].values[0]", title: "Taka kombinacja już jest." }] }));
 
       await click("save");
@@ -485,7 +489,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the category with the error", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "mainCategoryId", title: "Wybierz kategorię." }] }));
 
       await click("save");
@@ -494,7 +498,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the message of a failed publication", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.post.mockResolvedValue(problem(409, { type: `${PREFIX}product-not-publishable`, detail: "x" }));
 
       await click("publish");
@@ -503,7 +507,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the heading of the page after a save, because the save bar went away with its button", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       mocks.put.mockResolvedValue({ data: view({ version: 4, name: "Inne" }), response: { status: 200 } });
 
       await click("save");
@@ -514,7 +518,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves to the heading of the card „Status” after a publication, because the button was replaced", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.post.mockResolvedValue({ data: view({ version: 4, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00" }), response: { status: 200 } });
 
       await click("publish");
@@ -529,12 +533,12 @@ describe("ProductFormView", () => {
 
       await click("save");
 
-      expect(mounted!.router.currentRoute.value.name).toBe("product");
+      expect(mounted!.router.currentRoute.value.name).toBe("product-edit");
       expect(document.activeElement).toBe(heading("h1"));
     });
 
     it("keeps the category field off while the request runs, so it cannot take the focus", async () => {
-      await edited("/products/p-1");
+      await edited("/products/p-1/edit");
       let finish!: (value: unknown) => void;
       mocks.put.mockReturnValue(new Promise((resolve) => (finish = resolve)));
 
@@ -551,8 +555,8 @@ describe("ProductFormView", () => {
   describe("the brand, the description and the parameters", () => {
     const heading2 = (text: string) => heading("h2", text);
 
-    it("shows the brand after the name and the description after the short description, each with its label", async () => {
-      mounted = await mountForm("/products/p-1");
+    it("shows the descriptions after the name and the brand in the card „Organizacja”, each with its label", async () => {
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       expect((wrapper.get("[data-testid=brand]").element as HTMLInputElement).value).toBe("Hallen");
@@ -560,7 +564,7 @@ describe("ProductFormView", () => {
       expect((document.getElementById("product-brand") as HTMLInputElement).labels?.[0]?.textContent?.trim()).toBe("Marka");
       expect((document.getElementById("product-long-description") as HTMLTextAreaElement).labels?.[0]?.textContent?.trim()).toBe("Opis");
       const order = [...wrapper.element.querySelectorAll("[data-testid=name], [data-testid=brand], [data-testid=short-description], [data-testid=description]")].map((element) => element.getAttribute("data-testid"));
-      expect(order).toEqual(["name", "brand", "short-description", "description"]);
+      expect(order).toEqual(["name", "short-description", "description", "brand"]);
       // Twice the API limit: the browser counts UTF-16 units, the API code points, and an emoji takes two units.
       expect(wrapper.get("[data-testid=brand]").attributes("maxlength")).toBe("120");
       expect(wrapper.get("[data-testid=short-description]").attributes("maxlength")).toBe("1000");
@@ -568,7 +572,7 @@ describe("ProductFormView", () => {
     });
 
     it("limits free text to twice the API limit in code points, and only the fields of ASCII codes to the limit itself", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       const limits = Object.fromEntries([...mounted.wrapper.element.querySelectorAll("input, textarea")].filter((element) => element.hasAttribute("data-testid")).map((element) => [element.getAttribute("data-testid"), element.getAttribute("maxlength")]));
       expect(limits).toMatchObject({
@@ -579,7 +583,7 @@ describe("ProductFormView", () => {
     });
 
     it("sends a brand of 40 emoji whole, since the limit of 60 counts code points", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const emoji = "😀".repeat(40);
 
       await mounted.wrapper.get("[data-testid=brand]").setValue(emoji);
@@ -591,7 +595,7 @@ describe("ProductFormView", () => {
     });
 
     it("counts the characters of the description against 5000", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       expect(mounted.wrapper.get("[data-testid=description-counter]").text()).toBe("31/5000");
       await mounted.wrapper.get("[data-testid=description]").setValue("Ąę😀");
@@ -599,7 +603,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows the section „Parametry” with a row for every parameter", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       expect(heading2("Parametry")).toBeDefined();
       expect((mounted.wrapper.get("[data-testid=parameter-name]").element as HTMLInputElement).value).toBe("Waga");
@@ -608,7 +612,7 @@ describe("ProductFormView", () => {
 
     it("shows no parameters and empty fields for a product that has none", async () => {
       serve(view({ brand: "", description: "", parameters: [] }));
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       expect((mounted.wrapper.get("[data-testid=brand]").element as HTMLInputElement).value).toBe("");
       expect(mounted.wrapper.findAll("[data-testid=parameter-row]")).toHaveLength(0);
@@ -616,7 +620,7 @@ describe("ProductFormView", () => {
     });
 
     it("sends what was typed, with its edges and its characters, and the parameters in their order", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [] }));
 
       await mounted.wrapper.get("[data-testid=brand]").setValue("  Nowa marka\t");
@@ -639,7 +643,7 @@ describe("ProductFormView", () => {
     });
 
     it("puts the messages of the API at the brand, the description and the parameters, and marks the fields invalid", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(
         problem(422, {
           violations: [
@@ -670,12 +674,12 @@ describe("ProductFormView", () => {
       ]);
       expect(wrapper.get("[data-testid=parameters-error]").text()).toBe("Produkt może mieć najwyżej 30 parametrów.");
       // The first message in the document takes the focus.
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=brand]").element);
+      expect(document.activeElement).toBe(wrapper.get("[data-testid=description]").element);
       expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
     });
 
     it("adds a parameter from the keyboard and puts the focus on the name of the new row", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       mounted.wrapper.get<HTMLButtonElement>("[data-testid=add-parameter]").element.click();
       await flushPromises();
@@ -688,7 +692,7 @@ describe("ProductFormView", () => {
 
     it("removes a parameter and moves the focus to the next row, or to „Dodaj parametr” after the last one", async () => {
       serve(view({ parameters: [{ name: "Waga", value: "1 kg" }, { name: "Kolor", value: "x" }] }));
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       wrapper.findAll<HTMLButtonElement>("[data-testid=parameter-remove]")[0]!.element.click();
@@ -702,7 +706,7 @@ describe("ProductFormView", () => {
     });
 
     it("is read-only without the permission: the fields are read-only and the buttons are not there", async () => {
-      mounted = await mountForm("/products/p-1", ["support"]);
+      mounted = await mountForm("/products/p-1/edit", ["support"]);
       const { wrapper } = mounted;
 
       for (const testid of ["brand", "description", "parameter-name"]) {
@@ -715,7 +719,7 @@ describe("ProductFormView", () => {
 
   describe("without the permission to manage products", () => {
     it.each([["support"], ["warehouse"]] as const)("shows %s a read-only form without actions", async (role) => {
-      mounted = await mountForm("/products/p-1", [role]);
+      mounted = await mountForm("/products/p-1/edit", [role]);
       const { wrapper } = mounted;
 
       expect((wrapper.get("[data-testid=name]").element as HTMLInputElement).value).toBe("Buty biegowe");
@@ -728,7 +732,7 @@ describe("ProductFormView", () => {
     // A disabled text field cannot be focused, selected or scrolled, so a value wider than the field (a long parameter, a long
     // SKU) could not be read at all: the read-only form has read-only fields, which the keyboard and a screen reader reach.
     it.each([["support"], ["warehouse"]] as const)("makes every text field read-only, not disabled, for %s", async (role) => {
-      mounted = await mountForm("/products/p-1", [role]);
+      mounted = await mountForm("/products/p-1/edit", [role]);
       const { wrapper } = mounted;
       const texts = [
         "name", "brand", "short-description", "description", "parameter-name", "parameter-value",
@@ -750,7 +754,7 @@ describe("ProductFormView", () => {
     });
 
     it("keeps the values of the read-only fields in the form: they are read as they were sent", async () => {
-      mounted = await mountForm("/products/p-1", ["support"]);
+      mounted = await mountForm("/products/p-1/edit", ["support"]);
       const { wrapper } = mounted;
 
       expect((wrapper.get("[data-testid=parameter-value]").element as HTMLInputElement).value).toBe("2,4 kg");
@@ -760,7 +764,7 @@ describe("ProductFormView", () => {
     });
 
     it("keeps the fields of an editor editable", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       for (const testid of ["name", "brand", "short-description", "description", "parameter-name", "parameter-value", "image-alt", "variant-value"]) {
@@ -773,7 +777,7 @@ describe("ProductFormView", () => {
 
   describe("the page", () => {
     it("has crumbs with a link to the list and the product as the current page, instead of „Wróć do listy”", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       const crumbs = mounted.wrapper.get("nav[aria-label=Okruszki]");
       expect(crumbs.text()).toContain("Katalog");
@@ -793,14 +797,14 @@ describe("ProductFormView", () => {
 
   describe("the save bar", () => {
     it("is not there for an untouched product and appears with the first change", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       expect(saveBar()).toBeNull();
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
 
       expect(saveBar()?.textContent).toContain("Niezapisane zmiany");
-      expect(barButton("Odrzuć")).toBeDefined();
-      expect(barButton("Zapisz")).toBeDefined();
+      expect(barButton("Odrzuć zmiany")).toBeDefined();
+      expect(barButton("Zapisz szkic")).toBeDefined();
       expect(document.documentElement.style.scrollPaddingBottom).not.toBe("");
     });
 
@@ -809,7 +813,7 @@ describe("ProductFormView", () => {
 
       expect(saveBar()?.textContent).toContain("Nowy produkt");
       expect(saveBar()?.textContent).not.toContain("Niezapisane zmiany");
-      expect(barButton("Odrzuć")).toBeUndefined();
+      expect(barButton("Odrzuć zmiany")).toBeUndefined();
 
       barButton("Anuluj")!.click();
       await flushPromises();
@@ -819,7 +823,7 @@ describe("ProductFormView", () => {
     });
 
     it("stays after a failed save", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(403));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -830,11 +834,11 @@ describe("ProductFormView", () => {
     });
 
     it("„Odrzuć” restores the product without a request and puts the focus on the heading", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.get.mockClear();
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
-      barButton("Odrzuć")!.click();
+      barButton("Odrzuć zmiany")!.click();
       await flushPromises();
 
       expect((mounted.wrapper.get("[data-testid=name]").element as HTMLInputElement).value).toBe("Buty biegowe");
@@ -848,7 +852,7 @@ describe("ProductFormView", () => {
 
   describe("leaving with unsaved changes", () => {
     it("asks in a dialog and stays, with the form as it was, when the staff member stays", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const confirm = vi.spyOn(window, "confirm");
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -863,12 +867,12 @@ describe("ProductFormView", () => {
 
       expect(confirm).not.toHaveBeenCalled();
       expect(dialog()).toBeNull();
-      expect(mounted.router.currentRoute.value.name).toBe("product");
+      expect(mounted.router.currentRoute.value.name).toBe("product-edit");
       expect((mounted.wrapper.get("[data-testid=name]").element as HTMLInputElement).value).toBe("Inne");
     });
 
     it("puts the focus on the heading when the navigation did not come from an element, e.g. the Back button of the browser", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       (document.activeElement as HTMLElement | null)?.blur();
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -883,7 +887,7 @@ describe("ProductFormView", () => {
     });
 
     it("leaves when the staff member chooses „Opuść bez zapisu”", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
       const navigation = mounted.router.push("/products");
@@ -896,7 +900,7 @@ describe("ProductFormView", () => {
     });
 
     it("warns the browser when the tab is closed with unsaved changes only", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       const clean = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(clean);
@@ -921,7 +925,7 @@ describe("ProductFormView", () => {
     }
 
     it("counts as an unsaved change: the question opens, and staying keeps the upload, which ends in the same form", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const finish = sendOne();
       await files(mounted.wrapper, [new File(["x"], "c.jpg")]);
       await flushPromises();
@@ -931,7 +935,7 @@ describe("ProductFormView", () => {
       await flushPromises();
 
       expect(dialog()?.textContent).toContain("Masz niezapisane zmiany");
-      expect(mounted.router.currentRoute.value.name).toBe("product");
+      expect(mounted.router.currentRoute.value.name).toBe("product-edit");
       dialogButton("Zostań")!.click();
       await navigation;
       await flushPromises();
@@ -940,12 +944,12 @@ describe("ProductFormView", () => {
       finish("originals/c.jpg");
       await flushPromises();
 
-      expect(mounted.router.currentRoute.value.name).toBe("product");
+      expect(mounted.router.currentRoute.value.name).toBe("product-edit");
       expect(rows()).toBe(3);
     });
 
     it("drops the result when the staff member leaves without saving to a new product", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const finish = sendOne();
       await files(mounted.wrapper, [new File(["x"], "c.jpg"), new File(["y"], "d.jpg")]);
       await flushPromises();
@@ -967,7 +971,7 @@ describe("ProductFormView", () => {
     });
 
     it("warns the browser when the tab is closed during an upload", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       sendOne();
       await files(mounted.wrapper, [new File(["x"], "c.jpg")]);
       await flushPromises();
@@ -981,7 +985,7 @@ describe("ProductFormView", () => {
 
   describe("signing out", () => {
     it("does not hold back a sign-out with the warning about unsaved changes", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
       useAuthStore().signingOut = true;
 
@@ -994,7 +998,7 @@ describe("ProductFormView", () => {
 
   describe("after the view is left", () => {
     it("no longer asks about unsaved changes on navigation and no longer warns when the tab is closed", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
       mounted.wrapper.unmount();
 
@@ -1012,7 +1016,7 @@ describe("ProductFormView", () => {
   describe("load failures", () => {
     it("#251 F9: says that the product could not be loaded in the heading, and that it does not exist in the message", async () => {
       serve(404);
-      mounted = await mountForm("/products/gone");
+      mounted = await mountForm("/products/gone/edit");
 
       expect(mounted.wrapper.get("[data-testid=load-error]").text()).toContain("nie istnieje");
       expect(mounted.wrapper.get("[data-testid=load-error]").attributes("role")).toBe("alert");
@@ -1025,7 +1029,7 @@ describe("ProductFormView", () => {
 
   describe("images", () => {
     it("lists the images with the first one marked as the main one and editable alt", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       const rows = wrapper.findAll("[data-testid=image-row]");
@@ -1037,7 +1041,7 @@ describe("ProductFormView", () => {
     });
 
     it("moves an image down, removes one and sends the order", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
       mocks.put.mockResolvedValue({ data: view({ version: 4 }), response: { status: 200 } });
 
@@ -1051,7 +1055,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows the errors of an image next to it", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "images[1].alt", title: "Opis zdjęcia jest wymagany." }] }));
 
       await mounted.wrapper.findAll("[data-testid=image-alt]")[1]!.setValue("");
@@ -1063,7 +1067,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows an error at the list of images in the section", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "images", title: "Produkt może mieć najwyżej 10 zdjęć." }] }));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -1074,7 +1078,7 @@ describe("ProductFormView", () => {
     });
 
     it("uploads the chosen files one by one, shows a status per file and offers a retry for the failed one", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
       mocks.post
         .mockResolvedValueOnce({ data: { key: "originals/c.jpg", preview: { size: "thumbnail", aspectRatio: "1:1", variants: {} } }, response: { status: 201 } })
@@ -1095,7 +1099,7 @@ describe("ProductFormView", () => {
     });
 
     it("refuses a file above the limit of the API without sending it and announces why (#806)", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
       const large = new File(["x"], "duze.jpg");
       Object.defineProperty(large, "size", { value: 64 * 1024 * 1024 + 1 });
@@ -1113,7 +1117,7 @@ describe("ProductFormView", () => {
 
     it("disables the add button at ten images", async () => {
       serve(view({ images: Array.from({ length: 10 }, (_, index) => image(`originals/${index}.jpg`, `Zdjęcie ${index}`)) }));
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
 
       expect(mounted.wrapper.get("[data-testid=add-images]").attributes("disabled")).toBeDefined();
     });
@@ -1124,7 +1128,7 @@ describe("ProductFormView", () => {
       wrapper.findAll("[data-testid=variant-value]").map((input) => (input.element as HTMLInputElement).value);
 
     it("shows the axes and the values of the product as fields", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       expect(wrapper.findAll("[data-testid=axis-name]").map((input) => (input.element as HTMLInputElement).value)).toEqual(["Kolor"]);
@@ -1133,7 +1137,7 @@ describe("ProductFormView", () => {
     });
 
     it("sends the edited axes and rows, with the kept ids and null for the new row", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
       mocks.put.mockResolvedValue({ data: view({ version: 4 }), response: { status: 200 } });
 
@@ -1156,7 +1160,7 @@ describe("ProductFormView", () => {
     });
 
     it("removes an existing variant only after the confirmation", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       await wrapper.findAll("[data-testid=variant-remove]")[0]!.trigger("click");
@@ -1171,7 +1175,7 @@ describe("ProductFormView", () => {
 
     it("locks the axes with an explanation after the first publication", async () => {
       serve(view({ status: "published", firstPublishedAt: "2026-10-01T10:00:00+00:00" }));
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
 
       expect(wrapper.get("[data-testid=add-axis]").attributes("disabled")).toBeDefined();
@@ -1181,7 +1185,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows a 422 at the value of the row it points at", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       const { wrapper } = mounted;
       mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "variants[1].values[0]", title: "Wartość może mieć najwyżej 40 znaków." }] }));
 
@@ -1196,7 +1200,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows no way to edit the variants to staff without the permission", async () => {
-      mounted = await mountForm("/products/p-1", ["support"]);
+      mounted = await mountForm("/products/p-1/edit", ["support"]);
       const { wrapper } = mounted;
 
       expect(wrapper.find("[data-testid=add-axis]").exists()).toBe(false);
@@ -1228,7 +1232,7 @@ describe("ProductFormView", () => {
 
       it("shows the codes of the variants in their columns", async () => {
         serve(withCodes());
-        mounted = await mountForm("/products/p-1");
+        mounted = await mountForm("/products/p-1/edit");
 
         expect(mounted.wrapper.findAll("[data-testid=variant-sku]").map((node) => (node.element as HTMLInputElement).value)).toEqual(["BUT-C", ""]);
         expect(mounted.wrapper.findAll("[data-testid=variant-ean]").map((node) => (node.element as HTMLInputElement).value)).toEqual(["5901234123457", ""]);
@@ -1236,7 +1240,7 @@ describe("ProductFormView", () => {
 
       it("shows the SKU in capitals as it is typed and sends it as typed in the draft", async () => {
         serve(withCodes());
-        mounted = await mountForm("/products/p-1");
+        mounted = await mountForm("/products/p-1/edit");
         mocks.put.mockResolvedValue({ data: withCodes(), response: { status: 200 } });
 
         await inputOf(mounted.wrapper, "variant-sku", 1).setValue("nowy-1/ż");
@@ -1250,7 +1254,7 @@ describe("ProductFormView", () => {
 
       it("puts a violation at the SKU of its row and moves the focus to that field", async () => {
         serve(withCodes());
-        mounted = await mountForm("/products/p-1");
+        mounted = await mountForm("/products/p-1/edit");
         mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "variants[1].sku", title: "Ten kod SKU powtarza się w produkcie." }] }));
 
         await inputOf(mounted.wrapper, "variant-sku", 1).setValue("but-c");
@@ -1266,7 +1270,7 @@ describe("ProductFormView", () => {
 
       it("shows a 409 sku-taken as the message of the section of the variants", async () => {
         serve(withCodes());
-        mounted = await mountForm("/products/p-1");
+        mounted = await mountForm("/products/p-1/edit");
         mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}sku-taken`, detail: "x" }));
 
         await inputOf(mounted.wrapper, "variant-sku", 0).setValue("zajety");
@@ -1294,7 +1298,7 @@ describe("ProductFormView", () => {
 
       it("locks the codes while a save runs", async () => {
         serve(withCodes());
-        mounted = await mountForm("/products/p-1");
+        mounted = await mountForm("/products/p-1/edit");
         let answer!: (value: unknown) => void;
         mocks.put.mockReturnValue(new Promise((resolve) => (answer = resolve)));
 
@@ -1310,7 +1314,7 @@ describe("ProductFormView", () => {
     });
 
     it("shows the conflict about variants at the section", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}variant-in-use`, detail: "Wariant ma stan magazynowy albo rezerwacje." }));
 
       await mounted.wrapper.get("[data-testid=name]").setValue("Inne");
@@ -1369,7 +1373,7 @@ describe("ProductFormView", () => {
 
     type Wrapper = Awaited<ReturnType<typeof mountForm>>["wrapper"];
 
-    async function open(path = "/products/p-1", product?: ProductEditView) {
+    async function open(path = "/products/p-1/edit", product?: ProductEditView) {
       if (product) {
         serve(product);
       }
@@ -1421,7 +1425,7 @@ describe("ProductFormView", () => {
 
     const okView = (data: ProductEditView) => ({ data, response: { status: 200 } });
 
-    async function saveHeld(path = "/products/p-1") {
+    async function saveHeld(path = "/products/p-1/edit") {
       const wrapper = await open(path);
       await wrapper.get("[data-testid=name]").setValue("Pierwsza");
       const calls = hold(mocks.put);
@@ -1450,9 +1454,9 @@ describe("ProductFormView", () => {
 
         expect(states(wrapper)).toEqual(all(true));
         expect(categoriesOff()).toEqual([true, true]);
-        expect(barButton("Zapisz")?.getAttribute("aria-disabled")).toBe("true");
-        expect(barButton("Odrzuć")?.disabled).toBe(true);
-        barButton("Zapisz")!.click();
+        expect(barButton("Zapisz szkic")?.getAttribute("aria-disabled")).toBe("true");
+        expect(barButton("Odrzuć zmiany")?.disabled).toBe(true);
+        barButton("Zapisz szkic")!.click();
         await settle();
         expect(mocks.put).toHaveBeenCalledTimes(1);
 
@@ -1489,7 +1493,7 @@ describe("ProductFormView", () => {
 
         expect(states(wrapper)).toEqual(all(true));
         expect(categoriesOff()).toEqual([true, true]);
-        expect(barButton("Zapisz")?.getAttribute("aria-disabled")).toBe("true");
+        expect(barButton("Zapisz szkic")?.getAttribute("aria-disabled")).toBe("true");
         expect(wrapper.get("[data-testid=publish]").attributes("disabled")).toBeDefined();
         expect(wrapper.get("[data-testid=safety-status]").text()).toBe("Odświeżamy…");
         expect(wrapper.get("[data-testid=safety-status]").attributes("role")).toBe("status");
@@ -1576,7 +1580,7 @@ describe("ProductFormView", () => {
         expect(wrapper.find("[data-testid=unblock-form]").exists()).toBe(false);
         expect(document.activeElement).toBe(alertOf(wrapper).element);
         expect(off(wrapper, "name")).toBe(true);
-        expect(barButton("Zapisz")?.getAttribute("aria-disabled")).toBe("true");
+        expect(barButton("Zapisz szkic")?.getAttribute("aria-disabled")).toBe("true");
       });
 
       it("„Sprawdź stan” takes the product from the server when it equals the form, says so in a status region and sends no write", async () => {
@@ -1629,7 +1633,7 @@ describe("ProductFormView", () => {
         await wrapper.get("[data-testid=save]").trigger("click");
         await settle();
 
-        barButton("Odrzuć")!.click();
+        barButton("Odrzuć zmiany")!.click();
         await settle();
 
         expect(inputOf(wrapper, "name").value).toBe("Buty biegowe");

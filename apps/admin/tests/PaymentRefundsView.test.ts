@@ -1,10 +1,11 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 
 type Item = components["schemas"]["PaymentRefundListItem"];
@@ -26,6 +27,7 @@ function item(paymentId: string, overrides: Partial<Item> = {}): Item {
     currency: "PLN",
     executedAt: "2026-11-05T12:10:00+00:00",
     refund: { reason: "order_cancelled", requiredAt: "2026-11-05T12:40:00+00:00", completion: null },
+    customer: { name: "Anna Kowalska", email: "anna@example.com" },
     ...overrides,
   };
 }
@@ -47,7 +49,7 @@ function serve(pages: Pages) {
 const queries = () => mocks.get.mock.calls.map((call) => (call[1] as { params: { query: unknown } }).params.query);
 const page = () => new DOMWrapper(document.body);
 
-async function mountView(path = "/payment-refunds", roles: StaffMe["roles"] = ["support"]) {
+async function mountView(path = "/payment-refunds", roles: string[] = ["support"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -62,7 +64,7 @@ async function mountView(path = "/payment-refunds", roles: StaffMe["roles"] = ["
   await router.push(path);
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const wrapper = mount(PaymentRefundsView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
@@ -94,12 +96,12 @@ describe("PaymentRefundsView", () => {
     await flushPromises();
   }
 
-  it("has the H1 „Zwroty płatności”, the crumbs „Pulpit › Zamówienia › Zwroty płatności” and reads the refunds to do without parameters", async () => {
+  it("has the H1 „Wpłaty do zwrotu”, the crumbs „Pulpit › Zamówienia › Wpłaty do zwrotu” and reads the refunds to do without parameters", async () => {
     serve({ pending: { items: [item("p-1")] } });
     wrapper = await mountView();
 
-    expect(wrapper.get("h1").text()).toBe("Zwroty płatności");
-    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Zwroty płatności$/);
+    expect(wrapper.get("h1").text()).toBe("Wpłaty do zwrotu");
+    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Zamówienia.*Wpłaty do zwrotu$/);
     expect(mocks.get).toHaveBeenCalledWith(LIST, expect.anything());
     expect(queries()).toEqual([{}]);
     expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Stan: Do wykonania");
@@ -142,7 +144,7 @@ describe("PaymentRefundsView", () => {
     expect(queries()).toEqual([{ state: "completed" }]);
     expect(wrapper.get("[data-testid=state-filter]").text()).toBe("Stan: Wykonane");
     const row = wrapper.get("[data-testid=payment-refund-row]");
-    expect(flat(row.get("[data-testid=refund-completed]").text())).toMatch(/^06\.11\.2026.*10:00:00, ola$/);
+    expect(flat(row.get("[data-testid=refund-completed]").text())).toMatch(/^Wykonał ola, 06\.11\.2026.*10:00:00$/);
     expect(row.get("[data-testid=refund-completion-note]").text()).toBe("Przelew zwrotny");
     expect(row.find("[data-testid=complete-payment-refund]").exists()).toBe(false);
   });

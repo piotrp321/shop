@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { canChangePrices as mayChangePrices, canChangeStock as mayChangeStock } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
 import { ClipboardPen, History, PackagePlus, Pencil, ScrollText } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
 import FormSection from "@/components/FormSection.vue";
@@ -26,7 +26,14 @@ import { type PriceStockRow, useProductPriceStock } from "./useProductPriceStock
  */
 const props = defineProps<{ productId: string; reloadKey: number; hasUnsavedVariants: boolean; taxClasses: TaxClass[] }>();
 
-const { rows, loading, loaded, error, forbidden, load, changePrice, receiveStock, correctStock } = useProductPriceStock(() => props.productId);
+const { rows, showsPrices, showsStock, loading, loaded, error, forbidden, load, changePrice, receiveStock, correctStock } = useProductPriceStock(() => props.productId);
+// A group the staff member may not see has no columns, actions or warning (docs/features/staff-rbac/spec.md, „Panel”).
+const title = computed(() => (showsPrices.value && showsStock.value ? "Ceny i stany" : showsPrices.value ? "Ceny" : "Stany"));
+const description = computed(() =>
+  showsPrices.value && showsStock.value ? "Cena i dostępność zapisanych wariantów." : showsPrices.value ? "Cena zapisanych wariantów." : "Dostępność zapisanych wariantów.",
+);
+// The rows read with the prices: they carry the VAT rate the window of a price needs.
+const priceRows = computed(() => rows.value.flatMap((row) => (row.applicableVatRate === null ? [] : [{ ...row, applicableVatRate: row.applicableVatRate }])));
 
 onMounted(load);
 watch(
@@ -36,20 +43,22 @@ watch(
 
 // Only hides the actions: the API checks the permission on every change. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canChangePrices = computed(() => mayChangePrices(auth.staff));
-const canChangeStock = computed(() => mayChangeStock(auth.staff));
+const canChangePrices = computed(() => showsPrices.value && can(auth.staff, "pricing.prices.change"));
+const canChangeStock = computed(() => showsStock.value && can(auth.staff, "inventory.stock.change"));
 
 const section = ref<InstanceType<typeof FormSection> | null>(null);
 const priceDialogs = ref<InstanceType<typeof PriceDialogs> | null>(null);
 const stockDialogs = ref<InstanceType<typeof StockDialogs> | null>(null);
 
-const hasUnpriced = computed(() => rows.value.some((row) => row.price === null));
+const hasUnpriced = computed(() => showsPrices.value && rows.value.some((row) => row.price === null));
 
 const money = (amount: number, currency: string) => formatMoney(amount, currency);
 // A variant without a stock record has no numbers: the card shows a dash and does not make up a level for it.
 const number = (value: number | undefined) => (value === undefined ? "—" : String(value));
 
-const columns: ListColumn<PriceStockRow>[] = [
+const PRICE_COLUMNS = ["gross", "net", "vat"];
+const STOCK_COLUMNS = ["physical", "reserved", "available", "level"];
+const ALL_COLUMNS: ListColumn<PriceStockRow>[] = [
   { key: "variant", header: "Wariant", main: true },
   { key: "gross", header: "Brutto", align: "right", hideBelow: "md", text: (row) => (row.price ? money(row.price.gross, row.price.currency) : "Bez ceny") },
   { key: "net", header: "Netto", align: "right", hideBelow: "lg", text: (row) => (row.price ? money(row.price.net, row.price.currency) : "—") },
@@ -60,6 +69,9 @@ const columns: ListColumn<PriceStockRow>[] = [
   { key: "level", header: "Poziom", hideBelow: "lg", text: (row) => (row.stock ? levelLabel(row.stock.level).label : "—") },
   { key: "actions", header: "Akcje", align: "right" },
 ];
+const columns = computed(() =>
+  ALL_COLUMNS.filter((column) => (showsPrices.value || !PRICE_COLUMNS.includes(column.key)) && (showsStock.value || !STOCK_COLUMNS.includes(column.key))),
+);
 
 const rowActions = computed<RowAction[]>(() => [
   ...(canChangePrices.value ? [{ key: "change-price", label: "Zmień cenę", icon: Pencil, testid: "change-price" }] : []),
@@ -69,18 +81,20 @@ const rowActions = computed<RowAction[]>(() => [
         { key: "correct", label: "Korekta", icon: ClipboardPen, testid: "correct-stock" },
       ]
     : []),
-  { key: "price-history", label: "Historia ceny", icon: History, testid: "show-price-history" },
-  { key: "stock-history", label: "Historia stanu", icon: ScrollText, testid: "show-stock-history" },
+  ...(showsPrices.value ? [{ key: "price-history", label: "Historia ceny", icon: History, testid: "show-price-history" }] : []),
+  ...(showsStock.value ? [{ key: "stock-history", label: "Historia stanu", icon: ScrollText, testid: "show-stock-history" }] : []),
 ]);
 
 function onAction(key: string, row: PriceStockRow, trigger: HTMLElement): void {
   switch (key) {
     case "change-price":
-      priceDialogs.value?.openChange(row, trigger);
+    case "price-history": {
+      const priced = priceRows.value.find((candidate) => candidate.variantId === row.variantId);
+      if (priced) {
+        priceDialogs.value?.[key === "change-price" ? "openChange" : "openHistory"](priced, trigger);
+      }
       break;
-    case "price-history":
-      priceDialogs.value?.openHistory(row, trigger);
-      break;
+    }
     case "receive":
       stockDialogs.value?.openReceipt(row, trigger);
       break;
@@ -97,8 +111,10 @@ const fallbackFocus = () => section.value?.heading ?? null;
 
 <template>
   <FormSection
+    v-if="showsPrices || showsStock"
     ref="section"
-    title="Ceny i stany"
+    :title="title"
+    :description="description"
   >
     <Alert
       v-if="hasUnpriced"
@@ -114,10 +130,10 @@ const fallbackFocus = () => section.value?.heading ?? null;
       data-testid="unsaved-variants-note"
       class="text-sm text-muted-foreground"
     >
-      Zapisz produkt, żeby ustawić cenę i stan.
+      {{ showsPrices && showsStock ? "Zapisz produkt, żeby ustawić cenę i stan." : showsPrices ? "Zapisz produkt, żeby ustawić cenę." : "Zapisz produkt, żeby ustawić stan." }}
     </p>
     <DataTable
-      label="Ceny i stany wariantów"
+      :label="`${title} wariantów`"
       :columns="columns"
       container-width
       :rows="rows"
@@ -212,13 +228,15 @@ const fallbackFocus = () => section.value?.heading ?? null;
     </DataTable>
 
     <PriceDialogs
+      v-if="showsPrices"
       ref="priceDialogs"
-      :rows="rows"
+      :rows="priceRows"
       :tax-classes="taxClasses"
       :change-price="changePrice"
       :fallback-focus="fallbackFocus"
     />
     <StockDialogs
+      v-if="showsStock"
       ref="stockDialogs"
       :rows="rows"
       :receive-stock="receiveStock"

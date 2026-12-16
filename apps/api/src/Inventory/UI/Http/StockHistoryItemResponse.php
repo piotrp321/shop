@@ -14,7 +14,7 @@ final readonly class StockHistoryItemResponse
     public function __construct(
         #[OA\Property(description: 'When the stock changed (RFC 3339, UTC).', example: '2026-11-01T12:30:00+00:00')]
         public string $occurredAt,
-        #[OA\Property(description: 'What happened: a `receipt` of delivered units, a `correction` after counting, a `reservation`, the `release` of a reservation or its `commit` (the units leave the shelf).', enum: ['receipt', 'correction', 'reservation', 'release', 'commit'], example: 'receipt')]
+        #[OA\Property(description: 'What happened: a `receipt` of delivered units, a `correction` after counting, a `reservation`, the `release` of a reservation or its `commit` (the units leave the shelf), the `transfer_out` of units of a dispatched transfer from its source warehouse or their `transfer_in` into a warehouse (the destination, or the source of a cancelled transfer).', enum: ['receipt', 'correction', 'reservation', 'release', 'commit', 'transfer_out', 'transfer_in'], example: 'receipt')]
         public string $type,
         #[OA\Property(description: 'Change of the physical stock (negative when units left).', example: 12)]
         public int $physicalDelta,
@@ -28,7 +28,7 @@ final readonly class StockHistoryItemResponse
         public ?string $reason,
         #[OA\Property(description: 'Note of the staff member, if any.', nullable: true, example: 'Dostawa od dostawcy')]
         public ?string $note,
-        #[OA\Property(description: 'The key of the receipt or of the reservation, if any.', nullable: true, example: 'order-1042')]
+        #[OA\Property(description: 'The key of the receipt or of the reservation, or the number of the transfer (`MM-000123`), if any.', nullable: true, example: 'order-1042')]
         public ?string $reference,
         #[OA\Property(description: 'What made the change: `staff` (a staff member in the panel), `seed` (the demo data) or `system` (another module through the reservation port).', enum: ['staff', 'seed', 'system'], example: 'staff')]
         public string $source,

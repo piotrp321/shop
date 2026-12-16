@@ -9,6 +9,7 @@ use App\Catalog\Application\Command\CreateProduct;
 use App\Catalog\Application\Demo\DemoCatalogLoader;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource;
+use App\Tests\Support\InMemory\InMemoryFilterableParameters;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use PHPUnit\Framework\TestCase;
@@ -24,7 +25,7 @@ final class DemoCatalogLoaderTest extends TestCase
         $storage = new InMemoryProductImageStorage();
         $catalog = new YamlDemoCatalogSource(self::DEFINITION, self::IMAGES)->load();
 
-        new DemoCatalogLoader($bus, $storage)->load($catalog);
+        new DemoCatalogLoader($bus, $storage, new InMemoryFilterableParameters())->load($catalog);
 
         $categories = $bus->dispatchedOf(CreateCategory::class);
         $products = $bus->dispatchedOf(CreateProduct::class);
@@ -72,9 +73,14 @@ final class DemoCatalogLoaderTest extends TestCase
         $bus = new RecordingMessageBus();
         $catalog = new YamlDemoCatalogSource(self::DEFINITION, self::IMAGES)->load();
 
-        new DemoCatalogLoader($bus, new InMemoryProductImageStorage())->load($catalog);
+        $filterable = new InMemoryFilterableParameters();
+        new DemoCatalogLoader($bus, new InMemoryProductImageStorage(), $filterable)->load($catalog);
 
         $products = $bus->dispatchedOf(CreateProduct::class);
+        // Every parameter name of the demo products is filterable, each once (spec es-index, "Dane demo").
+        $names = array_column(array_merge(...array_map(static fn (CreateProduct $p): array => $p->parameters, $products)), 'name');
+        self::assertNotSame([], $names);
+        self::assertEqualsCanonicalizing(array_values(array_unique($names)), $filterable->added);
         self::assertSame('Tarvik', $products[0]->brand);
         self::assertSame("Lekkie buty na asfalt.\n\nButy do biegania po utwardzonych drogach.\n\nPodeszwa z pianki EVA tłumi wstrząsy.", $products[0]->description);
         self::assertSame(

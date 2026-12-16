@@ -1,0 +1,85 @@
+{
+    "id": "0198a1f0-0000-7000-8000-000000000001",
+    "version": 1762400000123456,
+    "name": "Żel do mycia",
+    "public_id": 42,
+    "short_description": "Delikatny żel",
+    "main_category_id": "00000000-0000-4000-8000-000000000003",
+    "sort_path": "00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002/00000000-0000-4000-8000-000000000003",
+    "category_ids": [
+        "00000000-0000-4000-8000-000000000003",
+        "00000000-0000-4000-8000-000000000004",
+        "00000000-0000-4000-8000-000000000005"
+    ],
+    "category_ancestor_ids": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000002",
+        "00000000-0000-4000-8000-000000000003",
+        "00000000-0000-4000-8000-000000000004",
+        "00000000-0000-4000-8000-000000000005"
+    ],
+    "main_image": {
+        "key": "originals/abc.jpg",
+        "alt": "Przód"
+    },
+    "category_names": [
+        "Kosmetyki",
+        "Do ciała",
+        "Żele",
+        "Pielęgnacja",
+        "Promocje"
+    ],
+    "brand": "Lumi",
+    "updated_at": 1762302400000000,
+    "has_images": true,
+    "product_version": 1,
+    "variants": [
+        {
+            "gross": 19900,
+            "purchasable": true,
+            "options": [
+                "Kolor\u001fczarne",
+                "Rozmiar\u001f42"
+            ],
+            "axes": [
+                "Kolor",
+                "Rozmiar"
+            ]
+        },
+        {
+            "gross": 24900,
+            "purchasable": false,
+            "options": [
+                "Kolor\u001fczarne",
+                "Rozmiar\u001f43"
+            ],
+            "axes": [
+                "Kolor",
+                "Rozmiar"
+            ]
+        },
+        {
+            "purchasable": false,
+            "options": [
+                "Kolor\u001fBiałe",
+                "Rozmiar\u001f42"
+            ],
+            "axes": [
+                "Kolor",
+                "Rozmiar"
+            ]
+        }
+    ],
+    "purchasable": true,
+    "max_gross": 19900,
+    "from_gross": 19900,
+    "status": "published",
+    "code": "0198A1F0000070008000000000000001",
+    "main_category_name": "Żele",
+    "variant_count": 3,
+    "published_at": 1762300800000000,
+    "rating": {
+        "average_tenths": 47,
+        "count": 3
+    }
+}

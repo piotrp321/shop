@@ -13,7 +13,7 @@ const button = () => screen.queryByRole("button", { name: "Do koszyka" }) as HTM
 const choose = () => screen.queryByRole("button", { name: "Wybierz wariant" }) as HTMLButtonElement | null;
 const variantRadio = (label: string | RegExp) => screen.getByRole("radio", { name: label }) as HTMLInputElement;
 const expand = () => fireEvent.click(choose()!);
-const cartWith = (itemCount: number) => ({ id: "c", lines: [], totals: { subtotalGross: 0, discountGross: 0, gross: 0, currency: "PLN" as const, itemCount }, hasExcludedLines: false, discount: null, delivery: null });
+const cartWith = (itemCount: number) => ({ id: "c", lines: [], totals: { subtotalGross: 0, discountGross: 0, gross: 0, currency: "PLN" as const, itemCount }, hasExcludedLines: false, discount: null, cartPromotion: null, freeDelivery: null, delivery: null });
 
 // Shoes in three sizes: 42 at 300 zł, 43 not purchasable, 44 at 320 zł with the last units.
 const SIZES_OFFER = makeOffer(1, {
@@ -186,6 +186,21 @@ describe("ProductTile", () => {
       expect(choose()).toBeNull();
       expect(button()).toBeNull();
       expect(screen.getByText("Produkt 1")).toBeTruthy();
+    });
+  });
+
+  describe("rating", () => {
+    it("shows the stars and the count of a rated product, said as the rating to a screen reader", () => {
+      render(<ProductTile product={makeProduct(1, { rating: { average: 4.7, count: 1842 } })} sizes={SIZES} />);
+
+      const rating = screen.getByRole("img", { name: "Ocena 4,7 na 5. Opinie: 1842" });
+      expect(rating.textContent).toBe("(1842)");
+    });
+
+    it("shows no rating of a product without one", () => {
+      render(<ProductTile product={product} sizes={SIZES} />);
+
+      expect(screen.queryByTestId("tile-rating")).toBeNull();
     });
   });
 

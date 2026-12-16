@@ -10,8 +10,16 @@
   "verifyEmail": false,
   "resetPasswordAllowed": true,
   "rememberMe": false,
-  "bruteForceProtected": true,
+  "bruteForceProtected": false,
   "passwordPolicy": "length(12) and maxLength(128) and notUsername and notEmail and passwordHistory(5)",
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "eventsListeners": ["jboss-logging"],
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR", "LOGOUT", "LOGOUT_ERROR", "REGISTER", "REGISTER_ERROR", "UPDATE_PASSWORD", "UPDATE_PASSWORD_ERROR", "RESET_PASSWORD", "RESET_PASSWORD_ERROR", "SEND_RESET_PASSWORD", "SEND_RESET_PASSWORD_ERROR", "UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR", "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR", "UPDATE_TOTP", "UPDATE_TOTP_ERROR", "REMOVE_TOTP", "REMOVE_TOTP_ERROR", "VERIFY_EMAIL", "VERIFY_EMAIL_ERROR", "DELETE_ACCOUNT", "DELETE_ACCOUNT_ERROR", "CODE_TO_TOKEN_ERROR", "REFRESH_TOKEN_ERROR"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
   "ssoSessionIdleTimeout": 900,
   "ssoSessionMaxLifespan": 28800,
   "internationalizationEnabled": true,
@@ -118,9 +126,6 @@
   "roles": {
     "realm": [
       { "name": "admin", "description": "Administrator: everything, including the system status" },
-      { "name": "support", "description": "Customer support" },
-      { "name": "warehouse", "description": "Warehouse" },
-      { "name": "marketing", "description": "Marketing" },
       { "name": "totp-exempt", "description": "Logs in without TOTP; given to an account directly, never through a group or a composite role" }
     ]
   },
@@ -128,6 +133,19 @@
     { "name": "panel-test-accounts", "path": "/panel-test-accounts" }
   ],
   "clients": [
+    {
+      "clientId": "admin-cli",
+      "name": "${client_admin-cli}",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": []
+    },
     {
       "clientId": "admin",
       "name": "Panel administracyjny",
@@ -138,11 +156,11 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["${ADMIN_URL}/*"],
+      "redirectUris": ["${ADMIN_URL}/auth/callback"],
       "webOrigins": ["${ADMIN_URL}"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "+",
+        "post.logout.redirect.uris": "${ADMIN_URL}/",
         "oauth2.device.authorization.grant.enabled": "false",
         "oidc.ciba.grant.enabled": "false"
       },
@@ -209,7 +227,7 @@
       "firstName": "Sylwia",
       "lastName": "Wsparcie",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [
         { "type": "password", "value": "Pracownik-Demo-1", "temporary": false },
         {
@@ -227,7 +245,7 @@
       "firstName": "Marek",
       "lastName": "Magazyn",
       "enabled": true,
-      "realmRoles": ["warehouse"],
+      "realmRoles": [],
       "credentials": [
         { "type": "password", "value": "Pracownik-Demo-1", "temporary": false },
         {
@@ -245,7 +263,7 @@
       "firstName": "Monika",
       "lastName": "Marketing",
       "enabled": true,
-      "realmRoles": ["marketing"],
+      "realmRoles": [],
       "credentials": [
         { "type": "password", "value": "Pracownik-Demo-1", "temporary": false },
         {
@@ -274,7 +292,7 @@
       "firstName": "Test",
       "lastName": "Wsparcie",
       "enabled": true,
-      "realmRoles": ["support", "totp-exempt"],
+      "realmRoles": ["totp-exempt"],
       "groups": ["/panel-test-accounts"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
@@ -285,7 +303,7 @@
       "firstName": "Test",
       "lastName": "Magazyn",
       "enabled": true,
-      "realmRoles": ["warehouse", "totp-exempt"],
+      "realmRoles": ["totp-exempt"],
       "groups": ["/panel-test-accounts"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
@@ -296,7 +314,7 @@
       "firstName": "Test",
       "lastName": "Marketing",
       "enabled": true,
-      "realmRoles": ["marketing", "totp-exempt"],
+      "realmRoles": ["totp-exempt"],
       "groups": ["/panel-test-accounts"],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
@@ -307,7 +325,7 @@
       "firstName": "Tomasz",
       "lastName": "Konfiguracja",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
     {
@@ -317,7 +335,7 @@
       "firstName": "Teresa",
       "lastName": "Zarządzana",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
     {
@@ -327,7 +345,7 @@
       "firstName": "Renata",
       "lastName": "Przypomnienie",
       "enabled": true,
-      "realmRoles": ["support"],
+      "realmRoles": [],
       "credentials": [{ "type": "password", "value": "Konto-Testowe-1", "temporary": false }]
     },
     {

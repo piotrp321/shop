@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Query\ExportPromotions;
 use App\Pricing\Application\Query\PromotionExportPage;
 use App\Pricing\Application\Query\PromotionListItem;
 use App\Pricing\Domain\Promotion\PromotionStatus;
-use App\Pricing\UI\Http\Promotion\PromotionAttributes;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -34,6 +34,9 @@ final class PromotionExportSource implements ExportSource
         'ended' => 'Zakończona',
     ];
 
+    /** The names of the types in the panel. */
+    private const array TYPE_LABELS = ['catalog' => 'Katalogowa', 'cart' => 'Koszykowa'];
+
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
     {
         $this->messageBus = $queryBus;
@@ -46,7 +49,7 @@ final class PromotionExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return PromotionAttributes::EXPORT_PROMOTIONS;
+        return PermissionCatalog::MARKETING_PROMOTIONS_EXPORT;
     }
 
     public function fileName(): string
@@ -56,7 +59,7 @@ final class PromotionExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['nazwa', 'obnizka_procent', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'];
+        return ['nazwa', 'rodzaj', 'obnizka', 'kategoria', 'minimum_zamowienia', 'poczatek', 'koniec', 'status', 'warianty', 'id_promocji'];
     }
 
     public function filtersClass(): string
@@ -71,7 +74,16 @@ final class PromotionExportSource implements ExportSource
 
     public function describe(object $filters): array
     {
-        return null === $filters->status ? [] : ['Status: '.(self::STATUS_LABELS[$filters->status] ?? $filters->status)];
+        $labels = null === $filters->status ? [] : ['Status: '.(self::STATUS_LABELS[$filters->status] ?? $filters->status)];
+        if (null !== $filters->type) {
+            $labels[] = 'Rodzaj: '.self::TYPE_LABELS[$filters->type];
+        }
+        $name = $filters->list()->namePart();
+        if (null !== $name) {
+            $labels[] = 'Szukaj: '.$name;
+        }
+
+        return $labels;
     }
 
     public function page(object $filters, ?array $cursor, \DateTimeImmutable $startedAt, int $limit): ExportPage
@@ -81,6 +93,8 @@ final class PromotionExportSource implements ExportSource
             $startedAt,
             $cursor,
             $limit,
+            $filters->type,
+            $filters->list()->namePart(),
         ));
         \assert($page instanceof PromotionExportPage);
 
@@ -99,7 +113,14 @@ final class PromotionExportSource implements ExportSource
     {
         return [
             $promotion->name,
-            $promotion->percentOff,
+            'cart' === $promotion->terms->type ? 'Koszykowa' : 'Katalogowa',
+            match ($promotion->terms->benefitKind) {
+                'percent' => $promotion->terms->benefitValue.'%',
+                'amount' => CsvFormat::amount($promotion->terms->benefitValue ?? 0).' zł',
+                default => 'Darmowa dostawa',
+            },
+            $promotion->terms->categoryName ?? $promotion->terms->categoryId,
+            null === $promotion->terms->minimumOrderGross ? null : CsvFormat::amount($promotion->terms->minimumOrderGross),
             CsvFormat::polishTime($promotion->startsAt),
             CsvFormat::polishTime($promotion->endsAt),
             self::STATUS_LABELS[$promotion->status->value],

@@ -5,21 +5,15 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 /**
- * The attributes of OrderVoter (Ordering Infrastructure), which holds the rule of the roles: the controllers of the
- * panel only know their names and ask isGranted().
+ * The attributes of OrderVoter (Ordering Infrastructure), the order decisions that depend on their subject: the
+ * controllers of the panel ask isGranted() with them. Every other decision is a permission of the catalog
+ * (PermissionCatalog).
  */
 final class BackofficeOrderAttributes
 {
-    public const string VIEW_ORDERS = 'VIEW_ORDERS';
     /** Asked with the StaffTransition as the subject. */
     public const string CHANGE_ORDER_STATUS = 'CHANGE_ORDER_STATUS';
-    public const string COMPLETE_REFUND = 'COMPLETE_REFUND';
-    public const string CHANGE_TRACKING_NUMBER = 'CHANGE_TRACKING_NUMBER';
-    public const string RESTOCK_RETURN = 'RESTOCK_RETURN';
-    public const string VIEW_CUSTOMERS = 'VIEW_CUSTOMERS';
-    public const string EXPORT_ORDERS = 'EXPORT_ORDERS';
-    public const string EXPORT_CUSTOMERS = 'EXPORT_CUSTOMERS';
-    public const string EXPORT_RETURN_REQUESTS = 'EXPORT_RETURN_REQUESTS';
-    public const string VIEW_RETURN_REQUESTS = 'VIEW_RETURN_REQUESTS';
-    public const string DECIDE_RETURN_REQUEST = 'DECIDE_RETURN_REQUEST';
+
+    /** Asked with the BackofficeOrderView as the subject: whether the staff member may correct its details now. */
+    public const string EDIT_ORDER_DETAILS = 'EDIT_ORDER_DETAILS';
 }

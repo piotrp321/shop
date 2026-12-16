@@ -22,12 +22,14 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Shared\Infrastructure\Indexing\IndexDocuments;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Catalog\Search\IndexMeta;
 use App\Tests\Support\InMemory\FixedCatalogClock;
+use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\SpyStorefrontCache;
 use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Connection;
@@ -606,7 +608,7 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         \assert($offers instanceof QueryBusProductOfferFacts);
         $source = self::getContainer()->get(ProductSearchSource::class);
         \assert($source instanceof ProductSearchSource);
-        $batch = new ProductRebuildBatch($this->runs, $source, new ProductBatchIndexer($es, new ProductDocumentBuilder(), $offers), $es, new FixedCatalogClock(new \DateTimeImmutable()));
+        $batch = new ProductRebuildBatch($this->runs, $source, new ProductBatchIndexer($es, new ProductDocumentBuilder(), $offers, new InMemoryProductRatings()), $es, new FixedCatalogClock(new \DateTimeImmutable()));
         $batch->index($message->runId, $message->batch, $message->ids);
     }
 
@@ -641,7 +643,7 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         \assert($entityManager instanceof EntityManagerInterface);
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($entityManager)->save($category);
+        new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $products = new DoctrineProductRepository($entityManager);
         $ids = [];
         for ($i = 0; $i < $count; ++$i) {

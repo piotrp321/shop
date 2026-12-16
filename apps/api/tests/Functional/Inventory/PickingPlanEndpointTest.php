@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Inventory;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Integration\Inventory\StockFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -19,6 +21,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class PickingPlanEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use StockEndpointTestTrait;
 
     public function testEachLineIsTakenFromTheWarehousesInTheirOrder(): void
@@ -104,7 +107,7 @@ final class PickingPlanEndpointTest extends WebTestCase
      */
     public static function staffRoles(): iterable
     {
-        foreach (['marketing'] as $role) {
+        foreach ([DefaultStaffRoles::MARKETING] as $role) {
             yield $role => [[$role]];
         }
     }
@@ -118,7 +121,7 @@ final class PickingPlanEndpointTest extends WebTestCase
         $key = (string) Uuid::v7();
         $this->reservation($key, 'active', [StockFixture::stock($this->connection, 3, reserved: 1) => 1]);
 
-        $this->get($key, TestTokenFactory::staff($roles));
+        $this->get($key, self::staffWithRoles($roles));
 
         self::assertResponseStatusCodeSame(200);
     }

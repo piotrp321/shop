@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Backoffice\Application\Staff;
 
+use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Access\StaffAccessStore;
+use App\Backoffice\Application\Access\StaffDominance;
 use App\Backoffice\Application\Command\GrantTotpExemption;
 use App\Backoffice\Application\Command\GrantTotpExemptionHandler;
 use App\Backoffice\Application\Command\ResetTotp;
@@ -12,6 +15,8 @@ use App\Backoffice\Application\Command\RevokeTotpExemption;
 use App\Backoffice\Application\Command\RevokeTotpExemptionHandler;
 use App\Backoffice\Application\Command\SetTotpRequired;
 use App\Backoffice\Application\Command\SetTotpRequiredHandler;
+use App\Backoffice\Application\Security\StaffPermissionSet;
+use App\Backoffice\Application\Security\StaffPermissionsSource;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
 use App\Backoffice\Application\Staff\StaffSecurityLog;
@@ -32,13 +37,18 @@ final class StaffSecurityOperationsTest extends TestCase
 
     private InMemoryStaffDirectory $directory;
     private SpyLogger $logger;
+    private StaffDominance $dominance;
 
     protected function setUp(): void
     {
         $this->directory = new InMemoryStaffDirectory();
         $this->directory->reset();
-        $this->directory->add(new StaffAccount(self::TARGET, 'jan', 'Jan', 'Nowak', 'jan@example.com', true, ['support'], true, false, false));
+        $this->directory->add(new StaffAccount(self::TARGET, 'jan', 'Jan', 'Nowak', 'jan@example.com', true, false, true, false, false));
         $this->logger = new SpyLogger();
+        // The actor is a superadministrator and the target has no permission: the rule of dominance lets every operation through.
+        $permissions = self::createStub(StaffPermissionsSource::class);
+        $permissions->method('of')->willReturn(StaffPermissionSet::none());
+        $this->dominance = new StaffDominance($this->directory, self::createStub(StaffAccessStore::class), $permissions);
     }
 
     public function testTheRequirementEndsEverySessionBeforeAndAfterTheChange(): void
@@ -105,38 +115,43 @@ final class StaffSecurityOperationsTest extends TestCase
 
     public function testTheRevocationOfTheExemptionEndsTheSessionsOfTheAccountAfterIt(): void
     {
-        new RevokeTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger))(new RevokeTotpExemption(self::ACTOR, self::TARGET));
+        new RevokeTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance)(new RevokeTotpExemption($this->actor(), self::TARGET));
 
-        self::assertSame(['revokeTotpExemption '.self::TARGET, 'endSessionsOf '.self::TARGET], $this->directory->calls);
+        self::assertSame(['find', 'revokeTotpExemption '.self::TARGET, 'endSessionsOf '.self::TARGET], $this->directory->calls);
     }
 
     public function testTheResetEndsTheSessionsOfTheAccountAfterIt(): void
     {
-        new ResetTotpHandler($this->directory, new StaffSecurityLog($this->logger))(new ResetTotp(self::ACTOR, self::TARGET));
+        new ResetTotpHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance)(new ResetTotp($this->actor(), self::TARGET));
 
-        self::assertSame(['removeTotp '.self::TARGET, 'endSessionsOf '.self::TARGET], $this->directory->calls);
+        self::assertSame(['find', 'removeTotp '.self::TARGET, 'endSessionsOf '.self::TARGET], $this->directory->calls);
         self::assertFalse($this->directory->find(self::TARGET)->totpConfigured);
         self::assertFalse($this->directory->find(self::TARGET)->totpExempt);
     }
 
     public function testTheGrantEndsNoSession(): void
     {
-        new GrantTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger))(new GrantTotpExemption(self::ACTOR, self::TARGET));
+        new GrantTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance)(new GrantTotpExemption($this->actor(), self::TARGET));
 
-        self::assertSame(['grantTotpExemption '.self::TARGET], $this->directory->calls);
+        self::assertSame(['find', 'grantTotpExemption '.self::TARGET], $this->directory->calls);
         self::assertTrue($this->directory->find(self::TARGET)->totpConfigured);
     }
 
     public function testEachOperationIsLoggedWithItsActorTargetAndResult(): void
     {
-        new GrantTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger))(new GrantTotpExemption(self::ACTOR, self::TARGET));
+        new GrantTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance)(new GrantTotpExemption($this->actor(), self::TARGET));
         $this->directory->failOn('endSessionsOf');
-        $this->expectFailure(fn () => new ResetTotpHandler($this->directory, new StaffSecurityLog($this->logger))(new ResetTotp(self::ACTOR, self::TARGET)));
+        $this->expectFailure(fn () => new ResetTotpHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance)(new ResetTotp($this->actor(), self::TARGET)));
 
         self::assertSame([
             ['info', 'staff_security_operation', ['actor' => self::ACTOR, 'operation' => 'grant_totp_exemption', 'target' => self::TARGET, 'result' => 'done']],
             ['warning', 'staff_security_operation', ['actor' => self::ACTOR, 'operation' => 'reset_totp', 'target' => self::TARGET, 'result' => 'failed']],
         ], $this->logger->records);
+    }
+
+    private function actor(): AccessActor
+    {
+        return new AccessActor(self::ACTOR, 'Administrator', true, []);
     }
 
     private function setTotpRequired(bool $required): void

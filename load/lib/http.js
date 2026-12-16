@@ -22,14 +22,14 @@ export function expectBusinessStatuses() {
   http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 409, 429));
 }
 
-// A pool of test addresses (2001:db8::/32, the range of RFC 3849 for documentation): a new one for every iteration of a
-// scenario, so that the limits count by client address as in production and the test does not hit the limit of one. The
-// API and the store count an IPv6 address by its /64 prefix, so the address differs in the prefix: the pool (18 for reads,
-// 19 for the checkout) and the number of the iteration fill the third and the fourth hextet, and no address repeats
-// within 16 million iterations of a scenario.
+// A pool of test addresses (3fff::/20, the range of RFC 9637 for documentation): a new one for every iteration of a scenario,
+// so that the limits count by client address as in production and the test does not hit the limit of one. The API and the store
+// count an IPv6 address by its /56 prefix, so the addresses differ above it: the pool (18 for reads, 19 for the checkout) is the
+// second hextet, the number of the iteration the third and the high byte of the fourth, and no address repeats within 16 million
+// iterations of a scenario.
 export function nextIp(pool) {
   const n = exec.scenario.iterationInTest;
-  return `2001:db8:${(pool * 256 + ((n >> 16) & 255)).toString(16)}:${(n & 65535).toString(16)}::1`;
+  return `3fff:${pool.toString(16)}:${((n >> 8) & 65535).toString(16)}:${((n & 255) << 8).toString(16)}::1`;
 }
 
 // The state of one iteration: the address of the client, a cookie jar of its own (a new browser), the step of the ramp and the

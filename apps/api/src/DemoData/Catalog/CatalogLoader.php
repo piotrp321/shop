@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Catalog;
 
+use App\Catalog\Domain\Product\ProductParameter;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\CopyWriter;
 use App\DemoData\Copy\Sql;
@@ -11,8 +12,8 @@ use App\DemoData\Photo\PhotoAssigner;
 use App\DemoData\Photo\PhotoKeys;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PricingLoader;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionPlanner;
-use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\RunContext;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -28,7 +29,7 @@ use Doctrine\DBAL\Connection;
  * keys of the originals are known from the files of fixtures/images or the manifest of the pool (PhotoKeys), the files
  * themselves are stored by demo-data:photos, so no later step rewrites the rows of the products.
  *
- * Tables written: catalog_category, catalog_product, catalog_product_variant, catalog_product_category,
+ * Tables written: catalog_category, catalog_filterable_parameter, catalog_product, catalog_product_variant, catalog_product_category,
  * pricing_variant_price, pricing_price_history. The SKUs are unique by construction (VariantCodes), so the unique index of
  * the column stays in place while the rows are loaded.
  */
@@ -76,6 +77,34 @@ final readonly class CatalogLoader
     }
 
     /**
+     * Puts every parameter name of the product types on the global list of filterable parameters of Catalog
+     * (docs/features/es-index/spec.md, D3), before the products whose search documents are built from it. A name the
+     * list has without regard to case (from the seed) keeps its form there. Running it again writes nothing.
+     *
+     * @return int the names written
+     */
+    public function prepareFilterableParameters(): int
+    {
+        $names = [];
+        foreach ($this->dictionaries->types() as $type) {
+            foreach ($type->parameters as $parameter) {
+                $names[ProductParameter::keyOfName($parameter->name)] ??= $parameter->name;
+            }
+        }
+        ksort($names, \SORT_STRING);
+
+        $written = 0;
+        foreach ($names as $key => $name) {
+            $written += Sql::int($this->connection->executeStatement(
+                'INSERT INTO catalog_filterable_parameter (name_key, name) VALUES (:key, :name) ON CONFLICT (name_key) DO NOTHING',
+                ['key' => (string) $key, 'name' => $name],
+            ));
+        }
+
+        return $written;
+    }
+
+    /**
      * Whether every leaf category that the products point at is in the table.
      */
     public function categoriesArePrepared(RunContext $context): bool
@@ -101,7 +130,7 @@ final readonly class CatalogLoader
         $generator = new ProductGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
         $keysByGroup = $this->photos->byGroup($context);
         $prices = new PriceGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->staff, $this->people);
-        $promotions = PromotionPlanner::byVariant(PromotionPlanner::forRun($this->dictionaries, $context)->plan());
+        $promotions = PromotionIndex::of(PromotionPlanner::forRun($this->dictionaries, $context)->plan(), $this->dictionaries, $context->namespace);
         $totals = ['parts' => 0, 'products' => 0, 'variants' => 0];
 
         for ($part = $worker; $part < $context->productParts(); $part += $workers) {
@@ -118,12 +147,12 @@ final readonly class CatalogLoader
     }
 
     /**
-     * @param array<string, list<PromotionSpec>>    $promotions  the promotions of the plan by the id of the variant
+     * @param PromotionIndex                        $promotions  the promotions of the plan
      * @param array<string, non-empty-list<string>> $keysByGroup the keys of the originals of every photo group
      *
      * @return array{int, int} the products and the variants written
      */
-    private function loadPart(ProductGenerator $generator, PriceGenerator $prices, array $promotions, RunContext $context, array $keysByGroup, int $part): array
+    private function loadPart(ProductGenerator $generator, PriceGenerator $prices, PromotionIndex $promotions, RunContext $context, array $keysByGroup, int $part): array
     {
         $this->copy->relaxDurability();
 

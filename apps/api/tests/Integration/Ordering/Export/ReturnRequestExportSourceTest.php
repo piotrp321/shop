@@ -66,6 +66,23 @@ final class ReturnRequestExportSourceTest extends KernelTestCase
         self::assertSame([$waitingReturn], $this->ids(new ReturnRequestExportQuery(status: 'submitted', kind: 'withdrawal')));
     }
 
+    public function testTheCustomerFilterTakesTheRequestsOfTheOrdersOfTheAccountOnly(): void
+    {
+        $guest = $this->request(1, 'withdrawal', null, '2026-11-10 10:00:00+00:00');
+        $this->order = BackofficeOrderFixture::order($this->connection, 'delivered', '2026-11-06 12:00:00+00:00', 'R-100002', customerId: 'kc-anna');
+        $first = $this->request(1, 'withdrawal', null, '2026-11-11 10:00:00+00:00');
+        $this->order = BackofficeOrderFixture::order($this->connection, 'delivered', '2026-11-07 12:00:00+00:00', 'R-100003', customerId: 'kc-anna');
+        $second = $this->request(1, 'complaint', 'damaged', '2026-11-12 10:00:00+00:00');
+        $this->order = BackofficeOrderFixture::order($this->connection, 'delivered', '2026-11-08 12:00:00+00:00', 'R-100004', customerId: 'kc-other');
+        $this->request(1, 'withdrawal', null, '2026-11-13 10:00:00+00:00');
+
+        self::assertSame([$second, $first], $this->ids(new ReturnRequestExportQuery(customerId: 'kc-anna'), 1));
+        self::assertSame([$second], $this->ids(new ReturnRequestExportQuery(kind: 'complaint', customerId: 'kc-anna')));
+        self::assertSame([], $this->ids(new ReturnRequestExportQuery(customerId: 'kc-none')));
+        self::assertNotContains($guest, $this->ids(new ReturnRequestExportQuery(customerId: 'kc-anna')));
+        self::assertSame(['Klient: kc-anna'], $this->source->describe(new ReturnRequestExportQuery(customerId: 'kc-anna')));
+    }
+
     public function testThePagesFollowTheOrderOfTheList(): void
     {
         $first = $this->request(1, 'withdrawal', null, '2026-11-01 10:00:00+00:00');

@@ -3,6 +3,7 @@ import { loadMenuCategories } from "@/catalog/category-tree";
 import { SearchBox } from "@/catalog/SearchBox";
 import { BackToTop } from "@/catalog/BackToTop";
 import { SiteFooter } from "@/catalog/SiteFooter";
+import { WishlistLive } from "@/wishlist/WishlistLive";
 import { SiteHeader } from "@/catalog/SiteHeader";
 import { STORE_NAME } from "@/site";
 import { DemoNotice, SiteSwitchesProvider } from "@/components/SiteSwitches";
@@ -40,6 +41,7 @@ export default async function RootLayout({ children, search }: LayoutProps<"/">)
             <div className="flex-1">{children}</div>
             <SiteFooter categories={categories} />
             <BackToTop />
+            <WishlistLive />
           </div>
         </SiteSwitchesProvider>
       </body>

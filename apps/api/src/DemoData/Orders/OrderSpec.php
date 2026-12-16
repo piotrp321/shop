@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace App\DemoData\Orders;
 
 /**
- * A generated order: the row of ordering_order with its lines, its history, its payment and the usage of its code. The
+ * A generated order: the row of ordering_order with its lines, its history, its payment, the usage of its code, its
+ * delivery and its payment state (the total includes the delivery; the address is the contact's, the billing address of an
+ * order to a pickup point). The
  * guest access token and the idempotency keys are random (spec: "Model zagrożeń"); everything else is a function of the
  * seed, the anchor and the global index.
  */
 final readonly class OrderSpec
 {
     /**
-     * @param 'customer'|'guest'     $ownerType
-     * @param list<OrderLineSpec>    $lines     in their positions
-     * @param list<StatusChangeSpec> $history   oldest first
+     * @param 'customer'|'guest'      $ownerType
+     * @param list<OrderLineSpec>     $lines          in their positions
+     * @param list<StatusChangeSpec>  $history        oldest first
+     * @param list<ReturnSpec>        $returns        in their sequence
+     * @param list<ReturnRequestSpec> $requests       in their sequence
+     * @param list<PaymentSpec>       $refundPayments the payments marked for a refund, besides the payment of the order
      */
     public function __construct(
         public int $index,
@@ -49,9 +54,6 @@ final readonly class OrderSpec
         public ?\DateTimeImmutable $refundCompletedAt,
         public ?string $refundCompletedById,
         public ?string $refundCompletedByUsername,
-        public ?string $returnId,
-        public ?string $returnStaffId,
-        public ?string $returnStaffUsername,
         public ?string $discountCode,
         public ?string $discountKind,
         public ?int $discountValue,
@@ -61,7 +63,11 @@ final readonly class OrderSpec
         public array $history,
         public ?PaymentSpec $payment,
         public ?CodeUsageSpec $codeUsage,
-        public ?ReturnRequestSpec $request = null,
+        public string $paymentState,
+        public DeliverySpec $delivery,
+        public array $returns = [],
+        public array $requests = [],
+        public array $refundPayments = [],
     ) {
     }
 }

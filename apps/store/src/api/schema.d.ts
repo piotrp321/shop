@@ -281,7 +281,7 @@ export interface paths {
         };
         /**
          * Product list
-         * @description A page of products, optionally searched by a phrase and narrowed by filters, with the counts that go with it (`facets`). The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
+         * @description A page of products, optionally searched by a phrase and narrowed by filters; the counts for the filters come from `GET /api/v1/product-facets` with the same filters. The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". The brand and the parameters are conditions on the product: several brands mean "any of them", several values of one parameter "any of them", different parameters "all". Send `option`, `parameter` and `brand` as repeated keys (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
          */
         get: operations["listProducts"];
         put?: never;
@@ -312,6 +312,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product list facets
+         * @description The counts for the filters of the product list (`GET /api/v1/products`) with the same filters: each one computed with every condition of the search except its own. The page, the page size and the sort play no part. Send `option`, `parameter` and `brand` as repeated keys. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
+         */
+        get: operations["getProductFacets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product-tiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tiles of the given products
+         * @description The tiles of the published products with the given ids, in the order sent; a product that does not exist or is a draft is left out. Send the ids as a repeated `productId` key (`?productId=<uuid>&productId=<uuid>`), 1 to 48. Prices and availability come from `GET /api/v1/product-offers`.
+         */
+        get: operations["getProductTiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search suggestions
+         * @description Suggestions while typing in the search box: at most 8 published products whose name or brand has every word of the phrase, the last one as the beginning of a word (missing Polish characters are tolerated, typos are not), and at most 5 categories whose name has every word of the phrase as the beginning of a word, in the order of the category tree. The response is public, kept for 60 s and tagged for purging.
+         */
+        get: operations["getSearchSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Similar products
+         * @description At most 8 published products that can be bought now, of the main category of the product, with a lowest price of 50 to 200% of its own, those of the same brand first, then those sharing more filterable parameters. Fewer matches give a shorter list; a product that is not published or has no price, also an unknown one, an empty list. The response is public, kept for 60 s and tagged for purging.
+         */
+        get: operations["listSimilarProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/content/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The editable content of the home page
+         * @description The banners whose window of display includes now (active ones, by position), the active sections by position and the ids of the featured categories in their order. Without any of them the lists are empty. No token is needed.
+         */
+        get: operations["getHomeContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/content/pages/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An information page
+         * @description The title, the introduction and the sections of one of the fixed information pages. No token is needed.
+         */
+        get: operations["getInfoPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved addresses of the customer */
+        get: operations["listAddresses"];
+        put?: never;
+        /**
+         * Save a new address
+         * @description The first address becomes the default.
+         */
+        post: operations["addAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addresses/{addressId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a saved address */
+        put: operations["changeAddress"];
+        post?: never;
+        /**
+         * Remove a saved address
+         * @description Removing the default leaves the book without one.
+         */
+        delete: operations["removeAddress"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addresses/{addressId}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Make a saved address the default */
+        put: operations["makeAddressDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -324,6 +503,87 @@ export interface paths {
          * @description The customer identified by the access token of the `shop` realm.
          */
         get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Favourite products of the customer */
+        get: operations["getWishlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/wishlist/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join the list of a guest to the favourites of the customer
+         * @description Without repeats, behind the products of the account; what does not fit under the limit of 500 is left out.
+         */
+        post: operations["mergeWishlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/wishlist/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a product to the favourites
+         * @description A product already on the list stays where it is.
+         */
+        put: operations["addToWishlist"];
+        post?: never;
+        /**
+         * Remove a product from the favourites
+         * @description A product that is not on the list is the same answer.
+         */
+        delete: operations["removeFromWishlist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pickup-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search pickup points
+         * @description The pickup points whose postal code or city (without letter case) begins with `query`, by city and code, at most 20.
+         */
+        get: operations["searchPickupPoints"];
         put?: never;
         post?: never;
         delete?: never;
@@ -415,7 +675,7 @@ export interface paths {
         put?: never;
         /**
          * Place an order of the cart of the customer
-         * @description Orders every line of the cart of the customer in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other content is a 409 that tells nothing about the order.
+         * @description Orders every line of the cart of the customer in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied. The email is the one of the token (an `email` key is ignored); the order takes no lines, quantities or prices from the body, unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same content answers 200 with the same order and changes nothing; the same key used by another customer, a guest or with other content is a 409 that tells nothing about the order.
          */
         post: operations["placeCustomerOrder"];
         delete?: never;
@@ -455,7 +715,7 @@ export interface paths {
         put?: never;
         /**
          * Place an order of a guest cart
-         * @description Orders every line of the guest cart in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied (it stays open). The order takes no lines, quantities or prices from the body; unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Delivery quotes it for the goods after the discount, Pricing splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same cart and content answers 200 with the same order and changes nothing, also once the cart expired or was merged; the same key with another cart or other content is a 409 that tells nothing about the order. The order cannot be read later, so there is no `Location`.
+         * @description Orders every line of the guest cart in one transaction: the quantities come from the cart, the prices from Pricing and the names from Catalog at this moment, the units are reserved and the cart is emptied (it stays open). The order takes no lines, quantities or prices from the body; unknown keys are ignored. `expectedLines` is only compared with the lines of the cart and `expectedTotalGross` only with the computed gross total. The optional `discountCode` (the code of the checkout) discounts the order: its gross total is after the discount and the usage of the code is recorded with the order (once, also on a replay). The required `deliveryMethodId` is the delivery method chosen in the checkout: the order keeps a copy of it and its cost (Pricing quotes it with the basket: the free delivery threshold against the goods before the cart discount and the code, a free delivery promotion; it splits it over their VAT rates), and the gross total includes it. The `Idempotency-Key` identifies the request: sending it again with the same cart and content answers 200 with the same order and changes nothing, also once the cart expired or was merged; the same key with another cart or other content is a 409 that tells nothing about the order. The order cannot be read later, so there is no `Location`.
          */
         post: operations["placeGuestOrder"];
         delete?: never;
@@ -473,7 +733,7 @@ export interface paths {
         };
         /**
          * An order of a guest
-         * @description The order with its lines, totals, address, shipment and the moments of its statuses, as `getCustomerOrder` gives the order of a customer. The access token of the order is the only key: it stays valid as long as the order exists, also once its personal data were removed (the address is then empty). No history of changes, notes, data of staff or refunds.
+         * @description The order with its lines, totals, address, shipment and the moments of its statuses, as `getCustomerOrder` gives the order of a customer. The access token of the order is the only key: it stays valid as long as the order exists, also once its personal data were removed (the address is then empty), until staff correct the e-mail address of the paid order, which replaces it (the new link goes to the corrected address). No history of changes, notes, data of staff or refunds.
          */
         get: operations["getGuestOrder"];
         put?: never;
@@ -644,6 +904,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The review of a product by the customer
+         * @description Whether the customer may review the product (an order with it delivered, also returned later, or a review already) and their review with its status.
+         */
+        get: operations["getOwnReview"];
+        /**
+         * Write the review of a product
+         * @description Writes the first review of the product by the customer or changes it. Every write waits for moderation (`pending`); a published review leaves the store until it is approved again. The signature is the first name and the initial of the last name of the account at the moment of the write. Only a customer with an order in which the product was delivered may review it.
+         */
+        put: operations["writeOwnReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{productId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Published reviews of a product
+         * @description The summary of the published ratings (count, average with one decimal, the number and share of each rating) and a page of 10 published reviews, the latest published first, up to page 100. A product without published reviews, also an unknown one, has an empty summary and no items. The 200 may be kept by a shared cache for an hour and is tagged for purging.
+         */
+        get: operations["getProductReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -670,7 +974,6 @@ export interface components {
              * @example 18
              */
             pageCount: number;
-            facets: components["schemas"]["ProductFacets"];
         };
         /** @description Counts for the filters of the list. Each one is computed with every condition of the search except its own. The count of an axis value is the number of products that have a variant with that value meeting the other variant conditions (other axes, price, availability). For an axis without a selection it is the `total` the search would return after adding that value; for an axis with a selection it is the result of selecting only that value of the axis. */
         ProductFacets: {
@@ -678,6 +981,10 @@ export interface components {
             categories: components["schemas"]["CategoryFacet"][];
             /** @description The variant axes of the products found, most products first (at most 10; the selected axes are always listed, beyond that limit). A selected value stays in its list with a count of 0 when nothing matches. */
             options: components["schemas"]["OptionFacet"][];
+            /** @description The brands of the products found without the `brand` condition, most products first, then by name (at most 20; the selected brands are always listed, beyond that limit, with a count of 0 when nothing matches). The count is the number of products of the brand. */
+            brands: components["schemas"]["OptionValue"][];
+            /** @description The filterable parameters of the products found, most products first (at most 10; the selected parameters are always listed, beyond that limit). */
+            parameters: components["schemas"]["ParameterFacet"][];
             /** @description The lowest and the highest gross price of the variants that can be bought now and have the selected `option` values, ignoring `priceMin` and `priceMax`; null without such a variant. */
             price: components["schemas"]["PriceRange"] | null;
             /**
@@ -708,6 +1015,12 @@ export interface components {
             /** @example Kolor */
             axis: string;
             /** @description Most products first, then by value (at most 30; the selected values are always listed, beyond that limit). */
+            values: components["schemas"]["OptionValue"][];
+        };
+        ParameterFacet: {
+            /** @example Materiał */
+            name: string;
+            /** @description Most products first, then by value (at most 30; the selected values are always listed, beyond that limit, with a count of 0 when nothing matches). The count of a value is the number of products with it, with every condition but the one of this parameter. */
             values: components["schemas"]["OptionValue"][];
         };
         OptionValue: {
@@ -745,6 +1058,58 @@ export interface components {
             shortDescription: string;
             /** @description The main image, null when the product has no images. */
             image: components["schemas"]["ProductImage"] | null;
+            /** @description The published ratings of the product, null without one. */
+            rating: components["schemas"]["ProductRatingBrief"] | null;
+        };
+        SimilarProducts: {
+            items: components["schemas"]["ProductListItem"][];
+        };
+        SearchSuggestions: {
+            /** @description Best match first. */
+            products: components["schemas"]["SuggestedProduct"][];
+            /** @description In the order of the category tree. */
+            categories: components["schemas"]["SuggestedCategory"][];
+        };
+        SuggestedProduct: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description The address of the store page is `/p<publicId>-<slug>`.
+             * @example 123456
+             */
+            publicId: number;
+            /** @example Buty do biegania Puls 2 granatowe */
+            name: string;
+            /** @example buty-do-biegania-puls-2-granatowe */
+            slug: string;
+            /** @example Puls */
+            brand: string | null;
+            /** @description The main image, null when the product has no images. */
+            image: components["schemas"]["ProductImage"] | null;
+        };
+        SuggestedCategory: {
+            /** Format: uuid */
+            id: string;
+            /** @example Buty */
+            name: string;
+            /** @example buty */
+            slug: string;
+            /**
+             * @description The slugs from the top-level category joined with `/`.
+             * @example bieganie/buty
+             */
+            path: string;
+        };
+        ProductRatingBrief: {
+            /**
+             * Format: float
+             * @description The average rating with one decimal, rounded half up.
+             * @example 4.7
+             */
+            average: number;
+            /** @example 128 */
+            count: number;
         };
         /** @description A product image of one predefined size, with signed URLs of its variants grouped by output format. */
         ProductImage: {
@@ -901,8 +1266,29 @@ export interface components {
             hasExcludedLines: boolean;
             /** @description The discount code of the read (`discountCode`), applied or rejected; null without a code, for a blank one and for a cart without a purchasable line (no quote). Changes of the cart answer without a code. */
             discount: components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"] | (never | null);
-            /** @description The delivery of the cart, computed from the goods after the discount code of the read; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
+            /** @description The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
             delivery: components["schemas"]["CartDelivery"] | null;
+            /** @description The automatic cart discount of the quote (R4, R5); null without one. */
+            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            /** @description The free delivery promotion that makes the methods with a threshold free; null without one. */
+            freeDelivery: components["schemas"]["CartPromotion"] | null;
+        };
+        /** @description A cart promotion the quote applied. */
+        CartPromotion: {
+            /** @example Rabat od 300 zł */
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent (1–90) or the amount in grosze; null for `free_delivery`.
+             * @example 10
+             */
+            value: number | null;
+            /**
+             * @description The discount in grosze, part of `totals.discountGross`; null for `free_delivery`.
+             * @example 3000
+             */
+            amountGross: number | null;
         };
         /** @description The delivery of a cart with a purchasable line, in grosze. Without active delivery methods `options` is empty and both amounts are null. */
         CartDelivery: {
@@ -921,6 +1307,11 @@ export interface components {
         };
         /** @description A delivery method with its cost for the goods of the cart. The tracking link template is never part of it. */
         CartDeliveryOption: {
+            /**
+             * @description `courier` delivers to the shipping address; `pickup_point` to a pickup point chosen in the checkout, with the billing details required (docs/features/checkout-delivery/spec.md, D8, D12).
+             * @enum {string}
+             */
+            kind: "courier" | "pickup_point";
             /** Format: uuid */
             methodId: string;
             /** @example Kurier */
@@ -928,12 +1319,12 @@ export interface components {
             /** @description Empty without a description. */
             description: string;
             /**
-             * @description The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive) or for a free method.
+             * @description The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive), with a free delivery promotion for a method with a threshold, or for a free method.
              * @example 1999
              */
             costGross: number;
             /**
-             * @description The threshold of free delivery (the goods after discounts); null without one.
+             * @description The threshold of free delivery (the goods after the catalog promotions, before the cart discount and the code); null without one.
              * @example 29900
              */
             freeFromGross: number | null;
@@ -943,10 +1334,19 @@ export interface components {
              */
             missingToFreeGross: number | null;
             /**
-             * @description The total of the cart with this method in grosze, `totals.gross` plus `costGross`. To show; the placement of an order checks the total again.
+             * @description The total to pay with this method in grosze. With the method alone another combination of the cart promotions and the code may win than the one of the cart (R13), so it can differ from `totals.gross` plus `costGross`; the checkout shows `cartPromotion`, `codeDiscountGross` and `freeDelivery` of the chosen option. To show; the placement of an order checks the total again.
              * @example 41989
              */
             totalGross: number;
+            /** @description The cart discount with this method; null without one. */
+            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            /**
+             * @description What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
+             * @example 4498
+             */
+            codeDiscountGross: number | null;
+            /** @description The free delivery promotion with this method; null without one. */
+            freeDelivery: components["schemas"]["CartPromotion"] | null;
         };
         /** @description A code the quote applied to the purchasable lines. */
         AppliedCartDiscount: {
@@ -986,10 +1386,10 @@ export interface components {
              */
             code: string;
             /**
-             * @description `invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code.
+             * @description `invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code; `not_combinable`: valid, but a combination without it (another discount it does not combine with) is cheaper; `no_eligible_items`: valid, but every line is in a catalog promotion it does not combine with. The last two do not stop an order: it is placed without the code, whose usage stays free.
              * @enum {string}
              */
-            reason: "invalid" | "used_up" | "below_minimum";
+            reason: "invalid" | "used_up" | "below_minimum" | "not_combinable" | "no_eligible_items";
             /**
              * @description The Polish message for the customer, the same as the `detail` of the 409 of an order with the code.
              * @example Ten kod jest nieprawidłowy albo nieaktywny.
@@ -1012,7 +1412,7 @@ export interface components {
             quantity: number;
             /** @description The current (effective) gross price, for a purchasable line from Pricing's quote; null without a current price. */
             unitPrice: components["schemas"]["GrossAmount"] | null;
-            /** @description Unit price × quantity before the discount code, only for a `purchasable` line. */
+            /** @description Unit price × quantity before the cart discount and the code, only for a `purchasable` line. */
             lineTotal: components["schemas"]["GrossAmount"] | null;
             /**
              * @description The first that applies: the variant is unknown to Catalog, has no current price, has no available unit, has fewer available units than the quantity; otherwise purchasable.
@@ -1054,7 +1454,7 @@ export interface components {
              */
             subtotalGross: number;
             /**
-             * @description The discount of the applied code in grosze, 0 without one.
+             * @description The cart discount plus the discount of the applied code in grosze, 0 without them.
              * @example 4498
              */
             discountGross: number;
@@ -1111,11 +1511,18 @@ export interface components {
              * @example +48600100200
              */
             phone: string;
-            shippingAddress: components["schemas"]["OrderShippingAddress"];
+            /** @description The shipping address; null for an order to a pickup point. */
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            /** @description The copy of the pickup point of the order; null for an order to an address. */
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
             /** @description The lines of the cart, in its order. */
             lines: components["schemas"]["OrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
+            /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
             delivery: components["schemas"]["OrderDelivery"] | null;
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
@@ -1138,6 +1545,21 @@ export interface components {
              * @example dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM
              */
             accessToken: string | null;
+        };
+        /** @description A pickup point as it was when the order was placed. */
+        OrderPickupPoint: {
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         OrderShippingAddress: {
             /** @example ul. Długa 5/3 */
@@ -1196,10 +1618,27 @@ export interface components {
              */
             value: number;
             /**
-             * @description The discount of the order in grosze, the sum of `discountGross` of its lines.
+             * @description The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
              * @example 4000
              */
             amountGross: number;
+        };
+        /** @description The copy of a cart promotion of an order (R14). */
+        OrderCartPromotion: {
+            /** @example Rabat od 300 zł */
+            name: string;
+            /** @enum {string} */
+            kind: "percent" | "amount" | "free_delivery";
+            /**
+             * @description The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+             * @example 10
+             */
+            value: number | null;
+            /**
+             * @description The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+             * @example 3000
+             */
+            amountGross: number | null;
         };
         /** @description The delivery of an order, a copy of the method as it was when the order was placed. */
         OrderDelivery: {
@@ -1356,10 +1795,17 @@ export interface components {
             /** @example R-100001 */
             number: string;
             status: components["schemas"]["CustomerOrderStatus"];
-            shippingAddress: components["schemas"]["OrderShippingAddress"];
+            /** @description The shipping address; null for an order to a pickup point. */
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            /** @description The copy of the pickup point of the order; null for an order to an address. */
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
             lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
+            /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
             delivery: components["schemas"]["OrderDelivery"] | null;
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
@@ -1574,6 +2020,75 @@ export interface components {
              */
             minimumOrderGross?: number;
         };
+        /** @description A page of the published reviews of a product with the summary of its ratings. */
+        ProductReviews: {
+            summary: components["schemas"]["RatingSummary"];
+            items: components["schemas"]["PublishedReview"][];
+            /**
+             * @description The number of the next page; null on the last one (at most page 100).
+             * @example 2
+             */
+            nextPage: number | null;
+        };
+        RatingSummary: {
+            /**
+             * Format: float
+             * @description The average of the published ratings with one decimal, rounded half up; null without ratings.
+             * @example 4.7
+             */
+            average: number | null;
+            /** @example 128 */
+            count: number;
+            /** @description The ratings 5 to 1, each with its number and its share in whole per cent. */
+            stars: {
+                rating: number;
+                count: number;
+                percent: number;
+            }[];
+        };
+        PublishedReview: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The first name and the initial of the last name of the customer, or `Klient`.
+             * @example Jan K.
+             */
+            authorName: string;
+            rating: number;
+            /** @description The text of the review; null for a rating without text. */
+            body: string | null;
+            /** Format: date-time */
+            publishedAt: string;
+            /** @description Always true, only a customer who received the product reviews it. */
+            verifiedPurchase: boolean;
+        };
+        OwnReviewState: {
+            /** @description Whether the customer may write or change a review of the product (a delivered order with it, or a review already). */
+            eligible: boolean;
+            review: components["schemas"]["OwnReview"] | null;
+        };
+        OwnReview: {
+            rating: number;
+            body: string | null;
+            /**
+             * @description `pending` waits for moderation after every write, `approved` is shown in the store, `rejected` is hidden.
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected";
+            /** Format: date-time */
+            submittedAt: string;
+        };
+        /** @description A 409 of the write of a review. `type` names the cause (the `detail` is Polish text for people and may change): the customer has no delivered order with the product (`review-not-allowed`) or the first review was written twice at once (`review-modified-concurrently`). Nothing is stored. */
+        ReviewConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/review-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the customer. */
+            detail: string;
+        };
         CartQuery: {
             /** @default null */
             discountCode: string | null;
@@ -1631,6 +2146,70 @@ export interface components {
             /** @default 24 */
             perPage: number;
         };
+        ProductFacetsQuery: {
+            /** @default null */
+            category: string | null;
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            priceMin: string | null;
+            /** @default null */
+            priceMax: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            available: "true" | null;
+        };
+        SearchSuggestionsQuery: {
+            /** @default null */
+            q: string | null;
+        };
+        /** @description A saved address of the customer. */
+        AddressRequest: {
+            /**
+             * @description Full name, 1 to 100 characters by the rule of texts.
+             * @default null
+             * @example Jan Kowalski
+             */
+            fullName: string | null;
+            /**
+             * @description A Polish phone number: 9 digits, optionally after +48; spaces and hyphens are dropped. Kept as +48 and the 9 digits.
+             * @default null
+             * @example 600 100 200
+             */
+            phone: string | null;
+            /**
+             * @description Street and number, 1 to 100 characters by the rule of texts.
+             * @default null
+             * @example ul. Długa 5/3
+             */
+            street: string | null;
+            /**
+             * @description Polish postal code NN-NNN.
+             * @default null
+             * @example 00-950
+             */
+            postalCode: string | null;
+            /**
+             * @description City, 1 to 60 characters by the rule of texts. The country is always Poland.
+             * @default null
+             * @example Warszawa
+             */
+            city: string | null;
+        };
+        /** @description The favourite products of a guest, to join the list of the customer. */
+        MergeWishlistRequest: {
+            /**
+             * @description Product ids (UUID), at most 500.
+             * @default null
+             */
+            productIds: string[] | null;
+        };
+        PickupPointsQuery: {
+            /** @default  */
+            query: string;
+        };
         /** @description Billing details to remember: a company with a NIP or a person without one, in Poland. */
         BillingDetailsRequest: {
             /**
@@ -1683,20 +2262,20 @@ export interface components {
              */
             phone: string;
             /**
-             * @description Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @description Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example ul. Długa 5/3
              */
-            street: string;
+            street?: string | null;
             /**
-             * @description Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
+             * @description Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
              * @example 00-950
              */
-            postalCode: string;
+            postalCode?: string | null;
             /**
-             * @description City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
+             * @description Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
              * @example Warszawa
              */
-            city: string;
+            city?: string | null;
             /**
              * @description The gross total the customer saw, in grosze, with the delivery: `totalGross` of the chosen option of `delivery.options` of the cart. Only compared with the total the API computes; another one is a 409.
              * @example 39998
@@ -1759,6 +2338,17 @@ export interface components {
                  */
                 city: string;
             } | null;
+            /**
+             * Format: uuid
+             * @description The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.
+             * @default null
+             */
+            pickupPointId: string | null;
+            /**
+             * @description Save the shipping address in the address book of the account (docs/features/checkout-delivery/spec.md, D3), optional, false by default: an address already there or a full book is skipped without an error. Ignored for a pickup point. Part of the request fingerprint only when true.
+             * @default false
+             */
+            saveAddress: boolean;
         };
         CustomerOrderListQuery: {
             /** @default null */
@@ -1790,20 +2380,20 @@ export interface components {
              */
             phone: string;
             /**
-             * @description Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @description Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example ul. Długa 5/3
              */
-            street: string;
+            street?: string | null;
             /**
-             * @description Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
+             * @description Required for a courier method, none for a pickup point. Polish postal code NN-NNN, without control characters or line separators; white space and invisible characters at the ends are trimmed.
              * @example 00-950
              */
-            postalCode: string;
+            postalCode?: string | null;
             /**
-             * @description City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
+             * @description Required for a courier method, none for a pickup point. City, 1 to 60 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators. The country is always Poland.
              * @example Warszawa
              */
-            city: string;
+            city?: string | null;
             /**
              * @description The gross total the guest saw, in grosze, with the delivery: `totalGross` of the chosen option of `delivery.options` of the cart. Only compared with the total the API computes; another one is a 409.
              * @example 39998
@@ -1866,6 +2456,12 @@ export interface components {
                  */
                 city: string;
             } | null;
+            /**
+             * Format: uuid
+             * @description The pickup point chosen for a method of the kind `pickup_point` (`id` from GET /api/v1/pickup-points): a UUID in any letter case. Required for such a method, with `billingDetails` and without the address; none (`null` or no key) for a courier method. A point that is unknown, or one with a courier method, is a 422. Part of the request fingerprint only when given.
+             * @default null
+             */
+            pickupPointId: string | null;
         };
         /** @description A return (withdrawal) or complaint request of pieces of a delivered order. */
         SubmitReturnRequestRequest: {
@@ -1907,6 +2503,25 @@ export interface components {
              * @enum {string}
              */
             provider: "demo-transfer" | "demo-card";
+        };
+        /** @description The review of a product by the customer: a rating and an optional text. */
+        WriteReviewRequest: {
+            /**
+             * @description The rating, 1 to 5 stars.
+             * @default null
+             * @example 5
+             */
+            rating: number | null;
+            /**
+             * @description The text in lines (only a line feed among the control characters), at most 2000 characters once trimmed; null or empty for a rating without text.
+             * @default null
+             * @example Wygodne i dobrze wykonane.
+             */
+            body: string | null;
+        };
+        ProductReviewsQuery: {
+            /** @default 1 */
+            page: number;
         };
         /** @description The promotion of the variant that gives the "from" price of a product. */
         FromPromotionResponse: {
@@ -2020,6 +2635,128 @@ export interface components {
             path: string;
             children: components["schemas"]["CategoryNode"][];
         };
+        /** @description The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants. */
+        BannerImageResponse: {
+            /** @description Alternative text. */
+            alt: string;
+            /**
+             * @description The image size.
+             * @example banner
+             */
+            size: string;
+            /**
+             * @description Width to height of every variant.
+             * @example 4:5
+             */
+            aspectRatio: string;
+            /** @description Signed URLs by output format (the file extension), widths ascending. */
+            variants: {
+                [key: string]: {
+                    /** @example 320 */
+                    width: number;
+                    /** Format: uri */
+                    url: string;
+                }[];
+            };
+        };
+        /** @description A banner of the home page, as the store shows it. */
+        HomeBannerResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Nowa kolekcja */
+            eyebrow: string | null;
+            /** @example Sprzęt na każdą wyprawę */
+            title: string;
+            text: string | null;
+            /**
+             * @description An internal path of the store; null without a link.
+             * @example /turystyka
+             */
+            linkPath: string | null;
+            /**
+             * @description The label of the button; null without a link.
+             * @example Zobacz ofertę
+             */
+            linkLabel: string | null;
+            image: components["schemas"]["BannerImageResponse"];
+        };
+        /** @description A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store. */
+        HomeSectionPublicResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description What the section shows: the newest products, the products on promotion or the products of the category.
+             * @example new
+             * @enum {string}
+             */
+            kind: "new" | "promotions" | "category";
+            /** @example Nowości */
+            title: string;
+            /**
+             * Format: uuid
+             * @description The category of a `category` section; null for the other kinds.
+             */
+            categoryId: string | null;
+            /** @description The tiles of the published products in a promotion active now, the newest promotion first, at most 8 (empty without any); null for a section of the other kinds. The same shape as a row of the listing; the prices come from the offers endpoint. */
+            products: components["schemas"]["ProductListItem"][] | null;
+        };
+        /** @description What the home page of the store shows from the content: the banners in the window of their display, the active sections and the featured categories, each in its order. */
+        HomeResponse: {
+            banners: components["schemas"]["HomeBannerResponse"][];
+            sections: components["schemas"]["HomeSectionPublicResponse"][];
+            /** @description Ids of the featured categories; the names and the paths come from the category tree of the catalog. */
+            featuredCategoryIds: string[];
+        };
+        /** @description A section of an information page. */
+        InfoPageSectionResponse: {
+            /** @example Czas dostawy */
+            heading: string;
+            /** @description Plain text; a blank line separates the paragraphs. */
+            body: string;
+        };
+        /** @description An information page of the store. */
+        PublicPageResponse: {
+            /** @example kontakt */
+            slug: string;
+            /** @example Kontakt */
+            title: string;
+            /** @description The introduction; empty without one. */
+            lead: string;
+            sections: components["schemas"]["InfoPageSectionResponse"][];
+            /**
+             * Format: date-time
+             * @example 2026-12-11T12:00:00Z
+             */
+            updatedAt: string;
+        };
+        /** @description A saved address of the customer. */
+        AddressResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example Jan Kowalski */
+            fullName: string;
+            /**
+             * @description +48 and 9 digits.
+             * @example +48600100200
+             */
+            phone: string;
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            country: string;
+            isDefault: boolean;
+        };
+        /** @description The saved addresses of the customer, the default first, then the oldest first; at most 20. */
+        AddressBookResponse: {
+            items: components["schemas"]["AddressResponse"][];
+        };
         /** @description The customer identified by the access token. */
         MeResponse: {
             /**
@@ -2034,6 +2771,27 @@ export interface components {
              * @example Jan Kowalski
              */
             name: string;
+        };
+        /** @description The favourite products of the customer, the newest first; at most 500. */
+        WishlistResponse: {
+            productIds: string[];
+        };
+        /** @description A pickup point. */
+        PickupPointResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example WAW001 */
+            code: string;
+            /** @example Automat paczkowy WAW001 */
+            name: string;
+            /** @example ul. Długa 5 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @example całodobowo */
+            openingHours: string;
         };
         /** @description The remembered billing details of the customer, which the checkout fills its other billing details with. */
         BillingDetailsResponse: {
@@ -3060,8 +3818,12 @@ export interface operations {
                 category?: string;
                 /** @description Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection and missing Polish characters are tolerated; small typos only when the phrase matches no product exactly (in the category, whatever the other filters). */
                 q?: string;
-                /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes. */
+                /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40, neither only white space nor with a control character or line separator), repeated for more; at most 50 entries of at most 5 different axes. */
                 option?: string[];
+                /** @description Wanted filterable parameter of the product as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200, neither only white space nor with a control character or line separator), compared exactly with the names and values of `parameters` in the facets; repeated for more, at most 50 entries of at most 5 different names. */
+                parameter?: string[];
+                /** @description Wanted brand, 1 to 60 characters, neither only white space nor with a control character or line separator, compared exactly with the values of `brands` in the facets; repeated for more, at most 20. */
+                brand?: string[];
                 /** @description Lowest gross price of a buyable variant, in grosze. */
                 priceMin?: number;
                 /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. */
@@ -3180,6 +3942,619 @@ export interface operations {
             };
         };
     };
+    getProductFacets: {
+        parameters: {
+            query?: {
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description Search phrase, as in `GET /api/v1/products`; small typos only when it matches no product exactly, the same rule as the list. */
+                q?: string;
+                /** @description Wanted variant option as `<axis>:<value>`, as in `GET /api/v1/products`. */
+                option?: string[];
+                /** @description Wanted filterable parameter as `<name>:<value>`, as in `GET /api/v1/products`. */
+                parameter?: string[];
+                /** @description Wanted brand, as in `GET /api/v1/products`. */
+                brand?: string[];
+                /** @description Lowest gross price of a buyable variant, in grosze. */
+                priceMin?: number;
+                /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. */
+                priceMax?: number;
+                /** @description Only products with a variant that can be bought now. The only accepted value is `true`. */
+                available?: true;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The facets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFacets"];
+                };
+            };
+            /** @description Invalid query parameters (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductTiles: {
+        parameters: {
+            query: {
+                /** @description Product ids (UUID), 1 to 48. */
+                productId: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tiles that exist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ProductListItem"][];
+                    };
+                };
+            };
+            /** @description No id, more than 48 ids, or an id that is not a UUID (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSearchSuggestions: {
+        parameters: {
+            query: {
+                /** @description The phrase typed, 2 to 100 characters once trimmed, by the rules of `q` of `GET /api/v1/products`. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggestions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSuggestions"];
+                };
+            };
+            /** @description The phrase is missing or invalid (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSimilarProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The similar products. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarProducts"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getHomeContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The content of the home page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getInfoPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The address of the page. */
+                slug: "kontakt" | "dostawa-i-platnosci" | "zwroty-i-reklamacje" | "regulamin" | "o-demo" | "polityka-prywatnosci";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPageResponse"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such page, also one that was never saved (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The book with the new address. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer already has 20 addresses (`type` address-limit-reached, Polish `detail`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rule (problem details with `violations` at the keys). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such address of the customer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rule (problem details with `violations` at the keys). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such address of the customer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    makeAddressDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addressId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The book. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBookResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such address of the customer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -3209,6 +4584,239 @@ export interface operations {
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mergeWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeWishlistRequest"];
+            };
+        };
+        responses: {
+            /** @description The list after the merge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description More than 500 ids or an id that is not a UUID (problem details with `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addToWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer already has 500 favourite products (`type` wishlist-limit-reached, Polish `detail`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeFromWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchPickupPoints: {
+        parameters: {
+            query: {
+                /**
+                 * @description The beginning of a postal code or a city, 2 to 60 characters once trimmed.
+                 * @example Kra
+                 */
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The points, maybe none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PickupPointResponse"][];
+                    };
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4496,6 +6104,228 @@ export interface operations {
                 };
             };
             /** @description The order changed concurrently; nothing changed and the provider retries (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOwnReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReviewState"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    writeOwnReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The review changed, waiting for moderation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReview"];
+                };
+            };
+            /** @description The first review of the product, waiting for moderation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnReview"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer has no delivered order with the product, or the first review was written twice at once (problem details with a stable `type`, see `ReviewConflictProblem`). Nothing is stored. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ReviewConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rules (problem details with Polish `violations` at the field). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many writes (10 an hour of the account): the rate limit of the reviews. Nothing is stored. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductReviews: {
+        parameters: {
+            query?: {
+                /** @description Page number, 1 to 100. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Id of the product (UUID). */
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductReviews"];
+                };
+            };
+            /** @description The page is not a number from 1 to 100 (problem details with Polish `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;

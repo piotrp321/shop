@@ -6,7 +6,8 @@ namespace App\Delivery\Domain;
 
 /**
  * A way the shop delivers an order to an address, defined by the administrator (P3, P7): its name and description for
- * the customer, one fixed gross price (P5), an optional threshold of the goods from which it is free (P6), whether it is
+ * the customer, one fixed gross price (P5), an optional threshold of the goods from which it is free (P6, priced by
+ * Pricing), whether it is
  * offered, its position among the offered ones and an optional template of the tracking address of the carrier.
  *
  * At most MAX_ACTIVE methods are active (P16): the limit is checked against the number of active methods stored now,
@@ -30,6 +31,7 @@ final class DeliveryMethod
         private readonly \DateTimeImmutable $createdAt,
         private \DateTimeImmutable $updatedAt,
         private int $version,
+        private DeliveryKind $kind,
     ) {
     }
 
@@ -49,12 +51,13 @@ final class DeliveryMethod
         ?TrackingUrlTemplate $trackingUrlTemplate,
         int $activeMethods,
         \DateTimeImmutable $now,
+        DeliveryKind $kind = DeliveryKind::Courier,
     ): self {
         if ($active) {
             self::assertRoomForAnActiveMethod($activeMethods);
         }
 
-        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $now, $now, 1);
+        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $now, $now, 1, $kind);
     }
 
     /**
@@ -72,8 +75,9 @@ final class DeliveryMethod
         \DateTimeImmutable $createdAt,
         \DateTimeImmutable $updatedAt,
         int $version,
+        DeliveryKind $kind = DeliveryKind::Courier,
     ): self {
-        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $createdAt, $updatedAt, $version);
+        return new self($id, $name, $description, $price, $freeFrom, $active, $position, $trackingUrlTemplate, $createdAt, $updatedAt, $version, $kind);
     }
 
     /**
@@ -94,6 +98,7 @@ final class DeliveryMethod
         ?TrackingUrlTemplate $trackingUrlTemplate,
         int $activeMethods,
         \DateTimeImmutable $now,
+        DeliveryKind $kind = DeliveryKind::Courier,
     ): void {
         if ($active && !$this->active) {
             self::assertRoomForAnActiveMethod($activeMethods);
@@ -106,36 +111,9 @@ final class DeliveryMethod
         $this->active = $active;
         $this->position = $position;
         $this->trackingUrlTemplate = $trackingUrlTemplate;
+        $this->kind = $kind;
         $this->updatedAt = $now;
         ++$this->version;
-    }
-
-    /**
-     * The cost of the delivery of goods of this gross value after discounts (W2): nothing from the threshold
-     * (inclusive), the price below it or without one.
-     *
-     * @throws \InvalidArgumentException for a negative value, which is a logic error of the caller
-     */
-    public function costFor(int $goodsGross): int
-    {
-        self::assertGoods($goodsGross);
-
-        return null !== $this->freeFrom && $this->freeFrom->isReachedBy($goodsGross) ? 0 : $this->price->gross();
-    }
-
-    /**
-     * What the goods lack for the method to be free, or null: without a threshold, and whenever the method costs
-     * nothing (its price is 0 or the threshold is reached), so "free" never comes with a missing amount.
-     *
-     * @throws \InvalidArgumentException for a negative value, which is a logic error of the caller
-     */
-    public function missingToFreeFor(int $goodsGross): ?int
-    {
-        if (null === $this->freeFrom || 0 === $this->costFor($goodsGross)) {
-            return null;
-        }
-
-        return $this->freeFrom->gross() - $goodsGross;
     }
 
     public function id(): DeliveryMethodId
@@ -178,6 +156,11 @@ final class DeliveryMethod
         return $this->trackingUrlTemplate;
     }
 
+    public function kind(): DeliveryKind
+    {
+        return $this->kind;
+    }
+
     public function createdAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -200,13 +183,6 @@ final class DeliveryMethod
     {
         if ($activeMethods >= self::MAX_ACTIVE) {
             throw new DeliveryMethodLimitReached();
-        }
-    }
-
-    private static function assertGoods(int $goodsGross): void
-    {
-        if ($goodsGross < 0) {
-            throw new \InvalidArgumentException('The value of the goods cannot be negative.');
         }
     }
 }

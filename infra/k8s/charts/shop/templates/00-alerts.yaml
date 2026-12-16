@@ -64,8 +64,52 @@ spec:
           annotations:
             summary: "Wygaszanie zamówień po terminie nie powiodło się"
             description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (kubectl -n shop logs job/<job>), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
+        # The Job migrate of a release (the migrations of the database before the new version starts) failed for good: its retries
+        # (backoffLimit) are used up and the release stops (docs/features/ops-guards/spec.md, D4). The Job of the next release has
+        # another name (a hash of its settings), so the alert lasts until the failed Job is gone.
+        - alert: MigrationJobFailed
+          expr: |-
+            max by (namespace, job_name) (
+              kube_job_status_condition{namespace="{{ $ns }}", job_name=~"migrate-.*", condition="Failed", status="true"}
+            ) == 1
+          labels:
+            severity: critical
+          annotations:
+            summary: "Migracja bazy przy wdrożeniu nie powiodła się"
+            description: "Job migrate wdrożenia zakończył się błędem po wszystkich ponowieniach, więc nowa wersja nie wystartuje. Sprawdź log Joba (kubectl -n shop logs job/<job_name>), popraw migrację i wdroż ponownie albo cofnij wersję. Runbook: Eksploatacja."
+        # More than 5% of the responses of the API are 5xx for 5 minutes, while the API has at least 0.2 requests per second (D5):
+        # at the traffic of the demo a single error of a few requests is not an alert. Only the requests of clients: the server srv0
+        # (the probes of the kubelet have the server probes of the Caddyfile), and one handler, because Caddy counts a request once
+        # for every handler it passes (vars, subroute).
+        - alert: ApiErrorRate
+          expr: |-
+            (
+              sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", server="srv0", handler="vars", code=~"5.."}[5m]))
+              / sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", server="srv0", handler="vars"}[5m]))
+            ) > 0.05
+            and
+            sum by (job) (rate(caddy_http_request_duration_seconds_count{job="shop/api", server="srv0", handler="vars"}[5m])) >= 0.2
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "API odpowiada błędami 5xx"
+            description: "Ponad 5% odpowiedzi API to błędy 5xx od 5 minut. Sprawdź Sentry (projekt api) i logi poda api, a stan usług danych w make -C infra/k8s status."
     - name: shop-cluster
       rules:
+        # The memory of Redis (sessions of the store and the counters of the limiters) above 80% of maxmemory for 10 minutes (D2):
+        # with noeviction a full Redis refuses the writes, so new logins fail and the limiters let everything through.
+        - alert: RedisMemoryHigh
+          expr: |-
+            max by (job) (redis_memory_used_bytes{job="shop/redis"})
+            / max by (job) (redis_memory_max_bytes{job="shop/redis"} > 0)
+            > 0.8
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis zajmuje ponad 80% pamięci"
+            description: "Redis zajmuje ponad 80% maxmemory od 10 minut. Po zapełnieniu odrzuca zapisy (noeviction): nowe logowania w sklepie się nie udają, a limity żądań przestają działać. Sprawdź liczbę kluczy i zwiększ redis.maxmemory."
         # A used file system of the node: more than 85% (less than 15% available) for 10 minutes; the temporary and virtual file
         # systems (tmpfs, the overlays of the containers, ...) do not count.
         - alert: NodeDiskFull

@@ -10,6 +10,8 @@ final readonly class ProductEditImage
         public string $key,
         public string $alt,
         public ImageView $preview,
+        /** The `product` size, for the gallery of the preview of the panel. */
+        public ImageView $large,
     ) {
     }
 }

@@ -44,9 +44,16 @@ use Doctrine\ORM\Mapping as ORM;
 // The sort by the amount: (total_gross, id) and (status, total_gross, id), created CONCURRENTLY by the migration, which
 // the mapping cannot express.
 #[ORM\Index(name: 'ordering_order_total_gross_id_idx', columns: ['total_gross', 'id'])]
+// The filter by the payment state with either sort, of the orders not simply paid (Version20261214100100).
+#[ORM\Index(name: 'ordering_order_payment_state_placed_idx', columns: ['payment_state', 'placed_at', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
+#[ORM\Index(name: 'ordering_order_payment_state_total_idx', columns: ['payment_state', 'total_gross', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
+#[ORM\Index(name: 'ordering_order_payment_state_status_placed_idx', columns: ['payment_state', 'status', 'placed_at', 'id'], options: ['where' => "((payment_state)::text <> 'paid'::text)"])]
+#[ORM\Index(name: 'ordering_order_delivery_method_placed_idx', columns: ['delivery_method_id', 'placed_at', 'id'])]
 #[ORM\Index(name: 'ordering_order_status_total_gross_id_idx', columns: ['status', 'total_gross', 'id'])]
 // The rebuild of the hourly sales: the paid orders by the moment of their payment, created CONCURRENTLY by the migration.
 #[ORM\Index(name: 'ordering_order_paid_at_idx', columns: ['paid_at'], options: ['where' => '(paid_at IS NOT NULL)'])]
+// The rebuild of the refunds of the hourly sales: the completed refunds of cancellations, created CONCURRENTLY too.
+#[ORM\Index(name: 'ordering_order_refund_completed_at_idx', columns: ['refund_completed_at'], options: ['where' => '(refund_completed_at IS NOT NULL)'])]
 // The candidates of the retention of personal data: the real orders that still have them (docs/features/privacy/spec.md).
 #[ORM\Index(name: 'ordering_order_retention_idx', columns: ['placed_at', 'id'], options: ['where' => "((NOT demo) AND ((email)::text <> ''::text))"])]
 class OrderRecord
@@ -85,14 +92,15 @@ class OrderRecord
     #[ORM\Column(length: 12)]
     public string $phone;
 
-    #[ORM\Column(length: 100)]
-    public string $street;
+    /** The shipping address: null with a pickup point (the migration requires exactly one of the two). */
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $street = null;
 
-    #[ORM\Column(length: 6, options: ['fixed' => true])]
-    public string $postalCode;
+    #[ORM\Column(length: 6, nullable: true, options: ['fixed' => true])]
+    public ?string $postalCode = null;
 
-    #[ORM\Column(length: 60)]
-    public string $city;
+    #[ORM\Column(length: 60, nullable: true)]
+    public ?string $city = null;
 
     #[ORM\Column(length: 2, options: ['fixed' => true])]
     public string $country;
@@ -121,6 +129,31 @@ class OrderRecord
 
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     public ?int $discountGross = null;
+
+    /**
+     * The copy of the cart discount (R14): id, name, kind together; value and amount with a percent or an amount.
+     */
+    #[ORM\Column(type: 'guid', nullable: true)]
+    public ?string $cartPromotionId = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $cartPromotionName = null;
+
+    #[ORM\Column(length: 16, nullable: true)]
+    public ?string $cartPromotionKind = null;
+
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $cartPromotionValue = null;
+
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    public ?int $cartPromotionGross = null;
+
+    /** The copy of the free delivery promotion: id and name together. */
+    #[ORM\Column(type: 'guid', nullable: true)]
+    public ?string $freeDeliveryPromotionId = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    public ?string $freeDeliveryPromotionName = null;
 
     /**
      * The copy of the delivery method of the order (docs/features/delivery/spec.md, W11); none for an order placed
@@ -215,6 +248,13 @@ class OrderRecord
     public ?\DateTimeImmutable $pendingRefundDueAt = null;
 
     /**
+     * Order::paymentState(), written with every save of the order (never read back into it): the filter of the list
+     * by the payment state reads it on its partial indexes.
+     */
+    #[ORM\Column(length: 20)]
+    public string $paymentState;
+
+    /**
      * Other details for the invoice given at the placement (docs/features/invoicing/spec.md, D2), none without them;
      * the retention of personal data clears them.
      *
@@ -222,6 +262,14 @@ class OrderRecord
      */
     #[ORM\Column(type: Types::JSONB, nullable: true)]
     public ?array $billingDetails = null;
+
+    /**
+     * The copy of the pickup point (docs/features/checkout-delivery/spec.md, D9), none for an order to an address.
+     *
+     * @var array{code: string, name: string, street: string, postalCode: string, city: string, openingHours: string}|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $pickupPoint = null;
 
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]
@@ -242,6 +290,11 @@ class OrderRecord
     #[ORM\OrderBy(['position' => 'ASC'])]
     public Collection $statusChanges;
 
+    /** @var Collection<int, OrderDetailsChangeRecord> by position */
+    #[ORM\OneToMany(targetEntity: OrderDetailsChangeRecord::class, mappedBy: 'order', cascade: ['persist'])]
+    #[ORM\OrderBy(['position' => 'ASC'])]
+    public Collection $detailsChanges;
+
     /**
      * The returns change (the completion of the refund, the restock), so a refresh of the order (under its lock)
      * refreshes them too.
@@ -260,6 +313,7 @@ class OrderRecord
         $this->lines = new ArrayCollection();
         $this->deliveryShares = new ArrayCollection();
         $this->statusChanges = new ArrayCollection();
+        $this->detailsChanges = new ArrayCollection();
         $this->returns = new ArrayCollection();
     }
 }

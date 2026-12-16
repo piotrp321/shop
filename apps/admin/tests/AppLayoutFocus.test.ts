@@ -14,6 +14,9 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 // docs/features/admin-design/spec.md, „Dostępność”: the focus never falls to <body> after a change of page; „Standard
 // formularza i okien”: an action that moved to another route leaves the focus on the H1 of the new page.
 
+// The data of the promotions page "arrives" when a test says so, not after a time that a loaded host may overrun.
+const promotionsLoaded = ref(false);
+
 const page = (title: string, extra = "") => ({ template: `<div><h1 tabindex="-1">${title}</h1>${extra}</div>` });
 
 const form = page("Formularz", `<p id="saved" tabindex="-1">Zapisano.</p>`);
@@ -32,32 +35,35 @@ const routes = [
       // Targets of the menu that the tests do not visit.
       { path: "products/new", name: "product-new", component: page("Nowy produkt") },
       { path: "categories", name: "categories", component: page("Kategorie") },
-      { path: "prices", name: "prices", component: page("Ceny") },
       { path: "inventory", name: "inventory", component: page("Stany") },
+      { path: "filterable-parameters", name: "filterable-parameters", component: page("Parametry filtrowalne") },
       { path: "warehouses", name: "warehouses", component: page("Magazyny") },
+      { path: "stock-transfers", name: "stock-transfers", component: page("Przesunięcia") },
       { path: "discount-codes", name: "discount-codes", component: page("Kody") },
       { path: "delivery", name: "delivery", component: page("Dostawa") },
+      { path: "content/banners", name: "content-banners", component: page("Banery") },
+      { path: "content/home-sections", name: "content-sections", component: page("Sekcje") },
+      { path: "content/pages", name: "content-pages", component: page("Strony") },
+      { path: "reports/sales", name: "reports-sales", component: page("Sprzedaż") },
       { path: "settings", name: "shop-settings", component: page("Ustawienia sklepu") },
-      { path: "payment-refunds", name: "payment-refunds", component: page("Zwroty płatności") },
+      { path: "payment-refunds", name: "payment-refunds", component: page("Wpłaty do zwrotu") },
       { path: "invoices", name: "invoices", component: page("Faktury") },
       { path: "exports", name: "exports", component: page("Eksporty") },
       { path: "staff", name: "staff", component: page("Pracownicy") },
-      { path: "settings/login", name: "login-settings", component: page("Ustawienia logowania") },
+      { path: "roles", name: "roles", component: page("Role i uprawnienia") },
+      { path: "settings/login", name: "login-settings", component: page("Zasady logowania") },
       { path: "imports", name: "imports", component: page("Importy") },
       // A screen whose H1 has no tabindex of its own.
       { path: "orders", name: "orders", component: { template: "<div><h1>Zamówienia</h1></div>" } },
       { path: "return-requests", name: "return-requests", component: page("Zgłoszenia") },
+      { path: "reviews", name: "reviews", component: page("Opinie") },
       { path: "customers", name: "customers", component: { template: "<div><h1>Klienci</h1></div>" } },
       // The H1 shows only after the data has loaded.
       {
         path: "promotions",
         name: "promotions",
         component: {
-          setup() {
-            const loaded = ref(false);
-            onMounted(() => setTimeout(() => (loaded.value = true), 40));
-            return { loaded };
-          },
+          setup: () => ({ loaded: promotionsLoaded }),
           template: `<div><input id="field" /><h1 v-if="loaded" tabindex="-1">Promocje</h1></div>`,
         },
       },
@@ -82,8 +88,9 @@ describe("AppLayout: the focus after a change of page", () => {
 
   beforeEach(() => {
     clearLoginProblem();
+    promotionsLoaded.value = false;
     mocks.signoutRedirect.mockReset().mockResolvedValue(undefined);
-    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", roles: ["admin"] } });
+    mocks.get.mockReset().mockResolvedValue({ data: { id: "1", username: "admin", superAdmin: true, roles: [], permissions: [] } });
   });
 
   afterEach(() => {
@@ -202,6 +209,7 @@ describe("AppLayout: the focus after a change of page", () => {
     await flushPromises();
     expect(active()).toBe(document.querySelector("main"));
 
+    promotionsLoaded.value = true;
     await vi.waitFor(() => expect(active()).toBe(h1()));
     expect(h1().textContent).toBe("Promocje");
   });
@@ -214,7 +222,8 @@ describe("AppLayout: the focus after a change of page", () => {
     await flushPromises();
     const field = document.querySelector<HTMLElement>("#field")!;
     field.focus();
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    promotionsLoaded.value = true;
+    await flushPromises();
 
     expect(h1().textContent).toBe("Promocje");
     expect(active()).toBe(field);

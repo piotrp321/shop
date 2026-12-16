@@ -59,8 +59,8 @@ Decyzje użytkownika z 2026-12-05 (wariant D generatora):
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
 - **P1. Generator jako płaski moduł.** `DemoData` poza contextami (jak `PaymentSimulator`), z jedną warstwą Deptrac
-  z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`. Pisze tabele wszystkich modułów przez `COPY`
-  i SQL, bez importu klas contextów; reguły, które powtarza, pilnują testy kontraktu porównujące wynik generatora
+  z dostępem do `Native`, `Vendor`, `Shared_Infrastructure` i warstw Domain `Catalog`, `Pricing` i `Ordering` (P1a). Pisze tabele wszystkich modułów przez `COPY`
+  i SQL, bez agregatów i repozytoriów contextów; reguły, które powtarza, pilnują testy kontraktu porównujące wynik generatora
   z kodem modułów (testy nie podlegają Deptrac). Teksty pod regułą tekstu (`Text`) generator pisze
   z pominięciem domeny, więc testy kontraktu wymagają, żeby teksty słowników i wygenerowane (nazwy, opisy, osie,
   wartości wariantów, tekst alternatywny, kategorie, imię, ulica, miejscowość) były w postaci, którą reguła zachowuje.
@@ -83,7 +83,10 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
   z ostatnich 90 dni przed chwilą odniesienia; wariant z ruchami zaczyna okno ruchem bilansu otwarcia, starsze
   zamówienia nie mają ruchów (jak po archiwizacji). Aktywne rezerwacje zawsze. Stan leży w 100 magazynach
   (`MAG-001`…`MAG-100`), każdy wariant ze stanem w 1, 2 albo 3 z nich, z osobnym bilansem otwarcia w każdym
-  (`docs/features/warehouses/spec.md`, X2).
+  (`docs/features/warehouses/spec.md`, X2). Po ruchach zamówień ten sam krok dodaje 1000 przesunięć między magazynami
+  z ich ruchami (`docs/features/stock-transfers/spec.md`, „Dane demo”).
+- **Eksporty i importy CSV.** Na końcu przebiegu kilka zadań obu zakładek panelu, niezależnie od profilu
+  (`docs/features/csv-transfer/spec.md`, „Dane demo”).
 - **P5. Konta wyłączone.** Wygenerowani klienci i pracownicy są w Keycloaku wyłączeni (`enabled: false`) i bez
   poświadczeń: nie da się na nie zalogować ani zamówić dla nich resetu hasła (realm `shop` ma
   `resetPasswordAllowed`, a poczta Keycloaka w `prod` idzie przez Brevo). Istnieją jako tożsamości, na które wskazują
@@ -227,45 +230,117 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   w tej samej cenie albo z dopłatą za rozmiar; netto i VAT według reguły Pricing (`PriceBreakdown`), stawka z klasy
   podatkowej. Historia: wpis początkowy (źródło `seed`) przed pierwszym zamówieniem wariantu, u około 30% wariantów
   zmiana w ostatnich 90 dniach (źródło `staff`, aktor z wygenerowanych pracowników `admin`). Kilkadziesiąt
-  zakończonych promocji (każda do 1000 wariantów, okresy bez nakładania się na wariancie; P8). Cena wariantu
-  w chwili `t` (cena skuteczna) wynika z historii i promocji: ostatni wpis historii przed `t`, obniżony o promocję
-  trwającą w `t` (reguła `PromotionalPrice`).
+  zakończonych promocji katalogowych różnych rodzajów (procentowe i kwotowe, na warianty albo na kategorię; P8; rodzaje
+  i zasięg: `docs/features/promotions/spec.md`); promocje mogą się nakładać na wariancie. Cena wariantu
+  w chwili `t` (cena skuteczna) wynika z historii i promocji: ostatni wpis historii przed `t`, obniżony o najkorzystniejszą
+  promocję trwającą w `t` (reguły `PromotionalPrice` i `EffectivePrice`).
 - **Stany.** Stan fizyczny per wariant z rozkładu typu; około 8% wariantów bez stanu (poza wariantami z aktywnymi
   rezerwacjami).
 - **Klienci.** Imiona i nazwiska z list częstości GUS (dane.gov.pl, rejestr PESEL), z wagami; miasta z poprawnymi
   kodami pocztowymi i nazwy ulic ze słownika; telefon w formacie polskim; e-mail klienta
   `<imię>.<nazwisko>.<n>@example.(com|net|org)` bez polskich znaków (`n` to numer konta), gościa
   `<imię>.<nazwisko>.g<n>@example.(com|net|org)` (`n` to numer zamówienia). Klient w Keycloak (realm `shop`, e-mail
-  jest nazwą użytkownika) i jego zamówienia mają te same dane. Źródła i licencje słowników w `apps/api/fixtures/demo-data/CREDITS.md`.
-- **Pracownicy.** 500 kont w realmie `backoffice` (nazwa użytkownika `<imię>.<nazwisko>.<n>`): 10 `admin`,
-  200 `support`, 200 `warehouse`, 90 `marketing` (rola jest funkcją numeru konta); aktorzy historii z rolą, która pozwala na daną czynność
-  (`docs/features/order-management/spec.md`, P6: wysyłka i dostarczenie `admin` albo `warehouse`, anulowanie, zwrot
-  i rozliczenie zwrotu `admin` albo `support`; zmiana ceny `admin`).
+  jest nazwą użytkownika) i jego zamówienia mają te same dane. Około 35% klientów ma 2–3 adresy (pierwszy to adres osoby), a zamówienie idzie na jeden z nich, więc około 15% książek adresów ma więcej niż jeden adres; punkt odbioru i dane do faktury osoby są w adresie zamówienia, firma w mieście osoby. Książka adresów klienta (`demo-data:addresses`) ma każdy adres jego zamówień raz, adres ostatniego jako domyślny. Adresy losują osobne strumienie `Prng`, więc osoby i konta są takie jak bez nich (`GENERATOR_VERSION` osób zostaje, konta w Keycloak nie wymagają ponownego importu). Źródła i licencje słowników w `apps/api/fixtures/demo-data/CREDITS.md`.
+- **Pracownicy.** 500 kont w realmie `backoffice`, z planem działów (`StaffPlan`): dział tylko wybiera role sklepu
+  (`backoffice_role`), nie jest grupą. Na każde 500 numerów: administratorzy 5 (Administrator), zarząd 5 (Zarząd),
+  finanse 15 (Finanse; 20% także Zarząd), obsługa 135 (Obsługa klienta), magazyny 270 (Magazyn; 10% także Obsługa
+  klienta), katalog 40 (Redaktor katalogu; 15% także Marketing), marketing 30 (Marketing; 10% także Redaktor katalogu).
+  Część osób ma uprawnienia indywidualne (zbiory domknięte o `requires`, np. finanse 10% `customers.view` +
+  `customers.export`, obsługa 6% i marketing 20% `reports.sales.view`), około 4% kont (magazyny 12%) jest nieaktywnych.
+  Dział, role, uprawnienia indywidualne i aktywność są funkcją ziarna i numeru (strumień `Prng` `staff-plan`), nie
+  liczby kont. Nikt z wygenerowanych nie jest superadministratorem (rola realmu `admin`) ani nie ma innej roli realmu.
+  Nazwa użytkownika to `<pierwsza litera imienia>.<nazwisko>` bez polskich znaków, od drugiego wystąpienia z numerem
+  wystąpienia (`a.kowalski2`); konto ma imię i nazwisko, `enabled` według planu, bez poświadczeń i bez adresu e-mail.
+  Aktorzy historii mają uprawnienie czynności (nieaktywne konto też może być aktorem przeszłości): zmiana ceny
+  `pricing.prices.change`, wysyłka i dostarczenie `orders.fulfil`, przyjęcie zwrotu na stan `orders.restock`, anulowanie
+  `orders.cancel`, zwrot `orders.return`, rozliczenie zwrotu pieniędzy `finance.refunds.manage`, moderacja opinii
+  `catalog.reviews.moderate`. Generator nie zna klas Backoffice, więc te uprawnienia ról domyślnych są powtórzone
+  w `StaffPlan` i porównane z `DefaultStaffRoles` testem.
+- **Dostęp pracowników (`demo-data:staff-access`).** Krok skryptu generatora po opiniach zapisuje `COPY`
+  `backoffice_staff_role` (wiersz na rolę planu) i `backoffice_staff_access` (wiersz tylko przy uprawnieniach
+  indywidualnych, wersja 1) dla identyfikatorów kont (`DemoUuid`, jak w `demo-data:accounts`). Id ról wyszukuje po
+  nazwie w `backoffice_role` (role domyślne zakłada seed `backoffice:seed-demo`, który działa przed generatorem);
+  brak roli kończy krok błędem z jej nazwą i niczego nie zapisuje. Każdy przebieg zastępuje wiersze wygenerowanych
+  pracowników (po wersji 5 UUID: identyfikatory generatora to UUID v5, kont Keycloaka i seeda v4), więc inne ziarno,
+  liczba albo odcisk niczego nie zostawia; wiersze kont testowych i demo z seeda zostają.
+- **E-mail kont pracowników: brak.** Sprawdzone bez wysyłki (odczyt konfiguracji, bez żadnego żądania do Keycloaka
+  ani SMTP): realm `backoffice` ma `resetPasswordAllowed: true` i flow `reset-credentials` z krokiem wysyłki
+  (`reset-credential-email`), a na stronie logowania jest link „Nie pamiętasz hasła” (motyw `worf-panel`); wystarczy
+  podać nazwę użytkownika albo adres aktywnego konta, więc anonimowa osoba, znając wzór loginu `a.kowalski`, wywołuje
+  wysyłkę pod adres konta. SMTP realmu to lokalnie Mailpit, na serwerze Brevo z prawdziwym kluczem
+  (`shop.keycloak.smtp` w chartcie: `starttls`, login i klucz z sekretu), więc adres `…@sklep.example` oznaczałby próbę
+  doręczenia przez Brevo, której wynik (odrzucenie, odbicie, wpływ na reputację nadawcy) nie jest gwarancją
+  bezpieczeństwa i nie jest częścią zasad projektu. Pozostałe ścieżki poczty (`execute-actions-email` tylko
+  w `create-admin-keycloak.sh` i w przyszłych zaproszeniach STAFF-ADMIN, `verifyEmail: false`, brak wysyłki przy
+  tworzeniu i zmianie konta przez `partialImport`) wymagają działania osoby. Decyzja: konta generatora **bez adresu
+  e-mail**; „zapomniałem hasła” nie ma wtedy dokąd wysłać, a aktywne konta bez haseł i bez TOTP nie pozwalają się
+  zalogować (MFA bez zmian). Adresy `.example` można dodać dopiero po wyłączeniu resetu hasła w realmie.
 - **Zamówienia.** Okres 3 lat przed chwilą odniesienia (P7), ruch rosnący z miesiąca na miesiąc, sezonowość według
   działów (narty zimą, kajaki latem, szczyt w listopadzie i grudniu), pora dnia. Tylko produkty z ogona. Około 60%
   zamówień klientów, 40% gości; liczba zamówień klienta z rozkładu o długim ogonie (większość 1–3, nieliczni ponad
   50), część klientów bez zamówień. 1–4 linie, ilości 1–3, tylko warianty produktów opublikowanych przed złożeniem
   (szkice nigdy). Popularność wariantów z rozkładu Pareto (20% produktów to około 80% sprzedaży). Cena jednostkowa
-  linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji ma kopię promocji
-  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie według `LineAmounts`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
-  (zwrot należny po 14 dniach, rozliczony do 2 dni po terminie, jeśli to przed chwilą odniesienia), około 6% `cancelled` (nieopłacone po terminie, z historią
-  `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot rozliczany jak
-  zwrot); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
+  linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji katalogowej ma kopię promocji
+  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie przez `BasketQuote::allocate`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
+  (zwroty: punkt „Zwroty, zgłoszenia i wpłaty do zwrotu”), około 6% `cancelled` (nieopłacone po terminie, z historią
+  `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot należny po
+  14 dniach, rozliczony przez pracownika od godziny do 24 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
   zamówień i płatności są losowe (bezpieczny generator, nie z ziarna), bo ziarno jest publiczne, a złożenie zamówienia
   z tym samym kluczem idempotencji zwraca istniejące zamówienie.
   Około 10% zamówień z kodem rabatowym: kilkanaście historycznych kodów tworzy generator (zakończone, okresy zgodne
   z datami zamówień), kody z seeda nie są używane. Kwoty linii, rabatów i sum spełniają reguły Ordering
   (`LineAmounts`, `CHECK` w tabeli). Opłacone zamówienie ma płatność (`demo-transfer` albo `demo-card`, `succeeded`,
   ta sama kwota); zamówienie anulowane przez pracownika po opłaceniu ma zwrot zgodny z `refund_check`.
-  Zwrot jest całkowity, wierszem `ordering_order_return` (numer 1, pracownik zwrotu), a płatność do zwrotu po anulowaniu
-  zostaje w zamówieniu; podsumowanie oczekujących płatności (`pending_refund_*`) to kwota i termin nierozliczonej.
-- **Zgłoszenia** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny strumień `Prng` (`return-request`),
-  więc zamówienia są takie same jak bez nich. Każde zwrócone zamówienie ma przyjęte zgłoszenie wszystkich sztuk,
-  zgłoszone 1–5 dni przed zwrotem (nie wcześniej niż godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`;
-  około 4% pozostałych dostarczonych w oknie samoobsługi względem chwili odniesienia ma zgłoszenie jednej sztuki,
-  około 40% z nich odrzucone przez pracownika (jeśli przed chwilą odniesienia), reszta otwarta. Około 30% to reklamacje
-  (z powodem i opisem), poza oknem 14 dni zawsze reklamacja. Zgłoszenie ma `demo = true` (retencja pomija opis),
-  stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora, bo nikt go nie powtórzy.
+  Zwrot po anulowaniu zostaje w zamówieniu, zwroty towaru są wierszami `ordering_order_return`; podsumowanie
+  oczekujących zwrotów (`pending_refund_*`) to suma nierozliczonych i najwcześniejszy ich termin.
+  Stan płatności zamówienia (`payment_state`) to ten, który wyprowadza `Order::paymentState()`: `refund_pending`, gdy
+  jakikolwiek zwrot (anulowania albo zwrotu towaru) nie jest rozliczony; inaczej `awaiting` dla `new` (generator nie
+  tworzy takich), `unpaid` dla niezapłaconego, `paid` bez zwrotu, `refunded` dla anulowanego albo zwróconego w całości,
+  `partially_refunded` dla zamówienia ze zwrotem części sztuk. Generator liczy go z tych samych danych co wiersze zamówienia (`OrderGenerator::paymentStateOf`),
+  a test sprawdza zgodność z agregatem. Linia zamówienia ma `sku` wariantu z katalogu generatora (kopia przy
+  złożeniu, jak w `PlaceOrder`).
+- **Dostawa zamówień.** Każde zamówienie ma metodę dostawy skopiowaną jak w `PlaceOrder` (`delivery_method_id`,
+  `delivery_method_name`, `delivery_tracking_url_template`, `delivery_net/vat/gross`, wiersze
+  `ordering_order_delivery_vat`) z metod `apps/api/fixtures/delivery-methods.yaml` według ich udziału `orderShare` w tym pliku (względny; obecnie
+  65 „Kurier standardowy”, 15 „Kurier ekspresowy”, 8 „Kurier ekspresowy – dostawa w dniu zamówienia”, 12 „Odbiór
+  w punkcie”; nieaktywna metoda ma udział 0, inaczej generator odrzuca plik). Identyfikator metody to identyfikator, który sklep ma dla tej nazwy w `delivery_method` (panel filtruje
+  po nim zamówienia; `delivery:seed-demo` biegnie przed krokiem zamówień), a bez metod w bazie UUID v5 z ziarna
+  i pozycji w pliku. Koszt to cena metody, a 0 od progu `freeFromGross` liczonego od towarów po promocjach katalogowych,
+  przed kodem (jak wycena Pricing; darmowa dostawa nie ma udziałów), podzielony na stawki VAT towarów po rabatach
+  przez `DeliveryCostSplit`; wchodzi do sum zamówienia, kwoty płatności, zwrotu po anulowaniu i zwrotu towaru (dostawa wraca
+  ze zwrotem, który zamyka wszystkie sztuki) oraz do faktury. Zamówienie do punktu odbioru nie ma adresu
+  dostawy (`street`, `postal_code`, `city` puste, `ordering_order_destination_check`), ma kopię punktu w `pickup_point`
+  (`code`, `name`, `street`, `postalCode`, `city`, `openingHours`: wygenerowany punkt w mieście i z kodem pocztowym
+  kontaktu, kod z trzech liter miasta i numeru) oraz dane do faktury (`billing_details`: osoba z imieniem i adresem
+  kontaktu, albo firma, patrz niżej), jak wymaga kasa (D12 w `docs/features/checkout-delivery/spec.md`). Około 10% kont
+  to firmy (każde ich zamówienie, także kurierskie, ma tę samą firmę w `billing_details`: nazwa ze słownika w kodzie,
+  NIP z poprawną sumą kontrolną, adres w mieście kontaktu), a około 10% zamówień gości ma własną firmę (założenie demo,
+  nie dane rynkowe; zasady: D14 w `docs/features/invoicing/spec.md`). Firmę losują osobne strumienie `Prng`
+  (`account-company`, `guest-company`, `CompanyBuyers`), więc osoby, konta, zamówienia i dostawy są takie, jak bez nich. Wysłane, dostarczone i zwrócone
+  zamówienie metody z szablonem śledzenia ma numer przesyłki (`PL` i 12 cyfr, zgodny z `TrackingNumber`), pozostałe
+  nie. Losowania dostawy mają osobny strumień `Prng` (`order-delivery`), więc nie przesuwają żadnego innego losowania
+  zamówienia; wartości zależne od sumy zamówienia (sumy, kwota płatności i zwrotu, odcisk żądania) zmieniają się
+  o koszt dostawy. Zmiana nie dotyczy losowania osób ani kont, więc `GENERATOR_VERSION` osób zostaje, a konta
+  w Keycloak nie wymagają ponownego importu.
+- **Zwroty, zgłoszenia i wpłaty do zwrotu** (`docs/features/post-sale/spec.md`, „Generator danych demo”): osobny
+  strumień `Prng` (`return-request`) ze stałą liczbą losowań na zamówienie, więc zamówienia są takie same jak bez nich.
+  Każdy zwrot ma przyjęte zgłoszenie tych samych sztuk, zgłoszone od godziny do 5 dni przed zwrotem (nie wcześniej niż
+  godzinę po dostarczeniu), a zwrot wskazuje je w `request_id`; zgłoszenie, którego paczka jeszcze nie wróciła przed
+  chwilą odniesienia, jest otwarte. Zamówienie zwrócone wraca w całości jednym zwrotem albo (około 30%) najpierw
+  częścią sztuk, a w połowie z nich resztą 2–40 dni później; ostatni zwrot zamyka zamówienie (`returned`, historia
+  `staff`). Około 4% pozostałych dostarczonych w oknie samoobsługi ma zgłoszenie jednej sztuki: decyzja od godziny do
+  4 dni po zgłoszeniu (około 20% od 5 do 60 dni, więc część reklamacji przekracza termin odpowiedzi, a przy chwili
+  odniesienia część czeka po terminie), około 40%
+  odrzuconych, reszta przyjęta ze zwrotem tej sztuki (zamówienie zostaje `delivered`); decyzja po chwili odniesienia
+  zostawia zgłoszenie otwarte. Około 30% to reklamacje (z powodem i opisem), poza oknem 14 dni zawsze reklamacja.
+  Zgłoszenie ma `demo = true` (retencja pomija opis), stały klucz idempotencji z `DemoUuid` i odcisk z identyfikatora,
+  bo nikt go nie powtórzy. Zwrot ma kwotę reguły `Order::refundOf()` (wartość sztuk zwróconych po nim mniej przed nim,
+  z dostawą w zwrocie zamykającym), termin 14 dni, rozliczenie przez pracownika od godziny do 24 dni po zwrocie
+  (późniejsze od chwili odniesienia zostaje do wykonania, więc część czeka po terminie) i w około 95% przyjęcie na stan przez magazyniera od 2 godzin
+  do 4 dni po zwrocie (sztuki zwrotu, reklamacja bez sztuk), jeśli to przed chwilą odniesienia. Płatności do zwrotu
+  (`payment_payment.refund_required_reason`): około 25% zamówień wygasłych bez płatności ma wpłatę po terminie
+  (`paid_after_deadline`), około 1% opłaconych drugą wpłatę drugim dostawcą (`duplicate`), oznaczone do zwrotu przy
+  wpłacie i rozliczone od godziny do 30 dni później, jeśli to przed chwilą odniesienia (późniejsze czekają na zwrot).
 - **Historia działań.** Zmiany statusów z aktorem (`customer` przy złożeniu, `system` przy opłaceniu i wygaśnięciu, `staff`
   przy wysyłce, dostarczeniu, anulowaniu i zwrocie), w kolejności i czasie zgodnym z kolumnami zamówienia.
 
@@ -290,7 +365,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   3. zakończone promocje i historyczne kody rabatowe (`demo-data:promotions`; potrzebuje tylko kategorii i seedów,
      nie produktów w tabelach: plan promocji wynika z ziarna, więc krok produktów wylicza go sam);
   4. konta w Keycloak: osobna operacja `demo-data:accounts`, której skrypt generatora nie woła (sekcja „Konta w Keycloak”);
-  5. zamówienia z liniami, historią statusów, płatnościami i użyciami kodów;
+     role i uprawnienia indywidualne pracowników w bazie sklepu zapisuje krok `demo-data:staff-access` (po opiniach);
+  5. zamówienia z liniami (z SKU), dostawą (udziały VAT), stanem płatności, historią statusów, płatnościami i użyciami kodów;
   6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach generatora (sekcja „Stany po zamówieniach”);
   7. sekwencja numerów zamówień (`setval` za cały zakres numerów generatora, czyli za pierwszym numerem plus liczbą
      zamówień profilu; nigdy wstecz);
@@ -299,6 +375,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      statystyk `catalog_product`). Rekordy stanów robi krok 6.
   9. faktury i korekty zwrotów zamówień generatora: jedno przejście SQL po zamówieniach (`demo-data:invoices`, sekcja
      „Dokumenty”).
+  10. opinie o produktach z dostarczonych zamówień klientów i oceny produktów z opublikowanych opinii: jedno przejście
+     SQL po zamówieniach (`demo-data:reviews`, `docs/features/reviews/spec.md`, „Dane demo”).
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
@@ -306,7 +384,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
   (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
-  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), czekanie na zdjęcia, `ANALYZE`
+  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), opinie (krok 10), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
@@ -339,7 +417,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`,
   `pricing_discount_code_usage`, `ordering_order_return` i `ordering_return_request` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
-  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` (krok 9, SQL) i sekwencję
+  `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL), `invoicing_invoice` i `invoicing_billing_profile` (krok 9, SQL), `review_product_review` i `review_product_rating` (krok 10, SQL) i sekwencję
   `ordering_order_number_seq` (krok 7, `setval`). Nie pisze tabel znaczników e-maili (`ordering_*_notification`, `invoicing_invoice_notification`), `payment_webhook_event`, tabel symulatora płatności,
   `catalog_category_redirect`, outboxu ani kolejek.
 
@@ -363,6 +441,11 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
   bierze losowo od 3 do 6 parametrów zestawu (w kolejności zestawu) i jedną wartość każdego. Nazwa parametru nie jest nazwą
   osi wariantów typu (bez względu na wielkość liter): sprawdza to ładowanie słownika (błąd z nazwą typu i parametru)
   i `DictionariesTest`.
+- **Parametry filtrowalne** (`docs/features/es-index/spec.md`, D3): każda nazwa parametru słowników i seeda jest na
+  globalnej liście parametrów filtrowalnych Catalog (`catalog_filterable_parameter`), więc indeks ma tokeny `attrs`
+  wszystkich parametrów danych demo. Listę pisze seed katalogu (`DemoCatalogLoader`) i krok `demo-data:categories`
+  (`CatalogLoader::prepareFilterableParameters`, `INSERT … ON CONFLICT DO NOTHING` po kluczu nazwy, więc nazwa już
+  zapisana przez seed zostaje w swojej formie). Lista nie zależy od profilu ani od liczby procesów.
 - **SKU** (`VariantCodes::sku`): numer produktu (indeks + 1) dopełniony zerami do 8
   cyfr, `-` i numer wariantu (pozycja + 1), np. `00001235-3`. Zaczyna się cyfrą (SKU z seeda literą, więc zbiory są
   rozłączne), ma do 40 znaków alfabetu SKU i jest unikalny z konstrukcji, bez odczytów z bazy. Wiersze jednej części
@@ -417,14 +500,21 @@ Krok 9 (`demo-data:invoices`; `docs/features/invoicing/spec.md`, D14) to SQL po 
 transakcji, tylko dla zamówień generatora (zakres numerów jak w kroku 6, `demo`) wysłanych (także dostarczonych
 i zwróconych), które nie mają jeszcze dokumentu:
 - faktura każdego takiego zamówienia: wystawiona w chwili wysyłki, z datą sprzedaży (dzień wysyłki w Warszawie),
-  sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienia generatora nie mają innych danych do
-  faktury), linią na linię zamówienia i sumami według stawek w kolejności pierwszego wystąpienia; netto sumy liczy
-  reguła `PriceBreakdown` (połówki w górę, na liczbach całkowitych);
-- korekta każdego zwrotu: zwroty generatora są całkowite, więc korekta, wystawiona w chwili zwrotu, ma każdą linię
-  i sumę faktury z przeciwnym znakiem (D7), przyczynę „Zwrot towaru”, a faktura ma wersję, którą daje jej korekta (2);
-- `demo`, KSeF `off`, bez zdarzeń i e-maili.
-Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (porównuje je z agregatem `InvoiceStepTest`;
-korekta z wynikiem korekty do zera, czyli zwrotu całości).
+  sprzedawcą z ustawień sklepu, nabywcą z kontaktu i adresu zamówienia (zamówienie do punktu odbioru nie ma adresu
+  dostawy: adres nabywcy to adres z jego `billing_details`; zamówienie z firmą w `billing_details` ma nabywcę firmę
+  z NIP, też w `buyer_nip`), linią na linię zamówienia, po nich linią „Dostawa: <metoda>”
+  na każdy udział dostawy (jedna sztuka za brutto udziału, od najwyższej stawki; darmowa dostawa nie ma linii) i sumami
+  według stawek w kolejności pierwszego wystąpienia, z dostawą w stawce swojego udziału; netto sumy liczy reguła
+  `PriceBreakdown` (połówki w górę, na liczbach całkowitych), więc suma faktury to suma zamówienia z dostawą;
+- korekta każdego zwrotu, wystawiona w chwili zwrotu, jak `Invoice::correctReturn()` (D7): zwrócone sztuki linii
+  z przeciwnym znakiem (brutto linii to wartość sztuk zwróconych po zwrocie mniej przed nim), linie dostawy w zwrocie
+  zamykającym, a w każdej stawce brutto zwrotu i VAT pozostałego po zwrocie brutto mniej VAT pozostałego przed nim;
+  przyczyna „Zwrot towaru”, numeracja w kolejności zwrotów, a faktura ma wersję, którą dają jej korekty (jedna każda);
+- `demo`, bez zdarzeń i e-maili; stan KSeF według reguł sklepu (D14 w `docs/features/invoicing/spec.md`): `off` przed
+  1.04.2026 (Europe/Warsaw), `accepted` po nim, korekta ma stan swojej faktury; krok pisze też zapamiętane dane do faktury
+  (`invoicing_billing_profile`) kont-firm.
+Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (`InvoiceStepTest` porównuje je z dokumentami
+`IssueInvoiceForOrder` i `CorrectInvoiceForReturn`, także dla zwrotów częściowych i kolejnych).
 
 Numeracja: seria to rodzaj i miesiąc wystawienia w Warszawie. Krok najpierw robi `ANALYZE` zamówień, linii
 i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia przechodzą w pętle po całych tabelach), liczy
@@ -454,14 +544,27 @@ kodem 1 i listą naruszeń, gdy:
   albo zamówienie `paid` nie ma aktywnej rezerwacji;
 - suma linii zamówienia minus rabat plus koszt dostawy (`delivery_gross`) różni się od sumy zamówienia, sumy netto,
   VAT i brutto linii z `delivery_net`, `delivery_vat` i `delivery_gross` różnią się od sum zamówienia, opłacone
-  zamówienie nie ma płatności z tą kwotą albo zamówienie z kodem nie ma użycia kodu (wygenerowane zamówienia nie mają
-  metody dostawy, ich dostawa to 0);
+  zamówienie nie ma płatności z tą kwotą albo zamówienie z kodem nie ma użycia kodu;
+- dostawa zamówienia (`delivery_*`) nie jest sumą jego udziałów w `ordering_order_delivery_vat` (darmowa dostawa nie ma
+  udziałów) albo udział ma stawkę, której nie ma żadna linia;
+- zamówienie generatora nie ma metody dostawy, albo jego punkt odbioru, adres dostawy, dane do faktury i numer przesyłki
+  nie pasują do metody i statusu: zamówienie do punktu ma kopię punktu ze wszystkimi sześcioma polami, dane do faktury
+  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy z NIP); numer przesyłki
+  ma tylko wysłane zamówienie metody z szablonem i ma kształt `TrackingNumber` (jego brak weryfikator pomija, bo pracownik
+  może go dodać albo usunąć);
+- zwrot po anulowaniu zamówienia generatora nie jest jego sumą brutto z dostawą, albo suma zwrotów towaru nie jest
+  wartością zwróconych sztuk według `Order::refundOf()` (z dostawą, gdy zamówienie jest `returned`);
+- `payment_state` zamówienia różni się od tego, co wyprowadzają jego status, płatność i zwroty (niezrealizowany zwrot daje
+  `refund_pending`, potem `awaiting`, `unpaid`, `paid`, `refunded`, `partially_refunded`: reguła `Order::paymentState()`
+  na kolumnach);
+- linia zamówienia generatora nie ma `sku` swojego wariantu z `catalog_product_variant` (pracownik może zmienić SKU
+  wariantu później, więc sprawdzenie dotyczy tylko zakresu generatora);
 - cena jednostkowa linii różni się od ceny skutecznej wariantu w chwili złożenia albo linia w okresie promocji nie ma
   jej kopii;
 - zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
   być dowolnego klienta);
 - zamówienie generatora wysłane do chwili odniesienia nie ma jednej faktury swojej sumy, zwrócone nie ma korekty zwrotu,
-  która oddaje zwrot, albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
+  która oddaje zwrot, dokument ma stan KSeF inny niż wynika z jego daty (D14), albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
   (zamówienia wysłane i zwrócone później dostają dokumenty od Invoicing z kolejki; tych sprawdzeń nie ma `--scoped`).
 W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych profilach deterministyczną próbkę
 (jedno zamówienie na `zamówienia / 100000`, według indeksu); zgodność bieżącej ceny z historią obejmuje wszystkie
@@ -494,7 +597,7 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora zmieniająca losowanie osób albo nowy lub odtworzony Keycloak; przy niezmienionym zbiorze przebieg niczego
   nie zmienia, ale czyta całą listę członków. Zamówienia wskazują konta po identyfikatorach wyliczonych z ziarna,
   więc po zmianie ziarna albo profilu generowanie sklepu i uzgodnienie kont wykonuje się z tymi samymi opcjami.
-- Polecenie tworzy pracowników (realm `backoffice`, z rolą) i klientów (realm `shop`) przez REST administratora
+- Polecenie tworzy pracowników (realm `backoffice`, bez ról realmu, aktywnych według planu) i klientów (realm `shop`) przez REST administratora
   Keycloaka (`partialImport`, `ifResourceExists=SKIP`, paczki po 2000, 4 strumienie), z identyfikatorem wyliczonym.
   Eksperyment na Keycloak 26.6.0 z Postgresem: identyfikator z importu zostaje, około 770 kont/s na komputerze
   użytkownika (1 mln w około 22 min).
@@ -503,9 +606,11 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   4 strumieniach trwa dłużej niż 5 s. Limit bezczynności żądania to 120 s, limit całego żądania 300 s (parametry
   `app.demo_data.keycloak_idle_timeout` i `app.demo_data.keycloak_max_duration` w `config/services.yaml`), więc
   zawieszony Keycloak nadal kończy polecenie błędem.
-- Konta wyłączone i bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
+- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka i login administratora z opcji albo zmiennych
   (`DEMO_DATA_KEYCLOAK_URL`, domyślnie `http://keycloak:8080`; login domyślnie `admin` jak w compose i Jobie
-  `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami polecenia
+  `keycloak-config`). Hasło administratora pochodzi wyłącznie ze zmiennej `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu:
+  opcji w wierszu poleceń nie ma, bo argument jest widoczny na liście procesów; bez zmiennej polecenie kończy się błędem
+  bez zmian i bez wypisania wartości. Nazwy realmów są opcjami polecenia
   (domyślnie `shop` i `backoffice`).
 - **Własność (W1).** W każdym realmie generator zakłada (jeśli jej nie ma) grupę `demo-data-generated` z atrybutem
   opisu „konta generatora danych demo; nie dodawaj do niej innych kont”. Każde konto generatora należy do tej grupy od
@@ -515,8 +620,8 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generator nie używa (Keycloak 26 domyślnie nie przechowuje atrybutów spoza profilu użytkownika, a realmów nie
   zmieniamy). Członkostwo nadaje wyłącznie generator; konto dodane do grupy ręcznie generator uzna za swoje.
 - **Identyfikator niesie dane.** Identyfikator konta to UUID v5 z przestrzeni nazw i klucza `customer:<odcisk>:<n>`
-  albo `staff:<odcisk>:<n>`, gdzie odcisk to skrót słowników osób i reguły ról. Rola pracownika jest funkcją samego
-  `n` (stały cykl 10 `admin` / 200 `support` / 200 `warehouse` / 90 `marketing` na każde 500 numerów), nie liczby kont.
+  albo `staff:<odcisk>:<n>`, gdzie odcisk to skrót słowników osób i planu pracowników (`GENERATOR_VERSION` osób to `people-2`; odcisk pracowników `staffFingerprint()` dodaje plan, więc jego zmiana nie zmienia identyfikatorów klientów). Dział, role
+  i aktywność pracownika są funkcją samego `n` (cykl 500 numerów), nie liczby kont.
   Ten sam identyfikator oznacza więc zawsze te same dane, a zamówienia liczą `customer_id` tą samą funkcją.
 - **Reconciliacja (W1).** Każde uruchomienie polecenia robi to samo, niezależnie od poprzedniego przebiegu (inna
   przestrzeń nazw, liczba kont albo odcisk, przerwany krok, paczka odrzucona w połowie importu):
@@ -551,7 +656,12 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora. Endpoint, nazwa bucketu i klucze są w pliku użytkownika poza repo (domyślnie
   `~/.config/shop/demo-photos.env`, zmienne `DEMO_PHOTOS_*`); narzędzia czytają go bez wypisywania wartości. Testy i CI
   biorą zdjęcia lokalne (`--local-photos`) i dostępu nie potrzebują.
-- **Pobieranie.** Krok zdjęć każdego profilu pobiera archiwum przez osobny filesystem Flysystem
+- **Pobieranie.** Krok zdjęć każdego profilu najpierw sprawdza rozmiar archiwum w buckecie (HEAD, bez czytania pliku) względem
+  limitu z manifestu (liczba plików × (blok nagłówka tar + 2 MiB zaokrąglone do bloku) + koniec archiwum, `PhotoPoolLoader::archiveLimit`;
+  większe archiwum: błąd bez pobrania i bez zmian w Garage i bazie, także w `--preflight`); limit działa też w trakcie
+  transferu (klient HTTP puli ma `on_progress`, `PhotoTransferLimit`: rozmiar z `Content-Length` albo przyjęte bajty ponad
+  limit przerywają żądanie, zanim adapter S3 zapisze całość do `php://temp`), a `demo-data:photos:check --archive` odmawia
+  archiwum ponad ten sam limit i usuwa je przed wysłaniem na R2; potem pobiera archiwum przez osobny filesystem Flysystem
   (adapter AsyncAws S3, już w zależnościach) z danymi odczytu ze zmiennych `DEMO_PHOTOS_*`, sprawdza SHA-256 każdego
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest

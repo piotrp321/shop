@@ -57,6 +57,20 @@
             "http",
             "https"
           ]
+        },
+        "storeSubdomain": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?)?$",
+          "not": {
+            "enum": [
+              "admin",
+              "api",
+              "auth",
+              "img",
+              "files"
+            ]
+          },
+          "description": "Subdomain of the store; empty: the store is served at the domain itself."
         }
       }
     },
@@ -89,7 +103,8 @@
             "api",
             "store",
             "admin",
-            "elasticsearch"
+            "elasticsearch",
+            "keycloak"
           ],
           "properties": {
             "api": {
@@ -105,6 +120,10 @@
               "pattern": "^(sha256:[0-9a-f]{64})?$"
             },
             "elasticsearch": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "keycloak": {
               "type": "string",
               "pattern": "^(sha256:[0-9a-f]{64})?$"
             },
@@ -149,6 +168,9 @@
               },
               "elasticsearch": {
                 "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "keycloak": {
+                "pattern": "^sha256:[0-9a-f]{64}$"
               }
             }
           }
@@ -166,7 +188,6 @@
         "postgres",
         "redis",
         "rabbitmq",
-        "keycloak",
         "garage",
         "imgproxy",
         "mailpit",
@@ -366,7 +387,11 @@
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
               "EXPORTER_DB_PASSWORD",
               "REDIS_PASSWORD",
-              "BACKOFFICE_API_CLIENT_SECRET"
+              "BACKOFFICE_API_CLIENT_SECRET",
+              "ELASTIC_PASSWORD",
+              "ELASTICSEARCH_PASSWORD",
+              "ELASTICSEARCH_EXPORTER_PASSWORD",
+              "KEYCLOAK_ACCOUNTS_CLIENT_SECRET"
             ],
             "additionalProperties": {
               "type": "string",

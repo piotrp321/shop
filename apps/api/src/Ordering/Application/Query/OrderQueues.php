@@ -16,6 +16,9 @@ final readonly class OrderQueues
         public ?BoundedCount $awaitingPayment,
         public ?BoundedCount $pendingRefunds,
         public ?BoundedCount $overdueRefunds,
+        public ?BoundedCount $returnRequests = null,
+        /** The complaints of returnRequests past the term of their answer (ComplaintAnswerDeadline). */
+        public ?BoundedCount $overdueComplaints = null,
     ) {
     }
 }

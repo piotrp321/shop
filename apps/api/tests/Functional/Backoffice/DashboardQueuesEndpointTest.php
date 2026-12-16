@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
+use App\Tests\Integration\Invoicing\InvoicingFixture;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -27,8 +33,9 @@ use Zenstruck\Foundry\Test\Factories;
 final class DashboardQueuesEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
 
-    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds'];
+    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds', 'pendingReviews', 'rejectedInKsef', 'returnRequests', 'overdueComplaints'];
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -46,6 +53,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         StoredPaymentFixture::noPayments($this->connection);
         $this->connection->executeStatement('DELETE FROM inventory_stock_movement');
         $this->connection->executeStatement('DELETE FROM inventory_stock_item');
+        $this->connection->executeStatement('DELETE FROM review_product_review');
     }
 
     /**
@@ -55,19 +63,22 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     {
         $count = static fn (int $value): array => ['value' => $value, 'capped' => false];
 
-        yield 'admin' => [['admin'], [
+        yield 'admin' => [[DefaultStaffRoles::ADMINISTRATOR], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
-            'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2),
+            'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
+            'rejectedInKsef' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
-        yield 'support' => [['support'], [
-            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2),
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE], [
+            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2), 'rejectedInKsef' => $count(2),
+            'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
-        yield 'warehouse' => [['warehouse'], [
-            'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2),
+        yield 'warehouse' => [[DefaultStaffRoles::WAREHOUSE], [
+            'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
-        yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2)]];
-        yield 'support and marketing' => [['support', 'marketing'], [
-            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2),
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING], ['productsWithoutImages' => $count(2), 'pendingReviews' => $count(2)]];
+        yield 'support and marketing' => [[DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::MARKETING], [
+            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2), 'pendingReviews' => $count(2),
+            'rejectedInKsef' => $count(2), 'returnRequests' => $count(2), 'overdueComplaints' => $count(1),
         ]];
     }
 
@@ -80,7 +91,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     {
         $this->seed();
 
-        $body = $this->dashboard(TestTokenFactory::staff($roles));
+        $body = $this->dashboard(self::staffWithRoles($roles));
 
         $expected = array_fill_keys(self::QUEUES, null);
         foreach ($visible as $queue => $count) {
@@ -97,10 +108,10 @@ final class DashboardQueuesEndpointTest extends WebTestCase
             <<<'SQL'
                 INSERT INTO ordering_order (
                     id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency,
-                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, version
+                    total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, payment_state, version
                 )
                 SELECT gen_random_uuid(), 'R-9'||n, 'new', 'guest', NULL, substr(md5('t'||n)||md5('u'||n), 1, 43), 'a'||n||'@example.com', 'Jan Kowalski',
-                       '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000, 'many-'||n, repeat('a', 64), now(), now() + interval '30 minutes', 1
+                       '+48600100200', 'Długa 1', '00-950', 'Warszawa', 'PL', 'PLN', 1000, 0, 1000, 'many-'||n, repeat('a', 64), now(), now() + interval '30 minutes', 'awaiting', 1
                 FROM generate_series(1, 1001) n
                 SQL,
         );
@@ -123,7 +134,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
             'INSERT INTO inventory_stock_item (variant_id, product_id, physical, reserved, version, updated_at) SELECT gen_random_uuid(), gen_random_uuid(), 3, 0, 1, now() FROM generate_series(1, 1000)',
         );
 
-        $queues = $this->dashboard(TestTokenFactory::staff(['warehouse']))['queues'];
+        $queues = $this->dashboard(self::staffWithRoles([DefaultStaffRoles::WAREHOUSE]))['queues'];
 
         self::assertIsArray($queues);
         self::assertSame(['value' => 1000, 'capped' => false], $queues['lowStockVariants']);
@@ -133,7 +144,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     {
         $this->seed();
 
-        $catalog = $this->dashboard(TestTokenFactory::staff(['support']))['catalog'];
+        $catalog = $this->dashboard(self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE]))['catalog'];
 
         self::assertSame(['productCount' => ['value' => 3, 'estimated' => true], 'categoryCount' => 2], $catalog);
     }
@@ -176,6 +187,19 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         BackofficeOrderFixture::order($this->connection, 'returned', '-3 days', 'R-100007', refundDueAt: self::at('+5 days'));
         BackofficeOrderFixture::order($this->connection, 'returned', '-20 days', 'R-100008', refundDueAt: self::at('-6 days'), refundCompletedAt: self::at('-5 days'));
         $delivered = BackofficeOrderFixture::order($this->connection, 'delivered', '-10 days', 'R-100009');
+        // Two requests waiting for a decision, one a complaint past the term of its answer, and one decided.
+        foreach ([['submitted', 'withdrawal', '-1 hour'], ['submitted', 'complaint', '-30 days'], ['rejected', 'complaint', '-30 days']] as $sequence => [$status, $kind, $submittedAt]) {
+            $id = (string) Uuid::v7();
+            $decided = 'submitted' !== $status;
+            $this->connection->insert('ordering_return_request', [
+                'id' => $id, 'order_id' => $delivered, 'sequence' => $sequence + 1, 'kind' => $kind,
+                'reason' => 'complaint' === $kind ? 'damaged' : null, 'description' => 'complaint' === $kind ? 'Ekran pękł po tygodniu' : null,
+                'lines' => json_encode([['variantId' => (string) Uuid::v7(), 'quantity' => 1]], \JSON_THROW_ON_ERROR),
+                'submitted_at' => self::at($submittedAt), 'idempotency_key' => 'key-'.$id, 'request_fingerprint' => str_repeat('a', 64), 'status' => $status,
+                'decided_at' => $decided ? self::at('-1 day') : null, 'decided_by_staff_id' => $decided ? 'kc-staff-1' : null, 'decided_by_username' => $decided ? 'anna' : null,
+                'rejection_reason' => $decided ? 'Ślady używania' : null,
+            ]);
+        }
         StoredPaymentFixture::payment($this->connection, $delivered, refund: ['duplicate', self::at('-1 hour')]);
         StoredPaymentFixture::payment($this->connection, $delivered, refund: ['order_cancelled', self::at('-2 hours')]);
         StoredPaymentFixture::payment($this->connection, $delivered, refund: ['paid_after_deadline', self::at('-3 hours')], completion: [self::at('-1 hour'), 'anna', null]);
@@ -188,7 +212,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
             );
         }
 
-        $categories = new DoctrineCategoryRepository($this->entityManager);
+        $categories = new DoctrineCategoryRepository($this->entityManager, new SystemClock());
         $products = new DoctrineProductRepository($this->entityManager);
         $sport = CategoryFactory::createOne(['name' => 'Sport']);
         $categories->save($sport);
@@ -198,6 +222,23 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         $products->save(ProductFactory::createOne(['mainCategory' => $shoes]), null, null, new \DateTimeImmutable());
         $products->save(ProductFactory::createOne(['mainCategory' => $sport]), null, null, new \DateTimeImmutable());
         $this->connection->executeStatement('ANALYZE catalog_product');
+
+        // Two reviews waiting for moderation and one published.
+        foreach (['pending', 'pending', 'approved'] as $status) {
+            $this->connection->executeStatement(
+                "INSERT INTO review_product_review (id, product_id, customer_id, author_name, rating, status, submitted_at, moderated_at, moderated_by) VALUES (?, ?, 'kc-customer', 'Jan K.', 5, ?, now(), ?, ?)",
+                [(string) Uuid::v7(), (string) Uuid::v7(), $status, 'pending' === $status ? null : self::at('now'), 'pending' === $status ? null : 'kc-staff'],
+            );
+        }
+
+        // Two documents rejected in KSeF and one never sent (their orders are shipped: in no queue of the orders).
+        $commands = self::getContainer()->get('command.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $commands);
+        foreach (['rejected', 'rejected', 'off'] as $state) {
+            $orderId = InvoicingFixture::shippedOrder($this->connection);
+            $commands->dispatch(new IssueInvoiceForOrder($orderId));
+            $this->connection->executeStatement('UPDATE invoicing_invoice SET ksef_status = ? WHERE order_id = ?', [$state, $orderId]);
+        }
     }
 
     private static function at(string $relative): string

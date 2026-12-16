@@ -42,6 +42,29 @@ const removeButton = (row: number) => rows()[row]!.querySelector<HTMLElement>("[
 const addButton = () => document.body.querySelector<HTMLElement>("[data-testid=add-images]")!;
 
 describe("ProductImages", () => {
+  describe("the dropzone", () => {
+    it("adds the files dropped on it like the chosen ones, none when the limit is reached", async () => {
+      const added: File[][] = [];
+      const file = new File(["x"], "a.png", { type: "image/png" });
+      const drop = async (canAddMore: boolean) => {
+        const host = mount(ProductImages, {
+          attachTo: document.body,
+          props: { images: [], entries: [], canAddMore, readOnly: false, errorsAt: () => [], errors: [], onAdd: (files: File[]) => added.push(files) },
+        });
+        const event = new Event("drop", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "dataTransfer", { value: { files: [file] } });
+        document.body.querySelector("[data-testid=dropzone]")!.dispatchEvent(event);
+        await flushPromises();
+        host.unmount();
+      };
+
+      await drop(true);
+      await drop(false);
+
+      expect(added).toEqual([[file]]);
+    });
+  });
+
   describe("after removing an image (#250 F8)", () => {
     it("puts the focus on the remove button of the image that took its place", async () => {
       mountSection();

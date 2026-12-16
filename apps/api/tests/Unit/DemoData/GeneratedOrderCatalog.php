@@ -10,6 +10,7 @@ use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Catalog\ProductSpec;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PriceTimeline;
+use App\DemoData\Pricing\PromotionIndex;
 use App\DemoData\Pricing\PromotionPlanner;
 use App\DemoData\Profile\RunContext;
 
@@ -30,7 +31,7 @@ final class GeneratedOrderCatalog
         $dictionaries = new Dictionaries($directory);
         $generator = new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
         $prices = new PriceGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->staff, new PersonDictionaries($directory));
-        $byVariant = PromotionPlanner::byVariant(PromotionPlanner::forRun($dictionaries, $context)->plan());
+        $byVariant = PromotionIndex::of(PromotionPlanner::forRun($dictionaries, $context)->plan(), $dictionaries, $context->namespace);
 
         for ($part = 0; $part < $context->productParts(); ++$part) {
             foreach ($generator->part($part) as $spec) {

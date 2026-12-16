@@ -4,24 +4,34 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Pricing;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\SystemClock;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Price\VariantPriceRepository;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineVariantPriceRepository;
+use App\Pricing\Infrastructure\SystemClock as PricingSystemClock;
 use App\Tests\Factory\CategoryFactory;
+use App\Tests\Factory\PriceHistoryRecordFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Pricing\InterleavingVariantPriceRepository;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Unit\Pricing\FixedPricingClock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,6 +46,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class ChangePriceEndpointTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use RequiredKeyViolationsTrait;
 
     private const string UNKNOWN_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -109,6 +120,91 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertSame([], $this->history($variantId));
     }
 
+    public function testAVariantWithoutAPriceGetsItsFirstOneInAnActiveCategoryPromotionAndTheExistingOneStaysLocked(): void
+    {
+        $category = CategoryFactory::createOne();
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
+        $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => TaxClassCode::PrintedBook]);
+        new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
+        $variantId = $product->variants()->toList()[0]->id()->toString();
+        new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Książki -20%',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable('-1 day'),
+            new \DateTimeImmutable('+1 day'),
+            [],
+            \App\Pricing\Domain\Promotion\CategoryId::fromString($category->id()->toString()),
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
+        ));
+        $this->entityManager->clear();
+
+        $this->put($variantId, ['gross' => 5000, 'version' => null]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['gross_amount' => 5000, 'version' => 1], $this->storedPrice($variantId));
+        $snapshot = $this->currentPrice($variantId);
+        self::assertSame([5000, 4000, 'Książki -20%'], [$snapshot->regularGross, $snapshot->gross, $snapshot->promotion?->name], 'the new variant is in the promotion of its category');
+
+        $this->put($variantId, ['gross' => 6000, 'version' => 1]);
+
+        self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $this->assertProblem(409)['type']);
+        self::assertSame(['gross_amount' => 5000, 'version' => 1], $this->storedPrice($variantId));
+    }
+
+    /**
+     * A promotion "from now" planned at S.6 starts at S+1; a raise at S.9 is written at S (cut to the second, never
+     * rounded up into the promotion), a change at S+1.2 is locked, and the Omnibus price of the promotion is the
+     * lowest price before S+1, so the raise in its last second is no false reduction.
+     */
+    public function testAPriceChangedInTheSecondAPromotionFromNowIsPlannedIsThePriceBeforeItsStart(): void
+    {
+        $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 10000, 500);
+        $s = new \DateTimeImmutable('@'.(time() - 3600));
+        PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $variantId, 'changedAt' => $s->modify('-40 days'), 'grossAmount' => 10000]);
+        new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Od teraz',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            null,
+            $s->modify('+5 days'),
+            [VariantId::fromString($variantId)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            $s->modify('+600 milliseconds'),
+        ));
+        $this->entityManager->clear();
+        $this->client->disableReboot();
+        $clock = new FixedPricingClock('@'.$s->getTimestamp().'.900000');
+        self::getContainer()->set(PricingSystemClock::class, $clock);
+
+        $this->put($variantId, ['gross' => 12000, 'version' => 1]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(
+            [$s->format('Y-m-d H:i:sP'), $s->modify('+1 second')->format('Y-m-d H:i:sP')],
+            [
+                $this->storedMoment('SELECT max(changed_at) FROM pricing_price_history WHERE variant_id = ?', [$variantId], $s),
+                $this->storedMoment('SELECT starts_at FROM pricing_promotion WHERE name = ?', ['Od teraz'], $s),
+            ],
+        );
+
+        $clock->now = new \DateTimeImmutable('@'.($s->getTimestamp() + 1).'.200000');
+        $this->put($variantId, ['gross' => 13000, 'version' => 2]);
+
+        self::assertSame('tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion', $this->assertProblem(409)['type']);
+        $snapshot = $this->currentPrice($variantId, true);
+        // 20% of the raised 12000; the 30 days before S+1 held 10000 and, for their last second, 12000.
+        self::assertSame([12000, 9600, 10000, true], [$snapshot->regularGross, $snapshot->gross, $snapshot->promotion?->lowestPriorGross, $snapshot->promotion?->discountShown]);
+    }
+
     public function testTheActorOfTheHistoryEntryComesFromTheTokenNeverFromTheBody(): void
     {
         $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
@@ -131,7 +227,7 @@ final class ChangePriceEndpointTest extends WebTestCase
      */
     public static function rolesOtherThanAdmin(): iterable
     {
-        yield 'all roles but admin' => [['marketing', 'support', 'warehouse']];
+        yield 'all roles but admin' => [[DefaultStaffRoles::MARKETING, DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::WAREHOUSE]];
     }
 
     /**
@@ -142,7 +238,7 @@ final class ChangePriceEndpointTest extends WebTestCase
     {
         $variantId = $this->pricedVariant(TaxClassCode::PrintedBook, 5490, 500);
 
-        $this->put($variantId, ['gross' => 5990, 'version' => 1], TestTokenFactory::staff($roles));
+        $this->put($variantId, ['gross' => 5990, 'version' => 1], self::staffWithRoles($roles));
 
         $this->assertProblem(403);
         self::assertSame(['gross_amount' => 5490, 'version' => 1], $this->storedPrice($variantId));
@@ -151,7 +247,7 @@ final class ChangePriceEndpointTest extends WebTestCase
 
     public function testAuthorizationIsCheckedBeforeTheBodyAndTheVariant(): void
     {
-        $this->put(self::UNKNOWN_VARIANT, ['gross' => 'garbage'], TestTokenFactory::staff(['marketing']));
+        $this->put(self::UNKNOWN_VARIANT, ['gross' => 'garbage'], self::staffWithRoles([DefaultStaffRoles::MARKETING]));
 
         $this->assertProblem(403);
     }
@@ -390,7 +486,7 @@ final class ChangePriceEndpointTest extends WebTestCase
     private function variant(TaxClassCode $taxClass): string
     {
         $category = CategoryFactory::createOne();
-        new DoctrineCategoryRepository($this->entityManager)->save($category);
+        new DoctrineCategoryRepository($this->entityManager, new SystemClock())->save($category);
         $product = ProductFactory::createOne(['mainCategory' => $category, 'taxClass' => $taxClass]);
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
@@ -410,8 +506,18 @@ final class ChangePriceEndpointTest extends WebTestCase
     private function promotion(string $variantId, string $startsAt, string $endsAt): void
     {
         new DoctrinePromotionRepository($this->entityManager)->save(Promotion::plan(
-            PromotionId::fromString(Uuid::v7()->toRfc4122()), 'Jesień', PercentOff::of(20), new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt),
-            [VariantId::fromString($variantId)], null, new \DateTimeImmutable('-30 days'),
+            PromotionId::fromString(Uuid::v7()->toRfc4122()),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable($startsAt),
+            new \DateTimeImmutable($endsAt),
+            [VariantId::fromString($variantId)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('-30 days'),
         ));
         $this->entityManager->clear();
     }
@@ -495,5 +601,27 @@ final class ChangePriceEndpointTest extends WebTestCase
         self::assertIsArray($schema['properties']);
 
         self::assertEqualsCanonicalizing(array_keys($schema['properties']), array_keys($object), $schemaName.' keys must match the schema.');
+    }
+
+    private function currentPrice(string $variantId, bool $withLowestPriorPrice = false): \App\Pricing\Application\Query\PriceSnapshot
+    {
+        $bus = self::getContainer()->get('query.bus');
+        self::assertInstanceOf(\Symfony\Component\Messenger\MessageBusInterface::class, $bus);
+        $snapshots = $bus->dispatch(new \App\Pricing\Application\Query\GetCurrentPrices([$variantId], $withLowestPriorPrice))->last(\Symfony\Component\Messenger\Stamp\HandledStamp::class)?->getResult();
+        self::assertIsArray($snapshots);
+        self::assertInstanceOf(\App\Pricing\Application\Query\PriceSnapshot::class, $snapshots[0] ?? null);
+
+        return $snapshots[0];
+    }
+
+    /**
+     * @param list<string> $parameters
+     */
+    private function storedMoment(string $sql, array $parameters, \DateTimeImmutable $in): string
+    {
+        $stored = $this->connection->fetchOne($sql, $parameters);
+        self::assertIsString($stored);
+
+        return new \DateTimeImmutable($stored)->setTimezone($in->getTimezone())->format('Y-m-d H:i:sP');
     }
 }

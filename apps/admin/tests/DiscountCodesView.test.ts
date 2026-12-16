@@ -1,11 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import { Select } from "@/components/ui/select";
 import { SEARCH_DEBOUNCE_MS } from "@/discount-codes/useDiscountCodeList";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import DiscountCodesView from "@/views/DiscountCodesView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -28,6 +29,9 @@ function item(text: string, overrides: Partial<Code> = {}): Code {
     usageLimit: 100,
     activeUses: 3,
     enabled: true,
+    combinesWithCatalog: true,
+    combinesWithCart: false,
+    combinesWithFreeDelivery: true,
     status: "planned",
     version: 1,
     ...overrides,
@@ -44,10 +48,10 @@ function queries(): Record<string, unknown>[] {
   return mocks.get.mock.calls.map(([, options]) => (options as { params: { query: Record<string, unknown> } }).params.query);
 }
 
-async function mountView(roles: StaffMe["roles"] = ["admin"], path = "/discount-codes") {
+async function mountView(roles: string[] = ["admin"], path = "/discount-codes") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -112,26 +116,28 @@ describe("DiscountCodesView", () => {
     expect(first.get("[data-testid=code-link]").attributes("href")).toBe("/discount-codes/id-WITAJ10");
     expect(first.get("[data-testid=code-discount]").text()).toBe("10%");
     expect(first.get("[data-testid=code-minimum]").text()).toBe("—");
-    expect(first.get("[data-testid=code-period]").text()).toBe("11.11.2026, 00:00:00 – 21.11.2026, 00:00:00");
+    expect(first.get("[data-testid=code-starts]").text()).toBe("11.11.202600:00");
+    expect(first.get("[data-testid=code-ends]").text()).toBe("21.11.202600:00");
     expect(first.get("[data-testid=code-uses]").text()).toBe("3 / 100");
     expect(first.get("[data-testid=code-status]").text()).toBe("Aktywny");
     const second = rows[1]!;
     expect(second.get("[data-testid=code-discount]").text().replace(/\s/g, " ")).toBe("50,00 zł");
     expect(second.get("[data-testid=code-minimum]").text().replace(/\s/g, " ")).toBe("300,00 zł");
-    expect(second.get("[data-testid=code-period]").text()).toBe("11.11.2026, 00:00:00 – bez końca");
+    expect(second.get("[data-testid=code-ends]").text()).toBe("bez końca");
     expect(second.get("[data-testid=code-uses]").text()).toBe("7 (bez limitu)");
     expect(second.get("[data-testid=code-status]").text()).toBe("Wygasły");
   });
 
-  it("has the columns Kod, Rabat, Minimum, Okres, Użycia and Status, and the minimum and the period as lines of the cell Kod below 1024 px", async () => {
+  it("has the columns Kod, Rabat, Minimum, Początek, Koniec, Użycia and Status, and the minimum and the dates as lines of the cell Kod below 1024 px", async () => {
     serve({ "": { items: [item("MINUS50", { kind: "amount", value: 5000, minimumOrderGross: 30000, endsAt: null })], next: null } });
     wrapper = await mountView();
 
     const headers = wrapper.findAll("th[scope=col]").map((header) => header.text());
-    expect(headers).toEqual(["Kod", "Rabat", "Minimum", "Okres", "Użycia", "Status", "Akcje"]);
+    expect(headers).toEqual(["Kod", "Rabat", "Minimum", "Początek", "Koniec", "Użycia", "Status", "Akcje"]);
     const row = wrapper.get("[data-testid=discount-code-row]");
     expect(row.get("[data-testid=line-minimum]").text().replace(/\s/g, " ")).toBe("Minimum: 300,00 zł");
-    expect(row.get("[data-testid=line-period]").text()).toBe("Okres: 11.11.2026, 00:00:00 – bez końca");
+    expect(row.get("[data-testid=line-starts]").text()).toBe("Początek: 11.11.2026, 00:00");
+    expect(row.get("[data-testid=line-ends]").text()).toBe("Koniec: bez końca");
   });
 
   it.each([
@@ -334,7 +340,7 @@ describe("DiscountCodesView", () => {
   });
 
   describe("roles", () => {
-    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as StaffMe["roles"][][])(
+    it.each([[["admin"]], [["marketing"]], [["support", "marketing"]]] as string[][][])(
       "offers adding a discount code and editing a row to the roles %j",
       async (roles) => {
         serve({ "": { items: [item("A")], next: null } });
@@ -348,7 +354,7 @@ describe("DiscountCodesView", () => {
       },
     );
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as StaffMe["roles"][][])(
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]], [[]]] as string[][][])(
       "does not offer adding or editing to the roles %j, who still see the list and open a code by its link",
       async (roles) => {
         serve({ "": { items: [item("A")], next: null } });
@@ -374,7 +380,7 @@ describe("DiscountCodesView", () => {
       expect(wrapper.get("[data-testid=csv-export-status]").text()).toContain("Eksport dodany do kolejki.");
     });
 
-    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as StaffMe["roles"][][])("is not there for %j", async (roles) => {
+    it.each([[["support"]], [["warehouse"]], [["support", "warehouse"]]] as string[][][])("is not there for %j", async (roles) => {
       serve({ "": { items: [item("A")], next: null } });
       wrapper = await mountView(roles);
 

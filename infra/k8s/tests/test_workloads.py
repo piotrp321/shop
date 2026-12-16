@@ -98,13 +98,14 @@ class WorkloadsTest(unittest.TestCase):
         for image in third_party:
             self.assertRegex(image, r"^[^@\s]+:[^@\s:/]+" + DIGEST + "$")
         tags = {image.split("@")[0] for image in third_party}
-        for image in compose_images() - {"curlimages/curl:8.18.0"}:
+        for image in compose_images() - {"curlimages/curl:8.24.0"}:
             self.assertIn(image, tags)
-        self.assertIn("alpine:3.22", tags)
-        # Elasticsearch is the image of its Dockerfile, which compose builds too: the official image is not in the chart.
+        self.assertIn("alpine:3.25", tags)
+        # Elasticsearch and Keycloak are the images of their Dockerfiles, which compose builds too: the official images are not in the chart.
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
-        self.assertEqual([], [image for image in used if "docker.elastic.co" in image])
-        self.assertEqual({"api", "store", "admin", "elasticsearch", "profiler"}, {image.split("/")[-1].split(":")[0] for image in own})
+        self.assertRegex(compose_service("keycloak"), r"\n    build:\n      context: \./infra/keycloak\n")
+        self.assertEqual([], [image for image in used if "docker.elastic.co" in image or "quay.io/keycloak" in image])
+        self.assertEqual({"api", "store", "admin", "elasticsearch", "keycloak", "profiler"}, {image.split("/")[-1].split(":")[0].split("@")[0] for image in own})
 
     def test_every_image_of_ci_is_pinned_but_ours_which_smoke_imports_by_tag(self):
         for workload in of_kind("ci", "Deployment", "StatefulSet", "Job", "CronJob"):
@@ -122,6 +123,26 @@ class WorkloadsTest(unittest.TestCase):
             container = containers(by_logical(case, "StatefulSet")["elasticsearch"])[0]
             self.assertEqual(image, container["image"], case)
             self.assertEqual(policy, container["imagePullPolicy"], case)
+
+    def test_keycloak_runs_the_image_built_from_its_dockerfile(self):
+        for case, image, policy in (
+            # By the digest alone: a deployment that did not change Keycloak must not restart it (Recreate).
+            ("prod", f"ghcr.io/piotrp321/shop/keycloak@{DIGESTS['keycloak']}", "IfNotPresent"),
+            ("ci", f"shop-smoke/keycloak:{REVISION}", "Never"),
+        ):
+            container = containers(by_logical(case, "Deployment")["keycloak"])[0]
+            self.assertEqual(image, container["image"], case)
+            self.assertEqual(policy, container["imagePullPolicy"], case)
+
+    def test_elasticsearch_has_security_on_and_its_probe_authenticates_without_a_password_in_the_arguments(self):
+        for case in ("prod", "ci", "load"):
+            container = containers(by_logical(case, "StatefulSet")["elasticsearch"])[0]
+            env = {e["name"]: e.get("value") for e in container["env"]}
+            self.assertEqual("true", env["xpack.security.enabled"], case)
+            self.assertEqual("false", env["xpack.security.http.ssl.enabled"], case)
+            command = container["readinessProbe"]["exec"]["command"]
+            self.assertIn('-u "exporter:$ELASTICSEARCH_EXPORTER_PASSWORD"', command[-1], case)
+            self.assertIn("ELASTICSEARCH_EXPORTER_PASSWORD", env, case)
 
     def test_nothing_installs_plugins_when_a_pod_starts(self):
         for case in ("prod", "ci"):
@@ -166,6 +187,28 @@ class WorkloadsTest(unittest.TestCase):
             self.assertIn(f"grep -q '^php {' '.join(compose)}'", probe, name)
             # The healthcheck of compose waits for the same line.
             self.assertIn(f"grep -q '^php {' '.join(compose)}'", compose_service(name), name)
+
+    def test_the_api_and_the_store_are_restarted_when_hung_and_nothing_else(self):
+        """Startup and liveness only for the API and the store (docs/features/ops-guards/spec.md, D10), on the path of their readiness, which
+        checks no dependency; the workers and the panel have none."""
+        deployments = by_logical("prod", "Deployment")
+        for name in ("api", "store", "store-checkout"):
+            container = containers(deployments[name])[0]
+            path, port = container["readinessProbe"]["httpGet"]["path"], container["readinessProbe"]["httpGet"]["port"]
+            self.assertIn(path, ("/health", "/favicon.ico"), name)
+            for probe in ("startupProbe", "livenessProbe"):
+                self.assertEqual((path, port), (container[probe]["httpGet"]["path"], container[probe]["httpGet"]["port"]), f"{name} {probe}")
+            liveness = container["livenessProbe"]
+            self.assertGreaterEqual(liveness["periodSeconds"] * liveness["failureThreshold"], 120, name)
+            # An overloaded API answered /health in up to 20 s (overload-protection, E2): a slow answer is not a failure.
+            self.assertGreater(liveness["timeoutSeconds"], 20, name)
+        # The probes of the API go to the server probes of the Caddyfile, outside the metrics of srv0 that ApiErrorRate reads.
+        self.assertEqual(8081, containers(deployments["api"])[0]["livenessProbe"]["httpGet"]["port"])
+        self.assertRegex((FRANKENPHP / "Caddyfile").read_text(), r"(?m)^\tservers :8081 \{\n\t\tname probes$")
+        for name in (*WORKERS, "admin"):
+            for container in containers(deployments[name]):
+                self.assertNotIn("livenessProbe", container, name)
+                self.assertNotIn("startupProbe", container, name)
 
     def test_the_workers_consume_every_transport_but_failed(self):
         """A transport of messenger.yaml that no worker consumes would never be handled: the test fails for it, in the chart and in compose."""

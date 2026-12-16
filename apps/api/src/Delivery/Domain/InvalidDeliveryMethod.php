@@ -18,10 +18,16 @@ final class InvalidDeliveryMethod extends \DomainException implements InvalidInp
     public const string FREE_FROM = 'freeFromGross';
     public const string POSITION = 'position';
     public const string TRACKING_URL_TEMPLATE = 'trackingUrlTemplate';
+    public const string KIND = 'kind';
 
     private function __construct(public readonly string $field, string $message)
     {
         parent::__construct($message);
+    }
+
+    public static function kind(): self
+    {
+        return new self(self::KIND, 'Wybierz rodzaj dostawy: kurier albo punkt odbioru.');
     }
 
     public static function nameRequired(): self

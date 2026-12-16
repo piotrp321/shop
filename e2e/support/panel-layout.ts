@@ -8,8 +8,11 @@ export const viewports = {
   reflow: { width: 320, height: 640 },
 } as const;
 
-/** The rules every screen of the panel has to pass (WCAG 2.2 AA). */
+/** The rule set used for the panel (WCAG 2.2 AA) minus `PANEL_DISABLED_RULES`. */
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** Axe rules disabled for the panel: it does not have to meet WCAG contrast (docs/adr/ui-reference-templates.md). */
+export const PANEL_DISABLED_RULES = ["color-contrast"];
 
 /** Waits until the fonts are loaded and the animations of dialogs, drawers and menus are over, so a measurement sees the final state. */
 export async function settle(page: Page): Promise<void> {
@@ -98,7 +101,19 @@ export async function expectControlsReachable(page: Page, root: Locator | null):
         covered: rect.height > innerHeight || tooltip ? false : hit === null || !(item.contains(hit) || hit.contains(item)),
       };
     });
-    if (state === null || visited.has(state.n)) continue;
+    if (state === null) continue;
+    // The tooltip of the focused control (it names the control by its `aria-describedby` once it is open and placed) wraps and fits
+    // the window by itself (#576); a tooltip cut off at the edge hides the name that the button shows only there.
+    const tooltip = await page.evaluate(async () => {
+      // The tooltip opens a moment after the focus, so the wait comes before the control is asked for it.
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const id = document.activeElement?.getAttribute("aria-describedby");
+      if (!id) return null;
+      const box = document.getElementById(id)?.closest("[data-reka-popper-content-wrapper]")?.getBoundingClientRect();
+      return box && box.width > 0 && (box.left < -0.5 || box.right > innerWidth + 0.5) ? `${Math.round(box.left)}..${Math.round(box.right)}` : null;
+    });
+    if (tooltip !== null) problems.push(`${state.label}: its tooltip is not wholly in the window (${tooltip})`);
+    if (visited.has(state.n)) continue;
     visited.add(state.n);
     if (state.ownerN !== null) visited.add(state.ownerN);
     if (!state.inWindow) problems.push(`${state.label} is not wholly in the window (${state.rect})`);

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Demo;
 
 use App\Pricing\Application\Command\DiscountCodeTerms;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
@@ -26,7 +28,7 @@ final readonly class DemoDiscountCodeList
     private array $codes;
 
     /**
-     * @param list<array{code: string, kind: DiscountKind, value: int, minimumOrderGross: int|null, startsInDays: int, endsInDays: int|null}> $codes in order
+     * @param list<array{code: string, kind: DiscountKind, value: int, minimumOrderGross: int|null, startsInDays: int, endsInDays: int|null, usageLimit?: int|null, enabled?: bool}> $codes in order
      *
      * @throws \InvalidArgumentException on an empty list, a repeated code, an offset out of range or a code the
      *                                   domain would refuse (format, value, minimum, period)
@@ -39,7 +41,10 @@ final readonly class DemoDiscountCodeList
 
         $list = [];
         $seen = [];
-        foreach ($codes as ['code' => $text, 'kind' => $kind, 'value' => $value, 'minimumOrderGross' => $minimum, 'startsInDays' => $startsInDays, 'endsInDays' => $endsInDays]) {
+        foreach ($codes as $entry) {
+            ['code' => $text, 'kind' => $kind, 'value' => $value, 'minimumOrderGross' => $minimum, 'startsInDays' => $startsInDays, 'endsInDays' => $endsInDays] = $entry;
+            $usageLimit = $entry['usageLimit'] ?? null;
+            $enabled = $entry['enabled'] ?? true;
             foreach (['startsInDays' => $startsInDays, 'endsInDays' => $endsInDays] as $field => $days) {
                 if (null !== $days && abs($days) > self::MAX_DAYS) {
                     throw new \InvalidArgumentException(\sprintf('The %s of the demo discount code "%s" must be within %d days.', $field, $text, self::MAX_DAYS));
@@ -56,9 +61,9 @@ final readonly class DemoDiscountCodeList
                     $minimum,
                     $origin->modify(\sprintf('%+d days', $startsInDays)),
                     null === $endsInDays ? null : $origin->modify(\sprintf('%+d days', $endsInDays)),
-                    null,
+                    $usageLimit,
                 );
-                DiscountCode::create(DiscountCodeId::fromString(Uuid::v7()->toRfc4122()), $code, $terms->value, $terms->minimumOrder, $terms->period, $terms->usageLimit, true, null, $origin);
+                DiscountCode::create(DiscountCodeId::fromString(Uuid::v7()->toRfc4122()), $code, $terms->value, $terms->minimumOrder, $terms->period, $terms->usageLimit, $enabled, Combinations::defaultsFor(DiscountType::Code), null, $origin);
             } catch (InvalidDiscountCode $e) {
                 throw new \InvalidArgumentException(\sprintf('The demo discount code "%s" is invalid: %s', $text, $e->getMessage()), 0, $e);
             }
@@ -67,7 +72,7 @@ final readonly class DemoDiscountCodeList
                 throw new \InvalidArgumentException(\sprintf('The demo discount code "%s" is listed twice.', $code->toString()));
             }
             $seen[$code->toString()] = true;
-            $list[] = new DemoDiscountCode($code->toString(), $kind, $value, $minimum, $startsInDays, $endsInDays);
+            $list[] = new DemoDiscountCode($code->toString(), $kind, $value, $minimum, $startsInDays, $endsInDays, $usageLimit, $enabled);
         }
         $this->codes = $list;
     }

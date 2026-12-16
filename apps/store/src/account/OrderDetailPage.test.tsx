@@ -8,6 +8,15 @@ import { detail, ORDER_ID } from "./test-support";
 
 vi.mock("@/api/client", () => ({ loadCustomerOrder: vi.fn(), loadOrderInvoices: vi.fn(async () => ({ status: "ok", data: [] })) }));
 vi.mock("@/checkout/navigate", () => ({ navigateTo: vi.fn() }));
+vi.mock("./OrderReturnRequests", () => ({
+  // The section of a delivered order stands in for a submitted request: its button runs the refresh of the page.
+  OrderReturnRequests: ({ order, onSubmitted }: { order: { status: string }; onSubmitted: () => Promise<void> }) =>
+    order.status === "delivered" ? (
+      <button type="button" onClick={() => void onSubmitted()}>
+        Zgłoszenie wysłane
+      </button>
+    ) : null,
+}));
 
 const FAILED = "Nie udało się wczytać zamówień. Spróbuj ponownie.";
 const NOT_FOUND = "Nie znaleźliśmy zamówienia.";
@@ -35,7 +44,7 @@ describe("the order detail", () => {
     await act(async () => {});
 
     expect(loadCustomerOrder).toHaveBeenCalledWith(ORDER_ID);
-    expect(screen.getByRole("heading", { level: 1, name: "Zamówienie R-100001" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Zamówienie R-100001" })).toBeTruthy();
     expect(screen.getByTestId("order-status").textContent).toBe("Opłacone");
 
     const lines = within(screen.getByRole("list", { name: "Pozycje zamówienia" })).getAllByRole("listitem");
@@ -58,6 +67,18 @@ describe("the order detail", () => {
     expect(address.textContent).toContain("00-950 Warszawa");
   });
 
+  it("shows the pickup point of an order collected there instead of an address", async () => {
+    const pickupPoint = { code: "WAW-001", name: "Punkt Centrum", street: "ul. Prosta 1", postalCode: "00-001", city: "Warszawa", openingHours: "pn–pt 8–20" };
+    vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ shippingAddress: null, pickupPoint })));
+    await renderPage();
+
+    const point = screen.getByRole("group", { name: "Punkt odbioru" });
+    expect(point.textContent).toContain("Punkt Centrum (WAW-001)");
+    expect(point.textContent).toContain("00-001 Warszawa");
+    expect(point.textContent).toContain("pn–pt 8–20");
+    expect(screen.queryByRole("group", { name: "Adres dostawy" })).toBeNull();
+  });
+
   it("shows the values of the lines before the discount, the line of the code and the totals after it", async () => {
     const base = detail();
     vi.mocked(loadCustomerOrder).mockResolvedValue(
@@ -78,7 +99,7 @@ describe("the order detail", () => {
     expect(within(lines[0]).getByTestId("line-total").textContent).toMatch(/399,98/);
     expect(within(lines[1]).getByTestId("line-total").textContent).toMatch(/20,00/);
     const code = screen.getByTestId("order-discount");
-    expect(code.textContent).toMatch(/^Kod WITAJ10: −/);
+    expect(code.textContent).toMatch(/^Kod WITAJ10−/);
     expect(code.textContent).toMatch(/40,00/);
     expect(screen.getByTestId("total-net").textContent).toMatch(/292,70/);
     expect(screen.getByTestId("total-vat").textContent).toMatch(/67,28/);
@@ -97,6 +118,25 @@ describe("the order detail", () => {
     vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail()));
     await renderPage();
     expect(screen.queryByTestId("order-delivery")).toBeNull();
+  });
+
+  it("shows the cart promotion and the free delivery promotion of the order as lines of their own, apart from the code", async () => {
+    vi.mocked(loadCustomerOrder).mockResolvedValue(
+      ok(
+        detail({
+          cartPromotion: { name: "Rabat od 300 zł", kind: "percent", value: 10, amountGross: 3000 },
+          freeDelivery: { name: "Darmowa dostawa od 200 zł", kind: "free_delivery", value: null, amountGross: null },
+          discount: { code: "WITAJ10", kind: "percent", value: 10, amountGross: 4000 },
+          delivery: { methodName: "Kurier standardowy", gross: 0 },
+        }),
+      ),
+    );
+    await renderPage();
+
+    expect(screen.getByTestId("order-cart-promotion").textContent).toMatch(/^Rabat od 300 zł−30,00/);
+    expect(screen.getByTestId("order-discount").textContent).toMatch(/^Kod WITAJ10−40,00/);
+    expect(screen.getByTestId("order-free-delivery").textContent).toBe("Darmowa dostawa od 200 zł");
+    expect(screen.getByTestId("order-delivery").textContent).toMatch(/Darmowa$/);
   });
 
   it("says a free delivery is free", async () => {
@@ -142,7 +182,7 @@ describe("the order detail", () => {
     );
     await renderPage();
 
-    const dates = screen.getByRole("group", { name: "Daty zamówienia" });
+    const dates = screen.getByRole("list", { name: "Daty zamówienia" });
     expect(dates.textContent).toBe(
       ["Złożone", "5 listopada 2026, 13:00", "Opłacone", "5 listopada 2026, 13:10", "Wysłane", "6 listopada 2026, 10:00", "Dostarczone", "8 listopada 2026, 00:30"].join(""),
     );
@@ -156,7 +196,7 @@ describe("the order detail", () => {
     await renderPage();
 
     expect(screen.getByTestId("order-status").textContent).toBe(label);
-    const dates = within(screen.getByRole("group", { name: "Daty zamówienia" }));
+    const dates = within(screen.getByRole("list", { name: "Daty zamówienia" }));
     expect(dates.getByText(text)).toBeTruthy();
   });
 
@@ -179,8 +219,9 @@ describe("the order detail", () => {
     vi.mocked(loadCustomerOrder).mockResolvedValue(ok(detail({ status: "new", paidAt: null })));
     await renderPage();
 
-    const dates = screen.getByRole("group", { name: "Daty zamówienia" });
-    expect(dates.textContent).toBe("Złożone5 listopada 2026, 13:00");
+    const dates = screen.getByRole("list", { name: "Daty zamówienia" });
+    expect(dates.textContent).toBe("Złożone5 listopada 2026, 13:00Opłaconejeszcze nieWysłanejeszcze nieDostarczonejeszcze nie");
+    expect(within(dates).getAllByRole("listitem").map((step) => step.getAttribute("aria-current"))).toEqual(["step", null, null, null]);
   });
 
   it("tells until when an unpaid order can be paid, and that the term passed, as the API says", async () => {
@@ -226,7 +267,7 @@ describe("the order detail", () => {
 
     expect(loadCustomerOrder).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(FAILED)).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Zamówienie R-100001" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Zamówienie R-100001" })).toBeTruthy();
   });
 
   it("sends a visitor without a session to the login and back to this order", async () => {
@@ -244,5 +285,24 @@ describe("the order detail", () => {
     await act(async () => {});
 
     expect(navigateTo).toHaveBeenCalledWith(`/auth/login?returnTo=${encodeURIComponent("/konto/zamowienia/a%20b%2Fc")}`);
+  });
+
+  it("reads the order again after a request and shows what a failed read shows: an error, not found or the login", async () => {
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce(ok(detail({ status: "delivered" })));
+    await renderPage();
+
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce({ status: "failed" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zgłoszenie wysłane" })));
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Zamówienie R-100001" })).toBeNull();
+  });
+
+  it("sends the customer to the login when the session is over at the read after a request", async () => {
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce(ok(detail({ status: "delivered" })));
+    await renderPage();
+
+    vi.mocked(loadCustomerOrder).mockResolvedValueOnce({ status: "unauthorized" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Zgłoszenie wysłane" })));
+    expect(navigateTo).toHaveBeenCalledWith(LOGIN);
   });
 });

@@ -22,7 +22,7 @@ interface ExportSource
     /** The `type` of the job in the API, e.g. `products`. */
     public function type(): string;
 
-    /** The voter attribute the staff member needs, at the creation of the job and at every later request (U1, U3). */
+    /** The permission of PermissionCatalog the staff member needs, at the creation of the job and at every later request (U1, U3). */
     public function attribute(): string;
 
     /** The start of the downloaded file's name, in Polish, without the moment and the extension, e.g. `produkty`. */

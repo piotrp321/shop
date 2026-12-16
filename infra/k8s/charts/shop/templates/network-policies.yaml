@@ -1,78 +1,165 @@
 {{- /*
-The services of data take connections only from the pods that use them (security audit 2026-12-02, SA-06): a pod of this namespace
-that is not on the list of a service (the panel, Varnish, Mailpit, a pod of another namespace) cannot reach it, also where the service
-has no password (Elasticsearch, Mailpit). The clients are named by app.kubernetes.io/name; $api are the pods of the image of
-the api (its environment reaches every one of these services). Alloy (namespace monitoring) reads the metrics port of four of them,
-with the same selector as the rule shop-closed of scripts/generate.sh. smoke-tools is the pod of the smoke
-test (scripts/smoke.sh); the server has none. perf-measure-w13 is the Job of W13 of scripts/measure.sh: a pod of the image of the
-api created by the script, not by the chart, so it is added to $api here. Varnish reaches only the web endpoint of Garage (3902), where it reads the sitemap.
-Traefik (k3s, namespace kube-system) reaches only the S3 API of Garage (3900): the host files.<domain>, where the panel
-downloads and uploads CSV files with presigned URLs (docs/features/csv-transfer/spec.md, S1).
+The network of the namespace (docs/features/cluster-isolation/spec.md, D1): every pod is denied every connection in and out
+(default-deny) but those of the table $flows and DNS. The table is the one list of the allowed connections: each row is a server
+(to), its ports (the ports of the container, which a NetworkPolicy sees, here equal to those of the Service) and its clients
+(from). It makes one policy <server>-ingress per server and one <client>-egress per client, so a new workload or connection is
+one row or one name in a row. A client or server is a pod of this namespace by its label app.kubernetes.io/name, or one of the
+peers outside it:
+  traefik   Traefik of k3s (namespace kube-system): the ingresses
+  alloy     Alloy (namespace monitoring): the metrics, and the remote write of k6 (perf-measure)
+  internet  as a server only: any address outside the private ranges ($private), so no pod of the cluster, no node address in
+            a private range and no Kubernetes API (port 6443, ClusterIP in 10.43/16) is reached through it
+  kube-api  as a server only: the Kubernetes API (the Service kubernetes, 443, after its DNAT the node at 6443), for the pods
+            that run kubectl (shop.waitRollout and the Job reindex; they alone mount a token, test_hardening.py)
+$api are the pods of the image of the api: its environment reaches every one of its services. Pods made by the scripts, not by
+the chart: perf-measure and perf-measure-w13 (scripts/measure.sh, the second one of the api image), smoke-tools (scripts/smoke.sh).
+The rows with public: true are the public entry of the shop (the API, the store and Varnish behind Traefik): they are in the
+policy public-entry, which make close switches off (its podSelector then selects no pod; scripts/shop-closed.sh) and make open
+switches on again from the annotation shop/open-selector; Argo CD ignores that podSelector (argocd/apps/shop.yaml). The login of
+the panel, the panel, imgproxy and the files of Garage stay reachable while the shop is closed.
 */ -}}
 {{- $api := include "shop.apiPods" . | fromJsonArray -}}
-{{- $services := list
-  (dict "name" "postgres" "clients" (concat $api (list "keycloak")) "metrics" 5432)
-  (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)
-  (dict "name" "elasticsearch" "clients" (concat $api (list "smoke-tools")) "metrics" 9200)
-  (dict "name" "rabbitmq" "clients" $api "metrics" 15692)
-  (dict "name" "garage" "clients" (concat $api (list "garage" "garage-init" "imgproxy")) "webClients" (list "varnish") "webPort" 3902 "ingressPort" 3900)
-  (dict "name" "mailpit" "clients" (concat $api (list "keycloak" "smoke-tools")))
+{{- $flows := list
+  (dict "to" "postgres" "ports" (list 5432) "from" (concat $api (list "keycloak" "alloy")))
+  (dict "to" "redis" "ports" (list 6379) "from" (concat $api (list "store" "store-checkout" "alloy")))
+  (dict "to" "elasticsearch" "ports" (list 9200) "from" (concat $api (list "alloy" "smoke-tools")))
+  (dict "to" "rabbitmq" "ports" (list 5672 15672) "from" $api)
+  (dict "to" "rabbitmq" "ports" (list 15692) "from" (list "alloy"))
+  (dict "to" "garage" "ports" (list 3900) "from" (concat $api (list "imgproxy" "garage-init" "traefik")))
+  (dict "to" "garage" "ports" (list 3901) "from" (list "garage" "garage-init"))
+  (dict "to" "garage" "ports" (list 3902) "from" (list "varnish"))
+  (dict "to" "garage" "ports" (list 3903) "from" (concat $api (list "imgproxy" "garage-init")))
+  (dict "to" "mailpit" "ports" (list 1025) "from" (concat $api (list "keycloak")))
+  (dict "to" "mailpit" "ports" (list 8025) "from" (concat $api (list "smoke-tools")))
+  (dict "to" "keycloak" "ports" (list 8080) "from" (concat $api (list "store" "store-checkout" "keycloak-config" "perf-measure" "traefik")))
+  (dict "to" "keycloak" "ports" (list 9000) "from" (concat $api (list "keycloak-config")))
+  (dict "to" "imgproxy" "ports" (list 8080) "from" (concat $api (list "traefik")))
+  (dict "to" "admin" "ports" (list 8080) "from" (list "traefik"))
+  (dict "to" "api" "ports" (list 80) "from" (concat $api (list "store" "store-checkout" "varnish" "load" "perf-measure")))
+  (dict "to" "api" "ports" (list 9180) "from" (list "alloy"))
+  (dict "to" "varnish" "ports" (list 80) "from" (list "store" "store-checkout" "perf-measure"))
+  (dict "to" "varnish" "ports" (list 8090) "from" $api)
+  (dict "to" "store" "ports" (list 3000) "from" (list "varnish" "load" "perf-measure"))
+  (dict "to" "store-checkout" "ports" (list 3000) "from" (list "load" "perf-measure"))
+  (dict "to" "store" "ports" (list 9464) "from" (list "alloy"))
+  (dict "to" "store-checkout" "ports" (list 9464) "from" (list "alloy"))
+  (dict "to" "varnish" "ports" (list 9464) "from" (list "alloy"))
+  (dict "to" "api" "ports" (list 80) "from" (list "traefik") "public" true)
+  (dict "to" "varnish" "ports" (list 80) "from" (list "traefik") "public" true)
+  (dict "to" "store" "ports" (list 3000) "from" (list "traefik") "public" true)
+  (dict "to" "store-checkout" "ports" (list 3000) "from" (list "traefik") "public" true)
+  (dict "to" "traefik" "ports" (list 8000 8443) "from" (list "smoke-tools"))
+  (dict "to" "alloy" "ports" (list 9091) "from" (list "perf-measure"))
+  (dict "to" "internet" "ports" (list 443 587) "from" $api)
+  (dict "to" "internet" "ports" (list 443) "from" (list "store" "store-checkout" "perf-measure"))
+  (dict "to" "internet" "ports" (list 587) "from" (list "keycloak"))
+  (dict "to" "kube-api" "ports" (list 443 6443) "from" (list "initialize" "purge-caches" "reindex"))
 -}}
-{{- range $services }}
----
+{{- $private := list "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16" -}}
+{{- $peers := dict
+  "traefik" (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "kube-system")) "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "traefik")))
+  "alloy" (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "monitoring")) "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "alloy" "app.kubernetes.io/instance" "monitoring-alloy")))
+  "internet" (dict "ipBlock" (dict "cidr" "0.0.0.0/0" "except" $private))
+  "kube-api" (dict "ipBlock" (dict "cidr" "0.0.0.0/0"))
+-}}
+{{- /* The rules of each server and each client of this namespace, by name: lists of (peers, ports). */ -}}
+{{- $ingress := dict -}}
+{{- $egress := dict -}}
+{{- $public := list -}}
+{{- range $flow := $flows -}}
+  {{- $ports := list -}}
+  {{- range $flow.ports }}{{ $ports = append $ports (dict "protocol" "TCP" "port" .) }}{{ end -}}
+  {{- $local := list -}}
+  {{- range $client := $flow.from -}}
+    {{- if hasKey $peers $client -}}
+      {{- if $flow.public }}{{ $public = append $public (dict "to" $flow.to "ports" $ports) }}
+      {{- else }}{{ $_ := set $ingress $flow.to (append (get $ingress $flow.to | default list) (dict "from" (list (get $peers $client)) "ports" $ports)) }}{{ end -}}
+    {{- else -}}
+      {{- $local = append $local $client -}}
+      {{- $to := get $peers $flow.to | default (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" $flow.to))) -}}
+      {{- $_ := set $egress $client (append (get $egress $client | default list) (dict "to" (list $to) "ports" $ports)) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if and $local (not (hasKey $peers $flow.to)) -}}
+    {{- $from := dict "podSelector" (dict "matchExpressions" (list (dict "key" "app.kubernetes.io/name" "operator" "In" "values" (uniq $local)))) -}}
+    {{- $_ := set $ingress $flow.to (append (get $ingress $flow.to | default list) (dict "from" (list $from) "ports" $ports)) -}}
+  {{- end -}}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .name }}-clients
+  name: default-deny
   labels:
-    {{- include "shop.labels" (dict "root" $ "name" .name) | nindent 4 }}
+    {{- include "shop.labels" (dict "root" . "name" "network") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-3" | nindent 4 }}
 spec:
-  podSelector:
-    matchLabels:
-      {{- include "shop.selector" (dict "root" $ "name" .name) | nindent 6 }}
-  policyTypes: ["Ingress"]
-  ingress:
-    - from:
-        - podSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/name
-                operator: In
-                values: {{ toJson .clients }}
-    {{- $webPort := .webPort }}
-    {{- with .webClients }}
-    - from:
-        - podSelector:
-            matchExpressions:
-              - key: app.kubernetes.io/name
-                operator: In
-                values: {{ toJson . }}
-      ports:
-        - protocol: TCP
-          port: {{ $webPort }}
-    {{- end }}
-    {{- with .ingressPort }}
-    - from:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
           podSelector:
             matchLabels:
-              app.kubernetes.io/name: traefik
+              k8s-app: kube-dns
       ports:
+        - protocol: UDP
+          port: 53
         - protocol: TCP
-          port: {{ . }}
-    {{- end }}
-    {{- with .metrics }}
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: alloy
-              app.kubernetes.io/instance: monitoring-alloy
-      ports:
-        - protocol: TCP
-          port: {{ . }}
-    {{- end }}
+          port: 53
+{{- range $server := keys $ingress | sortAlpha }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $server }}-ingress
+  labels:
+    {{- include "shop.labels" (dict "root" $ "name" "network") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-3" | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $server }}
+  policyTypes: ["Ingress"]
+  ingress: {{ get $ingress $server | toJson }}
 {{- end }}
+{{- range $client := keys $egress | sortAlpha }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $client }}-egress
+  labels:
+    {{- include "shop.labels" (dict "root" $ "name" "network") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-3" | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $client }}
+  policyTypes: ["Egress"]
+  egress: {{ get $egress $client | toJson }}
+{{- end }}
+{{- $entry := list -}}
+{{- range $public }}{{ $entry = append $entry .to }}{{ end -}}
+{{- $openSelector := dict "matchExpressions" (list (dict "key" "app.kubernetes.io/name" "operator" "In" "values" (uniq $entry))) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: public-entry
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "network") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-3" | nindent 4 }}
+    shop/open-selector: {{ toJson $openSelector | quote }}
+spec:
+  podSelector: {{ toJson $openSelector }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from: [{{ get $peers "traefik" | toJson }}]
+      # The container port named http of each pod: Traefik reaches only the port of its row on each server.
+      ports: [{"port": "http", "protocol": "TCP"}]

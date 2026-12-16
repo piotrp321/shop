@@ -9,6 +9,7 @@ use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
 use App\Pricing\Domain\Promotion\PromotionRepository;
+use App\Pricing\Domain\Promotion\PromotionType;
 
 /**
  * Keeps promotions like the database does: find() returns a copy, save() checks the version it was read with.
@@ -42,28 +43,16 @@ final class InMemoryPromotionRepository implements PromotionRepository
         ++$this->writes;
     }
 
-    public function conflictingVariantIds(Promotion $promotion): array
-    {
-        $conflicting = [];
-        foreach ($this->promotions as $other) {
-            if ($other->id()->equals($promotion->id()) || !$other->period()->overlaps($promotion->period())) {
-                continue;
-            }
-            foreach ($other->variantIds() as $variantId) {
-                $conflicting[$variantId->toString()] = $variantId;
-            }
-        }
-        $result = array_values(array_filter($promotion->variantIds(), static fn (VariantId $id): bool => isset($conflicting[$id->toString()])));
-        usort($result, static fn (VariantId $a, VariantId $b): int => strcmp($a->toString(), $b->toString()));
-
-        return $result;
-    }
-
-    public function isInActivePromotion(VariantId $variantId, \DateTimeImmutable $at): bool
+    public function isInActivePromotion(VariantId $variantId, array $categoryIds, \DateTimeImmutable $at): bool
     {
         foreach ($this->promotions as $promotion) {
-            if (!$promotion->period()->isActiveAt($at)) {
+            if (PromotionType::Catalog !== $promotion->type() || !$promotion->period()->isActiveAt($at)) {
                 continue;
+            }
+            foreach ($categoryIds as $categoryId) {
+                if (null !== $promotion->categoryId() && $promotion->categoryId()->equals($categoryId)) {
+                    return true;
+                }
             }
             foreach ($promotion->variantIds() as $id) {
                 if ($id->equals($variantId)) {
@@ -87,10 +76,14 @@ final class InMemoryPromotionRepository implements PromotionRepository
     {
         return Promotion::reconstitute(
             $promotion->id(),
+            $promotion->type(),
             $promotion->name(),
-            $promotion->percentOff(),
+            $promotion->benefit(),
             $promotion->period(),
             $promotion->variantIds(),
+            $promotion->categoryId(),
+            $promotion->minimumOrderGross(),
+            $promotion->combinations(),
             $promotion->createdAt(),
             $promotion->createdBy(),
             $promotion->updatedAt(),

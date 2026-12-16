@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\Port\CatalogImage;
 use App\Ordering\Application\Query\BackofficeOrderList;
 use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\View\BackofficeOrderView;
+use App\Ordering\Application\View\OrderDetailsChangeView;
 use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderNoteView;
 use App\Ordering\Application\View\OrderReturnView;
@@ -14,6 +16,7 @@ use App\Ordering\Application\View\RefundView;
 use App\Ordering\Application\View\ReturnRequestView;
 use App\Ordering\Application\View\ReturnRestockView;
 use App\Ordering\Application\View\StatusChangeView;
+use App\Ordering\Application\View\TransitionEffectsView;
 use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\UI\Http\BoundedCountResponse;
 
@@ -24,13 +27,14 @@ use App\Shared\UI\Http\BoundedCountResponse;
 final class BackofficeOrderJson
 {
     /**
-     * @param list<StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView> $timeline           the history, the returns, their restocks and the internal notes, oldest first
-     * @param list<string>                                                           $allowedTransitions the transitions of the status the staff member may make
-     * @param list<ReturnRequestView>                                                $returnRequests     the requests of the customer, by their number
+     * @param list<StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView|OrderDetailsChangeView> $timeline           the history, the returns, their restocks, the changes of the details and the internal notes, oldest first
+     * @param list<string>                                                                                  $allowedTransitions the transitions of the status the staff member may make
+     * @param list<ReturnRequestView>                                                                       $returnRequests     the requests of the customer, by their number
+     * @param array<string, CatalogImage>                                                                   $images             the images of the products of the lines by variant id
      *
      * @return array<string, mixed>
      */
-    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn, array $returnRequests): array
+    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn, bool $canEditDetails, array $returnRequests, array $images): array
     {
         $refund = $order->refund;
         $restocked = [];
@@ -59,12 +63,8 @@ final class BackofficeOrderJson
             'email' => $order->email,
             'fullName' => $order->fullName,
             'phone' => $order->phone,
-            'shippingAddress' => [
-                'street' => $order->shippingAddress->street,
-                'postalCode' => $order->shippingAddress->postalCode,
-                'city' => $order->shippingAddress->city,
-                'country' => $order->shippingAddress->country,
-            ],
+            'shippingAddress' => OrderLineJson::shippingAddress($order->shippingAddress),
+            'pickupPoint' => OrderLineJson::pickupPoint($order->pickupPoint),
             'billingDetails' => null === $order->billingDetails ? null : [
                 'type' => $order->billingDetails->type,
                 'name' => $order->billingDetails->name,
@@ -76,16 +76,22 @@ final class BackofficeOrderJson
             ],
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
+                'productId' => $line->productId,
+                'sku' => $line->sku,
+                'image' => isset($images[$line->variantId]) ? ['alt' => $images[$line->variantId]->alt, 'variants' => $images[$line->variantId]->variants] : null,
                 'restockedQuantity' => $anyRestock ? $restocked[$line->variantId] ?? 0 : null,
                 'returnedQuantity' => null === $order->returnedQuantities ? null : $order->returnedQuantities[$line->variantId] ?? 0,
                 'returnableQuantity' => max(0, $line->quantity - ($order->returnedQuantities[$line->variantId] ?? 0) - ($requested[$line->variantId] ?? 0)),
                 'promotion' => null === $line->promotion ? null : [
                     'name' => $line->promotion->name,
                     'percentOff' => $line->promotion->percentOff,
+                    'amountOff' => $line->promotion->amountOff,
                     'regularUnitGross' => $line->promotion->regularUnitGross,
                 ],
             ], $order->lines),
             'discount' => OrderLineJson::discount($order->discount),
+            'cartPromotion' => OrderLineJson::cartPromotion($order->cartPromotion),
+            'freeDelivery' => OrderLineJson::cartPromotion($order->freeDelivery),
             'delivery' => OrderLineJson::delivery($order->delivery),
             'shipment' => OrderLineJson::shipment($order->shipment),
             'totals' => [
@@ -121,11 +127,27 @@ final class BackofficeOrderJson
                 'restock' => null === $return->restock ? null : self::restock($return->restock),
                 'requestId' => $return->requestId,
             ], $order->returns),
+            'paymentState' => $order->paymentState,
             'allowedTransitions' => $allowedTransitions,
+            // The effects of the allowed transitions only, in their order.
+            'transitionEffects' => array_values(array_map(static fn (TransitionEffectsView $effects): array => [
+                'transition' => $effects->transition,
+                'refund' => null === $effects->refundAmount ? null : [
+                    'amount' => $effects->refundAmount,
+                    'currency' => $effects->refundCurrency,
+                    'dueAt' => self::utc($effects->refundDueAt),
+                ],
+                'customerNotified' => $effects->customerNotified,
+                'stockReleased' => $effects->stockReleased,
+                'invoiceIssued' => $effects->invoiceIssued,
+                'invoiceCorrected' => $effects->invoiceCorrected,
+            ], array_filter($order->transitionEffects, static fn (TransitionEffectsView $effects): bool => \in_array($effects->transition, $allowedTransitions, true)))),
             'canCompleteRefund' => $canCompleteRefund,
             'canChangeTrackingNumber' => $canChangeTrackingNumber,
             'canRestockReturn' => $canRestockReturn,
-            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView $entry): array => match (true) {
+            'canEditDetails' => $canEditDetails,
+            'emailChangeable' => $order->emailChangeable,
+            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|OrderReturnView|ReturnRestockView|OrderDetailsChangeView $entry): array => match (true) {
                 $entry instanceof OrderNoteView => [
                     'type' => 'note',
                     'noteId' => $entry->noteId,
@@ -142,6 +164,13 @@ final class BackofficeOrderJson
                     'staffId' => $entry->staffId,
                     'staffUsername' => $entry->staffUsername,
                     'note' => $entry->note,
+                ],
+                $entry instanceof OrderDetailsChangeView => [
+                    'type' => 'details',
+                    'occurredAt' => self::utc($entry->occurredAt),
+                    'staffId' => $entry->staffId,
+                    'staffUsername' => $entry->staffUsername,
+                    'changes' => $entry->changes,
                 ],
                 $entry instanceof ReturnRestockView => ['type' => 'restock', 'returnId' => $entry->returnId, 'sequence' => $entry->returnSequence, ...self::restock($entry)],
                 default => ['type' => 'status', ...self::change($entry)],
@@ -171,6 +200,9 @@ final class BackofficeOrderJson
                     'dueAt' => self::utc($item->refund->dueAt),
                     'overdue' => $item->refund->overdue,
                 ],
+                'paymentState' => $item->paymentState,
+                'deliveryMethodName' => $item->deliveryMethodName,
+                'pickup' => $item->pickup,
             ], $list->items),
             'nextCursor' => $list->nextCursor,
             'total' => BoundedCountResponse::ofNullable($list->total),

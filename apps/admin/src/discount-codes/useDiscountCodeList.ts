@@ -105,13 +105,13 @@ export function useDiscountCodeList() {
       if (result.data) {
         return { items: result.data.items, next: result.data.next, total: result.data.total };
       }
-      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
+      return { error: failureMessage(result.response.status), forbidden: result.response.status === 403, status: result.response.status };
     } catch {
       return { error: "Nie udało się pobrać kodów rabatowych. Sprawdź połączenie z API." };
     }
   }
 
-  const pager = useCursorPager(fetchPage, url.query, { ready: url.ready });
+  const pager = useCursorPager(fetchPage, url.query, url.pager);
 
   // What is typed in the field; only a term that passes the rules, after the pause, reaches the address.
   const search = ref(url.address.value.q ?? "");

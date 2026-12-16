@@ -4,6 +4,7 @@ parameters:
     # The rules of an uploaded original: the upload in Catalog and the photo pool of the demo data (DemoData) share them.
     app.image_upload.max_bytes: 67108864 # 64 MB
     app.image_upload.max_pixels: 50000000 # 50 MP
+    app.avatar_upload.max_bytes: 10485760 # 10 MB
     # Seconds between the attempts of storefront:cache:purge-all (5 attempts).
     app.storefront_cache.retry_delay: 5.0
     # The delay of the second purge of tags in Varnish and the window of the grouped purges of the category listings
@@ -145,6 +146,7 @@ parameters:
     app.database_timeouts.long_routes:
         - ordering_backoffice_orders
         - ordering_backoffice_customers
+        - ordering_sales_report
     # The routes of the tests that have the `http_long` profile as well (the test environment sets them).
     app.database_timeouts.test_long_routes: []
 
@@ -210,6 +212,8 @@ services:
                 # No limit of the whole request; a request that gets no data for a minute fails.
                 timeout: 60
                 max_duration: 0
+                # The limit of the bytes of one download (PhotoPoolLoader sets it); it acts during the transfer.
+                on_progress: '@App\DemoData\Photo\PhotoTransferLimit'
 
     # The admin API of Keycloak for the steps of the accounts of the demo data: not the shared client, which gives every
     # request 5 s in all, and no logger of requests. The limits are the parameters above.
@@ -248,6 +252,15 @@ services:
             $maxBytes: '%app.image_upload.max_bytes%'
             $maxPixels: '%app.image_upload.max_pixels%'
 
+    # The staff avatars (Backoffice): the checks of the product upload under their own directory `avatars/`.
+    app.avatar_image_storage:
+        class: App\Catalog\Infrastructure\Image\FlysystemProductImageStorage
+        arguments:
+            $filesystem: '@product_images.storage'
+            $maxBytes: '%app.avatar_upload.max_bytes%'
+            $maxPixels: '%app.image_upload.max_pixels%'
+            $directory: !php/const App\Catalog\Infrastructure\Image\FlysystemProductImageStorage::AVATARS
+
     App\Catalog\Infrastructure\Image\ImgproxyUrlGenerator:
         arguments:
             $publicUrl: '%app.imgproxy_public_url%'
@@ -258,6 +271,8 @@ services:
     App\Catalog\Infrastructure\Search\ElasticsearchClientFactory:
         arguments:
             $url: '%env(ELASTICSEARCH_URL)%'
+            $username: '%env(ELASTICSEARCH_USERNAME)%'
+            $password: '%env(ELASTICSEARCH_PASSWORD)%'
             $connectTimeout: '%app.search.connect_timeout%'
             $persistentConnections: '%app.search.persistent_connections%'
 
@@ -390,6 +405,9 @@ services:
     ordering.return_request_notification_ledger:
         class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
         arguments: ['@doctrine.dbal.default_connection', 'ordering_return_request_notification', 'request_id']
+    ordering.access_link_notification_ledger:
+        class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
+        arguments: ['@doctrine.dbal.default_connection', 'ordering_order_access_link_notification', 'correction']
     invoicing.notification_ledger:
         class: App\Shared\Infrastructure\Persistence\DbalNotificationLedger
         arguments: ['@doctrine.dbal.default_connection', 'invoicing_invoice_notification', 'invoice_id']
@@ -398,6 +416,7 @@ services:
             $notifications: '@ordering.notification_ledger'
             $returnNotifications: '@ordering.return_notification_ledger'
             $requestNotifications: '@ordering.return_request_notification_ledger'
+            $accessLinkNotifications: '@ordering.access_link_notification_ledger'
     App\Invoicing\Application\EventHandler\SendInvoice:
         arguments:
             $notifications: '@invoicing.notification_ledger'
@@ -455,6 +474,8 @@ services:
     App\Shared\Infrastructure\Health\Probe\ElasticsearchProbe:
         arguments:
             $baseUrl: '%env(ELASTICSEARCH_URL)%'
+            $username: '%env(ELASTICSEARCH_USERNAME)%'
+            $password: '%env(ELASTICSEARCH_PASSWORD)%'
     App\Shared\Infrastructure\Health\Probe\RabbitMqProbe:
         arguments:
             $baseUrl: '%env(RABBITMQ_MANAGEMENT_URL)%'
@@ -527,6 +548,7 @@ services:
     App\Catalog\Application\Port\SearchIndexMaintenance: '@App\Catalog\Infrastructure\Search\ElasticsearchSearchIndexMaintenance'
     App\Catalog\Application\Port\SearchIndexRebuildLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock'
     App\Catalog\Application\Port\CatalogReset: '@App\Catalog\Infrastructure\Demo\DbalCatalogReset'
+    App\Catalog\Application\Port\FilterableParameters: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalFilterableParameters'
     App\Catalog\Application\Port\DemoCatalogSource: '@App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource'
     App\Catalog\Application\Port\BackofficeProductSource: '@App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource'
     App\Catalog\Application\Port\ProductIndexStatus: '@App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus'
@@ -540,6 +562,7 @@ services:
     App\Catalog\Application\Port\SearchRebuildBatches: '@App\Catalog\Infrastructure\Messaging\MessengerSearchRebuildBatches'
     App\Catalog\Application\Port\CategoryReindexBatches: '@App\Catalog\Infrastructure\Messaging\MessengerCategoryReindexBatches'
     App\Catalog\Application\Port\SubtreeProductIds: '@App\Catalog\Infrastructure\Search\ElasticsearchSubtreeProductIds'
+    App\Catalog\Application\Port\ParameterProductIds: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalParameterProductIds'
     App\Catalog\Application\Port\StorefrontCatalogCache: '@App\Catalog\Infrastructure\Storefront\HttpStorefrontCatalogCache'
     App\Shared\Domain\Event\DomainEventPublisher: '@App\Shared\Infrastructure\Messaging\MessengerDomainEventPublisher'
 
@@ -552,6 +575,9 @@ services:
         class: Closure
         factory: [Closure, fromCallable]
         arguments: [['@App\Shared\Infrastructure\Observability\SentryEventProcessor', beforeSendTransaction]]
+    app.sentry.traces_sampler:
+        class: App\Shared\Infrastructure\Observability\SentryTracesSampler
+        arguments: ['%env(app_sample_rate:default:app.sentry.traces_sample_rate:SENTRY_TRACES_SAMPLE_RATE)%']
     app.sentry.before_breadcrumb:
         class: Closure
         factory: [Closure, fromCallable]
@@ -635,6 +661,10 @@ when@test: &test
             public: true
         test.product_images.storage:
             alias: product_images.storage
+            public: true
+        # Public, so a test can set the limit of the download of the photo pool.
+        test.App\DemoData\Photo\PhotoTransferLimit:
+            alias: App\DemoData\Photo\PhotoTransferLimit
             public: true
         # Public, so a test can check how the private bucket of the photo pool is wired.
         test.demo_photos.storage:

@@ -52,9 +52,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   `infra/k8s/environments/prod/values.yaml` jako zwykła wartość, nie do Sealed Secrets. W `prod` DSN-y są puste, więc
   `prod` działa bez Sentry; po założeniu projektów (konto powstaje poza repo) wpisuje je agent osobnym małym PR
   (runbook, `infra/k8s/README.md`, sekcja 10).
-- **P8. Ruch z internetu a próbkowanie.** Api kontynuuje trace z nagłówków `sentry-trace` i `baggage` (wymaga tego
-  panel), więc każdy może wymusić śledzenie swoich żądań do api; ryzyko przyjęte, ogranicza je ochrona przed skokami
-  w projekcie Sentry. Serwer sklepu nie kontynuuje trace'ów z przychodzących żądań (przeglądarka sklepu nie śledzi).
+- **P8. Ruch z internetu a próbkowanie.** Api przejmuje z nagłówków `sentry-trace` i `baggage` tylko identyfikator
+  trace'u; o próbkowaniu decyduje samo według `traces_sample_rate` (`traces_sampler`,
+  `docs/features/identity-hardening/spec.md`, D11), więc klient nie wymusi śledzenia swoich żądań. Serwer sklepu nie kontynuuje trace'ów z przychodzących żądań (przeglądarka sklepu nie śledzi).
 
 ## Poza zakresem
 
@@ -68,7 +68,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - Asynchroniczna wysyłka zdarzeń błędów w api (własny transport buforujący).
 - Lokalny Sentry w compose (np. self-hosted) i Sentry w panelu w trybie `vite dev`.
 - Reguły alertów Sentry i powiadomienia poza domyślnymi z konta (użytkownik ustawia je w Sentry).
-- NetworkPolicy dla ruchu wychodzącego (klaster jej nie ma; przy jej dodaniu ruch do Sentry trzeba będzie dopuścić).
+- Osobna reguła sieci dla Sentry: ruch do niego dopuszcza wiersz internetu na porcie 443 w tabeli przepływów chartu.
 
 ## Decyzje
 
@@ -141,7 +141,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D7. Propagacja trace'ów.** Panel: `tracePropagationTargets` tylko adres API; CORS api dopuszcza nagłówki
   `sentry-trace` i `baggage` (`nelmio_cors.yaml`). Serwer sklepu: propagacja tylko do adresów API
   (`API_INTERNAL_URL`, `API_CATALOG_URL`), nigdy do Keycloaka ani Redisa; trace'u z przychodzących żądań nie kontynuuje
-  (P8). Api kontynuuje trace z tych nagłówków (domyślne zachowanie `sentry-symfony`), a w żądaniach wychodzących nie propaguje
+  (P8). Api kontynuuje trace z tych nagłówków, ale próbkuje według własnej stawki (P8), a w żądaniach wychodzących nie propaguje
   trace'u (`trace_propagation_targets: []`); spany klienta HTTP zostają.
 - **D8. Sklep.** `instrumentation.ts` (`register` dla runtime `nodejs`, `onRequestError`), filtr z D4 i propagacja z D7.
   Inicjalizacja w przeglądarce w `SiteSwitches` po odczycie `/api/site` przez dynamiczny import modułu
@@ -162,7 +162,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   w rejestrze, nie jest przebudowywany, więc jego mapy nie są wysyłane ponownie. Telemetria wtyczek budowania wyłączona
   (`telemetry: false`), a CLI Sentry, przez które wysyłają mapy, ma własną: wyłącza ją `SENTRY_CLI_NO_TELEMETRY=1` w
   etapie `build` obu Dockerfile. Organizacja i projekty Sentry dla wysyłki ze zmiennych repozytorium GitHub
-  (`SENTRY_ORG`, `SENTRY_PROJECT_STORE`, `SENTRY_PROJECT_ADMIN`); token nie trafia do warstw obrazu ani logu. Obraz
+  (`SENTRY_ORG`, `SENTRY_PROJECT_STORE`, `SENTRY_PROJECT_ADMIN`); token nie trafia do warstw obrazu ani logu. Mapy są
+  dopasowywane po Debug ID i przypisane do wydania równego rewizji commita (argument `SENTRY_RELEASE` z `deploy.yml`,
+  ta sama wartość co `SENTRY_RELEASE` działającego obrazu); wtyczka wydania nie zakłada. Obraz
   `dev` i budowanie w `ci.yml` bez zmian.
 - **D11. Compose.** Plik compose się nie zmienia: api, worker i sklep mogą dostać `SENTRY_*` z `.env.local` (już czytają go
   przez `env_file`), panel w compose działa bez Sentry. `init-env.sh` się nie zmienia (DSN nie jest losowym sekretem).
@@ -205,6 +207,8 @@ Strony: Sentry SaaS (zewnętrzny procesor danych), każdy, kto zna DSN (jest jaw
 - Wymuszenie śledzenia żądań api nagłówkiem `sentry-trace` (P8) i nadużycie jawnego DSN (zalewanie projektu
   zdarzeniami): ogranicza je ochrona przed skokami i limity w ustawieniach projektu Sentry (użytkownik, runbook);
   filtrowanie przez tunel i własny `traces_sampler` są poza zakresem.
+- Zdarzenia przeglądarek z blokerem reklam: przeglądarka wysyła je wprost do Sentry, więc bloker odcina część błędów
+  sklepu i panelu. Strata jest przyjęta; tunelu przez własną domenę nie ma (`docs/features/ops-guards/spec.md`, D16).
 - Przejęcie konta Sentry i bezpieczeństwo danych u dostawcy (umowa powierzenia, region UE z P1).
 - Dane osobowe w formacie spoza listy wzorców (np. imię w komunikacie wyjątku) mogą przejść filtr; ogranicza to
   przegląd próbki zdarzeń po wdrożeniu (runbook) i „Data Scrubber” Sentry po stronie serwera (domyślnie włączony,

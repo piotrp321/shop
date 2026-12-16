@@ -14,6 +14,7 @@ final readonly class QuotedCodeRejection
         public string $type,
         public string $detail,
         public ?int $minimumOrderGross,
+        public bool $refusesOrder = true,
     ) {
     }
 }

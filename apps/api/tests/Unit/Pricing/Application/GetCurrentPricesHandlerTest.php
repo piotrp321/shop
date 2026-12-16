@@ -19,6 +19,7 @@ use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Tests\Unit\Pricing\FixedPricingClock;
+use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPromotionPrices;
 use App\Tests\Unit\Pricing\InMemoryVariantPriceRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,13 +38,15 @@ final class GetCurrentPricesHandlerTest extends TestCase
 
     private InMemoryVariantPriceRepository $prices;
     private InMemoryPromotionPrices $promotions;
+    private InMemoryCatalogCategories $categories;
     private GetCurrentPricesHandler $handler;
 
     protected function setUp(): void
     {
         $this->prices = new InMemoryVariantPriceRepository();
         $this->promotions = new InMemoryPromotionPrices();
-        $this->handler = new GetCurrentPricesHandler(new CurrentEffectivePrices($this->prices, new PolishVatRates(), $this->promotions), $this->promotions, new FixedPricingClock(self::NOW));
+        $this->categories = new InMemoryCatalogCategories();
+        $this->handler = new GetCurrentPricesHandler(new CurrentEffectivePrices($this->prices, new PolishVatRates(), $this->promotions), $this->promotions, new FixedPricingClock(self::NOW), $this->categories);
         $this->store(self::BOOK, 5490, 'printed_book', 500, 3);
         $this->store(self::SHOES, 12300, 'standard', 2300, 1);
         // Stored at 8%, while the class is at 23% today.
@@ -69,7 +72,7 @@ final class GetCurrentPricesHandlerTest extends TestCase
         // 5490 − floor(5490 × 20 / 100) = 4392 at the 5% of the catalog price: net 4183, VAT 209. The version is the
         // one of the catalog price.
         self::assertEquals([
-            new PriceSnapshot(self::BOOK, 'printed_book', 500, 4183, 209, 4392, 'PLN', 3, 5490, new PricePromotion(self::AUTUMN, 'Jesień', 20, new \DateTimeImmutable('2026-11-20T00:00:00Z'), null)),
+            new PriceSnapshot(self::BOOK, 'printed_book', 500, 4183, 209, 4392, 'PLN', 3, 5490, new PricePromotion(self::AUTUMN, 'Jesień', 'percent', 20, new \DateTimeImmutable('2026-11-20T00:00:00Z'), null, false)),
             new PriceSnapshot(self::SHOES, 'standard', 2300, 10000, 2300, 12300, 'PLN', 1, 12300, null),
         ], $snapshots);
         self::assertEquals([[[self::BOOK, self::SHOES], new \DateTimeImmutable(self::NOW)]], $this->promotions->activeReads);

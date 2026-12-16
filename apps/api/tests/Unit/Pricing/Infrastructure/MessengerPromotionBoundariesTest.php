@@ -9,23 +9,29 @@ use App\Pricing\Application\Command\DeletePromotionHandler;
 use App\Pricing\Application\Command\PlanPromotion;
 use App\Pricing\Application\Command\PlanPromotionHandler;
 use App\Pricing\Application\Command\PromotionBoundaryReached;
+use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Command\PromotionVariantRules;
 use App\Pricing\Application\Command\RefreshPromotionProducts;
 use App\Pricing\Application\Command\RevisePromotion;
 use App\Pricing\Application\Command\RevisePromotionHandler;
+use App\Pricing\Domain\Combination\Combinations;
+use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Price\PriceBreakdown;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Price\VariantPrice;
 use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
+use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
+use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Pricing\Infrastructure\Messaging\MessengerPromotionBoundaries;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Pricing\FixedPricingClock;
+use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPromotionRepository;
 use App\Tests\Unit\Pricing\InMemoryVariantPriceRepository;
 use App\Tests\Unit\Pricing\InMemoryVariantSummaries;
@@ -78,8 +84,8 @@ final class MessengerPromotionBoundariesTest extends TestCase
         }
         $rules = new PromotionVariantRules($this->catalog, $prices, new PolishVatRates());
 
-        $this->plan = new PlanPromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries);
-        $this->revise = new RevisePromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries);
+        $this->plan = new PlanPromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries, new InMemoryCatalogCategories());
+        $this->revise = new RevisePromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries, new InMemoryCatalogCategories());
         $this->delete = new DeletePromotionHandler($this->promotions, $lock, $clock);
     }
 
@@ -105,7 +111,7 @@ final class MessengerPromotionBoundariesTest extends TestCase
 
     public function testASeededPromotionSendsOnlyItsEnd(): void
     {
-        ($this->plan)(PlanPromotion::bySeed(self::ID, 'Jesień', 20, new \DateTimeImmutable('2026-12-10T12:00:00Z'), [self::A, self::B]));
+        ($this->plan)(PlanPromotion::bySeed(self::ID, 'Jesień', PromotionTerms::percentOfVariants(20, [self::A, self::B]), new \DateTimeImmutable('2026-12-10T12:00:00Z')));
 
         self::assertSame('2026-11-10T12:00:01+00:00', $this->promotions->find(PromotionId::fromString(self::ID))?->period()->startsAt()->format(\DATE_ATOM), 'the seeded promotion starts at the start of now');
         self::assertSame([
@@ -260,14 +266,24 @@ final class MessengerPromotionBoundariesTest extends TestCase
     private function promotion(string $startsAt, string $endsAt): Promotion
     {
         return Promotion::plan(
-            PromotionId::fromString(self::ID), 'Jesień', PercentOff::of(20), new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt),
-            [VariantId::fromString(self::A), VariantId::fromString(self::B)], null, new \DateTimeImmutable('2026-10-01T00:00:00Z'),
+            PromotionId::fromString(self::ID),
+            PromotionType::Catalog,
+            'Jesień',
+            PromotionBenefit::percent(PercentOff::of(20)),
+            new \DateTimeImmutable($startsAt),
+            new \DateTimeImmutable($endsAt),
+            [VariantId::fromString(self::A), VariantId::fromString(self::B)],
+            null,
+            null,
+            Combinations::defaultsFor(DiscountType::Catalog),
+            null,
+            new \DateTimeImmutable('2026-10-01T00:00:00Z'),
         );
     }
 
     private static function plan(?string $startsAt, string $endsAt): PlanPromotion
     {
-        return PlanPromotion::byStaff(self::ID, 'Jesień', 20, null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), [self::A, self::B], 'sub-1', 'Anna Marketing');
+        return PlanPromotion::byStaff(self::ID, 'Jesień', PromotionTerms::percentOfVariants(20, [self::A, self::B]), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-1', 'Anna Marketing');
     }
 
     /**
@@ -275,6 +291,6 @@ final class MessengerPromotionBoundariesTest extends TestCase
      */
     private static function revise(string $name = 'Jesień', ?string $startsAt = '2026-11-01T00:00:00Z', string $endsAt = '2026-11-21T00:00:00Z'): RevisePromotion
     {
-        return new RevisePromotion(self::ID, 1, $name, 20, null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), [self::A, self::B], 'sub-2', 'Bartek');
+        return new RevisePromotion(self::ID, 1, $name, PromotionTerms::percentOfVariants(20, [self::A, self::B]), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-2', 'Bartek');
     }
 }

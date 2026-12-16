@@ -14,6 +14,8 @@ final readonly class OrderLine
 {
     public const int MAX_QUANTITY = 99;
     public const int MAX_NAME_LENGTH = 255;
+    /** The length of the SKU of a variant in Catalog. */
+    public const int MAX_SKU_LENGTH = 40;
 
     private function __construct(
         private VariantId $variantId,
@@ -24,6 +26,7 @@ final readonly class OrderLine
         private PriceCopy $unitPrice,
         private LineAmounts $amounts,
         private ?PromotionCopy $promotion,
+        private ?string $sku,
     ) {
     }
 
@@ -31,10 +34,11 @@ final readonly class OrderLine
      * @param string             $variantLabel empty for the default variant of a product
      * @param LineAmounts        $amounts      the discount, net, VAT and gross of the line (stored ones when restored)
      * @param PromotionCopy|null $promotion    the promotion that gave the unit price, if any
+     * @param string|null        $sku          the SKU of the variant when the order was placed, null when it had none
      *
      * @throws InvalidOrder
      */
-    public static function of(VariantId $variantId, ProductId $productId, string $productName, string $variantLabel, int $quantity, PriceCopy $unitPrice, LineAmounts $amounts, ?PromotionCopy $promotion): self
+    public static function of(VariantId $variantId, ProductId $productId, string $productName, string $variantLabel, int $quantity, PriceCopy $unitPrice, LineAmounts $amounts, ?PromotionCopy $promotion, ?string $sku = null): self
     {
         if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
             throw new InvalidOrder(\sprintf('A line has 1 to %d units.', self::MAX_QUANTITY));
@@ -48,7 +52,19 @@ final readonly class OrderLine
             throw new InvalidOrder('The gross of a line is the unit gross times the quantity less its discount.');
         }
 
-        return new self($variantId, $productId, $productName, $variantLabel, $quantity, $unitPrice, $amounts, $promotion);
+        if (null !== $sku && ('' === $sku || mb_strlen($sku) > self::MAX_SKU_LENGTH)) {
+            throw new InvalidOrder(\sprintf('A SKU has 1 to %d characters.', self::MAX_SKU_LENGTH));
+        }
+
+        return new self($variantId, $productId, $productName, $variantLabel, $quantity, $unitPrice, $amounts, $promotion, $sku);
+    }
+
+    /**
+     * The SKU of the variant when the order was placed (a copy: a later change or removal of the variant leaves it).
+     */
+    public function sku(): ?string
+    {
+        return $this->sku;
     }
 
     public function variantId(): VariantId

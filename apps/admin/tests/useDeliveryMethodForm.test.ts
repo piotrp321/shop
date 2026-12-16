@@ -23,6 +23,7 @@ const TAKEN = "Metoda dostawy o tej nazwie już istnieje.";
 function method(overrides: Partial<Method> = {}): Method {
   return {
     id: "method-1",
+    kind: "courier",
     name: "Kurier",
     description: "Dostawa w 2–3 dni robocze",
     priceGross: 1999,
@@ -211,7 +212,7 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       await form.save();
       await advance(30_000);
 
-      expect(form.error.value).toBe(TAKEN);
+      expect(form.errorsAt("name")).toEqual([TAKEN]);
       expect(form.safety.restoreOffered.value).toBe(false);
       expect(form.form.value.name).toBe("Kurier 2");
       expect(mocks.get).not.toHaveBeenCalled();
@@ -411,7 +412,7 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
 
       await form.save();
 
-      expect(form.error.value).toBe(`${TAKEN} Możliwe, że utworzył ją Twój wcześniejszy zapis.`);
+      expect(form.errorsAt("name")).toEqual([`${TAKEN} Możliwe, że utworzył ją Twój wcześniejszy zapis.`]);
     });
 
     it("adds no note to a 409 on the limit of active methods", async () => {

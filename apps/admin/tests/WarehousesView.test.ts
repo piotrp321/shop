@@ -1,10 +1,11 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
-import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { useAuthStore } from "@/stores/auth";
 import WarehousesView from "@/views/WarehousesView.vue";
 
 type Warehouse = components["schemas"]["WarehouseResponse"];
@@ -17,9 +18,9 @@ const LIST = "/api/v1/admin/warehouses";
 const ONE = "/api/v1/admin/warehouses/{id}";
 const TYPE = "tag:piotrp321.github.io,2026:shop/problems/";
 
-const warehouse = (warehouseId: string, code: string, name: string, priority: number, version = 1): Warehouse => ({ warehouseId, code, name, priority, version });
+const warehouse = (warehouseId: string, code: string, name: string, priority: number, version = 1): Warehouse => ({ warehouseId, code, name, priority, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version });
 const MAIN = warehouse("w-1", "GLOWNY", "Magazyn główny", 1, 3);
-const KRAKOW = warehouse("w-2", "KRK", "Magazyn Kraków", 20);
+const KRAKOW = { ...warehouse("w-2", "KRK", "Magazyn Kraków", 20), street: "ul. Wielicka 10", postalCode: "30-552", city: "Kraków", contactPerson: "Jan Nowak", email: "krk@sklep.test", phone: null };
 const listed = (items: Warehouse[]) => ({ data: { items }, response: { status: 200 } });
 const problem = (status: number, body: object) => ({ data: undefined, error: body, response: { status } });
 
@@ -39,10 +40,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mountView(roles: StaffMe["roles"] = ["admin"]) {
+async function mountView(roles: string[] = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = staffWith(roles);
   const empty = { template: "<div />" };
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/warehouses", name: "warehouses", component: empty }, { path: "/", name: "dashboard", component: empty }, { path: "/exports", name: "exports", component: empty }] });
   await router.push("/warehouses");
@@ -73,19 +74,23 @@ async function submit() {
 }
 
 describe("WarehousesView: the screen and its states", () => {
-  it("has the H1 „Magazyny”, the crumbs „Pulpit › Sklep › Katalog › Magazyny” and a row per warehouse in the order of the API", async () => {
+  it("has the H1 „Magazyny”, the crumbs „Pulpit › Magazyn › Magazyny” and a row per warehouse in the order of the API", async () => {
     mocks.get.mockImplementation(async () => listed([MAIN, KRAKOW]));
     wrapper = await mountView();
 
     expect(wrapper.get("h1").text()).toBe("Magazyny");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-    expect(crumbs.text()).toMatch(/^Pulpit.*Sklep.*Katalog.*Magazyny$/);
+    expect(crumbs.text()).toMatch(/^Pulpit.*Magazyn.*Magazyny$/);
     expect(crumbs.get("[aria-current=page]").text()).toBe("Magazyny");
     expect(mocks.get).toHaveBeenCalledWith(LIST);
     expect(wrapper.get("[role=region]").attributes("aria-label")).toBe("Lista magazynów");
     expect(cells()).toEqual([
       ["GLOWNY", "Magazyn główny", "1"],
       ["KRK", "Magazyn Kraków", "20"],
+    ]);
+    expect(rows().map((row) => [row.get("[data-testid=warehouse-location]").text(), row.get("[data-testid=warehouse-contact]").text()])).toEqual([
+      ["—", "—"],
+      ["ul. Wielicka 10, 30-552 Kraków", "Jan Nowakkrk@sklep.test"],
     ]);
   });
 
@@ -168,7 +173,7 @@ describe("WarehousesView: add a warehouse", () => {
     await fill("warehouse-priority-input", "10");
     await submit();
 
-    expect(mocks.post).toHaveBeenCalledWith(LIST, { body: { code: "waw-1", name: "Magazyn Warszawa", priority: 10 } });
+    expect(mocks.post).toHaveBeenCalledWith(LIST, { body: { code: "waw-1", name: "Magazyn Warszawa", priority: 10, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null } });
     expect(successToast).toHaveBeenCalledWith("Dodano magazyn: WAW-1 — Magazyn Warszawa");
     expect(mocks.get).toHaveBeenCalledTimes(2);
     expect(cells().map(([code]) => code)).toEqual(["GLOWNY", "WAW-1", "KRK"]);
@@ -207,6 +212,29 @@ describe("WarehousesView: add a warehouse", () => {
     expect(document.activeElement).toBe(priority);
     expect(dialog()).not.toBeNull();
     expect(field("warehouse-name-input").value).toBe("Warszawa");
+  });
+
+  it("sends the typed address and contact, an empty one as none, and puts a violation of one at its field", async () => {
+    mocks.post.mockImplementationOnce(async () =>
+      problem(422, { type: `${TYPE}validation`, status: 422, violations: [{ propertyPath: "email", title: "Adres e-mail musi być poprawnym adresem do 254 znaków." }] }),
+    );
+    wrapper = await mountView();
+    await click(wrapper.get("[data-testid=add-warehouse]").element);
+    await fill("warehouse-code-input", "WAW");
+    await fill("warehouse-name-input", "Warszawa");
+    await fill("warehouse-priority-input", "3");
+    await fill("warehouse-street-input", "ul. Długa 5");
+    await fill("warehouse-city-input", "  ");
+    await fill("warehouse-email-input", "zły");
+    await submit();
+
+    expect(mocks.post).toHaveBeenCalledWith(LIST, {
+      body: { code: "WAW", name: "Warszawa", priority: 3, street: "ul. Długa 5", postalCode: null, city: null, contactPerson: null, email: "zły", phone: null },
+    });
+    const email = field("warehouse-email-input");
+    expect(email.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(email.getAttribute("aria-describedby")!.split(" ").pop()!)!.textContent).toContain("Adres e-mail musi być poprawnym adresem");
+    expect(document.activeElement).toBe(email);
   });
 
   it("says a 422 without violations (the limit of 500) in the window", async () => {
@@ -275,11 +303,19 @@ describe("WarehousesView: edit a warehouse", () => {
     await fill("warehouse-priority-input", "5");
     await submit();
 
-    expect(mocks.put).toHaveBeenCalledWith(ONE, { params: { path: { id: "w-1" } }, body: { name: "Magazyn centralny", priority: 5, version: 3 } });
+    expect(mocks.put).toHaveBeenCalledWith(ONE, { params: { path: { id: "w-1" } }, body: { name: "Magazyn centralny", priority: 5, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 3 } });
     expect(successToast).toHaveBeenCalledWith("Zapisano magazyn: GLOWNY — Magazyn centralny");
     expect(cells()[0]).toEqual(["GLOWNY", "Magazyn centralny", "5"]);
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(rows()[0]!.get("[data-testid=action-edit]").element);
+  });
+
+  it("shows the stored address and contact of the warehouse in its fields", async () => {
+    mocks.get.mockImplementation(async () => listed([{ ...MAIN, city: "Łódź", phone: "+48 42 555 01 02" }, KRAKOW]));
+    wrapper = await mountView(["warehouse"]);
+    await click(rows()[0]!.get("[data-testid=action-edit]").element);
+
+    expect([field("warehouse-city-input").value, field("warehouse-phone-input").value, field("warehouse-street-input").value]).toEqual(["Łódź", "+48 42 555 01 02", ""]);
   });
 
   it("says a changed version (409) in the window, keeps the draft, reloads, and never saves the draft over the newer warehouse", async () => {
@@ -299,6 +335,6 @@ describe("WarehousesView: edit a warehouse", () => {
     // The draft was made on the version the window opened with: saving it again is refused again instead of silently
     // replacing the change of the other staff member (the window has to be opened anew on the reloaded warehouse).
     await submit();
-    expect(mocks.put).toHaveBeenLastCalledWith(ONE, { params: { path: { id: "w-1" } }, body: { name: "Mój szkic", priority: 1, version: 3 } });
+    expect(mocks.put).toHaveBeenLastCalledWith(ONE, { params: { path: { id: "w-1" } }, body: { name: "Mój szkic", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 3 } });
   });
 });

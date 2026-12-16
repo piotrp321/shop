@@ -18,7 +18,7 @@ export function sentrySourceMaps(env: Record<string, string | undefined>): { plu
   if (flag !== "true") {
     return { plugins: [], sourcemap: false };
   }
-  for (const key of ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"]) {
+  for (const key of ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_RELEASE"]) {
     if (!env[key]) {
       throw new Error(`SENTRY_UPLOAD is true, so ${key} is required (source maps are not built silently without an upload).`);
     }
@@ -33,8 +33,9 @@ export function sentrySourceMaps(env: Record<string, string | undefined>): { plu
         // The plugin sends its own errors and timings by default; the telemetry of the Sentry CLI under it is switched off by
         // SENTRY_CLI_NO_TELEMETRY in the Dockerfile.
         telemetry: false,
-        // The release comes from the runtime configuration; maps are matched by debug ID, so no release is created.
-        release: { inject: false, create: false, finalize: false, setCommits: false, deploy: false },
+        // Maps are matched by debug ID; they are also tied to the release of the running image (the revision, SENTRY_RELEASE
+        // of /config.js), which the plugin neither injects nor creates.
+        release: { name: env.SENTRY_RELEASE, inject: false, create: false, finalize: false, setCommits: false, deploy: false },
         sourcemaps: { deleteSourcemapsAfterUpload: true, filesToDeleteAfterUpload: ["./dist/**/*.map"] },
         // The plugin's own default is also to throw; explicit, because a skipped upload must never pass silently.
         errorHandler: (error) => {

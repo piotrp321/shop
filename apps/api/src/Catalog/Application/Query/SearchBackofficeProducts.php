@@ -33,6 +33,7 @@ final readonly class SearchBackofficeProducts
         public ?string $status = null,
         public ?string $sort = null,
         public bool $withoutImages = false,
+        public BackofficeOfferFilter $offer = new BackofficeOfferFilter(),
     ) {
     }
 }

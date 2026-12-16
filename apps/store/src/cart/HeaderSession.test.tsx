@@ -8,6 +8,8 @@ import { CartLink, HeaderSession } from "./HeaderSession";
 import { announceCartChange } from "./events";
 
 vi.mock("@/api/client", () => ({ loadCartSummary: vi.fn(), loadAccountSession: vi.fn() }));
+// The favourites have their own tests; the header only tells them who is signed in.
+vi.mock("@/wishlist/wishlist-store", () => ({ startWishlist: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(loadCartSummary).mockReset();

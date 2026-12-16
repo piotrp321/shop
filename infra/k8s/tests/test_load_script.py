@@ -22,7 +22,7 @@ from support import REPO
 SCRIPT = REPO / "infra/k8s/scripts/load.sh"
 
 # One line of arguments per call in $STUB_LOG. Answers by the command: the resources of the Docker VM, k3d (a kubeconfig),
-# kubectl (nothing exists in the cluster: no jobs, no deployments; with STUB_READY=1 the cluster is settled, has STUB_PRODUCTS
+# kubectl (the CRDs of Traefik are established; nothing else exists in the cluster: no jobs, no deployments; with STUB_READY=1 the cluster is settled, has STUB_PRODUCTS
 # products and answers the UPDATE of the stocks with STUB_UPDATE_OUT and the exit code STUB_UPDATE_STATUS), everything else
 # succeeds silently. The standard input of `kubectl create -f -` is kept in $STUB_STDIN_DIR (create.<n>); the dry run of the Job of
 # the generator answers with a Job and `kubectl set env --local` gives its input back. The Job of the
@@ -61,12 +61,12 @@ case "$1" in
     case "$*" in
       *"--entrypoint df "*) stubspace vm ;;
       *k3d-io/k3d*"kubeconfig get"*) printf 'apiVersion: v1\nclusters:\n- cluster:\n    server: https://0.0.0.0:6443\n' ;;
+      *registry.k8s.io/kubectl*"get crd"*) printf 'True' ;;
       *registry.k8s.io/kubectl*)
         [ -n "${STUB_READY:-}" ] || exit 0
         case "$*" in
           *"create job demo-data-load"*"--dry-run=client"*) printf '{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"demo-data-load"}}' ;;
           *"set env --local"*) cat ;;
-          *"get crd"*) ;;
           *"get jobs"*succeeded*)
             # The version jobs as "name=succeeded" (a running job has no value); a jsonpath without the name gets the values only.
             for job in ${STUB_JOBS:-a=1 b=1 c=1 d=1 e=1}; do

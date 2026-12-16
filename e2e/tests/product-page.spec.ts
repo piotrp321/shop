@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openCategoryFromMenu } from "../support/menu";
-import { productPath } from "../support/product-path";
-import { emptyCart, logInAsJan } from "../support/shop";
+import { mainPrice, mainTestId, productPath } from "../support/product-path";
+import { registerCustomer } from "../support/customer-account";
 import { urls } from "../support/urls";
 import { cartLineOf } from "../support/variants";
 
@@ -31,8 +31,8 @@ test("from the list to the product page: the path, the photo and the structured 
   await expect.poll(() => photos.first().evaluate((img: HTMLImageElement) => img.naturalWidth), { message: "the first photo did not load" }).toBeGreaterThan(0);
 
   // Before a variant is chosen: the price of the product ("od X zł" when the variants differ) and its level.
-  await expect(page.getByTestId("price")).toHaveText(/^(od )?\d/);
-  await expect(page.getByTestId("availability")).toBeVisible();
+  await expect(mainPrice(page)).toHaveText(/^(od )?\d/);
+  await expect(mainTestId(page, "availability")).toBeVisible();
 
   const scripts = await page.locator('script[type="application/ld+json"]').allTextContents();
   const data = scripts.map((text) => JSON.parse(text));
@@ -104,8 +104,8 @@ async function chooseBlack42AndAdd(page: Page): Promise<void> {
   await choose("42").click();
 
   // The price and the level of the chosen variant replace the "od X zł" of the product.
-  await expect(page.getByTestId("price")).toHaveText(/^\d/);
-  await expect(page.getByTestId("availability")).toHaveText(/^(Dostępny|Ostatnie sztuki)$/);
+  await expect(mainPrice(page)).toHaveText(/^\d/);
+  await expect(mainTestId(page, "availability")).toHaveText(/^(Dostępny|Ostatnie sztuki)$/);
   await expect(add).toBeEnabled();
   await add.click();
   await expect(page.getByText("Dodano do koszyka")).toBeVisible();
@@ -125,9 +125,7 @@ test("a guest chooses the colour and the size on the product page and adds the v
 });
 
 test("a signed-in customer chooses the colour and the size on the product page and adds the variant to the cart", async ({ page, request }) => {
-  await page.goto("/");
-  await logInAsJan(page);
-  await emptyCart(page);
+  await registerCustomer(page, "karta-produktu");
 
   await page.goto(await productPath(request, PRODUCT_NAME));
   await expect(page.getByTestId("cart-count")).toHaveText("0");
@@ -138,5 +136,4 @@ test("a signed-in customer chooses the colour and the size on the product page a
   const line = cartLineOf(page, PRODUCT_NAME, "czarny, 42");
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("spinbutton")).toHaveValue("1");
-  await emptyCart(page);
 });

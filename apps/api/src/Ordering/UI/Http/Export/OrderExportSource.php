@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\Query\BackofficeOrderSort;
 use App\Ordering\Application\Query\ExportOrders;
 use App\Ordering\Application\Query\OrderExportPage;
 use App\Ordering\Domain\OrderStatus;
-use App\Ordering\UI\Http\BackofficeOrderAttributes;
+use App\Ordering\Domain\PaymentState;
 use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\Infrastructure\Export\ExportPage;
 use App\Shared\Infrastructure\Export\ExportSource;
@@ -39,6 +40,15 @@ final class OrderExportSource implements ExportSource
         'returned' => 'Zwrócone',
     ];
     private const array REFUND_LABELS = ['pending' => 'do wykonania', 'overdue' => 'po terminie'];
+    /** The names of the payment states in the panel (apps/admin/src/orders/format.ts). */
+    private const array PAYMENT_LABELS = [
+        'awaiting' => 'Oczekuje na płatność',
+        'unpaid' => 'Nieopłacone',
+        'paid' => 'Opłacone',
+        'refund_pending' => 'Zwrot do wykonania',
+        'partially_refunded' => 'Częściowo zwrócone',
+        'refunded' => 'Zwrócone',
+    ];
 
     public function __construct(#[Autowire(service: 'query.bus')] MessageBusInterface $queryBus)
     {
@@ -52,7 +62,7 @@ final class OrderExportSource implements ExportSource
 
     public function attribute(): string
     {
-        return BackofficeOrderAttributes::EXPORT_ORDERS;
+        return PermissionCatalog::ORDERS_EXPORT;
     }
 
     public function fileName(): string
@@ -62,7 +72,7 @@ final class OrderExportSource implements ExportSource
 
     public function header(): array
     {
-        return ['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'id_zamowienia'];
+        return ['numer', 'zlozone', 'status', 'email', 'klient', 'wartosc_brutto', 'waluta', 'sztuk', 'zwrot_kwota', 'zwrot_termin', 'platnosc', 'dostawa', 'id_zamowienia'];
     }
 
     public function filtersClass(): string
@@ -96,6 +106,12 @@ final class OrderExportSource implements ExportSource
         if (\is_string($filters->customerId)) {
             $labels[] = 'Klient: '.$filters->customerId;
         }
+        if (\is_string($filters->payment)) {
+            $labels[] = 'Płatność: '.(self::PAYMENT_LABELS[$filters->payment] ?? $filters->payment);
+        }
+        if (null !== $filters->deliveryMethodId) {
+            $labels[] = 'Metoda dostawy: '.$filters->deliveryMethodId;
+        }
 
         return $labels;
     }
@@ -115,6 +131,8 @@ final class OrderExportSource implements ExportSource
             $startedAt,
             $cursor,
             $limit,
+            \is_string($filters->payment) ? PaymentState::from($filters->payment) : null,
+            null === $filters->deliveryMethodId ? null : strtolower($filters->deliveryMethodId),
         ));
         \assert($page instanceof OrderExportPage);
 
@@ -145,6 +163,8 @@ final class OrderExportSource implements ExportSource
             $order->itemCount,
             null === $refund ? null : CsvFormat::amount($refund->amount),
             null === $refund ? null : CsvFormat::polishTime($refund->dueAt),
+            self::PAYMENT_LABELS[$order->paymentState] ?? $order->paymentState,
+            $order->deliveryMethodName,
             $order->orderId,
         ];
     }

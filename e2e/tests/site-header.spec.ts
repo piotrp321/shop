@@ -21,7 +21,7 @@ async function expectHeaderFits(page: Page): Promise<void> {
   const toggle = header.getByRole("button", { name: "Wyszukiwarka" });
   await expectInsideScreen(toggle);
   await toggle.click();
-  await expectInsideScreen(header.getByRole("searchbox", { name: "Szukaj produktów" }));
+  await expectInsideScreen(header.getByRole("combobox", { name: "Szukaj produktów" }));
   await expectInsideScreen(header.getByRole("button", { name: "Szukaj", exact: true }));
   // The page does not scroll sideways.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDTH);

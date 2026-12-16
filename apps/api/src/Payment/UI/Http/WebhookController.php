@@ -17,13 +17,13 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Requirement\EnumRequirement;
 
 /**
  * The webhooks of the payment providers, without a token (they are signed). The adapter of the provider verifies the
- * signature and reads the body, as the payload mapping of other endpoints does: an unknown provider is a 404, an
+ * signature and reads the body, as the payload mapping of other endpoints does: an unknown provider is a 404 of the router, before the rate limit (identity-hardening D15), an
  * invalid webhook a 400 with one fixed text for every cause (the cause goes to the log), an event of a type the shop
  * does not handle a 204 without a command. HandleProviderWebhook does the rest. `private, no-store`
  * (PrivateResponseCacheSubscriber).
@@ -38,7 +38,7 @@ final readonly class WebhookController
     ) {
     }
 
-    #[Route('/api/v1/payments/webhooks/{provider}', name: 'payment_webhook', methods: ['POST'], defaults: [RateLimit::ROUTE_DEFAULT => RateLimit::PAYMENT_WEBHOOK, RateLimit::KEY_ROUTE_DEFAULT => RateLimit::BY_PROVIDER])]
+    #[Route('/api/v1/payments/webhooks/{provider}', name: 'payment_webhook', methods: ['POST'], requirements: ['provider' => new EnumRequirement(ProviderCode::class)], defaults: [RateLimit::ROUTE_DEFAULT => RateLimit::PAYMENT_WEBHOOK, RateLimit::KEY_ROUTE_DEFAULT => RateLimit::BY_PROVIDER])]
     #[OA\Post(
         operationId: 'receivePaymentWebhook',
         summary: 'Webhook of a payment provider',
@@ -71,24 +71,23 @@ final readonly class WebhookController
             new ProblemResponse(503, 'The order changed concurrently; nothing changed and the provider retries (problem details without detail).'),
         ],
     )]
-    public function __invoke(Request $request, string $provider): Response
+    public function __invoke(Request $request, ProviderCode $provider): Response
     {
-        $code = ProviderCode::tryFrom($provider) ?? throw new NotFoundHttpException('Unknown payment provider.');
         $headers = [];
         foreach ($request->headers->all() as $name => $values) {
             $headers[strtolower($name)] = (string) ($values[0] ?? '');
         }
 
         try {
-            $event = $this->providers->get($code)->parseWebhook($headers, $request->getContent(), $this->clock->now());
+            $event = $this->providers->get($provider)->parseWebhook($headers, $request->getContent(), $this->clock->now());
         } catch (InvalidWebhook $invalid) {
-            $this->logger->warning('Payment webhook refused.', ['provider' => $code->value, 'cause' => $invalid->getMessage()]);
+            $this->logger->warning('Payment webhook refused.', ['provider' => $provider->value, 'cause' => $invalid->getMessage()]);
 
             throw new BadRequestHttpException('Invalid webhook.', $invalid);
         }
 
         if (null !== $event) {
-            $this->commandBus->dispatch(new HandleProviderWebhook($code, $event));
+            $this->commandBus->dispatch(new HandleProviderWebhook($provider, $event));
         }
 
         return new Response(null, Response::HTTP_NO_CONTENT);

@@ -1,15 +1,16 @@
 "use client";
 
+import { ArrowLeft, ArrowRight, BadgeCheck, ShoppingCart, Truck, X } from "lucide-react";
 import Link from "next/link";
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type CartResult, type CartView, changeCartItemQuantity, loadCart, removeCartItem } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
 import { ProductPhoto } from "@/catalog/ProductPhoto";
-import { ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { QuantityBox } from "@/components/QuantityBox";
+import { Panel, PanelTitle, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import {
   type CartActions,
   type CartOperation,
@@ -17,6 +18,7 @@ import {
   actionsFinished,
   dropWaitingQuantity,
   give,
+  hasRemovalGiven,
   hasWaitingQuantity,
   isIdle,
   isQuantitySent,
@@ -26,7 +28,7 @@ import {
 } from "./cart-actions";
 import { announceCartChange } from "./events";
 import { CART_RATE_LIMITED, SAVE_FAILED, SessionExpired } from "./messages";
-import { pointerReleased, watchPointer } from "./pointer-release";
+import { aimedAtShownRows, pointerReleased, rowsMoved, watchPointer } from "./pointer-release";
 
 type CartLine = CartView["lines"][number];
 
@@ -44,7 +46,7 @@ const STATE_LABELS: Record<Exclude<CartLine["state"], "purchasable">, string> = 
   unavailable_product: "Produkt nie jest już dostępny",
 };
 
-const PHOTO_SIZES = "96px";
+const PHOTO_SIZES = "88px";
 const MIN_QUANTITY = 1;
 const MAX_QUANTITY = 99;
 
@@ -61,6 +63,8 @@ const quantityId = (variantId: string) => `${QUANTITY_ID_PREFIX}${variantId}`;
 // What the status region says. The region is one element for every state of the screen and only its text changes.
 const LOADING = "Wczytywanie koszyka…";
 const LINE_GONE = "Pozycja została już usunięta";
+// The cart read again is empty: it may have become an order in another tab, which the page cannot know (K11).
+const CART_NOW_EMPTY = "Koszyk zmienił się w międzyczasie i jest teraz pusty.";
 const REMOVED_UNNAMED = "Usunięto pozycję z koszyka.";
 const SAVING = "Zapisujemy zmiany w koszyku…";
 // At "Przejdź do kasy" when a change it waited for was not saved.
@@ -147,7 +151,7 @@ export function CartPage() {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (attention) document.getElementById(attention.id)?.focus();
   }, [attention]);
 
@@ -195,6 +199,8 @@ export function CartPage() {
   }
 
   function show(cart: CartView) {
+    // A line that went moves the rows below it under a resting mouse (#887).
+    if (view.current !== null && view.current.lines.length !== cart.lines.length) rowsMoved();
     applyLoaded({ status: "ready", cart });
     announceCartChange(cart.totals.itemCount);
   }
@@ -349,8 +355,10 @@ export function CartPage() {
       return "saved";
     }
     if (result.status === "unauthorized") return "unauthorized";
-    if (result.status === "not_found") {
-      // A 404 does not prove the line is gone (an unavailable product answers 404 to a change), so the reloaded cart decides.
+    if (result.status === "not_found" || result.status === "failed") {
+      // The cart read again decides. A 404 does not prove the line is gone (an unavailable product answers 404 to a
+      // change). No answer (a lost connection, the limit of the browser, a 5xx) does not prove the write was not done:
+      // it is not sent again (docs/features/kasa-fixes/spec.md, K1), and a cart that already has it counts as saved.
       const reloaded = await loadCart();
       await pointerReleased();
       if (reloaded.status === "unauthorized") return "unauthorized";
@@ -358,14 +366,18 @@ export function CartPage() {
         const before = view.current;
         show(reloaded.data);
         moveFocusFromGoneLink(before, reloaded.data);
-        if (!reloaded.data.lines.some((line) => line.variantId === variantId)) {
+        const line = reloaded.data.lines.find((candidate) => candidate.variantId === variantId);
+        const done = result.status === "failed" && (action.kind === "remove" ? line === undefined : line?.quantity === action.quantity);
+        if (done || line === undefined) {
           showLineError(variantId, null);
-          setStatus(LINE_GONE);
+          resetQuantityField(variantId);
+          // An empty cart read again is told without giving it to the operation, whose result is not known (K11).
+          setStatus(reloaded.data.lines.length === 0 ? CART_NOW_EMPTY : done && action.kind === "remove" ? removedText(before, variantId) : done ? "" : LINE_GONE);
           moveFocusFromGoneLine(operation, before, reloaded.data);
-          return "gone";
+          return done ? "saved" : "gone";
         }
       }
-      showLineError(variantId, (reloaded.status === "ok" && result.detail) || SAVE_FAILED);
+      showLineError(variantId, (result.status === "not_found" && reloaded.status === "ok" && result.detail) || SAVE_FAILED);
     } else if (result.status === "rate_limited") {
       showLineError(variantId, CART_RATE_LIMITED);
     } else {
@@ -381,78 +393,119 @@ export function CartPage() {
 
   return (
     <ScreenMain>
-      <ScreenTitle id={TITLE_ID} tabIndex={-1}>
-        Koszyk
-      </ScreenTitle>
-      {loaded.status === "unauthorized" ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <SessionExpired returnTo="/cart" />
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {loaded.status === "error" ? (
-        <div className="flex flex-col items-start gap-3">
-          {retrying ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>Nie udało się wczytać koszyka</AlertDescription>
-            </Alert>
-          )}
-          {/* A running read blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus. */}
-          <Button
-            id={RETRY_ID}
-            type="button"
-            variant="outline"
-            aria-disabled={retrying || undefined}
-            onClick={() => void retry()}
-          >
-            Spróbuj ponownie
-          </Button>
-        </div>
-      ) : null}
-      {loaded.status === "ready" ? (
-        loaded.cart.lines.length === 0 ? (
-          <div className="flex flex-col items-start gap-1">
-            <p id={EMPTY_ID} tabIndex={-1} className="text-lg">
-              Twój koszyk jest pusty
-            </p>
-            <Button asChild variant="link" className="px-0 underline">
-              <Link href="/">Zobacz produkty</Link>
+      <ScreenHead crumbs={[{ name: "Koszyk" }]} step={1}>
+        <ScreenTitle id={TITLE_ID} tabIndex={-1}>
+          Koszyk
+        </ScreenTitle>
+      </ScreenHead>
+      <ScreenBody className="flex flex-col gap-6">
+        {loaded.status === "unauthorized" ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <SessionExpired returnTo="/cart" />
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {loaded.status === "error" ? (
+          <div className="flex flex-col items-start gap-3">
+            {retrying ? null : (
+              <Alert variant="destructive">
+                <AlertDescription>Nie udało się wczytać koszyka</AlertDescription>
+              </Alert>
+            )}
+            {/* A running read blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus. */}
+            <Button
+              id={RETRY_ID}
+              type="button"
+              variant="outline"
+              aria-disabled={retrying || undefined}
+              onClick={() => void retry()}
+            >
+              Spróbuj ponownie
             </Button>
           </div>
-        ) : (
-          <>
-            <ul className="flex flex-col divide-y divide-border">
-              {loaded.cart.lines.map((line) => (
-                <CartLineRow
-                  key={line.variantId}
-                  line={line}
-                  quantitySaving={isQuantitySent(shownActions, line.variantId)}
-                  removalGiven={isRemovalGiven(shownActions, line.variantId)}
-                  quantityWaiting={hasWaitingQuantity(shownActions, line.variantId)}
-                  locked={linesLocked}
-                  error={lineErrors[line.variantId]}
-                  resetKey={resets[line.variantId] ?? 0}
-                  onEditQuantity={() => editQuantity(line.variantId)}
-                  onChangeQuantity={(quantity) => request({ variantId: line.variantId, action: { kind: "quantity", quantity } })}
-                  onRemove={() => request({ variantId: line.variantId, action: { kind: "remove" } })}
-                />
-              ))}
-            </ul>
-            <CartSummary cart={loaded.cart} />
-            <CheckoutButton cart={loaded.cart} checkout={shownCheckout} onActivate={goToCheckout} />
-          </>
-        )
-      ) : null}
-      {/*
-        The last element of the screen, so that its text appearing and going (also at the mouse down that starts an
-        operation, when the focus leaves a field) never moves a control the customer is about to press. An empty region
-        takes no room: the negative margin cancels the gap above it.
-      */}
-      <p role="status" data-testid="cart-status" className="break-words text-muted-foreground empty:-mt-6">
-        {statusText}
-      </p>
+        ) : null}
+        {loaded.status === "ready" ? (
+          loaded.cart.lines.length === 0 ? (
+            <EmptyCart />
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
+              <Panel className="lg:col-span-8">
+                <CartDelivery delivery={loaded.cart.delivery} freeDelivery={loaded.cart.freeDelivery} currency={loaded.cart.totals.currency} />
+                {/* The column heads of the template table, for the eye only: every value of a line is named in it. */}
+                <div
+                  aria-hidden
+                  className="mt-8 hidden grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_7rem_6rem_2.25rem] gap-x-4 border-b border-border pb-3.5 text-label font-semibold tracking-[0.08em] text-muted-foreground uppercase md:grid xl:gap-x-6"
+                >
+                  <span className="col-span-2">Produkt</span>
+                  <span>Cena</span>
+                  <span>Ilość</span>
+                  <span className="col-span-2 pr-[3.25rem] text-right xl:pr-[3.75rem]">Wartość</span>
+                </div>
+                <ul aria-label="Pozycje koszyka" className="flex flex-col max-md:mt-6">
+                  {loaded.cart.lines.map((line) => (
+                    <CartLineRow
+                      key={line.variantId}
+                      line={line}
+                      quantitySaving={isQuantitySent(shownActions, line.variantId)}
+                      removalGiven={isRemovalGiven(shownActions, line.variantId)}
+                      removalRunning={hasRemovalGiven(shownActions)}
+                      quantityWaiting={hasWaitingQuantity(shownActions, line.variantId)}
+                      locked={linesLocked}
+                      error={lineErrors[line.variantId]}
+                      resetKey={resets[line.variantId] ?? 0}
+                      onEditQuantity={() => editQuantity(line.variantId)}
+                      onChangeQuantity={(quantity) => request({ variantId: line.variantId, action: { kind: "quantity", quantity } })}
+                      onRemove={() => request({ variantId: line.variantId, action: { kind: "remove" } })}
+                    />
+                  ))}
+                </ul>
+                <div className="mt-8">
+                  <Link href="/" className="inline-flex items-center gap-2 font-semibold text-foreground transition-colors hover:text-primary">
+                    <ArrowLeft aria-hidden className="size-4" strokeWidth={1.75} />
+                    Kontynuuj zakupy
+                  </Link>
+                </div>
+              </Panel>
+              <aside aria-labelledby="cart-summary-title" className="lg:col-span-4">
+                <Panel className="lg:sticky lg:top-[calc(3.5rem+1.5rem)]">
+                  <CartSummary cart={loaded.cart} />
+                  <CheckoutButton cart={loaded.cart} checkout={shownCheckout} onActivate={goToCheckout} />
+                </Panel>
+              </aside>
+            </div>
+          )
+        ) : null}
+        {/*
+          The last element of the screen, so that its text appearing and going (also at the mouse down that starts an
+          operation, when the focus leaves a field) never moves a control the customer is about to press. An empty region
+          takes no room: the negative margin cancels the gap above it.
+        */}
+        <p role="status" data-testid="cart-status" className="break-words text-muted-foreground empty:-mt-6">
+          {statusText}
+        </p>
+      </ScreenBody>
     </ScreenMain>
+  );
+}
+
+/** The empty cart as the template (`.custom-empty`): a white card with the cart in a tinted circle, a title and the way back. */
+function EmptyCart() {
+  return (
+    <div className="rounded-xl bg-card px-6 py-14 text-center shadow-card">
+      <span aria-hidden className="mx-auto grid size-11 place-items-center rounded-full bg-soft text-primary">
+        <ShoppingCart className="size-[1.375rem]" strokeWidth={1.75} />
+      </span>
+      <h2 id={EMPTY_ID} tabIndex={-1} className="mt-5 text-2xl font-semibold tracking-[-0.03em]">
+        Twój koszyk jest pusty
+      </h2>
+      <p className="mx-auto mt-2 max-w-sm text-soft-foreground">Dodaj produkty z katalogu, a zobaczysz je tutaj.</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <Button asChild>
+          <Link href="/">Zobacz produkty</Link>
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -490,42 +543,81 @@ function originsOf({ variantId, action }: CartOperation): string[] {
   return action.kind === "remove" ? [removeId(variantId)] : [quantityId(variantId), removeId(variantId)];
 }
 
+/** The order summary of the template (`.totals-row`): the count, then the total in the row of the total (24/700). */
 function CartSummary({ cart }: { cart: CartView }) {
   return (
-    <section aria-label="Podsumowanie">
-      <Card>
-        <CardContent className="flex flex-col gap-1">
-          <p className="flex justify-between text-lg font-semibold">
-            <span>Wartość brutto</span>
-            <span data-testid="cart-total">{formatPrice(cart.totals.gross, cart.totals.currency)}</span>
-          </p>
-          <p className="flex justify-between text-sm text-muted-foreground">
-            <span>Liczba sztuk</span>
-            <span data-testid="cart-item-count">{cart.totals.itemCount}</span>
-          </p>
-          {cart.hasExcludedLines ? <p className="text-sm text-destructive">Część produktów nie jest wliczona</p> : null}
-          <CartDelivery delivery={cart.delivery} currency={cart.totals.currency} />
-        </CardContent>
-      </Card>
-    </section>
+    <>
+      <PanelTitle id="cart-summary-title">Podsumowanie</PanelTitle>
+      <dl className="mt-4">
+        <div className="flex items-baseline justify-between gap-4 border-b border-border py-3.5 text-ui tabular-nums">
+          <dt className="text-soft-foreground">Liczba sztuk</dt>
+          <dd className="font-semibold" data-testid="cart-item-count">
+            {cart.totals.itemCount}
+          </dd>
+        </div>
+        {cart.cartPromotion?.amountGross != null ? (
+          <div className="flex items-baseline justify-between gap-4 border-b border-border py-3.5 text-ui tabular-nums">
+            <dt className="min-w-0 text-soft-foreground wrap-anywhere">{cart.cartPromotion.name}</dt>
+            <dd className="shrink-0 font-semibold" data-testid="cart-promotion">
+              −{formatPrice(cart.cartPromotion.amountGross, cart.totals.currency)}
+            </dd>
+          </div>
+        ) : null}
+        <div className="flex items-baseline justify-between gap-4 pt-5 text-ui tabular-nums">
+          <dt className="font-semibold">Wartość brutto</dt>
+          <dd className="text-2xl font-bold tracking-[-0.03em]" data-testid="cart-total">
+            {formatPrice(cart.totals.gross, cart.totals.currency)}
+          </dd>
+        </div>
+      </dl>
+      {cart.hasExcludedLines ? <p className="mt-2 text-sm text-destructive">Część produktów nie jest wliczona</p> : null}
+    </>
   );
 }
 
 /**
- * The delivery rows under the total, as the API computed them: the cheapest cost ("Dostawa od", or "Darmowa dostawa"
- * when it is 0) and what is missing to free delivery. The method is chosen in the checkout. The region is there
+ * The delivery note of the template (`.shipping-meter`) above the lines, as the API computed it: the cheapest cost
+ * ("Dostawa od", or "Darmowa dostawa" when it is 0) and what is missing to free delivery. Without the bar of the
+ * template: the API gives no threshold to measure it against. The method is chosen in the checkout. The region is there
  * before the rows change, so a screen reader announces the change after every edit of the cart.
  */
-function CartDelivery({ delivery, currency }: { delivery: CartView["delivery"]; currency: string }) {
+function CartDelivery({ delivery, freeDelivery, currency }: { delivery: CartView["delivery"]; freeDelivery: CartView["freeDelivery"]; currency: string }) {
   const fromGross = delivery?.fromGross ?? null;
   const missingToFreeGross = delivery?.missingToFreeGross ?? null;
+  const free = fromGross === 0;
   return (
-    <div data-testid="cart-delivery" aria-live="polite" aria-atomic="true" className="flex flex-col gap-1 text-sm text-muted-foreground">
-      {fromGross === null ? null : (
-        <p data-testid="cart-delivery-from">{fromGross === 0 ? "Darmowa dostawa" : `Dostawa od ${formatPrice(fromGross, currency)}`}</p>
-      )}
-      {missingToFreeGross === null ? null : (
-        <p data-testid="cart-delivery-missing">Do darmowej dostawy brakuje {formatPrice(missingToFreeGross, currency)}</p>
+    <div data-testid="cart-delivery" aria-live="polite" aria-atomic="true">
+      {fromGross === null && missingToFreeGross === null ? null : (
+        <div
+          className={cn(
+            "flex items-start gap-3 rounded-lg px-5 py-4 text-ui transition-colors duration-500",
+            free ? "bg-success-tint" : "bg-chip",
+          )}
+        >
+          {free ? (
+            <BadgeCheck aria-hidden className="mt-px size-5 shrink-0 text-success" strokeWidth={1.75} />
+          ) : (
+            <Truck aria-hidden className="mt-px size-5 shrink-0 text-primary" strokeWidth={1.75} />
+          )}
+          <div className="flex flex-col gap-0.5">
+            {fromGross === null ? null : (
+              <p data-testid="cart-delivery-from">
+                {free ? <strong className="font-semibold">Darmowa dostawa</strong> : `Dostawa od ${formatPrice(fromGross, currency)}`}
+              </p>
+            )}
+            {freeDelivery === null ? null : (
+              <p data-testid="cart-free-delivery" className="text-sm text-muted-foreground wrap-anywhere">
+                {freeDelivery.name}
+              </p>
+            )}
+            {missingToFreeGross === null ? null : (
+              <p data-testid="cart-delivery-missing">
+                Do <strong className="font-semibold">darmowej dostawy</strong> brakuje{" "}
+                <strong className="font-semibold">{formatPrice(missingToFreeGross, currency)}</strong>
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -549,10 +641,11 @@ function CheckoutButton({
 }) {
   if (!cart.hasExcludedLines) {
     return (
-      <div className="flex flex-col items-end gap-2">
-        <Button asChild>
+      <div className="mt-5 flex flex-col gap-2">
+        <Button asChild size="lg" className="w-full">
           <Link id={CHECKOUT_ID} href={CHECKOUT_PATH} aria-disabled={checkout === "waiting" || undefined} onClick={onActivate}>
             Przejdź do kasy
+            <ArrowRight aria-hidden strokeWidth={1.75} />
           </Link>
         </Button>
         {checkout === "failed" ? (
@@ -564,9 +657,10 @@ function CheckoutButton({
     );
   }
   return (
-    <div className="flex flex-col items-end gap-2">
-      <Button type="button" disabled aria-describedby="checkout-blocked">
+    <div className="mt-5 flex flex-col gap-2">
+      <Button type="button" size="lg" className="w-full" disabled aria-describedby="checkout-blocked">
         Przejdź do kasy
+        <ArrowRight aria-hidden strokeWidth={1.75} />
       </Button>
       <p id="checkout-blocked" className="text-sm text-muted-foreground">
         {EXCLUDED_LINES_HINT}
@@ -576,6 +670,10 @@ function CheckoutButton({
 }
 
 /**
+ * A row of the cart table of the template (`.cart-table`): the photo (88 px), the name with the variant, the price,
+ * the quantity, the subtotal and the round remove button. Below 768 px the row is the card of the template, in the order
+ * of the document: the photo beside the name, the price, then the quantity, the subtotal and the remove button in one row.
+ *
  * `quantitySaving`: the change of this line's quantity is on its way, so its field is read-only. `removalGiven`: its
  * removal is on its way or waits, so both controls are inactive. `quantityWaiting`: a quantity of this line waits for
  * the operation of another line. `locked`: the page waits for its operations to open the checkout, so both controls are
@@ -585,6 +683,7 @@ function CartLineRow({
   line,
   quantitySaving,
   removalGiven,
+  removalRunning,
   quantityWaiting,
   locked,
   error,
@@ -596,6 +695,8 @@ function CartLineRow({
   line: CartLine;
   quantitySaving: boolean;
   removalGiven: boolean;
+  /** A removal of some line is not answered yet: this "Usuń" waits for it too. */
+  removalRunning: boolean;
   quantityWaiting: boolean;
   locked: boolean;
   error?: string;
@@ -606,63 +707,66 @@ function CartLineRow({
 }) {
   const name = line.product?.name;
   const variantLabel = line.product?.variantLabel;
+  const removeInactive = removalGiven || removalRunning || locked;
   return (
-    <li className="flex flex-col gap-2 py-4">
-      <div className="flex gap-4">
-        {line.product ? (
-          <div className="w-24 shrink-0 overflow-hidden rounded-lg">
-            <ProductPhoto image={line.product.image} sizes={PHOTO_SIZES} />
-          </div>
+    <li className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto_auto] [grid-template-areas:'thumb_name_name_name'_'thumb_price_price_price'_'qty_qty_total_remove'] items-center gap-x-4 gap-y-1.5 border-b border-border py-5 text-ui md:grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_7rem_6rem_2.25rem] md:[grid-template-areas:'thumb_name_price_qty_total_remove'] xl:gap-x-6 md:py-[1.375rem]">
+      <div className="w-[5.5rem] self-start overflow-hidden rounded-md bg-product [grid-area:thumb] md:self-center">
+        {line.product ? <ProductPhoto image={line.product.image} sizes={PHOTO_SIZES} className="mix-blend-multiply" /> : null}
+      </div>
+      <div className="flex min-w-0 flex-col [grid-area:name]">
+        {name ? <h2 className="text-ui leading-[1.35] font-semibold wrap-anywhere">{name}</h2> : null}
+        {variantLabel ? (
+          <p data-testid="variant-label" className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">
+            {variantLabel}
+          </p>
         ) : null}
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {name ? <h2 className="text-base font-semibold">{name}</h2> : null}
-          {variantLabel ? (
-            <p data-testid="variant-label" className="text-sm text-muted-foreground">
-              {variantLabel}
-            </p>
-          ) : null}
-          {line.unitPrice ? (
-            <p data-testid="unit-price" className="text-sm text-muted-foreground">
-              {formatPrice(line.unitPrice.gross, line.unitPrice.currency)}
-            </p>
-          ) : null}
-          {line.state === "purchasable" ? null : <p className="text-sm font-medium text-destructive">{STATE_LABELS[line.state]}</p>}
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <QuantityField
-            id={quantityId(line.variantId)}
-            label={name ? `Ilość: ${variantLabel ? `${name}, ${variantLabel}` : name}` : "Ilość"}
-            quantity={line.quantity}
-            resetKey={resetKey}
-            locked={quantitySaving || removalGiven || locked}
-            waiting={quantityWaiting}
-            onEdit={onEditQuantity}
-            onCommit={onChangeQuantity}
-          />
-          {line.lineTotal ? (
-            <p data-testid="line-total" className="text-base font-semibold">
-              {formatPrice(line.lineTotal.gross, line.lineTotal.currency)}
-            </p>
-          ) : null}
-          {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus while the removal is on its way. */}
-          <Button
-            id={removeId(line.variantId)}
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-disabled={removalGiven || locked || undefined}
-            className="aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground"
-            onClick={() => {
-              if (!removalGiven && !locked) onRemove();
-            }}
-            aria-label={name ? `Usuń: ${name}` : "Usuń"}
-          >
-            Usuń
-          </Button>
-        </div>
+        {line.state === "purchasable" ? null : <p className="mt-1.5 text-xs font-medium text-destructive">{STATE_LABELS[line.state]}</p>}
+      </div>
+      <div className="text-xs tabular-nums [grid-area:price] md:text-ui">
+        {line.unitPrice ? (
+          <p>
+            <span className="text-muted-foreground md:sr-only">Cena: </span>
+            <span data-testid="unit-price">{formatPrice(line.unitPrice.gross, line.unitPrice.currency)}</span>
+          </p>
+        ) : null}
+      </div>
+      <div className="mt-1.5 [grid-area:qty] md:mt-0">
+        <QuantityField
+          id={quantityId(line.variantId)}
+          name={name ? (variantLabel ? `${name}, ${variantLabel}` : name) : undefined}
+          quantity={line.quantity}
+          resetKey={resetKey}
+          locked={quantitySaving || removalGiven || locked}
+          waiting={quantityWaiting}
+          onEdit={onEditQuantity}
+          onCommit={onChangeQuantity}
+        />
+      </div>
+      <div className="mt-1.5 justify-self-end [grid-area:total] md:mt-0">
+        {line.lineTotal ? (
+          <p data-testid="line-total" className="font-semibold tabular-nums">
+            {formatPrice(line.lineTotal.gross, line.lineTotal.currency)}
+          </p>
+        ) : null}
+      </div>
+      <div className="mt-1.5 justify-self-end [grid-area:remove] md:mt-0">
+        {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus while the removal is on its way. */}
+        <button
+          id={removeId(line.variantId)}
+          type="button"
+          aria-disabled={removeInactive || undefined}
+          className="inline-grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive-tint hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:text-muted-foreground"
+          onClick={(event) => {
+            // A press of a mouse that rested while the rows moved was aimed at another line (#887): nothing happens.
+            if (!removeInactive && aimedAtShownRows(event)) onRemove();
+          }}
+          aria-label={name ? `Usuń: ${name}` : "Usuń"}
+        >
+          <X aria-hidden className="size-4" strokeWidth={1.75} />
+        </button>
       </div>
       {error ? (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="col-span-full mt-2">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
@@ -681,7 +785,7 @@ function CartLineRow({
  */
 function QuantityField({
   id,
-  label,
+  name,
   quantity,
   resetKey,
   locked,
@@ -690,7 +794,7 @@ function QuantityField({
   onCommit,
 }: {
   id: string;
-  label: string;
+  name?: string;
   quantity: number;
   resetKey: number;
   locked: boolean;
@@ -711,27 +815,41 @@ function QuantityField({
     if (!waiting && draft === String(shown.quantity)) setDraft(String(quantity));
   }
 
-  function commit() {
+  function commitValue(value: number) {
     if (locked) return;
-    const value = draft.trim() === "" ? Number.NaN : Number(draft);
     if (!Number.isInteger(value) || value < MIN_QUANTITY || value > MAX_QUANTITY || value === quantity) {
       setDraft(String(quantity));
       return;
     }
+    setDraft(String(value));
     onCommit(value);
   }
 
+  function commit() {
+    commitValue(draft.trim() === "" ? Number.NaN : Number(draft));
+  }
+
+  // The steppers of the template (`.qty .qty-btn`) commit the quantity of the line one up or down, like an entry.
+  function step(by: number) {
+    if (locked) return;
+    const base = Number.isInteger(Number(draft)) && draft.trim() !== "" ? Number(draft) : quantity;
+    // A step past the limits does nothing: it must not bring back the quantity over an entry that waits.
+    if (base + by < MIN_QUANTITY || base + by > MAX_QUANTITY) return;
+    // A step is a new entry: it drops the quantity that waits, like typing, so a step back to the quantity sends nothing.
+    onEdit();
+    commitValue(base + by);
+  }
+
   return (
-    <Input
+    <QuantityBox
       id={id}
-      type="number"
-      inputMode="numeric"
+      name={name}
+      locked={locked}
+      minusInactive={quantity <= MIN_QUANTITY}
+      plusInactive={quantity >= MAX_QUANTITY}
+      onStep={step}
       min={MIN_QUANTITY}
       max={MAX_QUANTITY}
-      aria-label={label}
-      aria-disabled={locked || undefined}
-      readOnly={locked}
-      className="w-20 aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground"
       value={draft}
       onChange={(event) => {
         if (locked) return;

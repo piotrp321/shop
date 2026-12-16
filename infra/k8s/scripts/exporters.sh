@@ -2,7 +2,7 @@
 # Runs the exporters of the databases of the application monitoring in a real Grafana Alloy (docs/features/runtime-config/spec.md, D7),
 # twice: with Postgres and Elasticsearch NOT there (the path of the error), and with a real Postgres (the series). The config is read from
 # argocd/apps/monitoring.yaml (collectors.alloy.extraConfig, never copied), with two substitutions that only take the cluster out of it:
-# the Secret shop-exporter (remote.kubernetes.secret) becomes two files, the DSN and the password of Redis (local.file, is_secret, the
+# the Secret shop-exporter (remote.kubernetes.secret) becomes three files, the DSN, the password of Redis and the one of Elasticsearch (local.file, is_secret, the
 # same type of value), and
 # the receiver of the metrics grafana_metrics is a receiver of remote write on the Docker network (tests/exporters/sink.py). A third
 # component, the metrics of Alloy itself with its own scrape, stands for "the other metrics". The discovery of the pods
@@ -50,6 +50,8 @@ role_password=planted-role-password-9
 printf 'postgresql://exporter:%s@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable' "$exporter_password" > "$work/dsn.txt"
 # The password of Redis, from the Secret as well: it must not come out of Alloy either.
 printf 'planted-redis-password-10' > "$work/redis-password.txt"
+# The password of the Elasticsearch user exporter, the same way.
+printf 'planted-elasticsearch-password-11' > "$work/elasticsearch-password.txt"
 # The service account of a pod for discovery.kubernetes (the header): a token that opens nothing, a cluster address with no server.
 mkdir -p "$work/serviceaccount"
 printf 'placeholder-token' > "$work/serviceaccount/token"
@@ -63,7 +65,7 @@ trap cleanup EXIT
 
 yq 'explode(.) | .spec.source.helm.valuesObject.collectors.alloy.extraConfig' < "$app" > "$work/extra.alloy"
 for needle in 'remote.kubernetes.secret "shop_exporter" {' 'remote.kubernetes.secret.shop_exporter.data["POSTGRES_EXPORTER_DSN"]' \
-  'remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]' \
+  'remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]' 'remote.kubernetes.secret.shop_exporter.data["ELASTICSEARCH_EXPORTER_PASSWORD"]' \
   'prometheus.remote_write.grafana_metrics.receiver' 'prometheus.exporter.postgres "shop"' 'prometheus.exporter.elasticsearch "shop"'; do
   grep -qF -- "$needle" "$work/extra.alloy" || { echo "exporters: the extraConfig of $app has no '$needle': this script is out of date" >&2; exit 1; }
 done
@@ -74,9 +76,11 @@ config() {
     # The Secret is a file; the block of the Secret (up to its closing brace in the first column) is left out.
     printf 'local.file "shop_exporter" {\n  filename  = "/work/dsn.txt"\n  is_secret = true\n}\n\n'
     printf 'local.file "shop_exporter_redis" {\n  filename  = "/work/redis-password.txt"\n  is_secret = true\n}\n\n'
+    printf 'local.file "shop_exporter_elasticsearch" {\n  filename  = "/work/elasticsearch-password.txt"\n  is_secret = true\n}\n\n'
     awk '/^remote\.kubernetes\.secret "shop_exporter" \{/ { skip = 1 } !skip { print } skip && /^\}/ { skip = 0 }' "$work/extra.alloy" |
       sed -e 's/remote\.kubernetes\.secret\.shop_exporter\.data\["POSTGRES_EXPORTER_DSN"\]/local.file.shop_exporter.content/' \
-        -e 's/remote\.kubernetes\.secret\.shop_exporter\.data\["REDIS_PASSWORD"\]/local.file.shop_exporter_redis.content/'
+        -e 's/remote\.kubernetes\.secret\.shop_exporter\.data\["REDIS_PASSWORD"\]/local.file.shop_exporter_redis.content/' \
+        -e 's/remote\.kubernetes\.secret\.shop_exporter\.data\["ELASTICSEARCH_EXPORTER_PASSWORD"\]/local.file.shop_exporter_elasticsearch.content/'
     cat <<'ALLOY'
 
 prometheus.remote_write "grafana_metrics" {
@@ -170,7 +174,8 @@ run_alloy() {
 run_alloy "$alloy" "$network" config.alloy
 run_alloy "$alloy_real" "$network_real" config-real.alloy
 
-# Done when the control metric and every target (up) have arrived at the receiver, or after 150 s.
+# Done when the control metric and every target (up) have arrived at the receiver, with the series of the exporter's own session
+# that the test checks (#1264: the first series of pg_stat_activity_count can come before it), or after 150 s.
 waited=0
 while [ "$waited" -lt 150 ]; do
   for container in "$alloy" "$alloy_real"; do
@@ -183,7 +188,7 @@ while [ "$waited" -lt 150 ]; do
   if grep -q '"alloy_build_info"' "$work/sink.jsonl" && grep -q '"job": "integrations/postgres"' "$work/sink.jsonl" &&
     grep -q '"job": "integrations/elasticsearch"' "$work/sink.jsonl" && grep -q '"job": "integrations/redis"' "$work/sink.jsonl" &&
     grep -q '"job": "shop/api"' "$work/sink.jsonl" && grep -q '"job": "shop/rabbitmq"' "$work/sink.jsonl" &&
-    grep -q '"pg_stat_activity_count"' "$work/sink-real.jsonl"; then
+    grep '"pg_stat_activity_count"' "$work/sink-real.jsonl" | grep -q '"usename": "exporter"'; then
     break
   fi
   sleep 1

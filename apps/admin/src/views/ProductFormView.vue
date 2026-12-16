@@ -20,7 +20,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
-import { canManageProducts } from "@/auth/permissions";
+import { can } from "@/auth/permissions";
+import { offerChangeLabel } from "@/products/offerAccess";
 import ProductImages from "@/products/ProductImages.vue";
 import ProductParameters from "@/products/ProductParameters.vue";
 import ProductPriceStock from "@/products/ProductPriceStock.vue";
@@ -41,6 +42,7 @@ const router = useRouter();
 // The route of an existing record carries its id: a failed or pending load must not look like a new record.
 const isExisting = computed(() => typeof route.params.id === "string");
 const auth = useAuthStore();
+const changesOffer = computed(() => offerChangeLabel(auth.staff) !== null);
 
 const {
   form: data,
@@ -89,9 +91,9 @@ const {
 } = useProductForm({
   productId: () => (typeof route.params.id === "string" ? route.params.id : null),
   // Only hides the actions: the API checks the permission. The roles come from /api/v1/admin/me.
-  canManage: () => canManageProducts(auth.staff),
+  canManage: () => can(auth.staff, "catalog.products.manage"),
   onCreated: (id) => {
-    void router.replace({ name: "product", params: { id } });
+    void router.replace({ name: "product-edit", params: { id } });
   },
   // The answer of a save the staff member gave up on turned out to be a success: only this is said (B4).
   onLateSaved: (text) => {
@@ -218,7 +220,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
         v-if="readOnly"
         data-testid="read-only-note"
       >
-        <AlertDescription>Nie masz uprawnień do zmiany produktów. Formularz jest tylko do odczytu.</AlertDescription>
+        <AlertDescription>{{ changesOffer ? "Nie masz uprawnień do zmiany produktów. Dane produktu są tylko do odczytu, ceny i stany zmienisz w karcie poniżej." : "Nie masz uprawnień do zmiany produktów. Formularz jest tylko do odczytu." }}</AlertDescription>
       </Alert>
       <Alert
         v-if="error"
@@ -247,113 +249,21 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
         <AlertDescription>{{ categoriesError }}</AlertDescription>
       </Alert>
 
-      <!-- From 1280 px two columns: the data on the left, the side column of 320 px on the right. Below that one column
-           with the side cards above the data, which is the order of the source. While a request runs and while a read
-           replaces the form, nothing of the draft can be typed or chosen (the fieldsets): the answer rebuilds the form from
-           the API and would overwrite it. The card „Ceny i stany” has its own requests and is not part of the draft. -->
-      <div class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-        <div class="flex flex-col gap-3 xl:col-start-2 xl:row-start-1">
-          <FormSection
-            v-if="view"
-            ref="status"
-            title="Status"
-          >
-            <div class="flex flex-wrap items-center gap-2">
-              <Badge
-                data-testid="product-status"
-                :variant="view.status === 'published' ? 'success' : 'warning'"
-              >
-                {{ statusLabels[view.status] }}
-              </Badge>
-            </div>
-            <template v-if="!readOnly">
-              <Button
-                v-if="view.status === 'draft'"
-                type="button"
-                variant="outline"
-                data-testid="publish"
-                :disabled="!canPublish"
-                :aria-describedby="dirty ? publishReasonId : undefined"
-                @click="run(publish, 'status')"
-              >
-                <Eye aria-hidden="true" />
-                Opublikuj
-              </Button>
-              <Button
-                v-if="view.status === 'published'"
-                type="button"
-                variant="outline"
-                data-testid="unpublish"
-                :disabled="!canUnpublish"
-                :aria-describedby="dirty ? publishReasonId : undefined"
-                @click="run(unpublish, 'status')"
-              >
-                <EyeOff aria-hidden="true" />
-                Wycofaj z publikacji
-              </Button>
-              <p
-                v-if="dirty"
-                :id="publishReasonId"
-                data-testid="publish-reason"
-                class="text-sm text-muted-foreground"
-              >
-                Najpierw zapisz zmiany.
-              </p>
-            </template>
-          </FormSection>
-
-          <FormSection title="Organizacja">
-            <FormField
-              control-id="product-main-category"
-              :errors="errorsAt('mainCategoryId')"
-              error-testid="error-mainCategoryId"
-            >
-              <template #default="{ describedBy, invalid }">
-                <CategoryCombobox
-                  id="product-main-category"
-                  data-testid="main-category"
-                  label="Kategoria główna"
-                  placeholder="Wybierz kategorię"
-                  :nodes="categories"
-                  :model-value="data.mainCategoryId"
-                  :disabled="readOnly || locked || categories.length === 0"
-                  :invalid="invalid"
-                  :described-by="describedBy"
-                  @update:model-value="data.mainCategoryId = ($event as string | null) ?? null"
-                />
-              </template>
-            </FormField>
-            <FormField
-              control-id="product-additional-categories"
-              :errors="errorsAt('additionalCategoryIds')"
-              error-testid="error-additionalCategoryIds"
-            >
-              <template #default="{ describedBy, invalid }">
-                <CategoryCombobox
-                  id="product-additional-categories"
-                  data-testid="additional-categories"
-                  label="Kategorie dodatkowe"
-                  placeholder="Bez dodatkowych kategorii"
-                  multiple
-                  :nodes="categories"
-                  :model-value="data.additionalCategoryIds"
-                  :disabled="readOnly || locked || categories.length === 0"
-                  :invalid="invalid"
-                  :described-by="describedBy"
-                  @update:model-value="data.additionalCategoryIds = ($event as string[] | null) ?? []"
-                />
-              </template>
-            </FormField>
-          </FormSection>
-        </div>
-
-        <div class="flex min-w-0 flex-col gap-3 xl:col-start-1 xl:row-start-1">
+      <!-- From 1024 px two columns, 2/3 and 1/3 as the screen „Add Product” of Paces: the cards of the data on the left, the
+           organization and the status on the right. Below that one column in the same order. While a request runs and while a
+           read replaces the form, nothing of the draft can be typed or chosen (the fieldsets): the answer rebuilds the form
+           from the API and would overwrite it. The card „Ceny i stany” has its own requests and is not part of the draft. -->
+      <div class="grid gap-3 lg:grid-cols-3 lg:items-start">
+        <div class="flex min-w-0 flex-col gap-3 lg:col-span-2">
           <fieldset
             data-testid="product-fields"
             :disabled="locked"
             class="flex min-w-0 flex-col gap-3"
           >
-            <FormSection title="Dane produktu">
+            <FormSection
+              title="Dane produktu"
+              description="Nazwa, kod i opisy pokazywane na stronie produktu w sklepie."
+            >
               <FormField
                 control-id="product-name"
                 label="Nazwa"
@@ -374,25 +284,6 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
               </FormField>
 
               <div class="grid gap-4 md:grid-cols-2">
-                <FormField
-                  control-id="product-brand"
-                  label="Marka"
-                  :errors="errorsAt('brand')"
-                  error-testid="error-brand"
-                >
-                  <template #default="{ describedBy, invalid }">
-                    <Input
-                      id="product-brand"
-                      v-model="data.brand"
-                      data-testid="brand"
-                      :maxlength="utf16MaxLength(60)"
-                      :readonly="readOnly"
-                      :aria-invalid="invalid ? 'true' : undefined"
-                      :aria-describedby="describedBy"
-                    />
-                  </template>
-                </FormField>
-
                 <FormField
                   control-id="product-code"
                   label="Kod produktu"
@@ -459,6 +350,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     id="product-long-description"
                     v-model="data.description"
                     data-testid="description"
+                    class="min-h-48"
                     :maxlength="utf16MaxLength(5000)"
                     rows="10"
                     :readonly="readOnly"
@@ -470,58 +362,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                   <span data-testid="description-counter">{{ longDescriptionLength }}/{{ DESCRIPTION_LIMIT }}</span>
                 </template>
               </FormField>
-
-              <div class="grid gap-4 md:grid-cols-2">
-                <FormField
-                  control-id="product-tax-class"
-                  label="Klasa podatkowa"
-                  :errors="errorsAt('taxClass')"
-                  error-testid="error-taxClass"
-                >
-                  <template #default="{ describedBy, invalid }">
-                    <Select
-                      :model-value="data.taxClass ?? undefined"
-                      :disabled="readOnly || locked"
-                      @update:model-value="data.taxClass = String($event)"
-                    >
-                      <SelectTrigger
-                        id="product-tax-class"
-                        data-testid="tax-class"
-                        class="w-full"
-                        :aria-invalid="invalid ? 'true' : undefined"
-                        :aria-describedby="describedBy"
-                      >
-                        <SelectValue placeholder="Wybierz klasę">
-                          {{ taxClassName ?? "Wybierz klasę" }}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem
-                          v-for="taxClass in taxClasses"
-                          :key="taxClass.code"
-                          :value="taxClass.code"
-                        >
-                          {{ taxClass.name }}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </template>
-                </FormField>
-              </div>
             </FormSection>
-
-            <ProductParameters
-              :parameters="data.parameters"
-              :read-only="readOnly"
-              :can-add="canAddParameter"
-              :errors="parametersErrors"
-              :errors-at="errorsAt"
-              :errors-exactly="errorsExactly"
-              @add="addParameter"
-              @remove="removeParameter"
-              @move="moveParameter"
-              @set="setParameter"
-            />
 
             <ProductImages
               :images="data.images"
@@ -565,6 +406,182 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
             :has-unsaved-variants="data.variants.some((variant) => variant.variantId === null)"
             :tax-classes="taxClasses"
           />
+
+          <fieldset
+            data-testid="parameters-fields"
+            :disabled="locked"
+            class="min-w-0"
+          >
+            <ProductParameters
+              :parameters="data.parameters"
+              :read-only="readOnly"
+              :can-add="canAddParameter"
+              :errors="parametersErrors"
+              :errors-at="errorsAt"
+              :errors-exactly="errorsExactly"
+              @add="addParameter"
+              @remove="removeParameter"
+              @move="moveParameter"
+              @set="setParameter"
+            />
+          </fieldset>
+        </div>
+
+        <div class="flex min-w-0 flex-col gap-3">
+          <fieldset
+            :disabled="locked"
+            class="min-w-0"
+          >
+            <FormSection
+              title="Organizacja"
+              description="Kategorie, klasa podatkowa i marka produktu."
+            >
+              <FormField
+                control-id="product-main-category"
+                :errors="errorsAt('mainCategoryId')"
+                error-testid="error-mainCategoryId"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <CategoryCombobox
+                    id="product-main-category"
+                    data-testid="main-category"
+                    label="Kategoria główna"
+                    placeholder="Wybierz kategorię"
+                    :nodes="categories"
+                    :model-value="data.mainCategoryId"
+                    :disabled="readOnly || locked || categories.length === 0"
+                    :invalid="invalid"
+                    :described-by="describedBy"
+                    @update:model-value="data.mainCategoryId = ($event as string | null) ?? null"
+                  />
+                </template>
+              </FormField>
+              <FormField
+                control-id="product-additional-categories"
+                :errors="errorsAt('additionalCategoryIds')"
+                error-testid="error-additionalCategoryIds"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <CategoryCombobox
+                    id="product-additional-categories"
+                    data-testid="additional-categories"
+                    label="Kategorie dodatkowe"
+                    placeholder="Bez dodatkowych kategorii"
+                    multiple
+                    :nodes="categories"
+                    :model-value="data.additionalCategoryIds"
+                    :disabled="readOnly || locked || categories.length === 0"
+                    :invalid="invalid"
+                    :described-by="describedBy"
+                    @update:model-value="data.additionalCategoryIds = ($event as string[] | null) ?? []"
+                  />
+                </template>
+              </FormField>
+              <FormField
+                control-id="product-tax-class"
+                label="Klasa podatkowa"
+                :errors="errorsAt('taxClass')"
+                error-testid="error-taxClass"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Select
+                    :model-value="data.taxClass ?? undefined"
+                    :disabled="readOnly || locked"
+                    @update:model-value="data.taxClass = String($event)"
+                  >
+                    <SelectTrigger
+                      id="product-tax-class"
+                      data-testid="tax-class"
+                      class="w-full"
+                      :aria-invalid="invalid ? 'true' : undefined"
+                      :aria-describedby="describedBy"
+                    >
+                      <SelectValue placeholder="Wybierz klasę">
+                        {{ taxClassName ?? "Wybierz klasę" }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem
+                        v-for="taxClass in taxClasses"
+                        :key="taxClass.code"
+                        :value="taxClass.code"
+                      >
+                        {{ taxClass.name }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </template>
+              </FormField>
+              <FormField
+                control-id="product-brand"
+                label="Marka"
+                :errors="errorsAt('brand')"
+                error-testid="error-brand"
+              >
+                <template #default="{ describedBy, invalid }">
+                  <Input
+                    id="product-brand"
+                    v-model="data.brand"
+                    data-testid="brand"
+                    :maxlength="utf16MaxLength(60)"
+                    :readonly="readOnly"
+                    :aria-invalid="invalid ? 'true' : undefined"
+                    :aria-describedby="describedBy"
+                  />
+                </template>
+              </FormField>
+            </FormSection>
+          </fieldset>
+
+          <FormSection
+            v-if="view"
+            ref="status"
+            title="Status"
+            description="Status publikacji produktu w sklepie."
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge
+                data-testid="product-status"
+                :variant="view.status === 'published' ? 'success' : 'warning'"
+              >
+                {{ statusLabels[view.status] }}
+              </Badge>
+            </div>
+            <template v-if="!readOnly">
+              <Button
+                v-if="view.status === 'draft'"
+                type="button"
+                variant="success"
+                data-testid="publish"
+                :disabled="!canPublish"
+                :aria-describedby="dirty ? publishReasonId : undefined"
+                @click="run(publish, 'status')"
+              >
+                <Eye aria-hidden="true" />
+                Opublikuj
+              </Button>
+              <Button
+                v-if="view.status === 'published'"
+                type="button"
+                variant="outline"
+                data-testid="unpublish"
+                :disabled="!canUnpublish"
+                :aria-describedby="dirty ? publishReasonId : undefined"
+                @click="run(unpublish, 'status')"
+              >
+                <EyeOff aria-hidden="true" />
+                Wycofaj z publikacji
+              </Button>
+              <p
+                v-if="dirty"
+                :id="publishReasonId"
+                data-testid="publish-reason"
+                class="text-sm text-muted-foreground"
+              >
+                Najpierw zapisz zmiany.
+              </p>
+            </template>
+          </FormSection>
         </div>
       </div>
 
@@ -574,6 +591,10 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
         new-label="Nowy produkt"
         :busy="busy"
         :save-disabled="!canSave"
+        discard-label="Odrzuć zmiany"
+        :save-label="view?.status === 'published' ? 'Zapisz zmiany' : 'Zapisz szkic'"
+        discard-variant="destructive"
+        save-variant="secondary"
         @save="run(save, 'page')"
         @discard="discardChanges"
         @cancel="router.push({ name: 'products' })"

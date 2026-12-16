@@ -1,8 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { staffWith } from "./staffAccess";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import type { components } from "@/api/schema";
+import { useAuthStore } from "@/stores/auth";
 import InvoiceDetailView from "@/views/InvoiceDetailView.vue";
 
 type Invoice = components["schemas"]["BackofficeInvoice"];
@@ -24,6 +27,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     version: 3,
     orderId: "o1",
     orderNumber: "R-100001",
+    customerId: "customer-1",
     issuedAt: "2026-12-02T10:15:00+00:00",
     saleDate: "2026-12-02",
     paidAt: "2026-12-02T10:10:00+00:00",
@@ -42,7 +46,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     ksef: { status: "accepted", reference: "REF-1", number: "5260250274-20261202-ABC", acceptedAt: "2026-12-02T10:20:00+00:00", error: null },
     // The API lists every document of the order, the shown one included.
     related: [
-      { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+      { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null, returnSequence: null },
     ],
     actions: { downloadUpo: true, retryKsef: false, resendEmail: true, correctBuyer: true },
     ...overrides,
@@ -70,12 +74,13 @@ function screen() {
   }));
 }
 
-async function mountView() {
+async function mountView(roles: string[] = ["admin"]) {
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
+      { path: "/customers/:customerId", name: "customer", component: empty },
       { path: "/orders", name: "orders", component: empty },
       { path: "/orders/:orderId", name: "order-detail", component: empty },
       { path: "/invoices", name: "invoices", component: empty },
@@ -83,7 +88,10 @@ async function mountView() {
     ],
   });
   await router.push("/invoices/i1");
-  const wrapper = mount(InvoiceDetailView, { attachTo: document.body, global: { plugins: [router] } });
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAuthStore().staff = staffWith(roles);
+  const wrapper = mount(InvoiceDetailView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }
@@ -163,8 +171,8 @@ describe("InvoiceDetailView", () => {
           correctionReason: "Zmiana nabywcy",
           ksef: { status: "rejected", reference: "REF-2", number: null, acceptedAt: null, error: { code: 450, description: "Błędny NIP" } },
           related: [
-            { invoiceId: "i1", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "rejected", correctedInvoiceId: "i0" },
-            { invoiceId: "i0", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-01T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
+            { invoiceId: "i1", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "rejected", correctedInvoiceId: "i0", returnSequence: null },
+            { invoiceId: "i0", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-01T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null, returnSequence: null },
           ],
         }),
       );
@@ -253,6 +261,77 @@ describe("InvoiceDetailView", () => {
       expect(text("file-error")).toBe("UPO jest tylko dla dokumentu przyjętego w KSeF. Odśwież kartę.");
       expect(wrapper.get("[data-testid=file-error]").attributes("aria-live")).toBe("polite");
       expect(mocks.saveFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("print", () => {
+    function tab() {
+      return { location: { href: "" }, close: vi.fn(), opener: {} as unknown };
+    }
+
+    beforeEach(() => {
+      URL.createObjectURL = vi.fn(() => "blob:pdf-1");
+      URL.revokeObjectURL = vi.fn();
+    });
+
+    it("opens the tab at the click, reads the PDF with the request of „Pobierz PDF” and shows it in that tab from a blob address", async () => {
+      const opened = tab();
+      const open = vi.spyOn(window, "open").mockReturnValue(opened as unknown as Window);
+      serve();
+      wrapper = await mountView();
+
+      mocks.get.mockClear();
+      const click = wrapper.get("[data-testid=print]").trigger("click");
+      expect(open).toHaveBeenCalledWith("", "_blank");
+      await click;
+      await flushPromises();
+
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices/{invoiceId}/pdf", { params: { path: { invoiceId: "i1" } }, parseAs: "blob" });
+      expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+      expect(opened.location.href).toBe("blob:pdf-1");
+      expect(opened.close).not.toHaveBeenCalled();
+      expect(mocks.saveFile).not.toHaveBeenCalled();
+    });
+
+    it("closes the tab and says the refusal next to the buttons when the PDF was not given", async () => {
+      const opened = tab();
+      vi.spyOn(window, "open").mockReturnValue(opened as unknown as Window);
+      serve(card(), { "/api/v1/admin/invoices/{invoiceId}/pdf": { data: undefined, response: { status: 500 } } });
+      wrapper = await mountView();
+
+      await wrapper.get("[data-testid=print]").trigger("click");
+      await flushPromises();
+
+      expect(opened.close).toHaveBeenCalledTimes(1);
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(text("file-error")).toBe("Nie udało się pobrać pliku (HTTP 500).");
+      expect(wrapper.get("[data-testid=file-error]").attributes("aria-live")).toBe("polite");
+    });
+
+    it("says that the browser blocked the tab and reads no PDF", async () => {
+      vi.spyOn(window, "open").mockReturnValue(null);
+      serve();
+      wrapper = await mountView();
+
+      mocks.get.mockClear();
+      await wrapper.get("[data-testid=print]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.get).not.toHaveBeenCalled();
+      expect(text("file-error")).toBe("Przeglądarka zablokowała nową kartę. Zezwól tej stronie na wyskakujące okna albo pobierz PDF.");
+    });
+  });
+
+  describe("the card of the customer", () => {
+    it("leads to it from the buyer, and has no link for a document without a customer", async () => {
+      serve();
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=customer-link]").attributes("href")).toBe("/customers/customer-1");
+      wrapper.unmount();
+
+      serve(card({ customerId: null }));
+      wrapper = await mountView();
+      expect(wrapper.find("[data-testid=customer-link]").exists()).toBe(false);
     });
   });
 
@@ -397,9 +476,9 @@ describe("InvoiceDetailView", () => {
       const answer = card({
         version: 4,
         related: [
-          { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null },
-          { invoiceId: "i2", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: "i1" },
-          { invoiceId: "i3", kind: "invoice", correctionKind: null, number: "FV/2/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: null },
+          { invoiceId: "i1", kind: "invoice", correctionKind: null, number: "FV/1/12/2026", issuedAt: "2026-12-02T10:15:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: null, returnSequence: null },
+          { invoiceId: "i2", kind: "correction", correctionKind: "zero", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: -24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: "i1", returnSequence: null },
+          { invoiceId: "i3", kind: "invoice", correctionKind: null, number: "FV/2/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 24600, currency: "PLN", ksefStatus: "queued", correctedInvoiceId: null, returnSequence: null },
         ],
       });
       mocks.post.mockResolvedValue({ data: answer, response: { status: 201 } });

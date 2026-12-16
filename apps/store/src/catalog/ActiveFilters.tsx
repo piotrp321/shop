@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { X } from "lucide-react";
+import { splitParameterToken } from "./catalog-href";
 import { clearedFilters, listingHref, type ListingState } from "./listing-query";
 
-/** An option `<axis>:<value>` (the axis has no colon, so the first one splits) as „Kolor: czarne”. */
+/** An option `<axis>:<value>` or a parameter `<name>:<value>` (neither name has a colon, so the first one splits) as „Kolor: czarne”. */
 function optionLabel(option: string): string {
-  const colon = option.indexOf(":");
-  return colon < 0 ? option : `${option.slice(0, colon)}: ${option.slice(colon + 1)}`;
+  const { name, value } = splitParameterToken(option);
+  return option.includes(":") ? `${name}: ${value}` : option;
 }
 
 /** The number of filters in force, the badge of „Filtry” on narrow screens. */
 export function activeFilterCount(state: ListingState): number {
-  return state.options.length + [state.priceFrom, state.priceTo, state.available, state.category].filter((value) => value !== undefined).length;
+  return state.options.length + state.brands.length + state.parameters.length + [state.priceFrom, state.priceTo, state.available, state.category].filter((value) => value !== undefined).length;
 }
 
 /**
@@ -23,6 +24,12 @@ export function ActiveFilters({ basePath, state, categoryName }: { basePath: str
   state.options.forEach((option) => {
     chips.push({ label: optionLabel(option), href: listingHref(basePath, state, { options: state.options.filter((other) => other !== option) }) });
   });
+  state.brands.forEach((brand) => {
+    chips.push({ label: `Marka: ${brand}`, href: listingHref(basePath, state, { brands: state.brands.filter((other) => other !== brand) }) });
+  });
+  state.parameters.forEach((parameter) => {
+    chips.push({ label: optionLabel(parameter), href: listingHref(basePath, state, { parameters: state.parameters.filter((other) => other !== parameter) }) });
+  });
   if (state.priceFrom !== undefined) chips.push({ label: `Cena od ${state.priceFrom} zł`, href: listingHref(basePath, state, { priceFrom: undefined }) });
   if (state.priceTo !== undefined) chips.push({ label: `Cena do ${state.priceTo} zł`, href: listingHref(basePath, state, { priceTo: undefined }) });
   if (state.available !== undefined) chips.push({ label: "Tylko dostępne", href: listingHref(basePath, state, { available: undefined }) });
@@ -33,7 +40,7 @@ export function ActiveFilters({ basePath, state, categoryName }: { basePath: str
     <div className="mt-5 flex flex-wrap items-center gap-2">
       <ul aria-label="Aktywne filtry" className="flex flex-wrap items-center gap-2">
         {chips.map((chip) => (
-          <li key={chip.label}>
+          <li key={chip.href}>
             <Link
               href={chip.href}
               prefetch={false}

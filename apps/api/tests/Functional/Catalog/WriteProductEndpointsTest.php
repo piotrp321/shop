@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Application\Event\ProductChanged;
 use App\Catalog\Application\Event\ProductCreated;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -14,7 +15,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
 use App\Tests\Support\InputConformance\InputValues;
-use App\Tests\Support\Security\TestTokenFactory;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -30,6 +31,7 @@ use Zenstruck\Foundry\Test\Factories;
 final class WriteProductEndpointsTest extends WebTestCase
 {
     use Factories;
+    use GrantsStaffAccess;
     use ProductAdminEndpointTestTrait;
 
     private const string UNKNOWN_ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
@@ -52,7 +54,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     public static function rolesWithoutTheRight(): iterable
     {
         foreach (self::writes() as $name => [$method, $path]) {
-            yield $name.' as support' => [$method, $path, ['support']];
+            yield $name.' as support' => [$method, $path, [DefaultStaffRoles::CUSTOMER_SERVICE]];
         }
     }
 
@@ -62,7 +64,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     #[DataProvider('rolesWithoutTheRight')]
     public function testStaffWithoutAdminOrMarketingIsForbidden(string $method, string $path, array $roles): void
     {
-        $this->api($method, $path, $this->body(['version' => 1]), TestTokenFactory::staff($roles));
+        $this->api($method, $path, $this->body(['version' => 1]), self::staffWithRoles($roles));
 
         $this->assertProblem(403);
     }
@@ -72,7 +74,7 @@ final class WriteProductEndpointsTest extends WebTestCase
      */
     public static function managingRoles(): iterable
     {
-        yield 'marketing' => [['marketing']];
+        yield 'marketing' => [[DefaultStaffRoles::MARKETING]];
     }
 
     /**
@@ -81,7 +83,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     #[DataProvider('managingRoles')]
     public function testAdminAndMarketingCreateADraftWithTheirStaffIdRecorded(array $roles): void
     {
-        $view = $this->api('POST', self::PRODUCTS, $this->body(), TestTokenFactory::staff($roles, ['sub' => '9d5ad4f4-2b61-4a35-8c2b-6d2b9a1d9e11']));
+        $view = $this->api('POST', self::PRODUCTS, $this->body(), self::staffWithRoles($roles, ['sub' => '9d5ad4f4-2b61-4a35-8c2b-6d2b9a1d9e11']));
 
         self::assertResponseStatusCodeSame(201);
         $this->assertPrivateAndNotStored();
@@ -320,7 +322,7 @@ final class WriteProductEndpointsTest extends WebTestCase
         self::assertSame([['propertyPath' => 'mainCategoryId', 'title' => 'Kategoria nie istnieje.']], $this->violations());
 
         $other = CategoryFactory::createOne();
-        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager)->save($other);
+        new \App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository($this->entityManager, new \App\Catalog\Infrastructure\SystemClock())->save($other);
         $this->api('POST', self::PRODUCTS, $this->body(['additionalCategoryIds' => [$other->id()->toString(), self::UNKNOWN_ID]]));
         self::assertSame([['propertyPath' => 'additionalCategoryIds[1]', 'title' => 'Kategoria nie istnieje.']], $this->violations());
     }
@@ -406,7 +408,7 @@ final class WriteProductEndpointsTest extends WebTestCase
     {
         $created = $this->createProduct();
 
-        $this->api('PUT', self::PRODUCTS.'/'.self::string($created['id']), $this->editBody($created), TestTokenFactory::staff(['marketing'], ['sub' => '9d5ad4f4-2b61-4a35-8c2b-6d2b9a1d9e11']));
+        $this->api('PUT', self::PRODUCTS.'/'.self::string($created['id']), $this->editBody($created), self::staffWithRoles([DefaultStaffRoles::MARKETING], ['sub' => '9d5ad4f4-2b61-4a35-8c2b-6d2b9a1d9e11']));
 
         self::assertSame('9d5ad4f4-2b61-4a35-8c2b-6d2b9a1d9e11', $this->connection->fetchOne('SELECT updated_by FROM catalog_product WHERE id = ?', [$created['id']]));
     }

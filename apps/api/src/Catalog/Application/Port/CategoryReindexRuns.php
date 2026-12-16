@@ -8,7 +8,7 @@ use App\Catalog\Application\Command\CategoryReindexRun;
 use App\Catalog\Domain\Category\CategoryId;
 
 /**
- * The runs of the reindexing of category subtrees (catalog_category_reindex). Every method writes or locks in the
+ * The runs of the reindexing of category subtrees and of the products with a parameter (catalog_category_reindex). Every method writes or locks in the
  * caller's transaction (command.bus).
  */
 interface CategoryReindexRuns
@@ -19,6 +19,22 @@ interface CategoryReindexRuns
      * @return string the id of the run
      */
     public function start(CategoryId $categoryId): string;
+
+    /**
+     * A new run of the products with the parameter, without a cursor, expecting batch 0.
+     *
+     * @param string $parameterKey the comparison key of the name (ProductParameter::keyOfName())
+     *
+     * @return string the id of the run
+     */
+    public function startForParameter(string $parameterKey): string;
+
+    /**
+     * A new price refresh of the subtree, without a cursor, expecting batch 0.
+     *
+     * @return string the id of the run
+     */
+    public function startPriceRefresh(CategoryId $categoryId): string;
 
     /**
      * The run, its row locked until the end of the transaction, so concurrent deliveries of a batch go one after

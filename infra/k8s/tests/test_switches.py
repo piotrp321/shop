@@ -45,6 +45,11 @@ def secret_ref(entry):
 STORE_DEPLOYMENTS = ("store", "store-checkout")
 
 
+def flows(public, standard):
+    """The flags of the flows of a client the job sets on every run: never implicit, never a password grant."""
+    return {"publicClient": public, "standardFlowEnabled": standard, "implicitFlowEnabled": False, "directAccessGrantsEnabled": False}
+
+
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
         # Both Deployments of the store image: `/api/site`, which reads them, is served by store-checkout (overload-protection R6).
@@ -102,6 +107,24 @@ class RealmSettingsTest(unittest.TestCase):
             "password": "${SMTP_PASSWORD}",
         }
 
+    @staticmethod
+    def security_settings(realm):
+        # The security settings of the realm file the job sets on every run (docs/features/identity-hardening/spec.md, D7).
+        document = json.loads((REALMS / f"{realm}.json").read_text())
+        keys = ("bruteForceProtected", "revokeRefreshToken", "refreshTokenMaxReuse", "eventsEnabled", "eventsExpiration",
+                "eventsListeners", "enabledEventTypes", "adminEventsEnabled", "adminEventsDetailsEnabled")
+        return {key: document[key] for key in keys}
+
+    def test_the_realms_rotate_refresh_tokens_keep_events_and_leave_lockout_to_the_ingress(self):
+        for realm in ("shop", "backoffice"):
+            settings = json.loads(realm_data("prod")[f"{realm}.settings.json"])
+            self.assertFalse(settings["bruteForceProtected"], realm)
+            self.assertTrue(settings["revokeRefreshToken"], realm)
+            self.assertEqual(0, settings["refreshTokenMaxReuse"], realm)
+            self.assertTrue(settings["eventsEnabled"] and settings["adminEventsEnabled"], realm)
+            self.assertEqual(30 * 24 * 3600, settings["eventsExpiration"], realm)
+            self.assertIn("LOGIN_ERROR", settings["enabledEventTypes"], realm)
+
     def test_the_shop_realm_gets_registration_from_customer_accounts_email_verification_password_policy_and_smtp(self):
         for case, (_, accounts, _, keycloak_mail) in SWITCHES.items():
             settings = json.loads(realm_data(case)["shop.settings.json"])
@@ -110,8 +133,11 @@ class RealmSettingsTest(unittest.TestCase):
                     "registrationAllowed": accounts,
                     "verifyEmail": True,
                     "passwordPolicy": json.loads((REALMS / "shop.json").read_text())["passwordPolicy"],
+                    "loginTheme": "worf-store",
+                    "displayName": "Worf",
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
-                },
+                }
+                | self.security_settings("shop"),
                 settings,
                 case,
             )
@@ -125,7 +151,8 @@ class RealmSettingsTest(unittest.TestCase):
                     "passwordPolicy": json.loads((REALMS / "backoffice.json").read_text())["passwordPolicy"],
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
                     "loginTheme": "worf-panel",
-                },
+                }
+                | self.security_settings("backoffice"),
                 settings,
                 case,
             )
@@ -133,8 +160,8 @@ class RealmSettingsTest(unittest.TestCase):
 
     def test_the_clients_get_their_addresses_from_the_domain_and_the_store_its_secret(self):
         for case, store, admin in (
-            ("prod", "https://worf.pl", "https://admin.worf.pl"),
-            ("prod-domain", "https://other.example.net", "https://admin.other.example.net"),
+            ("prod", "https://store.worf.pl", "https://admin.worf.pl"),
+            ("prod-domain", "https://store.other.example.net", "https://admin.other.example.net"),
             ("ci", "http://localhost", "http://admin.localhost"),
         ):
             data = realm_data(case)
@@ -143,24 +170,39 @@ class RealmSettingsTest(unittest.TestCase):
                     "secret": "${STORE_CLIENT_SECRET}",
                     "redirectUris": [f"{store}/auth/callback"],
                     "webOrigins": [],
-                    "attributes": {"post.logout.redirect.uris": f"{store}/"},
-                },
+                    "attributes": {"post.logout.redirect.uris": f"{store}/", "pkce.code.challenge.method": "S256"},
+                }
+                | flows(public=False, standard=True),
                 json.loads(data["shop.client.store.json"]),
                 case,
             )
             self.assertEqual(
-                {"redirectUris": [f"{admin}/*"], "webOrigins": [admin], "attributes": {"post.logout.redirect.uris": "+"}},
+                {
+                    "redirectUris": [f"{admin}/auth/callback"],
+                    "webOrigins": [admin],
+                    "attributes": {"post.logout.redirect.uris": f"{admin}/", "pkce.code.challenge.method": "S256"},
+                }
+                | flows(public=True, standard=True),
                 json.loads(data["backoffice.client.admin.json"]),
                 case,
             )
             self.assertEqual(
-                {"secret": "${BACKOFFICE_API_CLIENT_SECRET}", "redirectUris": [], "webOrigins": [], "serviceAccountsEnabled": True},
+                {"secret": "${BACKOFFICE_API_CLIENT_SECRET}", "redirectUris": [], "webOrigins": [], "serviceAccountsEnabled": True}
+                | flows(public=False, standard=False),
                 json.loads(data["backoffice.client.backoffice-api.json"]),
                 case,
             )
+            for realm in ("shop", "backoffice"):
+                # Keycloak makes admin-cli in every realm; its password grant is off in an existing realm too (SA-09).
+                self.assertEqual(
+                    {"redirectUris": [], "webOrigins": []} | flows(public=True, standard=False),
+                    json.loads(data[f"{realm}.client.admin-cli.json"]),
+                    case,
+                )
             self.assertEqual(
                 {"shop.json", "backoffice.json", "shop.settings.json", "backoffice.settings.json", "shop.client.store.json",
-                 "backoffice.client.admin.json", "backoffice.client.backoffice-api.json", "shop.localization.pl.json"}
+                 "backoffice.client.admin.json", "backoffice.client.backoffice-api.json", "shop.localization.pl.json",
+                 "shop.client.admin-cli.json", "backoffice.client.admin-cli.json", "shop.client.shop-accounts.json"}
                 | {f"backoffice.test-account.test-{role}.json" for role in ("admin", "support", "warehouse", "marketing")},
                 set(data),
                 case,

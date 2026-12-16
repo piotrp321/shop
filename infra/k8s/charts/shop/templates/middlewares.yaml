@@ -30,8 +30,8 @@ spec:
 {{- end }}
 {{- if .Values.ingress.tls }}
 ---
-# HSTS (spec: docs/features/hardening/spec.md, D10): only where the ingress presents a certificate, for a year, for the host
-# alone (no includeSubDomains, no preload).
+# HSTS (spec: docs/features/hardening/spec.md, D10; docs/features/identity-hardening/spec.md, D4): only where the ingress
+# presents a certificate, for a year, with the subdomains (no preload).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -43,7 +43,30 @@ metadata:
 spec:
   headers:
     stsSeconds: 31536000
+    stsIncludeSubdomains: true
 {{- end }}
+---
+# The limit per client address of the logins, registrations, password resets, one-time codes and token requests of the
+# realms (docs/features/identity-hardening/spec.md, D1): 30 a minute, bursts of 20, then 429. The address is clientIpHeader
+# (CF-Connecting-IP in prod: the allow list lets nothing but Cloudflare reach the origin, and Cloudflare sets the header),
+# else the address of the connection. The store and the API reach Keycloak inside the cluster, never through it.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: auth-ratelimit
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "auth-ratelimit") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-2" | nindent 4 }}
+spec:
+  rateLimit:
+    average: 30
+    period: 1m
+    burst: 20
+    {{- if .Values.clientIpHeader }}
+    sourceCriterion:
+      requestHeaderName: {{ .Values.clientIpHeader }}
+    {{- end }}
 ---
 # Body limit of the routes that answer JSON (spec: docs/features/abuse-limits/spec.md, L8 and D10): the body is read to the
 # end before the backend gets it (a slow body does not hold a thread of the API) and over 1 MiB it is refused with 413.

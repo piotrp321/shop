@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Backoffice;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
+use App\Backoffice\Application\Security\PermissionCatalog as P;
 use App\Backoffice\Application\Staff\LoginPolicyUnknown;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffSecurityLog;
 use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\RecordingLogProcessor;
+use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -16,12 +19,16 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * The staff accounts and the login settings of the panel (docs/features/admin-totp/spec.md, "API", T8–T10) on the
- * in-memory Keycloak: who may call them, what each operation asks of Keycloak and in which order, and what is logged.
+ * in-memory Keycloak: who may call them (docs/features/staff-rbac/spec.md, "Reguła przewagi"), what each operation asks
+ * of Keycloak and in which order, and what is logged.
  */
 final class StaffSecurityEndpointsTest extends WebTestCase
 {
+    use GrantsStaffAccess;
+
     private const string OTHER = '6f1d0b8e-2c4a-4e57-9a43-0d6f5e1c2b3a';
     private const string THIRD = '0a7c4e21-9b3d-4f86-8e5a-71c2d9f04b6e';
+    private const string FOURTH = '5d2e8f13-7a6b-4c90-b1d4-3e8f2a6c9b05';
 
     private KernelBrowser $client;
     private InMemoryStaffDirectory $directory;
@@ -37,9 +44,10 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         $this->directory = $directory;
         $this->logs()->clear();
 
-        $directory->add(self::account(TestTokenFactory::STAFF_ID, 'admin', roles: ['admin'], totpConfigured: true));
-        $directory->add(self::account(self::OTHER, 'anna.nowak', 'Anna', 'Nowak', 'anna@example.com', ['support'], totpConfigured: true));
-        $directory->add(self::account(self::THIRD, 'panel-test-support', roles: ['support'], totpExempt: true, testAccount: true));
+        $directory->add(self::account(TestTokenFactory::STAFF_ID, 'admin', superAdmin: true, totpConfigured: true));
+        $directory->add(self::account(self::OTHER, 'anna.nowak', 'Anna', 'Nowak', 'anna@example.com', totpConfigured: true));
+        $directory->add(self::account(self::THIRD, 'panel-test-support', totpExempt: true, testAccount: true));
+        self::staffWithRoles([DefaultStaffRoles::CUSTOMER_SERVICE], ['sub' => self::OTHER]);
     }
 
     public function testTheAdministratorListsTheAccountsByUsernameWithTheStateOfTheirTotp(): void
@@ -50,9 +58,10 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         $body = $this->json();
         self::assertSame(['total' => 3, 'page' => 1, 'perPage' => 25], array_diff_key($body, ['items' => true]));
         self::assertSame([
-            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'roles' => ['admin'], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false],
-            ['id' => self::OTHER, 'username' => 'anna.nowak', 'firstName' => 'Anna', 'lastName' => 'Nowak', 'email' => 'anna@example.com', 'enabled' => true, 'roles' => ['support'], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false],
-            ['id' => self::THIRD, 'username' => 'panel-test-support', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'roles' => ['support'], 'totpConfigured' => false, 'totpExempt' => true, 'testAccount' => true],
+            // The superadministrator of the request: no roles of the shop, nothing the caller may manage (also its own).
+            ['id' => TestTokenFactory::STAFF_ID, 'username' => 'admin', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => true, 'roles' => [], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => false, 'canManageAccess' => false],
+            ['id' => self::OTHER, 'username' => 'anna.nowak', 'firstName' => 'Anna', 'lastName' => 'Nowak', 'email' => 'anna@example.com', 'enabled' => true, 'superAdmin' => false, 'roles' => [['id' => DefaultStaffRoles::CUSTOMER_SERVICE, 'name' => 'Obsługa klienta']], 'totpConfigured' => true, 'totpExempt' => false, 'testAccount' => false, 'canManageSecurity' => true, 'canManageAccess' => true],
+            ['id' => self::THIRD, 'username' => 'panel-test-support', 'firstName' => null, 'lastName' => null, 'email' => null, 'enabled' => true, 'superAdmin' => false, 'roles' => [], 'totpConfigured' => false, 'totpExempt' => true, 'testAccount' => true, 'canManageSecurity' => true, 'canManageAccess' => true],
         ], $body['items']);
         self::assertSame('no-store, private', $this->client->getResponse()->headers->get('Cache-Control'));
     }
@@ -94,23 +103,73 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertFalse($this->json()['totpExempt']);
 
-        self::assertSame(['grantTotpExemption '.self::OTHER, 'find', 'revokeTotpExemption '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
+        // find before each operation: the rule of dominance needs to know whether the target is a superadministrator.
+        self::assertSame(['find', 'grantTotpExemption '.self::OTHER, 'find', 'find', 'revokeTotpExemption '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'grant_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'revoke_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
-    public function testTheAdministratorResetsTheTotpOfTheirOwnAccountAndItsSessionsEnd(): void
+    public function testTheTotpOfAnAccountIsResetAndItsSessionsEnd(): void
     {
-        $this->send('POST', '/api/v1/admin/staff/'.TestTokenFactory::STAFF_ID.'/totp-reset');
+        $this->send('POST', '/api/v1/admin/staff/'.self::OTHER.'/totp-reset');
 
         self::assertResponseStatusCodeSame(200);
         self::assertFalse($this->json()['totpConfigured']);
-        self::assertSame(['removeTotp '.TestTokenFactory::STAFF_ID, 'endSessionsOf '.TestTokenFactory::STAFF_ID, 'find'], $this->directory->calls);
+        self::assertSame(['find', 'removeTotp '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
-            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'reset_totp', 'target' => TestTokenFactory::STAFF_ID, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'reset_totp', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function operationsOnAnAccount(): iterable
+    {
+        yield 'grant' => ['PUT', '/totp-exemption'];
+        yield 'revoke' => ['DELETE', '/totp-exemption'];
+        yield 'reset' => ['POST', '/totp-reset'];
+    }
+
+    /**
+     * Nobody changes the TOTP of their own account or of a superadministrator (the protected account), also not a
+     * superadministrator: an account taken over must not lift its own second factor.
+     */
+    #[DataProvider('operationsOnAnAccount')]
+    public function testNoOperationOnTheOwnAccountOrOnASuperadministrator(string $method, string $suffix): void
+    {
+        $this->directory->add(self::account(self::FOURTH, 'second.admin', superAdmin: true, totpConfigured: true));
+
+        foreach ([TestTokenFactory::STAFF_ID, self::FOURTH] as $target) {
+            $this->send($method, '/api/v1/admin/staff/'.$target.$suffix);
+            self::assertResponseStatusCodeSame(403);
+        }
+        self::assertSame(['find', 'find'], $this->directory->calls, 'A refused operation changes nothing in Keycloak.');
+        self::assertSame(['failed', 'failed'], array_column($this->operations(), 'result'), 'A refused operation is logged.');
+    }
+
+    /**
+     * A staff member with staff.security.manage changes the TOTP of an account whose permissions are all theirs, and not
+     * of one that has a permission they lack: lifting the second factor of a wider account would let its takeover.
+     */
+    #[DataProvider('operationsOnAnAccount')]
+    public function testAManagerChangesTheTotpOfANarrowerAccountOnly(string $method, string $suffix): void
+    {
+        self::staffWithPermissions([P::ORDERS_VIEW], ['sub' => self::THIRD]);
+        $manager = self::staffWithPermissions([P::STAFF_VIEW, P::STAFF_SECURITY_MANAGE, P::ORDERS_VIEW], ['sub' => self::FOURTH]);
+        $this->directory->add(self::account(self::FOURTH, 'kierownik'));
+
+        $this->send($method, '/api/v1/admin/staff/'.self::OTHER.$suffix, token: $manager);
+        self::assertResponseStatusCodeSame(403, 'Obsługa klienta has permissions the manager lacks.');
+
+        $this->send($method, '/api/v1/admin/staff/'.self::THIRD.$suffix, token: $manager);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']], array_map(
+            static fn (array $operation): array => array_diff_key($operation, ['operation' => true]),
+            $this->operations(),
+        ));
     }
 
     public function testAnOperationOnAnUnknownAccountIsNotFoundAndLoggedAsFailed(): void
@@ -215,24 +274,22 @@ final class StaffSecurityEndpointsTest extends WebTestCase
     /**
      * @return iterable<string, array{string, string, list<string>}>
      */
-    public static function routesForEveryOtherRole(): iterable
+    public static function routesWithoutTheirPermission(): iterable
     {
-        // Every route with all the other roles together; each other role alone on one route (the rule is one voter). A token
-        // without a staff role is AdminRouteAccessTest's.
+        // The reads need staff.view, the rest staff.security.manage; every other permission of the catalog does not
+        // open them. A token without any permission is AdminRouteAccessTest's.
         foreach (self::routes() as $name => [$method, $path]) {
-            foreach ('list' === $name ? [['support'], ['warehouse'], ['marketing'], ['support', 'warehouse', 'marketing']] : [['support', 'warehouse', 'marketing']] as $roles) {
-                yield $name.' as '.implode('+', $roles) => [$method, $path, $roles];
-            }
+            yield $name => [$method, $path, self::everyPermissionBut(\in_array($name, ['list', 'show'], true) ? P::STAFF_VIEW : P::STAFF_SECURITY_MANAGE)];
         }
     }
 
     /**
-     * @param list<string> $roles
+     * @param list<string> $permissions
      */
-    #[DataProvider('routesForEveryOtherRole')]
-    public function testOnlyAnAdministratorMayAndAForbiddenCallReachesNoKeycloak(string $method, string $path, array $roles): void
+    #[DataProvider('routesWithoutTheirPermission')]
+    public function testWithoutItsPermissionACallIsForbiddenAndReachesNoKeycloak(string $method, string $path, array $permissions): void
     {
-        $this->send($method, $path, 'PUT' === $method && str_ends_with($path, 'login') ? ['totpRequired' => false] : null, TestTokenFactory::staff($roles));
+        $this->send($method, $path, 'PUT' === $method && str_ends_with($path, 'login') ? ['totpRequired' => false] : null, self::staffWithPermissions($permissions));
 
         self::assertResponseStatusCodeSame(403);
         self::assertSame([], $this->directory->calls);
@@ -305,19 +362,31 @@ final class StaffSecurityEndpointsTest extends WebTestCase
     }
 
     /**
-     * @param list<string> $roles
+     * The largest closed set without the permission: the catalog less it and less every permission that needs it.
+     *
+     * @return list<string>
      */
+    private static function everyPermissionBut(string $permission): array
+    {
+        $set = array_values(array_diff(P::all(), [$permission]));
+        while ([] !== P::missing($set)) {
+            $set = array_values(array_filter($set, static fn (string $key): bool => [] === array_diff(P::requires($key), $set)));
+        }
+
+        return $set;
+    }
+
     private static function account(
         string $id,
         string $username,
         ?string $firstName = null,
         ?string $lastName = null,
         ?string $email = null,
-        array $roles = [],
+        bool $superAdmin = false,
         bool $totpConfigured = false,
         bool $totpExempt = false,
         bool $testAccount = false,
     ): StaffAccount {
-        return new StaffAccount($id, $username, $firstName, $lastName, $email, true, $roles, $totpConfigured, $totpExempt, $testAccount);
+        return new StaffAccount($id, $username, $firstName, $lastName, $email, true, $superAdmin, $totpConfigured, $totpExempt, $testAccount);
     }
 }

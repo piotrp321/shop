@@ -31,7 +31,7 @@ final readonly class ExportOrdersHandler
     {
         $list = self::filterOfTheList($query);
         $sort = BackofficeOrderSort::PlacedAscending === $list->sort ? BackofficeOrderSort::PlacedAscending : BackofficeOrderSort::PlacedDescending;
-        $filter = new BackofficeOrderFilter($list->status, $list->pendingRefunds, $list->number, $list->email, $sort, $list->fragment, $list->placedFrom, $list->placedBefore, $list->refundDueBefore, $list->customerId, $query->startedAt);
+        $filter = new BackofficeOrderFilter($list->status, $list->pendingRefunds, $list->number, $list->email, $sort, $list->fragment, $list->placedFrom, $list->placedBefore, $list->refundDueBefore, $list->customerId, $query->startedAt, $list->paymentState, $list->deliveryMethodId);
         $after = self::after($query->cursor, $sort);
 
         $orders = $this->orders->page($filter, $after, $query->limit + 1);
@@ -52,7 +52,7 @@ final readonly class ExportOrdersHandler
      */
     private static function filterOfTheList(ExportOrders $query): BackofficeOrderFilter
     {
-        $list = new ListBackofficeOrders($query->status, $query->pendingRefunds, $query->q, null, 1, $query->sort, $query->placedFrom, $query->placedTo, $query->overdueRefunds, $query->customerId);
+        $list = new ListBackofficeOrders($query->status, $query->pendingRefunds, $query->q, null, 1, $query->sort, $query->placedFrom, $query->placedTo, $query->overdueRefunds, $query->customerId, $query->paymentState, $query->deliveryMethodId);
 
         return ListBackofficeOrdersHandler::filterOf($list, $query->startedAt);
     }

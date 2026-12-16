@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\BackofficeCategoryNode;
 use App\Catalog\Application\Query\GetBackofficeCategoryTree;
 use App\Catalog\UI\Http\Category\BackofficeCategoryNodeResponse;
@@ -16,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -52,9 +54,11 @@ final class BackofficeCategoryTreeController
             ),
             new ProblemResponse(400, '`withCounts` has another value than `true` (problem details with `violations`).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(Request $request): JsonResponse
     {
         $withCounts = $request->query->all()['withCounts'] ?? null;

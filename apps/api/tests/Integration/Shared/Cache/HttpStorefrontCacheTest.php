@@ -66,7 +66,7 @@ final class HttpStorefrontCacheTest extends TestCase
         $cache->purgeSitemap();
         $cache->purgeTags(['product-page-12']);
 
-        self::assertSame(['catalog', 'catalog', 'pages', 'sitemap', 'product-page-12'], array_column(array_column($this->double->requests(), 'headers'), 'xkey-purge'));
+        self::assertSame(['catalog', 'catalog sitemap', 'pages', 'sitemap', 'product-page-12'], array_column(array_column($this->double->requests(), 'headers'), 'xkey-purge'));
         self::assertSame([], $this->bus->dispatched);
     }
 

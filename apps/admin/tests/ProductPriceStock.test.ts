@@ -1,4 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from "@vue/test-utils";
+import { staffCan, staffWith } from "./staffAccess";
 import { createPinia, setActivePinia } from "pinia";
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
@@ -47,6 +48,9 @@ function product(overrides: Partial<ProductEditView> = {}): ProductEditView {
       { variantId: "v-2", values: ["białe"], sku: "", ean: "" },
     ],
     updatedAt: "2026-11-01T12:30:00+00:00",
+    rating: null,
+    price: null,
+    purchasable: false,
     ...overrides,
   };
 }
@@ -73,9 +77,10 @@ function stockItem(): StockListItem {
   return {
     productId: "p-1",
     name: "Buty biegowe",
+    image: null,
     variants: [
-      { variantId: "v-1", label: "czarne", stock: stock(10, 4), matchesLevel: false },
-      { variantId: "v-2", label: "białe", stock: null, matchesLevel: false },
+      { variantId: "v-1", sku: "", label: "czarne", stock: stock(10, 4), matchesLevel: false, inTransit: 0, warehouse: null },
+      { variantId: "v-2", sku: "", label: "białe", stock: null, matchesLevel: false, inTransit: 0, warehouse: null },
     ],
   };
 }
@@ -96,7 +101,7 @@ function serve({ product: shown = product(), prices = [priceItem()], stocks = [s
       return { data: [], response: { status: 200 } };
     }
     if (path === "/api/v1/admin/warehouses") {
-      return { data: { items: [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, version: 1 }] }, response: { status: 200 } };
+      return { data: { items: [{ warehouseId: MAIN, code: "GLOWNY", name: "Magazyn główny", priority: 1, street: null, postalCode: null, city: null, contactPerson: null, email: null, phone: null, version: 1 }] }, response: { status: 200 } };
     }
     if (path === "/api/v1/admin/tax-classes") {
       return { data: taxClasses, response: { status: 200 } };
@@ -117,10 +122,10 @@ function serve({ product: shown = product(), prices = [priceItem()], stocks = [s
   });
 }
 
-async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
+async function mountForm(path: string, roles: string[] | StaffMe = ["admin"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useAuthStore().staff = { id: "u1", username: "anna", roles };
+  useAuthStore().staff = Array.isArray(roles) ? staffWith(roles) : roles;
   const empty = { template: "<div />" };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -128,7 +133,7 @@ async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
       { path: "/", name: "dashboard", component: empty },
       { path: "/products", name: "products", component: empty },
       { path: "/products/new", name: "product-new", component: ProductFormView },
-      { path: "/products/:id", name: "product", component: ProductFormView },
+      { path: "/products/:id/edit", name: "product-edit", component: ProductFormView },
     ],
   });
   await router.push(path);
@@ -137,7 +142,7 @@ async function mountForm(path: string, roles: StaffMe["roles"] = ["admin"]) {
   return { wrapper, router };
 }
 
-const card = () => [...document.body.querySelectorAll("section")].find((section) => section.querySelector("h2")?.textContent?.trim() === "Ceny i stany") ?? null;
+const card = (title = "Ceny i stany") => [...document.body.querySelectorAll("section")].find((section) => section.querySelector("h2")?.textContent?.trim() === title) ?? null;
 const rowsOf = () => [...(card()?.querySelectorAll<HTMLElement>("[data-testid=price-stock-row]") ?? [])];
 const text = (row: HTMLElement, testid: string) => row.querySelector(`[data-testid=${testid}]`)?.textContent?.replace(/\s+/g, " ").trim();
 const actionsOf = (row: HTMLElement) => [...row.querySelectorAll<HTMLButtonElement>("[data-testid=change-price], [data-testid=receive-stock], [data-testid=correct-stock], [data-testid=show-price-history], [data-testid=show-stock-history]")].map((button) => button.getAttribute("aria-label"));
@@ -167,7 +172,7 @@ describe("the card „Ceny i stany” of the product form", () => {
   });
 
   it("reads the prices and the stocks of the product by its id and shows a row per saved variant under „Warianty”", async () => {
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
 
     expect(mocks.get).toHaveBeenCalledWith(PRICES, { params: { query: { productId: "p-1" } } });
     expect(mocks.get).toHaveBeenCalledWith(STOCK, { params: { query: { productId: "p-1" } } });
@@ -204,7 +209,7 @@ describe("the card „Ceny i stany” of the product form", () => {
   });
 
   it("marks a variant without a price with „Bez ceny” and warns that such variants are unavailable in the shop", async () => {
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
 
     const [black, white] = rowsOf();
     expect(black!.querySelector("[data-testid=no-price]")).toBeNull();
@@ -218,16 +223,54 @@ describe("the card „Ceny i stany” of the product form", () => {
       [["warehouse"], ["Przyjęcie: Buty biegowe / czarne", "Korekta: Buty biegowe / czarne", "Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
       [["marketing"], ["Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
       [["support"], ["Historia ceny: Buty biegowe / czarne", "Historia stanu: Buty biegowe / czarne"]],
-    ] as [StaffMe["roles"], string[]][])("offers %s only what the spec allows", async (roles, expected) => {
-      mounted = await mountForm("/products/p-1", roles);
+    ] as [string[], string[]][])("offers %s only what the spec allows", async (roles, expected) => {
+      mounted = await mountForm("/products/p-1/edit", roles);
 
       expect(actionsOf(rowsOf()[0]!)).toEqual(expected);
     });
   });
 
+  // A minimal set of a custom role (docs/features/staff-rbac/spec.md, „Panel”): one group without the other.
+  describe("one group of data without the other", () => {
+    const asked = () => mocks.get.mock.calls.map(([path]) => path);
+
+    it("lets a staff member who only changes prices open the form read-only and change a price, without asking for the stocks", async () => {
+      mounted = await mountForm("/products/p-1/edit", staffCan("catalog.products.view", "pricing.prices.view", "pricing.prices.change"));
+
+      expect(asked()).toContain(PRICES);
+      expect(asked()).not.toContain(STOCK);
+      expect(byTestid("read-only-note")?.textContent).toContain("ceny i stany zmienisz w karcie poniżej");
+      const [black, white] = [...(card("Ceny")?.querySelectorAll<HTMLElement>("[data-testid=price-stock-row]") ?? [])];
+      expect(actionsOf(black!)).toEqual(["Zmień cenę: Buty biegowe / czarne", "Historia ceny: Buty biegowe / czarne"]);
+      expect(text(white!, "no-price")).toBe("Bez ceny");
+      expect(black!.querySelector("[data-testid=available]")).toBeNull();
+
+      byTestid("change-price")!.click();
+      await flushPromises();
+      mocks.put.mockResolvedValue({ data: price(15000, 2), response: { status: 200 } });
+      await typeInto("[data-testid=gross-input]", "150,00");
+      byTestid("save-price")!.click();
+      await flushPromises();
+
+      expect(mocks.put).toHaveBeenCalledWith(PRICE_OF, { params: { path: { variantId: "v-1" } }, body: { gross: 15000, version: 1 } });
+    });
+
+    it("shows the stocks without prices to a staff member who sees only the stocks, and no missing price", async () => {
+      mounted = await mountForm("/products/p-1/edit", staffCan("catalog.products.view", "inventory.stock.view"));
+
+      expect(asked()).toContain(STOCK);
+      expect(asked()).not.toContain(PRICES);
+      const [black, white] = [...(card("Stany")?.querySelectorAll<HTMLElement>("[data-testid=price-stock-row]") ?? [])];
+      expect(text(black!, "available")).toBe("6");
+      expect(white!.querySelector("[data-testid=no-price]")).toBeNull();
+      expect(byTestid("no-price-warning")).toBeNull();
+      expect(actionsOf(black!)).toEqual(["Historia stanu: Buty biegowe / czarne"]);
+    });
+  });
+
   describe("a save in a window", () => {
     async function openPriceChange() {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       await mounted.wrapper.get("[data-testid=name]").setValue("Inna nazwa");
       byTestid("change-price")!.click();
       await flushPromises();
@@ -251,7 +294,7 @@ describe("the card „Ceny i stany” of the product form", () => {
     });
 
     it("does not make a clean form dirty", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       byTestid("change-price")!.click();
       await flushPromises();
       mocks.put.mockResolvedValue({ data: price(15000, 2), response: { status: 200 } });
@@ -265,7 +308,7 @@ describe("the card „Ceny i stany” of the product form", () => {
     });
 
     it("receives stock with an Idempotency-Key and shows the new stock in the row", async () => {
-      mounted = await mountForm("/products/p-1", ["warehouse"]);
+      mounted = await mountForm("/products/p-1/edit", ["warehouse"]);
       byTestid("receive-stock")!.click();
       await flushPromises();
       mocks.post.mockResolvedValue({ data: { variantId: "v-1", ...stock(15, 4, 2) }, response: { status: 201 } });
@@ -280,7 +323,7 @@ describe("the card „Ceny i stany” of the product form", () => {
     });
 
     it("reads the card again after a price conflict and says so in the window", async () => {
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       byTestid("change-price")!.click();
       await flushPromises();
       mocks.put.mockResolvedValue({ data: undefined, error: { type: "about:blank" }, response: { status: 409 } });
@@ -295,7 +338,7 @@ describe("the card „Ceny i stany” of the product form", () => {
   });
 
   it("says that a variant row of the editor that is not saved has no price and stock to set, and does not list it", async () => {
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
     expect(byTestid("unsaved-variants-note")).toBeNull();
 
     await mounted.wrapper.get("[data-testid=add-variant]").trigger("click");
@@ -306,7 +349,7 @@ describe("the card „Ceny i stany” of the product form", () => {
   });
 
   it("reads the prices and stocks again after the product is saved", async () => {
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
     const reads = () => mocks.get.mock.calls.filter(([path]) => path === PRICES).length;
     expect(reads()).toBe(1);
     mocks.put.mockResolvedValue({ data: product({ version: 4, name: "Inna nazwa" }), response: { status: 200 } });
@@ -323,7 +366,7 @@ describe("the card „Ceny i stany” of the product form", () => {
 
   it("shows an error with a retry when the prices cannot be read, and the rows after the retry", async () => {
     serve({ prices: 500 });
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
 
     expect(rowsOf()).toHaveLength(0);
     expect(byTestid("price-stock-error")?.textContent).toContain("Nie udało się pobrać cen i stanów (HTTP 500).");
@@ -337,7 +380,7 @@ describe("the card „Ceny i stany” of the product form", () => {
 
   it("shows a message without a retry for a 403", async () => {
     serve({ stocks: 403 });
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
 
     expect(byTestid("price-stock-error")?.textContent).toContain("Nie masz dostępu do cen i stanów magazynowych.");
     expect(byTestid("price-stock-error")?.querySelector("button")).toBeNull();
@@ -345,7 +388,7 @@ describe("the card „Ceny i stany” of the product form", () => {
 
   it("says a product without saved variants has none", async () => {
     serve({ prices: [], stocks: [] });
-    mounted = await mountForm("/products/p-1");
+    mounted = await mountForm("/products/p-1/edit");
 
     expect(byTestid("price-stock-empty")?.textContent).toContain("Produkt nie ma jeszcze zapisanych wariantów.");
   });
@@ -353,7 +396,7 @@ describe("the card „Ceny i stany” of the product form", () => {
   describe("the tax class in the price history", () => {
     async function openHistory(served: Served = {}) {
       serve(served);
-      mounted = await mountForm("/products/p-1");
+      mounted = await mountForm("/products/p-1/edit");
       byTestid("show-price-history")!.click();
       await flushPromises();
       return document.body.querySelector<HTMLElement>("[data-testid=history-row]")!;

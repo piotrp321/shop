@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Query;
 
+use App\Pricing\Application\Port\ActivePromotions;
 use App\Pricing\Application\Port\Clock;
+use App\Pricing\Domain\Basket\AppliedCartPromotion;
+use App\Pricing\Domain\Basket\BasketDeliveryOption;
 use App\Pricing\Domain\Basket\BasketLine;
 use App\Pricing\Domain\Basket\BasketPrice;
 use App\Pricing\Domain\Basket\BasketPromotion;
 use App\Pricing\Domain\Basket\BasketQuote;
+use App\Pricing\Domain\Basket\CartPromotion;
+use App\Pricing\Domain\Basket\QuotedDelivery;
 use App\Pricing\Domain\Basket\QuotedLine;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeRepository;
@@ -16,7 +21,6 @@ use App\Pricing\Domain\DiscountCode\DiscountCodeUsageRepository;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Pricing\Domain\DiscountCode\InvalidDiscountCode;
 use App\Pricing\Domain\Price\VariantId;
-use App\Pricing\Domain\Promotion\PromotionId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]
@@ -24,6 +28,7 @@ final readonly class QuoteBasketHandler
 {
     public function __construct(
         private CurrentEffectivePrices $effectivePrices,
+        private ActivePromotions $promotions,
         private DiscountCodeRepository $codes,
         private DiscountCodeUsageRepository $usages,
         private Clock $clock,
@@ -47,21 +52,41 @@ final readonly class QuoteBasketHandler
             static fn (CurrentEffectivePrice $price): BasketPrice => new BasketPrice(
                 $price->effective,
                 $price->catalog->taxClass(),
-                null === $price->promotion ? null : new BasketPromotion(PromotionId::fromString($price->promotion->promotionId), $price->promotion->name, $price->promotion->percentOff),
+                null === $price->promotion ? null : new BasketPromotion($price->promotion->promotion, $price->promotion->name),
             ),
             $this->effectivePrices->at(array_map(static fn (BasketLine $line): VariantId => $line->variantId(), $lines), $now),
         );
+        $cartPromotions = $this->promotions->cartAt($now);
+        $options = self::options($query->deliveryOptions);
 
         if (null === $text) {
-            return self::view(BasketQuote::of($lines, $prices, null, 0, $now), null);
+            return self::view(BasketQuote::of($lines, $prices, $cartPromotions, null, 0, $options, $now), null);
         }
         $code = $this->code($text);
         if (null === $code) {
-            return self::view(BasketQuote::withUnknownCode($lines, $prices), $text);
+            return self::view(BasketQuote::withUnknownCode($lines, $prices, $cartPromotions, $options), $text);
         }
         $activeUses = null === $code->usageLimit() ? 0 : $this->usages->activeUsesOf($code->id());
 
-        return self::view(BasketQuote::of($lines, $prices, $code, $activeUses, $now), $text);
+        return self::view(BasketQuote::of($lines, $prices, $cartPromotions, $code, $activeUses, $options, $now), $text);
+    }
+
+    /**
+     * @param list<QuoteDeliveryOption> $requested
+     *
+     * @return list<BasketDeliveryOption>
+     */
+    private static function options(array $requested): array
+    {
+        $options = [];
+        foreach ($requested as $option) {
+            if ($option->priceGross < 0 || (null !== $option->freeFromGross && $option->freeFromGross < 1)) {
+                throw new \InvalidArgumentException('A delivery option has a price of at least 0 and a threshold of at least 1 grosz.');
+            }
+            $options[] = new BasketDeliveryOption($option->methodId, $option->priceGross, $option->freeFromGross);
+        }
+
+        return $options;
     }
 
     /**
@@ -129,6 +154,8 @@ final readonly class QuoteBasketHandler
     {
         $discount = $quote->discount();
         $rejection = $quote->rejection();
+        $cartDiscount = $quote->cartDiscount();
+        $freeDelivery = $quote->freeDelivery();
 
         return new QuotedBasket(
             array_map(static function (QuotedLine $line): QuotedBasketLine {
@@ -140,7 +167,7 @@ final readonly class QuoteBasketHandler
                     $line->quantity(),
                     new QuotedUnitPrice($unit->net()->amount(), $unit->vat()->amount(), $unit->gross()->amount(), $unit->rate()->basisPoints(), $line->taxClass()->toString()),
                     $line->regularUnitGross()->amount(),
-                    null === $promotion ? null : new QuotedLinePromotion($promotion->id()->toString(), $promotion->name(), $promotion->percentOff()->value()),
+                    null === $promotion ? null : new QuotedLinePromotion($promotion->id()->toString(), $promotion->name(), $promotion->benefit()->kind()->value, $promotion->benefit()->value() ?? 0),
                     $line->grossBeforeDiscount()->amount(),
                     $line->discount()->amount(),
                     $line->amounts()->net()->amount(),
@@ -167,7 +194,35 @@ final readonly class QuoteBasketHandler
                 $rejection->problemType(),
                 $rejection->detail(),
                 $rejection->minimumOrderGross,
+                $rejection->refusesOrder(),
             ),
+            self::cartDiscount($cartDiscount),
+            self::freeDelivery($freeDelivery),
+            array_map(static fn (QuotedDelivery $delivery): QuotedDeliveryOption => new QuotedDeliveryOption(
+                $delivery->methodId,
+                $delivery->costGross,
+                $delivery->missingToFreeGross,
+                $delivery->totalGross,
+                self::cartDiscount($delivery->cartDiscount),
+                $delivery->codeAmountGross,
+                self::freeDelivery($delivery->freeDelivery),
+            ), $quote->deliveries()),
         );
+    }
+
+    private static function cartDiscount(?AppliedCartPromotion $cartDiscount): ?QuotedCartPromotion
+    {
+        return null === $cartDiscount ? null : new QuotedCartPromotion(
+            $cartDiscount->promotion->id->toString(),
+            $cartDiscount->promotion->name,
+            $cartDiscount->promotion->benefit->kind()->value,
+            $cartDiscount->promotion->benefit->value(),
+            $cartDiscount->amount->amount(),
+        );
+    }
+
+    private static function freeDelivery(?CartPromotion $freeDelivery): ?QuotedCartPromotion
+    {
+        return null === $freeDelivery ? null : new QuotedCartPromotion($freeDelivery->id->toString(), $freeDelivery->name, $freeDelivery->benefit->kind()->value, null, null);
     }
 }

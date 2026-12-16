@@ -15,6 +15,7 @@ use Doctrine\DBAL\Types\Types;
  * defines the schema), and never through the row of the subject, so its version stays. The table has the primary key
  * (<subject column>, kind) and the columns claimed_until and sent_at; each module wires one instance with its table
  * (config/services.yaml): ordering_order_notification (order_id), ordering_order_return_notification (return_id),
+ * ordering_return_request_notification (request_id), ordering_order_access_link_notification (correction),
  * invoicing_invoice_notification (invoice_id). Every call is one statement that commits on its own, as the handlers
  * run outside a transaction.
  *

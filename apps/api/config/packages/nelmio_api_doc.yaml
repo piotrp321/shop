@@ -20,7 +20,7 @@ nelmio_api_doc:
                         # Application layer stays free of OpenAPI; ProductsEndpointTest checks them against real responses.
                         ProductPage:
                             type: object
-                            required: [items, page, perPage, total, pageCount, facets]
+                            required: [items, page, perPage, total, pageCount]
                             properties:
                                 items:
                                     type: array
@@ -46,8 +46,6 @@ nelmio_api_doc:
                                         search reads only the first part of the results, so for a large result this is fewer
                                         pages than `total` would suggest; a page past it is empty.
                                     example: 18
-                                facets:
-                                    $ref: '#/components/schemas/ProductFacets'
                         ProductFacets:
                             type: object
                             description: >-
@@ -56,7 +54,7 @@ nelmio_api_doc:
                                 that value meeting the other variant conditions (other axes, price, availability). For an axis
                                 without a selection it is the `total` the search would return after adding that value; for an
                                 axis with a selection it is the result of selecting only that value of the axis.
-                            required: [categories, options, price, availableCount]
+                            required: [categories, options, brands, parameters, price, availableCount]
                             properties:
                                 categories:
                                     type: array
@@ -73,6 +71,21 @@ nelmio_api_doc:
                                         of 0 when nothing matches.
                                     items:
                                         $ref: '#/components/schemas/OptionFacet'
+                                brands:
+                                    type: array
+                                    description: >-
+                                        The brands of the products found without the `brand` condition, most products first, then
+                                        by name (at most 20; the selected brands are always listed, beyond that limit, with a count
+                                        of 0 when nothing matches). The count is the number of products of the brand.
+                                    items:
+                                        $ref: '#/components/schemas/OptionValue'
+                                parameters:
+                                    type: array
+                                    description: >-
+                                        The filterable parameters of the products found, most products first (at most 10; the
+                                        selected parameters are always listed, beyond that limit).
+                                    items:
+                                        $ref: '#/components/schemas/ParameterFacet'
                                 price:
                                     nullable: true
                                     description: >-
@@ -119,6 +132,21 @@ nelmio_api_doc:
                                         beyond that limit).
                                     items:
                                         $ref: '#/components/schemas/OptionValue'
+                        ParameterFacet:
+                            type: object
+                            required: [name, values]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Materiał
+                                values:
+                                    type: array
+                                    description: >-
+                                        Most products first, then by value (at most 30; the selected values are always listed,
+                                        beyond that limit, with a count of 0 when nothing matches). The count of a value is the
+                                        number of products with it, with every condition but the one of this parameter.
+                                    items:
+                                        $ref: '#/components/schemas/OptionValue'
                         OptionValue:
                             type: object
                             required: [value, count]
@@ -147,7 +175,7 @@ nelmio_api_doc:
                                     example: 49900
                         ProductListItem:
                             type: object
-                            required: [id, publicId, name, slug, shortDescription, image]
+                            required: [id, publicId, name, slug, shortDescription, image, rating]
                             properties:
                                 id:
                                     type: string
@@ -173,6 +201,97 @@ nelmio_api_doc:
                                     description: The main image, null when the product has no images.
                                     allOf:
                                         - $ref: '#/components/schemas/ProductImage'
+                                rating:
+                                    nullable: true
+                                    description: The published ratings of the product, null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/ProductRatingBrief'
+                        SimilarProducts:
+                            type: object
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    maxItems: 8
+                                    items:
+                                        $ref: '#/components/schemas/ProductListItem'
+                        SearchSuggestions:
+                            type: object
+                            required: [products, categories]
+                            properties:
+                                products:
+                                    type: array
+                                    maxItems: 8
+                                    description: Best match first.
+                                    items:
+                                        $ref: '#/components/schemas/SuggestedProduct'
+                                categories:
+                                    type: array
+                                    maxItems: 5
+                                    description: In the order of the category tree.
+                                    items:
+                                        $ref: '#/components/schemas/SuggestedCategory'
+                        SuggestedProduct:
+                            type: object
+                            required: [id, publicId, name, slug, brand, image]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                publicId:
+                                    type: integer
+                                    format: int64
+                                    minimum: 1
+                                    maximum: 9007199254740991
+                                    description: The address of the store page is `/p<publicId>-<slug>`.
+                                    example: 123456
+                                name:
+                                    type: string
+                                    example: Buty do biegania Puls 2 granatowe
+                                slug:
+                                    type: string
+                                    example: buty-do-biegania-puls-2-granatowe
+                                brand:
+                                    type: string
+                                    nullable: true
+                                    example: Puls
+                                image:
+                                    nullable: true
+                                    description: The main image, null when the product has no images.
+                                    allOf:
+                                        - $ref: '#/components/schemas/ProductImage'
+                        SuggestedCategory:
+                            type: object
+                            required: [id, name, slug, path]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                name:
+                                    type: string
+                                    example: Buty
+                                slug:
+                                    type: string
+                                    example: buty
+                                path:
+                                    type: string
+                                    description: The slugs from the top-level category joined with `/`.
+                                    example: bieganie/buty
+                        ProductRatingBrief:
+                            type: object
+                            required: [average, count]
+                            properties:
+                                average:
+                                    type: number
+                                    format: float
+                                    minimum: 1
+                                    maximum: 5
+                                    description: The average rating with one decimal, rounded half up.
+                                    example: 4.7
+                                count:
+                                    type: integer
+                                    minimum: 1
+                                    example: 128
                         ProductImage:
                             type: object
                             description: A product image of one predefined size, with signed URLs of its variants grouped by output format.
@@ -358,7 +477,7 @@ nelmio_api_doc:
                         CartView:
                             type: object
                             description: A cart with everything the store shows, computed by the API. The number of available units is never part of it.
-                            required: [id, lines, totals, hasExcludedLines, discount, delivery]
+                            required: [id, lines, totals, hasExcludedLines, discount, delivery, cartPromotion, freeDelivery]
                             properties:
                                 id:
                                     type: string
@@ -392,10 +511,42 @@ nelmio_api_doc:
                                 delivery:
                                     nullable: true
                                     description: >-
-                                        The delivery of the cart, computed from the goods after the discount code of the read; null
-                                        for a cart without a purchasable line. Where the customer picks a method is the checkout.
+                                        The delivery of the cart: the threshold of a method against the goods before the cart
+                                        discount and the code, a free delivery promotion; null for a cart without a purchasable
+                                        line. Where the customer picks a method is the checkout.
                                     allOf:
                                         - $ref: '#/components/schemas/CartDelivery'
+                                cartPromotion:
+                                    nullable: true
+                                    description: The automatic cart discount of the quote (R4, R5); null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                                freeDelivery:
+                                    nullable: true
+                                    description: The free delivery promotion that makes the methods with a threshold free; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                        CartPromotion:
+                            type: object
+                            description: A cart promotion the quote applied.
+                            required: [name, kind, value, amountGross]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Rabat od 300 zł
+                                kind:
+                                    type: string
+                                    enum: [percent, amount, free_delivery]
+                                value:
+                                    type: integer
+                                    nullable: true
+                                    description: The percent (1–90) or the amount in grosze; null for `free_delivery`.
+                                    example: 10
+                                amountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: The discount in grosze, part of `totals.discountGross`; null for `free_delivery`.
+                                    example: 3000
                         CartDelivery:
                             type: object
                             description: >-
@@ -423,8 +574,12 @@ nelmio_api_doc:
                         CartDeliveryOption:
                             type: object
                             description: A delivery method with its cost for the goods of the cart. The tracking link template is never part of it.
-                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross]
+                            required: [methodId, name, description, costGross, freeFromGross, missingToFreeGross, totalGross, kind, cartPromotion, codeDiscountGross, freeDelivery]
                             properties:
+                                kind:
+                                    type: string
+                                    enum: [courier, pickup_point]
+                                    description: '`courier` delivers to the shipping address; `pickup_point` to a pickup point chosen in the checkout, with the billing details required (docs/features/checkout-delivery/spec.md, D8, D12).'
                                 methodId:
                                     type: string
                                     format: uuid
@@ -436,12 +591,12 @@ nelmio_api_doc:
                                     description: Empty without a description.
                                 costGross:
                                     type: integer
-                                    description: The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive) or for a free method.
+                                    description: The cost of the delivery in grosze; 0 from the threshold of free delivery (inclusive), with a free delivery promotion for a method with a threshold, or for a free method.
                                     example: 1999
                                 freeFromGross:
                                     type: integer
                                     nullable: true
-                                    description: The threshold of free delivery (the goods after discounts); null without one.
+                                    description: The threshold of free delivery (the goods after the catalog promotions, before the cart discount and the code); null without one.
                                     example: 29900
                                 missingToFreeGross:
                                     type: integer
@@ -450,8 +605,27 @@ nelmio_api_doc:
                                     example: 5001
                                 totalGross:
                                     type: integer
-                                    description: The total of the cart with this method in grosze, `totals.gross` plus `costGross`. To show; the placement of an order checks the total again.
+                                    description: >-
+                                        The total to pay with this method in grosze. With the method alone another combination of the cart
+                                        promotions and the code may win than the one of the cart (R13), so it can differ from `totals.gross`
+                                        plus `costGross`; the checkout shows `cartPromotion`, `codeDiscountGross` and `freeDelivery` of the
+                                        chosen option. To show; the placement of an order checks the total again.
                                     example: 41989
+                                cartPromotion:
+                                    nullable: true
+                                    description: The cart discount with this method; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
+                                codeDiscountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
+                                    example: 4498
+                                freeDelivery:
+                                    nullable: true
+                                    description: The free delivery promotion with this method; null without one.
+                                    allOf:
+                                        - $ref: '#/components/schemas/CartPromotion'
                         AppliedCartDiscount:
                             type: object
                             description: A code the quote applied to the purchasable lines.
@@ -489,8 +663,8 @@ nelmio_api_doc:
                                     example: LATO15
                                 reason:
                                     type: string
-                                    description: '`invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code.'
-                                    enum: [invalid, used_up, below_minimum]
+                                    description: '`invalid`: unknown, disabled, not started or expired (also a text that is no code); `used_up`: the usage limit is reached; `below_minimum`: the subtotal is below the minimum of the code; `not_combinable`: valid, but a combination without it (another discount it does not combine with) is cheaper; `no_eligible_items`: valid, but every line is in a catalog promotion it does not combine with. The last two do not stop an order: it is placed without the code, whose usage stays free.'
+                                    enum: [invalid, used_up, below_minimum, not_combinable, no_eligible_items]
                                 detail:
                                     type: string
                                     description: The Polish message for the customer, the same as the `detail` of the 409 of an order with the code.
@@ -524,7 +698,7 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/GrossAmount'
                                 lineTotal:
                                     nullable: true
-                                    description: Unit price × quantity before the discount code, only for a `purchasable` line.
+                                    description: Unit price × quantity before the cart discount and the code, only for a `purchasable` line.
                                     allOf:
                                         - $ref: '#/components/schemas/GrossAmount'
                                 state:
@@ -574,7 +748,7 @@ nelmio_api_doc:
                                     example: 44988
                                 discountGross:
                                     type: integer
-                                    description: The discount of the applied code in grosze, 0 without one.
+                                    description: The cart discount plus the discount of the applied code in grosze, 0 without them.
                                     example: 4498
                                 gross:
                                     type: integer
@@ -615,7 +789,7 @@ nelmio_api_doc:
                         OrderView:
                             type: object
                             description: An order as it was placed, with copies of the names and prices of that moment. Amounts in grosze; the totals are after the discount of the code, with the delivery.
-                            required: [orderId, number, status, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, accessToken]
+                            required: [orderId, number, status, email, fullName, phone, shippingAddress, pickupPoint, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, accessToken]
                             properties:
                                 orderId:
                                     type: string
@@ -638,7 +812,15 @@ nelmio_api_doc:
                                     description: +48 and 9 digits.
                                     example: '+48600100200'
                                 shippingAddress:
-                                    $ref: '#/components/schemas/OrderShippingAddress'
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderShippingAddress'
+                                    nullable: true
+                                    description: The shipping address; null for an order to a pickup point.
+                                pickupPoint:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderPickupPoint'
+                                    nullable: true
+                                    description: The copy of the pickup point of the order; null for an order to an address.
                                 lines:
                                     type: array
                                     description: The lines of the cart, in its order.
@@ -649,6 +831,16 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/OrderDiscount'
                                     nullable: true
                                     description: The discount code the order was placed with; null without one.
+                                cartPromotion:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The automatic cart discount the order was placed with (a copy, R14); null without one.
+                                freeDelivery:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.
                                 delivery:
                                     allOf:
                                         - $ref: '#/components/schemas/OrderDelivery'
@@ -682,6 +874,29 @@ nelmio_api_doc:
                                     maxLength: 43
                                     pattern: '^[A-Za-z0-9_-]{43}$'
                                     example: dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM
+                        OrderPickupPoint:
+                            type: object
+                            description: A pickup point as it was when the order was placed.
+                            required: [code, name, street, postalCode, city, openingHours]
+                            properties:
+                                code:
+                                    type: string
+                                    example: WAW001
+                                name:
+                                    type: string
+                                    example: Automat paczkowy WAW001
+                                street:
+                                    type: string
+                                    example: ul. Długa 5
+                                postalCode:
+                                    type: string
+                                    example: '00-950'
+                                city:
+                                    type: string
+                                    example: Warszawa
+                                openingHours:
+                                    type: string
+                                    example: całodobowo
                         OrderShippingAddress:
                             type: object
                             required: [street, postalCode, city, country]
@@ -751,8 +966,29 @@ nelmio_api_doc:
                                     example: 10
                                 amountGross:
                                     type: integer
-                                    description: The discount of the order in grosze, the sum of `discountGross` of its lines.
+                                    description: The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
                                     example: 4000
+                        OrderCartPromotion:
+                            type: object
+                            description: The copy of a cart promotion of an order (R14).
+                            required: [name, kind, value, amountGross]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Rabat od 300 zł
+                                kind:
+                                    type: string
+                                    enum: [percent, amount, free_delivery]
+                                value:
+                                    type: integer
+                                    nullable: true
+                                    description: The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+                                    example: 10
+                                amountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+                                    example: 3000
                         OrderDelivery:
                             type: object
                             description: The delivery of an order, a copy of the method as it was when the order was placed.
@@ -912,7 +1148,7 @@ nelmio_api_doc:
                             description: >-
                                 An order of the customer with copies of the names and prices of the placement. Amounts in grosze.
                                 No history of changes, notes, data of staff, refund or payment.
-                            required: [orderId, number, status, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
+                            required: [orderId, number, status, shippingAddress, pickupPoint, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paymentDeadlinePassed, paidAt, shippedAt, deliveredAt, cancelledAt, returnedAt, returnRequests, returnRequestWindow]
                             properties:
                                 orderId:
                                     type: string
@@ -923,7 +1159,15 @@ nelmio_api_doc:
                                 status:
                                     $ref: '#/components/schemas/CustomerOrderStatus'
                                 shippingAddress:
-                                    $ref: '#/components/schemas/OrderShippingAddress'
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderShippingAddress'
+                                    nullable: true
+                                    description: The shipping address; null for an order to a pickup point.
+                                pickupPoint:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderPickupPoint'
+                                    nullable: true
+                                    description: The copy of the pickup point of the order; null for an order to an address.
                                 lines:
                                     type: array
                                     items:
@@ -933,6 +1177,16 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/OrderDiscount'
                                     nullable: true
                                     description: The discount code the order was placed with; null without one.
+                                cartPromotion:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The automatic cart discount the order was placed with (a copy, R14); null without one.
+                                freeDelivery:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderCartPromotion'
+                                    nullable: true
+                                    description: The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.
                                 delivery:
                                     allOf:
                                         - $ref: '#/components/schemas/OrderDelivery'
@@ -1273,6 +1527,135 @@ nelmio_api_doc:
                                     type: integer
                                     description: Only for `discount-code-below-minimum`, the smallest subtotal in grosze the code works from.
                                     example: 30000
+                        # Response schemas of the reviews (Review\UI\Http\ReviewJson), checked against real responses by the
+                        # functional tests of the review endpoints.
+                        ProductReviews:
+                            type: object
+                            description: A page of the published reviews of a product with the summary of its ratings.
+                            required: [summary, items, nextPage]
+                            properties:
+                                summary:
+                                    $ref: '#/components/schemas/RatingSummary'
+                                items:
+                                    type: array
+                                    maxItems: 10
+                                    items:
+                                        $ref: '#/components/schemas/PublishedReview'
+                                nextPage:
+                                    type: integer
+                                    nullable: true
+                                    description: The number of the next page; null on the last one (at most page 100).
+                                    example: 2
+                        RatingSummary: &rating_summary
+                            type: object
+                            required: [average, count, stars]
+                            properties:
+                                average:
+                                    type: number
+                                    format: float
+                                    nullable: true
+                                    description: The average of the published ratings with one decimal, rounded half up; null without ratings.
+                                    example: 4.7
+                                count:
+                                    type: integer
+                                    minimum: 0
+                                    example: 128
+                                stars:
+                                    type: array
+                                    description: The ratings 5 to 1, each with its number and its share in whole per cent.
+                                    minItems: 5
+                                    maxItems: 5
+                                    items:
+                                        type: object
+                                        required: [rating, count, percent]
+                                        properties:
+                                            rating:
+                                                type: integer
+                                                minimum: 1
+                                                maximum: 5
+                                            count:
+                                                type: integer
+                                                minimum: 0
+                                            percent:
+                                                type: integer
+                                                minimum: 0
+                                                maximum: 100
+                        PublishedReview:
+                            type: object
+                            required: [id, authorName, rating, body, publishedAt, verifiedPurchase]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                authorName:
+                                    type: string
+                                    description: The first name and the initial of the last name of the customer, or `Klient`.
+                                    example: Jan K.
+                                rating:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 5
+                                body:
+                                    type: string
+                                    nullable: true
+                                    description: The text of the review; null for a rating without text.
+                                publishedAt:
+                                    type: string
+                                    format: date-time
+                                verifiedPurchase:
+                                    type: boolean
+                                    description: Always true, only a customer who received the product reviews it.
+                        OwnReviewState:
+                            type: object
+                            required: [eligible, review]
+                            properties:
+                                eligible:
+                                    type: boolean
+                                    description: Whether the customer may write or change a review of the product (a delivered order with it, or a review already).
+                                review:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/OwnReview'
+                        OwnReview:
+                            type: object
+                            required: [rating, body, status, submittedAt]
+                            properties:
+                                rating:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 5
+                                body:
+                                    type: string
+                                    nullable: true
+                                status:
+                                    type: string
+                                    enum: [pending, approved, rejected]
+                                    description: '`pending` waits for moderation after every write, `approved` is shown in the store, `rejected` is hidden.'
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                        ReviewConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the write of a review. `type` names the cause (the `detail` is Polish text for people and may change):
+                                the customer has no delivered order with the product (`review-not-allowed`) or the first review was written
+                                twice at once (`review-modified-concurrently`). Nothing is stored.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-not-allowed'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the customer.
                     securitySchemes:
                         shop:
                             type: http
@@ -1295,6 +1678,40 @@ nelmio_api_doc:
                         # Response schemas of the orders of the panel (Ordering\Application\Query\BackofficeOrderList and
                         # View\BackofficeOrderView, formatted by Ordering\UI\Http\BackofficeOrderJson), checked against real
                         # responses by the functional tests of the order endpoints of the panel.
+                        OrderQueues:
+                            type: object
+                            description: The queues of work over the orders; null for a queue the roles of the staff member do not show.
+                            required: [paidToShip, awaitingPayment, pendingRefunds, overdueRefunds, returnRequests, overdueComplaints, limit]
+                            properties:
+                                paidToShip:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                awaitingPayment:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                pendingRefunds:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                overdueRefunds:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                returnRequests:
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                overdueComplaints:
+                                    nullable: true
+                                    description: The complaints of `returnRequests` past the term of the answer; null with `returnRequests`.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                                limit:
+                                    type: integer
+                                    description: The limit of every count; a capped count is shown as more than it.
+                                    example: 1000
                         BackofficeOrderList:
                             type: object
                             description: A page of the order list.
@@ -1317,7 +1734,7 @@ nelmio_api_doc:
                         BackofficeOrderListItem:
                             type: object
                             description: An order in the list. Amounts in grosze.
-                            required: [orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund]
+                            required: [orderId, number, placedAt, status, email, fullName, totalGross, currency, itemCount, refund, paymentState, deliveryMethodName, pickup]
                             properties:
                                 orderId:
                                     type: string
@@ -1353,6 +1770,20 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BackofficeOrderListRefund'
                                     nullable: true
                                     description: The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do.
+                                paymentState:
+                                    $ref: '#/components/schemas/BackofficeOrderPaymentState'
+                                deliveryMethodName:
+                                    type: string
+                                    nullable: true
+                                    description: The name of the delivery method as copied at the placement; null for an order placed without one.
+                                    example: Kurier standardowy
+                                pickup:
+                                    type: boolean
+                                    description: Whether the order goes to a pickup point.
+                        BackofficeOrderPaymentState:
+                            type: string
+                            enum: [awaiting, unpaid, paid, refund_pending, partially_refunded, refunded]
+                            description: 'Where the money of the order stands, derived from the order: `awaiting` (placed, not paid yet), `unpaid` (closed without a payment), `paid`, `refund_pending` (a refund still to make), `partially_refunded` (refunds of returns made, part of the order kept), `refunded` (all of it made back).'
                         BackofficeOrderListRefund:
                             type: object
                             required: [amount, dueAt, overdue]
@@ -1382,7 +1813,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, timeline, returnRequests]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, pickupPoint, billingDetails, lines, discount, cartPromotion, freeDelivery, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, returns, paymentState, allowedTransitions, transitionEffects, canCompleteRefund, canChangeTrackingNumber, canRestockReturn, canEditDetails, emailChangeable, timeline, returnRequests]
                             properties:
                                 orderId:
                                     type: string
@@ -1413,7 +1844,15 @@ nelmio_api_doc:
                                     description: +48 and 9 digits.
                                     example: '+48600100200'
                                 shippingAddress:
-                                    $ref: '#/components/schemas/BackofficeOrderAddress'
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderAddress'
+                                    nullable: true
+                                    description: The shipping address; null for an order to a pickup point.
+                                pickupPoint:
+                                    allOf:
+                                        - $ref: '#/components/schemas/OrderPickupPoint'
+                                    nullable: true
+                                    description: The copy of the pickup point of the order; null for an order to an address.
                                 billingDetails:
                                     allOf:
                                         - $ref: '#/components/schemas/BackofficeOrderBillingDetails'
@@ -1428,6 +1867,16 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BackofficeOrderDiscount'
                                     nullable: true
                                     description: The discount code the order was placed with; null without one.
+                                cartPromotion:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderCartPromotion'
+                                    nullable: true
+                                    description: The automatic cart discount the order was placed with (a copy, R14); null without one.
+                                freeDelivery:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderCartPromotion'
+                                    nullable: true
+                                    description: The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.
                                 delivery:
                                     allOf:
                                         - $ref: '#/components/schemas/BackofficeOrderDelivery'
@@ -1496,11 +1945,18 @@ nelmio_api_doc:
                                     description: The returns of the order, oldest first; an order may have many (pieces of it come back at different times).
                                     items:
                                         $ref: '#/components/schemas/BackofficeOrderReturn'
+                                paymentState:
+                                    $ref: '#/components/schemas/BackofficeOrderPaymentState'
                                 allowedTransitions:
                                     type: array
                                     description: The changes of the status the staff member of the token may make now (the status allows them and so do their roles).
                                     items:
                                         $ref: '#/components/schemas/BackofficeOrderTransition'
+                                transitionEffects:
+                                    type: array
+                                    description: What each of `allowedTransitions` does besides the status, in the same order, for the window that confirms it.
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeOrderTransitionEffects'
                                 canCompleteRefund:
                                     type: boolean
                                     description: A refund of the order (of the cancellation or of a return) is to do and the staff member of the token may mark it made.
@@ -1510,18 +1966,26 @@ nelmio_api_doc:
                                 canRestockReturn:
                                     type: boolean
                                     description: A return of the order is not restocked yet and the staff member of the token (an administrator or the warehouse) may restock it.
+                                canEditDetails:
+                                    type: boolean
+                                    description: The order is new or paid, still has its personal data, and the staff member of the token may correct its contact, address or pickup point and billing details (`orders.edit`).
+                                emailChangeable:
+                                    type: boolean
+                                    description: A correction may change the e-mail address; false only for a guest order before its payment, whose new address is refused with 422 at `email`.
                                 timeline:
                                     type: array
                                     description: >-
-                                        The changes of the status (`history`), the returns and their restocks (`returns`) and the internal
-                                        notes of staff, oldest first; at the same moment a return or a restock comes before the change of
-                                        the status, both before the note, and the notes keep the order they were added in.
+                                        The changes of the status (`history`), the returns and their restocks (`returns`), the corrections
+                                        of the details and the internal notes of staff, oldest first; at the same moment a return, a restock
+                                        or a correction comes before the change of the status, all before the note, and the notes keep the
+                                        order they were added in.
                                     items:
                                         oneOf:
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineStatus'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineReturn'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineRestock'
                                             - $ref: '#/components/schemas/BackofficeOrderTimelineNote'
+                                            - $ref: '#/components/schemas/BackofficeOrderTimelineDetails'
                                         discriminator:
                                             propertyName: type
                                             mapping:
@@ -1529,6 +1993,7 @@ nelmio_api_doc:
                                                 return: '#/components/schemas/BackofficeOrderTimelineReturn'
                                                 restock: '#/components/schemas/BackofficeOrderTimelineRestock'
                                                 note: '#/components/schemas/BackofficeOrderTimelineNote'
+                                                details: '#/components/schemas/BackofficeOrderTimelineDetails'
                                 returnRequests:
                                     type: array
                                     description: The return and complaint requests of the customer for the order, by their number.
@@ -1597,7 +2062,7 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BoundedCountResponse'
                         BackofficeReturnRequestListItem:
                             type: object
-                            required: [id, number, orderId, orderNumber, kind, reason, pieces, submittedAt, status]
+                            required: [id, number, orderId, orderNumber, kind, reason, pieces, submittedAt, status, decidedAt, customer, firstLine, lines, refundAmount, currency, answerDueOn, answerOverdue]
                             properties:
                                 id:
                                     type: string
@@ -1626,10 +2091,61 @@ nelmio_api_doc:
                                     format: date-time
                                 status:
                                     $ref: '#/components/schemas/BackofficeReturnRequestStatus'
+                                decidedAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                customer:
+                                    $ref: '#/components/schemas/BackofficeBuyer'
+                                firstLine:
+                                    type: object
+                                    description: The first line requested, with the main image of its product as Catalog has it now (null when it has none or Catalog fails).
+                                    required: [variantId, productName, image]
+                                    properties:
+                                        variantId:
+                                            type: string
+                                            format: uuid
+                                        productName:
+                                            type: string
+                                            example: Kurtka przeciwdeszczowa
+                                        image:
+                                            nullable: true
+                                            allOf:
+                                                - $ref: '#/components/schemas/BackofficeOrderLineImage'
+                                lines:
+                                    type: integer
+                                    minimum: 1
+                                    description: How many lines of the order the request names.
+                                refundAmount:
+                                    type: integer
+                                    nullable: true
+                                    description: The refund of the return registered on acceptance, in grosze; null while there is none.
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                answerDueOn:
+                                    type: string
+                                    format: date
+                                    nullable: true
+                                    description: 'The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.'
+                                answerOverdue:
+                                    type: boolean
+                                    description: A complaint waiting for a decision after its last day to answer.
+                        BackofficeBuyer:
+                            type: object
+                            description: The buyer as the order has them.
+                            required: [name, email]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Anna Kowalska
+                                email:
+                                    type: string
+                                    example: anna@example.com
                         BackofficeReturnRequest:
                             type: object
                             description: A return or complaint request with what the panel shows of it and what the staff member may do.
-                            required: [id, number, sequence, version, orderId, orderNumber, orderStatus, kind, reason, description, lines, status, submittedAt, decidedAt, decidedBy, rejectionReason, returnId, quoteAmount, currency, canDecide]
+                            required: [id, number, sequence, version, orderId, orderNumber, orderStatus, kind, reason, description, lines, status, submittedAt, decidedAt, decidedBy, rejectionReason, returnId, quoteAmount, currency, canDecide, answerDueOn, answerOverdue]
                             properties:
                                 id:
                                     type: string
@@ -1704,6 +2220,14 @@ nelmio_api_doc:
                                 canDecide:
                                     type: boolean
                                     description: The request waits and the staff member of the token (an administrator or support) may accept or reject it.
+                                answerDueOn:
+                                    type: string
+                                    format: date
+                                    nullable: true
+                                    description: 'The last day to answer a complaint (14 days from the day after the submission, art. 7a of the consumer rights act), a day of Europe/Warsaw; null for a withdrawal.'
+                                answerOverdue:
+                                    type: boolean
+                                    description: A complaint waiting for a decision after its last day to answer.
                         BackofficeReturnRequestLine:
                             type: object
                             required: [variantId, productName, variantLabel, orderedQuantity, returnedQuantity, requestedQuantity]
@@ -1725,6 +2249,29 @@ nelmio_api_doc:
                                 requestedQuantity:
                                     type: integer
                                     minimum: 1
+                        OrderPickupPoint:
+                            type: object
+                            description: A pickup point as it was when the order was placed.
+                            required: [code, name, street, postalCode, city, openingHours]
+                            properties:
+                                code:
+                                    type: string
+                                    example: WAW001
+                                name:
+                                    type: string
+                                    example: Automat paczkowy WAW001
+                                street:
+                                    type: string
+                                    example: ul. Długa 5
+                                postalCode:
+                                    type: string
+                                    example: '00-950'
+                                city:
+                                    type: string
+                                    example: Warszawa
+                                openingHours:
+                                    type: string
+                                    example: całodobowo
                         BackofficeOrderAddress:
                             type: object
                             required: [street, postalCode, city, country]
@@ -1769,10 +2316,80 @@ nelmio_api_doc:
                                 country:
                                     type: string
                                     enum: [PL]
+                        BackofficeOrderTransitionEffects:
+                            type: object
+                            required: [transition, refund, customerNotified, stockReleased, invoiceIssued, invoiceCorrected]
+                            properties:
+                                transition:
+                                    $ref: '#/components/schemas/BackofficeOrderTransition'
+                                refund:
+                                    type: object
+                                    nullable: true
+                                    description: The refund the change opens (the cancellation of a paid order); null when none. The refund of a return depends on its pieces, see `POST /orders/{orderId}/return-quote`.
+                                    required: [amount, currency, dueAt]
+                                    properties:
+                                        amount:
+                                            type: integer
+                                            example: 39998
+                                        currency:
+                                            type: string
+                                            enum: [PLN]
+                                        dueAt:
+                                            type: string
+                                            format: date-time
+                                            description: RFC 3339, UTC; the due date if the change were made now.
+                                customerNotified:
+                                    type: boolean
+                                    description: The customer gets an email about it.
+                                stockReleased:
+                                    type: boolean
+                                    description: The reservations of the order go back on the stock.
+                                invoiceIssued:
+                                    type: boolean
+                                    description: The invoice of the order is issued.
+                                invoiceCorrected:
+                                    type: boolean
+                                    description: A correction of the invoice of the order is issued (a return).
+                        BackofficeOrderLineImage:
+                            type: object
+                            description: The main image of the product as Catalog has it now, with signed URLs.
+                            required: [alt, variants]
+                            properties:
+                                alt:
+                                    type: string
+                                variants:
+                                    type: object
+                                    description: Signed URLs by output format (the file extension), widths ascending.
+                                    additionalProperties:
+                                        type: array
+                                        items:
+                                            type: object
+                                            required: [width, url]
+                                            properties:
+                                                width:
+                                                    type: integer
+                                                    example: 96
+                                                url:
+                                                    type: string
+                                                    format: uri
                         BackofficeOrderLine:
                             type: object
-                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity, returnedQuantity, returnableQuantity]
+                            required: [variantId, productId, sku, image, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity, returnedQuantity, returnableQuantity]
                             properties:
+                                productId:
+                                    type: string
+                                    format: uuid
+                                    description: The product of the variant at the placement (the link to the product works also for a draft).
+                                sku:
+                                    type: string
+                                    nullable: true
+                                    maxLength: 40
+                                    description: The SKU of the variant at the placement; null when it had none.
+                                image:
+                                    nullable: true
+                                    description: The main image of the product as Catalog has it now; null without one, for a product removed or in a draft, or when Catalog cannot be read.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderLineImage'
                                 variantId:
                                     type: string
                                     format: uuid
@@ -1824,19 +2441,45 @@ nelmio_api_doc:
                                     description: The pieces of the line a return in the panel may still take (`quantity` less `returnedQuantity` and less the pieces of the requests waiting for a decision, which come back by their acceptance).
                         BackofficeOrderLinePromotion:
                             type: object
-                            description: The copy of a promotion in a line of an order.
-                            required: [name, percentOff, regularUnitGross]
+                            description: The copy of a promotion in a line of an order; one of `percentOff` and `amountOff`.
+                            required: [name, percentOff, amountOff, regularUnitGross]
                             properties:
                                 name:
                                     type: string
                                     example: Jesienna wyprzedaż
                                 percentOff:
                                     type: integer
+                                    nullable: true
                                     example: 20
+                                amountOff:
+                                    type: integer
+                                    nullable: true
+                                    description: The amount in grosze taken off the catalog unit gross; null for a percent.
                                 regularUnitGross:
                                     type: integer
-                                    description: The catalog gross price of one unit the percent was taken off, in grosze.
+                                    description: The catalog gross price of one unit the discount was taken off, in grosze.
                                     example: 24999
+                        BackofficeOrderCartPromotion:
+                            type: object
+                            description: The copy of a cart promotion of an order (R14).
+                            required: [name, kind, value, amountGross]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Rabat od 300 zł
+                                kind:
+                                    type: string
+                                    enum: [percent, amount, free_delivery]
+                                value:
+                                    type: integer
+                                    nullable: true
+                                    description: The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.
+                                    example: 10
+                                amountGross:
+                                    type: integer
+                                    nullable: true
+                                    description: The discount on the goods in grosze, shared over `discountGross` of the lines with the code; null for `free_delivery`.
+                                    example: 3000
                         BackofficeOrderDiscount:
                             type: object
                             description: The copy of the discount code of an order, as it was when the order was placed.
@@ -1854,7 +2497,7 @@ nelmio_api_doc:
                                     example: 10
                                 amountGross:
                                     type: integer
-                                    description: The discount of the order in grosze, the sum of `discountGross` of its lines.
+                                    description: The discount of the code in grosze; the `discountGross` of the lines sums it with the cart promotion (`cartPromotion.amountGross`).
                                     example: 4000
                         BackofficeOrderDelivery:
                             type: object
@@ -1990,6 +2633,45 @@ nelmio_api_doc:
                                           type: integer
                                           minimum: 1
                                           description: The number of the return among the returns of the order.
+                        BackofficeOrderTimelineDetails:
+                            type: object
+                            description: >-
+                                A correction of the details of the order by a staff member (docs/features/order-edit/spec.md): the
+                                changed fields with their values before and after. After the retention of personal data both values
+                                are null.
+                            required: [type, occurredAt, staffId, staffUsername, changes]
+                            properties:
+                                type:
+                                    type: string
+                                    enum: [details]
+                                occurredAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-12T10:00:00+00:00'
+                                staffId:
+                                    type: string
+                                staffUsername:
+                                    type: string
+                                    example: anna
+                                changes:
+                                    type: array
+                                    minItems: 1
+                                    items:
+                                        type: object
+                                        required: [field, before, after]
+                                        properties:
+                                            field:
+                                                type: string
+                                                enum: [email, fullName, phone, street, postalCode, city, pickupPoint, billingType, billingName, billingNip, billingStreet, billingPostalCode, billingCity]
+                                                description: The field; `pickupPoint` is the point as "name (code), street, postal code city", `billingType` is `company` or `person`.
+                                            before:
+                                                type: string
+                                                nullable: true
+                                                description: The value before, null for none.
+                                            after:
+                                                type: string
+                                                nullable: true
+                                                description: The value after, null for none.
                         BackofficeOrderTimelineNote:
                             type: object
                             description: An internal note of a staff member, seen only in the panel.
@@ -2017,7 +2699,7 @@ nelmio_api_doc:
                         ReturnQuote:
                             type: object
                             description: The refund a return of the given pieces would make, counted as the return counts it.
-                            required: [amount, currency]
+                            required: [amount, currency, dueAt, customerNotified]
                             properties:
                                 amount:
                                     type: integer
@@ -2027,6 +2709,13 @@ nelmio_api_doc:
                                 currency:
                                     type: string
                                     example: PLN
+                                dueAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC; the due date of the refund if the return were registered now.
+                                customerNotified:
+                                    type: boolean
+                                    description: The customer gets an email about the return.
                         BackofficeOrderRefund:
                             type: object
                             description: The money the order owes the customer back; made by hand outside the system, then marked made.
@@ -2146,7 +2835,7 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for
                                 people and may change): the status of the order does not allow the change, the refund named is
-                                not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), or (`about:blank`) the order or the request changed since the `version` sent, also when a change
+                                not to do (made already, or no such refund), the order is neither shipped nor delivered so its tracking number cannot change, the return named does not wait to be restocked (no such return, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), the request of the customer was decided already (`return-request-decided`), the details of the order can no longer be corrected (`order-details-not-changeable`: shipped, cancelled or without its personal data), or (`about:blank`) the order or the request changed since the `version` sent, also when a change
                                 that succeeded is sent again. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -2160,6 +2849,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/order-note-limit'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/return-request-decided'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/order-details-not-changeable'
                                         - about:blank
                                 title:
                                     type: string
@@ -2193,7 +2883,7 @@ nelmio_api_doc:
                         PaymentRefundListItem:
                             type: object
                             description: A payment to refund, or refunded. Amounts in grosze.
-                            required: [paymentId, orderId, orderNumber, provider, amount, currency, executedAt, refund]
+                            required: [paymentId, orderId, orderNumber, provider, amount, currency, executedAt, refund, customer]
                             properties:
                                 paymentId:
                                     type: string
@@ -2220,6 +2910,11 @@ nelmio_api_doc:
                                     description: When the provider executed the payment. RFC 3339, UTC.
                                 refund:
                                     $ref: '#/components/schemas/PaymentRefund'
+                                customer:
+                                    nullable: true
+                                    description: The buyer of the order as the order has them; null only when the order is no longer known.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeBuyer'
                         PaymentRefund:
                             type: object
                             description: The refund a payment needs, by hand outside the shop, and its completion.
@@ -2334,8 +3029,7 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the
                                 `detail` is Polish text for people and may change): the price of a variant in an active promotion
-                                cannot change (end the promotion first), variants are in another promotion of an overlapping
-                                period (listed in `conflictingVariantIds`), the status of the promotion does not allow the change
+                                cannot change (end the promotion first), the status of the promotion does not allow the change
                                 (after its start only the name and the end, an ended one not at all, only a planned one is
                                 deleted), another discount code has the same text, the change of a started discount code is not
                                 allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the
@@ -2346,7 +3040,6 @@ nelmio_api_doc:
                                     type: string
                                     enum:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion'
-                                        - 'tag:piotrp321.github.io,2026:shop/problems/promotion-overlap'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/promotion-not-editable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/discount-code-taken'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/discount-code-not-editable'
@@ -2360,12 +3053,6 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
-                                conflictingVariantIds:
-                                    type: array
-                                    description: Only with `promotion-overlap`. The variants of the request that are in another promotion of an overlapping period, ordered by id.
-                                    items:
-                                        type: string
-                                        format: uuid
                         StockCorrectionConflictProblem:
                             type: object
                             description: >-
@@ -2414,6 +3101,63 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
+                        RoleConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the roles of the staff. `type` names the cause (the `detail` is Polish text for people
+                                and may change): another role has the name without regard to case, or (`about:blank`) the
+                                role changed since the `expectedVersion` sent. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/role-name-taken'
+                                        - about:blank
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the staff member.
+                        FilterableParameterList:
+                            type: object
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    maxItems: 50
+                                    items:
+                                        type: object
+                                        required: [name]
+                                        properties:
+                                            name:
+                                                type: string
+                                                example: Materiał
+                        FilterableParameterConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the list of filterable parameters. `type` names the cause (the `detail` is Polish
+                                text for people and may change): the name is on the list without regard to case, or the
+                                list is full. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/filterable-parameter-exists'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/filterable-parameters-full'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
                         CategoryConflictProblem:
                             type: object
                             description: >-
@@ -2609,7 +3353,7 @@ nelmio_api_doc:
                         BackofficeInvoiceDocument:
                             type: object
                             description: A document of an order. Amounts in grosze.
-                            required: [invoiceId, kind, correctionKind, number, issuedAt, totalGross, currency, ksefStatus, correctedInvoiceId]
+                            required: [invoiceId, kind, correctionKind, number, issuedAt, totalGross, currency, ksefStatus, correctedInvoiceId, returnSequence]
                             properties:
                                 invoiceId:
                                     type: string
@@ -2637,6 +3381,11 @@ nelmio_api_doc:
                                     format: uuid
                                     nullable: true
                                     description: The invoice a correction corrects; null for an invoice.
+                                returnSequence:
+                                    type: integer
+                                    minimum: 1
+                                    nullable: true
+                                    description: The number of the return of the order a correction of a return corrects (the `sequence` of the return); null for any other document.
                         BackofficeOrderInvoices:
                             type: object
                             description: The documents of an order, oldest first.
@@ -2657,7 +3406,7 @@ nelmio_api_doc:
                         BackofficeInvoice:
                             type: object
                             description: The card of a document as issued (docs/features/invoicing/spec.md, F15). Amounts in grosze, rates in basis points.
-                            required: [invoiceId, kind, correctionKind, number, version, orderId, orderNumber, issuedAt, saleDate, paidAt, seller, buyer, buyerEmail, personalDataRemoved, lines, rates, totalGross, totalNet, totalVat, currency, corrected, correctionReason, ksef, related, actions]
+                            required: [invoiceId, kind, correctionKind, number, version, orderId, orderNumber, customerId, issuedAt, saleDate, paidAt, seller, buyer, buyerEmail, personalDataRemoved, lines, rates, totalGross, totalNet, totalVat, currency, corrected, correctionReason, ksef, related, actions]
                             properties:
                                 invoiceId:
                                     type: string
@@ -2679,6 +3428,11 @@ nelmio_api_doc:
                                 orderNumber:
                                     type: string
                                     example: R-100001
+                                customerId:
+                                    type: string
+                                    nullable: true
+                                    description: The account of the store that placed the order (`sub` of its token), the key of the customer card and of `customerId` of the invoice list; null for a guest.
+                                    example: 5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b
                                 issuedAt:
                                     type: string
                                     format: date-time
@@ -2811,6 +3565,89 @@ nelmio_api_doc:
                                         correctBuyer:
                                             type: boolean
                                             description: The current invoice of its order, with the personal data of its buyer.
+                        # Response schemas of the moderation of reviews (Review\UI\Http\ReviewJson), checked against real
+                        # responses by the functional tests of the review endpoints of the panel.
+                        BackofficeReviewList:
+                            type: object
+                            required: [items, nextCursor, total]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/BackofficeReview'
+                                nextCursor:
+                                    type: string
+                                    nullable: true
+                                    description: The `cursor` of the next page; null on the last one.
+                                total:
+                                    nullable: true
+                                    description: How many reviews match the status, up to 10 000; only on a first page with a next one, null otherwise.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                        BackofficeReview:
+                            type: object
+                            required: [id, version, productId, productName, productImage, authorName, rating, body, status, submittedAt]
+                            properties:
+                                id:
+                                    type: string
+                                    format: uuid
+                                version:
+                                    type: integer
+                                    minimum: 1
+                                    description: The `expectedVersion` of a decision.
+                                productId:
+                                    type: string
+                                    format: uuid
+                                productName:
+                                    type: string
+                                    nullable: true
+                                    description: The current name of the product; null when the catalog no longer has it.
+                                productImage:
+                                    description: The main image of the product in the `thumbnail` size; null for a product without images or one the catalog no longer has.
+                                    nullable: true
+                                    allOf:
+                                        - $ref: '#/components/schemas/ImageViewResponse'
+                                authorName:
+                                    type: string
+                                    example: Jan K.
+                                rating:
+                                    type: integer
+                                    minimum: 1
+                                    maximum: 5
+                                body:
+                                    type: string
+                                    nullable: true
+                                status:
+                                    $ref: '#/components/schemas/BackofficeReviewStatus'
+                                submittedAt:
+                                    type: string
+                                    format: date-time
+                                    description: The last write of the customer.
+                        RatingSummary: *rating_summary
+                        BackofficeReviewStatus:
+                            type: string
+                            enum: [pending, approved, rejected]
+                        ReviewModerationConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of a decision on a review. `type` names the cause (the `detail` is Polish text for people and may change):
+                                the review changed since `expectedVersion` (`review-modified-concurrently`) or the decision does not change it
+                                (`review-transition-not-allowed`). Nothing is stored.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-modified-concurrently'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/review-transition-not-allowed'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
                     securitySchemes:
                         backoffice:
                             type: http

@@ -199,8 +199,8 @@ final class OrderingFixture
         $orderId = $id ?? Uuid::v7()->toRfc4122();
         $placed = null === $placedAt ? null : new \DateTimeImmutable($placedAt)->format('Y-m-d H:i:sP');
         $connection->executeStatement(
-            "INSERT INTO ordering_order (id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency, total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, version)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '00-950', 'Warszawa', 'PL', 'PLN', 1000, 230, 1230, ?, ?, COALESCE(CAST(? AS timestamptz), now()), COALESCE(CAST(? AS timestamptz), now()) + interval '30 minutes', ?, ?, 1)",
+            "INSERT INTO ordering_order (id, number, status, owner_type, customer_id, access_token, email, full_name, phone, street, postal_code, city, country, currency, total_net, total_vat, total_gross, idempotency_key, request_fingerprint, placed_at, payment_deadline, paid_at, payment_id, payment_state, version)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '00-950', 'Warszawa', 'PL', 'PLN', 1000, 230, 1230, ?, ?, COALESCE(CAST(? AS timestamptz), now()), COALESCE(CAST(? AS timestamptz), now()) + interval '30 minutes', ?, ?, ?, 1)",
             [
                 $orderId,
                 'R-'.random_int(100_000_000, 999_999_999),
@@ -218,6 +218,7 @@ final class OrderingFixture
                 $placed,
                 $paid ? new \DateTimeImmutable($paidAt ?? 'now')->format('Y-m-d H:i:sP') : null,
                 $paid ? Uuid::v7()->toRfc4122() : null,
+                $paid ? 'paid' : 'awaiting',
             ],
         );
         $connection->executeStatement(
@@ -268,8 +269,10 @@ final class OrderingFixture
         $connection->executeStatement('DELETE FROM ordering_order_return_notification WHERE return_id IN (SELECT id FROM ordering_order_return WHERE order_id IN (?))', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_return WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_notification WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement("DELETE FROM ordering_order_access_link_notification WHERE split_part(correction, '/', 1) IN (?)", [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_note WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_status_change WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
+        $connection->executeStatement('DELETE FROM ordering_order_details_change WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_line WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order_delivery_vat WHERE order_id IN (?)', [$orderIds], [ArrayParameterType::STRING]);
         $connection->executeStatement('DELETE FROM ordering_order WHERE id IN (?)', [$orderIds], [ArrayParameterType::STRING]);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Configuration\UI\Http;
 
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -23,16 +24,16 @@ final readonly class ShopSettingsController
     #[OA\Get(
         operationId: 'getShopSettings',
         summary: 'The business settings of the shop',
-        description: 'Administrators only.',
+        description: 'Requires the `system.shop_settings.manage` permission.',
         tags: ['Configuration'],
         responses: [
             new OA\Response(response: 200, description: 'The settings.', content: new OA\JsonContent(ref: new Model(type: ShopSettingsResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is no administrator (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `system.shop_settings.manage` permission (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
-    #[IsGranted(ConfigurationAttributes::MANAGE_SHOP_SETTINGS)]
+    #[IsGranted(PermissionCatalog::SYSTEM_SHOP_SETTINGS_MANAGE)]
     public function __invoke(): JsonResponse
     {
         return $this->responder->respond();

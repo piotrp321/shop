@@ -13,8 +13,8 @@ interface VariantStockFacts
     /**
      * @param list<string> $variantIds variant UUIDs, 1 to 100 (the variants of one product)
      *
-     * @return list<string> the ids among them with physical stock > 0 or reserved stock > 0; a variant without a
-     *                      stock record has none
+     * @return list<string> the ids among them with physical stock > 0 or reserved stock > 0, or with units in an
+     *                      open stock transfer; a variant without a stock record and a transfer has none
      */
     public function inUse(array $variantIds): array;
 }

@@ -2,13 +2,14 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { initialsOf, roleLabel } from "@/layout/account";
+import { roleSummary, SUPER_ADMIN_LABEL } from "@/layout/account";
 import AppTopbar from "@/layout/AppTopbar.vue";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { staffWith } from "./staffAccess";
 
 const mocks = vi.hoisted(() => ({ signoutRedirect: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: vi.fn() }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: vi.fn().mockResolvedValue({ data: { unread: 0, items: [] } }) }) }));
 vi.mock("@/auth/userManager", () => ({ getUserManager: () => ({ signoutRedirect: mocks.signoutRedirect }) }));
 
 const HINT = "Wpisz od 2 do 100 znaków.";
@@ -16,12 +17,14 @@ const empty = { template: "<div />" };
 
 let wrapper: VueWrapper | undefined;
 
-async function mountTopbar(staff: StaffMe | null = { id: "u1", username: "jan.admin", roles: ["admin", "support"] }, path = "/") {
+async function mountTopbar(staff: StaffMe | null = staffWith(["support", "warehouse"], { username: "jan.admin" }), path = "/") {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: "/", name: "dashboard", component: empty },
       { path: "/products", name: "products", component: empty },
+      { path: "/profile", name: "profile", component: empty },
+      { path: "/notifications", name: "notifications", component: empty },
     ],
   });
   await router.push(path);
@@ -55,7 +58,7 @@ describe("AppTopbar: search", () => {
 
     const input = topbar.get("form[role=search] input[type=search]");
     expect(input.attributes("aria-label") ?? topbar.get(`label[for='${input.attributes("id")}']`).text()).toBe("Szukaj produktu");
-    expect(input.attributes("placeholder")).toBe("Szukaj produktu…");
+    expect(input.attributes("placeholder")).toBe("Szukaj…");
   });
 
   it("goes to the product list with the trimmed phrase of 2 to 100 characters", async () => {
@@ -178,21 +181,41 @@ describe("AppTopbar: store link, menu button and account", () => {
     expect(topbar.emitted("open-menu")).toHaveLength(1);
   });
 
-  it("shows the login, the initials and the Polish names of the roles", async () => {
+  it("shows the login, the default graphic avatar, the first role with „+N” and every role on hover and in the menu", async () => {
     const { wrapper: topbar } = await mountTopbar();
 
     expect(topbar.get("[data-testid=username]").text()).toBe("jan.admin");
-    expect(topbar.get("[data-testid=initials]").text()).toBe("JA");
-    expect(topbar.get("[data-testid=roles]").text()).toBe("Administrator, Obsługa klienta");
+    expect(topbar.find("[data-testid=avatar-default]").exists()).toBe(true);
+    const roles = topbar.get("[data-testid=roles]");
+    expect(roles.get("[aria-hidden=true]").text()).toBe("Magazyn +1");
+    expect(roles.attributes("title")).toBe("Magazyn, Obsługa klienta");
+    expect(roles.get(".sr-only").text()).toBe("Role: Magazyn, Obsługa klienta");
+
+    await topbar.get("[data-testid=account]").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const menu = document.body.querySelector("[data-testid=account-roles]");
+    expect(menu?.textContent).toContain("Twoje role");
+    expect(menu?.textContent).toContain("Magazyn");
+    expect(menu?.textContent).toContain("Obsługa klienta");
+  });
+
+  it("shows one role without „+N” and the superadministrator by that name", async () => {
+    const { wrapper: one } = await mountTopbar(staffWith(["marketing"]));
+    expect(one.get("[data-testid=roles] [aria-hidden=true]").text()).toBe("Marketing");
+    one.unmount();
+    document.body.innerHTML = "";
+
+    const { wrapper: superAdmin } = await mountTopbar(staffWith(["admin"]));
+    expect(superAdmin.get("[data-testid=roles] [aria-hidden=true]").text()).toBe(SUPER_ADMIN_LABEL);
   });
 
   it("names the account button from its content, so the name holds every word it shows (WCAG 2.5.3, axe label-content-name-mismatch)", async () => {
     const { wrapper: topbar } = await mountTopbar();
 
     const button = topbar.get("[data-testid=account]");
-    // The visible text is the initials, the login and the roles; a label of its own would have to repeat all of it.
+    // The visible text is the login and the roles; a label of its own would have to repeat all of it.
     expect(button.attributes("aria-label")).toBeUndefined();
-    const words = button.get("[data-testid=username]").element.parentElement as HTMLElement;
+    const words = button.get("[data-testid=username]").element.closest(".sr-only") as HTMLElement;
     // Narrow screens hide the words from the eye but keep them in the name (`sr-only`), they do not remove them (`hidden`).
     expect(words.classList).toContain("sr-only");
     expect(words.classList).not.toContain("hidden");
@@ -223,6 +246,18 @@ describe("AppTopbar: store link, menu button and account", () => {
     expect(mocks.signoutRedirect).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the full name and leads to the profile from the account menu", async () => {
+    const { wrapper: topbar, router } = await mountTopbar({ ...staffWith(["warehouse"], { username: "jan.admin" }), name: "Jan Kowalski" });
+    expect(topbar.get("[data-testid=username]").text()).toBe("Jan Kowalski");
+
+    await topbar.get("[data-testid=account]").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    document.body.querySelector<HTMLElement>("[data-testid=profile-link]")!.click();
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe("profile");
+  });
+
   it("renders the account and „Wyloguj” without a staff member while it loads or when it cannot be read", async () => {
     const { wrapper: topbar } = await mountTopbar(null);
 
@@ -235,25 +270,75 @@ describe("AppTopbar: store link, menu button and account", () => {
   });
 });
 
-describe("account helpers", () => {
-  it.each([
-    ["jan.admin", "JA"],
-    ["anna", "AN"],
-    ["anna-maria_nowak", "AM"],
-    ["żaneta kowalska", "ŻK"],
-    ["a", "A"],
-    ["😀x", "😀X"],
-    ["", "?"],
-  ])("takes the initials of %s: %s", (username, initials) => {
-    expect(initialsOf(username)).toBe(initials);
+describe("AppTopbar: theme", () => {
+  let systemDark = false;
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.className = "";
+    systemDark = true;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-color-scheme: dark)" && systemDark,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
   });
 
-  it.each([
-    ["admin", "Administrator"],
-    ["support", "Obsługa klienta"],
-    ["warehouse", "Magazyn"],
-    ["marketing", "Marketing"],
-  ] as const)("names the role %s %s", (role, label) => {
-    expect(roleLabel(role)).toBe(label);
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    document.documentElement.className = "";
+  });
+
+  async function choose(topbar: VueWrapper, label: string) {
+    await topbar.get("[data-testid=theme]").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    const item = [...document.body.querySelectorAll("[role=menuitemradio]")].find((candidate) => candidate.textContent?.includes(label));
+    expect(item).toBeDefined();
+    (item as HTMLElement).click();
+    await flushPromises();
+  }
+
+  const dark = () => document.documentElement.classList.contains("dark");
+
+  it("switches light, dark and the system's theme, remembers the choice and restores it after a reload", async () => {
+    const { wrapper: topbar } = await mountTopbar();
+
+    await choose(topbar, "Ciemny");
+    expect([dark(), localStorage.getItem("worf-admin-theme")]).toEqual([true, "dark"]);
+
+    await choose(topbar, "Jasny");
+    expect([dark(), localStorage.getItem("worf-admin-theme")]).toEqual([false, "light"]);
+
+    await choose(topbar, "Systemowy");
+    expect([dark(), localStorage.getItem("worf-admin-theme")]).toEqual([true, "auto"]);
+
+    localStorage.setItem("worf-admin-theme", "dark");
+    systemDark = false;
+    topbar.unmount();
+    document.documentElement.className = "";
+    await mountTopbar();
+    expect(dark()).toBe(true);
+  });
+});
+
+describe("roleSummary", () => {
+  it("keeps the order of the API, counts the roles after the first and names none for an account without roles", () => {
+    const roles = [
+      { id: "a", name: "Finanse" },
+      { id: "b", name: "Magazyn" },
+      { id: "c", name: "Zarząd" },
+    ];
+
+    expect(roleSummary({ superAdmin: false, roles })).toEqual({ first: "Finanse", more: 2, all: ["Finanse", "Magazyn", "Zarząd"] });
+    expect(roleSummary({ superAdmin: false, roles: [] })).toEqual({ first: null, more: 0, all: [] });
+  });
+
+  it("names the superadministrator alone, whatever roles the account has", () => {
+    expect(roleSummary({ superAdmin: true, roles: [{ id: "a", name: "Finanse" }] })).toEqual({ first: SUPER_ADMIN_LABEL, more: 0, all: [SUPER_ADMIN_LABEL] });
   });
 });

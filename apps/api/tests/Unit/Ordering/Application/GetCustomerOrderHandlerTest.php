@@ -48,7 +48,7 @@ final class GetCustomerOrderHandlerTest extends TestCase
 
         self::assertInstanceOf(CustomerOrderView::class, $view);
         self::assertSame([OrderExamples::ORDER, 'R-100001', 'paid'], [$view->orderId, $view->number, $view->status]);
-        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress->street, $view->shippingAddress->postalCode, $view->shippingAddress->city, $view->shippingAddress->country]);
+        self::assertSame(['Długa 1', '00-950', 'Warszawa', 'PL'], [$view->shippingAddress?->street, $view->shippingAddress?->postalCode, $view->shippingAddress?->city, $view->shippingAddress?->country]);
         self::assertSame([['Buty Asfalt', '42', 2, 12_300, 24_600], ['Czapka', '', 1, 2_000, 2_000]], array_map(static fn ($line): array => [$line->productName, $line->variantLabel, $line->quantity, $line->unitGross, $line->lineGross], $view->lines));
         self::assertSame(OrderExamples::TOTAL, $view->totals->gross);
         self::assertEquals(new \DateTimeImmutable(OrderExamples::PLACED_AT), $view->placedAt);

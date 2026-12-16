@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
@@ -37,7 +38,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $order = $this->restock($orderId, ['version' => 4, 'note' => ' Jedna para zniszczona ', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse'], 'marek'));
+        $order = $this->restock($orderId, ['version' => 4, 'note' => ' Jedna para zniszczona ', 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::WAREHOUSE], 'marek'));
 
         self::assertResponseStatusCodeSame(200);
         $this->assertPrivateAndNotStored();
@@ -61,19 +62,19 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $before = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['warehouse']));
+        $before = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::WAREHOUSE]));
         self::assertMatchesSchema('BackofficeOrder', $before);
         self::assertIsArray($before['returns']);
         self::assertIsArray($before['returns'][0]);
         self::assertSame([true, null], [$before['canRestockReturn'], $before['returns'][0]['restock']]);
         self::assertIsArray($before['lines']);
         self::assertSame([null], array_column($before['lines'], 'restockedQuantity'));
-        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['support']))['canRestockReturn']);
+        self::assertFalse($this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]))['canRestockReturn']);
 
-        $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => []], self::staff(['admin']));
+        $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => []], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertResponseStatusCodeSame(200);
 
-        $after = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+        $after = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff([DefaultStaffRoles::ADMINISTRATOR]));
         self::assertFalse($after['canRestockReturn']);
         self::assertIsArray($after['returns']);
         self::assertIsArray($after['returns'][0]);
@@ -88,7 +89,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $order = $this->restock(strtoupper($orderId), ['version' => 4, 'note' => null, 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 2]]], self::staff(['admin']));
+        $order = $this->restock(strtoupper($orderId), ['version' => 4, 'note' => null, 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 2]]], self::staff([DefaultStaffRoles::ADMINISTRATOR]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame($orderId, $order['orderId']);
@@ -102,7 +103,7 @@ final class RestockReturnEndpointTest extends WebTestCase
         $second = '0193a000-0000-7000-8000-0000000000a2';
         $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'T-ZWROT', 'Magazyn zwrotów', 2, 1)", [$second]);
 
-        $this->restock($orderId, ['version' => 4, 'warehouseId' => strtoupper($second), 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['warehouse']));
+        $this->restock($orderId, ['version' => 4, 'warehouseId' => strtoupper($second), 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame([5, 0], OrderingFixture::stock($this->connection, $variant));
@@ -115,7 +116,7 @@ final class RestockReturnEndpointTest extends WebTestCase
      */
     public static function nonRestockers(): iterable
     {
-        yield 'support' => [['support']];
+        yield 'support' => [[DefaultStaffRoles::CUSTOMER_SERVICE]];
     }
 
     /**
@@ -148,14 +149,14 @@ final class RestockReturnEndpointTest extends WebTestCase
     #[DataProvider('unknownOrders')]
     public function testAnUnknownOrderIsA404BeforeAnyConflict(string $orderId): void
     {
-        $this->assertProblem(404, $this->restock($orderId, ['version' => 99, 'note' => null, 'lines' => []], self::staff(['warehouse'])));
+        $this->assertProblem(404, $this->restock($orderId, ['version' => 99, 'note' => null, 'lines' => []], self::staff([DefaultStaffRoles::WAREHOUSE])));
     }
 
     public function testAnOrderThatIsNotReturnedIsAConflict(): void
     {
         [$orderId, $variant] = $this->paidOrder();
 
-        $this->assertConflict(self::CONFLICT_PREFIX.'return-not-restockable', 'Towar tego zamówienia nie czeka na przyjęcie na stan.', $this->restock($orderId, ['version' => 2, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['warehouse'])));
+        $this->assertConflict(self::CONFLICT_PREFIX.'return-not-restockable', 'Towar tego zamówienia nie czeka na przyjęcie na stan.', $this->restock($orderId, ['version' => 2, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::WAREHOUSE])));
         self::assertSame([2], $this->connection->fetchFirstColumn('SELECT version FROM ordering_order WHERE id = ?', [$orderId]));
     }
 
@@ -163,7 +164,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->restock($orderId, ['version' => 3, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff(['admin'])));
+        $this->assertConflict('about:blank', 'Zamówienie zostało w międzyczasie zmienione.', $this->restock($orderId, ['version' => 3, 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 1]]], self::staff([DefaultStaffRoles::ADMINISTRATOR])));
         $this->assertNothingRestocked($orderId, $variant);
     }
 
@@ -190,7 +191,7 @@ final class RestockReturnEndpointTest extends WebTestCase
         [$orderId, $variant] = $this->returnedOrder();
         $lines = array_map(static fn (array $line): array => ['variantId' => strtr($line['variantId'], ['{variant}' => $variant, '{VARIANT}' => strtoupper($variant)]), 'quantity' => $line['quantity']], $lines);
 
-        $problem = $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => $lines], self::staff(['warehouse']));
+        $problem = $this->restock($orderId, ['version' => 4, 'note' => null, 'lines' => $lines], self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         $this->assertProblem(422, $problem);
         self::assertSame($detail, $problem['detail'] ?? null);
@@ -238,7 +239,7 @@ final class RestockReturnEndpointTest extends WebTestCase
             $body['lines'] = array_map(static fn (mixed $line): mixed => \is_array($line) && '{variant}' === ($line['variantId'] ?? null) ? ['variantId' => $variant] + $line : $line, $body['lines']);
         }
 
-        self::assertSame([$path], $this->violationPaths(422, $this->restock($orderId, $body, self::staff(['warehouse']))));
+        self::assertSame([$path], $this->violationPaths(422, $this->restock($orderId, $body, self::staff([DefaultStaffRoles::WAREHOUSE]))));
         $this->assertNothingRestocked($orderId, $variant);
     }
 
@@ -258,7 +259,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', self::bodyWithout(['returnId' => $this->returnIdOf($orderId), 'version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []], $omitted), self::staff(['warehouse']));
+        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', self::bodyWithout(['returnId' => $this->returnIdOf($orderId), 'version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []], $omitted), self::staff([DefaultStaffRoles::WAREHOUSE]));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -269,8 +270,8 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId] = $this->returnedOrder();
 
-        $this->assertProblem(400, $this->restock($orderId, '{"version": 4', self::staff(['warehouse'])));
-        $this->assertProblem(415, $this->restock($orderId, 'version=4', self::staff(['warehouse']), 'text/plain'));
+        $this->assertProblem(400, $this->restock($orderId, '{"version": 4', self::staff([DefaultStaffRoles::WAREHOUSE])));
+        $this->assertProblem(415, $this->restock($orderId, 'version=4', self::staff([DefaultStaffRoles::WAREHOUSE]), 'text/plain'));
     }
 
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void

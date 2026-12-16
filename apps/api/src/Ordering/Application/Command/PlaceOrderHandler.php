@@ -9,12 +9,14 @@ use App\Ordering\Application\Port\CartLineToOrder;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\CustomerSummaries;
 use App\Ordering\Application\Port\DiscountCodeRedemptions;
+use App\Ordering\Application\Port\OrderAddressBook;
 use App\Ordering\Application\Port\OrderCart;
 use App\Ordering\Application\Port\OrderCatalog;
 use App\Ordering\Application\Port\OrderDeliveryQuotes;
 use App\Ordering\Application\Port\OrderNumbers;
 use App\Ordering\Application\Port\OrderPrices;
 use App\Ordering\Application\Port\OrderQuote;
+use App\Ordering\Application\Port\QuotedDeliveryMethod;
 use App\Ordering\Application\Port\StockReservations;
 use App\Ordering\Application\Port\UnpaidOrderExpiry;
 use App\Ordering\Application\UnpaidOrderLimit;
@@ -41,6 +43,7 @@ use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderDelivery;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderLine;
+use App\Ordering\Domain\OrderPickupPoint;
 use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\OrderTotalChanged;
 use App\Ordering\Domain\OrderTotals;
@@ -95,6 +98,7 @@ final readonly class PlaceOrderHandler
         private CustomerSummaries $customers,
         private UnpaidOrderLimit $unpaidOrders,
         private OrderDeliveryQuotes $deliveries,
+        private OrderAddressBook $addressBook,
     ) {
     }
 
@@ -117,13 +121,22 @@ final readonly class PlaceOrderHandler
     {
         $key = IdempotencyKey::fromString($command->idempotencyKey);
         $contact = Contact::of(EmailAddress::fromString($command->email), $command->fullName, $command->phone);
-        $address = ShippingAddress::inPoland($command->street, $command->postalCode, $command->city);
+        $pickupPointId = null === $command->pickupPointId ? null : self::pickupPointId($command->pickupPointId);
+        if (null !== $pickupPointId && (null !== $command->street || null !== $command->postalCode || null !== $command->city)) {
+            throw InvalidOrderInput::addressWithPickupPoint();
+        }
+        $address = null === $pickupPointId ? ShippingAddress::inPoland($command->street ?? '', $command->postalCode ?? '', $command->city ?? '') : null;
         $code = DiscountCodeText::normalised($command->discountCode);
         $deliveryMethodId = self::deliveryMethodId($command->deliveryMethodId);
         $expectedLines = ExpectedLines::of($command->expectedLines);
         $billing = null === $command->billingDetails ? null : BillingDetails::of(...$command->billingDetails);
+        if (null !== $pickupPointId && null === $billing) {
+            throw InvalidOrderInput::billingForPickupPoint();
+        }
         $owner = $command->cart->owner();
-        $fingerprint = RequestFingerprint::of($command->cart->normalised(), $contact, $address, $command->expectedTotalGross, $code, $deliveryMethodId, $expectedLines, $billing);
+        // Saving the address needs an account and an address (docs/features/checkout-delivery/spec.md, D3).
+        $saveAddress = $command->saveAddress && !$owner->isGuest() && null !== $address;
+        $fingerprint = RequestFingerprint::of($command->cart->normalised(), $contact, $address, $command->expectedTotalGross, $code, $deliveryMethodId, $expectedLines, $billing, $pickupPointId, $saveAddress);
 
         $earlier = $this->orders->findByIdempotencyKey($key);
         if (null !== $earlier && $earlier->isReplayOf($fingerprint)) {
@@ -153,12 +166,18 @@ final readonly class PlaceOrderHandler
         $identity = UnpaidOrderIdentity::of($owner, $contact->email());
         $this->unpaidOrders->ensureRoomFor($command->clientAddress, $identity);
 
-        $quote = $this->prices->quote($cartLines, $code);
+        $method = $this->deliveries->method($deliveryMethodId) ?? throw new DeliveryMethodUnavailable();
+        $quote = $this->prices->quote($cartLines, $code, $method);
         $lines = $this->copies($cartLines, $quote);
-        if (null !== $quote->rejection) {
+        // A refused code fails the order; a valid code that does not apply to this cart (R10) is left unused.
+        if (null !== $quote->rejection && $quote->rejection->refusesOrder) {
             throw DiscountCodeRejected::of($quote->rejection->type, $quote->rejection->detail, $quote->rejection->minimumOrderGross);
         }
-        $delivery = $this->delivery($deliveryMethodId, $lines);
+        [$delivery, $toPickupPoint] = $this->delivery($method, $quote->deliveryGross ?? $method->priceGross, $lines);
+        if ($toPickupPoint !== (null !== $pickupPointId)) {
+            throw InvalidOrderInput::deliveryKind();
+        }
+        $pickupPoint = null === $pickupPointId ? null : $this->pickupPoint($pickupPointId);
         if (OrderTotals::of($lines, $delivery)->gross()->amount() !== $command->expectedTotalGross) {
             throw new OrderTotalChanged();
         }
@@ -171,12 +190,17 @@ final readonly class PlaceOrderHandler
         $this->cart->clearAfterOrder($command->cart);
         $this->reservations->reserve($id, $cartLines);
 
-        $order = Order::place($id, $number, $owner, $owner->isGuest() ? self::newAccessToken() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing);
+        // The last nested write and the last lock (the book of the customer), so the order is saved after it.
+        $customerId = $owner->customerId();
+        if (null !== $customerId && $saveAddress) {
+            $this->addressBook->save($customerId, $contact->fullName(), $contact->phone(), $address->street(), $address->postalCode(), $address->city());
+        }
+
+        $order = Order::place($id, $number, $owner, $owner->isGuest() ? AccessToken::generate() : null, $contact, $address, $lines, $quote->discount, $delivery, $key, $fingerprint, $this->clock->now(), $billing, $pickupPoint, $quote->cartPromotion, $quote->freeDelivery);
         $this->orders->add($order);
         $this->unpaidOrders->claim($order->id(), $command->clientAddress, $identity, $order->expiryDueAt());
         $this->events->publish(...IntegrationEvents::translate($order->releaseEvents()));
         $this->expiry->schedule($order->id(), $order->expiryDueAt());
-        $customerId = $owner->customerId();
         if (null !== $customerId) {
             $this->customers->addOrder($customerId, $order->id(), $order->contact(), $order->placedAt());
         }
@@ -199,33 +223,51 @@ final readonly class PlaceOrderHandler
     }
 
     /**
-     * The chosen method quoted for the goods of the order (the lines after the discount) and its cost split over their
-     * VAT rates; a free delivery has nothing to split.
+     * @return string the UUID in lower case
+     *
+     * @throws InvalidOrderInput
+     */
+    private static function pickupPointId(string $value): string
+    {
+        try {
+            return UuidFormat::normalise($value, 'The id of a pickup point');
+        } catch (\InvalidArgumentException) {
+            throw InvalidOrderInput::pickupPoint();
+        }
+    }
+
+    /**
+     * The copy of the current point (D9).
+     *
+     * @throws InvalidOrderInput an unknown point
+     */
+    private function pickupPoint(string $id): OrderPickupPoint
+    {
+        $point = $this->deliveries->pickupPoint($id) ?? throw InvalidOrderInput::pickupPoint();
+
+        return OrderPickupPoint::of($point['code'], $point['name'], $point['street'], $point['postalCode'], $point['city'], $point['openingHours']);
+    }
+
+    /**
+     * The chosen method at the cost of the quote (its threshold against the goods before the cart discount and the
+     * code, a free delivery promotion; R11-R13), split over the VAT rates of the lines after the discounts; a free
+     * delivery has nothing to split.
      *
      * @param list<OrderLine> $lines
      *
-     * @throws DeliveryMethodUnavailable
+     * @return array{OrderDelivery, bool} the delivery and whether the method delivers to a pickup point
      */
-    private function delivery(string $methodId, array $lines): OrderDelivery
+    private function delivery(QuotedDeliveryMethod $method, int $costGross, array $lines): array
     {
         $goods = OrderTotals::of($lines, null)->goodsGross();
-        $method = $this->deliveries->quote($methodId, $goods->amount()) ?? throw new DeliveryMethodUnavailable();
         $goodsByRate = [];
         foreach ($lines as $line) {
             $rate = $line->unitPrice()->vatRateBp();
             $goodsByRate[$rate] = ($goodsByRate[$rate] ?? 0) + $line->lineGross()->amount();
         }
-        $shares = 0 === $method->costGross ? [] : $this->prices->deliveryShares($method->costGross, $goodsByRate);
+        $shares = 0 === $costGross ? [] : $this->prices->deliveryShares($costGross, $goodsByRate);
 
-        return OrderDelivery::of($method->methodId, $method->name, $method->trackingUrlTemplate, $method->costGross, $shares, $goods->currency());
-    }
-
-    /**
-     * 32 random bytes in base64url without padding: the guest's key to the order, like the id of a guest cart.
-     */
-    private static function newAccessToken(): AccessToken
-    {
-        return AccessToken::fromString(rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='));
+        return [OrderDelivery::of($method->methodId, $method->name, $method->trackingUrlTemplate, $costGross, $shares, $goods->currency()), $method->toPickupPoint];
     }
 
     /**
@@ -250,7 +292,7 @@ final readonly class PlaceOrderHandler
             if (null === $quoted || null === $variant) {
                 throw new CartNotOrderable();
             }
-            $lines[] = OrderLine::of($cartLine->variantId, $variant->productId, $variant->productName, $variant->variantLabel, $cartLine->quantity, $quoted->unitPrice, $quoted->amounts, $quoted->promotion);
+            $lines[] = OrderLine::of($cartLine->variantId, $variant->productId, $variant->productName, $variant->variantLabel, $cartLine->quantity, $quoted->unitPrice, $quoted->amounts, $quoted->promotion, $variant->sku);
         }
 
         return $lines;

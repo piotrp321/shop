@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Command\EditProduct;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -21,9 +22,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class EditProductController
 {
-    /** Attribute of ProductVoter (Infrastructure): the controller only knows its name. */
-    private const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
-
     /** A UUID in any letter case; anything else matches no route (404), like an unknown product. */
     private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
@@ -38,7 +36,7 @@ final class EditProductController
     #[OA\Put(
         operationId: 'editProduct',
         summary: 'Edit a product',
-        description: 'Replaces the whole data of the product (a form save). Administrators and marketing only. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. '
+        description: 'Replaces the whole data of the product (a form save). Requires the `catalog.products.manage` permission. Send the `version` of the view the edit is based on: another current version is a 409 and nothing is overwritten. '
             .'A successful save raises the version even when the data did not change. A row of `variants` with the `variantId` of the product keeps that variant, a row with `null` is a new one; a variant missing from the rows is removed. '
             .'The product records the staff member of the token and the time of the change.',
         tags: ['Catalog'],
@@ -54,7 +52,7 @@ final class EditProductController
             ),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(403, 'The staff member lacks the `catalog.products.manage` permission (problem details).'),
             new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The `type` names the cause: product-modified (the version is not the current one), sku-taken (an SKU was taken by a variant of another product between the check and the write; found before the write it is a 422 at the SKU), product-not-publishable (the last image of a published product that had images cannot be removed), variant-locked (after the first publication an axis or the meaning of a variant cannot change), variant-in-use (a removed variant has stock or reservations).', 'ProductConflictProblem'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -62,7 +60,7 @@ final class EditProductController
             new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.'),
         ],
     )]
-    #[IsGranted(self::MANAGE_PRODUCTS)]
+    #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_MANAGE)]
     public function __invoke(
         string $id,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

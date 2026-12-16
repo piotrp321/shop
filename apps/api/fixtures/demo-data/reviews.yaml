@@ -1,0 +1,94 @@
+# The texts of the generated reviews (demo-data:reviews; docs/features/reviews/spec.md, D10), by rating. A review with
+# a text has one opening of its rating and, for half of them, one detail of its rating after it, so a rating has
+# openings × details + openings different texts. The texts are general: they fit any product of the catalog.
+5:
+  openings:
+    - Bardzo udany zakup.
+    - Świetny produkt, polecam bez wahania.
+    - Rewelacja, spełnia wszystkie moje oczekiwania.
+    - Najlepszy zakup w tym roku.
+    - Wszystko dokładnie tak, jak w opisie.
+    - Bardzo dobra jakość wykonania.
+    - Produkt idealny, chętnie kupię jeszcze raz.
+    - Zdecydowanie warto, polecam wszystkim.
+    - Jakość przerosła moje oczekiwania.
+    - Pełen profesjonalizm, produkt bez zarzutu.
+    - Świetny pomysł na prezent, wszyscy byli zachwyceni.
+    - Po kilku tygodniach używania tylko same plusy.
+  details:
+    - Przesyłka dotarła szybko i była starannie zapakowana.
+    - Cena adekwatna do jakości, a nawet lepiej.
+    - Solidne materiały, widać dbałość o szczegóły.
+    - Wygląda jeszcze lepiej niż na zdjęciach.
+    - Na pewno wrócę do tego sklepu po kolejne zakupy.
+    - Po kilku tygodniach używania nadal jak nowy.
+    - Działa bez zarzutu od pierwszego dnia.
+    - Mogę z czystym sumieniem polecić znajomym.
+4:
+  openings:
+    - Dobry produkt, wart polecenia.
+    - Solidny zakup w rozsądnej cenie.
+    - Spełnia swoje zadanie, polecam.
+    - Bardzo dobry, choć nie idealny.
+    - Ogólnie udany zakup.
+    - Jakość dobra, zgodny z opisem.
+    - Warty swojej ceny.
+    - Porządne wykonanie, drobne uwagi.
+    - Produkt w porządku, warto go rozważyć.
+    - Sprawdza się na co dzień.
+  details:
+    - Odejmuję gwiazdkę za nieco dłuższą dostawę.
+    - Kolor minimalnie inny niż na zdjęciach.
+    - Opakowanie mogłoby być lepiej zabezpieczone.
+    - Instrukcja mogłaby być bardziej czytelna.
+    - Za tę cenę wykończenie mogłoby być trochę lepsze.
+    - Na początku wyczuwalny zapach nowości, ale szybko zniknął.
+    - Rozmiar pasuje, choć warto sprawdzić tabelę przed zakupem.
+    - Poza drobiazgami nie mam zastrzeżeń.
+3:
+  openings:
+    - Przeciętny produkt.
+    - Ani dobry, ani zły.
+    - Spełnia podstawowe oczekiwania, nic więcej.
+    - Jakość średnia, jak na tę cenę.
+    - Mieszane uczucia.
+    - Jest w porządku, ale bez zachwytu.
+    - Produkt poprawny, choć oczekiwania były większe.
+    - Do codziennego użytku wystarczy.
+  details:
+    - Wykonanie mogłoby być staranniejsze.
+    - Opis w sklepie był bardziej obiecujący.
+    - Po kilku użyciach widać pierwsze ślady zużycia.
+    - Za podobne pieniądze można znaleźć coś lepszego.
+    - Dostawa sprawna, ale sam produkt bez rewelacji.
+    - Trzeba się przyzwyczaić do kilku niedoskonałości.
+2:
+  openings:
+    - Nieudany zakup.
+    - Słaba jakość wykonania.
+    - Oczekiwania były znacznie większe.
+    - Produkt nie spełnia oczekiwań.
+    - Raczej nie polecam.
+    - Rozczarowanie, szczególnie za tę cenę.
+    - Szybko pojawiły się problemy.
+  details:
+    - Materiał wydaje się tani i delikatny.
+    - Wymiary nie do końca zgadzają się z opisem.
+    - Po tygodniu coś zaczęło się psuć.
+    - Wygląda gorzej niż na zdjęciach.
+    - Rozważam zwrot.
+    - Obsługa sklepu w porządku, ale sam produkt słaby.
+1:
+  openings:
+    - Zdecydowanie nie polecam.
+    - Bardzo słaby produkt.
+    - Najgorszy zakup od dawna.
+    - Totalne rozczarowanie.
+    - Produkt nie nadaje się do użytku.
+    - Szkoda pieniędzy.
+  details:
+    - Zepsuł się już po kilku dniach.
+    - Zupełnie inny niż w opisie.
+    - Jakość wykonania pozostawia wiele do życzenia.
+    - Produkt wrócił do sklepu, wybór padł na coś innego.
+    - Nie kupię ponownie.
