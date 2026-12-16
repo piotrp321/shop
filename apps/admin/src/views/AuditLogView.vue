@@ -233,7 +233,7 @@ const resourceChip = computed(() => (query.value.resourceType === null || query.
             >
           </div>
           <AuditActorFilter
-            v-if="can(auth.staff, 'staff.view')"
+            :search-staff="can(auth.staff, 'staff.view')"
             class="md:w-64"
             @select="list.setActor"
           />

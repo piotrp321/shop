@@ -116,8 +116,10 @@ export function useAuditLog() {
   const days = useDayRangeFields(() => ({ from: url.query.value.from, to: url.query.value.to }));
   const { customRange, dayPreset, selectDayPreset } = useDayPreset(days, () => ({ from: url.query.value.from, to: url.query.value.to }), () => applyRange());
 
-  // The name of the actor the filter was set from, for the chip; an address alone has only the id.
-  const actorName = ref<string | null>(null);
+  // The actor the filter was set from, with its name for the chip. The name counts only for the id of the filter it was
+  // read with: an address alone (entering the page, Back, a typed id) has only the id.
+  const chosenActor = ref<{ id: string; name: string | null } | null>(null);
+  const actorName = computed(() => (chosenActor.value !== null && chosenActor.value.id === url.query.value.actorId ? chosenActor.value.name : null));
 
   watch(url.address, () => {
     days.sync();
@@ -125,16 +127,6 @@ export function useAuditLog() {
       customRange.value = false;
     }
   });
-
-  // The name belongs to the id it was read with.
-  watch(
-    () => url.query.value.actorId,
-    (id) => {
-      if (id === null) {
-        actorName.value = null;
-      }
-    },
-  );
 
   const filterCount = computed(() => {
     const { actorId, resourceType, action, from, to } = url.query.value;
@@ -160,7 +152,7 @@ export function useAuditLog() {
 
   /** The changes of one actor (a click on the name in a row or in the details), also of an account that no longer exists. */
   function setActor(id: string, name: string | null): void {
-    actorName.value = name;
+    chosenActor.value = { id, name };
     url.set({ actorId: id });
   }
 
@@ -182,7 +174,7 @@ export function useAuditLog() {
   }
 
   function clearFilters(): void {
-    actorName.value = null;
+    chosenActor.value = null;
     customRange.value = false;
     days.fromField.value = "";
     days.toField.value = "";

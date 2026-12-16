@@ -229,10 +229,45 @@ describe("AuditLogView", () => {
     }
   });
 
-  it("offers the search of actors only with the permission to view the staff", async () => {
+  it("filters by a typed actor id without searching the staff when the permission to view them is missing", async () => {
+    vi.useFakeTimers();
+    try {
+      serve({ "": { items: [entry("e1")] } });
+      wrapper = await mountView("/audit-log", ["marketing"]);
+
+      await wrapper.get("[data-testid=actor-filter]").setValue("konto-9");
+      await vi.advanceTimersByTimeAsync(400);
+      await flushPromises();
+      expect(mocks.get.mock.calls.some((call) => call[0] === "/api/v1/admin/staff")).toBe(false);
+      const options = page().findAll("[data-testid=actor-option]");
+      expect(options.map((option) => option.text())).toEqual(["Identyfikator: konto-9"]);
+
+      await options[0]!.trigger("click");
+      await flushPromises();
+      expect(listQueries().at(-1)).toEqual({ actorId: "konto-9" });
+      expect(wrapper.get("[data-testid=actor-chip]").text()).toBe("Aktor: konto-9");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the actor of the chip only for the id it was chosen with", async () => {
     serve({ "": { items: [entry("e1")] } });
-    wrapper = await mountView("/audit-log", ["marketing"]);
-    expect(wrapper.find("[data-testid=actor-filter]").exists()).toBe(false);
+    wrapper = await mountView();
+
+    await wrapper.get("[data-testid=audit-actor]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=actor-chip]").text()).toBe("Aktor: Anna Admin");
+
+    // Another id from the address (Back, a link): the name read for staff-1 is not shown for it.
+    await wrapper.router.push("/audit-log?actorId=staff-2");
+    await flushPromises();
+    expect(listQueries().at(-1)).toEqual({ actorId: "staff-2" });
+    expect(wrapper.get("[data-testid=actor-chip]").text()).toBe("Aktor: staff-2");
+
+    await wrapper.router.push("/audit-log?actorId=staff-1");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=actor-chip]").text()).toBe("Aktor: Anna Admin");
   });
 
   it("opens the details of an entry with the metadata and the table field, before, after, personal data as „zmieniono”", async () => {

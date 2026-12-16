@@ -7,11 +7,13 @@ import { Label } from "@/components/ui/label";
 import { useNameSearch } from "@/composables/useNameSearch";
 
 /**
- * The „Aktor” filter of the audit log (docs/features/audit-log/spec.md, D5): typing searches the staff accounts of
- * Keycloak (`GET /staff?q=`, disabled accounts too) and an option sets the filter by the id of the account. The last
- * option takes the typed text as the id itself, for an account that no longer exists. The field empties after a choice:
- * the chosen actor is shown by the chip of the list. Offered only with `staff.view`, which the search needs.
+ * The „Aktor” filter of the audit log (docs/features/audit-log/spec.md, D5). The last option always takes the typed
+ * text as the id of the actor, also of an account that no longer exists. With `searchStaff` (the permission
+ * `staff.view`, which `GET /staff` needs) typing also searches the staff accounts of Keycloak, disabled ones too, and
+ * an account found sets the filter by its id with its name. The field empties after a choice: the chosen actor is shown
+ * by the chip of the list.
  */
+const props = defineProps<{ searchStaff: boolean }>();
 const emit = defineEmits<{ select: [id: string, name: string | null] }>();
 
 interface Option {
@@ -26,7 +28,11 @@ const failed = ref(false);
 let request = 0;
 
 const { search, hint, reset } = useNameSearch({
-  apply: (term) => void find(term),
+  apply: (term) => {
+    if (props.searchStaff) {
+      void find(term);
+    }
+  },
 });
 
 async function find(term: string | null): Promise<void> {
@@ -62,6 +68,9 @@ async function find(term: string | null): Promise<void> {
 const typed = computed(() => search.value.trim());
 const options = computed<Option[]>(() => (typed.value === "" ? accounts.value : [...accounts.value, { id: typed.value, name: null, text: `Identyfikator: ${typed.value}` }]));
 const status = computed(() => {
+  if (!props.searchStaff) {
+    return null;
+  }
   if (hint.value !== null) {
     return hint.value;
   }
@@ -116,7 +125,7 @@ function keepFocusInField(event: MouseEvent): void {
           v-model="search"
           :display-value="() => search"
           data-testid="actor-filter"
-          placeholder="Szukaj pracownika"
+          :placeholder="searchStaff ? 'nazwisko albo ID' : 'ID aktora'"
           :aria-describedby="statusId"
           maxlength="100"
           autocomplete="off"
@@ -127,7 +136,7 @@ function keepFocusInField(event: MouseEvent): void {
       <ComboboxList class="w-(--reka-combobox-trigger-width)">
         <ComboboxViewport class="max-h-72 overflow-y-auto p-1">
           <ComboboxEmpty class="text-muted-foreground">
-            Wpisz co najmniej 2 znaki.
+            {{ searchStaff ? "Wpisz co najmniej 2 znaki." : "Wpisz identyfikator aktora." }}
           </ComboboxEmpty>
           <ComboboxItem
             v-for="option in options"
