@@ -521,7 +521,7 @@ final class PhotoPoolStepTest extends KernelTestCase
     {
         $archive = fopen($this->dir.'/source/demo-photos/v1/photos.tar', 'r+');
         self::assertIsResource($archive);
-        ftruncate($archive, PhotoPoolLoader::archiveLimit(\count($this->manifest['files'])) + 1);
+        ftruncate($archive, max(0, PhotoPoolLoader::archiveLimit(\count($this->manifest['files'])) + 1));
         fclose($archive);
     }
 }
