@@ -45,6 +45,7 @@ async function mountLayout(path = "/", attach = false, pinia = createPinia()) {
           { path: "invoices", name: "invoices", component: { template: "<div />" } },
           { path: "customers", name: "customers", component: { template: "<div />" } },
           { path: "delivery", name: "delivery", component: { template: "<div />" } },
+          { path: "audit-log", name: "audit-log", component: { template: "<div />" } },
           { path: "content/banners", name: "content-banners", component: { template: "<div />" } },
           { path: "content/home-sections", name: "content-sections", component: { template: "<div />" } },
           { path: "content/pages", name: "content-pages", component: { template: "<div />" } },

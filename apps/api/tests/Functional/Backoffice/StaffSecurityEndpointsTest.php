@@ -13,6 +13,7 @@ use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\RecordingLogProcessor;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -104,10 +105,12 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertFalse($this->json()['totpExempt']);
 
         // find before each operation: the rule of dominance needs to know whether the target is a superadministrator.
-        self::assertSame(['find', 'grantTotpExemption '.self::OTHER, 'find', 'find', 'revokeTotpExemption '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
+        self::assertSame(['find', 'grantTotpExemption '.self::OTHER, 'clearPendingTotpSetup '.self::OTHER, 'find', 'find', 'revokeTotpExemption '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'grant_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'clear_pending_totp_setup', 'target' => self::OTHER, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'revoke_totp_exemption', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
@@ -120,6 +123,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         self::assertSame(['find', 'removeTotp '.self::OTHER, 'endSessionsOf '.self::OTHER, 'find'], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'reset_totp', 'target' => self::OTHER, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => self::OTHER, 'result' => 'done'],
         ], $this->operations());
     }
 
@@ -166,7 +170,9 @@ final class StaffSecurityEndpointsTest extends WebTestCase
 
         $this->send($method, '/api/v1/admin/staff/'.self::THIRD.$suffix, token: $manager);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame([['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']], array_map(
+        // The step after the commit (the end of the sessions, the clearing of the pending setup) is an operation of its own.
+        $expected = [['actor' => self::FOURTH, 'target' => self::OTHER, 'result' => 'failed'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done'], ['actor' => self::FOURTH, 'target' => self::THIRD, 'result' => 'done']];
+        self::assertSame($expected, array_map(
             static fn (array $operation): array => array_diff_key($operation, ['operation' => true]),
             $this->operations(),
         ));
@@ -201,8 +207,35 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         ], $this->directory->calls);
         self::assertSame([
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'stop_requiring_totp', 'target' => null, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'clear_pending_totp_setup', 'target' => null, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'require_totp', 'target' => null, 'result' => 'done'],
+            ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => null, 'result' => 'done'],
         ], $this->operations());
+    }
+
+    /**
+     * A security change done in Keycloak keeps its audit entry when the step after its commit fails, and a retry of the
+     * request does that step without a second entry (docs/features/audit-log/spec.md, "Zapis (D2)").
+     */
+    public function testAFailedClearingOfThePendingSetupKeepsTheGrantAndTheSwitchOffWithTheirEntries(): void
+    {
+        $this->directory->failOn('clearPendingTotpSetup', from: 1);
+        $this->send('PUT', '/api/v1/admin/staff/'.self::OTHER.'/totp-exemption');
+        self::assertResponseStatusCodeSame(503);
+        $this->send('PUT', '/api/v1/admin/settings/login', ['totpRequired' => false]);
+        self::assertResponseStatusCodeSame(503);
+
+        self::assertTrue($this->directory->find(self::OTHER)->totpExempt);
+        self::assertFalse($this->directory->totpRequired());
+        self::assertSame([['staff', 'totp_exemption_granted'], ['login_settings', 'updated']], $this->auditEntries());
+
+        $this->directory->failOn(null);
+        $this->send('PUT', '/api/v1/admin/staff/'.self::OTHER.'/totp-exemption');
+        self::assertResponseStatusCodeSame(200);
+        $this->send('PUT', '/api/v1/admin/settings/login', ['totpRequired' => false]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([['staff', 'totp_exemption_granted'], ['login_settings', 'updated']], $this->auditEntries(), 'A retry adds no entry.');
+        self::assertSame(['failed', 'failed', 'done', 'done'], array_column(array_values(array_filter($this->operations(), static fn (array $operation): bool => 'clear_pending_totp_setup' === $operation['operation'])), 'result'));
     }
 
     public function testAnUnreachableKeycloakIsUnavailableWithoutDetailAndTheOperationIsLoggedAsFailed(): void
@@ -351,6 +384,18 @@ final class StaffSecurityEndpointsTest extends WebTestCase
         }
 
         return $operations;
+    }
+
+    /**
+     * @return list<array{string, string}> the resource type and the action of each audit entry, oldest first
+     */
+    private function auditEntries(): array
+    {
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+
+        /** @var list<array{string, string}> */
+        return $connection->fetchAllNumeric('SELECT resource_type, action FROM backoffice_audit_entry ORDER BY occurred_at, id');
     }
 
     private function logs(): RecordingLogProcessor

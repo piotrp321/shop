@@ -142,7 +142,6 @@ final class KeycloakStaffDirectoryTest extends TestCase
         $accounts->grantTotpExemption($this->anna);
 
         self::assertTrue($this->accounts->find($this->anna)->totpExempt);
-        self::assertSame(['VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
     }
 
     public function testAFailedGrantIsAnOutage(): void
@@ -175,12 +174,16 @@ final class KeycloakStaffDirectoryTest extends TestCase
         $this->accounts->grantTotpExemption('00000000-0000-4000-8000-000000000000');
     }
 
-    public function testTheGrantAddsTheRoleTakesTheStoredActionOffAndKeepsTheRest(): void
+    public function testTheGrantAddsTheRoleAndTheClearingTakesTheStoredActionOffAndKeepsTheRest(): void
     {
         $before = $this->user($this->anna);
 
         $this->accounts->grantTotpExemption($this->anna);
         $this->accounts->grantTotpExemption($this->anna);
+        $granted = $this->user($this->anna);
+        self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $granted['requiredActions'], 'The grant maps the role only.');
+        $this->accounts->clearPendingTotpSetup($this->anna);
+        $this->accounts->clearPendingTotpSetup($this->anna);
 
         $after = $this->user($this->anna);
         self::assertSame(['VERIFY_EMAIL'], $after['requiredActions']);
@@ -206,7 +209,7 @@ final class KeycloakStaffDirectoryTest extends TestCase
     {
         self::assertSame(['CONFIGURE_TOTP', 'VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
 
-        $this->accounts->clearPendingTotpSetup();
+        $this->accounts->clearPendingTotpSetup(null);
 
         self::assertSame(['VERIFY_EMAIL'], $this->user($this->anna)['requiredActions']);
         $anna = $this->accounts->find($this->anna);

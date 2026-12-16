@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Delivery\Application\Command;
 
+use App\Delivery\Application\Audit\DeliveryAudit;
 use App\Delivery\Application\Port\Clock;
 use App\Delivery\Domain\DeliveryMethodId;
 use App\Delivery\Domain\DeliveryMethodLimitReached;
@@ -12,6 +13,8 @@ use App\Delivery\Domain\DeliveryMethodNameTaken;
 use App\Delivery\Domain\DeliveryMethodNotFound;
 use App\Delivery\Domain\DeliveryMethodRepository;
 use App\Delivery\Domain\InvalidDeliveryMethod;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -25,6 +28,7 @@ final readonly class ReviseDeliveryMethodHandler
     public function __construct(
         private DeliveryMethodRepository $methods,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -48,6 +52,7 @@ final readonly class ReviseDeliveryMethodHandler
         if ($method->version() !== $command->expectedVersion) {
             throw new DeliveryMethodModifiedConcurrently();
         }
+        $before = DeliveryAudit::methodState($method);
         $method->revise(
             $terms->name,
             $terms->description,
@@ -62,5 +67,6 @@ final readonly class ReviseDeliveryMethodHandler
         );
 
         $this->methods->save($method);
+        $this->audit->record(AuditChange::updated(DeliveryAudit::method(), $method->id()->toString(), $method->name()->toString(), $before, DeliveryAudit::methodState($method)));
     }
 }

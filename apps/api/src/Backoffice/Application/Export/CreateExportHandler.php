@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Export;
 
+use App\Backoffice\Application\Audit\TransferAudit;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -26,6 +29,7 @@ final readonly class CreateExportHandler
         #[Autowire(service: 'indexing.bus')] private MessageBusInterface $jobBus,
         #[Autowire(param: 'app.exports.max_active')] private int $maxActive,
         #[Autowire(param: 'app.exports.storage_limit')] private int $storageLimit,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -50,6 +54,7 @@ final readonly class CreateExportHandler
         $now = $this->clock->now();
         /** @var array<string, string> $filters the check accepted only texts */
         $filters = $command->filters;
+        $fileName = \sprintf('%s-%s.csv', $this->types->fileName($command->type), $now->setTimezone(new \DateTimeZone(self::TIME_ZONE))->format('Y-m-d-Hi'));
         $this->jobs->create(
             $command->id,
             $command->type,
@@ -57,10 +62,11 @@ final readonly class CreateExportHandler
             $command->staffName,
             $filters,
             $labels,
-            \sprintf('%s-%s.csv', $this->types->fileName($command->type), $now->setTimezone(new \DateTimeZone(self::TIME_ZONE))->format('Y-m-d-Hi')),
+            $fileName,
             $now,
-            $now->modify('+1 year'),
+            $now->modify($this->types->retention($command->type)),
         );
+        $this->audit->record(TransferAudit::ofExport($this->types, $command->type, AuditChange::created(TransferAudit::export(), $command->id, $fileName, TransferAudit::exportFields($command->type, $filters, $fileName))));
         $this->jobBus->dispatch(new ExportBatch($command->id, 0));
     }
 }

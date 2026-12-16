@@ -8,14 +8,16 @@ use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Application\Security\StaffPermissionsSource;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * The changes of roles and of the access of staff members (docs/features/staff-rbac/spec.md). Each one asks Keycloak
  * about its target first (outside any lock), then takes the lock of changes of access, checks the version and the
- * dominance of the actor on the state under the lock, writes and records the change in the same transaction.
+ * dominance of the actor on the state under the lock, writes and records the change in the audit trail in the same
+ * transaction (docs/features/audit-log/spec.md, "Istniejące historie").
  */
 final readonly class AccessCommands
 {
@@ -24,6 +26,7 @@ final readonly class AccessCommands
         private StaffPermissionsSource $permissions,
         private StaffAccounts $accounts,
         private ClockInterface $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -37,7 +40,7 @@ final readonly class AccessCommands
         $now = $this->clock->now();
         $role = new Role($command->id, $command->name, $command->description, $permissions, 1, $now, $now);
         $this->store->insertRole($role);
-        $this->record($actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_CREATED, null, $role->snapshot());
+        $this->audit->record(AuditChange::action(AccessAudit::role(), $role->id, $role->name, AccessChange::ROLE_CREATED, null, $role->snapshot()));
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
@@ -51,10 +54,12 @@ final readonly class AccessCommands
         $this->store->nameTaken($command->name, $role->id) && throw new RoleNameTaken();
         $changed = new Role($role->id, $command->name, $command->description, $permissions, $role->version + 1, $role->createdAt, $this->clock->now());
         if ($changed->snapshot() === $role->snapshot()) {
+            $this->audit->noChange();
+
             return;
         }
         $this->store->updateRole($changed);
-        $this->record($actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_CHANGED, $role->snapshot(), $changed->snapshot());
+        $this->audit->record(AuditChange::action(AccessAudit::role(), $role->id, $changed->name, AccessChange::ROLE_CHANGED, $role->snapshot(), $changed->snapshot()));
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
@@ -66,49 +71,54 @@ final readonly class AccessCommands
         AccessRules::assertCanManageRole($actor, $role->permissions);
         $members = $this->store->memberIds($role->id);
         $this->store->deleteRole($role->id, $this->clock->now());
-        $this->record($actor, AccessChange::ROLE, $role->id, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)], null);
+        $this->audit->record(AuditChange::action(AccessAudit::role(), $role->id, $role->name, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)]));
         foreach ($members as $staffId) {
-            $this->record($actor, AccessChange::STAFF, $staffId, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)], null);
+            $this->audit->record(AuditChange::action(AccessAudit::staff(), $staffId, null, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)]));
         }
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
     public function addMember(AddRoleMember $command): void
     {
-        $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
+        $account = $this->accounts->find($command->staffId);
         $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->roleId) ?? throw new RoleNotFound();
         $access = $this->store->access($command->staffId);
         if (\in_array($role->id, $access->roleIds, true)) {
+            $this->audit->noChange();
+
             return;
         }
-        $this->changeMembership($actor, $superAdmin, $access, [...$access->roleIds, $role->id], $role, AccessChange::MEMBER_ADDED);
+        $this->changeMembership($actor, $account->superAdmin, AccessAudit::label($account), $access, [...$access->roleIds, $role->id], $role, AccessChange::MEMBER_ADDED);
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
     public function removeMember(RemoveRoleMember $command): void
     {
         try {
-            $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
+            $account = $this->accounts->find($command->staffId);
         } catch (StaffAccountNotFound) {
             // An account removed from Keycloak keeps no access; its assignment may still go.
-            $superAdmin = false;
+            $account = null;
         }
         $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->roleId) ?? throw new RoleNotFound();
         $access = $this->store->access($command->staffId);
         if (!\in_array($role->id, $access->roleIds, true)) {
+            $this->audit->noChange();
+
             return;
         }
         $roleIds = array_values(array_diff($access->roleIds, [$role->id]));
-        $this->changeMembership($actor, $superAdmin, $access, $roleIds, $role, AccessChange::MEMBER_REMOVED);
+        $this->changeMembership($actor, null !== $account && $account->superAdmin, null === $account ? null : AccessAudit::label($account), $access, $roleIds, $role, AccessChange::MEMBER_REMOVED);
     }
 
     #[AsMessageHandler(bus: 'command.bus')]
     public function changeAccess(ChangeStaffAccess $command): void
     {
         $permissions = self::closed($command->permissions);
-        $superAdmin = $this->accounts->find($command->staffId)->superAdmin;
+        $account = $this->accounts->find($command->staffId);
+        $superAdmin = $account->superAdmin;
         $actor = $this->lockFor($command->actor);
         $access = $this->store->access($command->staffId);
         $access->version === $command->expectedVersion || throw new StaffAccessModifiedConcurrently();
@@ -120,13 +130,15 @@ final readonly class AccessCommands
         $before = $this->permissions->of($command->staffId)->permissions;
         AccessRules::assertCanManageStaff($actor, $command->staffId, $superAdmin, $before, $after);
         if ($roleIds === $access->roleIds && $permissions === $access->permissions) {
+            $this->audit->noChange();
+
             return;
         }
         $this->store->saveAccess(new StaffAccess($command->staffId, $roleIds, $permissions, $access->version + 1), $this->clock->now());
-        $this->record($actor, AccessChange::STAFF, $command->staffId, AccessChange::ACCESS_CHANGED,
+        $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, AccessAudit::label($account), AccessChange::ACCESS_CHANGED,
             $this->accessSnapshot($access->roleIds, $access->permissions),
             ['roles' => array_values(array_map(self::ref(...), $roles)), 'permissions' => $permissions],
-        );
+        ));
     }
 
     /**
@@ -147,7 +159,7 @@ final readonly class AccessCommands
     /**
      * @param list<string> $roleIds
      */
-    private function changeMembership(AccessActor $actor, bool $superAdmin, StaffAccess $access, array $roleIds, Role $role, string $action): void
+    private function changeMembership(AccessActor $actor, bool $superAdmin, ?string $label, StaffAccess $access, array $roleIds, Role $role, string $action): void
     {
         sort($roleIds);
         $before = $this->permissions->of($access->staffId)->permissions;
@@ -157,9 +169,9 @@ final readonly class AccessCommands
         $this->store->saveAccess(new StaffAccess($access->staffId, $roleIds, $access->permissions, $access->version + 1), $this->clock->now());
         // The role is what the member gained (after) or lost (before).
         $entry = ['role' => self::ref($role)];
-        AccessChange::MEMBER_ADDED === $action
-            ? $this->record($actor, AccessChange::STAFF, $access->staffId, $action, null, $entry)
-            : $this->record($actor, AccessChange::STAFF, $access->staffId, $action, $entry, null);
+        $this->audit->record(AccessChange::MEMBER_ADDED === $action
+            ? AuditChange::action(AccessAudit::staff(), $access->staffId, $label, $action, null, $entry)
+            : AuditChange::action(AccessAudit::staff(), $access->staffId, $label, $action, $entry));
     }
 
     /**
@@ -171,25 +183,6 @@ final readonly class AccessCommands
     private function accessSnapshot(array $roleIds, array $permissions): array
     {
         return ['roles' => array_values(array_map(self::ref(...), $this->store->rolesByIds($roleIds))), 'permissions' => $permissions];
-    }
-
-    /**
-     * @param array<string, mixed>|null $before
-     * @param array<string, mixed>|null $after
-     */
-    private function record(AccessActor $actor, string $subjectType, string $subjectId, string $action, ?array $before, ?array $after): void
-    {
-        $this->store->record(new AccessChange(
-            Uuid::v7()->toRfc4122(),
-            $this->clock->now(),
-            $actor->id,
-            $actor->name,
-            $subjectType,
-            $subjectId,
-            $action,
-            $before,
-            $after,
-        ));
     }
 
     /**

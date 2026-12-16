@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Command;
 
+use App\Catalog\Application\Audit\CatalogAudit;
 use App\Catalog\Application\Event\IntegrationEvents;
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ProductImageStorage;
@@ -39,6 +40,8 @@ use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantIdentityLocked;
 use App\Catalog\Domain\Product\VariantInUse;
 use App\Catalog\Domain\Product\VariantValues;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Uid\Uuid;
@@ -55,6 +58,7 @@ final readonly class EditProductHandler
         ProductImageStorage $imageStorage,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
         $this->input = new ProductInput($categories, $imageStorage);
     }
@@ -88,6 +92,7 @@ final readonly class EditProductHandler
         ProductInput::refuseSkusOfOtherProducts($this->products, $product->id(), $variants);
         $images = $this->input->images($command->images);
 
+        $before = CatalogAudit::productState($product);
         $now = $this->clock->now();
         $product->edit(
             ProductName::of($command->name),
@@ -104,6 +109,7 @@ final readonly class EditProductHandler
         );
 
         $this->products->save($product, $command->expectedVersion, $command->actorId, $now);
+        $this->audit->record(AuditChange::updated(CatalogAudit::product(), $product->id()->toString(), $product->name()->value(), $before, CatalogAudit::productState($product)));
         $this->events->publish(...IntegrationEvents::translate($product->releaseEvents()));
     }
 

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Command;
 
+use App\Catalog\Application\Audit\CatalogAudit;
 use App\Catalog\Application\Port\CategoryReindexBatches;
 use App\Catalog\Application\Port\CategoryReindexRuns;
 use App\Catalog\Application\Port\FilterableParameters;
 use App\Catalog\Domain\Product\ProductParameter;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Text;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -23,6 +26,7 @@ final readonly class ChangeFilterableParameterHandler
         private FilterableParameters $parameters,
         private CategoryReindexRuns $runs,
         private CategoryReindexBatches $batches,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -45,6 +49,7 @@ final readonly class ChangeFilterableParameterHandler
         if (!$this->parameters->insert($name)) {
             throw new FilterableParameterExists();
         }
+        $this->audit->record(AuditChange::created(CatalogAudit::filterableParameter(), $name, $name, ['name' => $name]));
         $this->reindex($name);
     }
 
@@ -60,6 +65,7 @@ final readonly class ChangeFilterableParameterHandler
         if (null === $listed || !$this->parameters->remove($listed)) {
             throw new FilterableParameterNotFound();
         }
+        $this->audit->record(AuditChange::deleted(CatalogAudit::filterableParameter(), $listed, $listed, ['name' => $listed]));
         $this->reindex($listed);
     }
 

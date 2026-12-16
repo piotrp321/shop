@@ -29,6 +29,7 @@ use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPromotionRepository;
@@ -63,11 +64,13 @@ final class PromotionCommandsTest extends TestCase
     private InMemoryCatalogCategories $categories;
     private FixedPricingClock $clock;
     private PlanPromotionHandler $plan;
+    private RecordingAuditTrail $audit;
     private RevisePromotionHandler $revise;
     private DeletePromotionHandler $delete;
 
     protected function setUp(): void
     {
+        $this->audit = new RecordingAuditTrail();
         $this->journal = new PricingJournal();
         $this->promotions = new InMemoryPromotionRepository();
         $this->prices = new InMemoryVariantPriceRepository();
@@ -86,9 +89,9 @@ final class PromotionCommandsTest extends TestCase
         }
         $this->price(self::OUTDATED, 2200);
 
-        $this->plan = new PlanPromotionHandler($this->promotions, $rules, $lock, $this->clock, $this->boundaries, $this->categories);
-        $this->revise = new RevisePromotionHandler($this->promotions, $rules, $lock, $this->clock, $this->boundaries, $this->categories);
-        $this->delete = new DeletePromotionHandler($this->promotions, $lock, $this->clock);
+        $this->plan = new PlanPromotionHandler($this->promotions, $rules, $lock, $this->clock, $this->boundaries, $this->categories, $this->audit);
+        $this->revise = new RevisePromotionHandler($this->promotions, $rules, $lock, $this->clock, $this->boundaries, $this->categories, $this->audit);
+        $this->delete = new DeletePromotionHandler($this->promotions, $lock, $this->clock, $this->audit);
     }
 
     public function testPlanSavesTheNewPromotionOfTheStaffMember(): void
@@ -236,7 +239,7 @@ final class PromotionCommandsTest extends TestCase
         // A variant of the promotion that has been deleted from the catalog since does not block the change.
         $this->catalog = new InMemoryVariantSummaries();
         $this->catalog->add(self::C, '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5d03', 'Produkt', '');
-        $this->revise = new RevisePromotionHandler($this->promotions, new PromotionVariantRules($this->catalog, $this->prices, new PolishVatRates()), new RecordingPromotionWriteLock($this->journal), $this->clock, $this->boundaries, $this->categories);
+        $this->revise = new RevisePromotionHandler($this->promotions, new PromotionVariantRules($this->catalog, $this->prices, new PolishVatRates()), new RecordingPromotionWriteLock($this->journal), $this->clock, $this->boundaries, $this->categories, $this->audit);
 
         ($this->revise)(self::reviseCommand(1, name: 'Zima', percentOff: 30, startsAt: '2026-11-12T00:00:00Z', endsAt: '2026-11-22T00:00:00Z', variantIds: [self::A, self::B, self::C]));
 
@@ -295,6 +298,18 @@ final class PromotionCommandsTest extends TestCase
 
         self::assertNull($this->promotions->find(PromotionId::fromString(self::ID)));
         self::assertSame(['lock exclusive', 'clock'], $this->journal->entries);
+    }
+
+    public function testPlanReviseAndDeleteLeaveAnEntryWithTheDiscountBeforeAndAfter(): void
+    {
+        ($this->plan)(PlanPromotion::byStaff(self::ID, 'Jesień', PromotionTerms::percentOfVariants(90, [self::A]), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-21T00:00:00Z'), 'sub-1', 'Anna Marketing'));
+        ($this->revise)(self::reviseCommand(1, percentOff: 10, variantIds: [self::A]));
+        ($this->delete)(new DeletePromotion(self::ID, 2));
+
+        [$created, $updated, $deleted] = $this->audit->changes;
+        self::assertSame(['promotion', 'created', 'Jesień', 90], [$created->resource->type, $created->action, $created->resourceLabel, $created->writtenAfter()['benefitValue'] ?? null]);
+        self::assertSame(['updated', ['benefitValue' => 90], ['benefitValue' => 10]], [$updated->action, $updated->writtenBefore(), $updated->writtenAfter()]);
+        self::assertSame(['deleted', 10], [$deleted->action, $deleted->writtenBefore()['benefitValue'] ?? null]);
     }
 
     /**

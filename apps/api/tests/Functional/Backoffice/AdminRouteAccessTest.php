@@ -40,6 +40,8 @@ final class AdminRouteAccessTest extends WebTestCase
      * Method and path => the permission the route needs, or one of the exceptions above.
      */
     private const array ROUTES = [
+        'GET /api/v1/admin/audit-entries' => P::SYSTEM_AUDIT_VIEW,
+        'GET /api/v1/admin/audit-entries/{id}' => P::SYSTEM_AUDIT_VIEW,
         'GET /api/v1/admin/categories' => P::CATALOG_PRODUCTS_VIEW,
         'POST /api/v1/admin/categories' => P::CATALOG_CATEGORIES_MANAGE,
         'DELETE /api/v1/admin/categories/{id}' => P::CATALOG_CATEGORIES_MANAGE,

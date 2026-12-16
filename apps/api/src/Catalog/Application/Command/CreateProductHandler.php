@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Command;
 
+use App\Catalog\Application\Audit\CatalogAudit;
 use App\Catalog\Application\Event\IntegrationEvents;
 use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ProductImageStorage;
@@ -39,6 +40,8 @@ use App\Catalog\Domain\Product\VariantAlreadyExists;
 use App\Catalog\Domain\Product\VariantAxes;
 use App\Catalog\Domain\Product\VariantId;
 use App\Catalog\Domain\Product\VariantValues;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -54,6 +57,7 @@ final readonly class CreateProductHandler
         private DomainEventPublisher $events,
         private Clock $clock,
         private SearchIndexRebuildLock $rebuildLock,
+        private AuditTrail $audit,
     ) {
         $this->input = new ProductInput($categories, $imageStorage);
     }
@@ -125,6 +129,10 @@ final readonly class CreateProductHandler
         );
 
         $this->products->save($product, null, $command->actorId, $now);
+        // The seed (no staff member) creates the demo products without entries.
+        if (null !== $command->actorId) {
+            $this->audit->record(AuditChange::created(CatalogAudit::product(), $id->toString(), $product->name()->value(), CatalogAudit::productState($product)));
+        }
         $this->events->publish(...IntegrationEvents::translate($product->releaseEvents()));
     }
 }

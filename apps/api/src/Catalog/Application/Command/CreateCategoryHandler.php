@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Command;
 
+use App\Catalog\Application\Audit\CatalogAudit;
 use App\Catalog\Application\Event\CategoryTreeChangeKind;
 use App\Catalog\Application\Port\CategoryTreeLock;
 use App\Catalog\Application\Port\Clock;
@@ -17,6 +18,8 @@ use App\Catalog\Domain\Category\CategorySlugReserved;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Domain\Category\CategoryTooDeep;
 use App\Catalog\Domain\Category\ParentCategoryNotFound;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -34,6 +37,7 @@ final readonly class CreateCategoryHandler
         private CategoryTreeLock $lock,
         DomainEventPublisher $events,
         Clock $clock,
+        private AuditTrail $audit,
     ) {
         $this->write = new CategoryTreeWrite($categories, $redirects, $events, $clock);
     }
@@ -55,5 +59,9 @@ final readonly class CreateCategoryHandler
         $this->lock->exclusive();
         $change = $this->write->tree()->add($id, $name, $slug, $parentId, append: !$command->bySeed);
         $this->write->save($change, $command->bySeed ? null : CategoryTreeChangeKind::Created);
+        if (!$command->bySeed) {
+            $category = $change->category;
+            $this->audit->record(AuditChange::created(CatalogAudit::category(), $category->id()->toString(), $category->name()->value(), CatalogAudit::categoryState($category)));
+        }
     }
 }

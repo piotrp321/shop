@@ -49,8 +49,8 @@ interface StaffAccounts
     public function superAdminIds(): array;
 
     /**
-     * Gives the account the role totp-exempt directly and takes the stored action CONFIGURE_TOTP off it; its
-     * credentials stay.
+     * Gives the account the role totp-exempt directly; its credentials stay. The stored action CONFIGURE_TOTP is taken
+     * off by clearPendingTotpSetup().
      *
      * @throws StaffAccountNotFound|StaffDirectoryUnavailable
      */
@@ -78,10 +78,11 @@ interface StaffAccounts
     public function endSessionsOf(string $id): void;
 
     /**
-     * Takes the stored action CONFIGURE_TOTP off every account of the realm, so that a switched-off requirement does not
-     * still make an account set up TOTP at its login; the credentials stay.
+     * Takes the stored action CONFIGURE_TOTP off one account, or off every account of the realm without `$id`, so that
+     * an exemption or a switched-off requirement does not still make an account set up TOTP at its login; the
+     * credentials stay.
      *
-     * @throws StaffDirectoryUnavailable
+     * @throws StaffAccountNotFound|StaffDirectoryUnavailable
      */
-    public function clearPendingTotpSetup(): void;
+    public function clearPendingTotpSetup(?string $id): void;
 }

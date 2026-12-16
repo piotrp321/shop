@@ -23,6 +23,12 @@ interface ExportTypes
     public function fileName(string $type): string;
 
     /**
+     * How long the job and its file are kept (docs/features/csv-transfer/spec.md, R2), as a relative date of
+     * DateTimeImmutable::modify(), e.g. `+1 year`.
+     */
+    public function retention(string $type): string;
+
+    /**
      * Checks the filters with the rules of the grid.
      *
      * @param array<array-key, mixed> $filters as sent

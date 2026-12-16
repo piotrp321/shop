@@ -12,8 +12,8 @@ use App\Invoicing\Domain\InvoiceNotFound;
 
 /**
  * A staff member sends a document to its buyer again (docs/features/invoicing/spec.md, F15): the same email and PDF as
- * after the issue, at once and outside any transaction, every time it is asked for (the route has a limit per
- * document). It records nothing: the email after the issue stays sent once.
+ * after the issue, at once, every time it is asked for (the route has a limit per document). It records nothing
+ * itself (ResendInvoiceByStaffHandler writes the audit entry around it): the email after the issue stays sent once.
  */
 final readonly class ResendInvoice
 {

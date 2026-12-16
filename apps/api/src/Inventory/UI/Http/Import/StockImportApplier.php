@@ -158,6 +158,7 @@ final readonly class StockImportApplier implements ImportApplier
                 'Import CSV '.$author->importId,
                 $author->staffId,
                 $author->staffName,
+                audited: false,
             ));
         } catch (StockModifiedConcurrently $concurrent) {
             throw new ImportUnitRejected([new ImportRowError($row['row'], self::PHYSICAL, 'Stan został zmieniony w międzyczasie.')], true, $concurrent);

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Import;
 
+use App\Backoffice\Application\Audit\TransferAudit;
 use App\Backoffice\Application\Export\ExportJobs;
 use App\Backoffice\Application\Export\TransferAuditEntry;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -17,7 +20,7 @@ final readonly class IssueImportReportDownloadHandler
 {
     public const string AUDIT = 'errors';
 
-    public function __construct(private ImportJobs $jobs, private ImportFiles $files, private ExportJobs $audit, private ClockInterface $clock)
+    public function __construct(private ImportJobs $jobs, private ImportFiles $files, private ExportJobs $audit, private ClockInterface $clock, private ImportTypes $types, private AuditTrail $trail)
     {
     }
 
@@ -32,6 +35,7 @@ final readonly class IssueImportReportDownloadHandler
             throw new ImportReportNotReady();
         }
         $this->audit->audit(new TransferAuditEntry($job->id, self::AUDIT, $command->staffId, $command->staffName, $this->clock->now(), $command->clientIp));
+        $this->trail->record(TransferAudit::ofImport($this->types, $job->type, AuditChange::action(TransferAudit::import(), $job->id, $job->fileName, TransferAudit::DOWNLOADED, null, ['file' => self::AUDIT])));
 
         return $this->files->reportUrl($job->id);
     }

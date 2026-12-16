@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Review\Application\Command;
 
+use App\Review\Application\Audit\ReviewAudit;
 use App\Review\Application\Port\Clock;
 use App\Review\Domain\ProductRatings;
 use App\Review\Domain\ReviewModifiedConcurrently;
 use App\Review\Domain\ReviewNotFound;
 use App\Review\Domain\ReviewRepository;
 use App\Review\Domain\ReviewTransitionNotAllowed;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -26,6 +29,7 @@ final readonly class ModerateReviewHandler
         private ProductRatings $ratings,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -40,9 +44,18 @@ final readonly class ModerateReviewHandler
         if ($review->version() !== $command->expectedVersion) {
             throw new ReviewModifiedConcurrently();
         }
+        $previous = $review->status();
         $now = $this->clock->now();
         $delta = $command->approve ? $review->approve($command->staffId, $now) : $review->reject($command->staffId, $now);
         $this->reviews->save($review);
+        $this->audit->record(AuditChange::action(
+            ReviewAudit::review(),
+            $review->id(),
+            ReviewAudit::label($review),
+            $command->approve ? 'approved' : 'rejected',
+            ['status' => $previous->value],
+            ['status' => $review->status()->value],
+        ));
         if (null !== $delta) {
             $this->ratings->apply($review->productId(), $delta);
         }

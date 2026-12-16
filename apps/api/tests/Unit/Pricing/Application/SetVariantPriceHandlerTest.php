@@ -28,6 +28,7 @@ use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\TaxClassWithoutRate;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Shared\Domain\Exception\NotFound;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPromotionRepository;
@@ -49,15 +50,17 @@ final class SetVariantPriceHandlerTest extends TestCase
     private PricingJournal $journal;
     private FixedPricingClock $clock;
     private SetVariantPriceHandler $handler;
+    private RecordingAuditTrail $audit;
 
     protected function setUp(): void
     {
+        $this->audit = new RecordingAuditTrail();
         $this->prices = new InMemoryVariantPriceRepository();
         $this->taxClasses = new InMemoryVariantTaxClasses([self::VARIANT => 'standard']);
         $this->promotions = new InMemoryPromotionRepository();
         $this->journal = new PricingJournal();
         $this->clock = new FixedPricingClock('2026-11-10T12:00:00.400000Z', $this->journal);
-        $this->handler = new SetVariantPriceHandler($this->prices, $this->taxClasses, new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock($this->journal), $this->clock, new InMemoryCatalogCategories());
+        $this->handler = new SetVariantPriceHandler($this->prices, $this->taxClasses, new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock($this->journal), $this->clock, new InMemoryCatalogCategories(), $this->audit);
     }
 
     public function testTheChangeOfAPriceInAnActivePromotionIsRefusedBeforeTheVersionIsChecked(): void
@@ -286,7 +289,7 @@ final class SetVariantPriceHandlerTest extends TestCase
     public function testExistingPriceKeepsItsOwnClassEvenWhenCatalogNowSaysOtherwise(): void
     {
         $this->storePrice(gross: 10000, basisPoints: 2300, version: 1);
-        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'printed_book']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock, new InMemoryCatalogCategories());
+        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'printed_book']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock, new InMemoryCatalogCategories(), $this->audit);
 
         $handler(SetVariantPrice::byStaff(self::VARIANT, 12300, 1, 'sub-1', 'Anna Admin'));
 
@@ -308,7 +311,7 @@ final class SetVariantPriceHandlerTest extends TestCase
 
     public function testClassWithoutRateIsRejected(): void
     {
-        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'luxury']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock, new InMemoryCatalogCategories());
+        $handler = new SetVariantPriceHandler($this->prices, new InMemoryVariantTaxClasses([self::VARIANT => 'luxury']), new PolishVatRates(), $this->promotions, new RecordingPromotionWriteLock(), $this->clock, new InMemoryCatalogCategories(), $this->audit);
 
         $this->expectException(TaxClassWithoutRate::class);
 

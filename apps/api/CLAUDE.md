@@ -82,7 +82,9 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   (`DbalPickupPoints`: wyszukiwanie punktów odbioru i ich zasiew),
   `payment_webhook_event`, role i dostęp pracowników (Backoffice: `DbalStaffAccessStore`, `DbalStaffPermissionsSource`,
   `DbalStaffAccessReset`; odczyt uprawnień to jedno zapytanie na żądanie bez hydratacji, zapisy szereguje blokada
-  doradcza, bo zmiana roli zmienia uprawnienia wszystkich jej członków; `docs/features/staff-rbac/spec.md`), profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
+  doradcza, bo zmiana roli zmienia uprawnienia wszystkich jej członków; `docs/features/staff-rbac/spec.md`), dziennik zmian (Backoffice: `DbalAuditTrail` wstawia wpis połączeniem
+  w transakcji zmiany i odmawia poza transakcją, `DbalAuditEntries` czyta listę keysetem, `DbalAuditEntryRetention`
+  usuwa partiami; `docs/features/audit-log/spec.md`), profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
   z `ON CONFLICT DO NOTHING`, znacznik przeczytania z migawką `pg_current_snapshot()`; `docs/features/staff-profile/spec.md`), znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie

@@ -27,6 +27,7 @@ use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\VariantInUse;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
@@ -52,6 +53,7 @@ final class EditProductHandlerTest extends TestCase
     private InMemoryVariantStockFacts $stock;
     private RecordingDomainEventPublisher $events;
     private FixedCatalogClock $clock;
+    private RecordingAuditTrail $audit;
     private EditProductHandler $handler;
     private Category $category;
 
@@ -66,7 +68,8 @@ final class EditProductHandlerTest extends TestCase
         $this->stock = new InMemoryVariantStockFacts();
         $this->events = new RecordingDomainEventPublisher();
         $this->clock = new FixedCatalogClock();
-        $this->handler = new EditProductHandler($this->products, $categories, $this->stock, $this->images, $this->events, $this->clock);
+        $this->audit = new RecordingAuditTrail();
+        $this->handler = new EditProductHandler($this->products, $categories, $this->stock, $this->images, $this->events, $this->clock, $this->audit);
     }
 
     public function testAnEditIsSavedWithANewVersionTheActorAndTheTimeAndPublishesTheIntegrationProductChanged(): void

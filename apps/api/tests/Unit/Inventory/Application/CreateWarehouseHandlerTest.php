@@ -12,6 +12,7 @@ use App\Inventory\Domain\Warehouse\WarehouseContact;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseLimitReached;
 use App\Inventory\Domain\Warehouse\WarehouseName;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Inventory\InMemoryWarehouseRepository;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -28,7 +29,7 @@ final class CreateWarehouseHandlerTest extends TestCase
         for ($i = \count($warehouses->warehouses); $i < Warehouse::LIMIT - 1; ++$i) {
             $warehouses->add(Warehouse::create(WarehouseId::fromString((string) Uuid::v7()), WarehouseCode::fromString('T-'.$i), WarehouseName::fromString('Magazyn '.$i), 10, WarehouseContact::none()));
         }
-        $handler = new CreateWarehouseHandler($warehouses);
+        $handler = new CreateWarehouseHandler($warehouses, new RecordingAuditTrail());
 
         $handler(new CreateWarehouse((string) Uuid::v7(), 'OSTATNI', 'Ostatni', 10, null, null, null, null, null, null));
         self::assertCount(Warehouse::LIMIT, $warehouses->warehouses);

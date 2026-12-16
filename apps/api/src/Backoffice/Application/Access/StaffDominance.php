@@ -7,6 +7,7 @@ namespace App\Backoffice\Application\Access;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Application\Security\StaffPermissionsSource;
+use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
 
@@ -26,14 +27,19 @@ final readonly class StaffDominance
     }
 
     /**
+     * @return StaffAccount the target as read before the lock
+     *
      * @throws AccessChangeForbidden|StaffAccountNotFound|StaffDirectoryUnavailable
      */
-    public function assert(AccessActor $actor, string $staffId): void
+    public function assert(AccessActor $actor, string $staffId): StaffAccount
     {
-        $superAdmin = $this->accounts->find($staffId)->superAdmin;
+        $account = $this->accounts->find($staffId);
+        $superAdmin = $account->superAdmin;
         $this->store->lockWrites();
         $actor = $actor->superAdmin ? $actor : $actor->withPermissions($this->permissions->of($actor->id)->permissions);
         $actor->superAdmin || $actor->has(PermissionCatalog::STAFF_SECURITY_MANAGE) || throw new AccessChangeForbidden();
         AccessRules::assertCanManageStaff($actor, $staffId, $superAdmin, $this->permissions->of($staffId)->permissions);
+
+        return $account;
     }
 }

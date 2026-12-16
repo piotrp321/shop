@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\Application\Command;
 
+use App\Inventory\Application\Audit\InventoryAudit;
 use App\Inventory\Application\Port\VariantDescriptions;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
@@ -14,6 +15,8 @@ use App\Inventory\Domain\Transfer\TransferLine;
 use App\Inventory\Domain\Transfer\TransferStep;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -23,6 +26,7 @@ final readonly class CreateStockTransferHandler
         private StockTransferRepository $transfers,
         private WarehouseRepository $warehouses,
         private VariantDescriptions $variants,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -59,12 +63,15 @@ final readonly class CreateStockTransferHandler
         }
 
         $transfer = StockTransfer::create($command->transferId, $command->idempotencyKey, $source, $destination, $lines, $note, new TransferStep(new \DateTimeImmutable(), $command->actorName));
-        if (null === $this->transfers->add($transfer)) {
+        $number = $this->transfers->add($transfer);
+        if (null === $number) {
             // Another request with the key was stored after the lookup above.
             $stored = $this->transfers->findByKey($command->idempotencyKey) ?? throw new \LogicException('A transfer refused for its key is not stored.');
 
             return $this->repeated($stored, $source, $destination, $command->lines, $note);
         }
+
+        $this->audit->record(AuditChange::created(InventoryAudit::stockTransfer(), $transfer->id(), StockTransfer::referenceOf($number), InventoryAudit::transferValues($transfer)));
 
         return new CreateStockTransferResult($transfer->id(), false);
     }
@@ -79,6 +86,7 @@ final readonly class CreateStockTransferHandler
         if (!$stored->isRequestOf($source, $destination, $lines, $note)) {
             throw new TransferKeyReused();
         }
+        $this->audit->noChange();
 
         return new CreateStockTransferResult($stored->id(), true);
     }

@@ -20,7 +20,8 @@ export type ExportType =
   | "promotions"
   | "discount_codes"
   | "warehouses"
-  | "sales_report";
+  | "sales_report"
+  | "audit";
 
 /** The filters of a grid by the names of its query parameters, every value a text. */
 export type ExportFilters = Record<string, string>;
@@ -39,6 +40,7 @@ const TYPES: Record<ExportType, { label: string; permission: Permission }> = {
   discount_codes: { label: "Kody rabatowe", permission: "marketing.discount_codes.export" },
   warehouses: { label: "Magazyny", permission: "inventory.stock.export" },
   sales_report: { label: "Raport sprzedaży", permission: "reports.sales.view" },
+  audit: { label: "Dziennik zmian", permission: "system.audit.export" },
 };
 
 /** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Audit\PricingAudit;
 use App\Pricing\Application\Port\CatalogCategories;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Application\Port\PromotionBoundaries;
@@ -13,6 +14,8 @@ use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionPriceChangeSource;
 use App\Pricing\Domain\Promotion\PromotionRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -31,6 +34,7 @@ final readonly class PlanPromotionHandler
         private Clock $clock,
         private PromotionBoundaries $boundaries,
         private CatalogCategories $categories,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -63,5 +67,9 @@ final readonly class PlanPromotionHandler
 
         $this->promotions->save($promotion);
         $this->boundaries->promotionSaved($promotion, null, $now, PromotionPriceChangeSource::Seed !== $command->source || $promotion->period()->startsAt() > Promotion::startOfNow($now));
+        // The demo seed is no operation of the staff.
+        if (PromotionPriceChangeSource::Seed !== $command->source) {
+            $this->audit->record(AuditChange::created(PricingAudit::promotion(), $command->id, $promotion->name(), PricingAudit::promotionValues($promotion)));
+        }
     }
 }

@@ -29,6 +29,7 @@ use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Pricing\Infrastructure\Messaging\MessengerPromotionBoundaries;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
@@ -84,9 +85,9 @@ final class MessengerPromotionBoundariesTest extends TestCase
         }
         $rules = new PromotionVariantRules($this->catalog, $prices, new PolishVatRates());
 
-        $this->plan = new PlanPromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries, new InMemoryCatalogCategories());
-        $this->revise = new RevisePromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries, new InMemoryCatalogCategories());
-        $this->delete = new DeletePromotionHandler($this->promotions, $lock, $clock);
+        $this->plan = new PlanPromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries, new InMemoryCatalogCategories(), new RecordingAuditTrail());
+        $this->revise = new RevisePromotionHandler($this->promotions, $rules, $lock, $clock, $boundaries, new InMemoryCatalogCategories(), new RecordingAuditTrail());
+        $this->delete = new DeletePromotionHandler($this->promotions, $lock, $clock, new RecordingAuditTrail());
     }
 
     public function testAPlannedPromotionSendsBothBoundariesDelayedUntilTheirMoments(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Audit\OrderingAudit;
 use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\CustomerSummaries;
@@ -24,6 +25,8 @@ use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\ShippingAddress;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\UuidFormat;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -33,7 +36,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * shipment exclude each other, E5), whether the order still takes a correction (409), the fields against the kind of
  * its delivery (422 at the field), the domain, the save. The contact of the customer's newest order is the customer's
  * in the panel, so it changes with it (E8). A new address of a paid guest order replaces its access token and sends the
- * new link there through the outbox (E10). Corrected details equal to the stored ones change nothing.
+ * new link there through the outbox (E10). The audit entry takes the changed fields of the entry of the history of the
+ * details. Corrected details equal to the stored ones change nothing.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ChangeOrderDetailsHandler
@@ -46,6 +50,7 @@ final readonly class ChangeOrderDetailsHandler
         private CustomerSummaries $customers,
         private Clock $clock,
         private DomainEventPublisher $events,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -71,8 +76,11 @@ final readonly class ChangeOrderDetailsHandler
             null === $command->billingDetails ? null : BillingDetails::of(...$command->billingDetails),
             $this->clock->now(),
         );
-        if ($changed) {
+        if (!$changed) {
+            $this->audit->noChange();
+        } else {
             $this->orders->save($order);
+            $this->audit->record($this->auditChange($order));
             $customerId = $order->owner()->customerId();
             if (null !== $customerId) {
                 $this->customers->changeContact($customerId, $order->id(), $order->contact());
@@ -84,6 +92,23 @@ final readonly class ChangeOrderDetailsHandler
         }
 
         return BackofficeOrderView::of($this->orders->get($order->id()), $this->clock->now());
+    }
+
+    private function auditChange(Order $order): AuditChange
+    {
+        $history = $order->detailsHistory();
+        $last = end($history);
+        // changeDetails() appended the entry of this change.
+        false !== $last || throw new \LogicException('A changed order has an entry of its details history.');
+        $changes = $last->changes();
+
+        return AuditChange::updated(
+            OrderingAudit::order(),
+            $order->id()->toString(),
+            $order->number()->toString(),
+            array_map(static fn (array $change): ?string => $change[0], $changes),
+            array_map(static fn (array $change): ?string => $change[1], $changes),
+        );
     }
 
     /**
