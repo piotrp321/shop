@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Backoffice\Application\Staff;
 
 use App\Backoffice\Application\Access\AccessActor;
+use App\Backoffice\Application\Access\AccessChange;
 use App\Backoffice\Application\Access\StaffAccessStore;
 use App\Backoffice\Application\Access\StaffDominance;
-use App\Backoffice\Application\Access\AccessChange;
 use App\Backoffice\Application\Command\ClearPendingTotpSetup;
 use App\Backoffice\Application\Command\ClearPendingTotpSetupHandler;
 use App\Backoffice\Application\Command\EndStaffSessions;

@@ -142,7 +142,7 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         self::assertSame([], $this->detailsEntries($order));
         self::assertSame(0, $this->scalarInt('SELECT count(*) FROM ordering_order_details_change WHERE order_id = ?', [$orderId]));
         self::assertSame([$token, 0], [$this->tokenOf($orderId), \count($this->sentEvents())], 'no new token and no email');
-        self::assertSame(0, $this->scalarInt("SELECT count(*) FROM backoffice_audit_entry WHERE resource_id = ?", [$orderId]), 'no audit entry');
+        self::assertSame(0, $this->scalarInt('SELECT count(*) FROM backoffice_audit_entry WHERE resource_id = ?', [$orderId]), 'no audit entry');
     }
 
     public function testAnOrderToAPickupPointTakesAnotherPointOrKeepsItsOwn(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Backoffice\Application\Import;
 
+use App\Backoffice\Application\Export\ExportJobs;
 use App\Backoffice\Application\Import\CancelImport;
 use App\Backoffice\Application\Import\CancelImportHandler;
 use App\Backoffice\Application\Import\DeleteImport;
@@ -14,7 +15,6 @@ use App\Backoffice\Application\Import\ImportJobs;
 use App\Backoffice\Application\Import\ImportStatus;
 use App\Backoffice\Application\Import\ImportStillActive;
 use App\Backoffice\Application\Import\ImportTypes;
-use App\Backoffice\Application\Export\ExportJobs;
 use App\Shared\Application\Audit\AuditChange;
 use App\Shared\Application\Audit\AuditTrail;
 use App\Tests\Support\Audit\RecordingAuditTrail;
