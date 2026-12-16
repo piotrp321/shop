@@ -220,7 +220,7 @@ cp -R "$payload" "$fake/payload-key"
 cp "$keyfile" "$fake/payload-key/sealed-secrets-key.yaml"
 run "$fake/payload-key"
 order="$(grep '^applied ' "$fake/log" | cut -d' ' -f2)"
-if [ "$status" -eq 0 ] && [ "$order" = "$(printf 'traefik.yaml\nargocd.yaml\nsealed-secrets-key.yaml\nsealed-secrets.yaml\nroot.yaml')" ]; then ok "with a backup the key is applied before the controller"; else fail "key order" "status $status: $order"; fi
+if [ "$status" -eq 0 ] && [ "$order" = "$(printf 'traefik.yaml\nargocd.yaml\nsealed-secrets-key.clean.yaml\nsealed-secrets.yaml\nroot.yaml')" ]; then ok "with a backup the key is applied before the controller"; else fail "key order" "status $status: $order"; fi
 if grep -q "$KEY_MATERIAL" "$fake/out" "$fake/log"; then fail "key printed" "the key material is in the output or the log"; else ok "the key material is not printed"; fi
 
 # --- the backup in the format of the command of the runbook (kind: List) ------------------------------------------
@@ -246,7 +246,7 @@ metadata:
   resourceVersion: ""
 YAML
 run "$fake/payload-list"
-if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.yaml' "$fake/log"; then ok "a backup in the format of the runbook (a List of Secrets) is accepted and applied"; else fail "list backup" "status $status: $(tail -n 3 "$fake/out")"; fi
+if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.clean.yaml' "$fake/log"; then ok "a backup in the format of the runbook (a List of Secrets) is accepted and applied"; else fail "list backup" "status $status: $(tail -n 3 "$fake/out")"; fi
 
 # --- a backup with the metadata of the old cluster is applied without it (a repeated run must not conflict) --------
 
@@ -267,7 +267,7 @@ data:
   tls.key: $KEY_MATERIAL
 YAML
 run "$fake/payload-meta"
-if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.yaml' "$fake/log" && ! grep -q '^stale-metadata' "$fake/log"; then ok "resourceVersion, uid and creationTimestamp of the backup are not applied"; else fail "stale metadata" "status $status: $(grep -E 'stale|applied sealed' "$fake/log")"; fi
+if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.clean.yaml' "$fake/log" && ! grep -q '^stale-metadata' "$fake/log"; then ok "resourceVersion, uid and creationTimestamp of the backup are not applied"; else fail "stale metadata" "status $status: $(grep -E 'stale|applied sealed' "$fake/log")"; fi
 
 # --- the certificate of the repository against the controller's, before the root ---------------------------------
 
