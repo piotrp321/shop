@@ -41,7 +41,7 @@ final readonly class StaffAccessCommand
 
             return Command::FAILURE;
         }
-        $io->success(\sprintf('staff access: %d role assignments, %d staff members with direct permissions', $total['roles'], $total['access']));
+        $io->success(\sprintf('staff access: %d role assignments, %d staff members with direct permissions, %d audit entries', $total['roles'], $total['access'], $total['audit']));
 
         return Command::SUCCESS;
     }
