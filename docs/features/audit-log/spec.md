@@ -1,7 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D3 przyjęte, D4–D7 czekają na właściciela;
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1–D4 przyjęte, D5–D7 czekają na właściciela;
 bez implementacji przed akceptacją.**
 
 ## Cel
@@ -110,11 +110,19 @@ w tamtym zgłoszeniu.
 
 - **Wynik** to zawsze „wykonano” (D2): odmowy (401, 403) i błędy walidacji niczego nie zmieniają; sygnały bezpieczeństwa
   z odmów należą do SA-19 (log `security`), poza tym epikiem.
-- **Dane osobowe klientów** (adres, e-mail, telefon, nazwa nabywcy, NIP osoby): w `before`/`after` zamiast wartości
-  znacznik `{"changed": true}`. Wartości zostają tylko w historii domeny (np. zamówienia), objętej retencją 30 dni
-  (`docs/features/privacy/spec.md`). Pola osobowe wskazuje deklaracja przy zasobie, a test sprawdza, że wpis zasobu
-  z polem osobowym nie zawiera jego wartości. Dane pracowników (nazwa aktora, e-mail konta personelu) nie są danymi
-  klienta i zostają.
+- **Zawartość wpisu (D4, przyjęta 2026-12-16).**
+  - Każdy typ zasobu ma jawną listę pól audytu (w kodzie przy zapisie wpisu); `before`/`after` zawiera tylko pola
+    z tej listy, które się zmieniły. Bez serializacji całych encji, rekordów ani treści żądań HTTP.
+  - Dane biznesowe (ceny, stany, statusy, rabaty, daty, uprawnienia, ustawienia) mają wartości przed i po.
+  - Dane osobowe klientów (imię i nazwisko, adres, e-mail, telefon, nabywca i NIP na fakturze, treść notatki
+    o kliencie) mają tylko znacznik zmiany pola `{"changed": true}`, bez wartości. Wartości zostają w historiach
+    biznesowych z ich obecną retencją i anonimizacją, których epik nie zmienia.
+  - Nigdy nie trafiają do wpisu: hasła, kody i sekrety TOTP, tokeny, klucze, dane płatnicze, podpisane adresy
+    pobierania, pełne treści żądań. Test każdego typu zasobu porównuje klucze wpisu z jego listą pól i odrzuca pole
+    osobowe klienta z wartością.
+  - Pracownik pozostaje rozpoznawalny po usunięciu albo zmianie konta: wpis trzyma `actor_id` (`sub`) i nazwę z chwili
+    zmiany, bez klucza obcego do Keycloaka ani tabel Backoffice. Nazwa pracownika i adres IP to też dane osobowe:
+    widzi je tylko posiadacz uprawnienia dziennika (D5) albo historii zasobu, a znikają razem z wpisem po roku.
 - Operacja zbiorcza to jeden wpis: zatwierdzenie importu (aktor zatwierdzający, typ, plik, `summary`), nie wpis na
   wiersz; zmiany wierszy mają swoje historie domeny (cena, stan).
 
@@ -144,16 +152,32 @@ w tamtym zgłoszeniu.
 - Kolumny ostatniego aktora (`updated_by_*`) i log `shop_settings_revised`/`staff_security_operation` zostają
   (bez refaktoryzacji kodu niezwiązanego), logi bezpieczeństwa TOTP dalej służą SA-19.
 
-### Skala i retencja
+### Skala i retencja (D4, przyjęta 2026-12-16)
 
-- Zapis: 500 pracowników (profil `server`), szacunek do 100 tys. wpisów na dobę, ok. 36 mln w roku. Jeden `INSERT` na
-  operację w istniejącej transakcji; operacje zbiorcze to jeden wpis.
-- Indeksy (keyset jak inne listy panelu): `(occurred_at, id)`, `(resource_type, resource_id, occurred_at, id)`,
-  `(actor_id, occurred_at, id)`. Lista bez `COUNT` ponad limit liczników panelu. Test planu pierwszej strony dla
-  każdego filtra (`RecordingConnection`).
-- Retencja (D4): polecenie `backoffice:audit-purge` usuwa wpisy starsze niż okres partiami po 10 000, dopisane do
-  istniejącego CronJoba retencji (`order-expiry.yaml`) i do compose. Bez partycjonowania: kasowanie partiami przy
-  100 tys. dziennie jest tanie; partycje to decyzja dopiero po pomiarze.
+- **Retencja:** każdy wpis 1 rok. Polecenie `backoffice:audit-purge` usuwa wpisy z `occurred_at` starszym niż rok
+  partiami po 10 000 (`DELETE … WHERE id IN (SELECT id … ORDER BY occurred_at LIMIT 10000)` po indeksie
+  `(occurred_at, id)`), każda partia w osobnej transakcji, do wyczerpania; powtórne i równoległe uruchomienie jest
+  bezpieczne. Wywołanie dopisane do istniejącego CronJoba retencji (`order-expiry.yaml`, obok
+  `ordering:anonymize-expired`) i jego testu (`infra/k8s/tests/test_jobs.py`). Zasady retencji historii biznesowych
+  bez zmian.
+- **Zapis:** jeden `INSERT` na operację w istniejącej transakcji; operacje masowe to jeden wpis (D1).
+- **Typy kolumn pod rozmiar:** `actor_id` i `correlation_id` jako `uuid`, `resource_id` jako tekst (część zasobów ma
+  klucz tekstowy, np. slug strony), `client_ip` jako `inet`, krótkie słowniki (`actor_type`, `resource_type`,
+  `action`, `permission`, `route`) jako tekst.
+- **Indeksy:** `(occurred_at, id)` (lista dziennika i retencja), `(resource_type, resource_id, occurred_at, id)`
+  (historia zasobu, historie roli i pracownika), `(actor_id, occurred_at, id)` (filtr aktora). Lista keyset bez
+  `COUNT` ponad limit liczników panelu; test planu pierwszej strony dla każdego filtra (`RecordingConnection`).
+- **Szacunek zajętości** (do potwierdzenia pomiarem w implementacji: 1 mln wpisów z generatora,
+  `pg_total_relation_size`):
+
+  | Wolumen | Wpisy w roku | Tabela (ok. 600 B/wiersz z TOAST) | Indeksy (ok. 50 + 85 + 60 B) | Razem |
+  |---|---|---|---|---|
+  | Realny dla demo, 500 pracowników × 20 zmian/dzień | 3,7 mln | ok. 2,2 GB | ok. 0,5 GB | ok. 2,7 GB |
+  | Górny, 500 × 200 zmian/dzień | 36,5 mln | ok. 22 GB | ok. 4,9 GB | ok. 27 GB |
+
+  Przy górnym wolumenie usuwanie to ok. 100 tys. wierszy dziennie (10 partii); autovacuum odzyskuje miejsce
+  w tabeli, więc rozmiar stabilizuje się na poziomie roku wpisów. Partycjonowanie, archiwizacja i osobny magazyn
+  dopiero przy wykazanej potrzebie (pomiar albo wolumen ponad górny szacunek).
 - Generator demo i seed tworzą wpisy (aktorzy według uprawnień jak w historiach RBAC).
 
 ### Odczyt
@@ -174,7 +198,7 @@ w tamtym zgłoszeniu.
 | D1 | Które operacje | A: każda zmiana danych z panelu (72 trasy minus jawne wyjątki), kompletność wymuszona testami; B: lista ryzykownych (ceny, promocje, kody, dostęp, zamówienia, usunięcia) | A | **przyjęta 2026-12-16: A** (zasady w „Zakres audytu (D1)”) |
 | D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | **przyjęta 2026-12-16: A** (zasady w „Zapis (D2)”) |
 | D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | **przyjęta 2026-12-16: A** (zasady w „Istniejące historie”) |
-| D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | czeka |
+| D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | **przyjęta 2026-12-16: znacznik, 1 rok** (zasady w „Wpis” i „Skala i retencja”) |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | czeka |
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | czeka |
 | D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | A: natywne zdarzenia Keycloaka realmu `backoffice` z wygasaniem, czytane w Keycloaku; B: poza epikiem | do ustalenia po D2–D6 | czeka |
@@ -187,9 +211,9 @@ w tamtym zgłoszeniu.
 | A2 | Udana trasa zapisu panelu bez wpisu przerywa test; lista wyjątków zgodna z routerem | listener kompletności, `AuditCoverageTest` |
 | A3 | Wpis ma aktora, uprawnienie, trasę, IP, `correlation_id`, zasób z etykietą, przed/po tylko zmienionych pól | testy funkcjonalne SA-20 (promocja 90 → 10 → usunięcie, kod 90 → 5) |
 | A4 | Usunięcie zasobu zostawia wpis z pełnym stanem przed i etykietą | j.w. + usunięcie eksportu i importu |
-| A5 | Wartości danych osobowych klientów nie trafiają do wpisu | test deklaracji pól osobowych |
+| A5 | Wpis zawiera tylko pola z listy typu zasobu; dane osobowe klientów tylko jako znacznik; żadnych sekretów, tokenów, danych płatniczych, podpisanych adresów | test list pól każdego typu zasobu |
 | A6 | Lista: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie | `AdminRouteAccessTest`, testy endpointu i planów |
-| A7 | Retencja usuwa wpisy starsze niż okres partiami; powtórne uruchomienie bezpieczne | test polecenia, `infra/k8s/tests/test_jobs.py` |
+| A7 | Retencja usuwa wpisy starsze niż rok partiami po indeksie; powtórne i równoległe uruchomienie bezpieczne | test polecenia, `infra/k8s/tests/test_jobs.py` |
 | A8 | Ekran panelu według Paces Minimal, klawiatura, stany, 375 px | Vitest, skill `qa`, zrzuty obok wzorca |
 
 ## Założenia do sprawdzenia przy implementacji
