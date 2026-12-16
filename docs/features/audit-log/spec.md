@@ -188,7 +188,7 @@ w tamtym zgłoszeniu.
   wpisu z różnicą przed/po.
 - Panel: ekran „Dziennik zmian” w sekcji System, lista według wzorca list Paces Minimal (filtry, `DateTimeCell`,
   stany loading/empty/error, 375 px) i okno szczegółów z tabelą pole/przed/po. Ekrany historii roli i pracownika
-  czytają ten sam endpoint z filtrem zasobu (D5).
+  czytają audyt własnymi endpointami z `staff.view` (D3), bez adresu IP.
 - Eksport (D6): typ `audit` w CSV-TRANSFER z filtrami listy (ten sam mechanizm, test kompletności eksportu).
 
 ## Decyzje właściciela
