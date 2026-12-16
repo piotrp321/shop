@@ -361,9 +361,8 @@ final class Order
         if ([] === $changes) {
             return false;
         }
-        // Another mailbox, not another spelling: the case of the letters alone keeps the token (E10).
-        $newAddress = $this->owner->isGuest()
-            && mb_strtolower($this->contact->email()->toString()) !== mb_strtolower($contact->email()->toString());
+        // Another mailbox, not another spelling of its domain: that alone keeps the token (E10).
+        $newAddress = $this->owner->isGuest() && !$this->contact->email()->sameMailboxAs($contact->email());
         if ($newAddress && !$this->emailChangeable()) {
             throw InvalidOrderDetails::guestEmailBeforePayment();
         }

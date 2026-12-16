@@ -250,7 +250,7 @@ const crumbs = computed(() => [
                   v-if="field.key === 'email' && !view.emailChangeable"
                   #hint
                 >
-                  <span data-testid="email-locked-hint">E-mail zamówienia gościa poprawisz po jego opłaceniu: gość płaci linkiem wysłanym na obecny adres.</span>
+                  <span data-testid="email-locked-hint">E-mail zamówienia gościa możesz poprawić po jego opłaceniu.</span>
                 </template>
               </FormField>
             </div>
