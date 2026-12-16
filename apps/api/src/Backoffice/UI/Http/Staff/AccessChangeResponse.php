@@ -23,7 +23,7 @@ final readonly class AccessChangeResponse
         public string $actorId,
         #[OA\Property(description: 'Their name at the time of the change.')]
         public string $actorName,
-        #[OA\Property(enum: [AccessChange::ROLE_CREATED, AccessChange::ROLE_CHANGED, AccessChange::ROLE_DELETED, AccessChange::MEMBER_ADDED, AccessChange::MEMBER_REMOVED, AccessChange::ACCESS_CHANGED])]
+        #[OA\Property(enum: [AccessChange::ROLE_CREATED, AccessChange::ROLE_CHANGED, AccessChange::ROLE_DELETED, AccessChange::MEMBER_ADDED, AccessChange::MEMBER_REMOVED, AccessChange::ACCESS_CHANGED, AccessChange::ACCOUNT_CREATED, AccessChange::ACCOUNT_UPDATED, AccessChange::ACCOUNT_DEACTIVATED, AccessChange::ACCOUNT_ACTIVATED, AccessChange::INVITATION_SENT])]
         public string $action,
         #[OA\Property(type: 'object', nullable: true, additionalProperties: true)]
         public ?array $before,

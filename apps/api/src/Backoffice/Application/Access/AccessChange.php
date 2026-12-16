@@ -18,6 +18,11 @@ final readonly class AccessChange
     public const string MEMBER_ADDED = 'member_added';
     public const string MEMBER_REMOVED = 'member_removed';
     public const string ACCESS_CHANGED = 'access_changed';
+    public const string ACCOUNT_CREATED = 'account_created';
+    public const string ACCOUNT_UPDATED = 'account_updated';
+    public const string ACCOUNT_DEACTIVATED = 'account_deactivated';
+    public const string ACCOUNT_ACTIVATED = 'account_activated';
+    public const string INVITATION_SENT = 'invitation_sent';
 
     /**
      * @param array<string, mixed>|null $before

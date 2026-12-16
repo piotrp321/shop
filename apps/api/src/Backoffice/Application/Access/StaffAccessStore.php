@@ -52,6 +52,11 @@ interface StaffAccessStore
     public function record(AccessChange $change): void;
 
     /**
+     * The oldest change of the subject with the action, if any.
+     */
+    public function firstChange(string $subjectType, string $subjectId, string $action): ?AccessChange;
+
+    /**
      * The newest changes of the subject, older than the cursor (the id of the last one seen).
      *
      * @return list<AccessChange>

@@ -177,6 +177,21 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         ], ['occurred_at' => Types::DATETIMETZ_IMMUTABLE]);
     }
 
+    public function firstChange(string $subjectType, string $subjectId, string $action): ?AccessChange
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.subject_type, c.subject_id, c.action,
+                    c.before::text AS before, c.after::text AS after
+               FROM backoffice_access_change c
+              WHERE c.subject_type = :type AND c.subject_id = :subject AND c.action = :action
+              ORDER BY c.occurred_at, c.id
+              LIMIT 1',
+            ['type' => $subjectType, 'subject' => $subjectId, 'action' => $action],
+        );
+
+        return false === $row ? null : self::toChange($row);
+    }
+
     public function history(string $subjectType, string $subjectId, ?string $before, int $limit): array
     {
         $rows = $this->connection->fetchAllAssociative(
@@ -193,22 +208,28 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
             ['limit' => Types::INTEGER],
         );
 
-        return array_map(static function (array $row): AccessChange {
-            \assert(\is_string($row['id']) && \is_string($row['occurred_at']) && \is_string($row['actor_id']) && \is_string($row['actor_name'])
-                && \is_string($row['subject_type']) && \is_string($row['subject_id']) && \is_string($row['action']));
+        return array_map(self::toChange(...), $rows);
+    }
 
-            return new AccessChange(
-                $row['id'],
-                new \DateTimeImmutable($row['occurred_at']),
-                $row['actor_id'],
-                $row['actor_name'],
-                $row['subject_type'],
-                $row['subject_id'],
-                $row['action'],
-                self::object($row['before']),
-                self::object($row['after']),
-            );
-        }, $rows);
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function toChange(array $row): AccessChange
+    {
+        \assert(\is_string($row['id']) && \is_string($row['occurred_at']) && \is_string($row['actor_id']) && \is_string($row['actor_name'])
+            && \is_string($row['subject_type']) && \is_string($row['subject_id']) && \is_string($row['action']));
+
+        return new AccessChange(
+            $row['id'],
+            new \DateTimeImmutable($row['occurred_at']),
+            $row['actor_id'],
+            $row['actor_name'],
+            $row['subject_type'],
+            $row['subject_id'],
+            $row['action'],
+            self::object($row['before']),
+            self::object($row['after']),
+        );
     }
 
     private function bumpAccess(string $staffId, \DateTimeImmutable $at): void

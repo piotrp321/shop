@@ -83,19 +83,19 @@ uprawnienie. Keycloak odpowiada za tożsamość (konto, logowanie, hasło, TOTP,
 
 ### Reguła przewagi (eskalacja)
 
-Aktor (pracownik z `staff.roles.manage` albo `staff.security.manage`) zmienia rolę albo pracownika tylko wtedy, gdy
+Aktor (pracownik z `staff.roles.manage`, `staff.security.manage` albo `staff.accounts.manage`) zmienia rolę albo pracownika tylko wtedy, gdy
 ma **przewagę**:
 
 - **rola:** uprawnienia roli przed zmianą i po niej ⊆ uprawnienia efektywne aktora. Dotyczy tworzenia, edycji,
   usunięcia, dodania i odebrania członka;
 - **pracownik:** cel nie jest superadministratorem, nie jest samym aktorem, a jego uprawnienia efektywne przed zmianą
   i po niej ⊆ uprawnienia efektywne aktora. Dotyczy przypisań ról, uprawnień indywidualnych, resetu TOTP i zwolnienia
-  z TOTP (a w STAFF-ADMIN zmiany e-maila, aktywacji i zaproszeń).
+  z TOTP oraz operacji na koncie (`docs/features/staff-admin/spec.md`: edycja, aktywacja, dezaktywacja, zaproszenie).
 
 Superadministrator ma przewagę zawsze, poza własnym kontem i innym superadministratorem: nikt nie zmienia swoich ról,
 uprawnień ani TOTP z panelu. Konto superadministratora panel tylko pokazuje. Brak przewagi daje 403 (odmowa operacji
 TOTP zapisuje się w dzienniku bezpieczeństwa jako `failed`). Odpowiedzi ról i dostępu pracownika mają flagę
-`canManage`, a lista i karta pracownika flagi `canManageSecurity` i `canManageAccess`; panel stosuje je do
+`canManage`, a lista i karta pracownika flagi `canManageSecurity`, `canManageAccess` i `canManageAccount`; panel stosuje je do
 przycisków. Reguła wyklucza nadanie sobie i innym uprawnień, których aktor nie ma, oraz przejęcie konta o szerszym
 dostępie przez reset TOTP. Zasady logowania (`PUT /settings/login`) to globalna operacja z samym
 `staff.security.manage`.
@@ -163,6 +163,7 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `system.delivery_methods.manage` | Metody dostawy: dodawanie, edycja | `system.delivery_methods.view` | A |
 | `system.transfers.view_all` | Eksporty i importy innych pracowników (w typach, do których ma uprawnienie) | | A |
 | `staff.view` | Pracownicy, role i członkowie, historia zmian dostępu: podgląd | | A |
+| `staff.accounts.manage` | Konta pracowników: zakładanie, edycja, aktywacja, dezaktywacja, zaproszenia | `staff.view` | A |
 | `staff.roles.manage` | Role, przypisania, uprawnienia indywidualne | `staff.view` | A |
 | `staff.security.manage` | TOTP pracowników, zasady logowania | `staff.view` | A |
 
@@ -197,7 +198,10 @@ cudzym modułem: promocje nie wymagają zmiany katalogu ani cen. Role domyślne 
 - `GET /roles/{id}/history`, `GET /staff/{id}/history` (`staff.view`): zmiany od najnowszej, po 20, kursor `before`
   (id ostatniej zmiany strony, `nextCursor`).
 - `GET /staff`, `GET /staff/{id}` (`staff.view`): konta z Keycloaka; zamiast ról realmu mają `superAdmin` i `roles`
-  (`[{id, name}]`) z jednego zapytania dla całej strony oraz `canManageSecurity` i `canManageAccess`.
+  (`[{id, name}]`) z jednego zapytania dla całej strony, `avatar` oraz `canManageSecurity`, `canManageAccess`
+  i `canManageAccount`; lista ma filtry i sortowanie (`docs/features/staff-admin/spec.md`).
+- Konta pracowników (`staff.accounts.manage`): `POST /staff`, `PUT /staff/{id}`, `POST /staff/{id}/deactivate`,
+  `/activate`, `/invitation` (`docs/features/staff-admin/spec.md`).
 - Operacje TOTP pracownika (`staff.security.manage`) i zasady logowania (`GET`/`PUT /settings/login`,
   `staff.security.manage`).
 - Odpowiedzi z akcjami mają flagi możliwości liczone w API. Panel nie zna reguł: ukrywa to, czego `/me`

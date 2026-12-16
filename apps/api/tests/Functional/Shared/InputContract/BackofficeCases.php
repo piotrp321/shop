@@ -8,6 +8,7 @@ use App\Backoffice\Application\Export\ExportListCursor;
 use App\Backoffice\UI\Http\Export\ExportListQuery;
 use App\Backoffice\UI\Http\Notification\NotificationListQuery;
 use App\Backoffice\UI\Http\Staff\AccessBodyRules;
+use App\Backoffice\UI\Http\Staff\StaffAccountListQuery;
 use App\Backoffice\UI\Http\Staff\StaffListQuery;
 use Symfony\Component\Uid\Uuid;
 
@@ -38,6 +39,22 @@ final class BackofficeCases
                 yield InputCase::query(self::STAFF, $staff, $fixture, $parameter, $parameter.$invalid, $parameter.'='.$max, $parameter.$invalid, [[$parameter, $title]]);
             }
         }
+
+        // Closed lists of the filters and the order; the role is a lowercase UUID (an unknown one is an empty page).
+        $closed = [
+            'roleId' => ['roleId=b3a51c6e-0000-4000-8000-000000000000', StaffAccountListQuery::BAD_ROLE, ['=', '=abc', '=B3A51C6E-0000-4000-8000-000000000000']],
+            'status' => ['status=inactive', StaffAccountListQuery::BAD_STATUS, ['=', '=disabled', '=Active']],
+            'totp' => ['totp=exempt', StaffAccountListQuery::BAD_TOTP, ['=', '=yes', '=Missing']],
+            'sort' => ['sort=-username', StaffAccountListQuery::BAD_SORT, ['=', '=email', '=lastname']],
+        ];
+        foreach ($closed as $parameter => [$valid, $title, $invalids]) {
+            yield ValidatorRows::ofAnotherKind(self::STAFF, $staff, $fixture, $parameter, $valid, $title);
+            foreach ($invalids as $invalid) {
+                yield InputCase::query(self::STAFF, $staff, $fixture, $parameter, $parameter.$invalid, $valid, $parameter.$invalid, [[$parameter, $title]]);
+            }
+        }
+        yield from IdempotencyKeyRows::of('POST /api/v1/admin/staff', $staff, $fixture,
+            '{"username":"jan.nowak","firstName":"Jan","lastName":"Nowak","email":"jan.nowak@example.com","roleIds":[],"permissions":[]}');
 
         yield from self::roles($staff);
 

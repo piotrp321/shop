@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Backoffice\Infrastructure\Staff;
 
 use App\Backoffice\Application\Port\StaffAccounts;
+use App\Backoffice\Application\Staff\NewStaffAccount;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
-use App\Backoffice\Application\Staff\StaffAccountPage;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffEmailTaken;
 use App\Backoffice\Application\Staff\StaffPerson;
+use App\Backoffice\Application\Staff\StaffUsernameTaken;
 use App\Backoffice\Infrastructure\Security\StaffUser;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -26,6 +28,9 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
     public const string EXEMPT_ROLE = 'totp-exempt';
     public const string TEST_GROUP = 'panel-test-accounts';
     private const string CONFIGURE_TOTP = 'CONFIGURE_TOTP';
+    private const string UPDATE_PASSWORD = 'UPDATE_PASSWORD';
+    /** The link of an invitation is valid 12 hours, as that of create-admin. */
+    private const int INVITATION_LIFESPAN = 43200;
     /** More than the group may have: the Job keycloak-config keeps it to the four test accounts. */
     private const int TEST_GROUP_MAX = 100;
     /** The accounts of the realm are read in pages of this size. */
@@ -36,28 +41,111 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
     ) {
     }
 
-    public function page(?string $search, int $first, int $max): StaffAccountPage
+    public function all(): array
     {
-        // Keycloak matches the start of a word unless the search is *infix*; its operators * and " are no part of a search.
-        $search = null === $search ? '' : str_replace(['*', '"'], '', $search);
-        $filter = '' === $search ? [] : ['search' => '*'.$search.'*'];
-        [$users, $total] = $this->api->readAll([
-            $this->api->send('GET', '/users', ['query' => [...$filter, 'briefRepresentation' => 'false', 'first' => $first, 'max' => $max]]),
-            $this->api->send('GET', '/users/count', ['query' => $filter]),
-        ]);
-        if (!\is_int($total)) {
-            throw new StaffDirectoryUnavailable('Keycloak gave no count of the accounts.');
+        [$total, $superAdmins, $exempt, $tests] = [
+            $this->api->call('GET', '/users/count'),
+            $this->superAdminIds(),
+            $this->holdersOf(self::EXEMPT_ROLE),
+            $this->testAccountIds(),
+        ];
+        \is_int($total) || throw new StaffDirectoryUnavailable('Keycloak gave no count of the accounts.');
+        // One request per page of 100, sent together; an account created meanwhile may be missed, one removed skipped.
+        $pages = [];
+        for ($first = 0; $first <= $total; $first += self::PAGE) {
+            $pages[] = $this->api->send('GET', '/users', ['query' => ['briefRepresentation' => 'false', 'first' => $first, 'max' => self::PAGE]]);
         }
-        $users = self::list($users);
-        $roles = $this->api->readAll(array_map(fn (array $user): ResponseInterface => $this->sendRolesOf(self::id($user)), $users));
-        $tests = $this->testAccountIds();
-
-        $items = [];
-        foreach ($users as $i => $user) {
-            $items[] = self::account($user, self::list($roles[$i]), $tests);
+        $accounts = [];
+        foreach ($this->api->readAll($pages) as $users) {
+            foreach (self::list($users) as $user) {
+                $id = self::id($user);
+                if (isset($accounts[$id]) || str_starts_with(self::text($user['username'] ?? null) ?? '', 'service-account-')) {
+                    continue;
+                }
+                $roles = [];
+                \in_array($id, $superAdmins, true) && $roles[] = ['name' => StaffUser::SUPER_ADMIN_REALM_ROLE];
+                \in_array($id, $exempt, true) && $roles[] = ['name' => self::EXEMPT_ROLE];
+                $accounts[$id] = self::account($user, $roles, $tests);
+            }
         }
 
-        return new StaffAccountPage($items, $total);
+        return array_values($accounts);
+    }
+
+    public function idByUsername(string $username): ?string
+    {
+        return $this->idBy('username', $username);
+    }
+
+    public function idByEmail(string $email): ?string
+    {
+        return $this->idBy('email', $email);
+    }
+
+    public function create(NewStaffAccount $account): void
+    {
+        // The only way Keycloak takes an id from outside; FAIL: a taken id, username or address refuses the whole import.
+        $response = $this->api->send('POST', '/partialImport', ['json' => [
+            'ifResourceExists' => 'FAIL',
+            'users' => [[
+                'id' => $account->id,
+                'username' => $account->username,
+                'firstName' => $account->firstName,
+                'lastName' => $account->lastName,
+                'email' => $account->email,
+                'enabled' => true,
+                'emailVerified' => false,
+                'requiredActions' => [self::UPDATE_PASSWORD],
+            ]],
+        ]]);
+        try {
+            $this->api->read($response);
+        } catch (StaffDirectoryUnavailable $e) {
+            // A conflict (409, or 500 for the address alone) is told by what holds the username or the address now.
+            null !== $this->idByUsername($account->username) && throw new StaffUsernameTaken();
+            null !== $this->idByEmail($account->email) && throw new StaffEmailTaken();
+
+            throw $e;
+        }
+    }
+
+    public function update(string $id, string $firstName, string $lastName, ?string $email): void
+    {
+        $user = $this->staffAccount($id);
+        $before = self::text($user['email'] ?? null);
+        $user['firstName'] = $firstName;
+        $user['lastName'] = $lastName;
+        // An empty address removes it; a changed one is no longer verified.
+        $user['email'] = $email ?? '';
+        if ($before !== $email) {
+            $user['emailVerified'] = false;
+        }
+        try {
+            $this->api->call('PUT', '/users/'.self::path($id), ['json' => $user], self::notFound(...));
+        } catch (StaffDirectoryUnavailable $e) {
+            null !== $email && !\in_array($this->idByEmail($email), [null, $id], true) && throw new StaffEmailTaken();
+
+            throw $e;
+        }
+    }
+
+    public function setEnabled(string $id, bool $enabled): void
+    {
+        $user = $this->staffAccount($id);
+        if ((true === ($user['enabled'] ?? null)) === $enabled) {
+            return;
+        }
+        $user['enabled'] = $enabled;
+        $this->api->call('PUT', '/users/'.self::path($id), ['json' => $user], self::notFound(...));
+    }
+
+    public function sendInvitation(string $id): void
+    {
+        $this->staffAccount($id);
+        $this->api->call('PUT', '/users/'.self::path($id).'/execute-actions-email', [
+            'query' => ['lifespan' => self::INVITATION_LIFESPAN],
+            'json' => [self::UPDATE_PASSWORD],
+        ], self::notFound(...));
     }
 
     public function find(string $id): StaffAccount
@@ -98,17 +186,7 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
 
     public function superAdminIds(): array
     {
-        $ids = [];
-        $first = 0;
-        do {
-            $users = self::list($this->api->call('GET', '/roles/'.StaffUser::SUPER_ADMIN_REALM_ROLE.'/users', ['query' => ['briefRepresentation' => 'true', 'first' => $first, 'max' => self::PAGE]]));
-            foreach ($users as $user) {
-                $ids[] = self::id($user);
-            }
-            $first += self::PAGE;
-        } while (self::PAGE === \count($users));
-
-        return $ids;
+        return $this->holdersOf(StaffUser::SUPER_ADMIN_REALM_ROLE);
     }
 
     public function grantTotpExemption(string $id): void
@@ -192,6 +270,39 @@ final readonly class KeycloakStaffAccounts implements StaffAccounts
         // Keycloak names the user of a client's service account service-account-<client> (and leaves it out of a search), but
         // the representation of one account does not say it is one.
         return str_starts_with(self::text($user['username'] ?? null) ?? '', 'service-account-') ? self::notFound() : $user;
+    }
+
+    /**
+     * The ids of the accounts the realm role is given directly (the Job keycloak-config keeps admin and totp-exempt out
+     * of composite roles and groups, so direct is effective).
+     *
+     * @return list<string>
+     */
+    private function holdersOf(string $role): array
+    {
+        $ids = [];
+        $first = 0;
+        do {
+            $users = self::list($this->api->call('GET', '/roles/'.rawurlencode($role).'/users', ['query' => ['briefRepresentation' => 'true', 'first' => $first, 'max' => self::PAGE]]));
+            foreach ($users as $user) {
+                $ids[] = self::id($user);
+            }
+            $first += self::PAGE;
+        } while (self::PAGE === \count($users));
+
+        return $ids;
+    }
+
+    private function idBy(string $field, string $value): ?string
+    {
+        $users = self::list($this->api->call('GET', '/users', ['query' => [$field => $value, 'exact' => 'true', 'briefRepresentation' => 'true']]));
+        foreach ($users as $user) {
+            if (mb_strtolower(self::text($user[$field] ?? null) ?? '') === mb_strtolower($value)) {
+                return self::id($user);
+            }
+        }
+
+        return null;
     }
 
     private function sendRolesOf(string $id): ResponseInterface

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\Infrastructure\Profile;
 
 use App\Backoffice\Application\Profile\StaffProfiles;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 
@@ -20,6 +21,24 @@ final readonly class DbalStaffProfiles implements StaffProfiles
         $key = $this->connection->fetchOne('SELECT avatar_key FROM backoffice_staff_profile WHERE staff_id = ?', [$staffId]);
 
         return \is_string($key) ? $key : null;
+    }
+
+    public function avatarKeys(array $staffIds): array
+    {
+        if ([] === $staffIds) {
+            return [];
+        }
+        $keys = [];
+        $rows = $this->connection->fetchAllKeyValue(
+            'SELECT staff_id, avatar_key FROM backoffice_staff_profile WHERE staff_id IN (?) AND avatar_key IS NOT NULL',
+            [$staffIds],
+            [ArrayParameterType::STRING],
+        );
+        foreach ($rows as $id => $key) {
+            \is_string($key) && $keys[(string) $id] = $key;
+        }
+
+        return $keys;
     }
 
     public function setAvatar(string $staffId, ?string $avatarKey, \DateTimeImmutable $now): void
