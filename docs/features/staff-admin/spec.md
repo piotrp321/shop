@@ -62,7 +62,9 @@ decyzja właściciela z 2026-12-16).
   (`staff.accounts.manage`, przewaga): konto po operacji; powtórzenie (de)aktywacji niczego nie zmienia.
 - `GET /staff`: parametry `q`, `roleId`, `status` (`active`|`inactive`), `totp` (`configured`|`missing`|`exempt`),
   `sort` (`lastName`|`-lastName`|`username`|`-username`, domyślnie `lastName`), `page`, `perPage`.
-- `StaffAccountResponse` dostaje `avatar` (adres miniatury z profilu albo `null`) i `canManageAccount`.
+- `StaffAccountResponse` dostaje `avatar` (adres miniatury z profilu albo `null`) i `canManageAccount`. Flagi
+  `canManageAccount`, `canManageAccess`, `canManageSecurity` konta i `canManage` dostępu są fałszywe dla konta
+  z nieukończonym tworzeniem (jedno zapytanie o znaczniki na stronę listy), bo jego operacje dają 404.
 - Kody: 400 zły parametr listy albo brak lub zły `Idempotency-Key`, 403 brak uprawnienia albo przewagi, 404 nieznane
   konto, 409 login albo e-mail zajęty, ten sam klucz z inną treścią (bez danych konta), konto nieaktywne albo bez
   e-maila przy zaproszeniu, 422 błędne pole, 503 Keycloak albo poczta nie odpowiada (ponowienie jest bezpieczne).
@@ -124,16 +126,18 @@ Job `keycloak-config` i chart się nie zmieniają.
 
 - Edycja: odczyt pełnej reprezentacji, zmiana `firstName`, `lastName`, `email` (zmiana adresu ustawia
   `emailVerified: false`), zapis całości; adres zajęty → 409.
-- Dezaktywacja: `enabled=false`, potem `POST /users/{id}/logout` (także przy koncie już wyłączonym). Aktywacja:
-  `enabled=true`. Wiersz historii powstaje, gdy zmienia się stan w Keycloaku albo ostatni zapisany w historii (konto
-  bez wpisu jest aktywne): po udanym `enabled=false` i nieudanym wylogowaniu transakcja z historią się wycofuje,
-  a ponowienie kończy sesje i zapisuje dezaktywację raz. Konto wyłączone poza panelem, bez wpisu, dostaje przy pierwszej
+- Dezaktywacja: dwie komendy, każda we własnej transakcji. `ChangeStaffAccountStatus` ustawia `enabled=false`
+  i zapisuje historię; po jej zatwierdzeniu `EndStaffAccountSessions` woła `POST /users/{id}/logout` (także przy koncie
+  już wyłączonym). Nieudane wylogowanie daje 503, ale wpis dezaktywacji zostaje bez ponowienia; ponowienie kończy sesje
+  bez drugiego wpisu. Aktywacja: `enabled=true`. Wiersz historii powstaje, gdy zmienia się stan w Keycloaku albo
+  ostatni zapisany w historii (konto bez wpisu jest aktywne), więc zmiana w Keycloaku, po której transakcja się nie
+  zatwierdziła, trafia do historii przy ponowieniu. Konto wyłączone poza panelem, bez wpisu, dostaje przy pierwszej
   dezaktywacji z panelu wpis `account_deactivated`.
 - Zaproszenie ponownie: `execute-actions-email` (`UPDATE_PASSWORD`, 12 h). Konto z hasłem dostaje ten sam link, który
   ustawia nowe hasło.
 - Każda operacja: `StaffDominance::assert(aktor, cel, staff.accounts.manage)` (pod blokadą zmian dostępu: znacznik
   tworzenia, odczyt konta z Keycloaka i przewaga), potem Keycloak, potem wiersz historii w tej samej transakcji; wpis `StaffSecurityLog`
-  (`create_account`, `update_account`, `deactivate_account`, `activate_account`, `send_invitation`).
+  (`create_account`, `update_account`, `deactivate_account`, `end_sessions`, `activate_account`, `send_invitation`).
 - Historia: `account_created` (`after`: role i uprawnienia), `account_updated` (`after.fields`: nazwy zmienionych pól),
   `account_deactivated`, `account_activated`, `invitation_sent`; bez imion, nazwisk i adresów (D1).
 

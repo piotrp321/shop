@@ -77,6 +77,15 @@ interface StaffAccessStore
      */
     public function creationPending(string $staffId): bool;
 
+    /**
+     * Of the given accounts, those whose creation through the panel is not completed (one query for a page).
+     *
+     * @param list<string> $staffIds
+     *
+     * @return array<string, true> by id
+     */
+    public function pendingCreations(array $staffIds): array;
+
     public function completeCreation(string $staffId, \DateTimeImmutable $at): void;
 
     /**

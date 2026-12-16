@@ -216,6 +216,33 @@ final class StaffAccountEndpointsTest extends WebTestCase
     }
 
     /**
+     * The panel offers no operation on an account whose creation is not completed: the flags of the list, the card and
+     * the access are false, as the operations answer 404.
+     */
+    public function testTheFlagsOfAnUnfinishedAccountOfferNoOperation(): void
+    {
+        $this->directory->failOn('sendInvitation');
+        $this->create(self::body());
+        self::assertResponseStatusCodeSame(503);
+        $id = $this->idByUsername('jan.nowak');
+        $this->directory->failOn(null);
+        $flags = ['canManageSecurity' => false, 'canManageAccess' => false, 'canManageAccount' => false];
+
+        $this->send('GET', '/api/v1/admin/staff/'.$id);
+        self::assertSame($flags, array_intersect_key($this->json(), $flags));
+        $this->send('GET', '/api/v1/admin/staff?q=jan.nowak');
+        self::assertSame([$flags], array_map(static fn (array $row): array => array_intersect_key($row, $flags), $this->rows('items')));
+        $this->send('GET', '/api/v1/admin/staff/'.$id.'/access');
+        self::assertFalse($this->json()['canManage']);
+
+        $this->create(self::body());
+        $this->send('GET', '/api/v1/admin/staff/'.$id);
+        self::assertSame(['canManageSecurity' => true, 'canManageAccess' => true, 'canManageAccount' => true], array_intersect_key($this->json(), $flags), 'Completed.');
+        $this->send('GET', '/api/v1/admin/staff/'.$id.'/access');
+        self::assertTrue($this->json()['canManage']);
+    }
+
+    /**
      * The retry of an unfinished creation checks the rules of giving access again, under the lock: a creator who lost
      * staff.roles.manage meanwhile gives nothing.
      */
@@ -239,15 +266,17 @@ final class StaffAccountEndpointsTest extends WebTestCase
     }
 
     /**
-     * Keycloak disabled the account, the logout failed and the transaction with the history rolled back: the retry
-     * ends the sessions and records the deactivation once.
+     * Keycloak disabled the account and the logout failed: the deactivation is in the history without a retry, and a
+     * retry ends the sessions without a second entry.
      */
-    public function testARetryAfterAFailedLogoutRecordsTheDeactivationOnce(): void
+    public function testAFailedLogoutKeepsTheDeactivationInTheHistoryAndTheRetryEndsTheSessions(): void
     {
         $this->directory->failOn('endSessionsOf');
         $this->send('POST', '/api/v1/admin/staff/'.self::ANNA.'/deactivate');
         self::assertResponseStatusCodeSame(503);
         $this->directory->failOn(null);
+        $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/history');
+        self::assertSame(['account_deactivated'], array_column($this->rows('items'), 'action'), 'Kept without a retry.');
 
         $this->send('POST', '/api/v1/admin/staff/'.self::ANNA.'/deactivate');
         self::assertResponseStatusCodeSame(200);
@@ -332,15 +361,15 @@ final class StaffAccountEndpointsTest extends WebTestCase
         self::assertTrue($this->json()['enabled']);
 
         self::assertSame([
-            'find', 'setEnabled '.self::ANNA.' false', 'endSessionsOf '.self::ANNA, 'find',
-            'find', 'setEnabled '.self::ANNA.' false', 'endSessionsOf '.self::ANNA, 'find',
+            'find', 'setEnabled '.self::ANNA.' false', 'find', 'endSessionsOf '.self::ANNA, 'find',
+            'find', 'setEnabled '.self::ANNA.' false', 'find', 'endSessionsOf '.self::ANNA, 'find',
             'find', 'setEnabled '.self::ANNA.' true', 'find',
         ], $this->directory->calls);
         $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/history');
         self::assertSame(['account_activated', 'account_deactivated'], array_column($this->rows('items'), 'action'));
         $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/access');
         self::assertSame([DefaultStaffRoles::CUSTOMER_SERVICE], array_column($this->rows('roles'), 'id'));
-        self::assertSame(['deactivate_account', 'deactivate_account', 'activate_account'], array_column($this->operations(), 'operation'));
+        self::assertSame(['deactivate_account', 'end_sessions', 'deactivate_account', 'end_sessions', 'activate_account'], array_column($this->operations(), 'operation'));
     }
 
     public function testTheInvitationGoesToAnActiveAccountWithAnAddressOnly(): void

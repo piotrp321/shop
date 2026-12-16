@@ -6,6 +6,7 @@ namespace App\Backoffice\Application\Staff;
 
 use App\Backoffice\Application\Access\AccessActor;
 use App\Backoffice\Application\Access\AccessRules;
+use App\Backoffice\Application\Access\StaffAccessStore;
 use App\Backoffice\Application\Profile\AvatarImages;
 use App\Backoffice\Application\Profile\StaffProfiles;
 use App\Backoffice\Application\Security\PermissionCatalog;
@@ -13,8 +14,9 @@ use App\Backoffice\Application\Security\StaffPermissionSet;
 use App\Backoffice\Application\Security\StaffPermissionsSource;
 
 /**
- * The accounts of a page with their roles, their avatars and the flags of the actor, from one query of the permissions
- * and one of the avatars for the whole page.
+ * The accounts of a page with their roles, their avatars and the flags of the actor, from one query of the permissions,
+ * one of the avatars and one of the unfinished creations for the whole page. An account whose creation is not completed
+ * takes no operation of the actor (docs/features/staff-admin/spec.md, "Zakładanie konta").
  */
 final readonly class StaffAccountViews
 {
@@ -22,6 +24,7 @@ final readonly class StaffAccountViews
         private StaffPermissionsSource $permissions,
         private StaffProfiles $profiles,
         private AvatarImages $avatars,
+        private StaffAccessStore $store,
     ) {
     }
 
@@ -36,10 +39,11 @@ final readonly class StaffAccountViews
         $ids = array_map(static fn (StaffAccount $account): string => $account->id, $accounts);
         $sets ??= $this->permissions->ofMany($ids);
         $avatarKeys = [] === $ids ? [] : $this->profiles->avatarKeys($ids);
+        $pending = $this->store->pendingCreations($ids);
 
-        return array_map(function (StaffAccount $account) use ($sets, $avatarKeys, $actor): StaffAccountView {
+        return array_map(function (StaffAccount $account) use ($sets, $avatarKeys, $pending, $actor): StaffAccountView {
             $set = $sets[$account->id] ?? StaffPermissionSet::none();
-            $dominates = AccessRules::canManageStaff($actor, $account->id, $account->superAdmin, $set->permissions);
+            $dominates = !isset($pending[$account->id]) && AccessRules::canManageStaff($actor, $account->id, $account->superAdmin, $set->permissions);
             $avatarKey = $avatarKeys[$account->id] ?? null;
 
             return new StaffAccountView(

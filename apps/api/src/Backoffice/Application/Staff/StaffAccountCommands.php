@@ -112,17 +112,23 @@ final readonly class StaffAccountCommands
         $this->log->record($command->actor->id, $operation, $command->staffId, function () use ($command): void {
             $account = $this->dominance->assert($command->actor, $command->staffId, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
             $this->accounts->setEnabled($command->staffId, $command->active);
-            if (!$command->active) {
-                // Also when it was disabled already: a retry after a failure of the logout ends the sessions.
-                $this->accounts->endSessionsOf($command->staffId);
-            }
-            // The history says what was recorded (an account starts active): after a failed logout Keycloak has the
-            // account disabled, the history not, and the retry records the deactivation once.
+            // The sessions end in EndStaffAccountSessions, after this transaction. The history says what was recorded
+            // (an account starts active): when Keycloak changed and the transaction did not commit, the retry records
+            // the change once.
             $last = $this->store->lastChange(AccessChange::STAFF, $command->staffId, [AccessChange::ACCOUNT_ACTIVATED, AccessChange::ACCOUNT_DEACTIVATED]);
             $recorded = null === $last || AccessChange::ACCOUNT_ACTIVATED === $last->action;
             if ($account->enabled !== $command->active || $recorded !== $command->active) {
                 $this->record($command->actor, $command->staffId, $command->active ? AccessChange::ACCOUNT_ACTIVATED : AccessChange::ACCOUNT_DEACTIVATED, null);
             }
+        });
+    }
+
+    #[AsMessageHandler(bus: 'command.bus')]
+    public function endSessions(EndStaffAccountSessions $command): void
+    {
+        $this->log->record($command->actor->id, 'end_sessions', $command->staffId, function () use ($command): void {
+            $this->dominance->assert($command->actor, $command->staffId, PermissionCatalog::STAFF_ACCOUNTS_MANAGE);
+            $this->accounts->endSessionsOf($command->staffId);
         });
     }
 

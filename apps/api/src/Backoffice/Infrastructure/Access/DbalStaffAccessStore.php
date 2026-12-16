@@ -217,6 +217,20 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         return false !== $this->connection->fetchOne('SELECT 1 FROM backoffice_staff_creation WHERE staff_id = ? AND completed_at IS NULL', [$staffId]);
     }
 
+    public function pendingCreations(array $staffIds): array
+    {
+        if ([] === $staffIds) {
+            return [];
+        }
+        $ids = $this->connection->fetchFirstColumn(
+            'SELECT staff_id FROM backoffice_staff_creation WHERE staff_id IN (:ids) AND completed_at IS NULL',
+            ['ids' => $staffIds],
+            ['ids' => ArrayParameterType::STRING],
+        );
+
+        return array_fill_keys(array_map(static fn (mixed $id): string => \is_string($id) ? $id : throw new \LogicException('A staff id is text.'), $ids), true);
+    }
+
     public function completeCreation(string $staffId, \DateTimeImmutable $at): void
     {
         $this->connection->executeStatement(

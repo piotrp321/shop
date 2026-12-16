@@ -14,6 +14,7 @@ use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Application\Staff\ChangeStaffAccountStatus;
 use App\Backoffice\Application\Staff\CreateStaffAccount;
+use App\Backoffice\Application\Staff\EndStaffAccountSessions;
 use App\Backoffice\Application\Staff\SendStaffInvitation;
 use App\Backoffice\Application\Staff\StaffAccountView;
 use App\Backoffice\Application\Staff\StaffAccountViewPage;
@@ -308,7 +309,9 @@ final class StaffAccountsController
     #[IsGranted(PermissionCatalog::STAFF_ACCOUNTS_MANAGE)]
     public function deactivate(string $id, #[CurrentUser] AuthenticatedStaffMember $actor): JsonResponse
     {
+        // Two transactions: the deactivation and its history are committed before the logout, which may fail.
         $this->commandBus->dispatch(new ChangeStaffAccountStatus(AccessActor::of($actor), $id, false));
+        $this->commandBus->dispatch(new EndStaffAccountSessions(AccessActor::of($actor), $id));
 
         return $this->account($id, $actor);
     }
