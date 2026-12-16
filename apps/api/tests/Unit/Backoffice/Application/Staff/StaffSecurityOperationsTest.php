@@ -7,6 +7,9 @@ namespace App\Tests\Unit\Backoffice\Application\Staff;
 use App\Backoffice\Application\Access\AccessActor;
 use App\Backoffice\Application\Access\StaffAccessStore;
 use App\Backoffice\Application\Access\StaffDominance;
+use App\Backoffice\Application\Access\AccessChange;
+use App\Backoffice\Application\Command\ClearPendingTotpSetup;
+use App\Backoffice\Application\Command\ClearPendingTotpSetupHandler;
 use App\Backoffice\Application\Command\EndStaffSessions;
 use App\Backoffice\Application\Command\EndStaffSessionsHandler;
 use App\Backoffice\Application\Command\GrantTotpExemption;
@@ -80,6 +83,7 @@ final class StaffSecurityOperationsTest extends TestCase
         $this->setTotpRequired(false);
 
         self::assertSame(['totpRequired', 'requireTotp false', 'clearPendingTotpSetup'], $this->directory->calls);
+        self::assertSame(['stop_requiring_totp', 'clear_pending_totp_setup'], array_map(static fn (array $record): mixed => $record[2]['operation'] ?? null, $this->logger->records));
         self::assertFalse($this->directory->totpRequired());
     }
 
@@ -154,10 +158,18 @@ final class StaffSecurityOperationsTest extends TestCase
 
     public function testTheGrantEndsNoSession(): void
     {
-        new GrantTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance, $this->audit)(new GrantTotpExemption($this->actor(), self::TARGET));
+        $this->grant();
 
-        self::assertSame(['find', 'grantTotpExemption '.self::TARGET], $this->directory->calls);
+        self::assertSame(['find', 'grantTotpExemption '.self::TARGET, 'clearPendingTotpSetup '.self::TARGET], $this->directory->calls);
         self::assertTrue($this->directory->find(self::TARGET)->totpConfigured);
+    }
+
+    public function testAGrantToAnAccountAlreadyExemptHasNoEntry(): void
+    {
+        $this->grant();
+        $this->grant();
+
+        self::assertSame([AccessChange::TOTP_EXEMPTION_GRANTED], array_map(static fn (AuditChange $change): string => $change->action, $this->audit->changes));
     }
 
     public function testEachOperationIsLoggedWithItsActorTargetAndResult(): void
@@ -186,10 +198,21 @@ final class StaffSecurityOperationsTest extends TestCase
      */
     private function setTotpRequired(bool $required): void
     {
-        new SetTotpRequiredHandler($this->directory, $this->directory, new StaffSecurityLog($this->logger), $this->audit)(new SetTotpRequired(self::ACTOR, $required));
+        new SetTotpRequiredHandler($this->directory, new StaffSecurityLog($this->logger), $this->audit)(new SetTotpRequired(self::ACTOR, $required));
         if ($required) {
             $this->endSessions(null);
+        } else {
+            new ClearPendingTotpSetupHandler($this->directory, new StaffSecurityLog($this->logger))(new ClearPendingTotpSetup(self::ACTOR, null));
         }
+    }
+
+    /**
+     * The grant as its controller sends it: the exemption, then the clearing of the pending setup of the account.
+     */
+    private function grant(): void
+    {
+        new GrantTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance, $this->audit)(new GrantTotpExemption($this->actor(), self::TARGET));
+        new ClearPendingTotpSetupHandler($this->directory, new StaffSecurityLog($this->logger))(new ClearPendingTotpSetup(self::ACTOR, self::TARGET));
     }
 
     private function endSessions(?string $staffId): void

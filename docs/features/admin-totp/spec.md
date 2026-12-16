@@ -123,11 +123,13 @@ kont nie zakłada ani nie zmienia.
 - Stan TOTP z pola `totp` pełnej reprezentacji konta (lista bez wywołań na wiersz); wyjątek i role z mapowań ról,
   dla strony listy równolegle; oznaczenie konta testowego z członkostwa w grupie. Budżet: strona listy p95 poniżej 1 s
   na liczbie kont z worf.pl (sprawdzenie w `qa`).
-- Nadanie wyjątku: mapowanie roli `totp-exempt` i zdjęcie zapisanej akcji `CONFIGURE_TOTP`. Odebranie: usunięcie
+- Nadanie wyjątku: mapowanie roli `totp-exempt`, a po zatwierdzeniu zmiany osobne zdjęcie zapisanej akcji
+  `CONFIGURE_TOTP` z konta (jego błąd zostawia wyjątek, ponowienie żądania zdejmuje akcję). Odebranie: usunięcie
   mapowania i wylogowanie konta. Reset: usunięcie poświadczeń typu `otp` i wylogowanie konta. Włączenie globalne:
   `logout-all`, wymaganie `REQUIRED`, drugie `logout-all` (ta sama kolejność co Job): błąd pierwszego kroku zostawia
   stan „wyłączony”, błąd ostatniego tylko sesje z tych sekund; żądanie włączenia przy stanie włączonym wykonuje te
-  same kroki, więc ponowienie po błędzie jest zwykłym ponownym wysłaniem. Wyłączenie: `DISABLED`. Odczyt stanu
+  same kroki, więc ponowienie po błędzie jest zwykłym ponownym wysłaniem. Wyłączenie: `DISABLED`, a po zatwierdzeniu
+  zdjęcie zapisanej akcji `CONFIGURE_TOTP` ze wszystkich kont (jak przy nadaniu wyjątku). Odczyt stanu
   sprawdza, że przypięty jest bieżący alias przepływu (`browser-totp`) o oczekiwanym kształcie; inaczej API zgłasza stan nieznany
   (problem 503 typu `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`, bez `detail`; różnica jest
   w logu), a panel pokazuje błąd zamiast przełącznika.
