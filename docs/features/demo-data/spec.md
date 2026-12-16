@@ -606,9 +606,11 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   4 strumieniach trwa dłużej niż 5 s. Limit bezczynności żądania to 120 s, limit całego żądania 300 s (parametry
   `app.demo_data.keycloak_idle_timeout` i `app.demo_data.keycloak_max_duration` w `config/services.yaml`), więc
   zawieszony Keycloak nadal kończy polecenie błędem.
-- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
+- Konta klientów są wyłączone, pracowników aktywne według planu, wszystkie bez poświadczeń (P5). Adres Keycloaka i login administratora z opcji albo zmiennych
   (`DEMO_DATA_KEYCLOAK_URL`, domyślnie `http://keycloak:8080`; login domyślnie `admin` jak w compose i Jobie
-  `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami polecenia
+  `keycloak-config`). Hasło administratora pochodzi wyłącznie ze zmiennej `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu:
+  opcji w wierszu poleceń nie ma, bo argument jest widoczny na liście procesów; bez zmiennej polecenie kończy się błędem
+  bez zmian i bez wypisania wartości. Nazwy realmów są opcjami polecenia
   (domyślnie `shop` i `backoffice`).
 - **Własność (W1).** W każdym realmie generator zakłada (jeśli jej nie ma) grupę `demo-data-generated` z atrybutem
   opisu „konta generatora danych demo; nie dodawaj do niej innych kont”. Każde konto generatora należy do tej grupy od
