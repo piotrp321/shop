@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { reopenCount } from "@/composables/listMemory";
 import AppMenu from "@/layout/AppMenu.vue";
 import type { Permission } from "@/auth/permissions";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
@@ -70,7 +71,7 @@ function createTestRouter() {
       {
         path: "/orders",
         children: [
-          { path: "", name: "orders", component: empty },
+          { path: "", name: "orders", component: empty, meta: { list: true } },
           { path: ":orderId", name: "order-detail", component: empty },
         ],
       },
@@ -485,6 +486,19 @@ describe("AppMenu: choosing an item", () => {
     await flushPromises();
 
     expect(router.currentRoute.value.fullPath).toBe("/orders?refund=pending");
+  });
+
+  it("F6: the item of the open list at its own address sends the list back to its first page, another item does not", async () => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    const { wrapper: menu } = await mountMenu("/orders", ["admin"]);
+    const before = reopenCount("orders");
+
+    await menu.get("a[href='/promotions']").trigger("click");
+    expect(reopenCount("orders")).toBe(before);
+
+    await menu.get("a[href='/orders']").trigger("click");
+    await flushPromises();
+    expect(reopenCount("orders")).toBe(before + 1);
   });
 
   it.each([["/orders?refund=pending"], ["/orders"], ["/promotions"]])(

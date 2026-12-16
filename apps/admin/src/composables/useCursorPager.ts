@@ -1,6 +1,6 @@
 import { computed, onUnmounted, type Ref, ref, shallowRef, watch } from "vue";
 import type { components } from "@/api/schema";
-import { forgetPage, isReturnTo, rememberedPage, rememberPage } from "./listMemory";
+import { forgetPage, isReturnTo, reopenCount, rememberedPage, rememberPage } from "./listMemory";
 
 /**
  * What a list asks of its page source: the query it shows, the cursor of the page (`after`, null for the first) and the
@@ -205,6 +205,19 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     },
     { immediate: true },
   );
+
+  // The item of the menu of the list that is open: back to the first page of the same query.
+  if (memory !== null) {
+    watch(
+      () => reopenCount(memory),
+      () => {
+        // `attempted` is also the page that is still being asked for: `load` aborts that request.
+        if (ready.value && (cursors.value.length > 1 || attempted.stack.length > 1)) {
+          void load([null], "query", true);
+        }
+      },
+    );
+  }
 
   function goNext(): Promise<void> {
     return next.value === null ? Promise.resolve() : load([...cursors.value, next.value], "page");
