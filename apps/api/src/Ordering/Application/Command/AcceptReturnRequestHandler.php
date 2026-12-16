@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Audit\OrderingAudit;
 use App\Ordering\Application\Event\IntegrationEvents;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\View\BackofficeReturnRequestView;
@@ -16,7 +17,10 @@ use App\Ordering\Domain\ReturnRequestAlreadyDecided;
 use App\Ordering\Domain\ReturnRequestModifiedConcurrently;
 use App\Ordering\Domain\ReturnRequestNotFound;
 use App\Ordering\Domain\ReturnRequestRepository;
+use App\Ordering\Domain\ReturnRequestStatus;
 use App\Ordering\Domain\StaffActor;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Uid\Uuid;
@@ -35,6 +39,7 @@ final readonly class AcceptReturnRequestHandler
         private ReturnRequestRepository $requests,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -62,6 +67,8 @@ final readonly class AcceptReturnRequestHandler
         if ([] !== $events) {
             $this->events->publish(...$events);
         }
+
+        $this->audit->record(AuditChange::action(OrderingAudit::returnRequest(), $request->id()->toString(), $order->number()->toString(), 'accepted', ['status' => ReturnRequestStatus::Submitted->value], ['status' => $request->status()->value, 'orderNumber' => $order->number()->toString(), 'returnId' => $return->id()->toString()]));
 
         return BackofficeReturnRequestView::of($this->orders->get($request->orderId()), $this->requests->get($request->id()), $now);
     }

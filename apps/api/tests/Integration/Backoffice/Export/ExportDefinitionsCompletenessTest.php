@@ -33,6 +33,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/discount-codes' => 'discount_codes',
         '/api/v1/admin/warehouses' => 'warehouses',
         '/api/v1/admin/reports/sales' => 'sales_report',
+        '/api/v1/admin/audit-entries' => 'audit',
     ];
 
     /** The exports started from a list other than their grid's: the prices from the product list (the panel has no price list). */

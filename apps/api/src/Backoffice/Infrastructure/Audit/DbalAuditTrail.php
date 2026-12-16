@@ -36,6 +36,11 @@ final readonly class DbalAuditTrail implements AuditTrail
         if (!$this->connection->isTransactionActive()) {
             throw new \LogicException(\sprintf('The audit entry of %s %s is written outside a transaction.', $change->resource->type, $change->action));
         }
+        if ($change->changesNothing()) {
+            $this->noChange();
+
+            return;
+        }
         $actor = $change->actor ?? $this->context->actor() ?? AuditActor::system();
         $fromRequest = null === $change->actor && null !== $this->context->actor();
         $correlation = $this->correlationId->current();

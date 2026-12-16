@@ -64,6 +64,15 @@ final class PermissionCatalog
     public const string SYSTEM_DELIVERY_METHODS_VIEW = 'system.delivery_methods.view';
     public const string SYSTEM_DELIVERY_METHODS_MANAGE = 'system.delivery_methods.manage';
     public const string SYSTEM_TRANSFERS_VIEW_ALL = 'system.transfers.view_all';
+    /** The permission of each transition of an order by the staff (the values of Ordering's StaffTransition). */
+    public const array ORDER_TRANSITIONS = [
+        'ship' => self::ORDERS_FULFIL,
+        'deliver' => self::ORDERS_FULFIL,
+        'cancel' => self::ORDERS_CANCEL,
+        'return' => self::ORDERS_RETURN,
+    ];
+    public const string SYSTEM_AUDIT_VIEW = 'system.audit.view';
+    public const string SYSTEM_AUDIT_EXPORT = 'system.audit.export';
 
     public const string STAFF_VIEW = 'staff.view';
     public const string STAFF_ROLES_MANAGE = 'staff.roles.manage';
@@ -136,6 +145,8 @@ final class PermissionCatalog
             self::SYSTEM_DELIVERY_METHODS_VIEW => ['Podgląd metod dostawy', 'Lista metod dostawy.', []],
             self::SYSTEM_DELIVERY_METHODS_MANAGE => ['Zarządzanie metodami dostawy', 'Dodawanie i edycja metod dostawy.', [self::SYSTEM_DELIVERY_METHODS_VIEW]],
             self::SYSTEM_TRANSFERS_VIEW_ALL => ['Eksporty i importy innych', 'Eksporty i importy innych pracowników, tylko w typach, do których pracownik ma uprawnienie.', []],
+            self::SYSTEM_AUDIT_VIEW => ['Podgląd dziennika zmian', 'Dziennik zmian wykonanych w panelu: kto, kiedy, co i z jakiego adresu.', []],
+            self::SYSTEM_AUDIT_EXPORT => ['Eksport dziennika zmian', 'Eksport dziennika zmian do pliku CSV.', [self::SYSTEM_AUDIT_VIEW]],
         ]],
         'staff' => ['label' => 'Pracownicy i uprawnienia', 'permissions' => [
             self::STAFF_VIEW => ['Podgląd pracowników', 'Pracownicy, role, członkowie ról i historia zmian dostępu.', []],

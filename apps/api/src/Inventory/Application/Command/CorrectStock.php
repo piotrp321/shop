@@ -24,15 +24,17 @@ final readonly class CorrectStock
         public ?string $note,
         public string $actorId,
         public string $actorName,
+        public bool $audited = true,
     ) {
     }
 
     /**
      * @param string $actorId   the `sub` of the backoffice token
      * @param string $actorName the name of the staff member from the token
+     * @param bool   $audited   false for a row of an import: the import has its own entry and the stock its movements
      */
-    public static function byStaff(string $variantId, string $warehouseId, int $countedPhysical, ?int $expectedVersion, string $reason, ?string $note, string $actorId, string $actorName): self
+    public static function byStaff(string $variantId, string $warehouseId, int $countedPhysical, ?int $expectedVersion, string $reason, ?string $note, string $actorId, string $actorName, bool $audited = true): self
     {
-        return new self($variantId, $warehouseId, $countedPhysical, $expectedVersion, $reason, $note, $actorId, $actorName);
+        return new self($variantId, $warehouseId, $countedPhysical, $expectedVersion, $reason, $note, $actorId, $actorName, $audited);
     }
 }

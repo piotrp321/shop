@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Infrastructure\Import;
 
+use App\Backoffice\Application\Audit\TransferAudit;
+use App\Shared\Application\Audit\AuditActor;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Backoffice\Application\Export\ExportListCursor;
 use App\Backoffice\Application\Import\ImportJob;
 use App\Backoffice\Application\Import\ImportJobs;
@@ -37,7 +41,7 @@ final readonly class DbalImportJobs implements ImportJobs
     private const string ADD_REASON = "ON CONFLICT (import_id, row, column_name) DO UPDATE SET reason = backoffice_import_error.reason || ' ' || EXCLUDED.reason
              WHERE strpos(backoffice_import_error.reason, EXCLUDED.reason) = 0";
 
-    public function __construct(private Connection $connection, private StaffNotifications $notifications)
+    public function __construct(private Connection $connection, private StaffNotifications $notifications, private AuditTrail $audit)
     {
     }
 
@@ -606,10 +610,33 @@ final readonly class DbalImportJobs implements ImportJobs
             if (LeaseState::Held === $state) {
                 $this->clearWork($id);
                 $this->notifyOwner($id, 'finished_at');
+                $this->auditCompletion($id);
             }
 
             return $state;
         });
+    }
+
+    /**
+     * The entry of the end of an approved import (docs/features/audit-log/spec.md, "Zapis (D2)"): in the transaction
+     * that ends it, with the staff member who approved it as the actor and the counts of the rows as the summary.
+     */
+    private function auditCompletion(string $id): void
+    {
+        /** @var array{type: string, file_name: string, status: string, approved_by_id: string|null, approved_by_name: string|null, created: int, changed: int, unchanged: int, applied_rows: int, failed_rows: int}|false $row */
+        $row = $this->connection->fetchAssociative(
+            'SELECT type, file_name, status, approved_by_id, approved_by_name, created, changed, unchanged, applied_rows, failed_rows FROM backoffice_import WHERE id = ?',
+            [$id],
+        );
+        if (false === $row) {
+            return;
+        }
+        $change = AuditChange::action(TransferAudit::import(), $id, $row['file_name'], TransferAudit::COMPLETED, null, ['type' => $row['type'], 'status' => $row['status']])
+            ->withSummary(['created' => $row['created'], 'changed' => $row['changed'], 'unchanged' => $row['unchanged'], 'applied' => $row['applied_rows'], 'failed' => $row['failed_rows']]);
+        if (null !== $row['approved_by_id']) {
+            $change = $change->by(AuditActor::staff($row['approved_by_id'], $row['approved_by_name'] ?? $row['approved_by_id']));
+        }
+        $this->audit->record($change);
     }
 
     /**

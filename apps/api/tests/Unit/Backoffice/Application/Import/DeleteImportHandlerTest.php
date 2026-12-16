@@ -10,6 +10,8 @@ use App\Backoffice\Application\Import\ImportFiles;
 use App\Backoffice\Application\Import\ImportJobs;
 use App\Backoffice\Application\Import\ImportStatus;
 use App\Backoffice\Application\Import\ImportStillActive;
+use App\Backoffice\Application\Import\ImportTypes;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -27,6 +29,6 @@ final class DeleteImportHandlerTest extends TestCase
         $files->expects(self::never())->method('discard');
 
         $this->expectException(ImportStillActive::class);
-        new DeleteImportHandler($jobs, $files)(new DeleteImport('0193a1a0-0000-7000-8000-000000000001'));
+        new DeleteImportHandler($jobs, $files, $this->createStub(ImportTypes::class), new RecordingAuditTrail())(new DeleteImport('0193a1a0-0000-7000-8000-000000000001'));
     }
 }

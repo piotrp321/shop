@@ -19,6 +19,9 @@ final readonly class AccessChange
     public const string MEMBER_ADDED = 'member_added';
     public const string MEMBER_REMOVED = 'member_removed';
     public const string ACCESS_CHANGED = 'access_changed';
+    public const string TOTP_RESET = 'totp_reset';
+    public const string TOTP_EXEMPTION_GRANTED = 'totp_exemption_granted';
+    public const string TOTP_EXEMPTION_REVOKED = 'totp_exemption_revoked';
 
     /**
      * @param array<string, mixed>|null $before

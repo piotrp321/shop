@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Command;
 
+use App\Backoffice\Application\Access\AccessAudit;
+use App\Backoffice\Application\Access\AccessChange;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Backoffice\Application\Access\StaffDominance;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Staff\StaffSecurityLog;
@@ -19,6 +23,7 @@ final readonly class ResetTotpHandler
         private StaffAccounts $accounts,
         private StaffSecurityLog $log,
         private StaffDominance $dominance,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -26,6 +31,8 @@ final readonly class ResetTotpHandler
     {
         $this->log->record($command->actor->id, 'reset_totp', $command->staffId, function () use ($command): void {
             $this->dominance->assert($command->actor, $command->staffId);
+            // Before the call of Keycloak: its failure rolls the entry back (docs/features/audit-log/spec.md, "Zapis (D2)").
+            $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, null, AccessChange::TOTP_RESET, ['totp' => true], ['totp' => false]));
             $this->accounts->removeTotp($command->staffId);
             $this->accounts->endSessionsOf($command->staffId);
         });

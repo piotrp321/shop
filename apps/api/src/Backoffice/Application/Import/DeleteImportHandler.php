@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Import;
 
+use App\Backoffice\Application\Audit\TransferAudit;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -13,7 +16,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class DeleteImportHandler
 {
-    public function __construct(private ImportJobs $jobs, private ImportFiles $files)
+    public function __construct(private ImportJobs $jobs, private ImportFiles $files, private ImportTypes $types, private AuditTrail $audit)
     {
     }
 
@@ -27,7 +30,9 @@ final readonly class DeleteImportHandler
         if ($status->isActive()) {
             throw new ImportStillActive();
         }
+        $job = $this->jobs->find($command->id) ?? throw new ImportNotFound();
         $this->files->discard($command->id, $this->jobs->uploadOf($command->id));
         $this->jobs->delete($command->id);
+        $this->audit->record(TransferAudit::ofImport($this->types, $job->type, AuditChange::deleted(TransferAudit::import(), $job->id, $job->fileName, ['type' => $job->type, 'fileName' => $job->fileName, 'size' => $job->size, 'status' => $job->status->value])));
     }
 }

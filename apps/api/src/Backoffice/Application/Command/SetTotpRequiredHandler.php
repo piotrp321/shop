@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Command;
 
+use App\Backoffice\Application\Access\AccessAudit;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Backoffice\Application\Port\LoginPolicy;
 use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Staff\StaffSecurityLog;
@@ -23,6 +26,7 @@ final readonly class SetTotpRequiredHandler
         private LoginPolicy $policy,
         private StaffAccounts $accounts,
         private StaffSecurityLog $log,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -30,7 +34,9 @@ final readonly class SetTotpRequiredHandler
     {
         $operation = $command->required ? 'require_totp' : 'stop_requiring_totp';
         $this->log->record($command->actorId, $operation, null, function () use ($command): void {
-            $this->policy->totpRequired();
+            $before = $this->policy->totpRequired();
+            // Before the changes in Keycloak: their failure rolls the entry back (docs/features/audit-log/spec.md, "Zapis (D2)").
+            $this->audit->record(AuditChange::action(AccessAudit::loginSettings(), AccessAudit::LOGIN_SETTINGS_ID, null, AuditChange::UPDATED, ['totpRequired' => $before], ['totpRequired' => $command->required]));
             if (!$command->required) {
                 $this->policy->requireTotp(false);
                 $this->accounts->clearPendingTotpSetup();

@@ -10,6 +10,7 @@ use App\Catalog\Domain\Category\CategoryAlreadyExists;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Shared\Domain\Exception\Conflict;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryRedirectRepository;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
@@ -26,11 +27,13 @@ final class CreateCategoryHandlerTest extends TestCase
 
     private InMemoryCategoryRepository $categories;
     private CreateCategoryHandler $handler;
+    private RecordingAuditTrail $audit;
 
     protected function setUp(): void
     {
         $this->categories = new InMemoryCategoryRepository();
-        $this->handler = new CreateCategoryHandler($this->categories, new InMemoryCategoryRedirectRepository(), new RecordingCategoryTreeLock($this->categories), new RecordingDomainEventPublisher(), new FixedCatalogClock());
+        $this->audit = new RecordingAuditTrail();
+        $this->handler = new CreateCategoryHandler($this->categories, new InMemoryCategoryRedirectRepository(), new RecordingCategoryTreeLock($this->categories), new RecordingDomainEventPublisher(), new FixedCatalogClock(), $this->audit);
     }
 
     public function testRootCategoryIsSaved(): void
@@ -42,6 +45,11 @@ final class CreateCategoryHandlerTest extends TestCase
         self::assertSame('sport', $root->slug()->value());
         self::assertNull($root->parentId());
         self::assertSame('/'.self::ROOT_ID.'/', $root->path()->toString());
+        self::assertCount(1, $this->audit->changes);
+        self::assertSame('category', $this->audit->changes[0]->resource->type);
+        self::assertSame('created', $this->audit->changes[0]->action);
+        self::assertSame('Sport', $this->audit->changes[0]->resourceLabel);
+        self::assertSame(['name' => 'Sport', 'slug' => 'sport', 'parentId' => null, 'position' => 0], $this->audit->changes[0]->writtenAfter());
     }
 
     public function testChildPathIsParentPathPlusOwnId(): void

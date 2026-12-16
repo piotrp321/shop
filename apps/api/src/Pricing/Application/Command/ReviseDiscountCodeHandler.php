@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Command;
 
+use App\Pricing\Application\Audit\PricingAudit;
 use App\Pricing\Application\Port\Clock;
 use App\Pricing\Domain\Combination\Combinations;
 use App\Pricing\Domain\Combination\DiscountType;
@@ -14,6 +15,8 @@ use App\Pricing\Domain\DiscountCode\DiscountCodeNotFound;
 use App\Pricing\Domain\DiscountCode\DiscountCodeRepository;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsageRepository;
 use App\Pricing\Domain\DiscountCode\InvalidDiscountCode;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -29,6 +32,7 @@ final readonly class ReviseDiscountCodeHandler
         private DiscountCodeRepository $codes,
         private DiscountCodeUsageRepository $usages,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -53,6 +57,7 @@ final readonly class ReviseDiscountCodeHandler
         if ($code->version() !== $command->expectedVersion) {
             throw new DiscountCodeModifiedConcurrently();
         }
+        $before = PricingAudit::discountCodeValues($code);
         $code->revise(
             $terms->value,
             $terms->minimumOrder,
@@ -66,5 +71,13 @@ final readonly class ReviseDiscountCodeHandler
         );
 
         $this->codes->save($code);
+
+        $after = PricingAudit::discountCodeValues($code);
+        if ($before === $after) {
+            $this->audit->noChange();
+
+            return;
+        }
+        $this->audit->record(AuditChange::updated(PricingAudit::discountCode(), $id->toString(), $code->code()->toString(), $before, $after));
     }
 }

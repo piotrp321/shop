@@ -83,6 +83,14 @@ final readonly class AuditChange
     }
 
     /**
+     * An update whose values are all the same before and after: no entry, the operation changed nothing (AuditTrail::noChange()).
+     */
+    public function changesNothing(): bool
+    {
+        return self::UPDATED === $this->action && [] === ($this->before ?? []) && [] === ($this->after ?? []) && null === $this->summary;
+    }
+
+    /**
      * @param array<string, mixed> $summary
      */
     public function withSummary(array $summary): self

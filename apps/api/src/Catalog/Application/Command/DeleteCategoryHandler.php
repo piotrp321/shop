@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\Command;
 
+use App\Catalog\Application\Audit\CatalogAudit;
 use App\Catalog\Application\Event\CategoryTreeChanged;
 use App\Catalog\Application\Event\CategoryTreeChangeKind;
 use App\Catalog\Application\Port\CategoryProductCounts;
@@ -14,6 +15,8 @@ use App\Catalog\Domain\Category\CategoryNotEmpty;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Category\CategoryTree;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -35,6 +38,7 @@ final readonly class DeleteCategoryHandler
         private CategoryTreeLock $lock,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -53,6 +57,7 @@ final readonly class DeleteCategoryHandler
         $this->categories->lock($id);
         $removed = $tree->remove($id, $command->expectedVersion, $this->products->count($id, self::LIMIT));
         $this->categories->remove($removed);
+        $this->audit->record(AuditChange::deleted(CatalogAudit::category(), $id->toString(), $removed->name()->value(), CatalogAudit::categoryState($removed)));
         $this->events->publish(new CategoryTreeChanged($id->toString(), CategoryTreeChangeKind::Deleted, $this->clock->now()));
     }
 }

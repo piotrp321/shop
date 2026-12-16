@@ -19,10 +19,12 @@ use App\Inventory\Domain\Stock\WarehouseStock;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Shared\Domain\Exception\NotFound;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
 use App\Tests\Unit\Inventory\InMemoryVariantCatalog;
+use App\Tests\Unit\Inventory\InMemoryVariantDescriptions;
 use App\Tests\Unit\Inventory\InMemoryWarehouseRepository;
 use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,6 +39,7 @@ final class ReceiveStockHandlerTest extends TestCase
     private InMemoryVariantCatalog $catalog;
     private InMemoryTransaction $transaction;
     private ReceiveStockHandler $handler;
+    private RecordingAuditTrail $audit;
 
     protected function setUp(): void
     {
@@ -44,7 +47,8 @@ final class ReceiveStockHandlerTest extends TestCase
         $this->catalog = new InMemoryVariantCatalog();
         $this->catalog->add(self::A, self::B);
         $this->transaction = new InMemoryTransaction($this->stock, new InMemoryReservationRepository());
-        $this->handler = new ReceiveStockHandler($this->stock, $this->catalog, new InMemoryWarehouseRepository());
+        $this->audit = new RecordingAuditTrail();
+        $this->handler = new ReceiveStockHandler($this->stock, $this->catalog, new InMemoryWarehouseRepository(), new InMemoryVariantDescriptions(), $this->audit);
     }
 
     public function testTheFirstReceiptCreatesTheStockAndRecordsTheStaffMember(): void
@@ -58,6 +62,7 @@ final class ReceiveStockHandlerTest extends TestCase
         $movement = $this->stock->movements[0];
         self::assertSame(StockMovementType::Receipt, $movement->type());
         self::assertSame([12, 12, 'Dostawa', 'delivery-1'], [$movement->physicalDelta(), $movement->physicalAfter(), $movement->note(), $movement->reference()]);
+        self::assertSame(['received', ['warehousePhysical' => 0, 'physical' => 0], 12], [$this->audit->changes[0]->action, $this->audit->changes[0]->writtenBefore(), $this->audit->changes[0]->writtenAfter()['quantity'] ?? null]);
         self::assertSame([StockChangeSource::Staff, 'sub-1', 'Wanda Magazyn'], [$movement->origin()->source(), $movement->origin()->actorId(), $movement->origin()->actorName()]);
     }
 

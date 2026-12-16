@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Import;
 
+use App\Backoffice\Application\Audit\TransferAudit;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use App\Backoffice\Application\Export\ExportJobs;
 use App\Backoffice\Application\Export\TransferAuditEntry;
 use Psr\Clock\ClockInterface;
@@ -19,7 +22,7 @@ final readonly class CancelImportHandler
 {
     public const string AUDIT = 'upload_cancelled';
 
-    public function __construct(private ImportJobs $jobs, private ImportFiles $files, private ExportJobs $audit, private ClockInterface $clock)
+    public function __construct(private ImportJobs $jobs, private ImportFiles $files, private ExportJobs $audit, private ClockInterface $clock, private ImportTypes $types, private AuditTrail $trail)
     {
     }
 
@@ -34,6 +37,8 @@ final readonly class CancelImportHandler
         if (null === $was) {
             throw null === $this->jobs->find($command->id) ? new ImportNotFound() : new ImportNotCancellable();
         }
+        $job = $this->jobs->find($command->id) ?? throw new ImportNotFound();
+        $this->trail->record(TransferAudit::ofImport($this->types, $job->type, AuditChange::action(TransferAudit::import(), $job->id, $job->fileName, TransferAudit::CANCELLED, ['status' => $was->value])));
         if (ImportStatus::Pending === $was) {
             $this->audit->audit(new TransferAuditEntry($command->id, self::AUDIT, $command->staffId, $command->staffName, $this->clock->now(), $command->clientIp));
             if (null !== $uploadId) {

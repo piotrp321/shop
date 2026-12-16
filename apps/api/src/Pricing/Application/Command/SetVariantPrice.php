@@ -22,16 +22,18 @@ final readonly class SetVariantPrice
         public PriceChangeSource $source,
         public ?string $actorId,
         public ?string $actorName,
+        public bool $audited = true,
     ) {
     }
 
     /**
      * @param string $actorId   the `sub` of the backoffice token
      * @param string $actorName the name of the staff member from the token
+     * @param bool   $audited   false for a row of an import: the import has its own entry and the price its history
      */
-    public static function byStaff(string $variantId, int $gross, ?int $expectedVersion, string $actorId, string $actorName): self
+    public static function byStaff(string $variantId, int $gross, ?int $expectedVersion, string $actorId, string $actorName, bool $audited = true): self
     {
-        return new self($variantId, $gross, $expectedVersion, PriceChangeSource::Staff, $actorId, $actorName);
+        return new self($variantId, $gross, $expectedVersion, PriceChangeSource::Staff, $actorId, $actorName, $audited);
     }
 
     /**
