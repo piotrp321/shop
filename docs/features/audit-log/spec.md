@@ -1,0 +1,142 @@
+# AUDIT-LOG: ślad audytowy operacji personelu w panelu
+
+Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt, decyzje D1–D6 czekają na właściciela;
+bez implementacji przed akceptacją.**
+
+## Cel
+
+Po każdej zmianie danych wykonanej w panelu da się odpowiedzieć: kto (konto i uprawnienie), kiedy, co (zasób i jego
+id), jak (wartości przed i po) i skąd (adres IP, `correlation_id`), także po usunięciu zasobu. Ślad czyta osoba
+z uprawnieniem audytu w jednym ekranie panelu. SA-20 pokazał lukę: promocja 90% → 10% → usunięcie i kod 90% → 5%
+zostawiły ślad tylko w 4 komunikatach logu bez aktora.
+
+## Stan obecny (sprawdzony w kodzie, `develop` 3480392f7)
+
+72 trasy zapisu pod `/api/v1/admin` (44 POST, 17 PUT, 11 DELETE). Nie ma wspólnego mechanizmu: każdy moduł buduje
+własny ślad albo żadnego.
+
+| Klasa | Trasy | Gdzie |
+|---|---|---|
+| Pełny ślad (aktor, czas, przed i po) | ok. 15 | `backoffice_access_change` (role, członkowie, dostęp pracownika); `ordering_order_status_change`, `ordering_order_note`, zwroty i decyzje o zwrotach; `pricing_price_history` (cena, „przed” z poprzedniego wiersza); `inventory_stock_movement` (przyjęcia, korekty) |
+| Ślad zdarzenia (aktor, czas, bez wartości) | ok. 13 | `backoffice_transfer_audit` (wydanie adresów plików, upload), kolumny `*_by_*` zadań eksportu i importu, zwrot płatności, przesunięcia magazynowe (tylko nazwa) |
+| Tylko ostatni aktor na wierszu | ok. 12 | `created_by_*`/`updated_by_*` promocji i kodów; `updated_by` produktu (samo id); `moderated_by` opinii |
+| Tylko log aplikacji | 5 | `shop_settings_revised` (nazwy pól), `staff_security_operation` (TOTP i zasady logowania) |
+| Brak | ok. 27 | kategorie, parametry filtrów, zdjęcia, treści (8), metody dostawy, magazyny, faktury (3), numer przesyłki, anulowanie eksportu, **usunięcie promocji, banera, sekcji, parametru, eksportu i importu** (usunięcie zadania kasuje też jego wpisy `backoffice_transfer_audit`) |
+
+Tożsamość pracownika dociera do kontrolerów jednym interfejsem `AuthenticatedStaffMember` (`StaffUser` z tokenu:
+`sub`, `preferred_username`, `name`, uprawnienia), a dalej sześcioma różnymi klasami aktora i luźnymi napisami.
+`AccessActor` zapisuje `name ?? username`, pozostałe `username`.
+
+Równolegle: ORDER-EDIT (#1436) dopisuje do historii zamówienia edycję adresu i kontaktu z wartościami przed i po;
+STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (przedmiot `staff`).
+
+## Projekt (rekomendacja; decyzje w tabeli „Decyzje właściciela”)
+
+### Jeden mechanizm: wpis w tej samej transakcji co zmiana
+
+- Port `Shared\Application\Audit\AuditTrail::record(resourceType, resourceId, action, before, after, summary?)`
+  wołany przez handler komendy po udanej zmianie. Implementacja (moduł Backoffice, DBAL) wstawia wiersz
+  `backoffice_audit_entry` tym samym połączeniem, więc w transakcji `command.bus` (`doctrine_transaction`): zmiana bez
+  wpisu i wpis bez zmiany są niemożliwe. Odrzucona albo wycofana operacja nie zostawia wpisu.
+- Kontekst żądania uzupełnia implementacja sama (żadnego przeciągania aktora przez komendy): listener żądania na
+  trasach `/api/v1/admin` zapamiętuje aktora z `AuthenticatedStaffMember` (`sub`, nazwa `name ?? username`, czy
+  superadministrator), klucz uprawnienia z `#[IsGranted]` trasy, nazwę trasy, adres z `ClientIp` i `correlation_id`.
+  Wpis spoza żądania panelu (worker, polecenie konsoli) ma aktora `system` i nazwę polecenia albo wiadomości.
+- **Kompletność:** listener odpowiedzi na udaną (2xx) trasę zapisu panelu sprawdza, czy żądanie zapisało choć jeden
+  wpis. W `test` i `dev` brak wpisu to wyjątek, więc istniejące testy funkcjonalne każdej trasy pilnują pokrycia bez
+  nowych 72 testów; w `prod` to log `error` (Sentry). Trasy bez zmiany danych (wydanie adresów uploadu, wycena zwrotu)
+  i samoobsługa (awatar, przeczytane powiadomienia) są na jawnej liście wyjątków z powodem, sprawdzanej z routerem
+  (wzór `AdminRouteAccessTest`).
+- Ślad zdarzeniami z outboxa odrzucony: konsument zapisuje wpis po czasie i może go zgubić w `failed`, a zdarzenia
+  domenowe nie niosą aktora ani stanu przed.
+
+### Wpis
+
+| Pole | Treść |
+|---|---|
+| `id`, `occurred_at` | UUID v7, czas zegara aplikacji |
+| `actor_type`, `actor_id`, `actor_name`, `actor_super_admin` | `staff` albo `system`; `sub` i nazwa z chwili zmiany (nazwa nie zmienia się po zmianie konta) |
+| `permission` | klucz `PermissionCatalog` trasy (`null` dla `system`) |
+| `route`, `client_ip`, `correlation_id` | nazwa trasy, adres z `ClientIp`, identyfikator żądania (łączy wpis z logami) |
+| `resource_type`, `resource_id`, `resource_label` | np. `promotion`, jej id i nazwa w chwili zmiany (czytelna po usunięciu) |
+| `action` | `created`, `updated`, `deleted`, albo czynność domeny (`published`, `status_changed`, `approved` …) |
+| `before`, `after` | JSONB tylko ze zmienionymi polami (pełny stan przy `created`/`deleted`), wartości w formie API |
+| `summary` | opcjonalnie liczby operacji zbiorczej (import: wierszy dodanych, zmienionych, błędnych) |
+
+- **Wynik** to zawsze „wykonano”: odmowy (401, 403) i błędy walidacji niczego nie zmieniają; sygnały bezpieczeństwa
+  z odmów należą do SA-19 (log `security`), poza tym epikiem.
+- **Dane osobowe klientów** (adres, e-mail, telefon, nazwa nabywcy, NIP osoby): w `before`/`after` zamiast wartości
+  znacznik `{"changed": true}`. Wartości zostają tylko w historii domeny (np. zamówienia), objętej retencją 30 dni
+  (`docs/features/privacy/spec.md`). Pola osobowe wskazuje deklaracja przy zasobie, a test sprawdza, że wpis zasobu
+  z polem osobowym nie zawiera jego wartości. Dane pracowników (nazwa aktora, e-mail konta personelu) nie są danymi
+  klienta i zostają.
+- Operacja zbiorcza to jeden wpis: zatwierdzenie importu (aktor zatwierdzający, typ, plik, `summary`), nie wpis na
+  wiersz; zmiany wierszy mają swoje historie domeny (cena, stan).
+
+### Istniejące historie
+
+- `backoffice_access_change` zostaje wchłonięta: historia dostępu (role, członkowie, dostęp i konta pracowników, także
+  STAFF-ADMIN) to wpisy audytu z `resource_type` `role`/`staff`, a ekrany historii roli i pracownika czytają audyt
+  filtrowany po zasobie. Migracja tylko schematu (etap demo: dane odtwarza seed).
+- Historie domeny zostają bez zmian, bo to dane procesu, nie audyt: oś czasu zamówienia (widzi ją obsługa,
+  statusy także klient), historia cen (Omnibus, najniższa cena z 30 dni), księga ruchów magazynowych (stan po ruchu),
+  `backoffice_transfer_audit` (audyt pobrań plików, część zadania). Każda operacja, która je zapisuje, dostaje
+  dodatkowo wpis audytu (jedno miejsce do przeglądania wszystkiego); wpis zamówienia z ORDER-EDIT ma w audycie
+  znaczniki zamiast danych osobowych.
+- Kolumny ostatniego aktora (`updated_by_*`) i log `shop_settings_revised`/`staff_security_operation` zostają
+  (bez refaktoryzacji kodu niezwiązanego), logi bezpieczeństwa TOTP dalej służą SA-19.
+
+### Skala i retencja
+
+- Zapis: 500 pracowników (profil `server`), szacunek do 100 tys. wpisów na dobę, ok. 36 mln w roku. Jeden `INSERT` na
+  operację w istniejącej transakcji; operacje zbiorcze to jeden wpis.
+- Indeksy (keyset jak inne listy panelu): `(occurred_at, id)`, `(resource_type, resource_id, occurred_at, id)`,
+  `(actor_id, occurred_at, id)`. Lista bez `COUNT` ponad limit liczników panelu. Test planu pierwszej strony dla
+  każdego filtra (`RecordingConnection`).
+- Retencja (D4): polecenie `backoffice:audit-purge` usuwa wpisy starsze niż okres partiami po 10 000, dopisane do
+  istniejącego CronJoba retencji (`order-expiry.yaml`) i do compose. Bez partycjonowania: kasowanie partiami przy
+  100 tys. dziennie jest tanie; partycje to decyzja dopiero po pomiarze.
+- Generator demo i seed tworzą wpisy (aktorzy według uprawnień jak w historiach RBAC).
+
+### Odczyt
+
+- Uprawnienie `system.audit.view` („Dziennik zmian”, w rolach seeda tylko administrator) i, przy D6 = tak,
+  `system.audit.export` (wymaga podglądu).
+- `GET /api/v1/admin/audit-entries` z filtrami: aktor, typ zasobu, id zasobu, czynność, zakres dat; keyset; szczegóły
+  wpisu z różnicą przed/po.
+- Panel: ekran „Dziennik zmian” w sekcji System, lista według wzorca list Paces Minimal (filtry, `DateTimeCell`,
+  stany loading/empty/error, 375 px) i okno szczegółów z tabelą pole/przed/po. Ekrany historii roli i pracownika
+  czytają ten sam endpoint z filtrem zasobu (D5).
+- Eksport (D6): typ `audit` w CSV-TRANSFER z filtrami listy (ten sam mechanizm, test kompletności eksportu).
+
+## Decyzje właściciela
+
+| # | Decyzja | Opcje | Rekomendacja | Stan |
+|---|---|---|---|---|
+| D1 | Które operacje | A: każda zmiana danych z panelu (72 trasy minus jawne wyjątki), kompletność wymuszona testami; B: lista ryzykownych (ceny, promocje, kody, dostęp, zamówienia, usunięcia) | A | czeka |
+| D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | czeka |
+| D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | czeka |
+| D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | czeka |
+| D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | czeka |
+| D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | czeka |
+
+## Wymagania i sprawdzenie (po akceptacji)
+
+| # | Wymaganie | Sprawdzenie |
+|---|---|---|
+| A1 | Udana operacja z D1 zapisuje wpis w transakcji zmiany; wycofana nie zapisuje | test integracyjny portu z wycofaniem transakcji |
+| A2 | Udana trasa zapisu panelu bez wpisu przerywa test; lista wyjątków zgodna z routerem | listener kompletności, `AuditCoverageTest` |
+| A3 | Wpis ma aktora, uprawnienie, trasę, IP, `correlation_id`, zasób z etykietą, przed/po tylko zmienionych pól | testy funkcjonalne SA-20 (promocja 90 → 10 → usunięcie, kod 90 → 5) |
+| A4 | Usunięcie zasobu zostawia wpis z pełnym stanem przed i etykietą | j.w. + usunięcie eksportu i importu |
+| A5 | Wartości danych osobowych klientów nie trafiają do wpisu | test deklaracji pól osobowych |
+| A6 | Lista: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie | `AdminRouteAccessTest`, testy endpointu i planów |
+| A7 | Retencja usuwa wpisy starsze niż okres partiami; powtórne uruchomienie bezpieczne | test polecenia, `infra/k8s/tests/test_jobs.py` |
+| A8 | Ekran panelu według Paces Minimal, klawiatura, stany, 375 px | Vitest, skill `qa`, zrzuty obok wzorca |
+
+## Założenia do sprawdzenia przy implementacji
+
+- Każdy handler trasy zapisu działa w `command.bus` z `doctrine_transaction` (bramka treści `ContentGateway`, zapisy
+  DBAL pod blokadą doradczą w Backoffice i usługi bez komendy, np. `ResendInvoice`, sprawdzić osobno).
+- Odczyt klucza `#[IsGranted]` trasy w listenerze żądania działa dla tras z warunkiem votera (zmiana statusu
+  zamówienia ma `orders.view` plus uprawnienie przejścia: wpis zapisuje uprawnienie przejścia z handlera).
