@@ -13,6 +13,9 @@ import { urls } from "../support/urls";
 // Stock (apps/api/fixtures/stock.yaml): R1 orders and pays 3 units of Buty trailowe Norvane Hala 500, R3, R4, R5 and
 // R7 1 unit each; R2 and R6 order nothing (the change is refused and the test ends there).
 //
+// R2 stays below the demo cart promotion "Rabat 5% na zamówienie od 1 500 zł" (apps/api/fixtures/promotions.yaml): 2 units
+// of 549 zł, so the message has the quantity and the total only.
+//
 // R4 to R7 sign in with accounts of their own (Jan and Anna, registered by the test), so their carts start empty and
 // nothing a test leaves in them reaches another test.
 
@@ -163,7 +166,7 @@ test("R2: a quantity changed in another tab is told with the new summary in the 
   const checkout = await guestCheckout(context, [[a, 1]], `e2e-spojnosc-r2+${Date.now()}@example.com`);
   const shownTotal = (await checkout.getByTestId("checkout-total").innerText()).trim();
   const orders = await watchOrders(checkout);
-  await changeInAnotherTab(context, [[a, 3]]);
+  await changeInAnotherTab(context, [[a, 2]]);
   const reads = await holdCartReads(checkout);
   await watchFirstMessage(checkout);
 
@@ -182,8 +185,8 @@ test("R2: a quantity changed in another tab is told with the new summary in the 
   await expect(message).toContainText(CART_CHANGED);
   const newTotal = (await checkout.getByTestId("checkout-total").innerText()).trim();
   expect(newTotal).not.toBe(shownTotal);
-  expect(await firstMessage(checkout)).toEqual({ quantities: ["3 szt."], total: newTotal });
-  await expect(message.getByRole("listitem")).toHaveText([`${SHOES.name}, ${a.label}: było 1 szt., jest 3 szt.`, `Do zapłaty: było ${shownTotal}, jest ${newTotal}`]);
+  expect(await firstMessage(checkout)).toEqual({ quantities: ["2 szt."], total: newTotal });
+  await expect(message.getByRole("listitem")).toHaveText([`${SHOES.name}, ${a.label}: było 1 szt., jest 2 szt.`, `Do zapłaty: było ${shownTotal}, jest ${newTotal}`]);
   await expect(message.getByRole("link", { name: "Przejdź do koszyka" })).toHaveAttribute("href", "/cart");
   await expect(checkout.getByTestId("checkout-status")).toHaveText("");
   await expect(checkout.getByLabel("Telefon")).not.toHaveAttribute("aria-disabled", "true");
