@@ -176,8 +176,17 @@ const crumbs = computed(() => [
           v-if="!view.canEditDetails"
           data-testid="not-editable"
         >
-          <AlertDescription>
-            Danych tego zamówienia nie można już zmienić: zmiana jest możliwa w zamówieniu nowym albo opłaconym, przed wysyłką.
+          <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span>Danych tego zamówienia nie można już zmienić: zmiana jest możliwa w zamówieniu nowym albo opłaconym, przed wysyłką.</span>
+            <Button
+              as-child
+              variant="outline"
+              size="sm"
+            >
+              <RouterLink :to="backTo">
+                Wróć do zamówienia
+              </RouterLink>
+            </Button>
           </AlertDescription>
         </Alert>
         <Alert

@@ -214,5 +214,7 @@ describe("OrderDetailsFormView", () => {
     mounted = await mountForm();
 
     expect(mounted.wrapper.get("[data-testid=not-editable]").text()).toContain("przed wysyłką");
+    expect(mounted.wrapper.get("[data-testid=not-editable] a").attributes("href")).toBe("/orders/o-1");
+    expect(mounted.wrapper.get("fieldset").attributes("disabled")).toBeDefined();
   });
 });
