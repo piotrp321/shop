@@ -59,9 +59,13 @@ export async function confirmWithNote(page: Page, note: string): Promise<void> {
   await expect(page.getByTestId("conflict")).toHaveCount(0);
 }
 
-/** Goes back from the detail of an order to the list with the crumbs (there is no „Wróć do listy”). */
-export async function backToOrders(page: Page): Promise<void> {
+/**
+ * Goes back from the detail of an order to the list with the crumbs (there is no „Wróć do listy”). The crumb is a return:
+ * the list comes back as the staff member left it (docs/features/admin-design/spec.md, „Powrót do listy”), so a detail
+ * opened from „Zwroty pieniędzy” goes back to that list, with its heading.
+ */
+export async function backToOrders(page: Page, heading: "Zamówienia" | "Zwroty pieniędzy" = "Zamówienia"): Promise<void> {
   await page.getByRole("navigation", { name: "Okruszki" }).getByRole("link", { name: "Zamówienia", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Zamówienia" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
 }
 

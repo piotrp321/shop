@@ -20,7 +20,7 @@ Nazwy przebiegów używane w tej specyfikacji i w testach E2E (`e2e/tests/cart-o
 | # | Przebieg |
 |---|---|
 | R1 | Kasa wczytana z dwoma wariantami w tej samej cenie; druga karta zamienia ich ilości (ta sama kwota); pierwsza karta wysyła zamówienie. |
-| R2 | Kasa wczytana z 1 szt.; druga karta zmienia ilość na 3; pierwsza karta wysyła zamówienie. |
+| R2 | Kasa wczytana z 1 szt.; druga karta zmienia ilość na 2 (poniżej progu promocji koszykowej demo); pierwsza karta wysyła zamówienie. |
 | R3 | Zmiana ilości na stronie koszyka jest w drodze; druga karta otwiera kasę i wysyła zamówienie; potem zapis dociera. |
 | R4 | Kasa gościa wczytana i wypełniona; druga karta loguje klienta; pierwsza karta wysyła zamówienie. |
 | R5 | Kasa konta A; druga karta przelogowuje na konto B z tymi samymi pozycjami i kwotą; pierwsza karta wysyła zamówienie. |
@@ -269,8 +269,8 @@ Opis gwarancji i jej wyłączeń: `docs/features/checkout/spec.md`, „Granica o
 
 - R1: zamówienie nie powstaje, komunikat wymienia obie pozycje, podsumowanie ma nowe ilości; drugie kliknięcie składa
   zamówienie, a e-mail ma ilości z nowego podsumowania.
-- R2: w chwili pojawienia się komunikatu podsumowanie pokazuje już 3 szt. i nową kwotę; komunikat ma „było 1 szt.,
-  jest 3 szt.”, „Do zapłaty: było …, jest …” i link do koszyka. Także przy 375 px z dotykiem, bez przewijania poziomego.
+- R2: w chwili pojawienia się komunikatu podsumowanie pokazuje już 2 szt. i nową kwotę; komunikat ma „było 1 szt.,
+  jest 2 szt.”, „Do zapłaty: było …, jest …” i link do koszyka. Także przy 375 px z dotykiem, bez przewijania poziomego.
 - R3 (granica): zamówienie zgodne z kasą, spóźniony zapis nie zmienia zamówienia.
 - R4: logowanie w drugiej karcie → brak zamówienia, komunikat z adresem konta, formularz bez pola e-mail z zachowanymi
   danymi; drugie kliknięcie składa zamówienie konta.
