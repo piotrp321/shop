@@ -298,7 +298,8 @@ describe("useOrderDetail", () => {
     it.each(["cancel", "return"] as const)("requires a note to %s and sends nothing without it", async (transition) => {
       const detail = await start(order({ allowedTransitions: [transition] }));
 
-      for (const note of ["", "   "]) {
+      // F5: `trim()` keeps the zero-width characters, a note of them says nothing.
+      for (const note of ["", "   ", "\u200B", " \u2060\uFEFF\u200B "]) {
         const result = await detail.changeStatus(transition, note);
         expect(result).toEqual({ status: "invalid", fields: { note: "Podaj notatkę." }, message: null });
       }

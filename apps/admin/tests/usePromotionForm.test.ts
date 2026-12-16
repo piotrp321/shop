@@ -788,6 +788,22 @@ describe("usePromotionForm", () => {
       expect(deleted.form.locked.value).toBe(true);
     });
 
+    it.each(["", "not a date"])("reads the status 3 s after a save „od teraz” whose answer has the start %j (no date to wait for)", async (startsAt) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      vi.setSystemTime(new Date("2026-11-15T10:20:30.000Z"));
+      const { form } = await open();
+      form.form.value.startNow = true;
+      mocks.put.mockResolvedValue(ok(promotion({ status: "planned", startsAt, version: 5 })));
+      servePromotion(promotion({ status: "active", version: 6 }));
+      await form.save();
+      mocks.get.mockClear();
+
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(mocks.get).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(mocks.get).toHaveBeenCalledTimes(1);
+    });
+
     it("ignores the answer of a save that comes after another promotion was opened: no change, no message, no move and no wait", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       vi.setSystemTime(new Date("2026-11-15T10:20:30.000Z"));

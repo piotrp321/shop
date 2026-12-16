@@ -21,7 +21,7 @@ Z katalogu głównego: `make -C apps/api <cel>`.
 Dane demo:
 - `make seed` (główny `Makefile`) uruchamia `bin/seed-demo`: seedy `*:seed-demo` wszystkich modułów, potem
   `catalog:reindex` i `storefront:cache:purge-all`. Błąd dowolnego kroku przerywa skrypt
-  z niezerowym kodem. Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` przekazuje go seedom, gdy sam go
+  z niezerowym kodem. Po seedzie nie ma zamówień ani płatności (dodaje je `bin/generate-demo`). Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` przekazuje go seedom, gdy sam go
   dostanie; nie dodaje go sam). Seed sprawdza pliki `fixtures/*.yaml` przed resetem: błąd w pliku kończy seed bez zmian w danych.
 - `make seed-scale` (`bin/generate-demo`) i `make upload-demo-photos DIR=apps/api/var/demo-photos`
   (`docs/features/demo-data/spec.md`); po `seed-scale` `make seed` przywraca dane E2E. Katalog zdjęć (i `--manifest=`)

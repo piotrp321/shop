@@ -518,8 +518,9 @@ i `failed` zostają:
 - `payment:seed-demo`: `TRUNCATE payment_payment, payment_webhook_event`;
 - `ordering:seed-demo` dodatkowo `DELETE FROM messenger_messages WHERE queue_name = 'scheduled'` (właściciel
   `ExpireUnpaidOrder`).
-- `make seed` (główny `Makefile`): `catalog`, `pricing`, `payment-simulator`, `payment`, `ordering`, `inventory`
-  (`:seed-demo` każdej).
+- `make seed` (główny `Makefile`, `apps/api/bin/seed-demo`): `:seed-demo` modułów `catalog`, `content`, `pricing`,
+  `delivery`, `payment-simulator`, `payment`, `ordering`, `invoicing`, `review`, `inventory`, `backoffice`. Po seedzie
+  nie ma ani zamówień, ani płatności (zamówienia demo dodaje dopiero `bin/generate-demo`).
 
 ## API sklepu (`apps/api/openapi.json`)
 

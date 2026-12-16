@@ -154,7 +154,7 @@ async function retryAndRefocus() {
                       data-testid="order-date"
                       class="text-xs whitespace-nowrap text-muted-foreground"
                     >
-                      {{ formatDateTime(order.placedAt) }}
+                      <span class="sr-only">Data zamówienia: </span>{{ formatDateTime(order.placedAt) }}
                     </div>
                     <div
                       data-testid="order-items-line"
