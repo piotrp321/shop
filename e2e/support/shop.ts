@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { customers } from "./accounts";
+import type { CustomerAccount } from "./customer-account";
 import { chooseFirstVariant } from "./variants";
 
 /** The tile of a product of the first page of the list (the listing grid, not a section of the home page), by its exact name. */
@@ -8,9 +9,7 @@ export const tileNamed = (page: Page, name: string): Locator =>
 
 const cartLines = (page: Page) => page.getByRole("list", { name: "Pozycje koszyka" }).getByRole("listitem");
 
-type CustomerAccount = (typeof customers)[keyof typeof customers];
-
-/** Logs in as a demo customer from the current page; Keycloak sends the browser back to it. */
+/** Logs in as a customer from the current page; Keycloak sends the browser back to it. */
 export async function logInAs(page: Page, customer: CustomerAccount): Promise<void> {
   const loginLink = page.getByRole("banner").getByRole("link", { name: "Zaloguj się" });
   await expect(loginLink).toBeVisible();

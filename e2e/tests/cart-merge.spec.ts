@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { emptyCart, logInAsJan } from "../support/shop";
+import { registerCustomer } from "../support/customer-account";
+import { logInAs } from "../support/shop";
 import { urls } from "../support/urls";
 import { cartLineOf, chooseFirstVariant } from "../support/variants";
 
@@ -44,9 +45,8 @@ test("a guest cart is merged into the customer cart at login and the customer se
   const productA = (await tiles.nth(0).getByRole("heading").innerText()).trim();
   const productB = (await tiles.nth(1).getByRole("heading").innerText()).trim();
 
-  // Jan starts from a cart with B only.
-  await logInAsJan(page);
-  await emptyCart(page);
+  // A new customer starts from a cart with B only.
+  const customer = await registerCustomer(page, "laczenie-koszyka");
   await page.goto("/");
   const labelB = await addToCart(tileNamed(page, productB), page, "1");
 
@@ -56,23 +56,23 @@ test("a guest cart is merged into the customer cart at login and the customer se
   await expect(page.getByTestId("cart-count")).toHaveText("0");
 
   const labelA = await addToCart(tileNamed(page, productA), page, "1");
-  // The same variant of B as Jan's, so the quantities add up.
+  // The same variant of B as the customer's, so the quantities add up.
   expect(await addToCart(tileNamed(page, productB), page, "2")).toBe(labelB);
   expect((await page.context().cookies()).map((cookie) => cookie.name)).toContain("store_cart");
 
   // The login merges the guest cart: the quantities of B add up and the guest cookie is gone.
-  await logInAsJan(page);
+  await logInAs(page, customer);
   await expect(page.getByTestId("cart-count")).toHaveText("3");
   await expect(page.getByText("Część produktów z koszyka gościa nie zmieściła się w koszyku")).toHaveCount(0);
   expect((await page.context().cookies()).map((cookie) => cookie.name)).not.toContain("store_cart");
   await expectMergedCart(page, { name: productA, label: labelA }, { name: productB, label: labelB });
 
-  // Another browser logged in as Jan sees the same cart.
+  // Another browser logged in as the customer sees the same cart.
   const other = await browser.newContext({ baseURL: urls.store, locale: "pl-PL" });
   try {
     const otherPage = await other.newPage();
     await otherPage.goto("/");
-    await logInAsJan(otherPage);
+    await logInAs(otherPage, customer);
     await expectMergedCart(otherPage, { name: productA, label: labelA }, { name: productB, label: labelB });
   } finally {
     await other.close();

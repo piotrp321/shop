@@ -1,20 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { logInAsJan } from "../support/shop";
+import { registerCustomer } from "../support/customer-account";
+import { logInAs } from "../support/shop";
 
 const hearts = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Ulubione: / });
 const wishlistLink = (page: Page) => page.getByRole("link", { name: /^Ulubione/ }).first();
-
-/** Removes every favourite of whoever is signed in (or the guest): what earlier runs left. */
-async function clearFavourites(page: Page): Promise<void> {
-  await page.goto("/ulubione");
-  const empty = page.getByTestId("wishlist-empty");
-  await expect(empty.or(hearts(page).first())).toBeVisible();
-  for (let count = await hearts(page).count(); count > 0; count--) {
-    await hearts(page).first().click();
-    await expect(hearts(page)).toHaveCount(count - 1);
-  }
-  await expect(empty).toBeVisible();
-}
 
 test("a guest keeps favourites in the browser, sees them on the page and removes them", async ({ page }) => {
   await page.goto("/");
@@ -44,9 +33,8 @@ test("a guest keeps favourites in the browser, sees them on the page and removes
 });
 
 test("the favourites of a guest are joined to the account at the login", async ({ page }) => {
-  await page.goto("/");
-  await logInAsJan(page);
-  await clearFavourites(page);
+  // A new account has no favourites: the count after the login is the guest's alone.
+  const customer = await registerCustomer(page, "ulubione");
   await page.getByRole("button", { name: "Wyloguj się" }).click();
   await expect(page.getByRole("link", { name: "Zaloguj się" })).toBeVisible();
 
@@ -56,11 +44,9 @@ test("the favourites of a guest are joined to the account at the login", async (
   await first.click();
   await expect(page.getByTestId("wishlist-count")).toHaveText("1");
 
-  await logInAsJan(page);
+  await logInAs(page, customer);
   await expect(page.getByTestId("wishlist-count")).toHaveText("1");
   expect(await page.evaluate(() => window.localStorage.getItem("shop.wishlist"))).toBeNull();
   await page.goto("/ulubione");
   await expect(page.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
-
-  await clearFavourites(page);
 });

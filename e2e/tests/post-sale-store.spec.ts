@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page, test } from "@playwright/test";
 import { customers, staff } from "../support/accounts";
+import { registerCustomer } from "../support/customer-account";
 import { placeAndPayOrder } from "../support/orders";
 import { confirmWithNote, openOrderDetail, openOrderList, openPanelAs } from "../support/panel-orders";
 import { decideAtSimulator, expectSimulatorPage, WEBHOOK_TIMEOUT_MS } from "../support/payment";
@@ -7,8 +8,9 @@ import { addVariantOf, chooseDelivery, chooseProvider, fillAddress, logInAs, til
 
 // fixtures/stock.yaml: the customer orders 2 units of it and the guest 1; both are shipped, so the units are gone for good.
 const PRODUCT = "Buty szosowe Norvane Tempo 600";
-// The payment webhook, two panel logins (with the wait for the next TOTP window) and 120 s for the rest of the steps.
-const FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 4 * 15_000 + 120_000;
+// The payment webhook, two panel logins (with the wait for the next TOTP window), the e-mail of a registration and 120 s
+// for the rest of the steps.
+const FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 4 * 15_000 + 30_000 + 120_000;
 
 /** warehouse ships the order and marks it delivered, so its requests may be submitted (the window of the API opens). */
 async function shipAndDeliver(browser: Browser, number: string): Promise<void> {
@@ -45,13 +47,12 @@ async function decideInPanel(browser: Browser, number: string, decision: "accept
 const section = (page: Page) => page.getByRole("region", { name: "Zwroty i reklamacje" });
 const form = (page: Page) => page.getByRole("dialog", { name: "Zgłoś zwrot lub reklamację" });
 
-test("Jan returns one of two delivered units from his account, another customer cannot, support rejects it and Jan sees the reason", async ({
+test("a customer returns one of two delivered units from the account, another customer cannot, support rejects it and the customer sees the reason", async ({
   page,
   browser,
 }) => {
   test.setTimeout(FLOW_TIMEOUT_MS);
-  await page.goto("/");
-  await logInAs(page, customers.jan);
+  await registerCustomer(page, "zwrot");
   const { number } = await placeAndPayOrder(page, PRODUCT, "Karta płatnicza (demo)", { units: 2 });
   await shipAndDeliver(browser, number);
 
@@ -79,7 +80,7 @@ test("Jan returns one of two delivered units from his account, another customer 
   await expect(row).toContainText("× 1");
   await expect(row.getByTestId("return-request-status")).toHaveText("Zgłoszone");
 
-  // Anna is signed in elsewhere: the BFF of her account knows no such order.
+  // Anna (a demo account, which this test only reads) is signed in elsewhere: the BFF of her account knows no such order.
   const orderId = orderUrl.split("/").pop()!;
   const anna = await browser.newContext({ locale: "pl-PL" });
   try {

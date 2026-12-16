@@ -8,6 +8,7 @@ use App\Catalog\Application\Query\ProductSort;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -49,7 +50,7 @@ final class ProductsWithoutImagesPlanTest extends KernelTestCase
                 SQL,
             ['every' => self::WITHOUT_EVERY, 'products' => self::PRODUCTS],
         );
-        $this->connection->executeStatement('ANALYZE catalog_product');
+        PlannerStatistics::analyze($this->connection, 'catalog_product');
         $this->recording = RecordingConnection::like($this->connection);
         $this->source = new DbalBackofficeProductSource($this->recording, new BoundedCounter($this->recording));
     }

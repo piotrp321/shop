@@ -10,6 +10,7 @@ use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeOrderReader;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
 use App\Tests\Support\AnalyzedPlan;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,7 +44,7 @@ final class OrderSearchPlanTest extends KernelTestCase
         $this->connection = $entityManager->getConnection();
         $this->connection->executeStatement('CREATE TEMP TABLE ordering_order (LIKE public.ordering_order INCLUDING ALL)');
         $this->fill();
-        $this->connection->executeStatement('ANALYZE ordering_order');
+        PlannerStatistics::analyze($this->connection, 'ordering_order');
         $this->recording = RecordingConnection::like($this->connection);
         $this->reader = new DbalBackofficeOrderReader($this->recording, new BoundedCounter($this->recording));
     }

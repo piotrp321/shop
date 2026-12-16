@@ -1,4 +1,6 @@
-// Demo accounts imported with the Keycloak realms (see README, "Konta demo"). The values are public demo data.
+// Demo accounts imported with the Keycloak realms (see README, "Konta demo"). The values are public demo data. The whole
+// suite and every earlier run share them, so the tests only log in with them and read: a test that changes the state
+// of a customer account registers its own (registerCustomer, customer-account.ts).
 
 export const customerPassword = "Klient-Demo-1";
 export const staffPassword = "Pracownik-Demo-1";

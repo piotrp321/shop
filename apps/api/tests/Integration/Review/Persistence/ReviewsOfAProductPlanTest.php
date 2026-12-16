@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Review\Persistence;
 use App\Review\Domain\ReviewStatus;
 use App\Review\Infrastructure\Persistence\Doctrine\DbalReviewReader;
 use App\Shared\Infrastructure\Persistence\BoundedCounter;
+use App\Tests\Support\PlannerStatistics;
 use App\Tests\Support\RecordingConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,7 +40,7 @@ final class ReviewsOfAProductPlanTest extends KernelTestCase
                 FROM generate_series(1, 100000) AS n
                 SQL,
         );
-        $connection->executeStatement('ANALYZE review_product_review');
+        PlannerStatistics::analyze($connection, 'review_product_review');
         $index = $connection->fetchOne("SELECT indexname FROM pg_indexes WHERE tablename = 'review_product_review' AND schemaname LIKE 'pg_temp%' AND indexdef LIKE '%(product_id, submitted_at, id)%'");
         self::assertIsString($index);
         $recording = RecordingConnection::like($connection);

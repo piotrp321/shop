@@ -1,28 +1,27 @@
 import { expect, test } from "@playwright/test";
-import { customers, staff } from "../support/accounts";
+import { staff } from "../support/accounts";
+import { registerCustomer } from "../support/customer-account";
 import { waitForOrderEmail } from "../support/mailpit";
 import { historyEntry, historyRows, openOrderHistory, placeAndPayOrder } from "../support/orders";
 import { openMenuItem } from "../support/panel-menu";
 import { backToOrders, confirmWithNote, openOrderDetail, openOrderList, openPanelAs, searchOrder } from "../support/panel-orders";
 import { WEBHOOK_TIMEOUT_MS } from "../support/payment";
-import { logInAs } from "../support/shop";
 
 // Two products of the checkout tests, for the units each run takes (fixtures/stock.yaml): the shipped order takes its unit
 // for good, the cancelled one gives it back.
 const SHIPPED_PRODUCT = "Buty szosowe Norvane Tempo 600";
 const CANCELLED_PRODUCT = "Buty trailowe Norvane Hala 500";
 // The limit of a test: the payment webhook, the panel login (two attempts and the wait for the next TOTP window of the
-// staff login), the wait for an e-mail in Mailpit and 90 s for the rest of the steps.
-const ORDER_FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 2 * 15_000 + 30_000 + 30_000 + 90_000;
+// staff login), the waits for the e-mails in Mailpit (the registration and the order) and 90 s for the rest of the steps.
+const ORDER_FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 2 * 15_000 + 30_000 + 2 * 30_000 + 90_000;
 
-test("Jan pays an order and finds it in his history, warehouse ships it in the panel, and the history and the e-mail say it was shipped", async ({
+test("a customer pays an order and finds it in the history, warehouse ships it in the panel, and the history and the e-mail say it was shipped", async ({
   page,
   browser,
 }) => {
   test.setTimeout(ORDER_FLOW_TIMEOUT_MS);
 
-  await page.goto("/");
-  await logInAs(page, customers.jan);
+  const customer = await registerCustomer(page, "wysylka");
   const { number, total } = await placeAndPayOrder(page, SHIPPED_PRODUCT, "Karta płatnicza (demo)");
 
   // "Moje zamówienia" lists the order as paid, newest first, and opens its detail.
@@ -76,21 +75,20 @@ test("Jan pays an order and finds it in his history, warehouse ships it in the p
   await expect(page.getByTestId("order-delivery")).toContainText("Dostawa (Kurier standardowy)");
   await expect(page.getByRole("group", { name: "Przesyłka" }), "shipped without a number has no shipment").toHaveCount(0);
 
-  const email = await waitForOrderEmail(customers.jan.email, number, "shipped");
+  const email = await waitForOrderEmail(customer.email, number, "shipped");
   expect(email.subject).toBe(`Zamówienie ${number} wysłane`);
   expect(email.text).toContain("Zamówienie zostało wysłane na adres:");
   expect(email.text).toContain("Sposób dostawy: Kurier standardowy");
   expect(email.text).not.toContain("Numer przesyłki");
 });
 
-test("support cancels Anna's paid order with a note, the panel shows the refund to do and it leaves the list once it is done", async ({
+test("support cancels a customer's paid order with a note, the panel shows the refund to do and it leaves the list once it is done", async ({
   page,
   browser,
 }) => {
   test.setTimeout(ORDER_FLOW_TIMEOUT_MS);
 
-  await page.goto("/");
-  await logInAs(page, customers.anna);
+  const customer = await registerCustomer(page, "anulowanie");
   const { number, total } = await placeAndPayOrder(page, CANCELLED_PRODUCT, "Szybki przelew (demo)");
 
   const panel = await openPanelAs(browser, staff.support);
@@ -157,7 +155,7 @@ test("support cancels Anna's paid order with a note, the panel shows the refund 
   // The customer sees the cancelled order and gets the e-mail about the cancellation by the staff.
   await openOrderHistory(page);
   await expect(historyEntry(page, number).getByText("Anulowane", { exact: true })).toBeVisible();
-  const email = await waitForOrderEmail(customers.anna.email, number, "cancelled");
+  const email = await waitForOrderEmail(customer.email, number, "cancelled");
   expect(email.subject).toBe(`Zamówienie ${number} anulowane`);
   expect(email.text).toContain("Zwrócimy płatność.");
 });
