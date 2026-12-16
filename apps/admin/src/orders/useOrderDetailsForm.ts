@@ -132,35 +132,14 @@ function buildBody(typed: OrderDetailsFormData, order: BackofficeOrder): Body {
 }
 
 /**
- * The request as the API stores it, for the comparison with the order it serves after a save of unknown result: the API
- * trims the texts, keeps the phone as +48 and 9 digits and the NIP as 10 digits (the rules stay the API's: a value it
- * refuses compares as typed and never matches).
+ * What two states of the form are compared by after a save of unknown result: the request as typed, with the point by
+ * its code, so the point of the order and a chosen one meet. The panel does not repeat the normalization of the API: a
+ * value the API stores otherwise (trimmed, the phone with +48) compares as different and the staff member checks the order.
  */
 function compared(typed: OrderDetailsFormData, order: BackofficeOrder): Compared {
-  const body = buildBody(typed, order);
-  const digits = (text: string): string => text.replace(/[\s-]/g, "");
-  const phone = digits(typed.phone.trim());
-  const trimmed = (text: string | null): string | null => (text === null ? null : text.trim());
-  return {
-    email: body.email.trim(),
-    fullName: body.fullName.trim(),
-    phone: /^(\+48)?\d{9}$/.test(phone) ? `+48${phone.slice(-9)}` : typed.phone,
-    street: trimmed(body.street),
-    postalCode: trimmed(body.postalCode),
-    city: trimmed(body.city),
-    pickupPoint: order.pickupPoint === null ? null : (typed.pickupPoint?.code ?? order.pickupPoint.code),
-    billingDetails:
-      body.billingDetails === null
-        ? null
-        : {
-            ...body.billingDetails,
-            name: body.billingDetails.name.trim(),
-            nip: body.billingDetails.nip === null ? null : digits(body.billingDetails.nip),
-            street: body.billingDetails.street.trim(),
-            postalCode: body.billingDetails.postalCode.trim(),
-            city: body.billingDetails.city.trim(),
-          },
-  };
+  const { email, fullName, phone, street, postalCode, city, billingDetails } = buildBody(typed, order);
+  const pickupPoint = order.pickupPoint === null ? null : (typed.pickupPoint?.code ?? order.pickupPoint.code);
+  return { email, fullName, phone, street, postalCode, city, pickupPoint, billingDetails };
 }
 
 /**
@@ -204,7 +183,7 @@ export function useOrderDetailsForm(options: OrderDetailsFormOptions) {
   const busy = computed(() => safety.writing.value);
   const locked = computed(() => safety.locked.value);
   const dirty = computed(() => JSON.stringify(form.value) !== baseline.value);
-  const canSave = computed(() => !busy.value && !safety.reading.value && loaded.value && view.value !== null && dirty.value);
+  const canSave = computed(() => !busy.value && !safety.reading.value && loaded.value && view.value !== null && view.value.canEditDetails && dirty.value);
   /** Whether the order goes to a pickup point: then it has a point instead of an address and always the details for the invoice. */
   const toPoint = computed(() => view.value?.pickupPoint != null);
 

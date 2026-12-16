@@ -207,8 +207,9 @@ const crumbs = computed(() => [
           @restored="focusHeader"
         />
 
+        <!-- Off while a save runs and for an order whose details can no longer change (the API would refuse them). -->
         <fieldset
-          :disabled="locked"
+          :disabled="locked || !view.canEditDetails"
           class="flex min-w-0 flex-col gap-3"
         >
           <FormSection
@@ -444,7 +445,7 @@ const crumbs = computed(() => [
       </div>
 
       <SaveBar
-        v-if="dirty"
+        v-if="dirty && view.canEditDetails"
         :busy="busy"
         :save-disabled="!canSave"
         @save="submit"
