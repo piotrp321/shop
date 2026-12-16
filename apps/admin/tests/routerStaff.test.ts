@@ -67,6 +67,16 @@ describe("staff, roles and login settings route guards", () => {
     }
   });
 
+  it("opens the form of a new account with staff.accounts.manage and sends who may only read the staff to their list", async () => {
+    const { router: manager } = setup(staffCan("staff.view", "staff.accounts.manage"));
+    await manager.push("/staff/new");
+    expect(manager.currentRoute.value.name).toBe("staff-new");
+
+    const { router: reader } = setup(staffCan("staff.view", "staff.roles.manage"));
+    await reader.push("/staff/new");
+    expect(reader.currentRoute.value.name).toBe("staff");
+  });
+
   it.each(FORMS)("opens %s with staff.roles.manage and sends who may only read the roles to their list", async (path, name) => {
     const { router: manager } = setup(staffCan("staff.view", "staff.roles.manage"));
     await manager.push(path);

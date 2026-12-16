@@ -49,6 +49,7 @@ export type Permission =
   | "system.transfers.view_all"
   | "staff.view"
   | "staff.roles.manage"
+  | "staff.accounts.manage"
   | "staff.security.manage";
 
 type Staff = Pick<StaffMe, "superAdmin" | "permissions"> | null;

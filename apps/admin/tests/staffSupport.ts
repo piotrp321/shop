@@ -14,6 +14,8 @@ export function staffAccount(overrides: Partial<StaffAccount> = {}): StaffAccoun
     roles: [{ id: "0193b5a0-0000-7000-8000-000000000002", name: "Obsługa klienta" }],
     canManageSecurity: true,
     canManageAccess: true,
+    canManageAccount: true,
+    avatar: null,
     totpConfigured: true,
     totpExempt: false,
     testAccount: false,

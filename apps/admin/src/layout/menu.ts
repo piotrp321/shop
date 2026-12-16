@@ -229,7 +229,7 @@ export const MENU: MenuSection[] = [
     id: "staff-access",
     title: "Pracownicy i uprawnienia",
     entries: [
-      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: allowed("staff.view") },
+      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-new", "staff-member"), visible: allowed("staff.view") },
       {
         kind: "leaf",
         id: "roles",
