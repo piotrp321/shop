@@ -249,7 +249,7 @@ Zapis i odczyt:
   `command.bus` (`doctrine_transaction`). Linie są zapisywane w miejscu po wariancie, więc usunięcie i ponowne dodanie
   wariantu w jednej zmianie nie trafia na unikalny indeks.
 - Odczyty (`GetCart`, `GetCartSummary`) czytają przez połączenie (DBAL, `DbalCartReader`: jedno zapytanie z
-  `LEFT JOIN` linii), bez blokady i bez transakcji, jak `DoctrineProductPriceRepository::findMany`.
+  `LEFT JOIN` linii), bez blokady i bez transakcji, jak `DoctrineVariantPriceRepository::findMany`.
 
 Blokady i jawne wyjątki od zasad (zapisywane też w `apps/api/CLAUDE.md`):
 - **Blokada wiersza koszyka.** Każda komenda zmieniająca koszyk zaczyna od blokady jego wiersza:
