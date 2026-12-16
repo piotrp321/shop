@@ -91,13 +91,17 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         self::assertIsArray($entry);
         self::assertSame(['updated', 'orders.edit', 'ordering_backoffice_change_details'], [$entry['action'], $entry['permission'], $entry['route']]);
         $changed = ['changed' => true];
-        $after = json_decode((string) $entry['after'], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsString($entry['after']);
+        self::assertIsString($entry['before']);
+        $after = json_decode($entry['after'], true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($after);
         ksort($after);
         $expected = ['email' => $changed, 'phone' => $changed, 'street' => $changed, 'billingType' => 'company', 'billingName' => $changed, 'billingNip' => $changed, 'billingStreet' => $changed, 'billingPostalCode' => $changed, 'billingCity' => $changed];
         ksort($expected);
         self::assertSame($expected, $after);
-        self::assertSame(['billingType' => null], array_intersect_key(json_decode((string) $entry['before'], true, flags: \JSON_THROW_ON_ERROR), ['billingType' => true]));
+        $before = json_decode($entry['before'], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($before);
+        self::assertSame(['billingType' => null], array_intersect_key($before, ['billingType' => true]));
     }
 
     /**

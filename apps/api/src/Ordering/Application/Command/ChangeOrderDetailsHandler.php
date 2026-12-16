@@ -97,7 +97,10 @@ final readonly class ChangeOrderDetailsHandler
     private function auditChange(Order $order): AuditChange
     {
         $history = $order->detailsHistory();
-        $changes = $history[array_key_last($history)]->changes();
+        $last = end($history);
+        // changeDetails() appended the entry of this change.
+        false !== $last || throw new \LogicException('A changed order has an entry of its details history.');
+        $changes = $last->changes();
 
         return AuditChange::updated(
             OrderingAudit::order(),
