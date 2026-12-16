@@ -24,6 +24,7 @@ use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
 use App\Tests\Support\InMemory\InMemoryProductImageStorage;
@@ -46,6 +47,7 @@ final class CreateProductHandlerTest extends TestCase
     private InMemoryProductImageStorage $images;
     private RecordingDomainEventPublisher $events;
     private FixedCatalogClock $clock;
+    private RecordingAuditTrail $audit;
     private FakeSearchIndexRebuildLock $rebuild;
     private CreateProductHandler $handler;
 
@@ -59,8 +61,9 @@ final class CreateProductHandlerTest extends TestCase
         $this->images->existing = ['originals/'.str_repeat('a', 64).'.jpg'];
         $this->events = new RecordingDomainEventPublisher();
         $this->clock = new FixedCatalogClock();
+        $this->audit = new RecordingAuditTrail();
         $this->rebuild = new FakeSearchIndexRebuildLock();
-        $this->handler = new CreateProductHandler($this->products, $this->categories, $this->images, $this->events, $this->clock, $this->rebuild);
+        $this->handler = new CreateProductHandler($this->products, $this->categories, $this->images, $this->events, $this->clock, $this->rebuild, $this->audit);
     }
 
     public function testACreationSharesTheRebuildLockSoNoRebuildStartsBeforeItsTransactionEnds(): void
@@ -73,7 +76,7 @@ final class CreateProductHandlerTest extends TestCase
 
     public function testWhileARebuildOfTheSearchIndexRunsAProductIsRefusedAndNothingIsSavedOrPublished(): void
     {
-        $handler = new CreateProductHandler($this->products, $this->categories, $this->images, $this->events, $this->clock, new FakeSearchIndexRebuildLock(takenElsewhere: true));
+        $handler = new CreateProductHandler($this->products, $this->categories, $this->images, $this->events, $this->clock, new FakeSearchIndexRebuildLock(takenElsewhere: true), $this->audit);
 
         try {
             $handler($this->command());

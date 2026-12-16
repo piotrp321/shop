@@ -10,7 +10,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Query string of GET /api/v1/admin/staff. Every parameter is taken as it comes (`mixed`) and checked here, so a value
+ * The phrase and the page of a list of staff accounts (GET /api/v1/admin/roles/{id}/members, and the base of
+ * StaffAccountListQuery). Every parameter is taken as it comes (`mixed`) and checked here, so a value
  * of the wrong kind (`q[]=…`, `page=x`) gets the same Polish message as a bad value; the messages never contain the
  * submitted value.
  */

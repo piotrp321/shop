@@ -6,11 +6,13 @@ namespace App\Tests\Support\InMemory;
 
 use App\Backoffice\Application\Port\LoginPolicy;
 use App\Backoffice\Application\Port\StaffAccounts;
+use App\Backoffice\Application\Staff\NewStaffAccount;
 use App\Backoffice\Application\Staff\StaffAccount;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
-use App\Backoffice\Application\Staff\StaffAccountPage;
 use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
+use App\Backoffice\Application\Staff\StaffEmailTaken;
 use App\Backoffice\Application\Staff\StaffPerson;
+use App\Backoffice\Application\Staff\StaffUsernameTaken;
 
 /**
  * The staff accounts and the login policy of the realm backoffice in memory: the ports of the staff module in the
@@ -38,6 +40,16 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
         set {
             self::$recorded = $value;
         }
+    }
+
+    /**
+     * A field of a stored account, for the contract test of texts (null for an unknown account).
+     */
+    public static function stored(string $id, string $field): mixed
+    {
+        $account = self::$accounts[$id] ?? null;
+
+        return null === $account ? null : get_object_vars($account)[$field] ?? null;
     }
 
     public function add(StaffAccount $account): void
@@ -68,20 +80,89 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
         self::$counts = [];
     }
 
-    public function page(?string $search, int $first, int $max): StaffAccountPage
+    public function all(): array
     {
-        $this->call('page');
-        $matching = array_values(array_filter(
-            self::$accounts,
-            // As Keycloak: a part of the login, the names or the e-mail, without regard to case.
-            static fn (StaffAccount $account): bool => null === $search || [] !== array_filter(
-                [$account->username, $account->firstName, $account->lastName, $account->email],
-                static fn (?string $text): bool => null !== $text && str_contains(mb_strtolower($text), mb_strtolower($search)),
-            ),
-        ));
-        usort($matching, static fn (StaffAccount $a, StaffAccount $b): int => $a->username <=> $b->username);
+        $this->call('all');
 
-        return new StaffAccountPage(\array_slice($matching, $first, $max), \count($matching));
+        return array_values(self::$accounts);
+    }
+
+    public function idByUsername(string $username): ?string
+    {
+        $this->call('idByUsername');
+
+        return $this->idBy(static fn (StaffAccount $account): string => $account->username, $username);
+    }
+
+    public function idByEmail(string $email): ?string
+    {
+        $this->call('idByEmail');
+
+        return $this->idBy(static fn (StaffAccount $account): ?string => $account->email, $email);
+    }
+
+    public function create(NewStaffAccount $account): void
+    {
+        $this->call('create', $account->id);
+        // As Keycloak: unique without regard to case.
+        null === $this->idBy(static fn (StaffAccount $a): string => $a->username, $account->username) || throw new StaffUsernameTaken();
+        null === $this->idBy(static fn (StaffAccount $a): ?string => $a->email, $account->email) || throw new StaffEmailTaken();
+        isset(self::$accounts[$account->id]) && throw new StaffUsernameTaken();
+        self::$accounts[$account->id] = new StaffAccount(
+            $account->id,
+            mb_strtolower($account->username),
+            $account->firstName,
+            $account->lastName,
+            mb_strtolower($account->email),
+            true,
+            false,
+            false,
+            false,
+            false,
+        );
+    }
+
+    public function update(string $id, string $firstName, string $lastName, ?string $email): void
+    {
+        $this->call('update', $id);
+        $account = self::$accounts[$id] ?? throw new StaffAccountNotFound();
+        null === $email || \in_array($this->idBy(static fn (StaffAccount $a): ?string => $a->email, $email), [null, $id], true) || throw new StaffEmailTaken();
+        self::$accounts[$id] = new StaffAccount(
+            $account->id,
+            $account->username,
+            $firstName,
+            $lastName,
+            null === $email ? null : mb_strtolower($email),
+            $account->enabled,
+            $account->superAdmin,
+            $account->totpConfigured,
+            $account->totpExempt,
+            $account->testAccount,
+        );
+    }
+
+    public function setEnabled(string $id, bool $enabled): void
+    {
+        $this->call('setEnabled', $id.' '.($enabled ? 'true' : 'false'));
+        $account = self::$accounts[$id] ?? throw new StaffAccountNotFound();
+        self::$accounts[$id] = new StaffAccount(
+            $account->id,
+            $account->username,
+            $account->firstName,
+            $account->lastName,
+            $account->email,
+            $enabled,
+            $account->superAdmin,
+            $account->totpConfigured,
+            $account->totpExempt,
+            $account->testAccount,
+        );
+    }
+
+    public function sendInvitation(string $id): void
+    {
+        $this->call('sendInvitation', $id);
+        isset(self::$accounts[$id]) || throw new StaffAccountNotFound();
     }
 
     public function find(string $id): StaffAccount
@@ -137,9 +218,10 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
         isset(self::$accounts[$id]) || throw new StaffAccountNotFound();
     }
 
-    public function clearPendingTotpSetup(): void
+    public function clearPendingTotpSetup(?string $id): void
     {
-        $this->call('clearPendingTotpSetup');
+        $this->call('clearPendingTotpSetup', $id);
+        null === $id || isset(self::$accounts[$id]) || throw new StaffAccountNotFound();
     }
 
     public function totpRequired(): bool
@@ -158,6 +240,21 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
     public function endAllSessions(): void
     {
         $this->call('endAllSessions');
+    }
+
+    /**
+     * @param \Closure(StaffAccount): ?string $field
+     */
+    private function idBy(\Closure $field, string $value): ?string
+    {
+        foreach (self::$accounts as $account) {
+            $text = $field($account);
+            if (null !== $text && mb_strtolower($text) === mb_strtolower($value)) {
+                return $account->id;
+            }
+        }
+
+        return null;
     }
 
     private function call(string $name, ?string $argument = null): void

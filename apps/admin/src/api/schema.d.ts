@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/admin/audit-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit trail
+         * @description The changes made in the panel and by the jobs of the shop, newest first. The filters are ANDed: `actorId` and `resourceType` with `resourceId` are the recorded ones, so they find a deleted account or resource; `from` and `to` are days of Europe/Warsaw (`YYYY-MM-DD`, both included). Keyset pages: `after` is the `nextCursor` of the previous page. Requires the `system.audit.view` permission.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An entry of the audit trail
+         * @description The entry with the values before and after, the address, the route and the correlation id. Requires the `system.audit.view` permission.
+         */
+        get: operations["getAuditEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dashboard": {
         parameters: {
             query?: never;
@@ -577,11 +617,15 @@ export interface paths {
         };
         /**
          * Staff accounts
-         * @description The accounts of the realm `backoffice`, by username, with their roles and the state of their TOTP. Permission `staff.view`.
+         * @description The accounts of the realm `backoffice` with their roles, their avatars and the state of their TOTP, filtered and sorted. A role that does not exist matches no account. Permission `staff.view`.
          */
         get: operations["listStaffAccounts"];
         put?: never;
-        post?: never;
+        /**
+         * Create a staff account
+         * @description Creates the account in Keycloak, gives it the roles and the direct permissions and sends it an invitation e-mail to set its password (a link valid for 12 hours); TOTP is set up at the first login as the login settings require. Permission `staff.accounts.manage`; roles or direct permissions also need `staff.roles.manage` and must be within the staff member's own permissions. Sending the request again with the same `Idempotency-Key` finishes the same account and answers 200; an existing username or e-mail address is a 409 and the existing account is never changed.
+         */
+        post: operations["createStaffAccount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -600,7 +644,11 @@ export interface paths {
          * @description Permission `staff.view`.
          */
         get: operations["getStaffAccount"];
-        put?: never;
+        /**
+         * Change the names and the e-mail address of a staff account
+         * @description The username never changes. A new e-mail address is not verified until the account confirms it. Permission `staff.accounts.manage` and the dominance over the account.
+         */
+        put: operations["updateStaffAccount"];
         post?: never;
         delete?: never;
         options?: never;
@@ -646,6 +694,66 @@ export interface paths {
          * @description Removes the TOTP credentials of the account, whatever the requirement of TOTP, and ends every session of it (an access token already issued lasts until it expires); the exemption stays as it is. Without an exemption the account sets TOTP up at its next login while TOTP is required. Permission `staff.security.manage` and the dominance over the account.
          */
         post: operations["resetTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a staff account
+         * @description The account may no longer log in and every session of it ends (an access token already issued lasts until it expires, at most 5 minutes); its roles and permissions stay. Sending it again changes nothing and ends the sessions again. Permission `staff.accounts.manage` and the dominance over the account.
+         */
+        post: operations["deactivateStaffAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate a staff account
+         * @description The account may log in again with the roles and permissions it kept. Sending it again changes nothing. Permission `staff.accounts.manage` and the dominance over the account.
+         */
+        post: operations["activateStaffAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the invitation of a staff account again
+         * @description An e-mail with a link to set a new password, valid for 12 hours; an account that has a password gets the same link. Permission `staff.accounts.manage` and the dominance over the account.
+         */
+        post: operations["sendStaffInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3295,6 +3403,17 @@ export interface components {
             /** @description Polish text for the staff member. */
             detail: string;
         };
+        /** @description A 409 of the staff accounts. `type` names the cause (the `detail` is Polish text for people and may change): another account has the username or the e-mail address without regard to case, the invitation cannot be sent (an inactive account or one without an e-mail address), or (`about:blank`) the `Idempotency-Key` was used for another body. Nothing is changed. */
+        StaffConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/staff-username-taken" | "tag:piotrp321.github.io,2026:shop/problems/staff-email-taken" | "tag:piotrp321.github.io,2026:shop/problems/staff-invitation-impossible" | "about:blank";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the staff member. */
+            detail: string;
+        };
         FilterableParameterList: {
             items: {
                 /** @example Materiał */
@@ -3618,6 +3737,30 @@ export interface components {
             status: 409;
             detail: string;
         };
+        AuditEntryListQuery: {
+            /** @default null */
+            actorId: string | null;
+            /** @default null */
+            resourceType: string | null;
+            /** @default null */
+            resourceId: string | null;
+            /** @default null */
+            action: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            from: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            to: string | null;
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
@@ -3639,8 +3782,6 @@ export interface components {
         ExportListQuery: {
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default all
              * @enum {string}
@@ -3650,6 +3791,8 @@ export interface components {
             type: string | null;
             /** @default null */
             status: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
@@ -3789,6 +3932,84 @@ export interface components {
              * @example 0
              */
             expectedVersion: number;
+        };
+        StaffAccountListQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            page: number | null;
+            /** @default null */
+            perPage: number | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            roleId: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "active" | "inactive" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            totp: "configured" | "missing" | "exempt" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "lastName" | "-lastName" | "username" | "-username" | null;
+        };
+        /** @description A new staff account: it gets an invitation e-mail to set its password, and the roles and the direct permissions given. */
+        StaffAccountRequest: {
+            /**
+             * @description Unique without regard to case, never changed: 3 to 50 characters `A-Za-z0-9._-`, beginning with a letter or a digit, not `service-account-…`; stored in lower case.
+             * @example jan.nowak
+             */
+            username: string;
+            /**
+             * @description 1 to 100 characters once trimmed, Polish letters allowed, without control characters and without `<>&"$%!#?§;*~/\|^=[]{}()`.
+             * @example Jan
+             */
+            firstName: string;
+            /**
+             * @description 1 to 100 characters once trimmed, Polish letters allowed, without control characters and without `<>&"$%!#?§;*~/\|^=[]{}()`.
+             * @example Nowak
+             */
+            lastName: string;
+            /**
+             * Format: email
+             * @description Unique without regard to case among the staff accounts, up to 254 characters, stored in lower case. The invitation goes to it.
+             * @example jan.nowak@example.com
+             */
+            email: string;
+            /** @description Ids of roles (`GET /roles`); one that does not exist is a 422. Not empty only with `staff.roles.manage`. */
+            roleIds: string[];
+            /**
+             * @description Direct permissions, keys of `GET /permissions`, closed like the permissions of a role (422 otherwise). Not empty only with `staff.roles.manage`.
+             * @example []
+             */
+            permissions: string[];
+        };
+        /** @description The names and the e-mail address of a staff account as they should be; the username never changes. */
+        StaffAccountUpdateRequest: {
+            /**
+             * @description 1 to 100 characters once trimmed, Polish letters allowed, without control characters and without `<>&"$%!#?§;*~/\|^=[]{}()`.
+             * @example Jan
+             */
+            firstName: string;
+            /**
+             * @description 1 to 100 characters once trimmed, Polish letters allowed, without control characters and without `<>&"$%!#?§;*~/\|^=[]{}()`.
+             * @example Nowak
+             */
+            lastName: string;
+            /**
+             * Format: email
+             * @description Unique without regard to case among the staff accounts, up to 254 characters, stored in lower case. `null` removes the address (the account gets no invitation then).
+             * @example jan.nowak@example.com
+             */
+            email: string | null;
         };
         /** @description A new category, placed at the end of its siblings. */
         CreateCategoryRequest: {
@@ -4071,8 +4292,6 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default null
              * @enum {string|null}
@@ -4092,6 +4311,8 @@ export interface components {
              * @enum {string|null}
              */
             imageSize: "listing" | null;
+            /** @default 25 */
+            perPage: number;
         };
         ProductSearchStatusQuery: {
             /**
@@ -4485,8 +4706,6 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * @default null
              * @enum {string|null}
@@ -4496,6 +4715,8 @@ export interface components {
             productId: string | null;
             /** @default null */
             warehouseId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
@@ -4722,10 +4943,10 @@ export interface components {
             sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             customerId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The corrected buyer of the current invoice of an order. */
         CorrectBuyerRequest: {
@@ -4807,8 +5028,6 @@ export interface components {
             sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /**
              * Format: date
              * @default null
@@ -4828,6 +5047,8 @@ export interface components {
             payment: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded" | null;
             /** @default null */
             deliveryMethodId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         BackofficeReturnRequestListQuery: {
             /**
@@ -4842,12 +5063,12 @@ export interface components {
             kind: "withdrawal" | "complaint" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             q: string | null;
             /** @default null */
             customerId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description The corrected contact, shipping address or pickup point and billing details of an order before its shipment, based on the version of the order the staff member saw. */
         ChangeOrderDetailsRequest: {
@@ -5136,10 +5357,10 @@ export interface components {
             sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             productId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A new gross price, based on the version of the price the staff member saw. */
         ChangePriceRequest: {
@@ -5194,7 +5415,7 @@ export interface components {
         /** @description A new promotion. */
         PromotionRequest: {
             /**
-             * @description 1 to 100 characters once trimmed, without control characters.
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example Jesień w górach
              */
             name: string;
@@ -5251,7 +5472,7 @@ export interface components {
         /** @description A promotion as it should be. Once started only the name and the end may differ from the stored values. */
         RevisePromotionRequest: {
             /**
-             * @description 1 to 100 characters once trimmed, without control characters.
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
              * @example Jesień w górach
              */
             name: string;
@@ -5318,10 +5539,10 @@ export interface components {
             status: "pending" | "approved" | "rejected" | null;
             /** @default null */
             after: string | null;
-            /** @default 25 */
-            perPage: number;
             /** @default null */
             productId: string | null;
+            /** @default 25 */
+            perPage: number;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
@@ -5330,6 +5551,59 @@ export interface components {
              * @example 1
              */
             expectedVersion: number;
+        };
+        /** @description An entry of the audit trail (docs/features/audit-log/spec.md). `before` and `after` hold only the changed fields of the resource; a personal field of a customer is `{"changed": true}`, never its value. `summary` is the result of a bulk operation (counts), `null` for others. */
+        AuditEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /**
+             * @description `system` for a change of a job of the shop, not of a staff member.
+             * @enum {string}
+             */
+            actorType: "staff" | "system";
+            /** @description The id of the staff member; null for the system. Also of a deleted account. */
+            actorId?: string | null;
+            /** @description The name of the actor at the time of the change. */
+            actorName: string;
+            /** @description Whether the actor was a superadministrator. */
+            actorSuperAdmin: boolean;
+            /** @description The permission of the operation; null for the system. */
+            permission?: string | null;
+            /** @description The name of the route of the request; null for the system. */
+            route?: string | null;
+            /** @description The address of the staff member; null for the system. */
+            clientIp?: string | null;
+            /**
+             * Format: uuid
+             * @description The correlation id of the request, as in the logs.
+             */
+            correlationId?: string | null;
+            /** @example promotion */
+            resourceType: string;
+            resourceId: string;
+            /** @description The name of the resource at the time of the change. */
+            resourceLabel?: string | null;
+            /** @example updated */
+            action: string;
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            after?: {
+                [key: string]: unknown;
+            } | null;
+            summary?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** @description A page of the audit trail, newest first. */
+        AuditEntryListResponse: {
+            items: components["schemas"]["AuditEntryResponse"][];
+            /** @description The `after` of the next page; null on the last one. */
+            nextCursor?: string | null;
+            /** @description The count of the entries of the filters, only on the first page. */
+            total?: components["schemas"]["BoundedCountResponse"] | null;
         };
         /** @description The number of products as the statistics of the database estimate it; the products are never counted for the dashboard. */
         DashboardProductCountResponse: {
@@ -5628,7 +5902,7 @@ export interface components {
             /** @description Unread notifications, up to 100 (the panel shows "99+" above 99). */
             unread: number;
         };
-        /** @description The signed imgproxy addresses of an own avatar, square WebP. */
+        /** @description The signed imgproxy addresses of an avatar of a staff member, square WebP. */
         AvatarResponse: {
             /**
              * @description 96 px square.
@@ -5721,7 +5995,7 @@ export interface components {
             page: number;
             perPage: number;
         };
-        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role: in `after` when given, in `before` when taken. */
+        /** @description A change of access. `before` and `after` hold what changed: for a role `name`, `description`, `permissions` (and `memberCount` when deleted); for a staff member `roles` ([{id, name}]) and `permissions`, or `role` ({id, name}) for one role: in `after` when given, in `before` when taken; `totp` (a second factor set) and `totpExempt` for the second factor. */
         AccessChangeResponse: {
             /**
              * Format: uuid
@@ -5730,12 +6004,12 @@ export interface components {
             id: string;
             /** Format: date-time */
             occurredAt: string;
-            /** @description The id of the staff member who made the change. */
-            actorId: string;
+            /** @description The id of the staff member who made the change; null for the system. */
+            actorId?: string | null;
             /** @description Their name at the time of the change. */
             actorName: string;
             /** @enum {string} */
-            action: "role_created" | "role_changed" | "role_deleted" | "member_added" | "member_removed" | "access_changed";
+            action: "role_created" | "role_changed" | "role_deleted" | "member_added" | "member_removed" | "access_changed" | "account_created" | "account_updated" | "account_deactivated" | "account_activated" | "invitation_sent" | "totp_reset" | "totp_exemption_granted" | "totp_exemption_revoked";
             before?: {
                 [key: string]: unknown;
             } | null;
@@ -5816,6 +6090,8 @@ export interface components {
             enabled: boolean;
             /** @description A superadministrator: every permission, managed outside the panel (docs/features/staff-rbac/spec.md, D4). */
             superAdmin: boolean;
+            /** @description The avatar of the account, or null for the default one. */
+            avatar?: components["schemas"]["AvatarResponse"] | (never | null);
             /** @description The roles of the account, by name; empty for a superadministrator. */
             roles: components["schemas"]["StaffRoleRefResponse"][];
             /** @description The account has a TOTP credential (an authenticator application). */
@@ -5828,8 +6104,10 @@ export interface components {
             canManageSecurity: boolean;
             /** @description The staff member of the request may change the roles and the direct permissions of the account. */
             canManageAccess: boolean;
+            /** @description The staff member of the request may change the names and the e-mail address of the account, (de)activate it and send its invitation again. */
+            canManageAccount: boolean;
         };
-        /** @description A page of the staff accounts, by username. */
+        /** @description A page of the staff accounts, filtered and sorted. */
         StaffListResponse: {
             items: components["schemas"]["StaffAccountResponse"][];
             /** @description The accounts of every page. */
@@ -7736,6 +8014,138 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                /** @description Only the changes of this staff member. */
+                actorId?: string;
+                /** @description Only the changes of this type of resource, e.g. `promotion`. */
+                resourceType?: string;
+                /** @description Only the changes of this resource; with `resourceType` only. */
+                resourceId?: string;
+                /** @description Only the changes of this action, e.g. `deleted`. */
+                action?: string;
+                /** @description The first day, `YYYY-MM-DD` in Europe/Warsaw, included. */
+                from?: string;
+                /** @description The last day, `YYYY-MM-DD` in Europe/Warsaw, included; not before `from`. */
+                to?: string;
+                /** @description The `nextCursor` of the previous page. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryListResponse"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `system.audit.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAuditEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Entry id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member lacks the `system.audit.view` permission (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such entry (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getDashboard: {
         parameters: {
             query?: never;
@@ -10146,6 +10556,14 @@ export interface operations {
             query?: {
                 /** @description A part of the username, of a name or of the e-mail address, without regard to case. */
                 q?: string;
+                /** @description Only the members of the role (never a superadministrator). */
+                roleId?: string;
+                /** @description Only the accounts that may (`active`) or may not (`inactive`) log in. */
+                status?: "active" | "inactive";
+                /** @description Only the accounts exempt from TOTP (`exempt`), else with (`configured`) or without (`missing`) a TOTP credential. */
+                totp?: "configured" | "missing" | "exempt";
+                /** @description By the last name, the first name and the username in the Polish order (accounts without a last name last), or by the username; `-` reverses. */
+                sort?: "lastName" | "-lastName" | "username" | "-username";
                 /** @description Page number. */
                 page?: number;
                 /** @description Page size. */
@@ -10186,6 +10604,107 @@ export interface operations {
             };
             /** @description The staff member may not view the staff (problem details). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createStaffAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Key of the request, chosen by the client (e.g. a UUID made when the form opens) and sent again on a retry: 1 to 100 characters, letters, digits, ".", "_", ":" or "-". */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description The account created earlier by a request with the same key and body. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description The account created. */
+            201: {
+                headers: {
+                    /** @description The address of the account. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description The `Idempotency-Key` header is missing or malformed, or the body is not JSON (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage the staff accounts, gives roles or permissions without `staff.roles.manage`, or gives a permission they lack (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A staff account has the username (`staff-username-taken`) or the e-mail address (`staff-email-taken`) without regard to case; see `StaffConflictProblem`. Nothing is changed. Also (`about:blank`): the key was used for another body; nothing of the account is shown. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StaffConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type, a role does not exist, a permission is unknown or one it requires is missing (problem details with `violations` or a Polish `detail`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10245,6 +10764,105 @@ export interface operations {
             };
             /** @description No such staff account (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateStaffAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffAccountUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage the staff accounts, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Another staff account has the e-mail address without regard to case (`staff-email-taken`); see `StaffConflictProblem`. Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StaffConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, or a key is missing or of a wrong type (problem details with `violations`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10427,6 +11045,192 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deactivateStaffAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage the staff accounts, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    activateStaffAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage the staff accounts, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sendStaffInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id; any other text is no account (404). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation is sent; the account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccountResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not manage the staff accounts, or lacks the dominance over this account: it is a superadministrator, the own account, or has a permission the staff member lacks (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such staff account (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account is inactive or has no e-mail address (`staff-invitation-impossible`); see `StaffConflictProblem`. Nothing is sent. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StaffConflictProblem"];
                 };
             };
             /** @description Keycloak does not answer or refuses the service account of the API (problem details without detail). Nothing or only a part of the operation is done; sending it again is safe. Also: The keys of the token issuer cannot be fetched (problem details without detail). */

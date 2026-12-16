@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import { OPERATION_UNAVAILABLE, OPERATION_UNKNOWN } from "@/staff/messages";
 import { MODIFIED_MESSAGE } from "@/staff/useStaffAccessForm";
+import { ACCOUNT_FORBIDDEN_MESSAGE } from "@/staff/accountOperations";
 import type { PermissionGroup, RoleView, StaffAccess } from "@/roles/types";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 import StaffMemberView from "@/views/StaffMemberView.vue";
@@ -69,7 +70,12 @@ function serve(account: StaffAccount | number, accessAnswer: StaffAccess | numbe
   });
 }
 
-async function mountView(account: StaffAccount | number = OTHER, accessAnswer: StaffAccess | number = access(), me: StaffMe = staffWith(["admin"], { id: SELF_ID, username: "admin" })) {
+async function mountView(
+  account: StaffAccount | number = OTHER,
+  accessAnswer: StaffAccess | number = access(),
+  me: StaffMe = staffWith(["admin"], { id: SELF_ID, username: "admin" }),
+  query = "",
+) {
   serve(account, accessAnswer);
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -86,10 +92,10 @@ async function mountView(account: StaffAccount | number = OTHER, accessAnswer: S
       { path: "/roles/:roleId", name: "role", component: empty },
     ],
   });
-  await router.push(`/staff/${typeof account === "number" ? OTHER.id : account.id}`);
+  await router.push(`/staff/${typeof account === "number" ? OTHER.id : account.id}${query}`);
   const wrapper = mount(StaffMemberView, { attachTo: document.body, global: { plugins: [pinia, router] } });
   await flushPromises();
-  return Object.assign(wrapper, { logout });
+  return Object.assign(wrapper, { logout, router });
 }
 
 const page = () => new DOMWrapper(document.body);
@@ -122,10 +128,9 @@ describe("StaffMemberView", () => {
     expect(wrapper.get("h1").text()).toBe("anna.nowak");
     expect(text("account-name")).toBe("Anna Nowak");
     expect(text("account-email")).toBe("anna.nowak@example.com");
-    expect(text("account-enabled")).toBe("Nie");
+    expect(text("account-enabled")).toBe("Nieaktywne");
     expect(text("account-roles")).toBe("Obsługa klienta, Magazyn");
     expect(text("badge-test")).toBe("Konto testowe");
-    expect(text("badge-disabled")).toBe("Nieaktywne");
     expect(totpState()).toEqual(["TOTP nieskonfigurowane", "Zwolniony z TOTP"]);
     expect(wrapper.find("[data-testid=revoke-exemption]").exists()).toBe(true);
     expect(wrapper.find("[data-testid=grant-exemption]").exists()).toBe(false);
@@ -309,5 +314,133 @@ describe("StaffMemberView: access", () => {
     expect(wrapper.find("[data-testid=access-read-only]").exists()).toBe(true);
     expect(roleBox("Magazyn").attributes("disabled")).toBeDefined();
     expect(wrapper.find("[data-testid=permission-tree]").exists()).toBe(false);
+  });
+});
+
+describe("StaffMemberView: account", () => {
+  let wrapper: Awaited<ReturnType<typeof mountView>> | undefined;
+  let successToast: MockInstance<typeof toast.success>;
+
+  const text = (id: string) => wrapper!.get(`[data-testid=${id}]`).text().replace(/\s+/g, " ");
+
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) {
+      mock.mockReset();
+    }
+    successToast = vi.spyOn(toast, "success").mockImplementation(() => 1);
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = undefined;
+    successToast.mockRestore();
+    document.body.innerHTML = "";
+  });
+
+  it("edits the names and the e-mail in place, sends a blank e-mail as no address and shows the account from the answer", async () => {
+    wrapper = await mountView();
+    mocks.put.mockResolvedValue(answer(staffAccount({ firstName: "Anna Maria", email: null })));
+
+    await wrapper.get("[data-testid=edit-account]").trigger("click");
+    expect(document.activeElement).toBe(wrapper.get("[data-testid=first-name-input]").element);
+    await wrapper.get("[data-testid=first-name-input]").setValue("Anna Maria");
+    await wrapper.get("[data-testid=email-input]").setValue("  ");
+    await wrapper.get("[data-testid=save-account]").trigger("click");
+    await flushPromises();
+
+    expect(mocks.put).toHaveBeenCalledWith("/api/v1/admin/staff/{id}", {
+      params: { path: { id: OTHER.id } },
+      body: { firstName: "Anna Maria", lastName: "Nowak", email: null },
+    });
+    expect(wrapper.find("[data-testid=account-form]").exists()).toBe(false);
+    expect(text("account-name")).toBe("Anna Maria Nowak");
+    expect(text("account-email")).toBe("—");
+    expect(successToast).toHaveBeenCalledWith("Dane konta zapisane.");
+    expect(document.activeElement).toBe(wrapper.get("[data-testid=edit-account]").element);
+  });
+
+  it("puts a taken e-mail (409) and a refused name (422) at their fields and keeps the form", async () => {
+    wrapper = await mountView();
+    mocks.put
+      .mockResolvedValueOnce(answer(409, 409, { type: "tag:piotrp321.github.io,2026:shop/problems/staff-email-taken", detail: "Inne konto ma już ten adres e-mail." }))
+      .mockResolvedValueOnce(answer(422, 422, { violations: [{ propertyPath: "lastName", title: "Nazwisko ma niedozwolone znaki." }] }));
+
+    await wrapper.get("[data-testid=edit-account]").trigger("click");
+    await wrapper.get("[data-testid=email-input]").setValue("jan@example.com");
+    await wrapper.get("[data-testid=save-account]").trigger("click");
+    await flushPromises();
+    expect(text("email-error")).toBe("Inne konto ma już ten adres e-mail.");
+    expect(document.activeElement).toBe(wrapper.get("[data-testid=email-input]").element);
+
+    await wrapper.get("[data-testid=save-account]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=email-error]").exists()).toBe(false);
+    expect(text("last-name-error")).toBe("Nazwisko ma niedozwolone znaki.");
+    expect((wrapper.get("[data-testid=email-input]").element as HTMLInputElement).value).toBe("jan@example.com");
+  });
+
+  it("deactivates after a confirmation that says the effect, and shows the account from the answer", async () => {
+    wrapper = await mountView();
+    mocks.post.mockResolvedValue(answer(staffAccount({ enabled: false })));
+
+    await wrapper.get("[data-testid=deactivate]").trigger("click");
+    await flushPromises();
+    expect(dialog()!.textContent).toContain("Dezaktywować konto anna.nowak?");
+    expect(dialog()!.textContent).toContain("Token, który już ma, działa jeszcze do 5 minut.");
+    dialogButton("Dezaktywuj").click();
+    await flushPromises();
+
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/staff/{id}/deactivate", { params: { path: { id: OTHER.id } } });
+    expect(dialog()).toBeNull();
+    expect(text("account-enabled")).toBe("Nieaktywne");
+    expect(wrapper.find("[data-testid=activate]").exists()).toBe(true);
+    // An inactive account gets no invitation.
+    expect(wrapper.find("[data-testid=send-invitation]").exists()).toBe(false);
+    expect(successToast).toHaveBeenCalledWith("Konto jest nieaktywne, a sesje pracownika zakończone.");
+  });
+
+  it("says in the dialog why the invitation was refused, and reads the account again", async () => {
+    wrapper = await mountView();
+    mocks.post.mockResolvedValue(answer(409, 409, { type: "tag:piotrp321.github.io,2026:shop/problems/staff-invitation-impossible", detail: "Konto nie ma adresu e-mail. Najpierw go dodaj." }));
+    const reads = mocks.get.mock.calls.filter(([path]) => path === "/api/v1/admin/staff/{id}").length;
+
+    await wrapper.get("[data-testid=send-invitation]").trigger("click");
+    await flushPromises();
+    dialogButton("Wyślij zaproszenie").click();
+    await flushPromises();
+
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/staff/{id}/invitation", { params: { path: { id: OTHER.id } } });
+    expect(dialog()!.textContent).toContain("Konto nie ma adresu e-mail. Najpierw go dodaj.");
+    expect(mocks.get.mock.calls.filter(([path]) => path === "/api/v1/admin/staff/{id}").length).toBe(reads + 1);
+  });
+
+  it("says a 403 of an operation in the dialog", async () => {
+    wrapper = await mountView();
+    mocks.post.mockResolvedValue(answer(403));
+
+    await wrapper.get("[data-testid=deactivate]").trigger("click");
+    await flushPromises();
+    dialogButton("Dezaktywuj").click();
+    await flushPromises();
+
+    expect(dialog()!.textContent).toContain(ACCOUNT_FORBIDDEN_MESSAGE);
+  });
+
+  it("hides the account operations without the permission or the dominance over the account", async () => {
+    wrapper = await mountView(staffAccount({ canManageAccount: false }));
+    expect(wrapper.find("[data-testid=edit-account]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=deactivate]").exists()).toBe(false);
+    wrapper.unmount();
+
+    wrapper = await mountView(OTHER, access(), staffCan("staff.view", "staff.security.manage"));
+    expect(wrapper.find("[data-testid=edit-account]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=send-invitation]").exists()).toBe(false);
+  });
+
+  it("opens the form when the list asked for it (?edit=account), and drops the query", async () => {
+    wrapper = await mountView(OTHER, access(), staffWith(["admin"], { id: SELF_ID, username: "admin" }), "?edit=account");
+
+    expect(wrapper.find("[data-testid=account-form]").exists()).toBe(true);
+    expect(wrapper.router.currentRoute.value.query).toEqual({});
   });
 });

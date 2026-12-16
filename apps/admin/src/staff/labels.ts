@@ -27,14 +27,10 @@ export function totpBadges(account: StaffAccount): StaffBadge[] {
   return badges;
 }
 
-/** The marks of the account itself: a test account, an account that may not log in. */
-export function accountBadges(account: StaffAccount): StaffBadge[] {
-  const badges: StaffBadge[] = [];
-  if (account.testAccount) {
-    badges.push({ key: "test", label: "Konto testowe", variant: "info" });
-  }
-  if (!account.enabled) {
-    badges.push({ key: "disabled", label: "Nieaktywne", variant: "danger" });
-  }
-  return badges;
+/** Whether the account may log in (D9 of docs/features/staff-admin/spec.md: an inactive account keeps its access). */
+export function statusBadge(account: StaffAccount): StaffBadge {
+  return account.enabled ? { key: "status", label: "Aktywne", variant: "success" } : { key: "status", label: "Nieaktywne", variant: "warning" };
 }
+
+/** The mark of a test account (`e2e/support/accounts.ts`). */
+export const TEST_BADGE: StaffBadge = { key: "test", label: "Konto testowe", variant: "info" };

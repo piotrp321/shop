@@ -12,7 +12,9 @@ function get(base, host, path) {
   const headers = host === '' ? {} : { Host: host };
   const res = http.get(base + path, { headers, tags: { name: 'setup' }, timeout: '60s' });
   if (res.status !== 200) {
-    throw new Error(`setup: GET ${path} of the sitemap answered ${res.status}`);
+    const error = new Error(`setup: GET ${path} of the sitemap answered ${res.status}`);
+    error.status = res.status;
+    throw error;
   }
   return res.body;
 }

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Configuration\Application\Command;
 
+use App\Configuration\Application\Audit\ConfigurationAudit;
 use App\Configuration\Domain\InvalidShopSettings;
 use App\Configuration\Domain\KsefSettings;
 use App\Configuration\Domain\SellerDetails;
 use App\Configuration\Domain\ShopSettingsModifiedConcurrently;
 use App\Configuration\Domain\ShopSettingsRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -19,7 +22,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ReviseShopSettingsHandler
 {
-    public function __construct(private ShopSettingsRepository $settings)
+    public function __construct(private ShopSettingsRepository $settings, private AuditTrail $audit)
     {
     }
 
@@ -38,8 +41,14 @@ final readonly class ReviseShopSettingsHandler
         }
         $ksef = new KsefSettings($command->ksefEnabled, $command->ksefSimulateRejections);
         $changed = $this->changedFields($settings->seller(), $settings->ksef(), $seller, $ksef);
+        $before = ConfigurationAudit::state($settings);
         $settings->revise($seller, $ksef);
         $this->settings->save($settings);
+        if ([] === $changed) {
+            $this->audit->noChange();
+        } else {
+            $this->audit->record(AuditChange::updated(ConfigurationAudit::shopSettings(), ConfigurationAudit::SETTINGS_ID, 'Ustawienia sklepu', $before, ConfigurationAudit::state($settings)));
+        }
 
         return $changed;
     }

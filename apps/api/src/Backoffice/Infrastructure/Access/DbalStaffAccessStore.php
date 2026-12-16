@@ -162,53 +162,107 @@ final readonly class DbalStaffAccessStore implements StaffAccessStore
         }
     }
 
-    public function record(AccessChange $change): void
+    public function lastChange(string $subjectType, string $subjectId, array $actions): ?AccessChange
     {
-        $this->connection->insert('backoffice_access_change', [
-            'id' => $change->id,
-            'occurred_at' => $change->occurredAt,
-            'actor_id' => $change->actorId,
-            'actor_name' => $change->actorName,
-            'subject_type' => $change->subjectType,
-            'subject_id' => $change->subjectId,
-            'action' => $change->action,
-            'before' => null === $change->before ? null : json_encode($change->before, \JSON_THROW_ON_ERROR),
-            'after' => null === $change->after ? null : json_encode($change->after, \JSON_THROW_ON_ERROR),
-        ], ['occurred_at' => Types::DATETIMETZ_IMMUTABLE]);
+        $row = $this->connection->fetchAssociative(
+            'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.resource_type AS subject_type,
+                    c.resource_id AS subject_id, c.action, c.before::text AS before, c.after::text AS after
+               FROM backoffice_audit_entry c
+              WHERE c.resource_type = :type AND c.resource_id = :subject AND c.action IN (:actions)
+              ORDER BY c.occurred_at DESC, c.id DESC
+              LIMIT 1',
+            ['type' => $subjectType, 'subject' => $subjectId, 'actions' => $actions],
+            ['actions' => ArrayParameterType::STRING],
+        );
+
+        return false === $row ? null : self::toChange($row);
+    }
+
+    public function creationFingerprint(string $staffId): ?string
+    {
+        $stored = $this->connection->fetchOne('SELECT fingerprint FROM backoffice_staff_creation WHERE staff_id = ?', [$staffId]);
+
+        return \is_string($stored) ? $stored : null;
+    }
+
+    public function startCreation(string $staffId, string $fingerprint, \DateTimeImmutable $at): string
+    {
+        // Two requests with the same key at once: the second waits for the row of the first and reads it.
+        $this->connection->executeStatement(
+            'INSERT INTO backoffice_staff_creation (staff_id, fingerprint, started_at) VALUES (:staff, :fingerprint, :at) ON CONFLICT (staff_id) DO NOTHING',
+            ['staff' => $staffId, 'fingerprint' => $fingerprint, 'at' => $at],
+            ['at' => Types::DATETIMETZ_IMMUTABLE],
+        );
+
+        return $this->creationFingerprint($staffId) ?? throw new \LogicException('The creation of the account has no row.');
+    }
+
+    public function creationPending(string $staffId): bool
+    {
+        return false !== $this->connection->fetchOne('SELECT 1 FROM backoffice_staff_creation WHERE staff_id = ? AND completed_at IS NULL', [$staffId]);
+    }
+
+    public function pendingCreations(array $staffIds): array
+    {
+        if ([] === $staffIds) {
+            return [];
+        }
+        $ids = $this->connection->fetchFirstColumn(
+            'SELECT staff_id FROM backoffice_staff_creation WHERE staff_id IN (:ids) AND completed_at IS NULL',
+            ['ids' => $staffIds],
+            ['ids' => ArrayParameterType::STRING],
+        );
+
+        return array_fill_keys(array_map(static fn (mixed $id): string => \is_string($id) ? $id : throw new \LogicException('A staff id is text.'), $ids), true);
+    }
+
+    public function completeCreation(string $staffId, \DateTimeImmutable $at): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE backoffice_staff_creation SET completed_at = :at WHERE staff_id = :staff AND completed_at IS NULL',
+            ['staff' => $staffId, 'at' => $at],
+            ['at' => Types::DATETIMETZ_IMMUTABLE],
+        );
     }
 
     public function history(string $subjectType, string $subjectId, ?string $before, int $limit): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.subject_type, c.subject_id, c.action,
-                    c.before::text AS before, c.after::text AS after
-               FROM backoffice_access_change c
-              WHERE c.subject_type = :type AND c.subject_id = :subject
+            'SELECT c.id::text AS id, c.occurred_at, c.actor_id, c.actor_name, c.resource_type AS subject_type,
+                    c.resource_id AS subject_id, c.action, c.before::text AS before, c.after::text AS after
+               FROM backoffice_audit_entry c
+              WHERE c.resource_type = :type AND c.resource_id = :subject
                 AND (CAST(:before AS uuid) IS NULL OR (c.occurred_at, c.id) < (
-                     SELECT b.occurred_at, b.id FROM backoffice_access_change b
-                      WHERE b.id = CAST(:before AS uuid) AND b.subject_type = :type AND b.subject_id = :subject))
+                     SELECT b.occurred_at, b.id FROM backoffice_audit_entry b
+                      WHERE b.id = CAST(:before AS uuid) AND b.resource_type = :type AND b.resource_id = :subject))
               ORDER BY c.occurred_at DESC, c.id DESC
               LIMIT :limit',
             ['type' => $subjectType, 'subject' => $subjectId, 'before' => $before, 'limit' => $limit],
             ['limit' => Types::INTEGER],
         );
 
-        return array_map(static function (array $row): AccessChange {
-            \assert(\is_string($row['id']) && \is_string($row['occurred_at']) && \is_string($row['actor_id']) && \is_string($row['actor_name'])
-                && \is_string($row['subject_type']) && \is_string($row['subject_id']) && \is_string($row['action']));
+        return array_map(self::toChange(...), $rows);
+    }
 
-            return new AccessChange(
-                $row['id'],
-                new \DateTimeImmutable($row['occurred_at']),
-                $row['actor_id'],
-                $row['actor_name'],
-                $row['subject_type'],
-                $row['subject_id'],
-                $row['action'],
-                self::object($row['before']),
-                self::object($row['after']),
-            );
-        }, $rows);
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function toChange(array $row): AccessChange
+    {
+        \assert(\is_string($row['id']) && \is_string($row['occurred_at']) && (null === $row['actor_id'] || \is_string($row['actor_id'])) && \is_string($row['actor_name'])
+            && \is_string($row['subject_type']) && \is_string($row['subject_id']) && \is_string($row['action']));
+
+        return new AccessChange(
+            $row['id'],
+            new \DateTimeImmutable($row['occurred_at']),
+            $row['actor_id'],
+            $row['actor_name'],
+            $row['subject_type'],
+            $row['subject_id'],
+            $row['action'],
+            self::object($row['before']),
+            self::object($row['after']),
+        );
     }
 
     private function bumpAccess(string $staffId, \DateTimeImmutable $at): void

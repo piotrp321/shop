@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Ordering\UI;
+namespace App\Tests\Unit\Shared\UI;
 
-use App\Ordering\UI\Http\Validation\MailerAcceptsEmail;
-use App\Ordering\UI\Http\Validation\MailerAcceptsEmailValidator;
+use App\Shared\UI\Http\Validation\MailerAcceptsEmail;
+use App\Shared\UI\Http\Validation\MailerAcceptsEmailValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Validator\Test\ConstraintValidatorTestCase;
 

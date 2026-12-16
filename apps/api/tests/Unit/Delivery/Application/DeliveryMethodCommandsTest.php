@@ -11,6 +11,7 @@ use App\Delivery\Application\Query\DeliveryMethodView;
 use App\Delivery\Application\Query\GetDeliveryMethod;
 use App\Delivery\Application\Query\GetDeliveryMethodHandler;
 use App\Delivery\Domain\DeliveryMethodId;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Delivery\DeliveryMethods;
 use App\Tests\Unit\Delivery\InMemoryDeliveryMethodRepository;
 use PHPUnit\Framework\TestCase;
@@ -71,7 +72,7 @@ final class DeliveryMethodCommandsTest extends TestCase
 
     private function create(string $name = 'Kurier', ?string $description = 'Dostawa w 2 dni', int $price = 1999, ?int $freeFrom = 29_900, bool $active = true, ?string $template = 'https://example.com/{numer}'): void
     {
-        new CreateDeliveryMethodHandler($this->methods, $this->clock)(new CreateDeliveryMethod(self::ID, $name, $description, $price, $freeFrom, $active, 10, $template, 'courier'));
+        new CreateDeliveryMethodHandler($this->methods, $this->clock, new RecordingAuditTrail())(new CreateDeliveryMethod(self::ID, $name, $description, $price, $freeFrom, $active, 10, $template, 'courier'));
     }
 
     private function read(string $id): DeliveryMethodView

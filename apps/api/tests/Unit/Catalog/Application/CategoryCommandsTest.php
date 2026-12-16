@@ -17,6 +17,7 @@ use App\Catalog\Application\Event\CategoryTreeChangeKind;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlugPath;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryProductCounts;
 use App\Tests\Support\InMemory\InMemoryCategoryRedirectRepository;
@@ -42,6 +43,7 @@ final class CategoryCommandsTest extends TestCase
     private RecordingCategoryTreeLock $lock;
     private RecordingDomainEventPublisher $events;
     private FixedCatalogClock $clock;
+    private RecordingAuditTrail $audit;
     private InMemoryCategoryProductCounts $products;
 
     protected function setUp(): void
@@ -51,6 +53,7 @@ final class CategoryCommandsTest extends TestCase
         $this->lock = new RecordingCategoryTreeLock($this->categories);
         $this->events = new RecordingDomainEventPublisher();
         $this->clock = new FixedCatalogClock();
+        $this->audit = new RecordingAuditTrail();
         $this->products = new InMemoryCategoryProductCounts();
 
         $this->create(self::SPORT, 'Sport', 'sport', null);
@@ -151,10 +154,10 @@ final class CategoryCommandsTest extends TestCase
     private function handlers(): array
     {
         return [
-            'create' => new CreateCategoryHandler($this->categories, $this->redirects, $this->lock, $this->events, $this->clock),
-            'revise' => new ReviseCategoryHandler($this->categories, $this->redirects, $this->lock, $this->events, $this->clock),
-            'move' => new MoveCategoryHandler($this->categories, $this->redirects, $this->lock, $this->events, $this->clock),
-            'delete' => new DeleteCategoryHandler($this->categories, $this->products, $this->lock, $this->events, $this->clock),
+            'create' => new CreateCategoryHandler($this->categories, $this->redirects, $this->lock, $this->events, $this->clock, $this->audit),
+            'revise' => new ReviseCategoryHandler($this->categories, $this->redirects, $this->lock, $this->events, $this->clock, $this->audit),
+            'move' => new MoveCategoryHandler($this->categories, $this->redirects, $this->lock, $this->events, $this->clock, $this->audit),
+            'delete' => new DeleteCategoryHandler($this->categories, $this->products, $this->lock, $this->events, $this->clock, $this->audit),
         ];
     }
 

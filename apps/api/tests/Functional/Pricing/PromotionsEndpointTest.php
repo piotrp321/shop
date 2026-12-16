@@ -769,6 +769,39 @@ final class PromotionsEndpointTest extends WebTestCase
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM pricing_promotion WHERE id = ?', [$id]));
     }
 
+    public function testTheAuditTrailShowsEveryStepOfAPromotionCutAndDeleted(): void
+    {
+        // SA-20 (docs/features/audit-log/spec.md, A3, A4): 90% planned, cut to 10%, deleted, each step with its actor and values.
+        $variant = $this->pricedVariant(5999);
+        $marketing = self::staffWithRoles([DefaultStaffRoles::MARKETING]);
+        $id = $this->send('POST', '/api/v1/admin/promotions', [...$this->body([$variant]), 'benefitValue' => 90], $marketing)['id'] ?? null;
+        self::assertIsString($id);
+        $this->send('PUT', '/api/v1/admin/promotions/'.$id, [...$this->body([$variant]), 'benefitValue' => 10, 'version' => 1], $marketing);
+        self::assertResponseStatusCodeSame(200);
+        $this->request('DELETE', '/api/v1/admin/promotions/'.$id.'?version=2', null, $marketing);
+        self::assertResponseStatusCodeSame(204);
+
+        $entries = $this->send('GET', '/api/v1/admin/audit-entries?resourceType=promotion&resourceId='.$id, null, self::staffWithRoles([DefaultStaffRoles::ADMINISTRATOR]))['items'] ?? null;
+        self::assertIsArray($entries);
+        $steps = [];
+        foreach ($entries as $entry) {
+            self::assertIsArray($entry);
+            self::assertSame(['staff', 'marketing.promotions.manage', 'Jesień'], [$entry['actorType'] ?? null, $entry['permission'] ?? null, $entry['resourceLabel'] ?? null]);
+            $before = \is_array($entry['before'] ?? null) ? $entry['before'] : [];
+            $after = \is_array($entry['after'] ?? null) ? $entry['after'] : [];
+            $steps[] = [$entry['action'] ?? null, $entry['route'] ?? null, $before['benefitValue'] ?? null, $after['benefitValue'] ?? null, 'updated' === ($entry['action'] ?? null) ? array_keys($before) : null];
+        }
+        self::assertSame(
+            [
+                ['deleted', 'pricing_delete_promotion', 10, null, null],
+                // An update keeps only the changed fields.
+                ['updated', 'pricing_revise_promotion', 90, 10, ['benefitValue']],
+                ['created', 'pricing_plan_promotion', null, 90, null],
+            ],
+            $steps,
+        );
+    }
+
     public function testAnActivePromotionOrAnotherVersionIsNotDeleted(): void
     {
         $active = $this->storedPromotion('-1 day', '+5 days', [$this->pricedVariant(5999)]);

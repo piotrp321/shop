@@ -107,6 +107,8 @@ final readonly class AccessQueries
             $effective,
             $access->version,
             $query->actor->has(PermissionCatalog::STAFF_ROLES_MANAGE)
+                // AccessCommands refuses an account whose creation is not completed.
+                && !$this->store->creationPending($query->staffId)
                 && AccessRules::canManageStaff($query->actor, $query->staffId, $superAdmin, $this->permissions->of($query->staffId)->permissions),
         );
     }

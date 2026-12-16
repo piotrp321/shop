@@ -262,6 +262,8 @@ deptrac:
       - Native
       - Catalog_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Catalog_Infrastructure:
       - Native
@@ -316,12 +318,16 @@ deptrac:
       - Native
       - Backoffice_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Backoffice_Infrastructure:
       - Native
       - Backoffice_Application
       - Backoffice_Domain
       - Shared_Domain
+      # DbalAuditTrail implements the port AuditTrail of every module.
+      - Shared_Application
       - Shared_Infrastructure
       - Vendor
       - Catalog_Application
@@ -347,6 +353,8 @@ deptrac:
       - Native
       - Pricing_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Pricing_Infrastructure:
       - Native
@@ -378,6 +386,8 @@ deptrac:
       - Native
       - Inventory_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Inventory_Infrastructure:
       - Native
@@ -449,7 +459,7 @@ deptrac:
       - Native
       - Ordering_Domain
       - Shared_Domain
-      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Invoicing.
+      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Invoicing; AuditTrail.
       - Shared_Application
       - Vendor
     Ordering_Infrastructure:
@@ -503,6 +513,8 @@ deptrac:
       - Native
       - Payment_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Payment_Infrastructure:
       - Native
@@ -546,6 +558,8 @@ deptrac:
       - Native
       - Delivery_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Delivery_Infrastructure:
       - Native
@@ -577,7 +591,7 @@ deptrac:
       - Native
       - Invoicing_Domain
       - Shared_Domain
-      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Ordering.
+      # OnceSender and NotificationLedger: the once-only emails, one mechanism with Ordering; AuditTrail.
       - Shared_Application
       - Vendor
     Invoicing_Infrastructure:
@@ -623,6 +637,8 @@ deptrac:
       - Native
       - Configuration_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Configuration_Infrastructure:
       - Native
@@ -673,6 +689,8 @@ deptrac:
       - Native
       - Review_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Review_Infrastructure:
       - Native
@@ -705,6 +723,8 @@ deptrac:
       - Native
       - Content_Domain
       - Shared_Domain
+      # AuditTrail: the audit entry of an operation of the staff (docs/features/audit-log/spec.md).
+      - Shared_Application
       - Vendor
     Content_Infrastructure:
       - Native

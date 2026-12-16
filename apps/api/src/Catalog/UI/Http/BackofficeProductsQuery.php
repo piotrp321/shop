@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 /**
  * Query string of GET /api/v1/admin/products. The violation messages never contain the submitted value.
  */
-final readonly class BackofficeProductsQuery
+final class BackofficeProductsQuery
 {
     /** Longer than any cursor the API hands out (a name of 200 characters in JSON and base64url). */
     public const int MAX_CURSOR_LENGTH = 2048;
@@ -41,35 +41,38 @@ final readonly class BackofficeProductsQuery
             new TextCharacters(message: self::BAD_TERM),
             new Assert\Length(min: SearchBackofficeProducts::MIN_TERM_LENGTH, max: SearchBackofficeProducts::MAX_TERM_LENGTH, normalizer: [Text::class, 'normalize']),
         ])]
-        public ?string $q = null,
+        public readonly ?string $q = null,
         #[Assert\NotBlank(allowNull: true)]
         #[Assert\Uuid]
-        public ?string $category = null,
+        public readonly ?string $category = null,
         #[Assert\Choice(choices: ['draft', 'published'], message: self::BAD_STATUS)]
-        public ?string $status = null,
+        public readonly ?string $status = null,
         // A string checked by validateSort: a value of another kind (`sort[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
-        public mixed $sort = null,
+        public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: SearchBackofficeProducts::MAX_PER_PAGE)]
-        public int $perPage = ListBackofficeProducts::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
         // A string checked by validateImages: a value of another kind (`images[]=…`) gets the same Polish message.
         #[OA\Property(type: 'string', enum: ['none'], nullable: true)]
-        public mixed $images = null,
+        public readonly mixed $images = null,
         #[Assert\Choice(choices: [self::AVAILABLE, self::UNAVAILABLE], message: self::BAD_AVAILABILITY)]
-        public ?string $availability = null,
+        public readonly ?string $availability = null,
         // Strings, not ints, as in the listing of the store (ListProductsQuery).
         #[Assert\NotBlank(allowNull: true)]
         #[Assert\Regex(pattern: ListProductsQuery::GROSZE_PATTERN, message: ListProductsQuery::BAD_PRICE)]
-        public ?string $priceMin = null,
+        public readonly ?string $priceMin = null,
         #[Assert\NotBlank(allowNull: true)]
         #[Assert\Regex(pattern: ListProductsQuery::GROSZE_PATTERN, message: ListProductsQuery::BAD_PRICE)]
-        public ?string $priceMax = null,
+        public readonly ?string $priceMax = null,
         #[Assert\Choice(choices: [self::LISTING_IMAGES], message: self::BAD_IMAGE_SIZE)]
-        public ?string $imageSize = null,
+        public readonly ?string $imageSize = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: SearchBackofficeProducts::MAX_PER_PAGE)]
+    public int $perPage = ListBackofficeProducts::DEFAULT_PER_PAGE;
 
     /**
      * The phrase the list searches for: `q` trimmed by the rule of texts, null without `q`.

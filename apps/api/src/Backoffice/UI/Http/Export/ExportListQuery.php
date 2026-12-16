@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * The query string of GET /api/v1/admin/exports and /imports, with the rules of the panel's lists. The type and the
  * status are closed lists of the kind of the jobs, which the controller hands to types() and status().
  */
-final readonly class ExportListQuery
+final class ExportListQuery
 {
     public const int DEFAULT_PER_PAGE = 25;
     public const int MAX_PER_PAGE = 100;
@@ -30,19 +30,22 @@ final readonly class ExportListQuery
 
     public function __construct(
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: self::MAX_PER_PAGE)]
-        public int $perPage = self::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
         // A string checked by validateAuthor; `all` when not given.
         #[OA\Property(type: 'string', enum: [self::MINE, self::ALL], default: self::ALL)]
-        public mixed $author = self::ALL,
+        public readonly mixed $author = self::ALL,
         // Strings checked against the closed lists of the kind of the jobs by types() and status().
         #[OA\Property(type: 'string')]
-        public mixed $type = null,
+        public readonly mixed $type = null,
         #[OA\Property(type: 'string')]
-        public mixed $status = null,
+        public readonly mixed $status = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: self::MAX_PER_PAGE)]
+    public int $perPage = self::DEFAULT_PER_PAGE;
 
     #[Assert\Callback]
     public function validateAuthor(ExecutionContextInterface $context): void

@@ -14,7 +14,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * value of the wrong kind (`state[]=…`) gets the same Polish message as a bad value. The violation messages never
  * contain the submitted value.
  */
-final readonly class PaymentRefundListQuery
+final class PaymentRefundListQuery
 {
     public const array STATES = ['pending', 'completed'];
     public const string BAD_STATE = 'Stan zwrotów może mieć tylko wartość pending albo completed.';
@@ -25,13 +25,16 @@ final readonly class PaymentRefundListQuery
     public function __construct(
         // A string checked by validateState; `pending` when not given.
         #[OA\Property(type: 'string', enum: self::STATES, default: 'pending')]
-        public mixed $state = 'pending',
+        public readonly mixed $state = 'pending',
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
-        public ?string $after = null,
-        #[Assert\Range(min: 1, max: ListPaymentRefunds::MAX_PER_PAGE)]
-        public int $perPage = ListPaymentRefunds::DEFAULT_PER_PAGE,
+        public readonly ?string $after = null,
     ) {
     }
+
+    // Set after the constructor, as ListProductsQuery::$perPage: a value that is no int ("1.5") is a type error at the
+    // field, not a raw string handed to an int constructor parameter.
+    #[Assert\Range(min: 1, max: ListPaymentRefunds::MAX_PER_PAGE)]
+    public int $perPage = ListPaymentRefunds::DEFAULT_PER_PAGE;
 
     #[Assert\Callback]
     public function validateState(ExecutionContextInterface $context): void

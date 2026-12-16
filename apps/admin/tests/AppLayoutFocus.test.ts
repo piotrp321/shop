@@ -41,6 +41,7 @@ const routes = [
       { path: "stock-transfers", name: "stock-transfers", component: page("Przesunięcia") },
       { path: "discount-codes", name: "discount-codes", component: page("Kody") },
       { path: "delivery", name: "delivery", component: page("Dostawa") },
+      { path: "audit-log", name: "audit-log", component: page("Dziennik zmian") },
       { path: "content/banners", name: "content-banners", component: page("Banery") },
       { path: "content/home-sections", name: "content-sections", component: page("Sekcje") },
       { path: "content/pages", name: "content-pages", component: page("Strony") },

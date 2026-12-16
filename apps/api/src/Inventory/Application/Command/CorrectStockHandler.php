@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Inventory\Application\Command;
 
+use App\Inventory\Application\Audit\InventoryAudit;
 use App\Inventory\Application\Port\VariantCatalog;
+use App\Inventory\Application\Port\VariantDescriptions;
 use App\Inventory\Domain\Stock\CorrectionBelowReserved;
 use App\Inventory\Domain\Stock\CorrectionReason;
 use App\Inventory\Domain\Stock\InvalidCorrectionReason;
@@ -20,6 +22,8 @@ use App\Inventory\Domain\Stock\VariantNotFound;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Domain\Warehouse\WarehouseRepository;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -29,6 +33,8 @@ final readonly class CorrectStockHandler
         private StockItemRepository $stock,
         private VariantCatalog $catalog,
         private WarehouseRepository $warehouses,
+        private VariantDescriptions $descriptions,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -70,6 +76,8 @@ final readonly class CorrectStockHandler
             }
             $unstored = StockItem::unstored($variantId);
             if (!$unstored->correct($warehouseId, $command->countedPhysical, $reason, $note, $origin)) {
+                $this->noChange($command);
+
                 return StockView::unstored($unstored, $warehouseId);
             }
             $item = $this->stock->lockOrCreate($variantId);
@@ -80,11 +88,31 @@ final readonly class CorrectStockHandler
             throw new StockModifiedConcurrently();
         }
 
+        $before = ['warehousePhysical' => $item->physicalIn($warehouseId), 'physical' => $item->physical()];
         if ($item->correct($warehouseId, $command->countedPhysical, $reason, $note, $origin)) {
             $this->stock->save($item);
+            if ($command->audited) {
+                $this->audit->record(AuditChange::action(
+                    InventoryAudit::variantStock(),
+                    $variantId->toString(),
+                    InventoryAudit::variantLabel($this->descriptions->describe([$variantId])[$variantId->toString()] ?? null),
+                    InventoryAudit::CORRECTED,
+                    $before,
+                    ['warehouseId' => $warehouseId->toString(), 'quantity' => $command->countedPhysical - $before['warehousePhysical'], 'reason' => $reason->value, 'warehousePhysical' => $item->physicalIn($warehouseId), 'physical' => $item->physical()],
+                ));
+            }
+        } else {
+            $this->noChange($command);
         }
 
         return StockView::of($item, $warehouseId);
+    }
+
+    private function noChange(CorrectStock $command): void
+    {
+        if ($command->audited) {
+            $this->audit->noChange();
+        }
     }
 
     /**

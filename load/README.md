@@ -72,7 +72,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   albo 409 `cart-changed` to błąd skryptu, więc kończy przebieg (kod 108) komunikatem ze statusem, typem i polami
   naruszeń.
 - Dane wejściowe czyta `setup()` (`lib/data.js`) z publicznego API; pusty katalog przerywa przebieg. Katalog nie jest
-  nigdy listowany w całości, więc liczba żądań w `setup()` nie zależy od jego rozmiaru:
+  nigdy listowany w całości: liczba żądań szczegółów produktów zależy od `DISCOVER_PRODUCTS`, a nie od rozmiaru katalogu,
+  ale lista porcji w indeksie mapy strony rośnie liniowo (około 1000 kluczy przy 10 mln produktów), a jej wygenerowanie
+  po stronie sklepu zależy od rozmiaru katalogu:
   - kategorie: drzewo `GET /api/v1/categories` (ścieżki do stron `/<ścieżka>`) i dostawcy płatności;
   - strony produktów i frazy wyszukiwania: pula stron („Pula i powtarzalność”);
   - produkty koszyka i checkoutu: z porcji mapy strony wybranych losowo (`LOAD_SEED`). Klucze porcji są w indeksie `/sitemap.xml` sklepu (`STORE_URL`, nagłówek
@@ -91,7 +93,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   | `DISCOVER_PRODUCTS` | 60 | ile produktów w sumie (równo z każdej porcji); to liczba żądań szczegółów w `setup()` |
   | `DISCOVER_PAGE_PRODUCTS` | 5000 | pula stron czytana przez `setup()`, gdy nie podano `POOL_FILE` (z najwyżej 50 porcji); 0: tylko produkty z `DISCOVER_PRODUCTS`. Każdy użytkownik wirtualny trzyma jej kopię (około 50 B na adres) |
 
-  Klucz, którego API nie wydało, albo wartość opcji, która nie jest liczbą nieujemną, kończy `setup()` czytelnym błędem
+  Klucz, którego API nie wydało (podpowiedź o kluczu tylko przy 404; 5xx i timeout to błąd sklepu), albo wartość `DISCOVER_CHUNK_COUNT` lub `DISCOVER_PRODUCTS`, która nie jest dodatnią liczbą całkowitą (0 i ułamek też), albo inna opcja, która nie jest liczbą nieujemną, kończy `setup()` czytelnym błędem
   (kod 107), a porcje bez opublikowanych produktów, tak jak pusty katalog, błędem „no products”. `setup()` loguje liczbę
   produktów, porcji, wariantów do kupienia, fraz i kategorii z fasetami, wielkość i źródło puli oraz `LOAD_SEED`. Cel
   `make -C infra/k8s load` przekazuje k6 te opcje, które ustawił wywołujący; z `LOAD_DATA` innym niż `seed` (dane z generatora) sam wybiera porcje

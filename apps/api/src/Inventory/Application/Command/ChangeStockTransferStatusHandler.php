@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\Application\Command;
 
+use App\Inventory\Application\Audit\InventoryAudit;
 use App\Inventory\Domain\Stock\PhysicalStockLimitExceeded;
 use App\Inventory\Domain\Stock\StockChangeOrigin;
 use App\Inventory\Domain\Stock\StockItem;
@@ -18,6 +19,8 @@ use App\Inventory\Domain\Transfer\TransferStateConflict;
 use App\Inventory\Domain\Transfer\TransferStep;
 use App\Inventory\Domain\Transfer\TransferTransition;
 use App\Inventory\Domain\Warehouse\WarehouseId;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -31,6 +34,7 @@ final readonly class ChangeStockTransferStatusHandler
     public function __construct(
         private StockTransferRepository $transfers,
         private StockItemRepository $stock,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -47,6 +51,7 @@ final readonly class ChangeStockTransferStatusHandler
         if ($transfer->version() !== $command->expectedVersion) {
             throw new StockTransferModifiedConcurrently();
         }
+        $statusBefore = $transfer->status()->value;
         $step = new TransferStep(new \DateTimeImmutable(), $command->actorName);
         $origin = StockChangeOrigin::staff($command->actorId, $command->actorName);
 
@@ -67,6 +72,14 @@ final readonly class ChangeStockTransferStatusHandler
         }
 
         $this->transfers->save($transfer);
+        $this->audit->record(AuditChange::action(
+            InventoryAudit::stockTransfer(),
+            $transfer->id(),
+            $transfer->reference(),
+            InventoryAudit::STATUS_CHANGED,
+            ['status' => $statusBefore],
+            ['status' => $transfer->status()->value],
+        ));
     }
 
     /**

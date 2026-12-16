@@ -1,4 +1,4 @@
-import { Activity, ChartLine, FileDown, FileText, FileUp, KeyRound, LayoutDashboard, Package, Percent, Settings, ShieldCheck, ShoppingCart, Ticket, Truck, UserCog, Users, Warehouse } from "lucide-vue-next";
+import { Activity, ChartLine, FileDown, FileText, FileUp, History, KeyRound, LayoutDashboard, Package, Percent, Settings, ShieldCheck, ShoppingCart, Ticket, Truck, UserCog, Users, Warehouse } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
 import { can, type Permission } from "@/auth/permissions";
@@ -213,6 +213,7 @@ export const MENU: MenuSection[] = [
         matches: named("shop-settings"),
         visible: allowed("system.shop_settings.manage"),
       },
+      { kind: "leaf", id: "audit-log", label: "Dziennik zmian", to: { name: "audit-log" }, icon: History, matches: named("audit-log"), visible: allowed("system.audit.view") },
       {
         kind: "leaf",
         id: "delivery",
@@ -229,7 +230,7 @@ export const MENU: MenuSection[] = [
     id: "staff-access",
     title: "Pracownicy i uprawnienia",
     entries: [
-      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-member"), visible: allowed("staff.view") },
+      { kind: "leaf", id: "staff", label: "Pracownicy", to: { name: "staff" }, icon: UserCog, matches: named("staff", "staff-new", "staff-member"), visible: allowed("staff.view") },
       {
         kind: "leaf",
         id: "roles",

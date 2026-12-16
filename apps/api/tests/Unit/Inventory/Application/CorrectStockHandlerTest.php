@@ -17,10 +17,12 @@ use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\VariantNotFound;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Inventory\Domain\Warehouse\Warehouse;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
 use App\Tests\Unit\Inventory\InMemoryVariantCatalog;
+use App\Tests\Unit\Inventory\InMemoryVariantDescriptions;
 use App\Tests\Unit\Inventory\InMemoryWarehouseRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -33,6 +35,7 @@ final class CorrectStockHandlerTest extends TestCase
     private InMemoryVariantCatalog $catalog;
     private InMemoryTransaction $transaction;
     private CorrectStockHandler $handler;
+    private RecordingAuditTrail $audit;
 
     protected function setUp(): void
     {
@@ -40,7 +43,8 @@ final class CorrectStockHandlerTest extends TestCase
         $this->catalog = new InMemoryVariantCatalog();
         $this->catalog->add(self::A);
         $this->transaction = new InMemoryTransaction($this->stock, new InMemoryReservationRepository());
-        $this->handler = new CorrectStockHandler($this->stock, $this->catalog, new InMemoryWarehouseRepository());
+        $this->audit = new RecordingAuditTrail();
+        $this->handler = new CorrectStockHandler($this->stock, $this->catalog, new InMemoryWarehouseRepository(), new InMemoryVariantDescriptions(), $this->audit);
     }
 
     public function testSetsTheCountedPhysicalOfTheVersionSeenAndRecordsTheStaffMember(): void

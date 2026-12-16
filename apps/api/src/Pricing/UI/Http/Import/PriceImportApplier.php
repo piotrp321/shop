@@ -141,7 +141,7 @@ final readonly class PriceImportApplier implements ImportApplier
         }
 
         try {
-            $this->commandBus->dispatch(SetVariantPrice::byStaff($price->variantId, $row['gross'], $price->version, $author->staffId, $author->staffName));
+            $this->commandBus->dispatch(SetVariantPrice::byStaff($price->variantId, $row['gross'], $price->version, $author->staffId, $author->staffName, audited: false));
         } catch (PriceModifiedConcurrently $concurrent) {
             throw new ImportUnitRejected([new ImportRowError($row['row'], self::GROSS, $concurrent->getMessage())], true, $concurrent);
         } catch (PriceLockedByPromotion $locked) {

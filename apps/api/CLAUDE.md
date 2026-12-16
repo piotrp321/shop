@@ -33,8 +33,10 @@ Narzędzia uruchamiane świadomie (nie woła ich `make init`, `up` ani `seed`): 
 `storefront:cache:purge-all`, `ordering:read-models:rebuild` (woła go też `bin/generate-demo`).
 
 Komenda konsoli nie połyka `\Throwable`: po komunikacie dla operatora rzuca dalej `\RuntimeException(…, $kodWyjścia,
-$e)` (konsola bierze kod z `getCode()`), żeby błąd trafił do logu i Sentry. Test ścieżki błędu używa
-`ApplicationTester` (`setAutoExit(false)`), bo `CommandTester` wyjątku nie łapie.
+$e)` (konsola bierze kod z `getCode()`), żeby błąd trafił do logu i Sentry. Wyjątek: komenda sprawdzająca usługę
+(`*:check`) zwraca kod błędu z powodem w wyjściu bez wyjątku, bo niedostępna usługa to jej wynik, a wyjątek zgłaszałby
+do Sentry każde uruchomienie w czasie awarii. Test ścieżki błędu używa `ApplicationTester` (`setAutoExit(false)`), bo
+`CommandTester` wyjątku nie łapie.
 
 ## Architektura
 
@@ -82,7 +84,9 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   (`DbalPickupPoints`: wyszukiwanie punktów odbioru i ich zasiew),
   `payment_webhook_event`, role i dostęp pracowników (Backoffice: `DbalStaffAccessStore`, `DbalStaffPermissionsSource`,
   `DbalStaffAccessReset`; odczyt uprawnień to jedno zapytanie na żądanie bez hydratacji, zapisy szereguje blokada
-  doradcza, bo zmiana roli zmienia uprawnienia wszystkich jej członków; `docs/features/staff-rbac/spec.md`), profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
+  doradcza, bo zmiana roli zmienia uprawnienia wszystkich jej członków; `docs/features/staff-rbac/spec.md`), dziennik zmian (Backoffice: `DbalAuditTrail` wstawia wpis połączeniem
+  w transakcji zmiany i odmawia poza transakcją, `DbalAuditEntries` czyta listę keysetem, `DbalAuditEntryRetention`
+  usuwa partiami; `docs/features/audit-log/spec.md`), profil i powiadomienia panelu (Backoffice: upsert profilu, powiadomienie w transakcji wołającego
   z `ON CONFLICT DO NOTHING`, znacznik przeczytania z migawką `pg_current_snapshot()`; `docs/features/staff-profile/spec.md`), znaczniki wysłanych e-maili (`DbalNotificationLedger`, poza agregatami, żeby wysyłka nie
   zmieniała ich wersji), `DemoData` (`COPY`; nie publikuje zdarzeń), Review (liczniki ocen produktu
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie

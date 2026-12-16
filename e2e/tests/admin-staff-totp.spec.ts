@@ -31,7 +31,8 @@ async function setUpTotp(browser: Browser): Promise<Page> {
 /** Opens the card of totp-target from the list of the staff, found by its login. */
 async function openCard(page: Page): Promise<void> {
   await page.goto(`${urls.admin}/staff?q=${account.username}`);
-  await page.getByRole("link", { name: account.username, exact: true }).click();
+  // The row links the card by the name of the account; the login stands under it.
+  await page.getByTestId("staff-row").filter({ has: page.getByTestId("username").getByText(account.username, { exact: true }) }).getByTestId("full-name").click();
   await expect(page.getByRole("heading", { level: 1, name: account.username })).toBeVisible();
 }
 

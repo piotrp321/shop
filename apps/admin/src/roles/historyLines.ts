@@ -15,6 +15,9 @@ const KIND_LABELS: Record<string, string> = {
   member_added: "Nadanie roli",
   member_removed: "Odebranie roli",
   access_changed: "Zmiana dostępu",
+  totp_reset: "Reset TOTP",
+  totp_exemption_granted: "Przyznanie zwolnienia z TOTP",
+  totp_exemption_revoked: "Odebranie zwolnienia z TOTP",
 };
 
 export function kindLabel(kind: string): string {
@@ -56,6 +59,10 @@ export function historyLines(before: State, after: State, catalog: CatalogGroup[
     if (added.length > 0) lines.push({ kind: "added", text: `${noun} dodane: ${added.map(describe).join(", ")}` });
     if (removed.length > 0) lines.push({ kind: "removed", text: `${noun} odebrane: ${removed.map(describe).join(", ")}` });
   };
+  // The TOTP operations record a flag before and after: `totp` (configured) and `totpExempt`.
+  if (before?.totp === true && after?.totp === false) lines.push({ kind: "removed", text: "Usunięto skonfigurowany TOTP" });
+  if (after?.totpExempt === true) lines.push({ kind: "added", text: "Zwolnienie z TOTP przyznane" });
+  if (before?.totpExempt === true && after?.totpExempt === false) lines.push({ kind: "removed", text: "Zwolnienie z TOTP odebrane" });
   diff("roles", (value) => value, "Role");
   diff("permissions", label, "Uprawnienia");
   return lines;

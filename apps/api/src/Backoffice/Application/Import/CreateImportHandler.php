@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Import;
 
+use App\Backoffice\Application\Audit\TransferAudit;
 use App\Backoffice\Application\Export\ExportJobs;
 use App\Backoffice\Application\Export\TransferAuditEntry;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -25,6 +28,8 @@ final readonly class CreateImportHandler
         private ImportFiles $files,
         private ExportJobs $audit,
         private ClockInterface $clock,
+        private ImportTypes $types,
+        private AuditTrail $trail,
         #[Autowire(param: 'app.imports.max_active')] private int $maxActive,
         #[Autowire(param: 'app.imports.max_bytes')] private int $maxBytes,
     ) {
@@ -48,5 +53,6 @@ final readonly class CreateImportHandler
         $uploadId = $this->files->createUpload($command->id, $command->fileName);
         $this->jobs->create($command->id, $command->type, $command->staffId, $command->staffName, $command->fileName, $command->size, $uploadId, $now, $now->modify('+1 year'));
         $this->audit->audit(new TransferAuditEntry($command->id, self::AUDIT, $command->staffId, $command->staffName, $now, $command->clientIp));
+        $this->trail->record(TransferAudit::ofImport($this->types, $command->type, AuditChange::created(TransferAudit::import(), $command->id, $command->fileName, ['type' => $command->type, 'fileName' => $command->fileName, 'size' => $command->size])));
     }
 }

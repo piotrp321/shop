@@ -43,7 +43,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
 
     public function createGroup(string $name, string $description): string
     {
-        $response = $this->send('POST', '/groups', ['json' => ['name' => $name, 'attributes' => ['description' => [$description]]]]);
+        $response = $this->settle($this->send('POST', '/groups', ['json' => ['name' => $name, 'attributes' => ['description' => [$description]]]]));
         $status = $this->status($response);
         if (201 === $status) {
             $location = $response->getHeaders(false)['location'][0] ?? '';
@@ -71,7 +71,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
     public function groupsOf(string $userId): ?array
     {
         $path = '/users/'.rawurlencode($userId).'/groups';
-        $response = $this->send('GET', $path, ['query' => ['first' => 0, 'max' => self::GROUPS_PAGE, 'briefRepresentation' => 'true']]);
+        $response = $this->settle($this->send('GET', $path, ['query' => ['first' => 0, 'max' => self::GROUPS_PAGE, 'briefRepresentation' => 'true']]));
         $status = $this->status($response);
         if (404 === $status) {
             return null;
@@ -92,7 +92,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
     public function delete(string $userId): bool
     {
         $path = '/users/'.rawurlencode($userId);
-        $status = $this->status($this->send('DELETE', $path));
+        $status = $this->status($this->settle($this->send('DELETE', $path)));
 
         return match ($status) {
             204 => true,
@@ -124,6 +124,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
                 }
 
                 [$response, $batch] = array_shift($inFlight);
+                $response = $this->settle($response);
 
                 yield $batch => $this->outcome($response);
             }
@@ -215,7 +216,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
      */
     private function json(string $method, string $path, array $options = []): array
     {
-        $response = $this->send($method, $path, $options);
+        $response = $this->settle($this->send($method, $path, $options));
         $status = $this->status($response);
         if (200 !== $status) {
             throw $this->failure($method, $path, $status);
@@ -233,6 +234,19 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
             return $this->admin->request($method, '/'.rawurlencode($this->realm).$path, $options);
         } catch (ExceptionInterface $e) {
             throw new \RuntimeException(\sprintf('%s %s in the realm %s failed: %s', $method, $path, $this->realm, $e->getMessage()), 0, $e);
+        }
+    }
+
+    /**
+     * The response, or, when Keycloak refused the token with 401 (it expired in the middle of a run of hours, or a logout
+     * of the realm moved its notBefore), the same request sent once more with a new token. Every other status is as it is.
+     */
+    private function settle(ResponseInterface $response): ResponseInterface
+    {
+        try {
+            return 401 === $response->getStatusCode() ? ($this->admin->renewed($response) ?? $response) : $response;
+        } catch (ExceptionInterface $e) {
+            throw new \RuntimeException(\sprintf('A request to the realm %s failed: %s', $this->realm, $e->getMessage()), 0, $e);
         }
     }
 

@@ -32,6 +32,8 @@ use App\Ordering\Domain\ReturnRequest;
 use App\Ordering\Domain\ReturnRequestId;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumberNotChangeable;
+use App\Shared\Application\Audit\AuditChange;
+use App\Tests\Support\Audit\RecordingAuditTrail;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
 use App\Tests\Unit\Ordering\InMemoryReturnRequests;
@@ -66,6 +68,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
     private InMemoryUnpaidOrderClaims $claims;
     private InMemorySalesHours $sales;
     private InMemoryReturnRequests $requests;
+    private RecordingAuditTrail $audit;
 
     protected function setUp(): void
     {
@@ -81,6 +84,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
         $this->requests = new InMemoryReturnRequests();
         $this->sales = new InMemorySalesHours();
+        $this->audit = new RecordingAuditTrail();
     }
 
     public function testShipLocksTheOrderCommitsTheReservationBeforeTheSaveAndReturnsTheSavedOrder(): void
@@ -153,6 +157,8 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame('AAA-1', $view->shipment?->trackingNumber);
         self::assertSame(self::PAID_VERSION + 2, $view->version);
         self::assertCount(3, $view->history, 'no history entry');
+        $entry = $this->lastAudit();
+        self::assertSame(['order', 'updated', null, ['trackingNumber' => 'AAA-1']], [$entry->resource->type, $entry->action, $entry->before['trackingNumber'] ?? null, $entry->after]);
     }
 
     public function testChangeTrackingNumberReplacesAndRemovesTheNumber(): void
@@ -351,6 +357,9 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame('cancelled', $view->status);
         self::assertEquals(new RefundView(OrderExamples::TOTAL, 'PLN', new \DateTimeImmutable('2026-11-20 09:00:00+00:00'), false, $this->clock->now, 'kc-staff-2', 'bartek', 'Przelew'), $view->refund, 'a completed refund is not overdue');
         self::assertCount(3, $view->history, 'no history entry');
+        $entry = $this->lastAudit();
+        self::assertSame(['refund_completed', ['refundState' => 'pending'], ['refundState' => 'completed', 'refundAmount' => OrderExamples::TOTAL, 'note' => 'Przelew']], [$entry->action, $entry->before, $entry->after]);
+        self::assertSame(['changed' => true], $entry->writtenAfter()['note'] ?? null, 'a note is written as a marker');
 
         try {
             $this->refundHandler()(new CompleteRefund(OrderExamples::ORDER, self::PAID_VERSION + 2, null, 'kc-staff-2', 'bartek'));
@@ -453,19 +462,27 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         return $this->changeHandler()(new ChangeOrderStatus(OrderExamples::ORDER, $transition, $version, $note, 'kc-staff-1', 'anna'));
     }
 
+    private function lastAudit(): AuditChange
+    {
+        $entry = end($this->audit->changes);
+        self::assertInstanceOf(AuditChange::class, $entry);
+
+        return $entry;
+    }
+
     private function changeHandler(): ChangeOrderStatusHandler
     {
-        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims, $this->requests);
+        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims, $this->requests, $this->audit);
     }
 
     private function trackingHandler(): ChangeTrackingNumberHandler
     {
-        return new ChangeTrackingNumberHandler($this->orders, $this->clock);
+        return new ChangeTrackingNumberHandler($this->orders, $this->clock, $this->audit);
     }
 
     private function refundHandler(): CompleteRefundHandler
     {
-        return new CompleteRefundHandler($this->orders, $this->clock, $this->sales);
+        return new CompleteRefundHandler($this->orders, $this->clock, $this->sales, $this->audit);
     }
 
     private function order(): Order

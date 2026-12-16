@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
+use App\Ordering\Application\Audit\OrderingAudit;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\SalesHours;
 use App\Ordering\Application\View\BackofficeOrderView;
@@ -14,6 +15,8 @@ use App\Ordering\Domain\OrderRepository;
 use App\Ordering\Domain\OrderReturnId;
 use App\Ordering\Domain\RefundNotPending;
 use App\Ordering\Domain\StaffActor;
+use App\Shared\Application\Audit\AuditChange;
+use App\Shared\Application\Audit\AuditTrail;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -28,6 +31,7 @@ final readonly class CompleteRefundHandler
         private OrderRepository $orders,
         private Clock $clock,
         private SalesHours $sales,
+        private AuditTrail $audit,
     ) {
     }
 
@@ -46,6 +50,16 @@ final readonly class CompleteRefundHandler
         $order->completeRefund(StaffActor::of($command->staffId, $command->staffUsername), $command->note, $now, $returnId);
         $this->orders->save($order);
         $this->sales->addRefund($order->id(), $returnId);
+        $refund = null === $returnId ? $order->refund() : $order->returnOf($returnId)?->refund();
+        \assert(null !== $refund);
+        $after = ['refundState' => 'completed', 'refundAmount' => $refund->amount()->amount()];
+        if (null !== $returnId) {
+            $after['returnId'] = $returnId->toString();
+        }
+        if (null !== $command->note) {
+            $after['note'] = $command->note;
+        }
+        $this->audit->record(AuditChange::action(OrderingAudit::order(), $order->id()->toString(), $order->number()->toString(), 'refund_completed', ['refundState' => 'pending'], $after));
 
         return BackofficeOrderView::of($this->orders->get($order->id()), $now);
     }

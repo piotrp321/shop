@@ -40,6 +40,8 @@ final class AdminRouteAccessTest extends WebTestCase
      * Method and path => the permission the route needs, or one of the exceptions above.
      */
     private const array ROUTES = [
+        'GET /api/v1/admin/audit-entries' => P::SYSTEM_AUDIT_VIEW,
+        'GET /api/v1/admin/audit-entries/{id}' => P::SYSTEM_AUDIT_VIEW,
         'GET /api/v1/admin/categories' => P::CATALOG_PRODUCTS_VIEW,
         'POST /api/v1/admin/categories' => P::CATALOG_CATEGORIES_MANAGE,
         'DELETE /api/v1/admin/categories/{id}' => P::CATALOG_CATEGORIES_MANAGE,
@@ -160,7 +162,12 @@ final class AdminRouteAccessTest extends WebTestCase
         'GET /api/v1/admin/shop-settings' => P::SYSTEM_SHOP_SETTINGS_MANAGE,
         'PUT /api/v1/admin/shop-settings' => P::SYSTEM_SHOP_SETTINGS_MANAGE,
         'GET /api/v1/admin/staff' => P::STAFF_VIEW,
+        'POST /api/v1/admin/staff' => P::STAFF_ACCOUNTS_MANAGE,
         'GET /api/v1/admin/staff/{id}' => P::STAFF_VIEW,
+        'PUT /api/v1/admin/staff/{id}' => P::STAFF_ACCOUNTS_MANAGE,
+        'POST /api/v1/admin/staff/{id}/activate' => P::STAFF_ACCOUNTS_MANAGE,
+        'POST /api/v1/admin/staff/{id}/deactivate' => P::STAFF_ACCOUNTS_MANAGE,
+        'POST /api/v1/admin/staff/{id}/invitation' => P::STAFF_ACCOUNTS_MANAGE,
         'GET /api/v1/admin/staff/{id}/access' => P::STAFF_VIEW,
         'PUT /api/v1/admin/staff/{id}/access' => P::STAFF_ROLES_MANAGE,
         'GET /api/v1/admin/staff/{id}/history' => P::STAFF_VIEW,

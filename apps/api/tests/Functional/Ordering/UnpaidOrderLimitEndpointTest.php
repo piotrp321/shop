@@ -95,9 +95,9 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
         $address = '203.0.113.77';
         $guest = $this->placeGuest($this->cart(), address: $address);
         self::assertResponseStatusCodeSame(201);
-        $customer = $this->placeCustomer(address: $address);
+        $customerOrder = $this->placeCustomer(address: $address);
         self::assertResponseStatusCodeSame(201);
-        \assert(\is_string($guest['orderId']) && \is_string($customer['orderId']) && \is_string($guest['paymentDeadline']));
+        \assert(\is_string($guest['orderId']) && \is_string($guest['accessToken']) && \is_string($customerOrder['orderId']) && \is_string($guest['paymentDeadline']));
 
         self::assertSame(
             [$address, 'email:'.self::EMAIL, new \DateTimeImmutable($guest['paymentDeadline'])->modify('+5 minutes')->getTimestamp()],
@@ -107,20 +107,21 @@ final class UnpaidOrderLimitEndpointTest extends WebTestCase
             'the claim expires with the order (paymentDeadline + 5 minutes)',
         );
 
-        $customerToken = TestTokenFactory::customer();
-        $staff = TestTokenFactory::staff(['admin']);
+        $customer = ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::customer()];
+        $staff = ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['admin'])];
         foreach ([
-            ['/api/v1/me/orders', $customerToken],
-            ['/api/v1/me/orders/'.$customer['orderId'], $customerToken],
+            ['/api/v1/orders/'.$guest['orderId'], ['HTTP_ORDER_ACCESS_TOKEN' => $guest['accessToken']]],
+            ['/api/v1/me/orders', $customer],
+            ['/api/v1/me/orders/'.$customerOrder['orderId'], $customer],
             ['/api/v1/admin/orders', $staff],
             ['/api/v1/admin/orders/'.$guest['orderId'], $staff],
-            ['/api/v1/admin/orders/'.$customer['orderId'], $staff],
-        ] as [$path, $token]) {
-            $this->client->request('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+            ['/api/v1/admin/orders/'.$customerOrder['orderId'], $staff],
+        ] as [$path, $server]) {
+            $this->client->request('GET', $path, server: $server);
             self::assertResponseStatusCodeSame(200, $path);
             self::assertStringNotContainsString($address, (string) $this->client->getResponse()->getContent(), $path.' tells nothing of the address');
         }
-        self::assertStringNotContainsString($address, json_encode([$guest, $customer], \JSON_THROW_ON_ERROR), 'nor does the placement');
+        self::assertStringNotContainsString($address, json_encode([$guest, $customerOrder], \JSON_THROW_ON_ERROR), 'nor does the placement');
     }
 
     /**

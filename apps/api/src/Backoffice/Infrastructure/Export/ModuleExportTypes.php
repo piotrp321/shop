@@ -9,6 +9,7 @@ use App\Backoffice\Application\Export\ExportTypes;
 use App\Backoffice\Application\Export\InvalidExportFilters;
 use App\Shared\Infrastructure\Export\ExportFilterNotFound as SourceFilterNotFound;
 use App\Shared\Infrastructure\Export\ExportSource;
+use App\Shared\Infrastructure\Export\ShortLivedExportSource;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -21,6 +22,9 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  */
 final readonly class ModuleExportTypes implements ExportTypes
 {
+    /** The retention of a job of a type that does not set its own. */
+    private const string RETENTION = '+1 year';
+
     /** @var array<string, ExportSource<object>> */
     private array $sources;
 
@@ -52,6 +56,13 @@ final readonly class ModuleExportTypes implements ExportTypes
     public function fileName(string $type): string
     {
         return $this->source($type)->fileName();
+    }
+
+    public function retention(string $type): string
+    {
+        $source = $this->source($type);
+
+        return $source instanceof ShortLivedExportSource ? $source->retention() : self::RETENTION;
     }
 
     public function check(string $type, array $filters): array

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\UI\Http\Staff;
 
 use App\Backoffice\Application\Staff\StaffAccountView;
+use App\Backoffice\UI\Http\AvatarResponse;
 use App\Backoffice\UI\Http\StaffRoleRefResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -30,6 +31,8 @@ final readonly class StaffAccountResponse
         public bool $enabled,
         #[OA\Property(description: 'A superadministrator: every permission, managed outside the panel (docs/features/staff-rbac/spec.md, D4).')]
         public bool $superAdmin,
+        #[OA\Property(description: 'The avatar of the account, or null for the default one.', nullable: true, oneOf: [new OA\Schema(ref: new Model(type: AvatarResponse::class))])]
+        public ?AvatarResponse $avatar,
         #[OA\Property(description: 'The roles of the account, by name; empty for a superadministrator.', type: 'array', items: new OA\Items(ref: new Model(type: StaffRoleRefResponse::class)))]
         public array $roles,
         #[OA\Property(description: 'The account has a TOTP credential (an authenticator application).')]
@@ -42,6 +45,8 @@ final readonly class StaffAccountResponse
         public bool $canManageSecurity,
         #[OA\Property(description: 'The staff member of the request may change the roles and the direct permissions of the account.')]
         public bool $canManageAccess,
+        #[OA\Property(description: 'The staff member of the request may change the names and the e-mail address of the account, (de)activate it and send its invitation again.')]
+        public bool $canManageAccount,
     ) {
     }
 
@@ -57,12 +62,14 @@ final readonly class StaffAccountResponse
             $account->email,
             $account->enabled,
             $account->superAdmin,
+            null === $view->avatar ? null : AvatarResponse::of($view->avatar),
             StaffRoleRefResponse::list($view->roles),
             $account->totpConfigured,
             $account->totpExempt,
             $account->testAccount,
             $view->canManageSecurity,
             $view->canManageAccess,
+            $view->canManageAccount,
         );
     }
 }
