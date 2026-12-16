@@ -1,8 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **decyzje D1–D7 przyjęte 2026-12-16;
-implementacja w epiku `epic/audit-log`.**
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Decyzje D1–D7 przyjął właściciel 2026-12-16.
 
 ## Cel
 
@@ -59,7 +58,7 @@ STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (prze
   nie synchronizuje. Operacje panelu, które API wykonuje w Keycloaku (TOTP pracownika, zasady logowania), mają wpis
   audytu według D1 i D2 niezależnie od zdarzenia administracyjnego Keycloaka.
 
-## Projekt (rekomendacja; decyzje w tabeli „Decyzje właściciela”)
+## Projekt
 
 ### Jeden mechanizm: wpis w tej samej transakcji co zmiana
 
@@ -166,9 +165,10 @@ w tamtym zgłoszeniu.
   `ordering:anonymize-expired`) i jego testu (`infra/k8s/tests/test_jobs.py`). Zasady retencji historii biznesowych
   bez zmian.
 - **Zapis:** jeden `INSERT` na operację w istniejącej transakcji; operacje masowe to jeden wpis (D1).
-- **Typy kolumn pod rozmiar:** `actor_id` i `correlation_id` jako `uuid`, `resource_id` jako tekst (część zasobów ma
-  klucz tekstowy, np. slug strony), `client_ip` jako `inet`, krótkie słowniki (`actor_type`, `resource_type`,
-  `action`, `permission`, `route`) jako tekst.
+- **Typy kolumn:** `id` i `correlation_id` jako `uuid`; `actor_id` i `resource_id` jako tekst (klucze Keycloaka
+  i aktora `system` nie muszą być UUID, część zasobów ma klucz tekstowy, np. slug strony); `client_ip` jako tekst do
+  45 znaków (adres w postaci z `ClientIp`); krótkie słowniki (`actor_type`, `resource_type`, `action`, `permission`,
+  `route`) jako tekst.
 - **Indeksy:** `(occurred_at, id)` (lista dziennika i retencja), `(resource_type, resource_id, occurred_at, id)`
   (historia zasobu, historie roli i pracownika), `(actor_id, occurred_at, id)` (filtr aktora). Lista keyset bez
   `COUNT` ponad limit liczników panelu; test planu pierwszej strony dla każdego filtra (`RecordingConnection`).
@@ -239,23 +239,29 @@ w tamtym zgłoszeniu.
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | **przyjęta 2026-12-16: A, wygaśnięcie 7 dni** (zasady w „Eksport”) |
 | D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | Stan: realm `backoffice` już zapisuje zdarzenia użytkownika i administracyjne (`eventsEnabled`, `adminEventsEnabled`, typy haseł i TOTP, retencja 30 dni, `docs/features/identity-hardening/spec.md`, D6), a listener `jboss-logging` wysyła je z maskowaniem do logów. A: zostawić w Keycloaku, spec AUDIT-LOG tylko na nie wskazuje; B: retencja zdarzeń realmu `backoffice` 1 rok jak audyt (zmiana decyzji D6 identity-hardening); C: kopiować zdarzenia do `backoffice_audit_entry` (nowe zadanie, sprzeczne z D2) | A | **przyjęta 2026-12-16: A** (zasady w „Zakres audytu”) |
 
-## Wymagania i sprawdzenie (po akceptacji)
+## Wymagania i sprawdzenie
 
 | # | Wymaganie | Sprawdzenie |
 |---|---|---|
-| A1 | Udana operacja z D1 zapisuje wpis w transakcji zmiany; wycofana nie zapisuje | test integracyjny portu z wycofaniem transakcji |
-| A2 | Udana trasa zapisu panelu bez wpisu przerywa test; lista wyjątków zgodna z routerem | listener kompletności, `AuditCoverageTest` |
-| A3 | Wpis ma aktora, uprawnienie, trasę, IP, `correlation_id`, zasób z etykietą, przed/po tylko zmienionych pól | testy funkcjonalne SA-20 (promocja 90 → 10 → usunięcie, kod 90 → 5) |
-| A4 | Usunięcie zasobu zostawia wpis z pełnym stanem przed i etykietą | j.w. + usunięcie eksportu i importu |
-| A5 | Wpis zawiera tylko pola z listy typu zasobu; dane osobowe klientów tylko jako znacznik; żadnych sekretów, tokenów, danych płatniczych, podpisanych adresów | test list pól każdego typu zasobu |
-| A6 | Lista i szczegóły: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie dla każdego filtra, wyszukanie po usuniętym zasobie i nieistniejącym aktorze | `AdminRouteAccessTest`, testy endpointu i planów |
-| A7 | Retencja usuwa wpisy starsze niż rok partiami po indeksie; powtórne i równoległe uruchomienie bezpieczne | test polecenia, `infra/k8s/tests/test_jobs.py` |
-| A9 | Eksport `audit`: uprawnienie przy założeniu i wydaniu adresu, filtry jak lista, ochrona przed formułami, wygaśnięcie po 7 dniach | `ExportsEndpointTest`, `ExportDefinitionsCompletenessTest`, `TransfersPurgeCommandTest` |
+| A1 | Udana operacja z D1 zapisuje wpis w transakcji zmiany; wycofana nie zapisuje | `DbalAuditTrailTest` (wycofanie, zapis poza transakcją to wyjątek) |
+| A2 | Udana trasa zapisu panelu bez wpisu przerywa test; lista wyjątków zgodna z routerem | `AuditRequestSubscriberTest`, `AuditTrailEndpointTest` (lista wyjątków wobec routera), testy funkcjonalne tras |
+| A3 | Wpis ma aktora, uprawnienie, trasę, IP, `correlation_id`, zasób z etykietą, przed/po tylko zmienionych pól | SA-20: `PromotionsEndpointTest`, `DiscountCodesEndpointTest` (promocja 90 → 10 → usunięcie, kod 90 → 5); kontekst żądania: `AuditTrailEndpointTest` |
+| A4 | Usunięcie zasobu zostawia wpis z pełnym stanem przed i etykietą | j.w., `DeleteImportHandlerTest` i testy usunięcia eksportu |
+| A5 | Wpis zawiera tylko pola z listy typu zasobu; dane osobowe klientów tylko jako znacznik; żadnych sekretów, tokenów, danych płatniczych, podpisanych adresów | `DbalAuditTrailTest`: pole spoza listy typu to wyjątek przy zapisie (więc każdy test trasy sprawdza listę), pole osobowe zapisuje się jako znacznik |
+| A6 | Lista i szczegóły: 401/403 bez `system.audit.view`, filtry z walidacją 4xx, keyset, plan pierwszej strony na indeksie dla każdego filtra, wyszukanie po usuniętym zasobie i nieistniejącym aktorze | `AdminRouteAccessTest`, `AuditTrailEndpointTest`, `DbalAuditEntriesTest` (plany), `InputContractTest` |
+| A7 | Retencja usuwa wpisy starsze niż rok partiami po indeksie; powtórne i równoległe uruchomienie bezpieczne | `AuditPurgeCommandTest`, `infra/k8s/tests/test_jobs.py` |
+| A9 | Eksport `audit`: uprawnienie przy założeniu i wydaniu adresu, filtry jak lista, ochrona przed formułami, wygaśnięcie po 7 dniach | `ExportsEndpointTest`, `ExportDefinitionsCompletenessTest` |
 | A8 | Ekran panelu według Paces Minimal, klawiatura, stany, 375 px | Vitest, skill `qa`, zrzuty obok wzorca |
 
-## Założenia do sprawdzenia przy implementacji
+## Rozstrzygnięcia implementacji
 
-- Każdy handler trasy zapisu działa w `command.bus` z `doctrine_transaction` (bramka treści `ContentGateway`, zapisy
-  DBAL pod blokadą doradczą w Backoffice i usługi bez komendy, np. `ResendInvoice`, sprawdzić osobno).
-- Odczyt klucza `#[IsGranted]` trasy w listenerze żądania działa dla tras z warunkiem votera (zmiana statusu
-  zamówienia ma `orders.view` plus uprawnienie przejścia: wpis zapisuje uprawnienie przejścia z handlera).
+- Operacja, która nic nie zmieniła (ta sama treść zmiany, powtórzenie z `Idempotency-Key`), woła `AuditTrail::noChange()`:
+  listener kompletności przyjmuje ją bez wpisu, a pusta zmiana `updated` zapisana przez `record()` nie tworzy wiersza.
+- Lista pól typu zasobu to `AuditResource` w `Application/Audit` modułu (`*Audit.php`); wartości w formie API, długie
+  treści (opis produktu, sekcje strony) jako skrót SHA-256.
+- Uprawnienie wpisu to klucz z `#[IsGranted]` trasy; zmiana statusu zamówienia zapisuje uprawnienie przejścia
+  (`PermissionCatalog::ORDER_TRANSITIONS`, to samo, które sprawdza `OrderVoter`).
+- Ponowna wysyłka faktury e-mailem to komenda `ResendInvoiceByStaff` na `command.bus`: wpis, potem wysyłka.
+- Bez wpisu: wiersze importu CSV (ceny i stany, `audited: false`; import ma własny wpis) oraz zapisy seeda (`bySeed`).
+  Krok generatora `demo-data:staff-access` i seed treści zapisują wpisy z aktorem `system`.
+- Zatwierdzenie importu zapisuje wpis `completed` w transakcji ostatniej partii, z aktorem zatwierdzającym.
