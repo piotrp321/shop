@@ -159,8 +159,8 @@ w tamtym zgłoszeniu.
 ### Skala i retencja (D4, przyjęta 2026-12-16)
 
 - **Retencja:** każdy wpis 1 rok. Polecenie `backoffice:audit-purge` usuwa wpisy z `occurred_at` starszym niż rok
-  partiami po 10 000 (`DELETE … WHERE id IN (SELECT id … ORDER BY occurred_at LIMIT 10000)` po indeksie
-  `(occurred_at, id)`), każda partia w osobnej transakcji, do wyczerpania; powtórne i równoległe uruchomienie jest
+  partiami po 10 000 (`DELETE … WHERE id IN (SELECT id … ORDER BY occurred_at, id LIMIT 10000 FOR UPDATE SKIP LOCKED)` po
+  indeksie `(occurred_at, id)`), każda partia w osobnej transakcji, do wyczerpania; powtórne i równoległe uruchomienie jest
   bezpieczne. Wywołanie dopisane do istniejącego CronJoba retencji (`order-expiry.yaml`, obok
   `ordering:anonymize-expired`) i jego testu (`infra/k8s/tests/test_jobs.py`). Zasady retencji historii biznesowych
   bez zmian.
@@ -172,18 +172,21 @@ w tamtym zgłoszeniu.
 - **Indeksy:** `(occurred_at, id)` (lista dziennika i retencja), `(resource_type, resource_id, occurred_at, id)`
   (historia zasobu, historie roli i pracownika), `(actor_id, occurred_at, id)` (filtr aktora). Lista keyset bez
   `COUNT` ponad limit liczników panelu; test planu pierwszej strony dla każdego filtra (`RecordingConnection`).
-- **Szacunek zajętości** (do potwierdzenia pomiarem w implementacji: 1 mln wpisów z generatora,
-  `pg_total_relation_size`):
+- **Zajętość** zmierzona 2026-12-16 (`pg_total_relation_size`, PostgreSQL lokalnego stosu, 1 mln wpisów
+  `updated` z dwoma polami przed i po, etykietą, IP, trasą i uprawnieniem, wstawionych przez `generate_series`):
+  tabela 411 MB, trzy indeksy 378 MB, razem 789 MB, czyli ok. 830 B na wpis. Przeliczenie liniowe (tabela i indeksy
+  B-drzewa rosną liniowo z liczbą wierszy):
 
-  | Wolumen | Wpisy w roku | Tabela (ok. 600 B/wiersz z TOAST) | Indeksy (ok. 50 + 85 + 60 B) | Razem |
-  |---|---|---|---|---|
-  | Realny dla demo, 500 pracowników × 20 zmian/dzień | 3,7 mln | ok. 2,2 GB | ok. 0,5 GB | ok. 2,7 GB |
-  | Górny, 500 × 200 zmian/dzień | 36,5 mln | ok. 22 GB | ok. 4,9 GB | ok. 27 GB |
+  | Wolumen | Wpisy w roku | Razem |
+  |---|---|---|
+  | Realny dla demo, 500 pracowników × 20 zmian/dzień | 3,7 mln | ok. 3,1 GB |
+  | Górny, 500 × 200 zmian/dzień | 36,5 mln | ok. 30 GB |
 
   Przy górnym wolumenie usuwanie to ok. 100 tys. wierszy dziennie (10 partii); autovacuum odzyskuje miejsce
   w tabeli, więc rozmiar stabilizuje się na poziomie roku wpisów. Partycjonowanie, archiwizacja i osobny magazyn
   dopiero przy wykazanej potrzebie (pomiar albo wolumen ponad górny szacunek).
-- Generator demo i seed tworzą wpisy (aktorzy według uprawnień jak w historiach RBAC).
+- Generator demo (krok `demo-data:staff-access`) tworzy po jednym wpisie `access_changed` na pracownika z rolami albo
+  uprawnieniami (aktor `system`), seed zapisuje wpisy zmian dostępu jak historie RBAC.
 
 ### Odczyt (D5, przyjęta 2026-12-16)
 
