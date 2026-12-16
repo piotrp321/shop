@@ -82,7 +82,7 @@ final class KeycloakRealmDirectoryTest extends TestCase
         ];
         $sent = [];
         $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$answers, &$sent): MockResponse {
-            $headers = implode("\n", \is_array($options['headers']) ? $options['headers'] : []);
+            $headers = implode("\n", array_filter(\is_array($options['headers']) ? $options['headers'] : [], 'is_string'));
             $sent[] = [$method, $url, 1 === preg_match('/Bearer (\w+)/', $headers, $token) ? $token[1] : null, $options['body']];
 
             return array_shift($answers) ?? throw new \LogicException('More requests than prepared answers.');
