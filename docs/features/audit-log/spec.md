@@ -1,7 +1,7 @@
 # AUDIT-LOG: ślad audytowy operacji personelu w panelu
 
 Issue #1395, wydzielone z OPS-GUARDS (`docs/features/ops-guards/spec.md`, D12) po audycie bezpieczeństwa
-(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt, decyzje D1–D6 czekają na właściciela;
+(`docs/reports/security-audit-2026-11-18.md`, SA-20). Status: **projekt; D1 przyjęta, D2–D7 czekają na właściciela;
 bez implementacji przed akceptacją.**
 
 ## Cel
@@ -30,6 +30,29 @@ Tożsamość pracownika dociera do kontrolerów jednym interfejsem `Authenticate
 
 Równolegle: ORDER-EDIT (#1436) dopisuje do historii zamówienia edycję adresu i kontaktu z wartościami przed i po;
 STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (przedmiot `staff`).
+
+## Zakres audytu (D1, przyjęta 2026-12-16)
+
+- **Audytowane:** tworzenie, zmiana i usunięcie zasobów, zmiany statusów, operacje finansowe (zwroty, faktury, KSeF),
+  magazynowe, konfiguracyjne (ustawienia sklepu, metody dostawy, magazyny, treści) oraz zmiany dostępu, uprawnień
+  i bezpieczeństwa kont (role, dostęp, TOTP, zasady logowania), także gdy pracownik zmienia własne konto.
+- **Dostęp do wrażliwych danych:** wydanie adresu pobrania pliku eksportu i raportu błędów importu jest audytowane
+  (zwykły odczyt ekranu nie jest). Wpis zostaje także po usunięciu zadania, w przeciwieństwie do
+  `backoffice_transfer_audit`.
+- **Nieaudytowane (jawna lista z powodem, sprawdzana z routerem):** odczyty; operacje czysto techniczne bez zmiany
+  danych (wydanie adresów części uploadu, wycena zwrotu); preferencje pracownika bez wpływu na bezpieczeństwo
+  (awatar, oznaczenie powiadomień jako przeczytane).
+- **Operacje masowe i importy:** jeden wpis na operację biznesową (założenie, zatwierdzenie, anulowanie, usunięcie
+  importu; eksport) z id zadania i liczbami wyniku w `summary`. Zakres i wynik w szczegółach odczytuje się
+  z istniejącej historii zadania importu (`backoffice_import`, raport błędów) i historii domeny (ceny, ruchy
+  magazynowe), bez wpisu na rekord.
+- **Historie biznesowe** zamówień, cen i magazynu zostają; wpis audytu je uzupełnia (kto, uprawnienie, skąd, zasób,
+  czynność), a nie kopiuje ich zawartości.
+- **Kompletność:** jeden listener odpowiedzi z wyjątkiem w `test`/`dev` (sekcja niżej) i test listy wyjątków wobec
+  routera według wzoru `AdminRouteAccessTest`; bez frameworka audytowego, bez śledzenia encji Doctrine i bez nowej
+  infrastruktury.
+- **Poza API:** zmiany konta wykonywane przez pracownika w Keycloaku (hasło, konfiguracja TOTP w konsoli konta) nie
+  przechodzą przez API. Czy i jak je objąć (natywne zdarzenia Keycloaka) rozstrzyga osobna decyzja D7.
 
 ## Projekt (rekomendacja; decyzje w tabeli „Decyzje właściciela”)
 
@@ -114,12 +137,13 @@ STAFF-ADMIN zapisuje zmiany kont pracowników w `backoffice_access_change` (prze
 
 | # | Decyzja | Opcje | Rekomendacja | Stan |
 |---|---|---|---|---|
-| D1 | Które operacje | A: każda zmiana danych z panelu (72 trasy minus jawne wyjątki), kompletność wymuszona testami; B: lista ryzykownych (ceny, promocje, kody, dostęp, zamówienia, usunięcia) | A | czeka |
+| D1 | Które operacje | A: każda zmiana danych z panelu (72 trasy minus jawne wyjątki), kompletność wymuszona testami; B: lista ryzykownych (ceny, promocje, kody, dostęp, zamówienia, usunięcia) | A | **przyjęta 2026-12-16: A** (zasady w „Zakres audytu (D1)”) |
 | D2 | Gdzie żyje ślad | A: tabela `backoffice_audit_entry` zapisywana w transakcji zmiany; B: zdarzenia z outboxa i konsument; C: listener HTTP bez wartości przed/po | A | czeka |
 | D3 | Istniejące historie | A: wchłonąć `backoffice_access_change` (także STAFF-ADMIN), historie domeny zostają i dostają też wpis audytu; B: wszystkie zostają, audyt tylko tam, gdzie śladu brak; C: zastąpić także historie domeny | A | czeka |
 | D4 | Dane osobowe i retencja | dane klientów w audycie: znacznik „zmieniono” (rek.) albo wartości z retencją 30 dni; okres: 90 dni, 1 rok (rek.), bez limitu | znacznik, 1 rok | czeka |
 | D5 | Kto i gdzie czyta | A: `system.audit.view` tylko administrator, jeden ekran + historie roli i pracownika z audytu; B: dodatkowo zakładka „Historia zmian” na kartach zasobów dla posiadaczy uprawnienia zasobu | A | czeka |
 | D6 | Eksport | A: tak, typ `audit` w CSV-TRANSFER z osobnym uprawnieniem; B: bez eksportu | A | czeka |
+| D7 | Zmiany konta poza API (Keycloak: hasło, TOTP w konsoli konta) | A: natywne zdarzenia Keycloaka realmu `backoffice` z wygasaniem, czytane w Keycloaku; B: poza epikiem | do ustalenia po D2–D6 | czeka |
 
 ## Wymagania i sprawdzenie (po akceptacji)
 
