@@ -5,7 +5,7 @@ import { LinkCards } from "@/legal/LegalPage";
 const LINKS = [
   { href: "/konto/zamowienia", title: "Moje zamówienia", text: "Stan zamówień złożonych na koncie.", icon: PackageIcon },
   { href: "/dostawa-i-platnosci", title: "Dostawa i płatności", text: "Jak działają dostawa i płatności demo.", icon: TruckIcon },
-  { href: "/zwroty-i-reklamacje", title: "Zwroty i reklamacje", text: "Dlaczego w demo nie ma czego zwracać.", icon: RotateCcwIcon },
+  { href: "/zwroty-i-reklamacje", title: "Zwroty i reklamacje", text: "Jak zgłosić zwrot albo reklamację zamówienia.", icon: RotateCcwIcon },
   { href: "/o-demo", title: "O demo", text: "Czym jest ten sklep i kto go prowadzi.", icon: InfoIcon },
   { href: "/regulamin", title: "Regulamin", text: "Zasady korzystania z serwisu demo.", icon: FileTextIcon },
   { href: "/polityka-prywatnosci", title: "Polityka prywatności", text: "Co dzieje się z wpisanymi danymi.", icon: ShieldCheckIcon },

@@ -49,7 +49,8 @@ function SideTile({ department, tone }: { department: DepartmentTile; tone: "car
       <span className="relative mt-auto flex items-end justify-between gap-3 px-3 pt-4 pb-3 max-sm:block max-sm:px-1.5">
         <span className="block min-w-0 max-sm:pr-12">
           <span className="block text-xl leading-[1.15] font-semibold tracking-[-0.02em] wrap-anywhere max-sm:text-[1.0625rem]">{department.name}</span>
-          {text !== "" && <span className="mt-1.5 block text-ui leading-[1.45] text-soft-foreground wrap-anywhere max-sm:text-sm">{text}</span>}
+          {/* Two lines at most: a longer list of categories would push the arrow out of the tile. */}
+          {text !== "" && <span className="mt-1.5 line-clamp-2 text-ui leading-[1.45] text-soft-foreground wrap-anywhere max-sm:text-sm">{text}</span>}
         </span>
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-soft text-foreground group-hover:bg-primary group-hover:text-primary-foreground max-sm:absolute max-sm:right-0 max-sm:bottom-3">
           <ArrowRightIcon className="size-4" />

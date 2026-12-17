@@ -566,7 +566,9 @@ zwracana.
 - Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
   zdjęcie (`ProductPhoto`), nazwa, pod nią etykieta wariantu (pusta dla wariantu domyślnego), cena jednostkowa, ilość
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;
-  wartość niebędąca liczbą całkowitą 1–99 albo bez zmiany wraca do bieżącej ilości bez żądania), wartość linii, „Usuń”;
+  wartość niebędąca liczbą całkowitą 1–99 albo bez zmiany wraca do bieżącej ilości bez żądania; liczba całkowita ponad 99
+  dodatkowo pokazuje przy pozycji „Można dodać najwyżej 99 sztuk jednej pozycji.”, a ilość ponad dostępną zostaje
+  poprzednia z komunikatem 409 „Nie mamy tylu sztuk tego produktu.”, bez liczby sztuk, decyzja 7), wartość linii, „Usuń”;
   podsumowanie: wartość brutto i liczba sztuk, pod nimi wiersze dostawy z `delivery` w regionie `aria-live="polite"`
   (jest w DOM przed zmianą, więc każda zmiana koszyka jest ogłaszana): „Dostawa od 19,99 zł” przy `fromGross` > 0,
   „Darmowa dostawa” przy 0, „Do darmowej dostawy brakuje 50,01 zł” przy `missingToFreeGross` różnym od `null`; bez

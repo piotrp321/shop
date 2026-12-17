@@ -93,6 +93,14 @@ describe("the order and its payment", () => {
     expect(getPaymentStatus).not.toHaveBeenCalled();
   });
 
+  it("sends a signed-in customer to the order in the account, without the advice of a guest to keep the link", () => {
+    render(<PaymentConfirmation order={ORDER} initial={ok(paid())} providers={PROVIDERS} statusHref="/konto/zamowienia/o-1" account />);
+
+    expect(screen.getByRole("link", { name: "Zobacz zamówienie w koncie" }).getAttribute("href")).toBe("/konto/zamowienia/o-1");
+    expect(screen.getByText("Status zamówienia, numer przesyłki i historię sprawdzisz w każdej chwili w „Moich zamówieniach” na koncie.")).toBeTruthy();
+    expect(screen.queryByText(/Zachowaj ten link/)).toBeNull();
+  });
+
   it("shows the number and the total of the API, not of the cookie", async () => {
     renderPage(ok(paid()));
     expect(screen.getByTestId("order-total").textContent).toBe(formatPrice(39998, "PLN"));

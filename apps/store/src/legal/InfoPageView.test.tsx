@@ -30,7 +30,7 @@ describe("InfoPageView", () => {
     expect(markup).toContain("Krótko o demo.");
     expect(markup).toContain("Pierwszy akapit.");
     expect(markup).toContain("Drugi akapit.");
-    expect(markup).toMatch(/<nav aria-label="Ścieżka">[\s\S]*Wszystkie produkty[\s\S]*aria-current="page"/);
+    expect(markup).toMatch(/<nav aria-label="Ścieżka">[\s\S]*Strona główna[\s\S]*aria-current="page"/);
     expect(loadPage).toHaveBeenCalledExactlyOnceWith("o-demo");
   });
 
@@ -64,7 +64,7 @@ describe("InfoPageView", () => {
 describe("infoPageMetadata", () => {
   it("takes the title and the description from the content: the lead", async () => {
     vi.mocked(loadPage).mockResolvedValue(makeInfoPage({ title: "Regulamin", lead: "Zasady serwisu.", sections: [{ heading: "A", body: "Inny tekst" }] }));
-    expect(await infoPageMetadata("regulamin")).toEqual({ title: "Regulamin", description: "Zasady serwisu." });
+    expect(await infoPageMetadata("regulamin")).toEqual({ title: "Regulamin | Worf", description: "Zasady serwisu." });
   });
 
   it("falls back to the first paragraph of the page and shortens a long one with an ellipsis", async () => {
@@ -76,7 +76,7 @@ describe("infoPageMetadata", () => {
 
   it("has no description for an empty page and none at all for a missing one", async () => {
     vi.mocked(loadPage).mockResolvedValue(makeInfoPage({ title: "T" }));
-    expect(await infoPageMetadata("regulamin")).toEqual({ title: "T" });
+    expect(await infoPageMetadata("regulamin")).toEqual({ title: "T | Worf" });
     vi.mocked(loadPage).mockResolvedValue(null);
     expect(await infoPageMetadata("regulamin")).toEqual({});
   });

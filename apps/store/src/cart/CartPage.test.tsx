@@ -358,6 +358,25 @@ describe("CartPage changing the quantity", () => {
     expect(qty("Produkt A").value).toBe("2");
   });
 
+  it.each([["100"], ["9999"]])("keeps the quantity for %j and says the limit of a line, sending nothing", async (value) => {
+    await renderWith(before());
+
+    setQuantity("Produkt A", value);
+
+    expect(await screen.findByText("Można dodać najwyżej 99 sztuk jednej pozycji.")).toBeTruthy();
+    expect(changeCartItemQuantity).not.toHaveBeenCalled();
+    expect(qty("Produkt A").value).toBe("2");
+  });
+
+  it.each([["0"], ["-1"], ["1.5"], [""]])("says nothing about the limit for %j", async (value) => {
+    await renderWith(before());
+
+    setQuantity("Produkt A", value);
+
+    await act(async () => {});
+    expect(screen.queryByText("Można dodać najwyżej 99 sztuk jednej pozycji.")).toBeNull();
+  });
+
   it("keeps the quantity field focusable but inactive while its change is saved, and leaves Usuń active", async () => {
     await renderWith(before());
     let finish: (value: Awaited<ReturnType<typeof changeCartItemQuantity>>) => void = () => {};

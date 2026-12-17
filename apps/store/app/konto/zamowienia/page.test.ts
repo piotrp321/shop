@@ -7,6 +7,6 @@ describe("the order history page", () => {
   });
 
   it("has its own title", () => {
-    expect(metadata.title).toBe("Moje zamówienia");
+    expect(metadata.title).toBe("Moje zamówienia | Worf");
   });
 });

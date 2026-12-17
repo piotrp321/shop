@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/site", () => ({ STORE_NAME: "Sklep Próbny" }));
+vi.mock("@/site", () => ({ STORE_NAME: "Sklep Próbny", pageTitle: (name: string) => `${name} | Sklep Próbny` }));
 
 import { metadata as layoutMetadata } from "../app/layout";
 import { makeDetails, makeProduct } from "./catalog/fixtures";

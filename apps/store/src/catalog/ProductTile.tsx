@@ -59,8 +59,9 @@ export function ProductTile({
           {/* Over the link of the tile (its pseudo-element), so the heart is a button of its own and the photo stays a link. */}
           <WishlistButton productId={product.id} name={product.name} placement="tile" />
         </div>
-        {/* Two lines at least, so the cards of a row line up their prices. */}
-        <Heading className="min-h-15 px-3 pt-4 text-ui font-medium">
+        {/* Two lines, at least and at most (a longer name is cut with an ellipsis, the link keeps it whole), so the cards
+            of a row line up their prices and keep one height. */}
+        <Heading className="line-clamp-2 min-h-15 px-3 pt-4 text-ui font-medium">
           <Link href={href} prefetch={false} className="after:absolute after:inset-0 after:rounded-lg hover:text-primary">
             {product.name}
           </Link>

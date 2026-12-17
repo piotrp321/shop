@@ -78,12 +78,15 @@ export function PaymentConfirmation({
   initial,
   providers,
   statusHref,
+  account = false,
 }: {
   order: PlacedOrder;
   initial: StatusView;
   providers: PaymentProvider[] | null;
   /** The status page of the order: `/zamowienie/<id>#<accessToken>` of a guest, the order page of the account of a customer. */
   statusHref: string;
+  /** The order of a signed-in customer: its page is in the account, so the advice of a guest (keep the link) does not fit. */
+  account?: boolean;
 }) {
   const [view, setView] = useState<StatusView>(initial);
   // The 30 seconds of refreshing: closed when they pass, opened again (new `windowId`) by an action that waits for the
@@ -413,10 +416,14 @@ export function PaymentConfirmation({
             <PanelTitle id="payment-next-title">Co dalej</PanelTitle>
             {showsFacts ? (
               <>
-                <p className="text-ui text-muted-foreground">Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim w każdej chwili. Wysłaliśmy go też e-mailem.</p>
+                <p className="text-ui text-muted-foreground">
+                  {account
+                    ? "Status zamówienia, numer przesyłki i historię sprawdzisz w każdej chwili w „Moich zamówieniach” na koncie."
+                    : "Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim w każdej chwili. Wysłaliśmy go też e-mailem."}
+                </p>
                 {/* A full load: the status page reads the token of the fragment when it starts. */}
                 <Button asChild className="self-start">
-                  <a href={statusHref}>Status zamówienia</a>
+                  <a href={statusHref}>{account ? "Zobacz zamówienie w koncie" : "Status zamówienia"}</a>
                 </Button>
               </>
             ) : null}

@@ -56,7 +56,7 @@ export function FavouritesPage() {
 
   return (
     <main className="container-page flex flex-col gap-8 pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)] pb-[clamp(3rem,2rem+2vw,4.5rem)]">
-      <PageHero icon={HeartIcon} label="Twoje konto" title="Ulubione" crumbs={[{ name: "Wszystkie produkty", href: "/" }, { name: "Ulubione" }]} />
+      <PageHero icon={HeartIcon} label="Twoje konto" title="Ulubione" crumbs={[{ name: "Strona główna", href: "/" }, { name: "Ulubione" }]} />
       {shown.length > 0 && (
         <ul data-testid="wishlist-grid" className="grid grid-cols-2 items-start gap-x-4 gap-y-10 md:gap-x-6 md:gap-y-12 lg:grid-cols-4">
           {shown.map(({ product, offer }, index) => (

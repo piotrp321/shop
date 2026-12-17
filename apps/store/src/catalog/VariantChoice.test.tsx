@@ -76,10 +76,21 @@ describe("VariantChoice", () => {
     renderChoice(FOUR);
     expect(screen.getByTestId("price").textContent).toBe("od 300,00 zł");
     expect(screen.queryByTestId("availability")).toBeNull();
-    expect(addButton().disabled).toBe(true);
+    expect(addButton().getAttribute("aria-disabled")).toBe("true");
     expect(pressed("czarne")).toBe("false");
-    expect(value("42").disabled).toBe(true);
-    expect(value("44").disabled).toBe(true);
+    expect(value("42").getAttribute("aria-disabled")).toBe("true");
+    expect(value("44").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("says under the button what to choose, as its description, until a variant is chosen", () => {
+    renderChoice(FOUR);
+    const hint = screen.getByText("Wybierz kolor i rozmiar.");
+    expect(addButton().getAttribute("aria-describedby")).toBe(hint.id);
+
+    click("białe");
+    click("44");
+    expect(screen.queryByText("Wybierz kolor i rozmiar.")).toBeNull();
+    expect(addButton().getAttribute("aria-describedby")).toBeNull();
   });
 
   it("disables a value of the first axis without a purchasable variant, with a note", () => {
@@ -87,19 +98,19 @@ describe("VariantChoice", () => {
       ["czarne", "42", true],
       ["zielone", "42", false],
     ]);
-    expect(value("czarne").disabled).toBe(false);
+    expect(value("czarne").getAttribute("aria-disabled")).toBeNull();
     const green = screen.getByRole("button", { name: "zielone niedostępny" }) as HTMLButtonElement;
-    expect(green.disabled).toBe(true);
+    expect(green.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("computes the later axis against the choice of the earlier one", () => {
     renderChoice(FOUR);
     click("czarne");
-    expect(value("42").disabled).toBe(false);
-    expect((screen.getByRole("button", { name: "44 niedostępny" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(value("42").getAttribute("aria-disabled")).toBeNull();
+    expect((screen.getByRole("button", { name: "44 niedostępny" }) as HTMLButtonElement).getAttribute("aria-disabled")).toBe("true");
     click("białe");
-    expect(value("44").disabled).toBe(false);
-    expect((screen.getByRole("button", { name: "42 niedostępny" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(value("44").getAttribute("aria-disabled")).toBeNull();
+    expect((screen.getByRole("button", { name: "42 niedostępny" }) as HTMLButtonElement).getAttribute("aria-disabled")).toBe("true");
   });
 
   it("shows the price and the level of the chosen variant and enables the button", () => {
@@ -109,7 +120,7 @@ describe("VariantChoice", () => {
     // The fourth variant: 30000 + 3 * 2000, level low_stock (odd index).
     expect(screen.getByTestId("price").textContent).toBe("360,00 zł");
     expect(screen.getByTestId("availability").textContent).toBe("Ostatnie sztuki");
-    expect(addButton().disabled).toBe(false);
+    expect(addButton().getAttribute("aria-disabled")).toBeNull();
   });
 
   it("goes back to the price of the product and a disabled button when a change clears the later choice", () => {
@@ -123,7 +134,7 @@ describe("VariantChoice", () => {
     expect(pressed("42 niedostępny")).toBe("false");
     expect(screen.getByTestId("price").textContent).toBe("od 300,00 zł");
     expect(screen.queryByTestId("availability")).toBeNull();
-    expect(addButton().disabled).toBe(true);
+    expect(addButton().getAttribute("aria-disabled")).toBe("true");
   });
 
   it("adds one unit of the chosen variant", () => {
@@ -165,7 +176,7 @@ describe("VariantChoice", () => {
         </VariantChoice>,
       );
       expect(screen.queryByRole("group")).toBeNull();
-      expect(addButton().disabled).toBe(false);
+      expect(addButton().getAttribute("aria-disabled")).toBeNull();
       fireEvent.click(addButton());
       expect(addCartItem).toHaveBeenCalledExactlyOnceWith(variantId(1, 1), 1);
     });

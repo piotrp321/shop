@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { components } from "@/api/schema";
 import { AddToCartButton } from "@/cart/AddToCartButton";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,9 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
   // The codes of the only variant at once, otherwise of the chosen one: the first render depends only on the data (the
   // chosen variant is the only purchasable one or none), so it is the same for every visitor.
   const coded = single ? details.variants[0] : details.variants.find((variant) => variant.variantId === chosen?.variantId);
+  const hintId = useId();
+  // Until a variant is chosen the button says why it is blocked; the controls stay in the focus order (`aria-disabled`).
+  const hint = chosen === undefined ? choiceHint(axes) : null;
 
   return (
     <>
@@ -66,11 +69,11 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
                     type="button"
                     variant="outline"
                     aria-pressed={isChosen}
-                    disabled={state !== "enabled"}
+                    aria-disabled={state !== "enabled" ? true : undefined}
                     onClick={() => setSelection(selectValue(variants, selection, index, value))}
                     className={cn(
                       "h-auto min-h-11 min-w-11 rounded-full border-input bg-card px-4.5 py-2.5 text-ui leading-6 font-medium text-soft-foreground",
-                      isChosen && "border-foreground bg-foreground text-card hover:border-foreground hover:bg-foreground disabled:border-foreground disabled:bg-foreground disabled:text-background",
+                      isChosen && "border-foreground bg-foreground text-card hover:border-foreground hover:bg-foreground",
                       state === "unavailable" && "border-dashed line-through",
                     )}
                   >
@@ -89,8 +92,20 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
         ))}
         </div>
       )}
-      <AddToCartButton key={chosen?.variantId ?? ""} variantId={chosen?.variantId ?? null} size="lg" className="mt-2" />
+      <AddToCartButton key={chosen?.variantId ?? ""} variantId={chosen?.variantId ?? null} size="lg" className="mt-2" describedBy={hint === null ? undefined : hintId} />
+      {hint !== null && (
+        <p id={hintId} className="-mt-3 text-sm text-soft-foreground">
+          {hint}
+        </p>
+      )}
       {coded !== undefined && <VariantCodes variant={coded} />}
     </>
   );
+}
+
+/** „Wybierz kolor i rozmiar.”: the axes of the product (names from the API) in their order. */
+function choiceHint(axes: string[]): string {
+  const names = axes.map((axis) => axis.toLocaleLowerCase("pl"));
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} i ${names[names.length - 1]}` : names[0];
+  return `Wybierz ${list}.`;
 }

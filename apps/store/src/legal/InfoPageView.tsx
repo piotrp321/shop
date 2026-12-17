@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { FormattedText, paragraphs } from "@/content/FormattedText";
 import { type InfoSlug, loadInfoPageForRequest } from "@/content/load-content";
+import { pageTitle } from "@/site";
 import { LegalPage, Section } from "./LegalPage";
 
 const DESCRIPTION_LENGTH = 200;
@@ -35,5 +36,5 @@ export async function infoPageMetadata(slug: InfoSlug): Promise<Metadata> {
   const text = [page.lead, ...page.sections.map((section) => section.body)].flatMap(paragraphs)[0];
   const characters = text === undefined ? [] : Array.from(text.replace(/\s+/g, " "));
   const description = characters.length > DESCRIPTION_LENGTH ? `${characters.slice(0, DESCRIPTION_LENGTH - 1).join("").trimEnd()}…` : characters.join("");
-  return { title: page.title, ...(description === "" ? {} : { description }) };
+  return { title: pageTitle(page.title), ...(description === "" ? {} : { description }) };
 }

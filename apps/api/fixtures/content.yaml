@@ -63,12 +63,12 @@ sections:
 
 featuredCategories:
   - "bieganie"
-  - "rower"
-  - "turystyka"
-  - "sporty-zimowe"
   - "fitness"
-  - "sporty-wodne"
+  - "rower"
   - "sporty-druzynowe"
+  - "sporty-wodne"
+  - "sporty-zimowe"
+  - "turystyka"
 
 pages:
   kontakt:
@@ -104,14 +104,19 @@ pages:
           Jak działa demo, opisuje strona „O demo”.
   zwroty-i-reklamacje:
     title: "Zwroty i reklamacje"
-    lead: "Worf niczego nie sprzedaje ani nie wysyła, więc nie ma towaru do zwrotu ani reklamacji."
+    lead: "Zwrot albo reklamację zgłosisz na stronie dostarczonego zamówienia. W demo działa to jak w prawdziwym sklepie, ale przesyłki i pieniądze są symulowane."
     sections:
-      - heading: "Zwroty"
+      - heading: "Jak zgłosić"
         body: |-
-          Zamówienie w demo nie jest umową sprzedaży i nie pobiera pieniędzy, więc nie ma czego zwracać.
+          Otwórz zamówienie w zakładce „Moje zamówienia” na koncie albo pod linkiem z e-maila z potwierdzeniem zamówienia. Gdy zamówienie jest dostarczone, w sekcji „Zwroty i reklamacje” wybierz rodzaj zgłoszenia, pozycje i liczbę sztuk; powód możesz dopisać.
 
-          Zamówienie złożone w demo nie zostanie wysłane, więc nie trzeba od niego odstępować.
-      - heading: "Reklamacje i uwagi"
+          Przy każdym rodzaju zgłoszenia widzisz termin, do którego możesz je złożyć.
+      - heading: "Co dzieje się dalej"
+        body: |-
+          Zgłoszenie rozpatruje obsługa sklepu w panelu. Stan zgłoszenia i decyzję zobaczysz na stronie zamówienia.
+
+          Przesyłki i zwrot pieniędzy są symulowane: niczego nie odsyłasz i żadne pieniądze nie są przelewane.
+      - heading: "Uwagi o serwisie"
         body: |-
           Uwagi o działaniu serwisu wyślij na adres piotrp321@gmail.com. Zasady korzystania z serwisu opisuje regulamin.
   regulamin:
