@@ -22,4 +22,20 @@ final class DefaultStaffRolesTest extends TestCase
             self::assertSame([], PermissionCatalog::missing($role['permissions']), $role['name']);
         }
     }
+
+    /**
+     * Switching TOTP off for every staff member is the superadministrator's until somebody gives the permission on
+     * purpose (docs/features/staff-rbac/spec.md, "Role domyślne").
+     */
+    public function testNoDefaultRoleChangesTheLoginPolicy(): void
+    {
+        foreach (DefaultStaffRoles::all() as $role) {
+            self::assertNotContains(PermissionCatalog::STAFF_LOGIN_POLICY_MANAGE, $role['permissions'], $role['name']);
+        }
+        self::assertSame(
+            [PermissionCatalog::STAFF_LOGIN_POLICY_MANAGE],
+            array_values(array_diff(PermissionCatalog::all(), DefaultStaffRoles::all()[DefaultStaffRoles::ADMINISTRATOR]['permissions'])),
+            'Administrator has every other permission.',
+        );
+    }
 }

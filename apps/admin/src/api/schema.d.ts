@@ -413,12 +413,12 @@ export interface paths {
         };
         /**
          * Login of the staff
-         * @description Whether TOTP is required of the staff. Permission `staff.security.manage`.
+         * @description Whether TOTP is required of the staff. Permission `staff.login_policy.manage`.
          */
         get: operations["getLoginSettings"];
         /**
          * Change the login of the staff
-         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Permission `staff.security.manage`.
+         * @description Requiring TOTP ends every session of the staff before and after the change, also the session of this request (an access token already issued lasts until it expires); a failure in the middle leaves TOTP not required or only the sessions of those seconds, so sending it again is safe. Not requiring it keeps every TOTP credential and every session. Permission `staff.login_policy.manage`.
          */
         put: operations["updateLoginSettings"];
         post?: never;
@@ -9528,7 +9528,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member lacks the permission `staff.security.manage` (problem details). */
+            /** @description The staff member lacks the permission `staff.login_policy.manage` (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9588,7 +9588,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The staff member lacks the permission `staff.security.manage` (problem details). */
+            /** @description The staff member lacks the permission `staff.login_policy.manage` (problem details). */
             403: {
                 headers: {
                     [name: string]: unknown;
