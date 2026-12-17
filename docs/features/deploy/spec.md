@@ -413,6 +413,10 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     go tylko po zgodzie użytkownika w rozmowie (`docs/features/search/spec.md`, „Infrastruktura”).
   - `create-admin`: agent uruchamia go tylko po zgodzie użytkownika w rozmowie.
   - `seal-secrets` (Sekrety) i `cloudflare-ips` (zakresy Cloudflare w `ipAllowList` z opublikowanych list; `CHECK=1`
+    CronJob jest zawsze zdrowy (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym
+    ostatnim Jobem za zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Nieudany przebieg zgłaszają
+    alerty (`docs/features/deploy-ops/spec.md`), nieudany Job fali jego własne zdrowie. Zmiana `argocd-cm` działa po
+    `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
     tylko raportuje).
 - Runbook `infra/k8s/README.md` jest sekwencją tych celów i kroków w Cloudflare, Brevo i GitHubie, oznaczonych:
   „agent”, „zgoda użytkownika” (firewall, operacje kasujące dane, konta), „użytkownik” (zakupy, konta zewnętrzne,

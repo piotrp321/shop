@@ -3,6 +3,7 @@ the five applications; the shop has one source, the branch deploy-images, with t
 Prometheus, the sealed secrets and their controller come in the waves before the shop, the monitoring (Alloy) after it; everything
 is pinned (the charts of others by version) or tracks one revision (what is in git)."""
 
+import re
 import unittest
 
 from support import REPO, docs
@@ -204,6 +205,18 @@ class Install(unittest.TestCase):
         self.assertIn('["shop/bound-by-first-pod"] == "true"', script)
         self.assertIn('obj.status.phase == "Pending"', script)
         self.assertEqual(1, script.count('hs.status = "Progressing"'))
+
+    def test_a_failed_run_of_a_cronjob_does_not_hold_back_the_sync(self):
+        """The built-in check takes a CronJob whose last Job failed for degraded: the shop was Degraded and the sync stopped before
+        waves 2 and 3. A CronJob is always healthy; a failed run is reported by the alerts (test_alerts)."""
+        values = install["argocd"]["spec"]["valuesContent"]
+        self.assertIn("resource.customizations.health.batch_CronJob: |", values)
+        script = values.split("resource.customizations.health.batch_CronJob: |", 1)[1]
+        script = script.split("resource.customizations.", 1)[0]
+        statuses = set(re.findall(r'hs\.status = "(\w+)"', script))
+        self.assertEqual({"Healthy"}, statuses)
+        self.assertNotIn("Degraded", script)
+        self.assertIn("obj.spec.suspend == true", script)
 
 if __name__ == "__main__":
     unittest.main()

@@ -62,3 +62,17 @@ spec:
           hs.status = "Progressing"
           hs.message = "waiting for the claim to be bound"
           return hs
+        # The health of a CronJob. The built-in check takes a CronJob whose last Job failed for degraded, so one failed run of
+        # an independent CronJob (sitemap-generate, cart-purge-expired) left the shop Degraded and the sync stopped before
+        # waves 2 and 3 (initialize, purge-caches). A CronJob is a schedule, healthy whatever its last run did; a failed run is
+        # reported by the alerts CronJobFailed and OrderExpiryFailed, and a failed Job of a wave by the health of that Job.
+        resource.customizations.health.batch_CronJob: |
+          hs = {}
+          hs.status = "Healthy"
+          hs.message = "the CronJob is scheduled"
+          if obj.spec ~= nil and obj.spec.suspend == true then
+            hs.message = "the CronJob is suspended; its Jobs are created by hand"
+          elseif obj.status ~= nil and obj.status.lastScheduleTime ~= nil and (obj.status.lastSuccessfulTime == nil or obj.status.lastSuccessfulTime < obj.status.lastScheduleTime) then
+            hs.message = "the last run has not succeeded (yet); a failure is reported by the alerts, not by the health"
+          end
+          return hs
