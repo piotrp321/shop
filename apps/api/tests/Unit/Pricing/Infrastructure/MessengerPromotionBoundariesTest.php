@@ -9,7 +9,6 @@ use App\Pricing\Application\Command\DeletePromotionHandler;
 use App\Pricing\Application\Command\PlanPromotion;
 use App\Pricing\Application\Command\PlanPromotionHandler;
 use App\Pricing\Application\Command\PromotionBoundaryReached;
-use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Command\PromotionVariantRules;
 use App\Pricing\Application\Command\RefreshPromotionProducts;
 use App\Pricing\Application\Command\RevisePromotion;
@@ -30,6 +29,7 @@ use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Pricing\Infrastructure\Messaging\MessengerPromotionBoundaries;
 use App\Tests\Support\Audit\RecordingAuditTrail;
+use App\Tests\Support\CatalogPromotionTerms;
 use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
@@ -112,7 +112,7 @@ final class MessengerPromotionBoundariesTest extends TestCase
 
     public function testASeededPromotionSendsOnlyItsEnd(): void
     {
-        ($this->plan)(PlanPromotion::bySeed(self::ID, 'Jesień', PromotionTerms::percentOfVariants(20, [self::A, self::B]), new \DateTimeImmutable('2026-12-10T12:00:00Z')));
+        ($this->plan)(PlanPromotion::bySeed(self::ID, 'Jesień', CatalogPromotionTerms::percentOfVariants(20, [self::A, self::B]), new \DateTimeImmutable('2026-12-10T12:00:00Z')));
 
         self::assertSame('2026-11-10T12:00:01+00:00', $this->promotions->find(PromotionId::fromString(self::ID))?->period()->startsAt()->format(\DATE_ATOM), 'the seeded promotion starts at the start of now');
         self::assertSame([
@@ -284,7 +284,7 @@ final class MessengerPromotionBoundariesTest extends TestCase
 
     private static function plan(?string $startsAt, string $endsAt): PlanPromotion
     {
-        return PlanPromotion::byStaff(self::ID, 'Jesień', PromotionTerms::percentOfVariants(20, [self::A, self::B]), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-1', 'Anna Marketing');
+        return PlanPromotion::byStaff(self::ID, 'Jesień', CatalogPromotionTerms::percentOfVariants(20, [self::A, self::B]), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-1', 'Anna Marketing');
     }
 
     /**
@@ -292,6 +292,6 @@ final class MessengerPromotionBoundariesTest extends TestCase
      */
     private static function revise(string $name = 'Jesień', ?string $startsAt = '2026-11-01T00:00:00Z', string $endsAt = '2026-11-21T00:00:00Z'): RevisePromotion
     {
-        return new RevisePromotion(self::ID, 1, $name, PromotionTerms::percentOfVariants(20, [self::A, self::B]), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-2', 'Bartek');
+        return new RevisePromotion(self::ID, 1, $name, CatalogPromotionTerms::percentOfVariants(20, [self::A, self::B]), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-2', 'Bartek');
     }
 }
