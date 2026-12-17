@@ -32,6 +32,9 @@
 # after this script and reports its result). The first failing step stops the script with its exit code, so the later steps
 # do not run; a failing part stops the other parts first, a failing background step is noticed between the steps (and at the
 # latest where the script waits for it) and stops the script, killing the one still running.
+#
+# Every step prints to the standard output a line when it starts and one when it ends, with the UTC time, its duration
+# in seconds and, for a failure, its exit code; the steps print the counts of their rows themselves.
 set -eu
 
 here="$(dirname "$0")"
@@ -97,6 +100,27 @@ fi
 
 common="--demo-profile=$profile --anchor=$anchor"
 
+# A line of the progress of the run: the UTC time and what happened.
+log_step() {
+  echo "[generate-demo $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"
+}
+
+# Runs a step (timed name command...) between a line of its start and one of its end with its duration; a failing step
+# ends with its exit code after a line that gives it.
+timed() {
+  timed_name="$1"
+  shift
+  log_step "$timed_name: started"
+  timed_started="$(date +%s)"
+  timed_code=0
+  "$@" || timed_code=$?
+  if [ "$timed_code" != "0" ]; then
+    log_step "$timed_name: failed with code $timed_code after $(($(date +%s) - timed_started)) s"
+    return "$timed_code"
+  fi
+  log_step "$timed_name: finished in $(($(date +%s) - timed_started)) s"
+}
+
 workdir="$(mktemp -d)"
 parts_running=""
 parts_pids=""
@@ -122,11 +146,18 @@ start_background() {
   name="$1"
   shift
   (
+    log_step "$name: started in the background"
+    started="$(date +%s)"
     "$@" &
     child=$!
     echo "$child" >"$workdir/bgpid.$name"
     code=0
     wait "$child" || code=$?
+    if [ "$code" = "0" ]; then
+      log_step "$name: finished in $(($(date +%s) - started)) s"
+    else
+      log_step "$name: failed with code $code after $(($(date +%s) - started)) s"
+    fi
     echo "$code" >"$workdir/bg.$name"
     exit "$code"
   ) &
@@ -247,22 +278,22 @@ run_parts() {
 # The options are checked before anything is deleted: an unknown profile or a bad anchor stops the script here (the
 # command prints the number of parts of the profile and touches no data).
 # shellcheck disable=SC2086 # common is a list of options
-"$console" demo-data:products $common --list-parts
+timed "demo-data:products (check)" "$console" demo-data:products $common --list-parts
 
 # The photo pool must be loadable (variables, manifest, archive in the bucket) before the reset deletes the data.
 # shellcheck disable=SC2086
-"$console" demo-data:photos $common --preflight
+timed "demo-data:photos (preflight)" "$console" demo-data:photos $common --preflight
 
 # The number sequence goes past the whole range of the generator's orders at once, before the reset (which leaves the sequence
 # where it is): the shop may take an order while the script runs, and the generator writes its numbers explicitly. The command
 # only raises the sequence, never lowers it.
 # shellcheck disable=SC2086
-"$console" demo-data:order-numbers $common
+timed demo-data:order-numbers "$console" demo-data:order-numbers $common
 
 if [ -n "$force_reset" ]; then
-  "$seed_demo" --generator --force-reset
+  timed seed-demo "$seed_demo" --generator --force-reset
 else
-  "$seed_demo" --generator
+  timed seed-demo "$seed_demo" --generator
 fi
 
 # The files of the photos go into the bucket of the originals beside the products: the products carry the keys of the files
@@ -273,23 +304,23 @@ fi
 start_background photos "$console" demo-data:photos $common
 
 # shellcheck disable=SC2086
-"$console" demo-data:categories $common
+timed demo-data:categories "$console" demo-data:categories $common
 check_background || exit "$?"
 
 # The promotions and the codes are computed from the seed: the products step plans the promotions itself (no price changes
 # inside them) and the orders point their code usages at the codes, so only the rows of the codes have to be there.
 # shellcheck disable=SC2086
-"$console" demo-data:promotions $common
+timed demo-data:promotions "$console" demo-data:promotions $common
 check_background || exit "$?"
 
-run_parts demo-data:products || exit "$?"
+timed demo-data:products run_parts demo-data:products || exit "$?"
 
-run_parts demo-data:orders || exit "$?"
+timed demo-data:orders run_parts demo-data:orders || exit "$?"
 
 # The steps after the orders read the orders, their lines and the products in joins over millions of rows: the planner
 # needs their statistics now, not after autovacuum (docs/features/demo-data/spec.md). ANALYZE samples each table, so it takes
 # seconds.
-"$console" demo-data:analyze
+timed demo-data:analyze "$console" demo-data:analyze
 check_background || exit "$?"
 
 # The read models of the orders (the hourly sales and the customers of the panel) read only the orders, so they are rebuilt
@@ -301,22 +332,22 @@ start_background rebuild "$console" ordering:read-models:rebuild --no-debug
 # series), the reviews of the delivered orders and the ratings of their products (one pass of SQL), then the statistics of the filled tables (the photos are awaited first, so the script ends with every file in the
 # bucket).
 # shellcheck disable=SC2086
-"$console" demo-data:stock $common
+timed demo-data:stock "$console" demo-data:stock $common
 check_background || exit "$?"
 # shellcheck disable=SC2086
-"$console" demo-data:invoices $common
+timed demo-data:invoices "$console" demo-data:invoices $common
 
 # The saved address of each customer with orders (docs/features/checkout-delivery/spec.md, D10).
-"$console" demo-data:addresses $common
+timed demo-data:addresses "$console" demo-data:addresses $common
 check_background || exit "$?"
 # shellcheck disable=SC2086
-"$console" demo-data:reviews $common
+timed demo-data:reviews "$console" demo-data:reviews $common
 # The roles and direct permissions of the generated staff (the default roles come from the seed above).
 # shellcheck disable=SC2086
-"$console" demo-data:staff-access $common
+timed demo-data:staff-access "$console" demo-data:staff-access $common
 check_background || exit "$?"
 await_background photos || exit "$?"
-"$console" demo-data:analyze
+timed demo-data:analyze "$console" demo-data:analyze
 check_background || exit "$?"
 
 # The seed's own events do not index the generated products: the index and the caches are rebuilt at the end. The rebuild
@@ -324,14 +355,14 @@ check_background || exit "$?"
 # the cluster have it); without progress (no worker, no consumer) --wait gives up with a non-zero exit code instead of hanging.
 # --no-debug: in dev the debug collectors and the profiler keep every query and every message sent, so the producer of the
 # 20 000 batches of the server profile would run out of memory.
-"$console" catalog:reindex --async --wait --no-debug
+timed catalog:reindex "$console" catalog:reindex --async --wait --no-debug
 
 # The sitemap files are written once the products are all there (and before the caches are purged, so that what the shop
 # caches next is read from the new files). The read models are ready by then.
 await_background rebuild || exit "$?"
-"$console" catalog:sitemap:generate
-"$console" storefront:cache:purge-all
+timed catalog:sitemap:generate "$console" catalog:sitemap:generate
+timed storefront:cache:purge-all "$console" storefront:cache:purge-all
 
 # The demo exports and imports of the panel (docs/features/csv-transfer/spec.md, "Dane demo"): the same few jobs in every
 # profile, done by worker-jobs, which has to be running; the export of prices reads the index, so it runs after the rebuild.
-"$console" backoffice:transfers:seed-demo
+timed backoffice:transfers:seed-demo "$console" backoffice:transfers:seed-demo

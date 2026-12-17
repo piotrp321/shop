@@ -390,6 +390,9 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), opinie (krok 10), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
+- Postęp: każdy krok wypisuje na standardowe wyjście wiersz startu i wiersz końca z czasem UTC i czasem trwania
+  w sekundach (`[generate-demo <czas>] <krok>: started`, `finished in <n> s`, przy błędzie `failed with code <kod>
+  after <n> s`); liczby wierszy podaje sam krok w swoim komunikacie `[OK]`.
 - Krok, który w tym samym przebiegu czyta tabelę zapisaną wcześniej (także tabelę tymczasową, której autovacuum nie
   analizuje), najpierw robi na niej `ANALYZE`; bez statystyk planer bierze miliony wierszy za kilka i łączy je pętlami
   zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.

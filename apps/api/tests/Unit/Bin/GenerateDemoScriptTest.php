@@ -99,6 +99,26 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertLessThan(array_search('catalog:sitemap:generate', $all, true), $rebuild);
     }
 
+    public function testEveryStepLogsItsStartAndItsEndWithTheDurationAndAFailureItsCode(): void
+    {
+        [, , $stdout] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
+
+        $time = '\\[generate-demo \\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\\] ';
+        foreach (['seed-demo', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'catalog:reindex', 'catalog:sitemap:generate'] as $step) {
+            self::assertMatchesRegularExpression('/^'.$time.preg_quote($step, '/').': started$/m', $stdout);
+            self::assertMatchesRegularExpression('/^'.$time.preg_quote($step, '/').': finished in \\d+ s$/m', $stdout);
+        }
+        self::assertMatchesRegularExpression('/^'.$time.'photos: started in the background$/m', $stdout);
+        self::assertMatchesRegularExpression('/^'.$time.'rebuild: finished in \\d+ s$/m', $stdout);
+
+        unlink($this->dir.'/bin/calls.log');
+        [$code, , $stdout] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:invoices', 'FAKE_FAIL_CODE' => '5', ...self::PHOTO_VARIABLES]);
+
+        self::assertSame(5, $code);
+        self::assertMatchesRegularExpression('/^'.$time.'demo-data:invoices: failed with code 5 after \\d+ s$/m', $stdout);
+        self::assertStringNotContainsString('demo-data:addresses', $stdout);
+    }
+
     public function testThePhotosAndTheReadModelsRunBesideTheOtherStepsAndAreAwaited(): void
     {
         // Each background step waits for a foreground step that comes later: it can only end when it runs beside them.
@@ -402,7 +422,7 @@ final class GenerateDemoScriptTest extends TestCase
      * @param string|null           $hang      `|`-separated parts of the arguments of the calls that wait for a minute; the
      *                                         call that fails (FAKE_FAIL_ON) then fails only after all of them started
      *
-     * @return array{int, string} exit code and standard error
+     * @return array{int, string, string} exit code, standard error and standard output
      */
     private function runScript(array $arguments, array $env, ?string $hang = null): array
     {
@@ -447,10 +467,10 @@ final class GenerateDemoScriptTest extends TestCase
             ['PATH' => '/usr/local/bin:/usr/bin:/bin', ...$env],
         );
         self::assertIsResource($process);
-        stream_get_contents($pipes[1]);
+        $stdout = (string) stream_get_contents($pipes[1]);
         $stderr = (string) stream_get_contents($pipes[2]);
 
-        return [proc_close($process), $stderr];
+        return [proc_close($process), $stderr, $stdout];
     }
 
     /**
