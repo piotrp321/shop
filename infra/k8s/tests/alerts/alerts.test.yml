@@ -77,6 +77,68 @@ tests:
         alertname: OrderExpiryFailed
         exp_alerts: []
 
+  # --- CronJobFailed: a failed Job of a scheduled CronJob other than order-expiry, newer than the last success of its CronJob; one
+  # instance per CronJob (two failed Jobs of sitemap-generate: one alert), the CronJob is the label. A CronJob whose failed Job came
+  # before its last success (cart-purge-expired) and a failed Job of order-expiry (its own alert) trigger none.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="sitemap-generate"}'
+        values: '3600x400'
+      - series: 'kube_job_owner{namespace="shop",job_name="sitemap-generate-1",owner_kind="CronJob",owner_name="sitemap-generate",owner_is_controller="true"}'
+        values: '1x400'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="sitemap-generate-1",condition="Failed",status="true"}'
+        values: '_x120 1x280'
+      - series: 'kube_job_owner{namespace="shop",job_name="sitemap-generate-2",owner_kind="CronJob",owner_name="sitemap-generate",owner_is_controller="true"}'
+        values: '1x400'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="sitemap-generate-2",condition="Failed",status="true"}'
+        values: '_x180 1x220'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="cart-purge-expired"}'
+        values: '3600x60 9000x340'
+      - series: 'kube_job_owner{namespace="shop",job_name="cart-purge-expired-1",owner_kind="CronJob",owner_name="cart-purge-expired",owner_is_controller="true"}'
+        values: '1x400'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="cart-purge-expired-1",condition="Failed",status="true"}'
+        values: '_x30 1x370'
+      - series: 'kube_job_owner{namespace="shop",job_name="order-expiry-1",owner_kind="CronJob",owner_name="order-expiry",owner_is_controller="true"}'
+        values: '1x400'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="order-expiry-1",condition="Failed",status="true"}'
+        values: '_x100 1x300'
+    alert_rule_test:
+      - eval_time: 119m
+        alertname: CronJobFailed
+        exp_alerts: []
+      - eval_time: 200m
+        alertname: CronJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: shop
+              cronjob: sitemap-generate
+            exp_annotations: &cronjob_failed
+              summary: "Zadanie okresowe nie powiodło się"
+              description: "Job z CronJoba (etykieta cronjob) zakończył się błędem po ponowieniu i po nim nie ma udanego przebiegu. Sprawdź log Joba (kubectl -n shop logs job/<job>). Następny przebieg uruchomi się według harmonogramu; wcześniej można uruchomić Job z CronJoba (kubectl -n shop create job --from=cronjob/<cronjob> <nazwa>). Alert znika po następnym udanym przebiegu. Runbook: Eksploatacja."
+
+  # A failed transfers-purge without any success yet fires; the next success (minute 150) ends it.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="shop",cronjob="transfers-purge"}'
+        values: '_x150 9060x249'
+      - series: 'kube_job_owner{namespace="shop",job_name="transfers-purge-1",owner_kind="CronJob",owner_name="transfers-purge",owner_is_controller="true"}'
+        values: '1x400'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="transfers-purge-1",condition="Failed",status="true"}'
+        values: '_x125 1x275'
+    alert_rule_test:
+      - eval_time: 140m
+        alertname: CronJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: shop
+              cronjob: transfers-purge
+            exp_annotations: *cronjob_failed
+      - eval_time: 160m
+        alertname: CronJobFailed
+        exp_alerts: []
+
   # --- NodeDiskFull: a file system of the node used in more than 85% for 10 min, temporary file systems left out.
   - interval: 1m
     input_series:

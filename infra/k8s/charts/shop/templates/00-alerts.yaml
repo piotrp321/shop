@@ -64,6 +64,23 @@ spec:
           annotations:
             summary: "Wygaszanie zamówień po terminie nie powiodło się"
             description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (kubectl -n shop logs job/<job>), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
+        # A failed Job of the other CronJobs that run by their schedule, newer than the last success of its CronJob: one instance per
+        # CronJob (the label cronjob). The health of a CronJob in Argo CD is always Healthy (argocd/install/argocd.yaml), so this alert is
+        # where a failed run shows. order-expiry has its own critical alert; the suspended CronJobs (demo-data, reindex, load) run
+        # only by hand and their make targets report the result.
+        - alert: CronJobFailed
+          expr: |-
+            {{- range $i, $cronjob := list "sitemap-generate" "cart-purge-expired" "transfers-purge" }}
+            {{- if $i }}
+            or
+            {{- end }}
+            {{- include "shop.alerts.cronjobFailedOnce" (dict "ns" $ns "cronjob" $cronjob) | nindent 12 }}
+            {{- end }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Zadanie okresowe nie powiodło się"
+            description: "Job z CronJoba (etykieta cronjob) zakończył się błędem po ponowieniu i po nim nie ma udanego przebiegu. Sprawdź log Joba (kubectl -n shop logs job/<job>). Następny przebieg uruchomi się według harmonogramu; wcześniej można uruchomić Job z CronJoba (kubectl -n shop create job --from=cronjob/<cronjob> <nazwa>). Alert znika po następnym udanym przebiegu. Runbook: Eksploatacja."
         # The Job migrate of a release (the migrations of the database before the new version starts) failed for good: its retries
         # (backoffLimit) are used up and the release stops (docs/features/ops-guards/spec.md, D4). The Job of the next release has
         # another name (a hash of its settings), so the alert lasts until the failed Job is gone.

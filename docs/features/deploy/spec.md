@@ -6,7 +6,7 @@ GitOps przez Argo CD. Na start działa jako demonstracja (sklep publiczny z info
 ograniczenia są wartościami konfiguracji, więc przejście na publiczny sklep nie wymaga przebudowy obrazów ani
 architektury. Klaster nie robi kopii zapasowych: dane demo odtwarza generator (sekcja „Dane i ich utrata”); logi i metryki
 klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`, `docs/features/deploy-ops/spec.md`,
-O5 i O7); alerty (zajęty dysk węzła, brak sygnału z klastra, niegotowy workload, nieudany CronJob wygaszania zamówień) to
+O5 i O7); alerty (zajęty dysk węzła, brak sygnału z klastra, niegotowy workload, nieudane CronJoby) to
 `PrometheusRule` w chartcie, synchronizowany do Grafana Cloud (`docs/features/deploy-ops/spec.md`, O6).
 
 Issues: #175
