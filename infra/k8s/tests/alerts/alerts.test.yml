@@ -494,3 +494,25 @@ tests:
             exp_annotations:
               summary: "Redis zajmuje ponad 80% pamięci"
               description: "Redis zajmuje ponad 80% maxmemory od 10 minut. Po zapełnieniu odrzuca zapisy (noeviction): nowe logowania w sklepie się nie udają, a limity żądań przestają działać. Sprawdź liczbę kluczy i zwiększ redis.maxmemory."
+
+  # --- PostgresTransactionTooLong: the oldest open transaction older than an hour for 5 minutes; 50 minutes held for
+  # 15 minutes triggers nothing.
+  - interval: 1m
+    input_series:
+      - series: 'pg_long_running_transactions_oldest_timestamp_seconds{job="integrations/postgres_exporter",instance="postgres"}'
+        values: '3000x15 3700x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PostgresTransactionTooLong
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: PostgresTransactionTooLong
+        exp_alerts: []
+      - eval_time: 23m
+        alertname: PostgresTransactionTooLong
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Transakcja w Postgresie trwa ponad godzinę"
+              description: "Najstarsza otwarta transakcja w Postgresie trwa ponad 60 minut. Zwykle to zapytanie, które utknęło (zły plan), albo sesja pozostawiona w transakcji. Sprawdź pg_stat_activity (kubectl -n shop exec statefulset/postgres -- psql -U shop -d shop) i przerwij zapytanie, jeśli nie ma postępu. Generator danych może mieć długie kroki: porównaj z jego logiem."

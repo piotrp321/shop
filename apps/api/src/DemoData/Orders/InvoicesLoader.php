@@ -66,6 +66,8 @@ final readonly class InvoicesLoader
     public const int KSEF_PROCESSING_SECONDS = 2;
     /** The versions of an invoice and a correction accepted in KSeF: issued (queued), sent (pending), accepted. */
     private const int ACCEPTED_VERSION = 3;
+    /** The returns to correct with their invoices, written by correctionDocuments() and dropped at the commit. */
+    private const string CORRECTION_DOCUMENTS = 'pg_temp.demo_correction_documents';
 
     public function __construct(
         private Connection $connection,
@@ -113,6 +115,12 @@ final readonly class InvoicesLoader
             $this->connection->executeStatement(self::ksefFunction());
             $this->profiles($parameters['orders']);
             $invoices = (int) $this->connection->executeStatement(self::invoices(), $parameters);
+            // The returns to correct go to a temporary table with its own statistics, and the invoices just written get
+            // theirs: estimated from their joins (an id computed from the order) the returns are one row, and the planner
+            // then joins the returns with themselves in nested loops, quadratic in the 600 000 returns of the profile server.
+            $this->connection->executeStatement('ANALYZE invoicing_invoice');
+            $this->connection->executeStatement(self::correctionDocuments(), $parameters);
+            $this->connection->executeStatement('ANALYZE '.self::CORRECTION_DOCUMENTS);
             $corrections = (int) $this->connection->executeStatement(self::corrections(), $parameters + ['reason' => self::RETURN_REASON]);
 
             return ['invoices' => $invoices, 'corrections' => $corrections];
@@ -277,6 +285,17 @@ final readonly class InvoicesLoader
                 CROSS JOIN configuration_shop_settings s';
     }
 
+    private static function correctionDocuments(): string
+    {
+        return 'CREATE TEMPORARY TABLE demo_correction_documents ON COMMIT DROP AS
+                    SELECT i.*, r.id AS return_id, r.sequence AS return_sequence, r.registered_at, r.lines AS returned, o.status = \'returned\' AND r.sequence = (SELECT max(x.sequence) FROM ordering_order_return x WHERE x.order_id = o.id) AS closing,
+                           '.self::series('KOR', 'r.registered_at').' AS correction_series
+                    FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id JOIN invoicing_invoice i ON i.order_id = o.id AND i.kind = \'VAT\'
+                    WHERE '.Sql::GENERATED_ORDER.' AND o.demo AND o.shipped_at IS NOT NULL
+                      AND i.id = '.self::invoiceId('o', 'o.shipped_at')."
+                      AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR')";
+    }
+
     /**
      * The corrections of the returns (see the class), one per return in the order of the returns of its order, from the
      * invoice of the order issued by the statement before, with the buyer of the invoice.
@@ -290,15 +309,10 @@ final readonly class InvoicesLoader
                     issued_at, sale_date, paid_at, seller, buyer, lines, rates, corrected_invoice_id, correction_reason, total_gross, total_net, total_vat,
                     buyer_nip, buyer_email, personal_data_removed, ksef_status, ksef_reference, ksef_number, ksef_accepted_at, version)
                 WITH documents AS (
-                    SELECT i.*, r.id AS return_id, r.sequence AS return_sequence, r.registered_at, r.lines AS returned, o.status = \'returned\' AND r.sequence = (SELECT max(x.sequence) FROM ordering_order_return x WHERE x.order_id = o.id) AS closing,
-                           '.self::series('KOR', 'r.registered_at').' AS correction_series
-                    FROM ordering_order o JOIN ordering_order_return r ON r.order_id = o.id JOIN invoicing_invoice i ON i.order_id = o.id AND i.kind = \'VAT\'
-                    WHERE '.Sql::GENERATED_ORDER.' AND o.demo AND o.shipped_at IS NOT NULL
-                      AND i.id = '.self::invoiceId('o', 'o.shipped_at')."
-                      AND NOT EXISTS (SELECT 1 FROM invoicing_invoice c WHERE c.order_id = o.id AND c.kind = 'KOR')
+                    SELECT * FROM '.self::CORRECTION_DOCUMENTS.'
                 ), pieces AS (
                     -- The returned pieces of each line with those of the earlier returns of the order (Order::refundOf() of after less before).
-                    SELECT p.*, ".$value('p.after').' - '.$value('(p.after - p.quantity)')." AS gross
+                    SELECT p.*, '.$value('p.after').' - '.$value('(p.after - p.quantity)')." AS gross
                     FROM (
                         SELECT d.return_id, d.order_id, l.position, l.vat_rate_bp AS rate, l.unit_gross, l.quantity AS ordered, l.line_gross,
                                CASE WHEN l.variant_label = '' THEN l.product_name ELSE l.product_name || ', ' || l.variant_label END AS name, q.quantity,

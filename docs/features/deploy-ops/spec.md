@@ -114,6 +114,10 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     bez systemów tymczasowych) zajęty w ponad 85% przez 10 min;
   - `ClusterSilent`: brak metryk z klastra przez 15 min (`absent` metryki, którą kube-state-metrics wysyła zawsze, np.
     `kube_node_info`);
+  - `PostgresTransactionTooLong` (`warning`, grupa `shop-cluster`): najstarsza otwarta transakcja Postgresa
+    (`pg_long_running_transactions_oldest_timestamp_seconds` z eksportera Alloy) trwa ponad 60 min przez 5 min: zapytanie,
+    które utknęło na złym planie, albo sesja pozostawiona w transakcji; krok generatora danych dłuższy niż godzina też go
+    odpala;
   - `WorkloadNotReady`: przez 10 min Deployment w przestrzeni `shop` ma mniej dostępnych replik niż oczekiwanych
     (`kube_deployment_status_replicas_available` < `kube_deployment_spec_replicas`) albo StatefulSet mniej gotowych niż
     oczekiwanych (`kube_statefulset_status_replicas_ready` < `kube_statefulset_replicas`), w tym Redis; albo
@@ -126,7 +130,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   „użytkownik”). Planowane prace wyciszamy ręcznie w Grafana Cloud (silence na czas prac, procedura w runbooku), bez automatycznego mechanizmu.
   Reguły mają testy `promtool test rules` (obraz `prom/prometheus` przypięty digestem) w `check`: każdy alert odpala
   w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; `OrderExpiryFailed` milczy też, gdy ponowienie po nieudanym podzie się
-  udało i gdy po wczorajszym błędzie dziś jest sukces; `NodeDiskFull` milczy przy 85% i krótkim skoku;
+  udało i gdy po wczorajszym błędzie dziś jest sukces; `NodeDiskFull` milczy przy 85% i krótkim skoku; `PostgresTransactionTooLong` milczy przy transakcji 50-minutowej;
   `WorkloadNotReady` odpala przy niedostępnej replice i przy zniknięciu workloadu, milczy przy niedostępności krótszej niż
   10 min, przy workloadzie zeskalowanym do zera i przy ciszy całego klastra.
   Sklep zamknięty (`make -C infra/k8s close`, przełączenie polityki `public-entry`) nie odpala
@@ -241,6 +245,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 |---|---|
 | Serwer albo Alloy nie żyje | metryk brak, `ClusterSilent` po 15 min |
 | Dysk węzła zajęty w ponad 85% przez 10 min | `NodeDiskFull` |
+| Transakcja Postgresa otwarta ponad 60 min (zapytanie utknęło) | `PostgresTransactionTooLong` |
 | Redis, API albo inny workload `shop` niegotowy albo usunięty przez 10 min | `WorkloadNotReady` |
 | Planowane prace | alerty wyciszone ręcznie w Grafana Cloud (runbook) |
 | Linia logu z hasłem, tokenem, e-mailem albo IP | wartość zamaskowana w Alloy przed wysłaniem; linie Mailpita i `DETAIL` Postgresa nie wychodzą |
