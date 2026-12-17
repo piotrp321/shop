@@ -65,8 +65,8 @@ spec:
             summary: "Wygaszanie zamówień po terminie nie powiodło się"
             description: "Job z CronJoba order-expiry zakończył się błędem i po nim nie ma udanego przebiegu: zamówienie albo płatność nie dało się obsłużyć, a towar i kody zostają zajęte. Sprawdź log Joba (kubectl -n shop logs job/<job>), znajdź zamówienie albo płatność z błędem i zdecyduj według runbooka (Eksploatacja). Alert znika po następnym udanym Jobie. Runbook: Eksploatacja."
         # A failed Job of the other CronJobs that run by their schedule, newer than the last success of its CronJob: one instance per
-        # CronJob (the label cronjob). The health of a CronJob in Argo CD is always Healthy (argocd/install/argocd.yaml), so this alert is
-        # where a failed run shows. order-expiry has its own critical alert; the suspended CronJobs (demo-data, reindex, load) run
+        # CronJob (the label cronjob). The health of these CronJobs in Argo CD is always Healthy (argocd/install/argocd.yaml, the same
+        # list), so this alert is where a failed run shows. order-expiry has its own critical alert; the suspended CronJobs (demo-data, reindex, load) run
         # only by hand and their make targets report the result.
         - alert: CronJobFailed
           expr: |-

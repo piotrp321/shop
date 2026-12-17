@@ -52,7 +52,7 @@ class RenderTest(unittest.TestCase):
 
 class CronJobFailedTest(unittest.TestCase):
     def test_every_cronjob_that_runs_by_its_schedule_has_an_alert_of_a_failed_run(self):
-        # The health of a CronJob in Argo CD is always Healthy (test_argocd), so a failed run shows only in an alert: order-expiry has
+        # The health of these CronJobs in Argo CD is always Healthy (test_argocd), so a failed run shows only in an alert: order-expiry has
         # its own, every other scheduled CronJob is in CronJobFailed. The suspended ones run only by hand.
         for case in ("prod", "prod-noinit"):
             scheduled = {cron for cron, doc in by_logical(case, "CronJob").items() if not doc["spec"].get("suspend", False)}

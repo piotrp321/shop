@@ -206,17 +206,29 @@ class Install(unittest.TestCase):
         self.assertIn('obj.status.phase == "Pending"', script)
         self.assertEqual(1, script.count('hs.status = "Progressing"'))
 
-    def test_a_failed_run_of_a_cronjob_does_not_hold_back_the_sync(self):
-        """The built-in check takes a CronJob whose last Job failed for degraded: the shop was Degraded and the sync stopped before
-        waves 2 and 3. A CronJob is always healthy; a failed run is reported by the alerts (test_alerts)."""
+    def cronjob_health(self):
         values = install["argocd"]["spec"]["valuesContent"]
         self.assertIn("resource.customizations.health.batch_CronJob: |", values)
-        script = values.split("resource.customizations.health.batch_CronJob: |", 1)[1]
-        script = script.split("resource.customizations.", 1)[0]
-        statuses = set(re.findall(r'hs\.status = "(\w+)"', script))
-        self.assertEqual({"Healthy"}, statuses)
-        self.assertNotIn("Degraded", script)
-        self.assertIn("obj.spec.suspend == true", script)
+        return values.split("resource.customizations.health.batch_CronJob: |", 1)[1].split("resource.customizations.", 1)[0]
+
+    def test_a_failed_run_of_an_independent_cronjob_of_the_shop_does_not_hold_back_the_sync(self):
+        """The built-in check takes a CronJob whose last Job failed for degraded: the shop was Degraded and the sync stopped before
+        waves 2 and 3. Only the CronJobs whose failed run the alert CronJobFailed reports are always healthy, and only in the shop."""
+        script = self.cronjob_health()
+        independent = set(re.findall(r'\["([a-z-]+)"\] = true', script))
+        alerts = (REPO / "infra/k8s/charts/shop/templates/00-alerts.yaml").read_text()
+        alerted = re.search(r'- alert: CronJobFailed\n\s+expr: \|-\n\s+\{\{- range \$i, \$cronjob := list ([^}]+?) \}\}', alerts)
+        self.assertEqual(set(re.findall(r'"([a-z-]+)"', alerted.group(1))), independent)
+        self.assertIn('obj.metadata.namespace == "shop" and independent[obj.metadata.name]', script)
+
+    def test_every_other_cronjob_keeps_the_built_in_check(self):
+        """order-expiry and the CronJobs of other applications: a failed last run with no Job running is degraded (Argo CD v3.6.1)."""
+        script = self.cronjob_health()
+        self.assertIn('hs.status = "Degraded"', script)
+        self.assertIn("obj.status.lastSuccessfulTime < obj.status.lastScheduleTime", script)
+        self.assertIn("not active", script)
+        self.assertIn('obj.spec.suspend == true', script)
+
 
 if __name__ == "__main__":
     unittest.main()

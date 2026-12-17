@@ -63,16 +63,34 @@ spec:
           hs.message = "waiting for the claim to be bound"
           return hs
         # The health of a CronJob. The built-in check takes a CronJob whose last Job failed for degraded, so one failed run of
-        # an independent CronJob (sitemap-generate, cart-purge-expired) left the shop Degraded and the sync stopped before
-        # waves 2 and 3 (initialize, purge-caches). A CronJob is a schedule, healthy whatever its last run did; a failed run is
-        # reported by the alerts CronJobFailed and OrderExpiryFailed, and a failed Job of a wave by the health of that Job.
+        # an independent CronJob of the shop (sitemap-generate, cart-purge-expired, transfers-purge) left the shop Degraded and the
+        # sync stopped before waves 2 and 3 (initialize, purge-caches). Those three are healthy whatever their last run did: a
+        # failed run is reported by the alert CronJobFailed (charts/shop/templates/00-alerts.yaml, the same list). Every other
+        # CronJob keeps the built-in check of Argo CD v3.6.1 (resource_customizations/batch/CronJob/health.lua), here in short.
         resource.customizations.health.batch_CronJob: |
           hs = {}
-          hs.status = "Healthy"
-          hs.message = "the CronJob is scheduled"
-          if obj.spec ~= nil and obj.spec.suspend == true then
-            hs.message = "the CronJob is suspended; its Jobs are created by hand"
-          elseif obj.status ~= nil and obj.status.lastScheduleTime ~= nil and (obj.status.lastSuccessfulTime == nil or obj.status.lastSuccessfulTime < obj.status.lastScheduleTime) then
-            hs.message = "the last run has not succeeded (yet); a failure is reported by the alerts, not by the health"
+          local independent = {["sitemap-generate"] = true, ["cart-purge-expired"] = true, ["transfers-purge"] = true}
+          if obj.metadata.namespace == "shop" and independent[obj.metadata.name] then
+            hs.status = "Healthy"
+            hs.message = "an independent CronJob: a failed run is reported by the alert CronJobFailed, not by the health"
+            return hs
           end
+          if obj.spec.suspend == true then
+            hs.status = "Healthy"
+            hs.message = "CronJob is Suspended"
+            return hs
+          end
+          if obj.status == nil then
+            hs.status = "Progressing"
+            hs.message = "Waiting for CronJob"
+            return hs
+          end
+          local active = obj.status.active ~= nil and table.getn(obj.status.active) > 0
+          if obj.status.lastScheduleTime ~= nil and obj.status.lastSuccessfulTime ~= nil and not active and obj.status.lastSuccessfulTime < obj.status.lastScheduleTime then
+            hs.status = "Degraded"
+            hs.message = "CronJob has not completed its last execution successfully"
+            return hs
+          end
+          hs.status = "Healthy"
+          hs.message = "CronJob has not failed its last execution"
           return hs

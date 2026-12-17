@@ -413,9 +413,11 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
-    CronJob jest zawsze zdrowy (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym
-    ostatnim Jobem za zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Nieudany przebieg zgłaszają
-    alerty (`docs/features/deploy-ops/spec.md`), nieudany Job fali jego własne zdrowie. Zmiana `argocd-cm` działa po
+    Niezależne CronJoby Shopa (`sitemap-generate`, `cart-purge-expired`, `transfers-purge` w przestrzeni `shop`) są zawsze
+    zdrowe (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym ostatnim Jobem za
+    zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Ich nieudany przebieg zgłasza alert
+    `CronJobFailed` (`docs/features/deploy-ops/spec.md`, ta sama lista). Każdy inny CronJob, także `order-expiry`, ma
+    wbudowane sprawdzenie Argo CD v3.6.1 przepisane w skrócie, a nieudany Job fali ma własne zdrowie. Zmiana `argocd-cm` działa po
     `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, ; agent uruchamia
