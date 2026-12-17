@@ -970,7 +970,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
   wariantu; strażnik niezapisanych zmian), `docs/features/order-management/spec.md` (strażnik trasy przed 403 przy
   bezpośrednim adresie, filtry listy z adresu).
 - `docs/features/dashboard-data-freshness/spec.md`: zachowanie dotyczy pulpitu i ekranu „Stan systemu”.
-- `.claude/skills/ui/SKILL.md`: panel oceniany przy 1280, 768 i 375 px,
+- `.claude/skills/qa/SKILL.md`: panel oceniany przy 1280, 768 i 375 px,
   także wizualnie według tej specyfikacji (tokeny, układ, standard listy i formularza) na zrzutach każdego ekranu,
   z przejściem samą klawiaturą i sprawdzeniem reflow przy 320 px, nie tylko pod kątem użyteczności i dostępności
   (sekcja „Weryfikacja UX i odbiór”).

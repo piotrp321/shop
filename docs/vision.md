@@ -89,20 +89,19 @@ Klient sklepu (`Customer`) i pracownik obsługujący panel (`Staff`) to dwa osob
 | Rejestracja | samodzielna, w sklepie | tylko zakładany przez administratora |
 | Uwierzytelnianie | hasło, opcjonalnie logowanie społecznościowe | hasło + obowiązkowe 2FA (TOTP); wyjątek konta i globalne wyłączenie ustawia administrator w panelu |
 | Sesja | długa (zapamiętaj mnie) | krótka, wygasa po bezczynności |
-| Role | brak (klient ma dostęp tylko do swoich danych) | `admin`, `support`, `warehouse`, `marketing` |
+| Role | brak (klient ma dostęp tylko do swoich danych) | rola realmu `admin` (superadministrator); role biznesowe tworzy właściciel w panelu, a trzyma je Shop razem z przypisaniami i uprawnieniami (`docs/features/staff-rbac/spec.md`) |
 | Usunięcie | samodzielnie w konsoli konta Keycloaka; dane osobowe zamówień anonimizowane po okresie przechowywania | dezaktywacja konta, historia działań zostaje |
-| Context w API | Customer (profil, adresy) | brak osobnego contextu; tożsamość i role z tokena |
+| Context w API | Customer (profil, adresy) | Backoffice (role, przypisania i uprawnienia); tożsamość z tokena |
 
 - API ma dwa firewalle. `/api/v1/...` przyjmuje tylko tokeny z realmu `shop`, `/api/v1/admin/...` tylko z realmu
   `backoffice` (sprawdzany wystawca tokena). Token klienta nie przejdzie przez firewall panelu, niezależnie od ról.
-- Uprawnienia pracowników sprawdzane w voterach na podstawie ról z tokena.
-- Katalog (tworzenie i edycja produktów, upload zdjęć, publikacja i wycofanie) edytują `admin` i `marketing`; listę
-  i podgląd produktów widzi każdy pracownik z rolą personelu (konto panelu bez roli nie widzi żadnych danych). Ceny
-  zmienia `admin`, stany magazynowe `admin` i `warehouse`.
+- Uprawnienia pracowników sprawdzają votery na podstawie uprawnień efektywnych pracownika: sumy uprawnień jego ról
+  i uprawnień indywidualnych zapisanych w Shop. Uprawnień biznesowych nie ma w tokenie, a ich katalog jest w kodzie
+  (`docs/features/staff-rbac/spec.md`).
 - Zmiany wykonane w panelu zapisują identyfikator pracownika (z tokena), żeby było wiadomo, kto zmienił
   cenę, stan czy status zamówienia.
 - Ta sama osoba jako klient i jako pracownik ma dwa osobne konta. To świadoma decyzja.
-- Klienci w panelu (lista i karta klienta, `admin` i `support`) to model odczytu Ordering nad zamówieniami
+- Klienci w panelu (lista i karta klienta) to model odczytu Ordering nad zamówieniami
   (`ordering_customer`): klient to konto sklepu z co najmniej jednym zamówieniem, z kontaktem najnowszego zamówienia,
   liczbą i wartością zamówień oraz adresami dostawy ostatnich zamówień. Goście nie są klientami, a konta bez zamówień
   nie są widoczne (API nie pyta Keycloaka). Context Customer zostaje przy tożsamości z tokenu.
@@ -200,6 +199,13 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
 | Inventory | Stany magazynowe, rezerwacja przy zamówieniu, zwolnienie przy anulowaniu |
 | Configuration | Ustawienia biznesowe sklepu edytowane w panelu bez wdrożenia: dane sprzedawcy, fakturowanie i KSeF (`docs/features/invoicing/spec.md`, „Configuration”). Sekrety i konfiguracja infrastruktury zostają w zmiennych środowiska |
 | Customer | Profil klienta, adresy; sama tożsamość jest w Keycloak (klient to tożsamość z tokenu, a klientów w panelu daje model odczytu Ordering) |
+| Review | Opinie i oceny produktów z moderacją (`docs/features/reviews/spec.md`) |
+| Content | Treści sklepu edytowane w panelu: banery, sekcje i wyróżnione kategorie strony głównej, strony informacyjne (`docs/features/content/spec.md`) |
+| Invoicing | Faktury do zamówień, korekty i wysyłka do KSeF (`docs/features/invoicing/spec.md`) |
+| Backoffice | Zaplecze panelu: role i uprawnienia pracowników, konta pracowników, dziennik zmian, eksport i import CSV, powiadomienia i profil pracownika, pulpit |
+
+Poza contextami są dwa płaskie moduły techniczne: `DemoData` (generator danych w skali) i `PaymentSimulator` (symulator
+dostawcy płatności, wołany przez adaptery dostawców w Payment).
 
 Contexty nie importują nawzajem swojego kodu domenowego. Komunikują się przez zdarzenia domenowe
 (asynchronicznie, RabbitMQ) albo przez jawne porty w warstwie aplikacji. To samo słowo może znaczyć
@@ -443,9 +449,11 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
   zdarzenia klastra i metryki z listy dozwolonych. Logi są maskowane w Alloy przed wysłaniem (hasła, tokeny, nagłówki
   `Authorization` i ciasteczka, adresy e-mail i IP, parametry zapytań Doctrine; linie `DETAIL` i `STATEMENT` Postgresa
   odrzucone), a Mailpit nie jest zbierany. Alloy czyta z klastra tylko sekret z tokenami Grafana Cloud.
-- **Alerty**: cztery reguły `PrometheusRule` w chartcie (tylko `prod`), które Alloy synchronizuje do Grafana Cloud jako reguły
-  zarządzane przez Grafanę (powiadomienia e-mailem): nieudane wygaszanie zamówień po terminie i zamykanie porzuconych
-  płatności (CronJob `order-expiry`), zajęty dysk węzła, brak sygnału z klastra i niegotowy workload sklepu.
+- **Alerty**: reguły `PrometheusRule` w chartcie (`templates/00-alerts.yaml`, tylko `prod`), które Alloy synchronizuje do
+  Grafana Cloud jako reguły zarządzane przez Grafanę (powiadomienia e-mailem): nieudane wygaszanie zamówień po terminie
+  i zamykanie porzuconych płatności (CronJob `order-expiry`), nieudane pozostałe CronJoby, migracje i Job wydania, odsetek
+  błędów API, zbyt długa transakcja i brak eksportera PostgreSQL, pamięć Redisa, zajęty dysk węzła, brak sygnału
+  z klastra i niegotowy workload sklepu.
 - **Poczta**: Brevo SMTP dla Keycloaka i (za przełącznikiem) potwierdzeń zamówień; SPF, DKIM, DMARC w Cloudflare.
 - **Świadomie bez Ranchera**: przy jednym klastrze to narzut bez korzyści.
 
@@ -478,7 +486,6 @@ zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
 - Transactional outbox dla zdarzeń domenowych.
 - Elasticsearch wyłącznie jako model odczytu, z polską analizą tekstu przez wtyczkę `analysis-stempel` (własny obraz
   zamiast gotowego z rejestru).
-- Varnish z tagami (xkey) tylko przed publicznymi odczytami API; trzy warstwy cache i ich unieważnianie.
 - Model mieszany: optimistic locking i klucze idempotencji dla edycji z widoku i operacji powtarzanych przez klienta,
   krótka blokada wiersza (`SELECT … FOR UPDATE`) z decyzją w agregacie dla atomowych operacji na stanie magazynowym,
   żeby sprzedaż ponad stan była niemożliwa także przy równoległych rezerwacjach.
@@ -489,7 +496,6 @@ zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
   kategorii to ścieżka slugów od korzenia, liczona przy odczycie drzewa, bez kolumny w bazie.
 - Klasa podatkowa produktu (`taxClass`) w Catalog zamiast stawki VAT; stawkę dla PL wyznacza Pricing, tabela w kodzie.
 - SPX zamiast Blackfire do profilowania (darmowe, wystarczające przy tej skali).
-- Grafana Cloud i Sentry SaaS zamiast hostowania obserwowalności u siebie.
 
 ## Praca z agentami AI
 

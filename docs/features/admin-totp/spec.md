@@ -185,8 +185,7 @@ kont nie zakłada ani nie zmienia.
 
 - Jeden moduł Pythona (biblioteka standardowa) loguje konto przepływem kodu z PKCE klienta `admin`, jak przeglądarka:
   hasło, kod TOTP tylko gdy konto go ma, wynik JSON z tokenem dostępu, tokenem odświeżania, czasami życia i adresem
-  endpointu tokenów. Zastępuje logowanie pracownika z `kc_login.py`, `load/panel_token.py`, `load/admin-token.py`
-  i odnawianie z `load/panel_mix.py`. Hasło tylko ze zmiennej środowiska albo domyślnych kont lokalnych.
+  endpointu tokenów. Hasło tylko ze zmiennej środowiska albo domyślnych kont lokalnych.
 - k6: jeden moduł sesji panelu (odnawianie w ostatniej minucie, licznik odnowień, odmowa kończy przebieg kodem
   przyczyny) dla `panel.js` i `writes.js`. Przebieg nie przekracza maksymalnej sesji (8 h); każdy przebieg loguje się
   osobno, więc równoległe przebiegi mają osobne sesje.
