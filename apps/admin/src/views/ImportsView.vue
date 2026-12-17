@@ -85,7 +85,8 @@ const columns: ListColumn<ImportJob>[] = [
 
 function actionsOf(job: ImportJob): RowAction[] {
   const actions: RowAction[] = [];
-  if (job.status === "awaiting_approval") {
+  // Approving, cancelling and deleting a job of another author needs its own permission (canManage from the API).
+  if (job.canManage && job.status === "awaiting_approval") {
     actions.push({ key: "approve", label: "Zatwierdź", icon: Check, testid: "import-approve" });
   }
   if (job.hasReport) {
@@ -94,10 +95,12 @@ function actionsOf(job: ImportJob): RowAction[] {
   if (seesAll.value) {
     actions.push({ key: "audit", label: "Historia operacji", icon: History, testid: "import-audit" });
   }
-  if (isCancellable(job)) {
-    actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "import-cancel" });
-  } else {
-    actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "import-delete" });
+  if (job.canManage) {
+    if (isCancellable(job)) {
+      actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "import-cancel" });
+    } else {
+      actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "import-delete" });
+    }
   }
   return actions;
 }

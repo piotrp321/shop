@@ -114,7 +114,7 @@ final class ExportsController
             throw new UnprocessableEntityHttpException('', new ValidationFailedException($request, $invalid->violations));
         }
 
-        return new JsonResponse(ExportResponse::of($this->job($id)), Response::HTTP_ACCEPTED);
+        return new JsonResponse(ExportResponse::of($this->job($id), true), Response::HTTP_ACCEPTED);
     }
 
     #[Route('/api/v1/admin/exports', name: 'backoffice_exports', methods: ['GET'])]
@@ -157,7 +157,7 @@ final class ExportsController
         }
         \assert($list instanceof ExportList);
 
-        return new JsonResponse(ExportListResponse::of($list));
+        return new JsonResponse(ExportListResponse::of($list, fn (ExportJob $job): bool => $this->access->manages($staffMember, $job->staffId)));
     }
 
     #[Route('/api/v1/admin/exports/{id}', name: 'backoffice_export', requirements: ['id' => self::UUID], methods: ['GET'])]
@@ -179,7 +179,7 @@ final class ExportsController
     public function show(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
         // The audit of the downloads needs system.transfers.view_all (S5).
-        return new JsonResponse(ExportDetailsResponse::of($this->visible($id, $staffMember), $this->access->seesAllAuthors()));
+        return new JsonResponse(ExportDetailsResponse::of($details = $this->visible($id, $staffMember), $this->access->manages($staffMember, $details->job->staffId), $this->access->seesAllAuthors()));
     }
 
     #[Route('/api/v1/admin/exports/{id}/cancel', name: 'backoffice_cancel_export', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -187,12 +187,13 @@ final class ExportsController
     #[OA\Post(
         operationId: 'cancelExport',
         summary: 'Cancel a CSV export job',
-        description: 'Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.view_all`.',
+        description: 'Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.manage_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The job, cancelled.', content: new OA\JsonContent(ref: new Model(type: ExportResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The job is no longer pending or running (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
@@ -201,10 +202,10 @@ final class ExportsController
     #[IsGranted('ROLE_STAFF')]
     public function cancel(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $this->visible($id, $staffMember);
+        $this->managed($id, $staffMember);
         $this->handle(new CancelExport($id));
 
-        return new JsonResponse(ExportResponse::of($this->job($id)));
+        return new JsonResponse(ExportResponse::of($this->job($id), true));
     }
 
     #[Route('/api/v1/admin/exports/{id}/download', name: 'backoffice_download_export', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -239,12 +240,13 @@ final class ExportsController
     #[OA\Delete(
         operationId: 'deleteExport',
         summary: 'Delete a CSV export job',
-        description: 'Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.',
+        description: 'Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 204, description: 'Removed.'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The job is pending or running: cancel it first (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
@@ -253,7 +255,7 @@ final class ExportsController
     #[IsGranted('ROLE_STAFF')]
     public function delete(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): Response
     {
-        $this->visible($id, $staffMember);
+        $this->managed($id, $staffMember);
         $this->handle(new DeleteExport($id));
 
         return new Response(null, Response::HTTP_NO_CONTENT);
@@ -264,6 +266,19 @@ final class ExportsController
         $details = $this->ask(new GetExport($id));
         if (!$details instanceof ExportDetails || !$this->access->sees($staffMember, $details->job->type, $details->job->staffId)) {
             throw new ExportNotFound();
+        }
+
+        return $details;
+    }
+
+    /**
+     * A job the staff member sees and may change; one they only see is refused, not hidden.
+     */
+    private function managed(string $id, AuthenticatedStaffMember $staffMember): ExportDetails
+    {
+        $details = $this->visible($id, $staffMember);
+        if (!$this->access->manages($staffMember, $details->job->staffId)) {
+            throw new AccessDeniedHttpException();
         }
 
         return $details;

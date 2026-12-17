@@ -79,7 +79,10 @@ uprawnienie. Keycloak odpowiada za tożsamość (konto, logowanie, hasło, TOTP,
   wołają SQL ani Keycloaka. Provider nie ma stanu, a tryb worker FrankenPHP nie przenosi uprawnień między żądaniami.
   Publiczne API sklepu (firewall `api`) tego nie woła.
 - Eksporty i importy: typ wymaga swojego uprawnienia (`*.export`, `*.import`), także przy odczycie zadania i pliku.
-  `system.transfers.view_all` pokazuje zadania innych autorów tylko w typach, do których pracownik ma uprawnienie.
+  `system.transfers.view_all` pokazuje zadania innych autorów (lista, szczegóły, pobranie pliku i raportu, audyt)
+  tylko w typach, do których pracownik ma uprawnienie. Zmiana cudzego zadania (dosłanie pliku, zatwierdzenie,
+  anulowanie, usunięcie) wymaga dodatkowo `system.transfers.manage_all`; bez niego to 403, a odpowiedź zadania ma
+  flagę `canManage`, którą panel stosuje do akcji.
 - Pulpit, kolejki i powiadomienia sprawdzają te same klucze co ekrany, do których prowadzą.
 
 ### Reguła przewagi (eskalacja)
@@ -169,7 +172,8 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `system.shop_settings.manage` | Ustawienia sklepu | | A |
 | `system.delivery_methods.view` | Metody dostawy: lista | | A O M |
 | `system.delivery_methods.manage` | Metody dostawy: dodawanie, edycja | `system.delivery_methods.view` | A |
-| `system.transfers.view_all` | Eksporty i importy innych pracowników (w typach, do których ma uprawnienie) | | A |
+| `system.transfers.view_all` | Eksporty i importy innych pracowników: lista, szczegóły, pobieranie (w typach, do których ma uprawnienie) | | A |
+| `system.transfers.manage_all` | Eksporty i importy innych pracowników: zatwierdzanie, anulowanie, usuwanie | `system.transfers.view_all` | A |
 | `staff.view` | Pracownicy, role i członkowie, historia zmian dostępu: podgląd | | A |
 | `staff.accounts.manage` | Konta pracowników: zakładanie, edycja, aktywacja, dezaktywacja, zaproszenia | `staff.view` | A |
 | `staff.roles.manage` | Role, przypisania, uprawnienia indywidualne | `staff.view` | A |
