@@ -45,8 +45,7 @@ są przypięte w pliku compose, a wersje Elasticsearch i Keycloaka w `infra/elas
 | `postgres` | PostgreSQL 18 | bazy `shop`, `shop_test` (API, właścicielem jest rola `shop`) i `keycloak` | `pg_isready` |
 | `redis` | Redis 8 | sesje sklepu; sonda w dashboardzie | `redis-cli ping` |
 | `elasticsearch` | Elasticsearch 9 z wtyczką `analysis-stempel` (własny obraz z `infra/elasticsearch/Dockerfile`: oficjalny obraz + `elasticsearch-plugin install --batch analysis-stempel`, budowany przez `build` w compose), jeden węzeł, security wyłączone lokalnie, `ES_JAVA_OPTS=-Xms512m -Xmx512m` | indeks `products` | `_cluster/health` (yellow lub green) |
-| `rabbitmq` | RabbitMQ 4 z wtyczką management | transport `events` Messengera; vhost `/` dla dev, vhost `test` dla testów | `rabbitmq-diagnostics ping` jako użytkownik `rabbitmq` (sonda jako root tworzy na świeżym wolumenie `.erlang.cookie`, którego serwer nie może odczytać) |
-| `rabbitmq-init` | jednorazowy | idempotentnie, przez Management API: vhost `test` i uprawnienia użytkownika aplikacji | kończy się kodem 0 |
+| `rabbitmq` | RabbitMQ 4 z wtyczką management | transport `events` Messengera; vhost `/` dla dev, vhost `test` dla testów. Hook `post_start` usługi odbiera użytkownikowi aplikacji tag `administrator` (zostają `management` i `policymaker`: odczyt kolejek i sond oraz polityki kolejek, których używa test relaya, bez zarządzania użytkownikami, vhostami i uprawnieniami; w klastrze samo `management`) i zakłada vhost `test` | `rabbitmq-diagnostics ping` jako użytkownik `rabbitmq` (sonda jako root tworzy na świeżym wolumenie `.erlang.cookie`, którego serwer nie może odczytać) |
 | `keycloak` | Keycloak 26 z motywami logowania (własny obraz z `infra/keycloak/Dockerfile`, budowany przez `build` w compose), `start-dev --import-realm`, baza `keycloak` w Postgresie, ograniczony heap | realmy `shop` i `backoffice` | `/health/ready` na porcie zarządzania |
 | `garage` | Garage 2 | bucket `product-images` (i `product-images-test`) z oryginałami zdjęć | `garage status` (obraz nie ma powłoki ani curl, a admin API `/health` zwraca 503 do czasu zastosowania układu przez `garage-init`) |
 | `garage-init` | Garage 2 (jednorazowy) | idempotentnie: układ węzła, import klucza z `.env.local`, buckety, uprawnienia | kończy się kodem 0 |
@@ -59,7 +58,7 @@ są przypięte w pliku compose, a wersje Elasticsearch i Keycloaka w `infra/elas
 | `admin` | Node 24, `vite dev` | panel | `GET /` |
 | `e2e` | obraz Playwright, profil `e2e` | testy E2E i pomiar Lighthouse, uruchamiany tylko przez `make e2e` i `make lighthouse` | — |
 
-Aplikacje zależą od usług przez `depends_on: condition: service_healthy`. `make up` używa `docker compose up -d --wait` dla wszystkich usług poza `rabbitmq-init` i workerami. Potem uruchamia `rabbitmq-init` przez `docker compose run --rm` (`up --wait` traktuje zakończoną usługę jednorazową, na którą nic nie czeka, jako błąd), krok inicjalizacji (niżej) i dopiero na końcu workery (`LAST` w `Makefile`), bo bez migracji nie ma tabel transportów. Workery są tworzone od nowa przy każdym `make up` (`--force-recreate`), więc działają na kodzie i konfiguracji skompilowanych przez `init`. Każdy ma własny katalog cache poza bind mountem: gdy `api` przebudowuje kontener DI we wspólnym `var/cache` (po zmianie kodu), usuwa pliki, które długo działający worker wczytuje leniwie, a worker kończy się błędem na pierwszej wiadomości, której nie przetworzy przed `redeliver_timeout` (300 s).
+Aplikacje zależą od usług przez `depends_on: condition: service_healthy`. `make up` używa `docker compose up -d --wait` dla wszystkich usług poza workerami. Potem uruchamia krok inicjalizacji (niżej) i dopiero na końcu workery (`LAST` w `Makefile`), bo bez migracji nie ma tabel transportów. Workery są tworzone od nowa przy każdym `make up` (`--force-recreate`), więc działają na kodzie i konfiguracji skompilowanych przez `init`. Każdy ma własny katalog cache poza bind mountem: gdy `api` przebudowuje kontener DI we wspólnym `var/cache` (po zmianie kodu), usuwa pliki, które długo działający worker wczytuje leniwie, a worker kończy się błędem na pierwszej wiadomości, której nie przetworzy przed `redeliver_timeout` (300 s).
 
 Obraz API zawiera rozszerzenia `pdo_pgsql`, `amqp`, `redis`, `intl`, `opcache`, `pcntl` (worker kończy bieżącą
 wiadomość i zatrzymuje się na SIGTERM), a target `dev` dodatkowo SPX.
@@ -172,7 +171,7 @@ są placeholderami podstawianymi przez Keycloak z env.
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
 | 2FA | brak | przepływ `browser-totp` z Conditional OTP Form: kod od każdego konta bez roli `totp-exempt` (konto bez TOTP konfiguruje je przy logowaniu); polityka TOTP: SHA1, 6 cyfr, 30 s; globalny obowiązek i wyjątek konta zmienia panel (`docs/features/admin-totp/spec.md`) |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
-| Blokada kont (brute force) | wyłączona, limit logowań na adres IP na ingressie | wyłączona, limit logowań na adres IP na ingressie |
+| Blokada kont (brute force) | czasowa po 10 błędnych hasłach (1–15 min), obok limitu logowań na adres IP na ingressie | czasowa po 10 błędnych hasłach (1–15 min), obok limitu logowań na adres IP na ingressie |
 | Role | brak | rola realmu `admin` (superadministrator); role pracowników zna Shop (`docs/features/staff-rbac/spec.md`) |
 
 Konta demo:

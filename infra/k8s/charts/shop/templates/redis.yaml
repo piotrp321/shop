@@ -2,13 +2,36 @@
 # maxmemory with noeviction: a full Redis refuses writes and answers reads; no key disappears (values.yaml, redis).
 # No command before AUTH (security audit 2026-12-02, H3). redis-cli reads the password from REDISCLI_AUTH (never -a on its
 # command line), Kubernetes puts the same value into --requirepass, and Redis replaces its arguments with its title in ps.
+# Three users (ACL), as in compose: the API reads and writes only the keys api:* (its limiters, locks and caches), the store
+# only its sessions, logins in progress, refresh locks and login counters, neither runs an administrative or dangerous command (FLUSHALL, KEYS,
+# CONFIG); the default user is the probe, the exporter of Alloy and the operator.
 env:
   - name: REDISCLI_AUTH
     valueFrom:
       secretKeyRef:
         name: {{ .Values.secrets.name }}
         key: REDIS_PASSWORD
-args: ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", "--maxmemory", {{ .Values.redis.maxmemory | quote }}, "--maxmemory-policy", "noeviction"]
+  {{- include "shop.secretEnv" (dict "root" . "set" "redis") | nindent 2 }}
+args:
+  - redis-server
+  - --requirepass
+  - $(REDISCLI_AUTH)
+  {{- range $user := list (list "api" "$(REDIS_API_PASSWORD)" "~api:*") (list "store" "$(REDIS_STORE_PASSWORD)" "~session:*" "~login:*" "~lock:refresh:*" "~login-rate:*") }}
+  - --user
+  - {{ index $user 0 }}
+  - "on"
+  - {{ printf ">%s" (index $user 1) | quote }}
+  {{- range $pattern := slice $user 2 }}
+  - {{ $pattern | quote }}
+  {{- end }}
+  - "+@all"
+  - "-@admin"
+  - "-@dangerous"
+  {{- end }}
+  - --maxmemory
+  - {{ .Values.redis.maxmemory | quote }}
+  - --maxmemory-policy
+  - noeviction
 ports:
   - name: redis
     containerPort: 6379

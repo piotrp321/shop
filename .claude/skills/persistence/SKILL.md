@@ -58,4 +58,8 @@ Kiedy stosować dwa wzorce ciągłości działania (są nieobowiązkowe na etapi
   tylko na to `ANALYZE`, tak żeby próbka objęła całą tabelę.
 - Test generatora demo, który po krokach czyta załadowane wiersze, kończy kroki `RunsDemoDataSteps::analyze()`
   w swojej transakcji: autovacuum innej sesji nie liczy jej wierszy i bez tego odczyty trwają minuty.
+- Krok generatora albo operacja masowa, która w tym samym przebiegu czyta tabelę zapisaną wcześniej (także tabelę
+  tymczasową: autovacuum jej nie analizuje), najpierw robi na niej `ANALYZE` (`StockLoader`, `InvoicesLoader`,
+  `demo-data:analyze` po zamówieniach w `bin/generate-demo`). Nie wyłączamy `enable_nestloop` ani nie zmieniamy
+  globalnych ustawień PostgreSQL.
 - Tabele generatora i testów planów czyści przed suitą `TEST_TABLES` w `apps/api/Makefile`.

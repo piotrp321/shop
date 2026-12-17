@@ -98,8 +98,11 @@ uprawnień ani TOTP z panelu. Konto superadministratora panel tylko pokazuje. Br
 TOTP zapisuje się w dzienniku bezpieczeństwa jako `failed`). Odpowiedzi ról i dostępu pracownika mają flagę
 `canManage`, a lista i karta pracownika flagi `canManageSecurity`, `canManageAccess` i `canManageAccount`; panel stosuje je do
 przycisków. Reguła wyklucza nadanie sobie i innym uprawnień, których aktor nie ma, oraz przejęcie konta o szerszym
-dostępie przez reset TOTP. Zasady logowania (`PUT /settings/login`) to globalna operacja z samym
-`staff.security.manage`.
+dostępie przez reset TOTP. Zasady logowania (`PUT /settings/login`) to globalna operacja z osobnym uprawnieniem
+`staff.login_policy.manage`: wyłączenie obowiązku TOTP osłabia logowanie wszystkich kont, także o szerszym dostępie
+niż aktor, więc reguła przewagi jej nie obejmuje, a uprawnienia nie ma żadna rola domyślna (domyślnie tylko
+superadministrator; nadaje się je świadomie rolą albo indywidualnie). Zmiana zapisuje się w dzienniku zmian
+(`login_settings`, `updated`).
 
 Odzyskanie dostępu zawsze daje superadministrator, więc nie ma mechanizmu „ostatniego administratora”.
 
@@ -167,7 +170,8 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `staff.view` | Pracownicy, role i członkowie, historia zmian dostępu: podgląd | | A |
 | `staff.accounts.manage` | Konta pracowników: zakładanie, edycja, aktywacja, dezaktywacja, zaproszenia | `staff.view` | A |
 | `staff.roles.manage` | Role, przypisania, uprawnienia indywidualne | `staff.view` | A |
-| `staff.security.manage` | TOTP pracowników, zasady logowania | `staff.view` | A |
+| `staff.security.manage` | TOTP pracowników: zwolnienie i reset | `staff.view` | A |
+| `staff.login_policy.manage` | Zasady logowania: obowiązek TOTP wszystkich pracowników | `staff.view` | |
 
 Klucz nazywa operację biznesową, a nie trasę. Nowa funkcja panelu używa istniejącego klucza albo dopisuje nowy do
 katalogu i do tej tabeli w tym samym PR.
@@ -205,7 +209,7 @@ cudzym modułem: promocje nie wymagają zmiany katalogu ani cen. Role domyślne 
 - Konta pracowników (`staff.accounts.manage`): `POST /staff`, `PUT /staff/{id}`, `POST /staff/{id}/deactivate`,
   `/activate`, `/invitation` (`docs/features/staff-admin/spec.md`).
 - Operacje TOTP pracownika (`staff.security.manage`) i zasady logowania (`GET`/`PUT /settings/login`,
-  `staff.security.manage`).
+  `staff.login_policy.manage`).
 - Odpowiedzi z akcjami mają flagi możliwości liczone w API. Panel nie zna reguł: ukrywa to, czego `/me`
   i flagi nie pozwalają, a 403 obsługuje jak dotąd.
 

@@ -6,7 +6,7 @@ GitOps przez Argo CD. Na start działa jako demonstracja (sklep publiczny z info
 ograniczenia są wartościami konfiguracji, więc przejście na publiczny sklep nie wymaga przebudowy obrazów ani
 architektury. Klaster nie robi kopii zapasowych: dane demo odtwarza generator (sekcja „Dane i ich utrata”); logi i metryki
 klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`, `docs/features/deploy-ops/spec.md`,
-O5 i O7); alerty (zajęty dysk węzła, brak sygnału z klastra, niegotowy workload, nieudany CronJob wygaszania zamówień) to
+O5 i O7); alerty (zajęty dysk węzła, brak sygnału z klastra, niegotowy workload, nieudane CronJoby) to
 `PrometheusRule` w chartcie, synchronizowany do Grafana Cloud (`docs/features/deploy-ops/spec.md`, O6).
 
 Issues: #175
@@ -226,7 +226,8 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   kontenera, a wcześniejsze połączenia odrzuca („Connection refused”). Joby i CronJoby, które łączą się z usługami
   zaraz po starcie (`initialize`, `purge-caches` po oczekiwaniu na rollout, CronJoby i Joby z nich), mają więc
   initContainer `network-ready`: co 0,2 s próbuje połączenia TCP z każdą usługą joba i przepuszcza dalej, gdy wszystkie
-  je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
+  je przyjmą; po 180 s od startu kończy pod błędem z nazwą usługi (180 s obejmuje restart usługi: Elasticsearch i Keycloak
+  startują ok. 30 s, Postgres ma 30 s na zatrzymanie). Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
   (przy instalacji usługa może jeszcze startować). Joby pomiaru
   (`make measure`), które działają przy zamkniętym sklepie (domyślna odmowa chartu obejmuje wszystkie pody), mają ten sam
@@ -242,6 +243,10 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   wartością `clientIpHeaderWithoutAllowList: true` (tylko pomiar na lokalnym klastrze); to potwierdzenie razem
   z `image.requireDigests: true` (obrazy wydania) też kończy render błędem.
 - CronJob `cart:purge-expired` (co godzinę, `concurrencyPolicy: Forbid`, strefa `Europe/Warsaw`).
+- Limity CronJobów uruchamianych harmonogramem (`order-expiry`, `sitemap-generate`, `cart-purge-expired`,
+  `transfers-purge`): `Forbid`, `startingDeadlineSeconds` (przebieg spóźniony ponad limit czeka na następny termin),
+  `backoffLimit: 1` (jedno ponowienie; każdy przebieg jest bezpieczny do powtórzenia) i `activeDeadlineSeconds`
+  kończący zawieszony przebieg. Wartości i ich test: `tests/test_jobs.py` (`ScheduledCronJobLimitsTest`).
 - CronJob `demo-data` (profile `prod`, `ci` i `load`; `demoData.enabled`): zawieszony (`suspend: true`), jego Job zastępuje
   dane sklepu danymi profilu generatora albo seedem, więc sam się nie uruchamia, a skrypt `files/scripts/demo-data.sh`
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
@@ -258,7 +263,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   odrzuca `elasticsearch.shards`), a interwał odświeżania indeksu `elasticsearch.refreshInterval`
   (`SEARCH_REFRESH_INTERVAL`; `prod` `5s`, pozostałe profile `1s`; zmianę stosuje `setup` w Jobie `migrate`, bez
   przebudowy). Opis: `docs/features/search/spec.md`, „Infrastruktura”.
-- `rabbitmq-init` (vhost testów) nie istnieje.
+- Vhost testów RabbitMQ (`test`) nie istnieje: zakłada go tylko compose.
 - Profile wartości:
   - `values.yaml` – wspólne; wymagane wartości walidowane schematem (`values.schema.json`), więc brak np. sekretu SMTP
     przy `orderMail: brevo` kończy render (i synchronizację Argo) błędem z nazwą wartości;
@@ -333,9 +338,9 @@ w chartcie w tym samym PR.
   (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez
   Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
   (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
-- Ochrona przed zgadywaniem haseł: Keycloak nie blokuje kont (`bruteForceProtected: false` w obu realmach, żeby nie
-  dało się zablokować cudzego konta); logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
-  ingressu, 30 żądań na minutę na adres IP (`docs/features/identity-hardening/spec.md`, D1 i D2).
+- Ochrona przed zgadywaniem haseł: logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
+  ingressu, 30 żądań na minutę na adres IP, a Keycloak w obu realmach blokuje konto czasowo po 10 błędnych hasłach
+  (od minuty do 15 minut, nigdy na stałe; `docs/features/identity-hardening/spec.md`, D1 i D2).
 
 ## Poczta
 
@@ -408,6 +413,13 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
+    CronJoby Shopa uruchamiane harmonogramem (`order-expiry`, `sitemap-generate`, `cart-purge-expired`, `transfers-purge`
+    w przestrzeni `shop`) są zawsze zdrowe (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob
+    z nieudanym ostatnim Jobem za zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Ich nieudany
+    przebieg zgłaszają alerty `OrderExpiryFailed` (`critical`) i `CronJobFailed` (`docs/features/deploy-ops/spec.md`, ta
+    sama lista). Każdy inny CronJob ma sprawdzenie wbudowane w Argo CD v3.6.1: nieudany ostatni przebieg bez trwającego Joba to `Degraded`; nieudany Job fali ma
+    własne zdrowie. Zmiana `argocd-cm` działa po
+    `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, ; agent uruchamia
     go tylko po zgodzie użytkownika w rozmowie (`docs/features/search/spec.md`, „Infrastruktura”).

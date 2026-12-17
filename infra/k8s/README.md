@@ -11,6 +11,11 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`). Każdy
 Cele Makefile: komentarze w `Makefile`, zasady w `infra/k8s/CLAUDE.md`, „Serwer”. Opcje `ssh` (klucz, port): `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 `kubectl` łączy się z klastrem przez standardowy `KUBECONFIG` (domyślnie `~/.kube/config`): kopia
 `/etc/rancher/k3s/k3s.yaml` z serwera przez `ssh`, z adresem serwera w polu `server`, albo `ssh <user>@<adres> 'sudo k3s kubectl …'`.
+API k3s (port `6443`) przyjmuje połączenia tylko z adresów podanych w `API_ALLOW_FROM` przy bootstrapie (2.); z innego
+adresu zostaje `ssh … 'sudo k3s kubectl …'` albo tunel `ssh -N -L 6443:127.0.0.1:6443 <user>@<adres>` z `server:
+https://127.0.0.1:6443` w kopii kubeconfig (certyfikat k3s obejmuje `127.0.0.1`). Cele Makefile uruchamiają `kubectl`
+w kontenerze w sieci `host` Dockera: przez tunel działają tylko tam, gdzie ta sieć sięga pętli zwrotnej komputera (Linux,
+Docker Desktop z włączonym „host networking”).
 
 Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.md`, uzasadnienie: `docs/adr/k3s-argo-cd.md`.
 
@@ -19,7 +24,20 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 24 GB RAM, Ubuntu 26.04 LTS, BelgiumVM) i domenę; domena jest w Cloudflare
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
 2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu dostawcy (BelgiumVM), łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
-   odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
+   odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to konto administracyjne z kluczem SSH i `sudo`
+   bez hasła (`sudo -n`), nigdy root: bootstrap wyłącza logowanie roota i logowanie hasłem, więc uruchomiony jako root
+   odmawia przed zmianami. Na serwerze, który ma tylko roota, **użytkownik** zakłada konto raz (jako root):
+
+   ```sh
+   adduser --disabled-password --gecos "" <user>   # konto bez hasła: logowanie kluczem, sudo bez hasła
+   install -d -m 700 -o <user> -g <user> /home/<user>/.ssh
+   install -m 600 -o <user> -g <user> /root/.ssh/authorized_keys /home/<user>/.ssh/authorized_keys
+   echo '<user> ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-<user> && chmod 440 /etc/sudoers.d/90-<user> && visudo -c
+   ```
+
+   i sprawdza w drugim terminalu, bez zamykania sesji roota: `ssh <user>@<adres> 'sudo -n true && echo ok'`. Obraz
+   dostawcy dopisuje czasem przed kluczem roota opcje (`command="echo 'Please login as…'"`, `no-port-forwarding`):
+   w kopii dla nowego konta linia zaczyna się od typu klucza (`ssh-ed25519`, `ssh-rsa`, `ecdsa-…`).
 3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`, host sklepu `global.storeSubdomain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
    **użytkownik**. Merge do `main` uruchamia wdrożenie (`deploy.yml`, sekcja 7); job `deploy` działa w środowisku
@@ -99,17 +117,26 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 ## 2. Serwer: bootstrap
 
 1. **zgoda użytkownika** – agent opisuje, co zrobi na serwerze: zainstaluje pakiety (`ufw`, `unattended-upgrades`), ustawi
-   `vm.max_map_count`, **włączy firewall `ufw`** (otwarte tylko SSH i API k3s `6443`; porty 80/443 chroni Cloudflare i
-   `ipAllowList`), zainstaluje k3s w przypiętej wersji, Argo CD i kontroler Sealed Secrets oraz aplikację `root`. Firewall
+   `vm.max_map_count`, **włączy firewall `ufw`** (otwarte tylko SSH, a API k3s `6443` wyłącznie dla adresów
+   z `API_ALLOW_FROM`; porty 80/443 chroni Cloudflare i `ipAllowList`), **ustawi sshd na logowanie wyłącznie kluczem, bez
+   roota** (`/etc/ssh/sshd_config.d/00-shop.conf`), zainstaluje k3s w przypiętej wersji, Argo CD i kontroler Sealed Secrets oraz aplikację `root`. Firewall
    może odciąć SSH, jeśli sshd nie działa na porcie, na którym jest sesja (skrypt otwiera port bieżącej sesji).
+   Użytkownik podaje adresy, z których ma działać `kubectl` (`API_ALLOW_FROM`: adresy albo sieci CIDR oddzielone spacją,
+   nigdy `0.0.0.0/0`); bez nich port `6443` jest zamknięty dla internetu. Wdrożenie go nie potrzebuje (Argo CD działa
+   w klastrze i sam pobiera z gita).
 2. **użytkownik** – jeśli odtwarza środowisko z istniejącym kluczem Sealed Secrets, ma kopię klucza (plik YAML, zob. 4.).
 3. **agent** (po zgodzie):
 
    ```sh
-   make -C infra/k8s bootstrap HOST=<user>@<adres> [SEALED_KEY_FILE=<kopia klucza>]
+   make -C infra/k8s bootstrap HOST=<user>@<adres> [API_ALLOW_FROM="<adres albo CIDR> …"] [SEALED_KEY_FILE=<kopia klucza>]
    ```
 
-   Idempotentny. Bez roota (i bez `sudo -n`) albo na innym systemie niż Ubuntu 26.04 kończy się błędem przed zmianami.
+   Idempotentny. Jako root, bez `sudo -n`, bez klucza SSH użytkownika w `~/.ssh/authorized_keys` albo na innym systemie
+   niż Ubuntu 26.04 kończy się błędem przed zmianami. Każde uruchomienie ustawia reguły `6443` dokładnie według
+   `API_ALLOW_FROM` (usuwa regułę „dla wszystkich” i reguły adresów spoza listy). Konfigurację sshd sprawdza (`sshd -t`)
+   i odczytuje z powrotem (`sshd -T`) przed przeładowaniem; błędną albo nieskuteczną cofa i kończy się błędem. Otwarte
+   sesje SSH zostają: przed zamknięciem bieżącej **użytkownik** sprawdza nowe logowanie w drugim terminalu
+   (`ssh <user>@<adres> 'sudo -n true && echo ok'`).
    Zapisuje certyfikat kontrolera do `infra/k8s/environments/prod/sealed-secrets.pem`, gdy repo go nie ma. Gdy repo ma
    certyfikat, serwer porównuje go z certyfikatem kontrolera **przed** zastosowaniem aplikacji `root`: inny certyfikat to
    błąd (użyj kopii klucza albo zaszyfruj sekrety od nowa, zob. „Utrata klucza”). Kontroler nie rotuje klucza. Aplikacja
@@ -258,6 +285,11 @@ Wszystko **użytkownik**.
   ponownie wczytać dane (`generate`, **zgoda użytkownika**, sekcja 11). Awaryjnie **użytkownik** synchronizuje w UI Argo CD
   aplikację `shop` do starszej rewizji `deploy-images` (jej obrazy są w GHCR; bez `selfHeal` nie trzeba wyłączać `root`);
   zmiana zostaje do następnego wdrożenia z `main`.
+- **Skan obrazów** (`.github/workflows/image-scan.yml`, Trivy): co tydzień i na żądanie
+  (`gh workflow run image-scan.yml`) skanuje obrazy chartu i obrazy z `deploy-images`; czerwony przebieg to podatność
+  `HIGH` albo `CRITICAL` z dostępną poprawką (tabela w podsumowaniu przebiegu). Naprawa: nowa wersja obrazu (compose
+  i chart) albo obrazu bazowego naszego Dockerfile, zwykłym PR. Lokalnie: `make -C infra/k8s scan-images
+  [IMAGES_VALUES=<plik>]`. Harmonogram działa z pliku na `main`. Przebieg nie jest wymaganym checkiem.
 - **Zmiana na klastrze** (np. `kubectl -n shop scale deployment worker-indexing --replicas=N`) zostaje do następnej
   synchronizacji z gita, czyli do następnego wdrożenia (Argo CD nie ma `selfHeal`).
 - **Profilowanie**: standardowe wdrożenie nie buduje obrazu `profiler` ani nie renderuje `api-profiler`. Na czas
@@ -315,6 +347,18 @@ Wszystko **użytkownik**.
   `environments/prod/sealed-secrets.pem` i pliki z `environments/prod/secrets/`, `bootstrap` bez kopii klucza, ponownie
   sekrety (3.), a bazy zainicjowane starymi hasłami wymagają ponownego wczytania danych (`generate`, sekcja 11). Wymaga
   **zgody użytkownika**.
+- **`PostgresExporterDown`** (`warning`): eksporter Postgresa w Alloy od 15 minut nie łączy się z bazą albo nie wysyła
+  metryk, choć pod `postgres` jest gotowy; do tego czasu `PostgresTransactionTooLong` nie działa. **Agent** sprawdza log Alloy
+  w aplikacji `monitoring` (komponent `prometheus.exporter.postgres`: błąd hasła wskazuje sekret `shop-exporter`, brak
+  komponentu zmianę manifestu) i liczbę połączeń (`pg_stat_activity` przez `kubectl -n shop exec statefulset/postgres -- psql
+  -U shop -d shop`): wszystkie zajęte znaczą, że sklep też nie dostaje nowych połączeń. Zakończenie długich sesji albo
+  poprawka sekretu (PR) to decyzja **właściciela**.
+- **`ReleaseJobFailed`** (`warning`, etykieta `job_name`): Job wersji `garage-init`, `keycloak-config`, `initialize` albo
+  `purge-caches` skończył się błędem po ponowieniach albo przekroczył `activeDeadlineSeconds` (np. utknął na wywołaniu poza
+  bazą); aplikacja `shop` w Argo CD jest `Degraded`, a wdrożenie czeka tylko na `/health` API, więc Joby fal 2 i 3 nie dają innego
+  sygnału. **Agent** czyta log Joba (`kubectl -n shop logs job/<job_name>`). Po poprawce (PR albo usunięta przyczyna, np.
+  niedostępna usługa) ponowienie to `kubectl -n shop delete job <job_name>` i synchronizacja aplikacji `shop`; alert gaśnie,
+  gdy nieudanego Joba nie ma. Usunięcie Joba na serwerze wymaga zgody **właściciela**.
 - **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie,
   zamykania porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
   `ordering:anonymize-expired`, `invoicing:anonymize-expired`, `invoicing:forget-deleted-accounts`, `customer:forget-deleted-accounts` i retencja dziennika zmian
@@ -328,6 +372,13 @@ Wszystko **użytkownik**.
   albo zamknięcie płatności). Przyczynę usuwa poprawka w kodzie (PR, wdrożenie) albo decyzja właściciela. Ponowienie to
   nowy Job z CronJoba: `kubectl -n shop create job --from=cronjob/order-expiry order-expiry-reczny-$(date +%s)`; jego
   sukces gasi alert. Alert gaśnie po następnym udanym Jobie.
+- **`CronJobFailed`** (`warning`, etykieta `cronjob`: `sitemap-generate`, `cart-purge-expired` albo `transfers-purge`): przebieg
+  CronJoba skończył się błędem po ponowieniu i nie było po nim sukcesu. Zdrowie tych CronJobów i `order-expiry` w Argo CD jest zawsze
+  `Healthy`, więc wdrożenie trwa dalej, a awarię widać tylko tu. **Agent** czyta log nieudanego Joba (`status`, „logs of the failed jobs”):
+  typowe przyczyny to niedostępna usługa (`network-ready` czekał 180 s), błąd Garage przy zapisie mapy strony albo przekroczony
+  `activeDeadlineSeconds`. Każdy z tych przebiegów można powtórzyć: następny termin harmonogramu albo nowy Job
+  `kubectl -n shop create job --from=cronjob/<cronjob> <cronjob>-reczny-$(date +%s)`; jego sukces gasi alert. Do tego czasu
+  sklep działa: mapa strony zostaje poprzednia, a wygasłe koszyki i eksporty czekają na usunięcie.
 - **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk
   powiększa **użytkownik**), `ClusterSilent` (brak metryk klastra przez 15 minut: serwer, k3s albo Alloy; `status`
   i panel dostawcy), `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż
@@ -401,6 +452,73 @@ ponowny Job `keycloak-config` go nie zmieniają.
    Włączenie: usunięcie tej polityki; zostaje polityka Allow z listą adresów e-mail. Aplikacji, domeny i listy się nie
    usuwa. Po zmianie sprawdź w oknie prywatnym `https://admin.<domena>/`.
 
+### Zmiana użytkowników usług danych, dostępu do API k3s i sshd na działającym serwerze
+
+Wersja z użytkownikami ACL Redisa, użytkownikiem RabbitMQ bez tagu `administrator`, osobnym kluczem Garage dla imgproxy,
+czasową blokadą kont w Keycloaku, zamkniętym portem `6443` i sshd bez haseł wchodzi na serwer przygotowany starszą
+wersją w tej kolejności. Kroki 1–3 to zwykłe wdrożenie, 4–6 zmieniają serwer i wymagają **zgody użytkownika**, która
+nazywa operację i host.
+
+1. **Sekrety przed wdrożeniem.** `environments/prod/secrets/shop-secrets.yaml` na `main` musi mieć klucze
+   `REDIS_API_PASSWORD`, `REDIS_STORE_PASSWORD`, `IMGPROXY_GARAGE_ACCESS_KEY_ID` i `IMGPROXY_GARAGE_SECRET_ACCESS_KEY`
+   (`make -C infra/k8s seal-secrets WHAT=shop` dopisuje brakujące z losowymi wartościami, istniejących nie zmienia;
+   `make -C infra/k8s check` odmawia bez nich). Sekret i chart idą jednym wdrożeniem, ale aplikacje `secrets` i `shop`
+   Argo CD śledzą tę samą rewizję niezależnie (fale `root` nie porządkują ich synchronizacji): gdy `shop` zdąży pierwsza,
+   pod, który czyta nowy klucz (Redis w fali -1), czeka w `CreateContainerConfigError`, aż kontroler odszyfruje sekret
+   (do kilku minut), i startuje sam. Na ten czas Redis nie działa: limity API przepuszczają żądania (fail open),
+   logowanie w sklepie nie działa. Sprawdzenie: `kubectl -n shop get secret shop-secrets -o json | grep -c
+   REDIS_API_PASSWORD` (1 = sekret ma nowe klucze).
+2. **Wdrożenie** (merge kandydata do `main`, **użytkownik**). Nowe poświadczenia powstają w działających usługach,
+   zanim użyją ich pody aplikacji; kolejność dają fale synchronizacji, niczego nie zakłada się ręcznie:
+   - fala -1: Redis i RabbitMQ startują ponownie. Redis definiuje użytkowników `api` i `store` z argumentów serwera
+     przy starcie (hasła z sekretu z kroku 1), użytkownik `default` i jego hasło zostają, więc pody starej wersji
+     działają dalej do swojej wymiany. Sesje sklepu i liczniki limitów giną przy restarcie (klienci logują się
+     ponownie). Hook `postStart` RabbitMQ odbiera tag `administrator`; kolejki są trwałe.
+   - fala 0: Job `garage-init` importuje do działającego Garage klucz imgproxy i nadaje mu odczyt bucketu zdjęć,
+     a kluczowi API zostawia prawo właściciela tylko na bucketach transferów CSV (odczyt i zapis bez zmian);
+     `keycloak-config` włącza blokadę kont w obu realmach.
+   - fala 1: API, workery, sklep i imgproxy startują już z nowymi poświadczeniami. Argo CD przechodzi do fali dopiero
+     po gotowości poprzedniej; wdrożenie zatrzymane w fali (np. Redis nie wstaje: `kubectl -n shop logs redis-0`)
+     zostawia starą wersję aplikacji działającą.
+
+   Krótki przestój jest dopuszczalny (etap demo).
+3. **Sprawdzenie po wdrożeniu** (**agent**, odczyt): `make -C infra/k8s status HOST=…` (wszystkie pody gotowe, Joby
+   zakończone), zdjęcie produktu ładuje się ze sklepu, logowanie klienta i dodanie do koszyka działa, a na serwerze:
+
+   ```sh
+   sudo k3s kubectl -n shop exec rabbitmq-0 -- rabbitmqctl -q list_users          # shop [management]
+   sudo k3s kubectl -n shop exec redis-0 -- sh -c 'redis-cli ACL LIST | cut -d" " -f1-3'   # api, default, store
+   sudo k3s kubectl -n shop exec garage-0 -- /garage bucket info product-images   # imgproxy: R, shop: RW (RWO tylko exports i imports)
+   ```
+
+   Cofnięcie kroków 1–3: revert na `main` (wdraża się samo). Starsza wersja używa użytkownika `default` Redisa
+   i klucza API w Garage, które nie zmieniły się; nadmiarowe klucze sekretu i klucz `imgproxy` w Garage jej nie szkodzą.
+4. **Konto administracyjne** (**użytkownik**, gdy serwer ma tylko roota): polecenia z 0.2, potem sprawdzenie w drugim
+   terminalu `ssh <user>@<adres> 'sudo -n true && echo ok'`. Sesja roota zostaje otwarta do końca kroku 6.
+5. **Adresy dla `kubectl`** (**użytkownik**): publiczny adres komputera, z którego działają cele Makefile
+   (`curl -s https://ifconfig.me` na tym komputerze), jako `API_ALLOW_FROM`. Zmienny adres domowy: sieć dostawcy w CIDR
+   albo brak listy i praca przez `ssh … 'sudo k3s kubectl …'`.
+6. **Bootstrap** (**agent** po zgodzie): `make -C infra/k8s bootstrap HOST=<user>@<adres> API_ALLOW_FROM="…"`, już jako
+   konto z kroku 4 i z tym samym adresem co przy pierwszym bootstrapie (trafia do certyfikatu API k3s: inny adres
+   zmienia konfigurację k3s i restartuje go). Skrypt usuwa regułę `6443` dla wszystkich adresów i ustawia sshd, ale
+   uruchomiony ponownie wyrównuje też resztę serwera do repozytorium: k3s do `K3S_VERSION` z `scripts/tools.sh`
+   (nowszy instalator restartuje klaster, starszego nie cofa), manifesty Argo CD, Traefika i kontrolera Sealed Secrets
+   (klucz kontrolera zostaje; certyfikat inny niż w repozytorium zatrzymuje skrypt przed `root`). Przed uruchomieniem
+   (odczyt): `ssh <user>@<adres> k3s --version` równe `K3S_VERSION`; inna wersja to osobna decyzja o aktualizacji
+   klastra. Sprawdzenie przed zamknięciem starej sesji, każde z nowego terminala:
+
+   ```sh
+   ssh <user>@<adres> 'sudo -n true && echo ok'                      # działa: klucz i sudo
+   ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password <user>@<adres>   # odmowa: Permission denied (publickey)
+   ssh root@<adres>                                                  # odmowa
+   ssh <user>@<adres> 'sudo ufw status | grep 6443; sudo sshd -T | grep -E "^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication) "'
+   KUBECONFIG=<plik> make -C infra/k8s pg-top                         # kubectl z dozwolonego adresu działa
+   ```
+
+   Z adresu spoza listy `nc -vz <adres> 6443` nie łączy się. Cofnięcie z otwartej sesji albo konsoli dostawcy (VNC):
+   `sudo rm /etc/ssh/sshd_config.d/00-shop.conf && sudo systemctl reload-or-restart ssh` (sshd) oraz
+   `sudo ufw allow from <adres> to any port 6443 proto tcp` (API k3s). Utrata SSH: konsola dostawcy.
+
 ## 8. Utrata serwera
 
 Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i odtwarza je generator (sekcja 11).
@@ -425,11 +543,14 @@ Elasticsearch przyjmuje tylko żądania kont `shop` (API i workery, ręczne `cur
 z `$ELASTICSEARCH_PASSWORD`) i `exporter` (Alloy, sonda), bez TLS.
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
-`OrderExpiryFailed` (nieudany Job `order-expiry`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
+`OrderExpiryFailed` (nieudany Job `order-expiry`), `CronJobFailed` (nieudany przebieg `sitemap-generate`, `cart-purge-expired`
+albo `transfers-purge`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany), `ReleaseJobFailed` (inny Job wersji
+ostatecznie nieudany albo po limicie czasu) i `ApiErrorRate`
 (ponad 5% odpowiedzi 5xx API przez 5 minut przy ruchu klientów co najmniej 0,2 żądania na sekundę, bez sond kubeleta; grupa `shop-orders`), `NodeDiskFull`
 (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo
-StatefulSet w `shop` niegotowy albo usunięty przez 10 minut) i `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut;
-grupa `shop-cluster`). Opis i powody: `docs/features/ops-guards/spec.md`. Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
+StatefulSet w `shop` niegotowy albo usunięty przez 10 minut), `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut),
+`PostgresTransactionTooLong` (transakcja Postgresa otwarta ponad 60 minut) i `PostgresExporterDown` (eksporter Alloy bez
+połączenia z gotowym Postgresem przez 15 minut; grupa `shop-cluster`). Opis i powody: `docs/features/ops-guards/spec.md`. Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
 cel `grafana-alerting`) jako reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi
 także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertmanager Grafany. Alerty z treści logów nie istnieją.
 Log dostępu Caddy API (JSON, bez nagłówków `Authorization`, `Cookie`, `Order-Access-Token`, `Set-Cookie` i bez query stringu)
@@ -461,8 +582,8 @@ Postgres loguje zapytania dłuższe niż 500 ms bez wartości parametrów; liter
 6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu
    zawęża listę metryk w manifeście.
 7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny
-   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` i `RedisMemoryHigh` mają `severity: warning`, reszta `critical`.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać siedem reguł grup `shop-orders` i `shop-cluster`
+   w drzewie powiadomień Alertmanagera Grafany. Poziom (`severity`) każdej reguły podaje `charts/shop/templates/00-alerts.yaml`.
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać reguły grup `shop-orders` i `shop-cluster`
    w folderze `agent/shop/shop-alerts/…`, oznaczone jako provisioned (źródło: `PrometheusRule` `shop-alerts`; zmiana reguły
    to zmiana chartu, nie edycja w UI). Brak reguł po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401
    przy złym tokenie konta serwisowego). Agent widzi stronę alertu: w Alertmanagerze Grafany (Alerting → Groups) alert ma

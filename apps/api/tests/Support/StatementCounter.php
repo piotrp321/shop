@@ -22,6 +22,8 @@ final class StatementCounter implements Middleware
     // (and so a new middleware instance); tests compare counts taken before and after an operation.
     private static int $count = 0;
     private static int $writes = 0;
+    /** @var list<string>|null the statements since record(), null when not recording */
+    private static ?array $recorded = null;
 
     public function count(): int
     {
@@ -34,6 +36,27 @@ final class StatementCounter implements Middleware
     public function writes(): int
     {
         return self::$writes;
+    }
+
+    /**
+     * Keeps the text of every statement from now on until recorded().
+     */
+    public function record(): void
+    {
+        self::$recorded = [];
+    }
+
+    /**
+     * The statements since record(), in their order; recording stops.
+     *
+     * @return list<string>
+     */
+    public function recorded(): array
+    {
+        $recorded = self::$recorded ?? [];
+        self::$recorded = null;
+
+        return $recorded;
     }
 
     public function wrap(Driver $driver): Driver
@@ -82,6 +105,9 @@ final class StatementCounter implements Middleware
     public function increment(string $sql = ''): void
     {
         ++self::$count;
+        if (null !== self::$recorded) {
+            self::$recorded[] = $sql;
+        }
         if (1 === preg_match('/^\\s*(INSERT|UPDATE|DELETE)\\b/i', $sql)) {
             ++self::$writes;
         }

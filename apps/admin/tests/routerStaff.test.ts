@@ -29,7 +29,7 @@ const SCREENS: [string, string, Permission][] = [
   ["/staff/6f1d0b8e-6b0e-4c1a-9a43-2f0c4b0e8d11", "staff-member", "staff.view"],
   ["/roles", "roles", "staff.view"],
   [`/roles/${ROLE}`, "role", "staff.view"],
-  ["/settings/login", "login-settings", "staff.security.manage"],
+  ["/settings/login", "login-settings", "staff.login_policy.manage"],
 ];
 
 // The form of a role: who may only read the roles goes back to their list.
@@ -56,7 +56,7 @@ describe("staff, roles and login settings route guards", () => {
   });
 
   it.each(SCREENS)("sends %s without %s to the dashboard, marked as denied, whatever the roles", async (path, _name, permission) => {
-    const otherStaffPermissions = (["staff.view", "staff.security.manage", "staff.roles.manage"] as Permission[]).filter((key) => key !== permission);
+    const otherStaffPermissions = (["staff.view", "staff.security.manage", "staff.login_policy.manage", "staff.roles.manage"] as Permission[]).filter((key) => key !== permission);
     for (const staff of [staffWith(["support", "warehouse", "marketing"]), staffCan(), staffCan(...otherStaffPermissions)]) {
       const { router, history } = setup(staff);
 

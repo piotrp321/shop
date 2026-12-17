@@ -2,10 +2,12 @@
 # The test of scripts/server-bootstrap.sh in a container with Ubuntu 26.04, as root, without k3s and without systemd
 # (`make -C infra/k8s check`, step bootstrap, runs it: docker run ... ubuntu:26.04 sh /repo/infra/k8s/tests/bootstrap/test.sh).
 #
-# Real in the container: the checks (root, os-release, versions), every file the script writes (/etc/apt/apt.conf.d,
-# /etc/sysctl.d, /etc/apparmor.d, /etc/rancher/k3s, /var/lib/shop-bootstrap), the ordering and the idempotence of the steps.
-# Stubbed (they need the network, the kernel or a running cluster): apt-get, sysctl, apparmor_parser, ufw, curl (the installer of k3s, which
-# only leaves a stub k3s behind), k3s (its kubectl logs the calls and answers what the script asks for).
+# Real in the container: the checks (root, the administrative user and its key, os-release, versions, API_ALLOW_FROM), every
+# file the script writes (/etc/apt/apt.conf.d, /etc/sysctl.d, /etc/apparmor.d, /etc/ssh/sshd_config.d, /etc/rancher/k3s,
+# /var/lib/shop-bootstrap), the ordering and the idempotence of the steps.
+# Stubbed (they need the network, the kernel or a running cluster): apt-get, sysctl, apparmor_parser, ufw (it keeps the added
+# rules, so `show added` and `delete` answer as the real one), sshd (-t and -T read the drop-in), curl (the installer of k3s,
+# which only leaves a stub k3s behind), k3s (its kubectl logs the calls and answers what the script asks for).
 set -u
 
 REPO_ROOT=/repo
@@ -47,9 +49,35 @@ echo "systemctl $*" >> /tmp/fake/log
 STUB
 cat > "$bin/ufw" << 'STUB'
 #!/bin/sh
+added=/tmp/fake/state/ufw-added
+other=/tmp/fake/state/ufw-other
+touch "$added" "$other"
+case "$1" in
+  show) echo "Added user rules (see 'ufw status' for running firewall):"; sed 's/^/ufw /' "$added"; exit 0 ;;
+esac
 echo "ufw $*" >> /tmp/fake/log
-echo "$*" >> /tmp/fake/state/ufw-rules.all
-sort -u /tmp/fake/state/ufw-rules.all > /tmp/fake/state/ufw-rules
+case "$1" in
+  delete) shift; grep -vxF -- "$*" "$added" > "$added.new"; mv "$added.new" "$added" ;;
+  allow) grep -qxF -- "$*" "$added" || echo "$*" >> "$added" ;;
+  *) echo "$*" >> "$other" ;;
+esac
+cat "$added" "$other" | sort -u > /tmp/fake/state/ufw-rules
+STUB
+# sshd: -t checks the config, -T prints it as sshd reads it (lower case). FAKE_SSHD_INVALID: the config is refused;
+# FAKE_SSHD_SHADOWED: another file sets PasswordAuthentication first, so the drop-in has no effect on it.
+cat > "$bin/sshd" << 'STUB'
+#!/bin/sh
+echo "sshd $*" >> /tmp/fake/log
+case "$1" in
+  -t) [ -z "${FAKE_SSHD_INVALID:-}" ] || { echo "/etc/ssh/sshd_config.d/00-shop.conf: bad configuration option" >&2; exit 255; } ;;
+  -T)
+    if [ -n "${FAKE_SSHD_SHADOWED:-}" ]; then
+      echo "passwordauthentication yes"
+      tr '[:upper:]' '[:lower:]' < /etc/ssh/sshd_config.d/00-shop.conf | grep -v '^passwordauthentication'
+    else
+      tr '[:upper:]' '[:lower:]' < /etc/ssh/sshd_config.d/00-shop.conf
+    fi ;;
+esac
 STUB
 # curl: the installer of k3s. It records the version it was asked for and leaves a stub k3s on the PATH.
 cat > "$bin/curl" << 'STUB'
@@ -103,7 +131,20 @@ data:
   tls.key: $KEY_MATERIAL
 YAML
 
-touched_files="/etc/apt/apt.conf.d/20auto-upgrades /etc/sysctl.d/90-shop.conf /etc/apparmor.d/shop-runc /etc/apparmor.d/disable/runc /etc/rancher/k3s/config.yaml /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf /var/lib/shop-bootstrap/sealed-secrets.pem"
+# The administrative user the script is run by through sudo, with an SSH key; and users it must refuse.
+useradd -m shopadmin
+mkdir -p /home/shopadmin/.ssh
+# A key with options in front, as sshd accepts it.
+echo "no-agent-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyOfTheTest shopadmin@test" > /home/shopadmin/.ssh/authorized_keys
+useradd -m nokey
+useradd -m emptykey
+mkdir -p /home/emptykey/.ssh
+printf '# no key here: ssh-ed25519 in a comment\n\n' > /home/emptykey/.ssh/authorized_keys
+SUDO_USER=shopadmin
+export SUDO_USER
+sshd_drop_in=/etc/ssh/sshd_config.d/00-shop.conf
+
+touched_files="$sshd_drop_in /etc/apt/apt.conf.d/20auto-upgrades /etc/sysctl.d/90-shop.conf /etc/apparmor.d/shop-runc /etc/apparmor.d/disable/runc /etc/rancher/k3s/config.yaml /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-shop.conf /var/lib/shop-bootstrap/sealed-secrets.pem"
 clean_system() {
   for file in $touched_files; do rm -f "$file"; done
   rm -f "$fake/log" "$fake/state/"* "$bin/k3s"
@@ -146,6 +187,20 @@ for san in 'a b' 'x;rm -rf /' "\$(id)" '"quoted"'; do
 if   [ "$status" -eq 2 ] && nothing_changed; then ok "TLS_SAN '$san' is refused, nothing changed"; else fail "tls san" "'$san' status $status"; fi
 done
 
+for user in "" root nokey emptykey no-such-user; do
+  SUDO_USER="$user" run "$payload"
+  if [ "$status" -eq 2 ] && nothing_changed; then ok "run by '$user' (root itself, or a user without an SSH key) is refused, nothing changed"; else
+    fail "admin user" "'$user' status $status: $(cat "$fake/out")"; fi
+done
+(unset SUDO_USER; K3S_VERSION="$k3s_version" sh "$script" "$payload" > "$fake/out" 2>&1)
+status=$?
+if [ "$status" -eq 2 ] && grep -q 'not as root' "$fake/out" && nothing_changed; then ok "run as root without sudo is refused, nothing changed"; else fail "no sudo" "status $status: $(cat "$fake/out")"; fi
+
+for sources in '203.0.113.7;id' "\$(id)" 'office' '0.0.0.0/0' '0.0.0.0/00' '::/0' '203.0.113.7 0.0.0.0/0' '203.0.113.0/24/8' '/24'; do
+  API_ALLOW_FROM="$sources" run "$payload"
+  if [ "$status" -eq 2 ] && nothing_changed; then ok "API_ALLOW_FROM '$sources' is refused, nothing changed"; else fail "api allow from" "'$sources' status $status: $(cat "$fake/out")"; fi
+done
+
 run "$fake/does-not-exist"
 if [ "$status" -eq 2 ] && nothing_changed; then ok "a missing payload is refused, nothing changed"; else fail "payload" "status $status"; fi
 run
@@ -164,7 +219,11 @@ if [ "$status" -eq 2 ] && nothing_changed; then ok "a key backup without the lab
 # --- the first run -----------------------------------------------------------------------------------------------
 
 clean_system
-TLS_SAN=203.0.113.7 run "$payload"
+# What a server prepared by the previous version has: the API of k3s open to every address, and to an address that is no
+# longer on the list.
+printf '%s\n' "allow 6443/tcp" "allow from 198.51.100.1 to any port 6443 proto tcp" > "$fake/state/ufw-added"
+API_ALLOW="203.0.113.50 2001:db8:1::/48"
+API_ALLOW_FROM="$API_ALLOW" TLS_SAN=203.0.113.7 run "$payload"
 log="$(cat "$fake/log")"
 if ! grep -q '^systemctl restart k3s' "$fake/log"; then ok "the first run does not restart a freshly installed k3s"; else fail "first restart" "$(grep systemctl "$fake/log")"; fi
 if [ "$(grep -c '^systemctl restart systemd-journald$' "$fake/log")" -eq 1 ]; then ok "the first run restarts journald once for its new config"; else fail "journald restart" "$(grep systemctl "$fake/log")"; fi
@@ -175,9 +234,12 @@ if grep -qxF 'profile runc /{usr/bin,usr/sbin,var/lib/rancher/k3s/data/*/bin}/ru
   && [ "$(readlink /etc/apparmor.d/disable/runc)" = /etc/apparmor.d/runc ] && grep -qx 'apparmor_parser -r /etc/apparmor.d/shop-runc' "$fake/log" \
   && [ "$(grep -n -e '^apparmor_parser' -e '^installer ' "$fake/log" | head -n 1 | cut -d: -f2 | cut -d' ' -f1)" = apparmor_parser ]; then ok "one profile named runc covers the runc of k3s, Ubuntu's is disabled, loaded before k3s is installed"; else fail "apparmor" "$(cat /etc/apparmor.d/shop-runc 2>&1; ls -l /etc/apparmor.d/disable 2>&1; grep -e apparmor -e installer "$fake/log")"; fi
 rules="$(cat "$fake/state/ufw-rules")"
-for rule in "default deny incoming" "allow 22/tcp" "allow 6443/tcp" "--force enable"; do
+for rule in "default deny incoming" "allow 22/tcp" "allow from 203.0.113.50 to any port 6443 proto tcp" "allow from 2001:db8:1::/48 to any port 6443 proto tcp" "--force enable"; do
 if   printf '%s\n' "$rules" | grep -qxF -- "$rule"; then ok "ufw: $rule"; else fail "ufw" "no '$rule' in: $rules"; fi
 done
+if [ "$(printf '%s\n' "$rules" | grep -c 6443)" -eq 2 ]; then ok "ufw: the API of k3s is open only to the listed addresses (the rule for every address and the rule of an address off the list are removed)"; else fail "ufw 6443" "$rules"; fi
+if [ "$(cat "$sshd_drop_in")" = "$(printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nPubkeyAuthentication yes')" ]; then ok "sshd takes keys only and no login of root (the drop-in read before the others)"; else fail "sshd drop-in" "$(cat "$sshd_drop_in" 2>&1)"; fi
+if [ "$(grep -e '^sshd ' -e '^systemctl reload-or-restart ssh$' "$fake/log" | tr '\n' ';')" = "sshd -t;sshd -T;systemctl reload-or-restart ssh;" ]; then ok "sshd reloads once, after its config was checked and read back"; else fail "sshd reload" "$(grep -e sshd -e 'systemctl' "$fake/log")"; fi
 if printf '%s\n' "$rules" | grep -Eq 'allow (80|443)(/tcp)?$'; then fail "ufw" "ports 80 or 443 are opened"; else ok "ufw does not open 80 and 443 (Cloudflare and the ipAllowList guard them)"; fi
 if grep -q 'tls-san:' /etc/rancher/k3s/config.yaml && grep -q '^  - 203.0.113.7$' /etc/rancher/k3s/config.yaml; then ok "k3s config has the address of the server in tls-san"; else fail "tls-san" "$(cat /etc/rancher/k3s/config.yaml)"; fi
 if ! grep -q 'kubelet-arg' /etc/rancher/k3s/config.yaml; then ok "k3s config does not read the kubelet with kubelet-arg"; else fail "kubelet-arg" "$(cat /etc/rancher/k3s/config.yaml)"; fi
@@ -195,8 +257,9 @@ first_applied="$(printf '%s\n' "$log" | grep '^applied ')"
 # --- the second run: nothing breaks, nothing is done twice -------------------------------------------------------
 
 : > "$fake/log"
-TLS_SAN=203.0.113.7 run "$payload"
+API_ALLOW_FROM="$API_ALLOW" TLS_SAN=203.0.113.7 run "$payload"
 log2="$(cat "$fake/log")"
+if ! grep -q -e '^sshd ' -e '^systemctl reload-or-restart ssh$' "$fake/log"; then ok "the second run leaves sshd alone"; else fail "sshd again" "$(grep -e sshd -e systemctl "$fake/log")"; fi
 if [ "$status" -eq 0 ]; then ok "the second run ends with exit 0"; else fail "second run" "status $status: $(tail -n 15 "$fake/out")"; fi
 if [ "$(fingerprint)" = "$first" ]; then ok "the second run leaves the files and the firewall rules as they were"; else fail "idempotent" "the state changed"; fi
 if printf '%s\n' "$log2" | grep -q '^installer '; then fail "reinstall" "k3s was installed again"; else ok "the second run does not install k3s again"; fi
@@ -212,6 +275,26 @@ if [ "$(grep -c '^systemctl restart k3s$' "$fake/log")" -eq 1 ]; then ok "a chan
 : > "$fake/log"
 TLS_SAN=198.51.100.9 run "$payload"
 if ! grep -q '^systemctl' "$fake/log"; then ok "an unchanged k3s config does not restart k3s"; else fail "restart again" "$(grep systemctl "$fake/log")"; fi
+
+# --- no API_ALLOW_FROM: the API of k3s is closed to the internet ---------------------------------------------------
+
+TLS_SAN=198.51.100.9 run "$payload"
+if [ "$status" -eq 0 ] && ! grep -q 6443 "$fake/state/ufw-rules" && grep -qxF "allow 22/tcp" "$fake/state/ufw-rules"; then ok "without API_ALLOW_FROM no rule opens 6443, SSH stays open"; else fail "closed api" "status $status: $(cat "$fake/state/ufw-rules")"; fi
+
+# --- a config sshd refuses, or one without effect, is taken back and sshd is not reloaded --------------------------
+
+for case in FAKE_SSHD_INVALID FAKE_SSHD_SHADOWED; do
+  clean_system
+  env "$case=1" K3S_VERSION="$k3s_version" sh "$script" "$payload" > "$fake/out" 2>&1
+  status=$?
+  if [ "$status" -eq 1 ] && [ ! -e "$sshd_drop_in" ] && ! grep -q '^systemctl reload-or-restart ssh$' "$fake/log" && ! grep -q '^installer ' "$fake/log" \
+    && grep -q 'the previous config of sshd is back' "$fake/out"; then ok "$case: exit 1, the drop-in is removed, sshd is not reloaded, nothing later runs"; else
+    fail "$case" "status $status: $(tail -n 3 "$fake/out")"; fi
+done
+clean_system
+printf 'PasswordAuthentication no\n' > "$sshd_drop_in"
+FAKE_SSHD_INVALID=1 run "$payload"
+if [ "$status" -eq 1 ] && [ "$(cat "$sshd_drop_in")" = "PasswordAuthentication no" ]; then ok "a refused config puts the previous drop-in back"; else fail "sshd restore" "status $status: $(cat "$sshd_drop_in" 2>&1)"; fi
 
 # --- the key from the backup -------------------------------------------------------------------------------------
 

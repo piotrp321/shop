@@ -85,7 +85,7 @@ pytaj o każdą drogę:
 - Sekrety: compose `infra/scripts/init-env.sh` i `.env.local`, klaster Sealed Secrets. Kontener dostaje tylko klucze,
   których używa (`shop.secretEnv` w `_helpers.tpl`, `infra/k8s/tests/test_secrets.py`; SA-05): nowy klucz do zestawu
   kontenera. Zestaw `api` jest wspólny dla API, workerów i Jobów. Każdy pod ma domyślną odmowę ruchu, a dozwolone
-  przepływy to wiersze tabeli w `network-policies.yaml` (SA-06); Redis sesji i cache mają osobne hasła, a Elasticsearch
+  przepływy to wiersze tabeli w `network-policies.yaml` (SA-06); Redis ma osobnych użytkowników ACL dla API (`api:*`) i sklepu (sesje), RabbitMQ użytkownika bez tagu `administrator`, Garage osobny klucz tylko do odczytu zdjęć dla imgproxy (`docs/features/deploy-ops/spec.md`, „Sieć klastra”), a Elasticsearch
   wymaga uwierzytelnienia (konta `shop`, `exporter`, `elastic`).
 - Fronty są publiczne (`/config.js`, DSN Sentry, bundle). Tokeny sklepu tylko w sesji w Redisie, panelu tylko w pamięci.
   Sekret w `NEXT_PUBLIC_*` albo `VITE_*` to wyciek.
