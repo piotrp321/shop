@@ -17,7 +17,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 
 ## Decyzje użytkownika
 
-- Alerty: `OrderExpiryFailed`, zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
+- Alerty: `OrderExpiryFailed`, `CronJobFailed` (pozostałe CronJoby uruchamiane harmonogramem), zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
   (Deploymenty i StatefulSety w `shop`, w tym Redis, niedostępne repliki albo brak workloadu przez 10 minut); nieudana
   migracja, odsetek 5xx API i pamięć Redisa: `docs/features/ops-guards/spec.md`. Alerty
   z treści logów są poza zakresem. Planowane prace: ręczne wyciszenie w Grafana Cloud według runbooka, bez automatycznego
@@ -110,6 +110,11 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     z warunkiem `Failed`, nowszy niż ostatni sukces tego CronJoba; po nieudanym podzie, po którym ponowienie się udało,
     alert nie odpala; jedna instancja alertu bez względu na liczbę nieudanych Jobów (agregacja bez `job_name`); gaśnie po
     następnym udanym Jobie;
+  - `CronJobFailed` (`warning`, grupa `shop-orders`): to samo dla pozostałych CronJobów uruchamianych harmonogramem
+    (`sitemap-generate`, `cart-purge-expired`, `transfers-purge`), jedna instancja na CronJob (etykieta `cronjob`).
+    Zdrowie tych CronJobów w Argo CD jest zawsze `Healthy` (nieudany przebieg nie blokuje wdrożenia,
+    `docs/features/deploy/spec.md`), więc awarię widać tylko tu; to samo dotyczy `order-expiry` i `OrderExpiryFailed`. Zawieszone CronJoby (`demo-data`, `reindex`, `load`)
+    uruchamia operator, a wynik podaje ich cel `make`;
   - `NodeDiskFull`: system plików węzła (node-exporter, `node_filesystem_avail_bytes` i `node_filesystem_size_bytes`,
     bez systemów tymczasowych) zajęty w ponad 85% przez 10 min;
   - `ClusterSilent`: brak metryk z klastra przez 15 min (`absent` metryki, którą kube-state-metrics wysyła zawsze, np.
@@ -237,7 +242,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   `WorkloadNotReady`, na czas prac z zapasem); po pracach sprawdza, że wyciszenie wygasło albo je usuwa.
 - **zgoda użytkownika**: scenariusz utraty serwera: nowy VPS, `bootstrap` z kopią klucza Sealed Secrets, wdrożenie
   i `generate` (dane demo odtwarza generator).
-- Eksploatacja: reakcja na `OrderExpiryFailed` (log Joba przez `status`, ponowienie Jobem z CronJoba).
+- Eksploatacja: reakcja na `OrderExpiryFailed` i `CronJobFailed` (log Joba przez `status`, ponowienie Jobem z CronJoba).
 
 ## Scenariusze błędów
 
@@ -245,6 +250,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 |---|---|
 | Serwer albo Alloy nie żyje | metryk brak, `ClusterSilent` po 15 min |
 | Dysk węzła zajęty w ponad 85% przez 10 min | `NodeDiskFull` |
+| Nieudany przebieg CronJoba `sitemap-generate`, `cart-purge-expired` albo `transfers-purge` bez późniejszego sukcesu | `CronJobFailed`; synchronizacja Argo CD trwa dalej |
 | Transakcja Postgresa otwarta ponad 60 min (zapytanie utknęło) | `PostgresTransactionTooLong` |
 | Redis, API albo inny workload `shop` niegotowy albo usunięty przez 10 min | `WorkloadNotReady` |
 | Planowane prace | alerty wyciszone ręcznie w Grafana Cloud (runbook) |
@@ -256,8 +262,8 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 ## Kryteria akceptacji
 
 1. `make -C infra/k8s check` przechodzi z nowymi testami.
-2. `promtool test rules`: każdy z czterech alertów odpala w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty
-   `OrderExpiryFailed` milczy przy udanym ponowieniu i po powrocie do zdrowia; `WorkloadNotReady` odpala przy niedostępnej replice
+2. `promtool test rules`: każdy alert odpala w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty
+   `OrderExpiryFailed` i `CronJobFailed` milczą przy udanym ponowieniu i po powrocie do zdrowia; `WorkloadNotReady` odpala przy niedostępnej replice
    i brakującym workloadzie, a milczy przy krótkiej niedostępności, zeskalowaniu do zera i ciszy klastra; reguła ma
    `absent` dla każdego Deploymentu i StatefulSetu z renderu `prod`.
 3. Test filtrowania logów (O7): żadna podłożona wartość (hasło, token, JWT, nagłówek `Authorization`, ciasteczko,

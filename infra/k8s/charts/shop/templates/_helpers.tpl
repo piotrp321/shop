@@ -159,7 +159,7 @@ after its first container starts; until then it rejects the pod's connections, w
 <server>-ingress and <client>-egress policy of network-policies.yaml, and default-deny, which selects every pod). The
 containers of a pod share
 its address: once a TCP connection from this container to each service succeeds, the pod is admitted and the next containers'
-connections pass. Each service is tried every 0.2 s up to 60 s after the start; then the container, and so the pod, fails with
+connections pass. Each service is tried every 0.2 s up to 180 s after the start; then the container, and so the pod, fails with
 the service it could not reach. The script is files/scripts/network-ready.sh (the Jobs of scripts/measure.sh run the same file),
 its arguments the host:port targets. The image is the alpine of the chart (busybox nc), the one of shop.wait, whatever the image of
 the Job. Parameters: root, services (logical names of the table below; the port is one that the Service of that name exposes,
