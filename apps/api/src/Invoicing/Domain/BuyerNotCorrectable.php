@@ -16,6 +16,11 @@ final class BuyerNotCorrectable extends \DomainException implements InvalidInput
         return new self('Dane osobowe nabywcy zostały usunięte, więc nie można ich skorygować.');
     }
 
+    public static function unchanged(): self
+    {
+        return new self('Dane nabywcy są takie same jak na fakturze, więc korekta niczego by nie zmieniła.');
+    }
+
     public static function nipAfterReturn(): self
     {
         return new self('Po zwrocie zamówienia nie można zmienić NIP nabywcy.');
