@@ -43,9 +43,14 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
   nie da się podrobić, bo `ipAllowList` wpuszcza do originu wyłącznie Cloudflare, a Cloudflare nadpisuje ten nagłówek
   (render chartu odrzuca nagłówek bez `ipAllowList`); bez `clientIpHeader` adres połączenia. BFF woła Keycloaka adresem
   wewnętrznym, więc limit dotyczy wyłącznie przeglądarek. Compose nie ma ingressu i limitu.
-- **D2 (SA-24) blokada kont:** `bruteForceProtected: false` w obu realmach: Keycloak nie blokuje kont, więc nie da się
-  zablokować cudzego konta; jedyną ochroną przed zgadywaniem jest limit D1 (kompromis przyjęty świadomie przez
-  właściciela). Limit Traefika liczy pełny adres z `CF-Connecting-IP`: klient z siecią IPv6 /64 ma
+- **D2 (SA-24) blokada kont:** czasowa, w obu realmach (`bruteForceProtected: true`, `permanentLockout: false`), obok
+  limitu D1, który zostaje bez zmian. Po 10 kolejnych błędnych hasłach (`failureFactor`) Keycloak odrzuca logowanie
+  na to konto przez minutę, a każda następna dziesiątka wydłuża blokadę o minutę (`bruteForceStrategy: MULTIPLE`,
+  `waitIncrementSeconds: 60`), najwyżej do 15 minut (`maxFailureWaitSeconds: 900`). Licznik zeruje udane logowanie
+  albo godzina bez błędu (`maxDeltaTimeSeconds: 3600`). Blokada mija sama i nikt jej nie zdejmuje ręcznie; konta nie
+  da się zablokować na stałe, a cudze konto najwyżej na czas trwania zgadywania (kompromis przyjęty przez
+  właściciela: zgadywanie jednego hasła z wielu adresów, którego limit D1 nie widzi, zostaje ograniczone do 10 prób
+  na okno blokady). Zablokowane konto dostaje ten sam komunikat co błędne hasło. Limit Traefika liczy pełny adres z `CF-Connecting-IP`: klient z siecią IPv6 /64 ma
   osobny kubełek na każdy adres, więc dla IPv6 limit D1 nie ogranicza zgadywania. Traefik grupuje po prefiksie
   (`ipStrategy.ipv6Subnet`) tylko adres z `X-Forwarded-For` albo połączenia, nie z nagłówka `requestHeaderName`;
   wymagałoby to zaufania nagłówkom Cloudflare w punkcie wejścia Traefika k3s (`forwardedHeaders.trustedIPs`), a błąd
