@@ -151,6 +151,8 @@ class RealmSettingsTest(unittest.TestCase):
                     "passwordPolicy": json.loads((REALMS / "shop.json").read_text())["passwordPolicy"],
                     "loginTheme": "worf-store",
                     "displayName": "Worf",
+                    # The lifespan of the verification link (docs/features/deploy/spec.md, D9).
+                    "attributes": json.loads((REALMS / "shop.json").read_text())["attributes"],
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
                 }
                 | self.security_settings("shop"),
