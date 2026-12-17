@@ -243,6 +243,10 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   z `image.requireDigests: true` (obrazy wydania) też kończy render błędem.
 - CronJob `cart:purge-expired` (co godzinę, `concurrencyPolicy: Forbid`, strefa `Europe/Warsaw`).
 - CronJob `demo-data` (profile `prod`, `ci` i `load`; `demoData.enabled`): zawieszony (`suspend: true`), jego Job zastępuje
+- Limity CronJobów uruchamianych harmonogramem (`order-expiry`, `sitemap-generate`, `cart-purge-expired`,
+  `transfers-purge`): `Forbid`, `startingDeadlineSeconds` (przebieg spóźniony ponad limit czeka na następny termin),
+  `backoffLimit: 1` (jedno ponowienie; każdy przebieg jest bezpieczny do powtórzenia) i `activeDeadlineSeconds`
+  kończący zawieszony przebieg. Wartości i ich test: `tests/test_jobs.py` (`ScheduledCronJobLimitsTest`).
   dane sklepu danymi profilu generatora albo seedem, więc sam się nie uruchamia, a skrypt `files/scripts/demo-data.sh`
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
   `make -C infra/k8s generate PROFILE=<profil>` po zgodzie użytkownika (dowolny profil z `profiles.yaml`, bez wdrożenia);

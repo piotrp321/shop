@@ -18,13 +18,17 @@ spec:
   schedule: {{ .Values.sitemapGenerate.schedule | quote }}
   timeZone: {{ .Values.sitemapGenerate.timeZone | quote }}
   concurrencyPolicy: Forbid
+  # A run missed by more than ten minutes waits for the next hour.
+  startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
-      # The next run is an hour away: no retry of the Job. The deadline is far above the run (seconds, minutes under load).
-      backoffLimit: 0
+      # One retry: a run writes the chunks first and the index last, so a repeated run only writes them again, and the old index
+      # is served until the new one is written. The deadline covers both attempts (a run takes about four minutes at 10 million
+      # products).
+      backoffLimit: 1
       activeDeadlineSeconds: 1800
       template:
         metadata:
