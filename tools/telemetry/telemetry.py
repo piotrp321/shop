@@ -20,14 +20,16 @@ the point is not there in time (the line says which address and what does not an
 
 session: the command that runs when a session ends (the target `make session-end` of the repository); it needs no
 stack. The session is CLAUDE_CODE_SESSION_ID (or --session), its transcript is ~/.claude/projects/*/<id>.jsonl. The
-epic is <name> of the last branch `epic/<name>` of the transcript (gitBranch); every other branch (claude/*, fix/*,
-main, develop, promote/*, a detached HEAD) gives none, and the session has no epic. Writes sessions/<id>.json in the
-shop-metrics state directory (epic, and counted from the transcript and its subagent transcripts: the tokens by model
-and source, the first and last message time and the active time, the sum of the gaps between consecutive entries not
-longer than 10 minutes; the exporter of the stack shows them as ash_session_epic and ash_session_transcript_*, so the
-dashboard "ASH: sesje" has the session under its epic, or under "bez epiku", even when the telemetry lacks it), writes
-the same file (the epic by the same rule, only for sessions of this repository) for the sessions of the last 45 days
-that have none or whose file is older than the transcript, and prints one line. It does not read Grafana: the dashboard
+epic is the work the session is counted under, from the branches of the transcript (gitBranch): <name> of the last
+branch `epic/<name>`; without one the name of the last other work branch (fix/*, chore/*, docs/*); without one the
+branch of the session itself (claude/*). main, develop, promote/*, sync/* and a detached HEAD name no work. Writes
+sessions/<id>.json in the shop-metrics state directory (epic, and from the transcript and its subagent transcripts:
+the project, the name of the directory the session started in without the worktree part; the tokens by model and
+source; the first and last message time; the active time, the sum of the gaps between consecutive entries not longer
+than 10 minutes; the number of compactions; the exporter of the stack shows them as ash_session_epic and
+ash_session_transcript_*, so the dashboard "ASH: sesje" has the session under its project and epic even when the
+telemetry lacks it), writes the same file for the sessions of the last 45 days that have none, whose file is older
+than the transcript or lacks a value written now, and prints one line. It does not read Grafana: the dashboard
 shows the consistency of the tokens with the transcript itself. The active-time counter of the client is not read: it
 adds the time the computer slept.
 
@@ -41,7 +43,6 @@ import math
 import os
 import random
 import re
-import subprocess
 import sys
 import tempfile
 import time
@@ -174,6 +175,8 @@ class _Parser(argparse.ArgumentParser):
 SESSION_ID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 EPIC_NAME = r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}'
 EPIC_BRANCH = re.compile('epic/(' + EPIC_NAME + ')')   # matched whole (fullmatch: `$` also matches before a newline)
+WORK_BRANCH = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')
+TRUNK = re.compile(r'main|develop|HEAD|(promote|sync)/.*')   # a branch that names no work of a session
 BACKFILL_DAYS = 45
 IDLE_GAP = 600          # a longer gap between transcript entries is a wait, not work (a foreground command ends by then)
 TOKEN_TYPES = (('input', 'input_tokens'), ('output', 'output_tokens'), ('cache_read', 'cache_read_input_tokens'),
@@ -188,26 +191,19 @@ def projects_dir():
     return os.path.expanduser('~/.claude/projects')
 
 
-def repo_project():
-    """The transcript directory of this repository in ~/.claude/projects: the path of its main checkout with every
-    character but letters and digits as `-`. The directories of its worktrees and of the checkouts beside it
-    (`<repository>-<name>`) start with it. Git names the main checkout (the parent of the common directory), so the
-    script gives the same name from every worktree; without git it is the checkout of the script."""
-    here = os.path.dirname(os.path.realpath(__file__))
-    try:
-        root = os.path.dirname(subprocess.run(
-            ['git', '-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-            capture_output=True, text=True, check=True, timeout=10).stdout.strip())
-    except (OSError, subprocess.SubprocessError):
-        root = ''
-    root = root or os.path.dirname(os.path.dirname(here)).split('/.claude/worktrees/', 1)[0]
-    return re.sub(r'[^A-Za-z0-9]', '-', root)
+def branch_rank(branch):
+    """How well a branch names the work of a session: 3 `epic/<name>`, 2 another work branch, 1 the branch of the
+    session itself (`claude/*`), 0 a trunk, a promotion candidate, a detached HEAD and anything that is no branch name."""
+    if not isinstance(branch, str) or not WORK_BRANCH.fullmatch(branch) or TRUNK.fullmatch(branch):
+        return 0
+    return 3 if EPIC_BRANCH.fullmatch(branch) else 1 if branch.startswith('claude/') else 2
 
 
 def branch_epic(branch):
-    """The epic of a branch: <name> of `epic/<name>`; None for every other branch and for a non-string."""
+    """The epic of a session by its branch: <name> of `epic/<name>`, the whole name of another branch that names work,
+    None for a branch that names none."""
     match = EPIC_BRANCH.fullmatch(branch) if isinstance(branch, str) else None
-    return match.group(1) if match else None
+    return match.group(1) if match else branch if branch_rank(branch) else None
 
 
 def transcript_path(session_id):
@@ -222,10 +218,12 @@ def _parse_time(text):
 
 def summarize(path):
     """What the transcript (and its subagent transcripts) say about the session: first and last message time, the
-    active time (the sum of the gaps between consecutive entries of all these files not longer than IDLE_GAP), the last
-    `epic/*` branch of the main transcript and the tokens by model and source (main, subagent). A message is counted
-    once (a streamed message is written several times with the same id)."""
-    seen, first, last, times, branch = {}, None, None, [], None
+    active time (the sum of the gaps between consecutive entries of all these files not longer than IDLE_GAP), the
+    tokens by model and source (main, subagent) and, from the main transcript, the branch that names the work best
+    (branch_rank; the last one of the best rank), the project (the directory of the first entry without the worktree
+    part) and the number of compactions. A message is counted once (a streamed message is written several times with
+    the same id)."""
+    seen, first, last, times, branch, project, compactions = {}, None, None, [], None, None, 0
     files = [(path, 'main')] + [(f, 'subagent') for f in sorted(glob.glob(path[:-len('.jsonl')] + '/subagents/*.jsonl'))]
     for file, source in files:
         with open(file, encoding='utf-8', errors='replace') as handle:
@@ -245,8 +243,12 @@ def summarize(path):
                         times.append(_parse_time(stamp))
                     except ValueError:
                         pass
-                if source == 'main' and branch_epic(entry.get('gitBranch')):
-                    branch = entry['gitBranch']
+                if source == 'main':
+                    if 0 < branch_rank(entry.get('gitBranch')) >= branch_rank(branch):
+                        branch = entry['gitBranch']
+                    if project is None and isinstance(entry.get('cwd'), str):
+                        project = os.path.basename(entry['cwd'].split('/.claude/worktrees/', 1)[0].rstrip('/')) or None
+                    compactions += entry.get('type') == 'system' and entry.get('subtype') == 'compact_boundary'
                 message = entry.get('message')
                 if entry.get('type') == 'assistant' and isinstance(message, dict) and isinstance(message.get('usage'), dict):
                     seen[(source, message.get('id') or entry.get('uuid'))] = (message.get('model') or 'unknown', message['usage'])
@@ -258,8 +260,8 @@ def summarize(path):
             cell[key] += value if isinstance(value, int) and value > 0 else 0
     times.sort()
     active = sum(later - earlier for earlier, later in zip(times, times[1:]) if later - earlier <= IDLE_GAP)
-    return {'first': first, 'last': last, 'active_seconds': int(active), 'branch': branch, 'messages': len(seen),
-            'tokens': tokens}
+    return {'first': first, 'last': last, 'active_seconds': int(active), 'branch': branch, 'project': project,
+            'compactions': compactions, 'messages': len(seen), 'tokens': tokens}
 
 
 def write_session(session_id, epic, summary):
@@ -280,11 +282,10 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file has no active time yet. The epic is always derived from the transcript (branch_epic of its last `epic/*`
-    branch), and only for a session of this repository: a branch of another project is no epic of the shop; an epic
-    written earlier is not kept. Number of files written. Time = last message, not the modification time of the file
-    (an update of the app may touch old transcripts)."""
-    count, since, repo = 0, time.time() - days * 86400, repo_project()
+    file lacks the newest value of the summary. The epic is always derived from the transcript (branch_epic of its
+    branch); an epic written earlier is not kept. Number of files written. Time = last message, not the modification
+    time of the file (an update of the app may touch old transcripts)."""
+    count, since = 0, time.time() - days * 86400
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
         session_id = os.path.basename(path)[:-len('.jsonl')]
         if not SESSION_ID.match(session_id) or os.path.getmtime(path) < since:
@@ -293,13 +294,12 @@ def backfill(days=BACKFILL_DAYS):
         try:
             with open(target, encoding='utf-8') as handle:
                 written = json.load(handle)
-            if 'active_seconds' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
+            if 'compactions' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
                 continue
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
         summary = summarize(path)
-        ours = os.path.basename(os.path.dirname(path)).startswith(repo)
-        write_session(session_id, branch_epic(summary['branch']) if ours else None, summary)
+        write_session(session_id, branch_epic(summary['branch']), summary)
         count += 1
     return count
 
@@ -319,7 +319,7 @@ def session_command(args):
     write_session(session_id, epic, summary)
     filled = backfill()
     print('telemetry: sesja %s, %s; uzupełniono pliki %d sesji' % (
-        session_id[:8], 'epik %s' % epic if epic else 'bez epiku (gałąź sesji nie jest epic/<nazwa>)', filled))
+        session_id[:8], 'epik %s' % epic if epic else 'bez epiku (sesja bez gałęzi roboczej)', filled))
     return 0
 
 
@@ -342,7 +342,7 @@ def build_parser():
     check_parser.add_argument('--endpoint', default=DEFAULT_TELEMETRY_ENDPOINT)
     check_parser.add_argument('--grafana', default=DEFAULT_GRAFANA)
     check_parser.add_argument('--timeout', type=_seconds, default=DEFAULT_TIMEOUT)
-    session_parser = commands.add_parser('session', help='write the file of this session (epic from its epic/* branch)')
+    session_parser = commands.add_parser('session', help='write the file of this session (epic from its branch)')
     session_parser.add_argument('--session', help='default: CLAUDE_CODE_SESSION_ID of the running session')
     return parser
 

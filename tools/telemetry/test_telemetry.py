@@ -237,8 +237,6 @@ class SessionTest(unittest.TestCase):
         original = telemetry.projects_dir
         telemetry.projects_dir = lambda: os.path.join(self.home.name, 'projects')
         self.addCleanup(setattr, telemetry, 'projects_dir', original)
-        self.addCleanup(setattr, telemetry, 'repo_project', telemetry.repo_project)
-        telemetry.repo_project = lambda: '-x-shop'
 
     def transcript(self, project, lines, session=None, sub=None):
         directory = os.path.join(self.home.name, 'projects', project)
@@ -253,31 +251,53 @@ class SessionTest(unittest.TestCase):
         return path
 
     @staticmethod
-    def message(mid, model, output, stamp='2026-12-09T10:00:00.000Z', branch=None):
+    def message(mid, model, output, stamp='2026-12-09T10:00:00.000Z', branch=None, cwd=None):
         usage = {'input_tokens': 1, 'output_tokens': output, 'cache_read_input_tokens': 10, 'cache_creation_input_tokens': 2}
         entry = {'type': 'assistant', 'timestamp': stamp, 'message': {'id': mid, 'model': model, 'usage': usage}}
-        return dict(entry, gitBranch=branch) if branch else entry
+        entry.update({key: value for key, value in (('gitBranch', branch), ('cwd', cwd)) if value})
+        return entry
 
-    def test_only_an_epic_branch_gives_an_epic(self):
+    def test_the_epic_of_a_branch_is_the_epic_name_or_the_name_of_another_work_branch(self):
         cases = (('epic/wishlist', 'wishlist'), ('epic/csv-transfer.2', 'csv-transfer.2'),
-                 ('claude/wishlist-a1b2c3', None), ('fix/x', None), ('sync/2026-12-10', None), ('docs/x', None),
-                 ('dependabot/npm/x', None), ('main', None), ('develop', None), ('promote/2026-12-10', None),
-                 ('HEAD', None), ('epic/', None), ('epic/bad name', None), ('epic/a/b', None), ('epic/x\n', None),
-                 ('', None), (None, None), (5, None))
+                 ('claude/wishlist-a1b2c3', 'claude/wishlist-a1b2c3'), ('fix/x', 'fix/x'), ('docs/x', 'docs/x'),
+                 ('dependabot/npm/x', 'dependabot/npm/x'), ('sync/2026-12-10', None), ('main', None), ('develop', None),
+                 ('promote/2026-12-10', None), ('HEAD', None), ('epic/bad name', None), ('epic/x\n', None),
+                 ('fix/"quoted"', None), ('x' * 101, None), ('', None), (None, None), (5, None))
         for branch, epic in cases:
             with self.subTest(branch=branch):
                 self.assertEqual(telemetry.branch_epic(branch), epic)
 
-    def test_summary_has_the_last_epic_branch_and_the_time_without_long_gaps(self):
+    def test_summary_has_the_branch_that_names_the_work_best_and_the_time_without_long_gaps(self):
         path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-09T10:00:00.000Z', 'claude/first-aaaaaa'),
                                      self.message('b', 'm', 1, '2026-12-09T10:10:00.000Z', 'epic/second'),
+                                     self.message('e', 'm', 1, '2026-12-09T10:10:00.000Z', 'fix/after-the-epic'),
                                      self.message('c', 'm', 1, '2026-12-09T12:00:00.000Z', 'develop')],
                                sub=[self.message('d', 'n', 1, '2026-12-09T12:04:00.000Z', 'epic/of-the-subagent')])
         summary = telemetry.summarize(path)
-        self.assertEqual(summary['branch'], 'epic/second')   # claude/* and develop are no epic branches
+        self.assertEqual(summary['branch'], 'epic/second')   # an epic branch wins, also over a later work branch
         self.assertEqual(summary['active_seconds'], 600 + 240)   # the gap of 110 minutes is a wait
-        other = self.transcript('q', [self.message('a', 'm', 1, branch='claude/x-aaaaaa')], session='2123abcd-0123-4abc-8def-0123456789ab')
-        self.assertIsNone(telemetry.summarize(other)['branch'])
+
+        def branch_of(*branches):
+            lines = [self.message(str(n), 'm', 1, branch=branch) for n, branch in enumerate(branches)]
+            return telemetry.summarize(self.transcript('q', lines, session='2123abcd-0123-4abc-8def-0123456789ab'))['branch']
+
+        self.assertEqual(branch_of('claude/x-aaaaaa', 'fix/one', 'fix/two', 'sync/2026-12-10', 'HEAD'), 'fix/two')
+        self.assertEqual(branch_of('fix/one', 'claude/x-aaaaaa'), 'fix/one')   # the session branch only without another
+        self.assertEqual(branch_of('develop', 'claude/x-aaaaaa', 'main'), 'claude/x-aaaaaa')
+        self.assertIsNone(branch_of('main', 'develop', 'HEAD'))
+
+    def test_summary_has_the_project_of_the_first_directory_and_the_compactions_of_the_main_transcript(self):
+        boundary = {'type': 'system', 'subtype': 'compact_boundary', 'timestamp': '2026-12-09T10:05:00.000Z'}
+        path = self.transcript('p', [self.message('a', 'm', 1, cwd='/x/shop/.claude/worktrees/task-aaaaaa'), boundary,
+                                     self.message('b', 'm', 1, cwd='/x/other'), boundary,
+                                     {'type': 'system', 'subtype': 'informational', 'timestamp': '2026-12-09T10:06:00.000Z'}],
+                               sub=[self.message('c', 'n', 1, cwd='/x/sub'), boundary])
+        summary = telemetry.summarize(path)
+        self.assertEqual((summary['project'], summary['compactions']), ('shop', 2))
+        other = self.transcript('q', [self.message('a', 'm', 1, cwd='/x/harmony/App/')], session='2123abcd-0123-4abc-8def-0123456789ab')
+        self.assertEqual(telemetry.summarize(other)['project'], 'App')
+        none = self.transcript('r', [self.message('a', 'm', 1)], session='3123abcd-0123-4abc-8def-0123456789ab')
+        self.assertEqual((telemetry.summarize(none)['project'], telemetry.summarize(none)['compactions']), (None, 0))
 
     def test_summary_counts_a_streamed_message_once_and_separates_subagents(self):
         path = self.transcript('p', [self.message('a', 'm', 5), self.message('a', 'm', 5, '2026-12-09T10:00:05.000Z'),
@@ -303,28 +323,29 @@ class SessionTest(unittest.TestCase):
         old = self.transcript('-x-shop', [self.message('a', 'm', 1)], session='1123abcd-0123-4abc-8def-0123456789ab')
         os.utime(old, (1, 1))
         self.assertEqual(telemetry.backfill(), 0)
-        with open(target, 'w') as handle:   # a file without active time, newer than its transcript
-            json.dump({'session_id': self.ID, 'epic': 'csv-transfer', 'transcript': {'first': None, 'last': None}}, handle)
+        with open(target, 'w') as handle:   # a file of an earlier version of the summary, newer than its transcript
+            json.dump({'session_id': self.ID, 'epic': 'csv-transfer',
+                       'transcript': {'first': None, 'last': None, 'active_seconds': 0}}, handle)
         os.utime(target, (time.time() + 10, time.time() + 10))
         self.assertEqual(telemetry.backfill(), 1)
-        self.assertEqual(self.state_file()['transcript']['active_seconds'], 0)
+        self.assertEqual(self.state_file()['transcript']['compactions'], 0)
 
-    def test_backfill_gives_no_epic_for_a_branch_that_is_not_an_epic_branch_or_a_worktree_name(self):
-        self.transcript('-x-shop--claude-worktrees-other-task-aaaaaa', [self.message('a', 'm', 1, branch='claude/other-task-aaaaaa')])
+    def test_backfill_gives_no_epic_to_a_session_without_a_work_branch(self):
+        self.transcript('-x-shop', [self.message('a', 'm', 1, branch='develop')])
         self.assertEqual(telemetry.backfill(), 1)
         self.assertIsNone(self.state_file()['epic'])
 
     def test_backfill_replaces_a_stored_epic_that_the_rule_no_longer_gives(self):
-        path = self.transcript('-x-shop', [self.message('a', 'm', 1, branch='claude/task-aaaaaa')])
+        path = self.transcript('-x-shop', [self.message('a', 'm', 1, branch='fix/task')])
         telemetry.write_session(self.ID, 'manual', telemetry.summarize(path))
         os.utime(path, (time.time() + 5, time.time() + 5))   # the transcript changed: the file is refreshed
         self.assertEqual(telemetry.backfill(), 1)
-        self.assertIsNone(self.state_file()['epic'])
+        self.assertEqual(self.state_file()['epic'], 'fix/task')
 
-    def test_backfill_gives_no_epic_to_a_session_of_another_project(self):
-        self.transcript('-x-other', [self.message('a', 'm', 1, branch='epic/not-ours')])
+    def test_backfill_writes_the_sessions_of_every_project_with_their_project(self):
+        self.transcript('-x-other', [self.message('a', 'm', 1, branch='epic/theirs', cwd='/x/other')])
         self.assertEqual(telemetry.backfill(), 1)
-        self.assertIsNone(self.state_file()['epic'])
+        self.assertEqual((self.state_file()['epic'], self.state_file()['transcript']['project']), ('theirs', 'other'))
 
     def test_writes_leave_no_temporary_files(self):
         path = self.transcript('p', [self.message('a', 'm', 1)])
@@ -359,15 +380,15 @@ class SessionCliTest(unittest.TestCase):
             return json.load(handle)
 
     def test_a_session_on_an_epic_branch_has_the_epic_and_one_line_on_stdout(self):
-        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        self.transcript('-x-shop', 'epic/wishlist')
         code, out, err = self.run_session()
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(out, 'telemetry: sesja 0123abcd, epik wishlist; uzupełniono pliki 0 sesji\n')
         self.assertEqual(self.written()['epic'], 'wishlist')
         self.assertEqual(self.written()['transcript']['tokens']['m']['main']['output'], 3)
 
-    def test_a_session_without_an_epic_branch_has_a_null_epic_and_exit_0(self):
-        self.transcript(telemetry.repo_project(), 'claude/wishlist-a1b2c3')
+    def test_a_session_without_a_work_branch_has_a_null_epic_and_exit_0(self):
+        self.transcript('-x-shop', 'develop')
         code, out, err = self.run_session()
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(len(out.strip().splitlines()), 1, out)
@@ -375,14 +396,14 @@ class SessionCliTest(unittest.TestCase):
         self.assertIsNone(self.written()['epic'])
 
     def test_the_backfill_count_is_in_the_line(self):
-        self.transcript(telemetry.repo_project(), 'epic/wishlist')
-        self.transcript(telemetry.repo_project(), 'epic/other', session='1123abcd-0123-4abc-8def-0123456789ab')
+        self.transcript('-x-shop', 'epic/wishlist')
+        self.transcript('-x-shop', 'epic/other', session='1123abcd-0123-4abc-8def-0123456789ab')
         code, out, err = self.run_session()
         self.assertEqual(code, 0, err)
         self.assertIn('uzupełniono pliki 1 sesji', out)
 
     def test_no_session_id_is_exit_1_with_one_line_on_stderr_and_no_file(self):
-        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        self.transcript('-x-shop', 'epic/wishlist')
         code, out, err = self.run_session(session=False)
         self.assertEqual((code, out), (1, ''))
         self.assertEqual(len(err.strip().splitlines()), 1, err)
@@ -397,7 +418,7 @@ class SessionCliTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.state, 'sessions')))
 
     def test_session_option_replaces_the_environment(self):
-        self.transcript(telemetry.repo_project(), 'epic/wishlist')
+        self.transcript('-x-shop', 'epic/wishlist')
         code, out, err = self.run_session('--session', self.ID, session=False)
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(self.written()['epic'], 'wishlist')

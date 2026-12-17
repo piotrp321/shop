@@ -53,8 +53,8 @@ Stan potwierdzony eksperymentami na Claude Code 2.1.311 (`claude -p`, model Haik
   przechowuje dane przez 400 dni; OTLP na `127.0.0.1:4318`, Grafana na `127.0.0.1:3030`.
 - Dane zostają na Macu, także `user.email`. Epik go nie usuwa; usuwanie w kolektorze jest poza zakresem.
 - Sumy kosztu i tokenów pochodzą z liczników Prometheusa (`increase(... anchored)`), nie ze zdarzeń w Lokim.
-- Epik sesji pochodzi wyłącznie z gałęzi `epic/<nazwa>` zapisanej w transkrypcie, a czas pracy z odstępów między
-  wpisami transkryptu.
+- Epik sesji pochodzi wyłącznie z gałęzi zapisanych w transkrypcie, a czas pracy z odstępów między wpisami
+  transkryptu.
 - `telemetry.py check` zależy od adresu Grafany i uid źródła `prometheus`; `session` ich nie używa.
 - `telemetry.py` nie sprawdza, czy Claude Code ignoruje `OTEL_*` z ustawień projektu. Od wersji 2.1.282 ustawienia
   projektu nie mogą tego robić, a test przez ustawienia projektu nie sprawdziłby rzeczywistej luki.
@@ -130,22 +130,25 @@ więc sesję rozpoznaje się wyłącznie po `session_id`.
 Sesję z epikiem wiąże `telemetry.py session`. Uruchamia je cel `make session-end` repozytorium przy końcu sesji;
 uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
 
-- **Epik:** `<nazwa>` ostatniej gałęzi `epic/<nazwa>` zapisanej w transkrypcie (`gitBranch`), gdy `<nazwa>` jest poprawną
-  nazwą epiku. Każda inna gałąź (`claude/*`, `fix/*`, `sync/*`, `docs/*`, `dependabot/*`, `main`, `develop`, `promote/*`,
-  odłączony HEAD) nie daje epiku: plik sesji ma `"epic": null`, a dashboard „ASH: sesje” pokazuje ją jako „(bez przypisania)”.
+- **Epik:** praca, do której liczy się sesja, z gałęzi zapisanych w transkrypcie (`gitBranch`): `<nazwa>` ostatniej
+  gałęzi `epic/<nazwa>`; bez niej nazwa ostatniej innej gałęzi roboczej (`fix/*`, `chore/*`, `docs/*`); bez niej gałąź
+  samej sesji (`claude/*`). `main`, `develop`, `promote/*`, `sync/*` i odłączony HEAD nie nazywają pracy: sesja tylko
+  z nimi ma `"epic": null`.
 - **Plik sesji:** `~/.local/state/shop-metrics/sessions/<id>.json` z epikiem i podsumowaniem transkryptu (także
-  transkryptów subagentów): tokeny na model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości oraz
-  czas pracy, czyli suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na
-  pierwszym planie; dłuższy odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Ten sam plik
-  powstaje dla sesji z ostatnich 45 dni, które go nie mają albo mają starszy od transkryptu. Epik takiej sesji zawsze
-  wynika z jej transkryptu tą samą regułą; dostają go tylko sesje tego repozytorium
-  (katalog transkryptu zaczyna się od ścieżki głównego checkoutu, którą podaje git: on sam, jego worktree i checkouty
-  obok niego), sesja innego projektu Claude ma plik bez epiku.
+  transkryptów subagentów): projekt (nazwa katalogu, w którym sesja wystartowała, bez części worktree), tokeny na
+  model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości, liczba kompakcji oraz czas pracy, czyli
+  suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na pierwszym planie; dłuższy
+  odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Ten sam plik powstaje dla sesji z ostatnich
+  45 dni, które go nie mają, mają starszy od transkryptu albo bez którejś z tych wartości; epik takiej sesji zawsze
+  wynika z jej transkryptu tą samą regułą, w każdym projekcie.
 - **Wynik komendy:** jedna linia na stdout (np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`)
   i kod 0; kod 1 z jedną linią na stderr tylko wtedy, gdy nie ustalono id sesji albo jej transkryptu. Komenda nie
   potrzebuje stosu.
-- **Stos:** eksporter stosu wystawia plik jako `ash_session_epic` i `ash_session_transcript_*`. Dashboard „ASH: sesje”
-  łączy je po `session_id` z licznikami `claude_code_*`: wartość USD i tokeny z Prometheusa, czas pracy z transkryptu.
+- **Stos:** eksporter stosu wystawia plik jako `ash_session_epic` (z projektem) i `ash_session_transcript_*`. Dashboard
+  „ASH: sesje” łączy je po `session_id` z licznikami `claude_code_*` i filtruje po projekcie: wycena i tokeny
+  z Prometheusa, czas pracy, czas realizacji i kompakcje z transkryptu. Sesja bez pliku (trwająca, przed pierwszym
+  końcem sesji po jej starcie) jest w wierszu „(bez pliku sesji)”. Kwota USD to wycena zużycia według cennika API,
+  którą liczy klient; przy abonamencie nie jest rachunkiem, a rzeczywistego kosztu telemetria nie zna.
   Liczniki mają trzy źródła żądań w etykiecie `query_source`: `main`, `subagent` i `auxiliary` (żądania, które klient
   wysyła sam: kompaktowanie, tytuły, podpowiedzi promptów); dashboard „ASH: sesje” pokazuje każde osobno.
 - **Zgodność:** nikt nie sprawdza jej ręcznie. Zgodność tokenów z transkryptem i sesje bez telemetrii pokazują panele
