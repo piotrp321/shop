@@ -233,7 +233,7 @@ final class CatalogStepsTest extends KernelTestCase
     public static function badOptions(): iterable
     {
         yield 'a seed that is not a UUID' => [['--seed' => 'not-a-uuid'], 'not a UUID'];
-        yield 'an anchor that is not a date' => [['--anchor' => 'sometime soon'], 'not a date'];
+        yield 'an anchor that is not an ISO 8601 date' => [['--anchor' => 'sometime soon'], 'is not an ISO 8601 date'];
         yield 'zero products' => [['--products' => '0'], 'at least 1'];
         yield 'a negative number of products' => [['--products' => '-5'], 'at least 1'];
     }
