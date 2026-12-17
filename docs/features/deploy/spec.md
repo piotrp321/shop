@@ -226,7 +226,8 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   kontenera, a wcześniejsze połączenia odrzuca („Connection refused”). Joby i CronJoby, które łączą się z usługami
   zaraz po starcie (`initialize`, `purge-caches` po oczekiwaniu na rollout, CronJoby i Joby z nich), mają więc
   initContainer `network-ready`: co 0,2 s próbuje połączenia TCP z każdą usługą joba i przepuszcza dalej, gdy wszystkie
-  je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
+  je przyjmą; po 180 s od startu kończy pod błędem z nazwą usługi (180 s obejmuje restart usługi: Elasticsearch i Keycloak
+  startują ok. 30 s, Postgres ma 30 s na zatrzymanie). Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
   (przy instalacji usługa może jeszcze startować). Joby pomiaru
   (`make measure`), które działają przy zamkniętym sklepie (domyślna odmowa chartu obejmuje wszystkie pody), mają ten sam
