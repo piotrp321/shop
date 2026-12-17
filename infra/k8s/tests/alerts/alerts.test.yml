@@ -495,16 +495,20 @@ tests:
               summary: "Redis zajmuje ponad 80% pamięci"
               description: "Redis zajmuje ponad 80% maxmemory od 10 minut. Po zapełnieniu odrzuca zapisy (noeviction): nowe logowania w sklepie się nie udają, a limity żądań przestają działać. Sprawdź liczbę kluczy i zwiększ redis.maxmemory."
 
-  # --- PostgresTransactionTooLong: the oldest open transaction older than an hour for 5 minutes; 50 minutes triggers nothing.
+  # --- PostgresTransactionTooLong: the oldest open transaction older than an hour for 5 minutes; 50 minutes held for
+  # 15 minutes triggers nothing.
   - interval: 1m
     input_series:
       - series: 'pg_long_running_transactions_oldest_timestamp_seconds{job="integrations/postgres_exporter",instance="postgres"}'
-        values: '0x20 3000+60x40'
+        values: '3000x15 3700x15'
     alert_rule_test:
-      - eval_time: 32m
+      - eval_time: 15m
         alertname: PostgresTransactionTooLong
         exp_alerts: []
-      - eval_time: 40m
+      - eval_time: 19m
+        alertname: PostgresTransactionTooLong
+        exp_alerts: []
+      - eval_time: 23m
         alertname: PostgresTransactionTooLong
         exp_alerts:
           - exp_labels:
