@@ -52,7 +52,7 @@ właściciela (`CLAUDE.md`, „Merge”, „Serwer, GitHub i bezpieczeństwo age
 ## Kryteria akceptacji
 
 1. Nocne wdrożenie na żądanie sesji: jej PR w `develop`, kandydat zmergowany do `main`, przebieg `deploy.yml` zielony,
-   synchronizacja zmergowana, kontrola po wdrożeniu zielona, raport z linkiem na telefonie.
+   kontrola po wdrożeniu zielona, raport z linkiem na telefonie.
 2. Zakres wymagający `reindex` nie wstrzymuje nocy: sesja wdraża, uruchamia `reindex`, sprawdza serwer i opisuje to.
 3. Operacja z wyjątków (np. `generate`) się nie odbywa, a raport podaje ją z rekomendacją.
 4. Poza oknem nocnym sesja nie merguje i nie uruchamia operacji na serwerze bez polecenia właściciela.

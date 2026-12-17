@@ -14,8 +14,14 @@ HEAD = 'a' * 40
 SESSION = '01234567-89ab-cdef-0123-456789abcdef'
 
 
-def pull_request(state='MERGED', head=HEAD, issues=()):
-    return json.dumps([{'number': 7, 'state': state, 'headRefOid': head,
+MAIN = '/main/checkout'
+UNKNOWN = 'niczego nie zatrzymano ani nie zapisano (nie ustalono stanu gałęzi albo PR)'
+GREEN = (('quick', 'SUCCESS', '2026-12-17T10:00:00Z'),)
+
+
+def pull_request(state='MERGED', head=HEAD, issues=(), base='develop', draft=False, checks=GREEN):
+    return json.dumps([{'number': 7, 'state': state, 'headRefOid': head, 'baseRefName': base, 'isDraft': draft,
+                        'statusCheckRollup': [{'name': n, 'conclusion': c, 'startedAt': t} for n, c, t in checks],
                         'closingIssuesReferences': [{'number': n, 'state': s} for n, s in issues]}])
 
 
@@ -32,11 +38,16 @@ class Runner:
         defaults = {
             'status --porcelain': (0, '', ''),
             'rev-parse --show-toplevel': (0, CWD, ''),
+            '--git-common-dir': (0, MAIN + '/.git', ''),
+            '-C %s rev-parse --abbrev-ref' % MAIN: (0, 'develop', ''),   # the branch of the main checkout
+            'pull --ff-only': (0, '', ''),
             'rev-parse --abbrev-ref': (0, 'epic/wishlist', ''),
             'rev-parse HEAD': (0, HEAD, ''),
             '--not --remotes': (0, '0', ''),
             'rev-list --count': (0, '0', ''),
             'pr list': (0, pull_request(), ''),
+            'pr merge': (0, '', ''),
+            'pr view': (0, 'MERGED', ''),
             'compose': (0, '', ''),
             'telemetry.py': (0, 'telemetry: sesja 01234567, epik wishlist; uzupełniono pliki 0 sesji', ''),
         }
@@ -62,8 +73,8 @@ class Runner:
 
 
 class SessionEndTest(unittest.TestCase):
-    def end(self, runner, session=SESSION):
-        lines, gaps = session_end.session_end(CWD, session, runner)
+    def end(self, runner, session=SESSION, merging=False):
+        lines, gaps = session_end.session_end(CWD, session, runner, merging)
         return session_end.report(lines, gaps), gaps
 
     def test_everything_done(self):
@@ -74,17 +85,98 @@ class SessionEndTest(unittest.TestCase):
         self.assertIn('PR #7 MERGED', text)
         self.assertEqual(runner.ran('docker compose'), [])
         self.assertEqual(len(runner.ran('telemetry.py session --session ' + SESSION)), 1)
+        self.assertEqual(runner.ran('pull'), ['git -C %s pull --ff-only --quiet' % MAIN])
+        self.assertEqual(runner.ran('pr merge'), [])
 
     def test_uncommitted_files_are_a_gap(self):
         text, gaps = self.end(Runner(**{'status --porcelain': (0, ' M a\n?? b', '')}))
         self.assertEqual(gaps, ['niezacommitowane pliki: 2'])
         self.assertTrue(text.splitlines()[-1].startswith('session-end: BRAKI (1): '))
 
-    def test_open_pull_request_is_a_gap_and_names_its_issues(self):
-        text, gaps = self.end(Runner(**{'pr list': (0, pull_request('OPEN', issues=[(775, 'OPEN')]), '')}))
-        self.assertEqual(len(gaps), 1)
+    def assert_nothing_done(self, runner):
+        for command in ('docker compose', 'telemetry.py', 'pull'):
+            self.assertEqual(runner.ran(command), [], command)
+
+    def test_open_pull_request_ends_it_with_nothing_stopped_or_written(self):
+        runner = Runner(containers=['wish1'], **{'pr list': (0, pull_request('OPEN', issues=[(775, 'OPEN')]), '')})
+        text, gaps = self.end(runner)
+        self.assertEqual(len(gaps), 2)
         self.assertIn('PR #7 jest otwarty', gaps[0])
+        self.assertIn('niczego nie zatrzymano ani nie zapisano (sesja czeka na review i merge', gaps[1])
         self.assertIn('zgłoszenia: #775 OPEN', text)
+        self.assert_nothing_done(runner)
+        self.assertEqual(runner.ran('pr merge'), [])
+
+    def test_the_owner_command_merges_the_ready_pull_request_and_then_ends(self):
+        runner = Runner(containers=['wish1'], **{'pr list': (0, pull_request('OPEN'), '')})
+        text, gaps = self.end(runner, merging=True)
+        self.assertEqual(gaps, [])
+        self.assertIn('PR #7 zmergowany do develop', text)
+        self.assertEqual(runner.ran('pr merge'), ['gh pr merge 7 --squash --delete-branch --match-head-commit ' + HEAD])
+        order = [runner.calls.index(runner.ran(command)[0]) for command in ('pr merge', 'docker compose', 'telemetry.py', 'pull')]
+        self.assertEqual(order, sorted(order))
+
+    def test_a_sync_branch_is_merged_with_a_merge_commit(self):
+        runner = Runner(**{'pr list': (0, pull_request('OPEN'), ''), 'rev-parse --abbrev-ref': (0, 'sync/2026-12-18', '')})
+        self.assertEqual(self.end(runner, merging=True)[1], [])
+        self.assertEqual(runner.ran('pr merge'), ['gh pr merge 7 --merge --delete-branch --match-head-commit ' + HEAD])
+
+    def test_a_pull_request_that_is_not_ready_is_not_merged_and_nothing_is_done(self):
+        late_red = GREEN + (('quick', 'FAILURE', '2026-12-17T11:00:00Z'),)
+        cases = (
+            ('develop', dict(base='main')),
+            ('szkicem', dict(draft=True)),
+            ('głową nie jest commit', dict(head='b' * 40)),
+            ('`quick` nie jest zielone', dict(checks=())),
+            ('`quick` nie jest zielone', dict(checks=(('quick', None, '2026-12-17T10:00:00Z'),))),
+            ('`quick` nie jest zielone', dict(checks=late_red)),
+            ('`quick` nie jest zielone', dict(checks=(('draft (no CI)', 'SUCCESS', '2026-12-17T10:00:00Z'),))),
+        )
+        for reason, fields in cases:
+            runner = Runner(containers=['wish1'], **{'pr list': (0, pull_request('OPEN', **fields), '')})
+            gaps = self.end(runner, merging=True)[1]
+            self.assertIn('PR #7 nie jest zmergowany', gaps[-1], fields)
+            self.assertIn(reason, gaps[-1], fields)
+            self.assertEqual(runner.ran('pr merge'), [], fields)
+            self.assert_nothing_done(runner)
+
+    def test_a_rerun_green_quick_after_a_red_one_is_ready(self):
+        checks = (('quick', 'FAILURE', '2026-12-17T09:00:00Z'),) + GREEN
+        runner = Runner(**{'pr list': (0, pull_request('OPEN', checks=checks), '')})
+        self.assertEqual(self.end(runner, merging=True)[1], [])
+
+    def test_another_gap_keeps_the_pull_request_unmerged(self):
+        runner = Runner(**{'pr list': (0, pull_request('OPEN'), ''), 'status --porcelain': (0, ' M a', '')})
+        gaps = self.end(runner, merging=True)[1]
+        self.assertIn('PR nie jest zmergowany, bo są inne braki', gaps[-1])
+        self.assertEqual(runner.ran('pr merge'), [])
+        self.assert_nothing_done(runner)
+
+    def test_a_merge_github_refuses_is_a_gap_and_nothing_is_done(self):
+        runner = Runner(containers=['wish1'], **{'pr list': (0, pull_request('OPEN'), ''), 'pr view': (0, 'OPEN', ''),
+                                                 'pr merge': (1, '', 'the base branch policy prohibits the merge')})
+        gaps = self.end(runner, merging=True)[1]
+        self.assertIn('PR #7 nie jest zmergowany: gh pr merge: the base branch policy prohibits the merge', gaps[-1])
+        self.assert_nothing_done(runner)
+
+    def test_without_an_open_pull_request_the_owner_command_merges_nothing(self):
+        runner = Runner()
+        self.assertEqual(self.end(runner, merging=True)[1], [])
+        self.assertEqual(runner.ran('pr merge'), [])
+
+    def test_main_checkout_on_another_branch_is_not_pulled_and_the_line_says_so(self):
+        runner = Runner(**{'-C %s rev-parse --abbrev-ref' % MAIN: (0, 'main', '')})
+        text, gaps = self.end(runner)
+        self.assertEqual(gaps, [])
+        self.assertEqual(runner.ran('pull'), [])
+        self.assertIn('główny checkout nie został zaktualizowany (stoi na main, nie na develop)', text)
+
+    def test_a_pull_that_would_overwrite_local_changes_fails_and_the_line_says_so(self):
+        runner = Runner(**{'pull --ff-only': (1, '', 'error: Your local changes would be overwritten by merge\n'
+                                                     'Please commit your changes or stash them.\nAborting')})
+        text, gaps = self.end(runner)
+        self.assertEqual(gaps, [])
+        self.assertIn('git pull --ff-only: error: Your local changes would be overwritten', text)
 
     def test_commits_missing_from_the_pull_request_are_a_gap(self):
         runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), ''), 'rev-list --count b': (0, '2', '')})
@@ -101,7 +193,8 @@ class SessionEndTest(unittest.TestCase):
 
     def test_pull_request_head_unknown_locally_is_a_gap_that_says_so(self):
         runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), ''), 'rev-list --count b': (128, '', 'bad revision')})
-        self.assertEqual(self.end(runner)[1], ['nie porównano gałęzi epic/wishlist z PR #7: brak jego commita lokalnie (git fetch)'])
+        self.assertEqual(self.end(runner)[1], [
+            'nie porównano gałęzi epic/wishlist z PR #7: brak jego commita lokalnie (git fetch)', UNKNOWN])
 
     def test_local_commits_without_a_pull_request_are_a_gap(self):
         gaps = self.end(Runner(**{'pr list': (0, '[]', ''), '--not --remotes': (0, '3', '')}))[1]
@@ -112,7 +205,30 @@ class SessionEndTest(unittest.TestCase):
 
     def test_failing_gh_is_a_gap_not_a_pass(self):
         gaps = self.end(Runner(**{'pr list': (1, '', 'HTTP 502')}))[1]
-        self.assertEqual(gaps, ['nie sprawdzono PR gałęzi epic/wishlist (gh: HTTP 502)'])
+        self.assertEqual(gaps, ['nie sprawdzono PR gałęzi epic/wishlist (gh: HTTP 502)', UNKNOWN])
+
+    def test_a_state_that_could_not_be_read_ends_it_with_nothing_stopped_or_written(self):
+        # the pull request behind a failed command may be open: the stack and the telemetry wait, as for an open one
+        failures = {
+            'status --porcelain': (128, '', 'fatal: index file corrupt'),
+            'rev-parse --abbrev-ref': (127, '', 'git: TimeoutExpired'),
+            '--not --remotes': (128, '', 'fatal: bad object'),
+            'pr list': (127, '', 'gh: TimeoutExpired'),
+            'rev-list --count b': (127, '', 'git: TimeoutExpired'),
+        }
+        for words, answer in failures.items():
+            for merging in (False, True):
+                rules = {'pr list': (0, pull_request(head='b' * 40), '')}
+                rules[words] = answer
+                runner = Runner(containers=['wish1'], **rules)
+                with self.subTest(words, merging=merging):
+                    text, gaps = self.end(runner, merging=merging)
+                    self.assertEqual(gaps[-1], UNKNOWN)
+                    self.assertEqual(len(gaps), 2)
+                    self.assert_nothing_done(runner)
+                    self.assertEqual(runner.ran('pr merge'), [])
+                    self.assertEqual(runner.containers, ['wish1'])
+                    self.assertTrue(text.splitlines()[-1].startswith('session-end: BRAKI (2): '))
 
     def test_trunk_branch_has_no_pull_request_check(self):
         runner = Runner(**{'rev-parse --abbrev-ref': (0, 'develop', '')})
@@ -145,6 +261,8 @@ class SessionEndTest(unittest.TestCase):
             lines, gaps = session_end.session_end(main, SESSION, runner)
             self.assertEqual(gaps, [])
             self.assertEqual(runner.ran('docker'), [])
+            self.assertEqual([call for call in runner.calls if ' -C ' in call and 'rev-parse' not in call],
+                             ['git -C %s pull --ff-only --quiet' % MAIN])   # the only command that changes it
             self.assertEqual(session_end.look(main, runner)[2], [])
 
     def test_stack_that_does_not_stop_is_a_gap_and_the_rest_still_runs(self):
@@ -186,8 +304,8 @@ class HookTest(unittest.TestCase):
         answer = json.loads(self.answer(runner))['hookSpecificOutput']
         self.assertEqual(answer['permissionDecision'], 'deny')
         self.assertIn('wish1', answer['permissionDecisionReason'])
-        self.assertIn('make session-end', answer['permissionDecisionReason'])
-        self.assertEqual(runner.ran('docker compose') + runner.ran('telemetry.py'), [])
+        self.assertIn('/session-end', answer['permissionDecisionReason'])
+        self.assertEqual(runner.ran('docker compose') + runner.ran('telemetry.py') + runner.ran('pull'), [])
 
     def test_stopped_containers_ask_instead_of_denying(self):
         answer = json.loads(self.answer(Runner(containers=['wish1'], state='exited')))['hookSpecificOutput']
@@ -217,6 +335,7 @@ class HookTest(unittest.TestCase):
         data = {'cwd': CWD, 'session_id': SESSION, 'tool_input': {'session_id': 'self'}}
         answer = json.loads(session_end.hook(io.StringIO(json.dumps(data)), slow, lambda: now[0]))['hookSpecificOutput']
         self.assertEqual(timeouts, [60, 60, 40])      # the third gets what is left, the rest does not run
+        self.assertEqual(runner.ran('pull'), [])
         self.assertEqual(answer['permissionDecision'], 'ask')
         self.assertIn('limit czasu hooka', answer['permissionDecisionReason'])
 
@@ -237,9 +356,49 @@ class HookTest(unittest.TestCase):
         self.assertIn('"ask"', self.answer(Runner(), cwd=None))
 
 
+class StartTest(unittest.TestCase):
+    def line(self, runner, cwd=CWD):
+        return session_end.start(io.StringIO(json.dumps({'hook_event_name': 'SessionStart', 'cwd': cwd})), runner)
+
+    def test_updated_checkout_says_nothing(self):
+        runner = Runner()
+        self.assertEqual(self.line(runner), '')
+        self.assertEqual(runner.ran('pull'), ['git -C %s pull --ff-only --quiet' % MAIN])
+
+    def test_checkout_that_was_not_updated_is_one_line_for_a_session_in_a_worktree(self):
+        line = self.line(Runner(**{'pull --ff-only': (1, '', 'fatal: Not possible to fast-forward, aborting.')}))
+        self.assertTrue(line.startswith('session-start: główny checkout nie został zaktualizowany'))
+        self.assertIn('Not possible to fast-forward', line)
+        runner = Runner(**{'-C %s rev-parse --abbrev-ref' % MAIN: (0, 'fix/x', '')})
+        self.assertIn('stoi na fix/x, nie na develop', self.line(runner))
+        self.assertEqual(runner.ran('pull'), [])
+
+    def test_session_in_the_checkout_itself_gets_no_line(self):
+        runner = Runner(**{'-C %s rev-parse --abbrev-ref' % MAIN: (0, 'fix/x', '')})
+        self.assertEqual(self.line(runner, cwd=MAIN), '')
+
+    def test_broken_input_still_updates(self):
+        runner = Runner()
+        self.assertEqual(session_end.start(io.StringIO('not json'), runner), '')
+        self.assertEqual(len(runner.ran('pull')), 1)
+
+    def test_the_hook_is_configured_for_new_sessions_only(self):
+        with open(os.path.join(CWD, '..', '..', '.claude', 'settings.json'), encoding='utf-8') as file:
+            entry = json.load(file)['hooks']['SessionStart'][0]
+        self.assertEqual(entry['matcher'], 'startup')
+        self.assertIn('session_end.py --checkout', entry['hooks'][0]['command'])
+        # A hook that is killed says nothing: all its commands fit in its time limit.
+        self.assertLess(2 * session_end.LOCAL_TIMEOUT + session_end.PULL_TIMEOUT, entry['hooks'][0]['timeout'])
+
+    def test_unknown_checkout_is_one_line(self):
+        runner = Runner(**{'--git-common-dir': (128, '', 'fatal: not a git repository')})
+        self.assertIn('nie ustalono głównego checkoutu (fatal: not a git repository)', self.line(runner, cwd=os.getcwd()))
+
+
 class MainTest(unittest.TestCase):
     def test_unknown_argument_is_a_usage_error(self):
         self.assertEqual(session_end.main(['--bogus']), 2)
+        self.assertEqual(session_end.main(['--merge', '--hook']), 2)
 
 
 if __name__ == '__main__':

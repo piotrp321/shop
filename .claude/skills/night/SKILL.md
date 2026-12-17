@@ -46,26 +46,24 @@ Tylko PR gałęzi tej sesji: baza `develop`, nie szkic, autor równy właścicie
 (`gh pr checks <nr> --required`; trwające CI czekaj `.github/scripts/ci-wait.sh <sha>` w tle), `/code-review` na
 `develop...<gałąź>` (niezależny subagent, jak w głównym `CLAUDE.md`) bez potwierdzonego znaleziska. Inny otwarty PR z bazą na tej gałęzi: najpierw
 `gh pr edit <tamten> --base develop`. Potem `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`;
-nigdy `--admin`. Następnie `git fetch origin`.
+nigdy `--admin`. Następnie `git fetch origin` i `git -C <główny checkout> pull --ff-only`, gdy stoi on na `develop`.
 
 ## 2. Promocja i wdrożenie (`docs/features/ci/spec.md`, „Promocja”)
 
 `git fetch origin`. Otwarty PR `promote/*` innej sesji: czekaj na jego koniec (`ci-wait.sh`). Gdy drzewa się różnią
 (`git diff --quiet origin/main origin/develop` kończy się kodem 1):
 
-1. `git merge-base --is-ancestor origin/main origin/develop`; gdy nie, najpierw synchronizacja (punkt 4); otwarty PR
-   `sync/*` mergujesz zamiast zakładać nowy.
-2. Operacje „przed wdrożeniem” z planu nocy. `git push origin origin/develop:refs/heads/promote/<data>`,
-   `gh pr create --base main --head promote/<data>` z listą epików (`git log --first-parent --oneline
-   origin/main..origin/develop`).
+1. Kandydat według kroku 1 specyfikacji (commit `develop` z domergowanym `origin/main`, wypychany tylko przy drzewie
+   równym `origin/develop`). Konflikt albo różnica drzew to hotfix, którego nie ma w `develop`: najpierw synchronizacja
+   jak w specyfikacji CI (gałąź `sync/<data>`, merge commitem po zielonym `quick`: `gh pr merge <nr> --merge
+   --delete-branch`; otwarty PR `sync/*` mergujesz zamiast zakładać nowy), potem nowy kandydat.
+2. Operacje „przed wdrożeniem” z planu nocy. `gh pr create --base main --head promote/<data>` z listą epików
+   (`git log --first-parent --oneline origin/main..origin/develop`).
 3. Czekaj w tle `ci-wait.sh <sha>`. Zielone `checks` i `e2e`: `gh pr merge <nr> --merge --delete-branch
    --match-head-commit <sha>`; push do `main` uruchamia `deploy.yml` (kolejne wdrożenia czekają w `concurrency`).
    Czekaj na przebieg (`gh run list --workflow deploy.yml --branch main --limit 1`, potem `gh run watch <id>
    --exit-status` w tle). Czerwone CI kandydata z powodu Twojej zmiany: zamknij go, naprawa PR-em do `develop` i nowy
    kandydat; z innego powodu: kandydat zostaje, padające joby (nazwa joba i testu) do raportu.
-4. Synchronizacja `main` → `develop` jak w specyfikacji CI (gałąź `sync/<data>`), merge commitem po zielonym `quick`
-   (`gh pr merge <nr> --merge --delete-branch`), potem `git fetch origin`.
-5. Główny checkout: `git -C <główny checkout> pull --ff-only`, tylko gdy jest czysty i stoi na `main`.
 
 Po wdrożeniu operacje „po wdrożeniu” z planu nocy w opisanej kolejności (np. `reindex` po zmianie definicji indeksu).
 
@@ -97,6 +95,6 @@ kopii. Sekcje:
 1. Podsumowanie: co sesja zrobiła i po co, stan worf.pl rano (rewizja, sklep otwarty czy zamknięty, zdrowie, konta
    testowe panelu wyłączone).
 2. Zmergowane PR-y: numer i link, tytuł, wynik przeglądu.
-3. Promocja i wdrożenie: kandydat, wynik `checks` i `e2e`, merge commit, przebieg `deploy.yml`, synchronizacja.
+3. Promocja i wdrożenie: kandydat, wynik `checks` i `e2e`, merge commit, przebieg `deploy.yml`.
 4. Operacje na serwerze: cel, czas, wynik; pomiary i wnioski (przebieg porównawczy oznaczony).
 5. Do decyzji właściciela: każdy pominięty krok, czego potrzebuje i rekomendacja.
