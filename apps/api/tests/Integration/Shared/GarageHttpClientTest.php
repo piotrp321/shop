@@ -41,11 +41,35 @@ final class GarageHttpClientTest extends KernelTestCase
         self::assertCount(2, $puts, 'The stalled PUT is sent once more.');
         foreach ($puts as $put) {
             self::assertSame(30.0, $put['timeout']);
-            // The second attempt gets what is left of the first one's 300 s.
+            // 300 s is the budget of the whole call: the second attempt gets what is left of it (AsyncContext::replaceRequest).
             self::assertEqualsWithDelta(300.0, $put['max_duration'] ?? 0.0, 5.0);
         }
         $object = $this->s3()->getObject(['Bucket' => self::BUCKET, 'Key' => 'garage-client-test/products/a.xml']);
         self::assertSame('<urlset>zażółć</urlset>', $object->getBody()->getContentAsString());
+    }
+
+    public function testAStreamedPartWhoseFirstAttemptStallsIsSentAgainFromItsStart(): void
+    {
+        // A part of an export is a php://temp stream (ExportBatchHandler): the retry must send it whole, not what is left of it.
+        $s3 = $this->s3();
+        $key = 'garage-client-test/streamed';
+        $uploadId = (string) $s3->createMultipartUpload(['Bucket' => self::BUCKET, 'Key' => $key])->getUploadId();
+        $content = str_repeat("wiersz;zażółć\n", 50_000);
+        $body = fopen('php://temp', 'w+');
+        self::assertNotFalse($body);
+        fwrite($body, $content);
+        rewind($body);
+        $transport = $this->transport();
+        $transport->failNext('PUT');
+
+        $etag = (string) $s3->uploadPart(['Bucket' => self::BUCKET, 'Key' => $key, 'UploadId' => $uploadId, 'PartNumber' => 1, 'Body' => $body])->getEtag();
+        $s3->completeMultipartUpload([
+            'Bucket' => self::BUCKET, 'Key' => $key, 'UploadId' => $uploadId,
+            'MultipartUpload' => ['Parts' => [['PartNumber' => 1, 'ETag' => $etag]]],
+        ])->resolve();
+
+        self::assertCount(2, array_filter($transport->sent(), static fn (array $request): bool => 'PUT' === $request['method']));
+        self::assertSame($content, $s3->getObject(['Bucket' => self::BUCKET, 'Key' => $key])->getBody()->getContentAsString());
     }
 
     public function testAPostToGarageIsNeverSentTwice(): void

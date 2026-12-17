@@ -38,6 +38,7 @@ framework:
             # console, the workers and the panel. An idle gap of the disk of a few seconds is not a failure, and a failed
             # attempt is sent again, but only for the idempotent methods of S3 (GET, HEAD, PUT of an object or a part,
             # DELETE): a POST (CreateMultipartUpload, CompleteMultipartUpload, DeleteObjects) is never repeated.
+            # max_duration bounds the whole call with its retries and their delays (a retry gets what is left of it).
             garage.client:
                 base_uri: '%env(GARAGE_S3_ENDPOINT)%'
                 timeout: 30
