@@ -19,7 +19,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 
 - Alerty: `OrderExpiryFailed`, `CronJobFailed` (pozostałe CronJoby uruchamiane harmonogramem), zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
   (Deploymenty i StatefulSety w `shop`, w tym Redis, niedostępne repliki albo brak workloadu przez 10 minut); nieudana
-  migracja, odsetek 5xx API i pamięć Redisa: `docs/features/ops-guards/spec.md`. Alerty
+  migracja, odsetek 5xx API i pamięć Redisa: `docs/features/ops-guards/spec.md`; długa transakcja Postgresa i brak połączenia
+  eksportera z gotowym Postgresem (`PostgresExporterDown`) oraz nieudany Job wersji poza `migrate` (`ReleaseJobFailed`) niżej. Alerty
   z treści logów są poza zakresem. Planowane prace: ręczne wyciszenie w Grafana Cloud według runbooka, bez automatycznego
   mechanizmu.
 - Logi wszystkich podów trafiają do Grafana Cloud (stos w regionie UE, 14 dni retencji), ale bez haseł, tokenów,
@@ -115,6 +116,12 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     Zdrowie tych CronJobów w Argo CD jest zawsze `Healthy` (nieudany przebieg nie blokuje wdrożenia,
     `docs/features/deploy/spec.md`), więc awarię widać tylko tu; to samo dotyczy `order-expiry` i `OrderExpiryFailed`. Zawieszone CronJoby (`demo-data`, `reindex`, `load`)
     uruchamia operator, a wynik podaje ich cel `make`;
+  - `ReleaseJobFailed` (`warning`, grupa `shop-orders`): Job wersji `garage-init`, `keycloak-config`, `initialize` albo
+    `purge-caches` (ta sama lista co Joby wersji w `jobs.yaml` poza `migrate`, który ma `MigrationJobFailed`) z warunkiem
+    `Failed`: ponowienia wyczerpane albo przekroczony `activeDeadlineSeconds`, np. Job utknął na wywołaniu poza bazą, którego
+    `PostgresTransactionTooLong` nie widzi. Wdrożenie czeka tylko na `/health` API (fala 1), a metryk Argo CD nie zbieramy,
+    więc bez niego nieudany Job fal 2 i 3 zostawiał tylko stan `Degraded` aplikacji; jedna instancja na Job, trwa do
+    usunięcia nieudanego Joba;
   - `NodeDiskFull`: system plików węzła (node-exporter, `node_filesystem_avail_bytes` i `node_filesystem_size_bytes`,
     bez systemów tymczasowych) zajęty w ponad 85% przez 10 min;
   - `ClusterSilent`: brak metryk z klastra przez 15 min (`absent` metryki, którą kube-state-metrics wysyła zawsze, np.
@@ -123,6 +130,11 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     (`pg_long_running_transactions_oldest_timestamp_seconds` z eksportera Alloy) trwa ponad 60 min przez 5 min: zapytanie,
     które utknęło na złym planie, albo sesja pozostawiona w transakcji; krok generatora danych dłuższy niż godzina też go
     odpala;
+  - `PostgresExporterDown` (`warning`, grupa `shop-cluster`): przez 15 min eksporter Postgresa w Alloy nie ma połączenia
+    z bazą (`pg_up` równe 0 albo brak serii `pg_up{job="shop/postgres"}`), choć pod `postgres` jest gotowy i metryki
+    klastra docierają. Bez niego `PostgresTransactionTooLong` milczałby po cichu, a baza, która odrzuca nowe połączenia
+    (wszystkie zajęte, zła rola), nie wywoła `WorkloadNotReady` (próba gotowości `pg_isready` nie otwiera połączenia).
+    Niegotowy Postgres zgłasza `WorkloadNotReady`, cichy klaster `ClusterSilent`;
   - `WorkloadNotReady`: przez 10 min Deployment w przestrzeni `shop` ma mniej dostępnych replik niż oczekiwanych
     (`kube_deployment_status_replicas_available` < `kube_deployment_spec_replicas`) albo StatefulSet mniej gotowych niż
     oczekiwanych (`kube_statefulset_status_replicas_ready` < `kube_statefulset_replicas`), w tym Redis; albo
@@ -136,6 +148,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   Reguły mają testy `promtool test rules` (obraz `prom/prometheus` przypięty digestem) w `check`: każdy alert odpala
   w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; `OrderExpiryFailed` milczy też, gdy ponowienie po nieudanym podzie się
   udało i gdy po wczorajszym błędzie dziś jest sukces; `NodeDiskFull` milczy przy 85% i krótkim skoku; `PostgresTransactionTooLong` milczy przy transakcji 50-minutowej;
+  `PostgresExporterDown` odpala przy `pg_up` 0 i przy braku serii, milczy przed upływem 15 min, przy niegotowym Postgresie
+  i przy ciszy klastra; `ReleaseJobFailed` milczy przy Jobie w toku i przy nieudanym `migrate`;
   `WorkloadNotReady` odpala przy niedostępnej replice i przy zniknięciu workloadu, milczy przy niedostępności krótszej niż
   10 min, przy workloadzie zeskalowanym do zera i przy ciszy całego klastra.
   Sklep zamknięty (`make -C infra/k8s close`, przełączenie polityki `public-entry`) nie odpala
@@ -253,6 +267,8 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 | Nieudany przebieg CronJoba `sitemap-generate`, `cart-purge-expired` albo `transfers-purge` bez późniejszego sukcesu | `CronJobFailed`; synchronizacja Argo CD trwa dalej |
 | Transakcja Postgresa otwarta ponad 60 min (zapytanie utknęło) | `PostgresTransactionTooLong` |
 | Redis, API albo inny workload `shop` niegotowy albo usunięty przez 10 min | `WorkloadNotReady` |
+| Gotowy Postgres bez połączenia z eksporterem przez 15 min (wszystkie połączenia zajęte, sekret `shop-exporter`) | `PostgresExporterDown` |
+| Job wersji inny niż `migrate` nieudany albo utknął poza bazą do `activeDeadlineSeconds` | `ReleaseJobFailed` |
 | Planowane prace | alerty wyciszone ręcznie w Grafana Cloud (runbook) |
 | Linia logu z hasłem, tokenem, e-mailem albo IP | wartość zamaskowana w Alloy przed wysłaniem; linie Mailpita i `DETAIL` Postgresa nie wychodzą |
 | Brak kont albo błędny token Grafana Cloud | aplikacja `monitoring` `Degraded` (fala 1, po `shop`); sklep działa i się wdraża |

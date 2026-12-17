@@ -486,6 +486,31 @@ tests:
               summary: "Migracja bazy przy wdrożeniu nie powiodła się"
               description: "Job migrate wdrożenia zakończył się błędem po wszystkich ponowieniach, więc nowa wersja nie wystartuje. Sprawdź log Joba (kubectl -n shop logs job/<job_name>), popraw migrację i wdroż ponownie albo cofnij wersję. Runbook: Eksploatacja."
 
+  # --- ReleaseJobFailed: a Job of a version other than migrate failed for good (retries used up or past activeDeadlineSeconds); a
+  # Job that is still running or retrying (the condition false) and the Job migrate (its own alert) trigger nothing.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_status_condition{namespace="shop",job_name="purge-caches-9c8b7a6d5e",condition="Failed",status="true"}'
+        values: '0x10 1x20'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="initialize-0a1b2c3d4e",condition="Failed",status="true"}'
+        values: '0x30'
+      - series: 'kube_job_status_condition{namespace="shop",job_name="migrate-3f2a9c1d0e",condition="Failed",status="true"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ReleaseJobFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ReleaseJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: shop
+              job_name: purge-caches-9c8b7a6d5e
+            exp_annotations:
+              summary: "Zadanie wdrożenia nie powiodło się"
+              description: "Job wersji (etykieta job_name) zakończył się błędem po wszystkich ponowieniach albo po limicie czasu, a aplikacja shop w Argo CD jest Degraded. Sprawdź log Joba (kubectl -n shop logs job/<job_name>); po poprawce usuń Job (kubectl -n shop delete job <job_name>) i zsynchronizuj aplikację shop. Runbook: Eksploatacja."
+
   # --- ApiErrorRate: more than 5% of 5xx for 5 minutes at 1 request per second: an alert after the window and the 5 minutes of `for`.
   - interval: 1m
     input_series:
@@ -578,3 +603,75 @@ tests:
             exp_annotations:
               summary: "Transakcja w Postgresie trwa ponad godzinę"
               description: "Najstarsza otwarta transakcja w Postgresie trwa ponad 60 minut. Zwykle to zapytanie, które utknęło (zły plan), albo sesja pozostawiona w transakcji. Sprawdź pg_stat_activity (kubectl -n shop exec statefulset/postgres -- psql -U shop -d shop) i przerwij zapytanie, jeśli nie ma postępu. Generator danych może mieć długie kroki: porównaj z jego logiem."
+  # --- PostgresExporterDown: the exporter reads nothing from Postgres (pg_up 0) for 15 min while the pod of Postgres is ready and the
+  # cluster reports.
+  - interval: 1m
+    input_series:
+      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+        values: '1x10 0x50'
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x60'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="shop",statefulset="postgres"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresExporterDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PostgresExporterDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations: &postgres_exporter_down
+              summary: "Brak metryk Postgresa"
+              description: "Od 15 minut eksporter Postgresa w Alloy nie łączy się z bazą, choć pod postgres jest gotowy: metryki bazy i alert długiej transakcji nie działają albo baza odrzuca nowe połączenia (wszystkie zajęte, zła rola). Sprawdź log Alloy w aplikacji monitoring (komponent prometheus.exporter.postgres), sekret shop-exporter i liczbę połączeń (pg_stat_activity)."
+
+  # No series of the exporter at all (the component or its secret is gone): the same alert.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x60'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="shop",statefulset="postgres"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PostgresExporterDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: shop/postgres
+            exp_annotations: *postgres_exporter_down
+
+  # Silent: a working exporter; a Postgres that is not ready (WorkloadNotReady); a silent cluster (ClusterSilent).
+  - interval: 1m
+    input_series:
+      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+        values: '1x60'
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x60'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="shop",statefulset="postgres"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PostgresExporterDown
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+        values: '0x60'
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x60'
+      - series: 'kube_statefulset_status_replicas_ready{namespace="shop",statefulset="postgres"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PostgresExporterDown
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PostgresExporterDown
+        exp_alerts: []

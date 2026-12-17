@@ -347,6 +347,18 @@ Wszystko **użytkownik**.
   `environments/prod/sealed-secrets.pem` i pliki z `environments/prod/secrets/`, `bootstrap` bez kopii klucza, ponownie
   sekrety (3.), a bazy zainicjowane starymi hasłami wymagają ponownego wczytania danych (`generate`, sekcja 11). Wymaga
   **zgody użytkownika**.
+- **`PostgresExporterDown`** (`warning`): eksporter Postgresa w Alloy od 15 minut nie łączy się z bazą albo nie wysyła
+  metryk, choć pod `postgres` jest gotowy; do tego czasu `PostgresTransactionTooLong` nie działa. **Agent** sprawdza log Alloy
+  w aplikacji `monitoring` (komponent `prometheus.exporter.postgres`: błąd hasła wskazuje sekret `shop-exporter`, brak
+  komponentu zmianę manifestu) i liczbę połączeń (`pg_stat_activity` przez `kubectl -n shop exec statefulset/postgres -- psql
+  -U shop -d shop`): wszystkie zajęte znaczą, że sklep też nie dostaje nowych połączeń. Zakończenie długich sesji albo
+  poprawka sekretu (PR) to decyzja **właściciela**.
+- **`ReleaseJobFailed`** (`warning`, etykieta `job_name`): Job wersji `garage-init`, `keycloak-config`, `initialize` albo
+  `purge-caches` skończył się błędem po ponowieniach albo przekroczył `activeDeadlineSeconds` (np. utknął na wywołaniu poza
+  bazą); aplikacja `shop` w Argo CD jest `Degraded`, a wdrożenie czeka tylko na `/health` API, więc Joby fal 2 i 3 nie dają innego
+  sygnału. **Agent** czyta log Joba (`kubectl -n shop logs job/<job_name>`). Po poprawce (PR albo usunięta przyczyna, np.
+  niedostępna usługa) ponowienie to `kubectl -n shop delete job <job_name>` i synchronizacja aplikacji `shop`; alert gaśnie,
+  gdy nieudanego Joba nie ma. Usunięcie Joba na serwerze wymaga zgody **właściciela**.
 - **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie,
   zamykania porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
   `ordering:anonymize-expired`, `invoicing:anonymize-expired`, `invoicing:forget-deleted-accounts`, `customer:forget-deleted-accounts` i retencja dziennika zmian
@@ -532,11 +544,13 @@ z `$ELASTICSEARCH_PASSWORD`) i `exporter` (Alloy, sonda), bez TLS.
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
 `OrderExpiryFailed` (nieudany Job `order-expiry`), `CronJobFailed` (nieudany przebieg `sitemap-generate`, `cart-purge-expired`
-albo `transfers-purge`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
+albo `transfers-purge`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany), `ReleaseJobFailed` (inny Job wersji
+ostatecznie nieudany albo po limicie czasu) i `ApiErrorRate`
 (ponad 5% odpowiedzi 5xx API przez 5 minut przy ruchu klientów co najmniej 0,2 żądania na sekundę, bez sond kubeleta; grupa `shop-orders`), `NodeDiskFull`
 (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo
-StatefulSet w `shop` niegotowy albo usunięty przez 10 minut) i `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut;
-grupa `shop-cluster`). Opis i powody: `docs/features/ops-guards/spec.md`. Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
+StatefulSet w `shop` niegotowy albo usunięty przez 10 minut), `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut),
+`PostgresTransactionTooLong` (transakcja Postgresa otwarta ponad 60 minut) i `PostgresExporterDown` (eksporter Alloy bez
+połączenia z gotowym Postgresem przez 15 minut; grupa `shop-cluster`). Opis i powody: `docs/features/ops-guards/spec.md`. Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`,
 cel `grafana-alerting`) jako reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi
 także wtedy, gdy serwer albo Alloy nie żyje, a powiadomienia idą przez Alertmanager Grafany. Alerty z treści logów nie istnieją.
 Log dostępu Caddy API (JSON, bez nagłówków `Authorization`, `Cookie`, `Order-Access-Token`, `Set-Cookie` i bez query stringu)
