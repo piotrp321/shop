@@ -96,10 +96,37 @@ class SitemapGenerateCronJobTest(unittest.TestCase):
             self.assertEqual("Forbid", spec["concurrencyPolicy"], case)
             self.assertEqual(1, spec["successfulJobsHistoryLimit"], case)
             self.assertEqual(3, spec["failedJobsHistoryLimit"], case)
-            # The next run is an hour away: no retry of the Job, the deadline is long but ends a run that hangs.
-            self.assertEqual(0, spec["jobTemplate"]["spec"]["backoffLimit"], case)
+            # One retry (a repeated run writes the same files, the index last); the deadline covers both attempts and ends a run
+            # that hangs.
+            self.assertEqual(1, spec["jobTemplate"]["spec"]["backoffLimit"], case)
             self.assertEqual(1800, spec["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
             self.assertEqual("Never", pod_spec(self.cron(case))["restartPolicy"], case)
+
+
+class ScheduledCronJobLimitsTest(unittest.TestCase):
+    """Every CronJob that runs by its schedule (not suspended) is bounded by Kubernetes: runs do not overlap, a run missed by more
+    than its start deadline waits for the next one instead of starting late, a failed run is retried a bounded number of times and
+    a run that hangs is ended. A new scheduled CronJob gets a row here."""
+
+    CASES = ("prod", "prod-noinit", "ci", "load")
+    LIMITS = {
+        # name: (startingDeadlineSeconds, backoffLimit, activeDeadlineSeconds)
+        "order-expiry": (240, 1, 600),
+        "sitemap-generate": (600, 1, 1800),
+        "cart-purge-expired": (600, 1, 1800),
+        "transfers-purge": (3600, 1, 1800),
+    }
+
+    def test_every_scheduled_cronjob_has_its_limits(self):
+        for case in self.CASES:
+            scheduled = {name: cron for name, cron in by_logical(case, "CronJob").items() if not cron["spec"].get("suspend", False)}
+            self.assertEqual(set(self.LIMITS), set(scheduled), case)
+            for name, (start, backoff, deadline) in self.LIMITS.items():
+                spec = scheduled[name]["spec"]
+                self.assertEqual("Forbid", spec["concurrencyPolicy"], f"{case} {name}")
+                self.assertEqual(start, spec["startingDeadlineSeconds"], f"{case} {name}")
+                self.assertEqual(backoff, spec["jobTemplate"]["spec"]["backoffLimit"], f"{case} {name}")
+                self.assertEqual(deadline, spec["jobTemplate"]["spec"]["activeDeadlineSeconds"], f"{case} {name}")
 
 
 class OrderExpiryCronJobTest(unittest.TestCase):

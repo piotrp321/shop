@@ -295,6 +295,9 @@ final readonly class OrdersVerifier
             }
             $this->connection->executeStatement('INSERT INTO demo_verify_customer (id) SELECT unnest(CAST(? AS text[]))', [Sql::textArray($ids)]);
         }
+        // The ids of every customer of the profile, joined with the orders: without statistics of a temporary table the
+        // planner guesses the selectivity of the join.
+        $this->connection->executeStatement('ANALYZE demo_verify_customer');
         $violations = $this->listed('An order of a customer is not of a generated account',
             "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.owner_type = 'customer' AND $range AND NOT EXISTS (SELECT 1 FROM demo_verify_customer c WHERE c.id = o.customer_id) ORDER BY o.number");
         $this->connection->executeStatement('DROP TABLE demo_verify_customer');
