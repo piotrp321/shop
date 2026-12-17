@@ -22,11 +22,21 @@ YQ_IMAGE="${YQ_IMAGE:-mikefarah/yq:4.47.1@sha256:b9285dd3b0bea3c34d0c54415dd48d7
 PYTHON_IMAGE="${PYTHON_IMAGE:-python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56}"
 K3D_IMAGE="${K3D_IMAGE:-ghcr.io/k3d-io/k3d:5.9.0@sha256:6c1e2bd3b80185499ee6fd2315077e712c6cfa92279dc4bfd7645a5f992a1937}"
 # The cluster runs k3s of this version; the manifests are validated against the same Kubernetes version. The digests of
-# the k3s and kubectl images below are of this version: a new version needs both new digests, and so does K3S_VERSION
-# from the environment (K3S_IMAGE and KUBECTL_IMAGE with it), because Docker runs the digest whatever the tag says.
-K3S_VERSION="${K3S_VERSION:-v1.36.6-k3s1}"
-K3S_IMAGE="${K3S_IMAGE:-rancher/k3s:$K3S_VERSION@sha256:88d3fac10eb4a429d3c5275f4868fe4b13620f6bbca5bdb5dca0627ac76ae2a0}"
+# the k3s and kubectl images below are of this version: a new version needs both new digests. Docker runs the digest
+# whatever the tag says, so another version from the environment has to come with its images.
+K3S_PINNED_VERSION=v1.36.6-k3s1
+K3S_VERSION="${K3S_VERSION:-$K3S_PINNED_VERSION}"
+KUBERNETES_PINNED_VERSION="${K3S_PINNED_VERSION%%-*}"
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-${K3S_VERSION%%-*}}"
+if [ "$K3S_VERSION" != "$K3S_PINNED_VERSION" ] && [ -z "${K3S_IMAGE:-}" ]; then
+  echo "tools.sh: K3S_VERSION=$K3S_VERSION is not the pinned $K3S_PINNED_VERSION: set K3S_IMAGE (tag and digest) too" >&2
+  exit 2
+fi
+if [ "v${KUBERNETES_VERSION#v}" != "$KUBERNETES_PINNED_VERSION" ] && [ -z "${KUBECTL_IMAGE:-}" ]; then
+  echo "tools.sh: Kubernetes $KUBERNETES_VERSION is not the pinned $KUBERNETES_PINNED_VERSION: set KUBECTL_IMAGE (tag and digest) too" >&2
+  exit 2
+fi
+K3S_IMAGE="${K3S_IMAGE:-rancher/k3s:$K3S_VERSION@sha256:88d3fac10eb4a429d3c5275f4868fe4b13620f6bbca5bdb5dca0627ac76ae2a0}"
 KUBERNETES_VERSION="${KUBERNETES_VERSION#v}"
 KUBECTL_IMAGE="${KUBECTL_IMAGE:-registry.k8s.io/kubectl:v$KUBERNETES_VERSION@sha256:0650805141538d13ccbb6bb9e0dd647bc415bc002898357970211c4d47224396}"
 # kubeseal, the client of Sealed Secrets, of the version of the controller chart pinned in argocd/apps/sealed-secrets.yaml.
