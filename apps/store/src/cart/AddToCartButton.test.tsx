@@ -70,12 +70,12 @@ describe("AddToCartButton", () => {
   });
 
   it("shows the detail of a 409 next to the button and announces nothing", async () => {
-    vi.mocked(addCartItem).mockResolvedValue({ status: "conflict", detail: "Nie mamy tylu sztuk tego produktu." });
+    vi.mocked(addCartItem).mockResolvedValue({ status: "conflict", detail: "Możesz kupić najwyżej 3 szt. tego produktu." });
     render(<AddToCartButton variantId={PRODUCT} />);
 
     fireEvent.click(button());
 
-    expect((await screen.findByText("Nie mamy tylu sztuk tego produktu.")).getAttribute("role")).toBe("alert");
+    expect((await screen.findByText("Możesz kupić najwyżej 3 szt. tego produktu.")).getAttribute("role")).toBe("alert");
     expect(screen.queryByText("Dodano do koszyka")).toBeNull();
     expect(counts).toEqual([]);
     expect(button().getAttribute("aria-disabled")).toBeNull();

@@ -27,7 +27,7 @@ koszyka pokazuje też koszt dostawy, próg darmowej dostawy i opcje (metody dost
 | 4 | Najwyżej 50 różnych pozycji (wariantów), najwyżej 99 sztuk jednej pozycji. |
 | 5 | Koszyk gościa z pozycjami wygasa po 30 dniach od ostatniej zmiany, koszyk gościa bez pozycji (nowy albo po usunięciu ostatniej pozycji) po 1 dniu, koszyk klienta po 180 dniach. Wygasły koszyk zachowuje się jak pusty, fizycznie usuwa go `cart:purge-expired`. |
 | 6 | Pozycje nigdy nie znikają same. Pozycja bez ceny, niedostępna, z ilością większą niż dostępna albo z wariantem usuniętym z katalogu ma etykietę i przycisk „Usuń”. Suma obejmuje tylko pozycje możliwe do kupienia. |
-| 7 | Dostępność ogranicza ilość przy dodaniu i zwiększeniu ilości, bez rezerwacji i bez ujawniania liczby sztuk. Wiąże dopiero rezerwacja przy złożeniu zamówienia (Ordering). |
+| 7 | Dostępność ogranicza ilość przy dodaniu i zwiększeniu ilości, bez rezerwacji. Odmowa ilości ponad dostępną podaje limit: liczbę dostępnych sztuk (polecenie właściciela); odczyty koszyka i ofert liczby sztuk nie podają. Wiąże dopiero rezerwacja przy złożeniu zamówienia (Ordering). |
 | 8 | Sumy: wartość brutto przed rabatami, rabat koszykowy i rabat kodu, brutto do zapłaty i liczba sztuk, bez VAT. Licznik sztuk w nagłówku. |
 | 9 | Koszyk pokazuje zawsze cenę aktualną, bez informacji o zmianie ceny. Cenę zamraża zamówienie. |
 | 10 | Po wylogowaniu przeglądarka pokazuje pusty koszyk gościa; koszyk klienta zostaje na koncie. |
@@ -111,7 +111,8 @@ Stałe domeny (jedyne miejsce tych reguł): `MAX_LINES = 50`, `MAX_QUANTITY = 99
   (`NotFound`, 404). Po scaleniu żaden request nie zmieni już koszyka gościa.
 - Każda komenda na koszyku klienta zaczyna od `clearIfExpired(now)`, a każda udana zmiana kończy się `touch(now)`.
 - Wygasły koszyk gościa jest dla komend i odczytów nieistniejący (`CartNotFound`, 404).
-- `InsufficientStock` nie zawiera liczby sztuk; `detail`: „Nie mamy tylu sztuk tego produktu.”.
+- `InsufficientStock` podaje limit, czyli liczbę dostępnych sztuk (co najmniej 1; brak sztuk to `ProductNotPurchasable`);
+  `detail`: „Możesz kupić najwyżej N szt. tego produktu.”.
 - Komunikaty `detail` (po polsku, bez danych wejściowych): `InvalidQuantity` „Ilość musi wynosić od 1 do 99 szt.”,
   `CartLineQuantityLimit` „Można dodać najwyżej 99 sztuk
   jednej pozycji.”, `CartLineLimit` „Koszyk może zawierać najwyżej 50 różnych pozycji.”, `ProductNotPurchasable`
@@ -568,7 +569,7 @@ zwracana.
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;
   wartość niebędąca liczbą całkowitą 1–99 albo bez zmiany wraca do bieżącej ilości bez żądania; liczba całkowita ponad 99
   dodatkowo pokazuje przy pozycji „Można dodać najwyżej 99 sztuk jednej pozycji.”, a ilość ponad dostępną zostaje
-  poprzednia z komunikatem 409 „Nie mamy tylu sztuk tego produktu.”, bez liczby sztuk, decyzja 7), wartość linii, „Usuń”;
+  poprzednia z komunikatem 409 „Możesz kupić najwyżej N szt. tego produktu.” z limitem z API, decyzja 7), wartość linii, „Usuń”;
   podsumowanie: wartość brutto i liczba sztuk, pod nimi wiersze dostawy z `delivery` w regionie `aria-live="polite"`
   (jest w DOM przed zmianą, więc każda zmiana koszyka jest ogłaszana): „Dostawa od 19,99 zł” przy `fromGross` > 0,
   „Darmowa dostawa” przy 0, „Do darmowej dostawy brakuje 50,01 zł” przy `missingToFreeGross` różnym od `null`; bez
@@ -674,7 +675,7 @@ Każda linia z etykietą ma „Usuń”; zmniejszenie ilości jest zawsze możli
 | koszyk z linią sprzed migracji na warianty | linia wariantu domyślnego swojego produktu, działa bez zmian |
 | dodanie wariantu bez ceny albo niedostępnego | 409 `ProductNotPurchasable`; w sklepie opcja „niedostępny” bez wyboru, a produkt bez wariantu możliwego do kupienia nie ma przycisku |
 | błąd `GET /api/v1/product-offers` w sklepie | lista bez cen, etykiet, wyboru wariantu i przycisków |
-| ilość większa niż dostępna | 409 bez liczby sztuk |
+| ilość większa niż dostępna | 409 z limitem: liczbą dostępnych sztuk |
 | zmiana ilości z nieaktualnej karty | ostatni zapis wygrywa |
 | równoległe dodania z dwóch kart | wszystkie zapisane w jednym koszyku, bez utraty zmian (zapisy kart czekają na siebie przez Web Locks API; bez niego pierwsze dodania gościa mogą założyć dwa koszyki, zob. „Ryzyka i ograniczenia”) |
 | zmiana koszyka gościa po scaleniu | 404, bez zmian; BFF usuwa `store_cart`: dodanie zakłada nowy koszyk gościa, odczyt i usunięcie dają pusty koszyk, zmiana 404 pozycji |
@@ -690,8 +691,8 @@ Każda linia z etykietą ma „Usuń”; zmniejszenie ilości jest zawsze możli
 
 1. Gość i zalogowany klient dodają produkt z kafelka, zmieniają ilość i usuwają pozycje; sumy, stany linii i licznik
    pochodzą z API.
-2. Limity 50 pozycji i 99 sztuk; dostępność ogranicza dodanie i zwiększenie ilości bez rezerwacji i bez ujawniania
-   liczby sztuk.
+2. Limity 50 pozycji i 99 sztuk; dostępność ogranicza dodanie i zwiększenie ilości bez rezerwacji, a odmowa podaje
+   liczbę dostępnych sztuk.
 3. Koszyk przeżywa odświeżenie i ponowne wejście; klient widzi ten sam koszyk na innym urządzeniu.
 4. Scalenie sumuje ilości z przycięciem do limitów, jest idempotentne i odporne na równoległe scalenia i równoległe
    zmiany koszyka gościa. Koszyk gościa jest oznaczony `merged` tylko po udanym scaleniu i potem nie da się go zmienić.

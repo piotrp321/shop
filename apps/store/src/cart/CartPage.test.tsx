@@ -426,7 +426,7 @@ describe("CartPage changing the quantity", () => {
   });
 
   it.each([
-    ["a 409", { status: "conflict" as const, detail: "Nie mamy tylu sztuk tego produktu." }],
+    ["a 409", { status: "conflict" as const, detail: "Możesz kupić najwyżej 3 szt. tego produktu." }],
     ["a failure", { status: "failed" as const }],
   ])("keeps the focus in the same quantity field showing the last quantity after %s", async (_name, answer) => {
     await renderWith(before());
@@ -469,18 +469,18 @@ describe("CartPage changing the quantity", () => {
     remove.focus();
 
     expect(document.activeElement).toBe(remove);
-    await act(async () => finish({ status: "conflict", detail: "Nie mamy tylu sztuk tego produktu." }));
+    await act(async () => finish({ status: "conflict", detail: "Możesz kupić najwyżej 3 szt. tego produktu." }));
     expect(document.activeElement).toBe(remove);
     expect(qty("Produkt A").value).toBe("2");
   });
 
   it("shows the detail of a 409 at the line and the quantity of the last view", async () => {
     await renderWith(before());
-    vi.mocked(changeCartItemQuantity).mockResolvedValue({ status: "conflict", detail: "Nie mamy tylu sztuk tego produktu." });
+    vi.mocked(changeCartItemQuantity).mockResolvedValue({ status: "conflict", detail: "Możesz kupić najwyżej 3 szt. tego produktu." });
 
     setQuantity("Produkt A", "9");
 
-    expect(await screen.findByText("Nie mamy tylu sztuk tego produktu.")).toBeTruthy();
+    expect(await screen.findByText("Możesz kupić najwyżej 3 szt. tego produktu.")).toBeTruthy();
     expect(qty("Produkt A").value).toBe("2");
     expect(screen.getByTestId("cart-total").textContent).toBe(price(2000));
     expect(announced).toEqual([]);
@@ -976,8 +976,8 @@ describe("CartPage actions during a save", () => {
       fireEvent.click(removeButton("Produkt A"));
       expect(lineAlert()?.textContent).toBe("Nie udało się zapisać zmian. Spróbuj ponownie.");
 
-      await answer(1, { status: "conflict", detail: "Nie mamy tylu sztuk tego produktu." });
-      expect(lineAlert()?.textContent).toBe("Nie mamy tylu sztuk tego produktu.");
+      await answer(1, { status: "conflict", detail: "Możesz kupić najwyżej 3 szt. tego produktu." });
+      expect(lineAlert()?.textContent).toBe("Możesz kupić najwyżej 3 szt. tego produktu.");
     });
   });
 
@@ -1186,7 +1186,7 @@ describe("CartPage actions during a save", () => {
     });
 
     it.each([
-      ["a 409", { status: "conflict" as const, detail: "Nie mamy tylu sztuk tego produktu." }, "Nie mamy tylu sztuk tego produktu."],
+      ["a 409", { status: "conflict" as const, detail: "Możesz kupić najwyżej 3 szt. tego produktu." }, "Możesz kupić najwyżej 3 szt. tego produktu."],
       ["a 429", { status: "rate_limited" as const }, "Zbyt wiele zmian koszyka. Spróbuj ponownie za kilka minut."],
     ])("sends a waiting quantity of another line after %s", async (_name, failure, message) => {
       await renderWith(cart(1, 1));
@@ -2014,7 +2014,7 @@ describe("CartPage going to the checkout while changes are saved (S2)", () => {
 
   it.each([
     ["a failure", { status: "failed" as const }, SAVE_FAILED_TEXT],
-    ["a 409", { status: "conflict" as const, detail: "Nie mamy tylu sztuk tego produktu." }, "Nie mamy tylu sztuk tego produktu."],
+    ["a 409", { status: "conflict" as const, detail: "Możesz kupić najwyżej 3 szt. tego produktu." }, "Możesz kupić najwyżej 3 szt. tego produktu."],
     ["a 429", { status: "rate_limited" as const }, "Zbyt wiele zmian koszyka. Spróbuj ponownie za kilka minut."],
   ])("stays in the cart after %s, with the message at the button and at the line and the focus on the link (criterion 9)", async (_name, failure, message) => {
     await goWhileAIsSaved();
