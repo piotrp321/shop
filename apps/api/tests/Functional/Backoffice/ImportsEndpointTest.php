@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Backoffice;
 
 use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Import\ImportBatch;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -19,7 +20,6 @@ use App\Pricing\Domain\Promotion\PromotionBenefit;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionType;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrinePromotionRepository;
-use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
@@ -448,7 +448,7 @@ final class ImportsEndpointTest extends WebTestCase
         $pending = $this->started(10);
         $id = self::text($this->upload("sku;cena_brutto\r\nIMP-CUDZY;2\r\n")['id']);
         $this->drain();
-        $viewer = fn (): string => self::staffWithPermissions([PermissionCatalog::PRICING_PRICES_IMPORT, PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL], ['sub' => self::OTHER_ADMIN, 'preferred_username' => 'jan']);
+        $viewer = static fn (): string => self::staffWithPermissions([PermissionCatalog::PRICING_PRICES_IMPORT, PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL], ['sub' => self::OTHER_ADMIN, 'preferred_username' => 'jan']);
 
         $details = $this->send('GET', self::PATH.'/'.$id, null, $viewer());
         self::assertResponseStatusCodeSame(200);

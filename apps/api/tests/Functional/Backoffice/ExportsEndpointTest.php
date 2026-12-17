@@ -267,7 +267,7 @@ final class ExportsEndpointTest extends WebTestCase
     {
         $id = $this->completed(['count' => '1']);
         $running = $this->startId(['count' => '2']);
-        $viewer = fn (): string => self::staffWithPermissions([PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL], ['sub' => self::OTHER_STAFF, 'preferred_username' => 'jan']);
+        $viewer = static fn (): string => self::staffWithPermissions([PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL], ['sub' => self::OTHER_STAFF, 'preferred_username' => 'jan']);
 
         $details = $this->send('GET', self::PATH.'/'.$id, null, $viewer());
         self::assertResponseStatusCodeSame(200);
@@ -282,14 +282,14 @@ final class ExportsEndpointTest extends WebTestCase
         $this->send('DELETE', self::PATH.'/'.$id, null, $viewer());
         self::assertResponseStatusCodeSame(403);
         self::assertSame(2, $this->jobCount());
-        self::assertSame('pending', $this->send('GET', self::PATH.'/'.$running)['export']['status'] ?? null);
+        self::assertSame('pending', self::map($this->send('GET', self::PATH.'/'.$running)['export'] ?? null)['status']);
         self::assertTrue(self::map($this->send('GET', self::PATH.'/'.$running)['export'] ?? null)['canManage'], 'the author manages their own');
 
         // The permission to manage does not show a job by itself.
         $this->send('POST', self::PATH.'/'.$running.'/cancel', null, self::staffWithPermissions([PermissionCatalog::SYSTEM_TRANSFERS_MANAGE_ALL], ['sub' => self::OTHER_STAFF]));
         self::assertResponseStatusCodeSame(404);
 
-        $manager = fn (): string => self::staffWithPermissions([PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL, PermissionCatalog::SYSTEM_TRANSFERS_MANAGE_ALL], ['sub' => self::OTHER_STAFF, 'preferred_username' => 'jan']);
+        $manager = static fn (): string => self::staffWithPermissions([PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL, PermissionCatalog::SYSTEM_TRANSFERS_MANAGE_ALL], ['sub' => self::OTHER_STAFF, 'preferred_username' => 'jan']);
         self::assertTrue(self::map($this->send('GET', self::PATH.'/'.$id, null, $manager())['export'] ?? null)['canManage']);
         $this->send('POST', self::PATH.'/'.$running.'/cancel', null, $manager());
         self::assertResponseStatusCodeSame(200);

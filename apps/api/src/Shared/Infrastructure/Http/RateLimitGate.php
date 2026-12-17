@@ -44,8 +44,8 @@ final readonly class RateLimitGate
     }
 
     /**
-     * @param string      $limiter a limiter constant of RateLimit
-     * @param string|null $key     a key constant of RateLimit; by the guest address when null
+     * @param string                                   $limiter a limiter constant of RateLimit
+     * @param string|null                              $key     a key constant of RateLimit; by the guest address when null
      * @param array{type: string, detail: string}|null $problem the `type` and the `detail` of the 429 of an endpoint that
      *                                                          has to tell this limit from another one of its own
      *
