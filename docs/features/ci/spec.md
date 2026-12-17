@@ -108,14 +108,15 @@ diagnoza.
    ```bash
    git fetch origin
    git switch --detach origin/develop
-   git merge --no-ff origin/main -m "Merge main into promote/<data>"
-   git diff --quiet origin/develop HEAD && git push origin HEAD:refs/heads/promote/<data>
-   git switch -
+   git merge --no-ff origin/main -m "Merge main into promote/<data>" \
+     && git diff --quiet origin/develop HEAD \
+     && git push origin HEAD:refs/heads/promote/<data>
    ```
 
-   Merge daje kandydatowi czubek `main` (D6); gdy `develop` już go zawiera, nic nie dodaje. Konflikt albo różnica
-   drzew (`git diff` kończy się kodem 1, kandydat nie jest wypychany) znaczy, że `main` ma hotfix, którego nie ma
-   w `develop`: `git merge --abort`, najpierw synchronizacja (niżej).
+   Merge daje kandydatowi czubek `main` (D6); gdy `develop` już go zawiera, nic nie dodaje. Kandydat jest wypychany
+   tylko po udanym merge'u i przy drzewie równym `develop`. Konflikt albo różnica drzew (`git diff` kończy się kodem
+   1) znaczy, że `main` ma hotfix, którego nie ma w `develop`: po konflikcie `git merge --abort`, najpierw
+   synchronizacja (niżej). Na koniec `git switch -`.
 2. `gh pr create --base main --head promote/<data>`.
 3. Pełne CI na PR; sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>`. Jeśli w tym czasie zmieni się `main`,
    weryfikacja jest nieaktualna: sesja zamyka PR i tworzy nowego kandydata.

@@ -362,7 +362,12 @@ class StartTest(unittest.TestCase):
             entry = json.load(file)['hooks']['SessionStart'][0]
         self.assertEqual(entry['matcher'], 'startup')
         self.assertIn('session_end.py --checkout', entry['hooks'][0]['command'])
-        self.assertLess(session_end.PULL_TIMEOUT, entry['hooks'][0]['timeout'])
+        # A hook that is killed says nothing: all its commands fit in its time limit.
+        self.assertLess(2 * session_end.LOCAL_TIMEOUT + session_end.PULL_TIMEOUT, entry['hooks'][0]['timeout'])
+
+    def test_unknown_checkout_is_one_line(self):
+        runner = Runner(**{'--git-common-dir': (128, '', 'fatal: not a git repository')})
+        self.assertIn('nie ustalono głównego checkoutu (fatal: not a git repository)', self.line(runner, cwd=os.getcwd()))
 
 
 class MainTest(unittest.TestCase):

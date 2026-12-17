@@ -49,6 +49,7 @@ import time
 
 TRUNK = ('main', 'develop', 'HEAD')
 TIMEOUT = 60
+LOCAL_TIMEOUT = 10   # a git command that only reads the local repository
 HOOK_BUDGET = 240    # seconds for all commands of the look of the hook; below its `timeout` in .claude/settings.json
 DOWN_TIMEOUT = 300
 MERGE_TIMEOUT = 120
@@ -138,11 +139,12 @@ def merge(pr, cwd, run):
 def checkout(run):
     """Fast-forwards the main checkout. (its directory, the reason it was not updated: '' when it was)."""
     here = os.path.dirname(os.path.realpath(__file__))
-    code, common, err = run(['git', '-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'], here)
+    code, common, err = run(['git', '-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'], here,
+                            LOCAL_TIMEOUT)
     if code != 0:
         return '', 'nie ustalono głównego checkoutu (%s)' % _last_line(err)
     root = os.path.dirname(common)
-    _, branch, _ = run(['git', '-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], root)
+    _, branch, _ = run(['git', '-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], root, LOCAL_TIMEOUT)
     if branch != 'develop':
         return root, 'stoi na %s, nie na develop' % (branch or '?')
     code, _, err = run(['git', '-C', root, 'pull', '--ff-only', '--quiet'], root, PULL_TIMEOUT)
@@ -306,7 +308,7 @@ def start(stream, run=sh):
     except (ValueError, AttributeError, TypeError):
         cwd = ''
     root, why = checkout(run)
-    return 'session-start: ' + STALE % why if why and cwd != os.path.realpath(root) else ''
+    return 'session-start: ' + STALE % why if why and (not root or cwd != os.path.realpath(root)) else ''
 
 
 def main(argv=None):
