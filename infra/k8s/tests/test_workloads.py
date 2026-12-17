@@ -56,11 +56,10 @@ def compose_images():
 
 
 class WorkloadsTest(unittest.TestCase):
-    def test_every_compose_service_but_rabbitmq_init_is_a_workload_of_the_same_name(self):
+    def test_every_compose_service_is_a_workload_of_the_same_name(self):
         names = set(by_logical("ci", "Deployment", "StatefulSet", "Job"))
-        expected = set(compose_services()) - {"rabbitmq-init", "e2e"}
+        expected = set(compose_services()) - {"e2e"}
         self.assertEqual(set(), expected - names)
-        self.assertNotIn("rabbitmq-init", names)
         self.assertEqual(STATEFUL | STATELESS, names - VERSION_JOBS - DIAGNOSTIC)
 
     def test_services_exist_for_the_compose_names(self):
@@ -98,7 +97,7 @@ class WorkloadsTest(unittest.TestCase):
         for image in third_party:
             self.assertRegex(image, r"^[^@\s]+:[^@\s:/]+" + DIGEST + "$")
         tags = {image.split("@")[0] for image in third_party}
-        for image in compose_images() - {"curlimages/curl:8.24.0"}:
+        for image in compose_images():
             self.assertIn(image, tags)
         self.assertIn("alpine:3.25", tags)
         # Elasticsearch and Keycloak are the images of their Dockerfiles, which compose builds too: the official images are not in the chart.
@@ -626,10 +625,11 @@ class ExplicitSettingsTest(unittest.TestCase):
         self.assertEqual(["sh", "-c"], command[:2])
         start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD" '
         self.assertIn(start, command[2])
-        expected = command[2][command[2].index(start) + len(start):].split(" ")
+        # The users in between are RedisUsersTest's (tests/test_secrets.py).
+        expected = command[2][command[2].index(" --maxmemory ") + 1:].split(" ")
         self.assertEqual(["--maxmemory", "512mb", "--maxmemory-policy", "noeviction"], expected)
         for case in self.CASES:
             with self.subTest(case=case):
-                self.assertEqual(
-                    ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", *expected],
-                    containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
+                args = containers(by_logical(case, "StatefulSet")["redis"])[0].get("args")
+                self.assertEqual(["redis-server", "--requirepass", "$(REDISCLI_AUTH)"], args[:3])
+                self.assertEqual(expected, args[-4:])

@@ -258,7 +258,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   odrzuca `elasticsearch.shards`), a interwał odświeżania indeksu `elasticsearch.refreshInterval`
   (`SEARCH_REFRESH_INTERVAL`; `prod` `5s`, pozostałe profile `1s`; zmianę stosuje `setup` w Jobie `migrate`, bez
   przebudowy). Opis: `docs/features/search/spec.md`, „Infrastruktura”.
-- `rabbitmq-init` (vhost testów) nie istnieje.
+- Vhost testów RabbitMQ (`test`) nie istnieje: zakłada go tylko compose.
 - Profile wartości:
   - `values.yaml` – wspólne; wymagane wartości walidowane schematem (`values.schema.json`), więc brak np. sekretu SMTP
     przy `orderMail: brevo` kończy render (i synchronizację Argo) błędem z nazwą wartości;
@@ -333,9 +333,9 @@ w chartcie w tym samym PR.
   (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez
   Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
   (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
-- Ochrona przed zgadywaniem haseł: Keycloak nie blokuje kont (`bruteForceProtected: false` w obu realmach, żeby nie
-  dało się zablokować cudzego konta); logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
-  ingressu, 30 żądań na minutę na adres IP (`docs/features/identity-hardening/spec.md`, D1 i D2).
+- Ochrona przed zgadywaniem haseł: logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
+  ingressu, 30 żądań na minutę na adres IP, a Keycloak w obu realmach blokuje konto czasowo po 10 błędnych hasłach
+  (od minuty do 15 minut, nigdy na stałe; `docs/features/identity-hardening/spec.md`, D1 i D2).
 
 ## Poczta
 

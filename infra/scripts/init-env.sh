@@ -26,7 +26,8 @@ VARNISH_PURGE_SECRET - 32'
 
 # The keys that may be appended to an existing file: the webhook secrets of the payment simulator, and the
 # password of the metrics role of Postgres (infra/postgres/init/20-monitoring.sh sets it on every `make up`, also in an existing database),
-# the password of Redis (the server takes it at its start, its data does not hold it), the secret of the client
+# the passwords of Redis (of its default user, of the API and of the store: the server takes them at its start, its data
+# does not hold them), the key of imgproxy in Garage (garage-init imports it on every run), the secret of the client
 # backoffice-api (the realm backoffice of a stack older than the client lacks the client anyway: make keycloak-reset), and
 # the password of the test accounts of the panel in the cluster (seal-secrets takes it from here; the stack has the
 # accounts of the realm file with their own password and does not read it), the passwords of Elasticsearch (the entrypoint
@@ -38,11 +39,15 @@ ELASTIC_PASSWORD - 16
 ELASTICSEARCH_PASSWORD - 16
 ELASTICSEARCH_EXPORTER_PASSWORD - 16
 EXPORTER_DB_PASSWORD - 16
+IMGPROXY_GARAGE_ACCESS_KEY_ID GK 12
+IMGPROXY_GARAGE_SECRET_ACCESS_KEY - 32
 KEYCLOAK_ACCOUNTS_CLIENT_SECRET - 32
 PANEL_TEST_PASSWORD - 32
 PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET - 32
 PAYMENT_DEMO_CARD_WEBHOOK_SECRET - 32
-REDIS_PASSWORD - 16'
+REDIS_API_PASSWORD - 16
+REDIS_PASSWORD - 16
+REDIS_STORE_PASSWORD - 16'
 
 # Appends KEY=<prefix><random hex> to the file $4. The loops below read a heredoc, so they run in this shell
 # and a failing openssl aborts the script.

@@ -284,8 +284,17 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   zatrzymać zbieranie (zmienić albo usunąć Alloy) i bez limitów przestrzeni zająć zasoby węzła. Istniejących Deploymentów
   kube-state-metrics ani DaemonSetu `monitoring-node-exporter` nie zmieni.
 - **Sieć klastra.** Usługi danych przyjmują połączenia tylko od podów ze swojej listy w
-  `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis sesji
-  (`REDIS_PASSWORD`) wymaga w klastrze własnego hasła. Elasticsearch
+  `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis ma
+  trzech użytkowników (ACL, definiowanych argumentami serwera w compose i chartcie): `api` (hasło `REDIS_API_PASSWORD`,
+  klucze `api:*`: limity i blokady API), `store` (`REDIS_STORE_PASSWORD`, klucze `session:*`, `login:*`,
+  `lock:refresh:*`, `login-rate:*`: sesje i limit logowań sklepu) i `default` (`REDIS_PASSWORD`: sonda i eksporter
+  metryk). `api` i `store` nie czytają ani nie zmieniają cudzych kluczy i nie mają komend administracyjnych ani
+  niebezpiecznych (`-@admin -@dangerous`: `KEYS`, `FLUSHALL`, `CONFIG`, `ACL`); pod API nie ma hasła sklepu, a pod
+  sklepu hasła API. Użytkownik aplikacji w RabbitMQ ma tag `management` zamiast `administrator` (hook `postStart`
+  StatefulSetu po każdym starcie): czyta kolejki i sondy, nie zarządza użytkownikami, vhostami ani uprawnieniami.
+  Garage ma dwa klucze: API (`GARAGE_ACCESS_KEY_ID`: odczyt i zapis wszystkich bucketów) i imgproxy
+  (`IMGPROXY_GARAGE_ACCESS_KEY_ID`: tylko odczyt bucketu zdjęć produktów), więc przejęcie imgproxy nie daje zapisu
+  zdjęć ani dostępu do plików CSV i faktur. Elasticsearch
   wymaga uwierzytelnienia (konta `shop`, `exporter`, `elastic`), a pod spoza jego wierszy tabeli nie sięga portu 9200.
   Przełączenie polityki `public-entry` zamyka sklep na czas generowania danych (`docs/features/demo-scale/spec.md`).
 - **Zależności w ruchu.** Interfejs chartu `k8s-monitoring` zmienia się między głównymi wersjami (operator od 3.x,

@@ -45,6 +45,10 @@ secrets:
     PAYMENT_DEMO_CARD_WEBHOOK_SECRET: smoke-card-webhook-secret
     EXPORTER_DB_PASSWORD: smoke-exporter-db-password
     REDIS_PASSWORD: smoke-redis-password
+    REDIS_API_PASSWORD: smoke-redis-api-password
+    REDIS_STORE_PASSWORD: smoke-redis-store-password
+    IMGPROXY_GARAGE_ACCESS_KEY_ID: GK89abcdef0123456789abcdef
+    IMGPROXY_GARAGE_SECRET_ACCESS_KEY: 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809
     BACKOFFICE_API_CLIENT_SECRET: smoke-backoffice-api-client-secret
     PANEL_TEST_PASSWORD: smoke-panel-test-password
     ELASTIC_PASSWORD: smoke-elastic-password
