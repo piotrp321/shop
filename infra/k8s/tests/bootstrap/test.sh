@@ -134,11 +134,12 @@ YAML
 # The administrative user the script is run by through sudo, with an SSH key; and users it must refuse.
 useradd -m shopadmin
 mkdir -p /home/shopadmin/.ssh
-echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyOfTheTest shopadmin@test" > /home/shopadmin/.ssh/authorized_keys
+# A key with options in front, as sshd accepts it.
+echo "no-agent-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyOfTheTest shopadmin@test" > /home/shopadmin/.ssh/authorized_keys
 useradd -m nokey
 useradd -m emptykey
 mkdir -p /home/emptykey/.ssh
-printf '# no key here\n\n' > /home/emptykey/.ssh/authorized_keys
+printf '# no key here: ssh-ed25519 in a comment\n\n' > /home/emptykey/.ssh/authorized_keys
 SUDO_USER=shopadmin
 export SUDO_USER
 sshd_drop_in=/etc/ssh/sshd_config.d/00-shop.conf
@@ -195,7 +196,7 @@ done
 status=$?
 if [ "$status" -eq 2 ] && grep -q 'not as root' "$fake/out" && nothing_changed; then ok "run as root without sudo is refused, nothing changed"; else fail "no sudo" "status $status: $(cat "$fake/out")"; fi
 
-for sources in '203.0.113.7;id' "\$(id)" 'office' '0.0.0.0/0' '::/0' '203.0.113.7 0.0.0.0/0' '203.0.113.0/24/8' '/24'; do
+for sources in '203.0.113.7;id' "\$(id)" 'office' '0.0.0.0/0' '0.0.0.0/00' '::/0' '203.0.113.7 0.0.0.0/0' '203.0.113.0/24/8' '/24'; do
   API_ALLOW_FROM="$sources" run "$payload"
   if [ "$status" -eq 2 ] && nothing_changed; then ok "API_ALLOW_FROM '$sources' is refused, nothing changed"; else fail "api allow from" "'$sources' status $status: $(cat "$fake/out")"; fi
 done

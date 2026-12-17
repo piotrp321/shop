@@ -461,7 +461,7 @@ nazywa operację i host.
 
    ```sh
    sudo k3s kubectl -n shop exec rabbitmq-0 -- rabbitmqctl -q list_users          # shop [management]
-   sudo k3s kubectl -n shop exec redis-0 -- sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ACL LIST | cut -d" " -f1-3'   # api, default, store
+   sudo k3s kubectl -n shop exec redis-0 -- sh -c 'redis-cli ACL LIST | cut -d" " -f1-3'   # api, default, store
    sudo k3s kubectl -n shop exec garage-0 -- /garage bucket info product-images   # imgproxy: R, shop: RWO
    ```
 

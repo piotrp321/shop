@@ -48,7 +48,7 @@ case "$admin_user" in
   "" | root) fail "run it through sudo as an administrative user with an SSH key, not as root (sshd will refuse the login of root): create the user first (infra/k8s/README.md, 0.2); nothing was changed" 2 ;;
 esac
 admin_home="$(getent passwd "$admin_user" | cut -d: -f6)"
-if [ -z "$admin_home" ] || ! grep -Eqs '^[[:space:]]*(ssh-|ecdsa-|sk-)' "$admin_home/.ssh/authorized_keys"; then
+if [ -z "$admin_home" ] || ! grep -Eqs '^([^#]*[[:space:]])?(ssh-|ecdsa-|sk-)' "$admin_home/.ssh/authorized_keys"; then
   fail "the user $admin_user has no SSH key in ~/.ssh/authorized_keys (sshd will refuse passwords): add the key first; nothing was changed" 2
 fi
 
@@ -85,7 +85,7 @@ for source in $api_allow_from; do
     *) fail "API_ALLOW_FROM has '$source', which is not an address or a network (CIDR); nothing was changed" 2 ;;
   esac
   case "$source" in
-    */0 | /* | */*/*) fail "API_ALLOW_FROM has '$source': the API of k3s is not opened to every address; nothing was changed" 2 ;;
+    */0 | */0[0-9] | /* | */*/*) fail "API_ALLOW_FROM has '$source': the API of k3s is not opened to every address; nothing was changed" 2 ;;
   esac
 done
 

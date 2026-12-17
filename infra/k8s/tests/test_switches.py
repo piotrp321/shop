@@ -128,7 +128,7 @@ class RealmSettingsTest(unittest.TestCase):
             self.assertEqual(
                 {"bruteForceProtected": True, "permanentLockout": False, "maxTemporaryLockouts": 0,
                  "bruteForceStrategy": "MULTIPLE", "failureFactor": 10, "waitIncrementSeconds": 60,
-                 "maxFailureWaitSeconds": 900, "maxDeltaTimeSeconds": 3600, "quickLoginCheckMilliSeconds": 1000,
+                 "maxFailureWaitSeconds": 900, "maxDeltaTimeSeconds": 3600, "quickLoginCheckMilliSeconds": 0,
                  "minimumQuickLoginWaitSeconds": 60},
                 {key: settings[key] for key in BRUTE_FORCE}, realm)
 

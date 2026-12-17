@@ -45,6 +45,7 @@ final class RateLimitRedis
 
             throw RateLimitLockUnavailable::noConnection($failure);
         }
+
         return $redis;
     }
 }

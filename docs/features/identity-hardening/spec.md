@@ -47,7 +47,8 @@ Decyzje zaakceptował właściciel 2026-12-12 (D1, D2, D5, D11 w zmienionym brzm
   limitu D1, który zostaje bez zmian. Po 10 kolejnych błędnych hasłach (`failureFactor`) Keycloak odrzuca logowanie
   na to konto przez minutę, a każda następna dziesiątka wydłuża blokadę o minutę (`bruteForceStrategy: MULTIPLE`,
   `waitIncrementSeconds: 60`), najwyżej do 15 minut (`maxFailureWaitSeconds: 900`). Licznik zeruje udane logowanie
-  albo godzina bez błędu (`maxDeltaTimeSeconds: 3600`). Blokada mija sama i nikt jej nie zdejmuje ręcznie; konta nie
+  albo godzina bez błędu (`maxDeltaTimeSeconds: 3600`). Osobna blokada Keycloaka za dwa błędy w krótkim odstępie jest
+  wyłączona (`quickLoginCheckMilliSeconds: 0`): blokowałaby konto już po dwóch żądaniach. Blokada mija sama i nikt jej nie zdejmuje ręcznie; konta nie
   da się zablokować na stałe, a cudze konto najwyżej na czas trwania zgadywania (kompromis przyjęty przez
   właściciela: zgadywanie jednego hasła z wielu adresów, którego limit D1 nie widzi, zostaje ograniczone do 10 prób
   na okno blokady). Zablokowane konto dostaje ten sam komunikat co błędne hasło. Limit Traefika liczy pełny adres z `CF-Connecting-IP`: klient z siecią IPv6 /64 ma
