@@ -24,7 +24,7 @@ final readonly class MailpitInbox
     }
 
     /**
-     * @return list<array{subject: string, from: string, to: list<string>, text: string, attachments: list<string>}>
+     * @return list<array{subject: string, from: string, to: list<string>, text: string, html: string, attachments: list<string>}>
      */
     public function messages(): array
     {
@@ -35,7 +35,7 @@ final readonly class MailpitInbox
         foreach ($summaries as $summary) {
             \assert(\is_array($summary) && \is_string($summary['ID']));
             $message = $this->http->request('GET', 'api/v1/message/'.$summary['ID'])->toArray();
-            \assert(\is_string($message['Subject']) && \is_string($message['Text']));
+            \assert(\is_string($message['Subject']) && \is_string($message['Text']) && \is_string($message['HTML']));
             \assert(\is_array($message['From']) && \is_string($message['From']['Name']) && \is_string($message['From']['Address']));
             \assert(\is_array($message['To']) && \is_array($message['Attachments']));
             $messages[] = [
@@ -43,6 +43,7 @@ final readonly class MailpitInbox
                 'from' => '' === $message['From']['Name'] ? $message['From']['Address'] : $message['From']['Name'].' <'.$message['From']['Address'].'>',
                 'to' => array_values(array_map(static fn (mixed $to): string => \is_array($to) && \is_string($to['Address']) ? $to['Address'] : '', $message['To'])),
                 'text' => $message['Text'],
+                'html' => $message['HTML'],
                 'attachments' => array_values(array_map(static fn (mixed $file): string => \is_array($file) && \is_string($file['FileName']) && \is_string($file['ContentType']) ? $file['FileName'].' '.$file['ContentType'] : '', $message['Attachments'])),
             ];
         }
@@ -55,7 +56,7 @@ final readonly class MailpitInbox
      * message a moment after SMTP accepted it). Returns what is there when the time runs out, so a test asserting
      * "exactly N" still sees extra messages and one asserting a lack fails on its own assertion, not on the wait.
      *
-     * @return list<array{subject: string, from: string, to: list<string>, text: string, attachments: list<string>}>
+     * @return list<array{subject: string, from: string, to: list<string>, text: string, html: string, attachments: list<string>}>
      */
     public function awaitMessages(int $expected): array
     {

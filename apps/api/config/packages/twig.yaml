@@ -1,5 +1,6 @@
-# Twig renders only the PDF of the documents of Invoicing (docs/features/invoicing/spec.md, D8) and the pages of the
-# Symfony Profiler in dev. Every text is escaped as HTML (the default autoescape), and an unknown variable is an error.
+# Twig renders only the PDF of the documents of Invoicing (docs/features/invoicing/spec.md, D8), the HTML part of the
+# e-mails of an order (Ordering OrderMailHtml) and the pages of the Symfony Profiler in dev. Every text is escaped as
+# HTML (the default autoescape), and an unknown variable is an error.
 twig:
     default_path: '%kernel.project_dir%/templates'
     strict_variables: true
