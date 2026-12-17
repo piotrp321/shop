@@ -396,6 +396,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - Krok, który w tym samym przebiegu czyta tabelę zapisaną wcześniej (także tabelę tymczasową, której autovacuum nie
   analizuje), najpierw robi na niej `ANALYZE`; bez statystyk kolumn planer zgaduje selektywność złączeń i grupowań i potrafi
   łączyć miliony wierszy pętlami zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.
+  Zapytanie kroku czyta tabelę tymczasową dopiero po jej `ANALYZE` (`StepsPlannerStatisticsTest`, kolejność zapytań, nie plan).
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
   osobnym poleceniem (skrypt nie zmienia Keycloaka, a weryfikacja go nie sprawdza) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).

@@ -304,6 +304,7 @@ final readonly class StockLoader
              ) x',
             $parameters,
         );
+        $this->connection->executeStatement('ANALYZE demo_transfer');
         // The lines: consecutive variants of the pool of the source, then only as long as the lines of a variant stay
         // within its units, in the order of the transfers. The position wraps at the size the transfer carries, not at the
         // one of the pool row: only then both parts of the join key come from the transfer and the pool is read once, not
@@ -321,6 +322,7 @@ final readonly class StockLoader
              WHERE l.moved <= l.budget',
             $parameters,
         );
+        $this->connection->executeStatement('ANALYZE demo_transfer_line');
         // A fifth more candidates than needed: a transfer whose variants have no units left gets no line; of the
         // others the first ones stay. Dropping a later candidate only gives units back, so the kept lines stay within.
         $this->connection->executeStatement(
@@ -328,7 +330,6 @@ final readonly class StockLoader
                 OR t.t NOT IN (SELECT k.t FROM demo_transfer k WHERE EXISTS (SELECT 1 FROM demo_transfer_line l WHERE l.transfer_id = k.id) ORDER BY k.t LIMIT '.self::TRANSFERS.')',
         );
         $this->connection->executeStatement('DELETE FROM demo_transfer_line l WHERE NOT EXISTS (SELECT 1 FROM demo_transfer t WHERE t.id = l.transfer_id)');
-        $this->connection->executeStatement('ANALYZE demo_transfer, demo_transfer_line');
 
         // The numbers follow the moments of the creation after the last number there is (none after the reset), not the
         // identity, whose next value depends on the runs before; the identity then goes past them.
