@@ -329,7 +329,7 @@ Wszystko **użytkownik**.
   nowy Job z CronJoba: `kubectl -n shop create job --from=cronjob/order-expiry order-expiry-reczny-$(date +%s)`; jego
   sukces gasi alert. Alert gaśnie po następnym udanym Jobie.
 - **`CronJobFailed`** (`warning`, etykieta `cronjob`: `sitemap-generate`, `cart-purge-expired` albo `transfers-purge`): przebieg
-  CronJoba skończył się błędem po ponowieniu i nie było po nim sukcesu. Zdrowie tych trzech CronJobów w Argo CD jest zawsze
+  CronJoba skończył się błędem po ponowieniu i nie było po nim sukcesu. Zdrowie tych CronJobów i `order-expiry` w Argo CD jest zawsze
   `Healthy`, więc wdrożenie trwa dalej, a awarię widać tylko tu. **Agent** czyta log nieudanego Joba (`status`, „logs of the failed jobs”):
   typowe przyczyny to niedostępna usługa (`network-ready` czekał 180 s), błąd Garage przy zapisie mapy strony albo przekroczony
   `activeDeadlineSeconds`. Każdy z tych przebiegów można powtórzyć: następny termin harmonogramu albo nowy Job

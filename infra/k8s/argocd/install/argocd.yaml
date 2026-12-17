@@ -63,16 +63,17 @@ spec:
           hs.message = "waiting for the claim to be bound"
           return hs
         # The health of a CronJob. The built-in check takes a CronJob whose last Job failed for degraded, so one failed run of
-        # an independent CronJob of the shop (sitemap-generate, cart-purge-expired, transfers-purge) left the shop Degraded and the
-        # sync stopped before waves 2 and 3 (initialize, purge-caches). Those three are healthy whatever their last run did: a
-        # failed run is reported by the alert CronJobFailed (charts/shop/templates/00-alerts.yaml, the same list). Every other
-        # CronJob keeps the built-in check of Argo CD v3.6.1 (resource_customizations/batch/CronJob/health.lua), here in short.
+        # a scheduled CronJob of the shop (order-expiry, sitemap-generate, cart-purge-expired, transfers-purge) left the shop
+        # Degraded and the sync stopped before waves 2 and 3 (initialize, purge-caches). Those four are healthy whatever their
+        # last run did: a failed run is reported by the alerts OrderExpiryFailed (critical) and CronJobFailed
+        # (charts/shop/templates/00-alerts.yaml, the same list). Every other CronJob keeps the built-in check of Argo CD v3.6.1
+        # (resource_customizations/batch/CronJob/health.lua), here in short.
         resource.customizations.health.batch_CronJob: |
           hs = {}
-          local independent = {["sitemap-generate"] = true, ["cart-purge-expired"] = true, ["transfers-purge"] = true}
+          local independent = {["order-expiry"] = true, ["sitemap-generate"] = true, ["cart-purge-expired"] = true, ["transfers-purge"] = true}
           if obj.metadata.namespace == "shop" and independent[obj.metadata.name] then
             hs.status = "Healthy"
-            hs.message = "an independent CronJob: a failed run is reported by the alert CronJobFailed, not by the health"
+            hs.message = "a scheduled CronJob of the shop: a failed run is reported by an alert (OrderExpiryFailed, CronJobFailed), not by the health"
             return hs
           end
           if obj.spec.suspend == true then

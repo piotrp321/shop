@@ -55,7 +55,8 @@ spec:
   groups:
     - name: shop-orders
       rules:
-        # A Job of order-expiry that failed (an order or a payment that could not be handled) and no success after it.
+        # A Job of order-expiry that failed (an order or a payment that could not be handled) and no success after it. The health of
+        # order-expiry in Argo CD is always Healthy (argocd/install/argocd.yaml), so this alert is where a failed run shows.
         - alert: OrderExpiryFailed
           expr: |-
             {{- include "shop.alerts.cronjobFailedOnce" (dict "ns" $ns "cronjob" "order-expiry") | nindent 12 }}

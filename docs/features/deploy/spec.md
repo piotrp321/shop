@@ -413,11 +413,11 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
-    Niezależne CronJoby Shopa (`sitemap-generate`, `cart-purge-expired`, `transfers-purge` w przestrzeni `shop`) są zawsze
-    zdrowe (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym ostatnim Jobem za
-    zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Ich nieudany przebieg zgłasza alert
-    `CronJobFailed` (`docs/features/deploy-ops/spec.md`, ta sama lista). Każdy inny CronJob, także `order-expiry`, ma
-    sprawdzenie wbudowane w Argo CD v3.6.1: nieudany ostatni przebieg bez trwającego Joba to `Degraded`; nieudany Job fali ma
+    CronJoby Shopa uruchamiane harmonogramem (`order-expiry`, `sitemap-generate`, `cart-purge-expired`, `transfers-purge`
+    w przestrzeni `shop`) są zawsze zdrowe (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob
+    z nieudanym ostatnim Jobem za zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Ich nieudany
+    przebieg zgłaszają alerty `OrderExpiryFailed` (`critical`) i `CronJobFailed` (`docs/features/deploy-ops/spec.md`, ta
+    sama lista). Każdy inny CronJob ma sprawdzenie wbudowane w Argo CD v3.6.1: nieudany ostatni przebieg bez trwającego Joba to `Degraded`; nieudany Job fali ma
     własne zdrowie. Zmiana `argocd-cm` działa po
     `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).

@@ -113,7 +113,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   - `CronJobFailed` (`warning`, grupa `shop-orders`): to samo dla pozostałych CronJobów uruchamianych harmonogramem
     (`sitemap-generate`, `cart-purge-expired`, `transfers-purge`), jedna instancja na CronJob (etykieta `cronjob`).
     Zdrowie tych CronJobów w Argo CD jest zawsze `Healthy` (nieudany przebieg nie blokuje wdrożenia,
-    `docs/features/deploy/spec.md`), więc awarię widać tylko tu; `order-expiry` i pozostałe mają wbudowane zdrowie Argo CD. Zawieszone CronJoby (`demo-data`, `reindex`, `load`)
+    `docs/features/deploy/spec.md`), więc awarię widać tylko tu; to samo dotyczy `order-expiry` i `OrderExpiryFailed`. Zawieszone CronJoby (`demo-data`, `reindex`, `load`)
     uruchamia operator, a wynik podaje ich cel `make`;
   - `NodeDiskFull`: system plików węzła (node-exporter, `node_filesystem_avail_bytes` i `node_filesystem_size_bytes`,
     bez systemów tymczasowych) zajęty w ponad 85% przez 10 min;
