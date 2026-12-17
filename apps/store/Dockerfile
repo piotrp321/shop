@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Pinned: Node 26.15.0 (npm 11.21.3) on Alpine, by the digest of the multi-arch index of the tag
-# (`docker buildx imagetools inspect node:26.15.0-alpine`, line "Digest"); change the tag and the digest together.
+# Pinned: Node 26.15.0 (npm 11.21.3; the stage prod removes npm) on Alpine, by the digest of the multi-arch index of
+# the tag (`docker buildx imagetools inspect node:26.15.0-alpine`, line "Digest"); change the tag and the digest together.
 FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS node
 
 ENV NEXT_TELEMETRY_DISABLED=1
