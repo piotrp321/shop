@@ -108,7 +108,7 @@ pages:
     sections:
       - heading: "Jak zgłosić"
         body: |-
-          Otwórz zamówienie w zakładce „Moje zamówienia” na koncie albo pod linkiem z e-maila z potwierdzeniem zamówienia. Gdy zamówienie jest dostarczone, w sekcji „Zwroty i reklamacje” wybierz rodzaj zgłoszenia, pozycje i liczbę sztuk; powód możesz dopisać.
+          Otwórz zamówienie w zakładce „Moje zamówienia” na koncie albo pod linkiem z e-maila z potwierdzeniem zamówienia. Gdy zamówienie jest dostarczone, w sekcji „Zwroty i reklamacje” wybierz rodzaj zgłoszenia, pozycje i liczbę sztuk. Przy zwrocie powód jest opcjonalny; reklamacja wymaga powodu i opisu wady.
 
           Przy każdym rodzaju zgłoszenia widzisz termin, do którego możesz je złożyć.
       - heading: "Co dzieje się dalej"
