@@ -417,7 +417,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     zdrowe (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym ostatnim Jobem za
     zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Ich nieudany przebieg zgłasza alert
     `CronJobFailed` (`docs/features/deploy-ops/spec.md`, ta sama lista). Każdy inny CronJob, także `order-expiry`, ma
-    wbudowane sprawdzenie Argo CD v3.6.1 przepisane w skrócie, a nieudany Job fali ma własne zdrowie. Zmiana `argocd-cm` działa po
+    sprawdzenie wbudowane w Argo CD v3.6.1: nieudany ostatni przebieg bez trwającego Joba to `Degraded`; nieudany Job fali ma
+    własne zdrowie. Zmiana `argocd-cm` działa po
     `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, ; agent uruchamia

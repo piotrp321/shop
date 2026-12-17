@@ -218,6 +218,7 @@ class Install(unittest.TestCase):
         independent = set(re.findall(r'\["([a-z-]+)"\] = true', script))
         alerts = (REPO / "infra/k8s/charts/shop/templates/00-alerts.yaml").read_text()
         alerted = re.search(r'- alert: CronJobFailed\n\s+expr: \|-\n\s+\{\{- range \$i, \$cronjob := list ([^}]+?) \}\}', alerts)
+        self.assertIsNotNone(alerted, "the list of the alert CronJobFailed")
         self.assertEqual(set(re.findall(r'"([a-z-]+)"', alerted.group(1))), independent)
         self.assertIn('obj.metadata.namespace == "shop" and independent[obj.metadata.name]', script)
 
