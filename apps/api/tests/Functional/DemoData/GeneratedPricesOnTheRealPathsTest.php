@@ -28,6 +28,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * The generated prices on the real path of the Omnibus price (profile small): after a promotion is planned through the
@@ -150,7 +151,7 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         $this->client->request(
             'POST',
             '/api/v1/admin/promotions',
-            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::MARKETING])],
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::staffWithRoles([DefaultStaffRoles::MARKETING]), 'HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()],
             content: json_encode(['name' => 'Test Omnibus', 'type' => 'catalog', 'benefitKind' => 'percent', 'benefitValue' => 10, 'categoryId' => null, 'minimumOrderGross' => null, 'combinesWithCatalog' => false, 'combinesWithCart' => true, 'combinesWithCode' => true, 'combinesWithFreeDelivery' => true, 'startsAt' => null, 'endsAt' => new \DateTimeImmutable('+3 days')->format(\DATE_ATOM), 'variantIds' => [$variantId]], \JSON_THROW_ON_ERROR),
         );
         self::assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());

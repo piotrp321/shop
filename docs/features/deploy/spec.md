@@ -36,7 +36,7 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 ## Poza zakresem
 
 - Alerty z treści logów i automatyczne wyciszanie alertów. Tu logi, metryki i alerty w Grafana Cloud (Alloy,
-  `PrometheusRule`) i włączenie backupu VPS-a od OVH (runbook).
+  `PrometheusRule`) i włączenie backupu VPS-a od dostawcy (runbook).
 - Osobne środowiska demo i produkcji, wiele węzłów, autoskalowanie, Rancher, własny Prometheus i Loki.
 - Publiczny panel z kontami demo i nocny reset danych: poza celem (`docs/vision.md`, „Poza zakresem”).
 - Sentry (SDK w api, store i admin) oraz trace'y i Sentry Performance – #180.
@@ -367,7 +367,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
   generowaniu i zmiany z panelu giną.
 - Obraz `rclone/rclone` jest w `images.rclone` z tagiem i digestem; służy do wczytania puli zdjęć demo
   (`apps/api/bin/upload-demo-photos`).
-- Automatyczny backup VPS-a od OVH (runbook: włączenie przez użytkownika) byłby dodatkową kopią całego serwera; repo nie zna
+- Automatyczny backup VPS-a od dostawcy (runbook: włączenie przez użytkownika) byłby dodatkową kopią całego serwera; repo nie zna
   jego stanu, więc nic w chartcie ani w zabezpieczeniach generowania danych na nim nie polega.
 
 ## Sekrety
@@ -416,7 +416,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     tylko raportuje).
 - Runbook `infra/k8s/README.md` jest sekwencją tych celów i kroków w Cloudflare, Brevo i GitHubie, oznaczonych:
   „agent”, „zgoda użytkownika” (firewall, operacje kasujące dane, konta), „użytkownik” (zakupy, konta zewnętrzne,
-  wartości sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a w OVH). Zawiera sprawdzenia po uruchomieniu: żądanie na IP
+  wartości sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a u dostawcy). Zawiera sprawdzenia po uruchomieniu: żądanie na IP
   serwera spoza Cloudflare odrzucone, logowanie do panelu (przez Access, gdy włączony), e-mail z `create-admin` dotarł, próby
   rulesetów `deploy` i `deploy-push` na gałęzi `deploy-images`.
 
@@ -515,7 +515,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
   zgłoszeniu.
 - **Klucz Sealed Secrets** jest jedyną rzeczą, której nie da się odtworzyć z repo; trzyma go użytkownik.
 - **Brak kopii zapasowych.** Utrata serwera albo dysku kasuje dane; odtwarza je generator (zgoda użytkownika). Backup
-  VPS-a od OVH jest dodatkiem, którego stanu repo nie zna (włącza go użytkownik). Prawdziwe dane wymagałyby kopii
+  VPS-a od dostawcy jest dodatkiem, którego stanu repo nie zna (włącza go użytkownik). Prawdziwe dane wymagałyby kopii
   zapasowych, których ta specyfikacja nie obejmuje.
 - **AppArmor containerd na Ubuntu 26.04.** k3s v1.36 oficjalnie wspiera Ubuntu 26.04 (matryca SUSE), ale przy nakładaniu
   profili (profile stacking) profil `cri-containerd.apparmor.d` blokuje sygnały między

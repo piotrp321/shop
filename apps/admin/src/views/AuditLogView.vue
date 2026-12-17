@@ -555,7 +555,7 @@ const resourceChip = computed(() => (query.value.resourceType === null || query.
 
           <div
             v-if="fields.length > 0"
-            class="overflow-x-auto"
+            class="relative overflow-x-auto"
           >
             <table
               data-testid="audit-fields"

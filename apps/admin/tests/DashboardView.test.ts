@@ -348,7 +348,7 @@ describe("DashboardView", () => {
       expect(number.text()).toBe("R-100001");
       expect(number.attributes("href")).toBe("/orders/id-R-100001");
       expect(row.get("[data-testid=order-customer]").text()).toBe("Anna Nowak");
-      expect(row.get("[data-testid=order-date]").text()).toMatch(/^05\.11\.2026.*13:30:00$/);
+      expect(row.get("[data-testid=order-date]").text()).toMatch(/^Data zamówienia: 05\.11\.2026.*13:30:00$/);
       expect(row.get("[data-testid=order-items]").text()).toBe("3");
       expect(row.get("[data-testid=order-total]").text().replace(/\s/g, " ")).toBe("399,98 zł");
       expect(row.get("[data-testid=order-status]").text()).toBe("Wysłane");
@@ -384,7 +384,7 @@ describe("DashboardView", () => {
       const lines = Array.from(cell.querySelectorAll("[data-testid]")).map((line) => [line.getAttribute("data-testid"), line.textContent?.trim()]);
       expect(lines[0]).toEqual(["order-customer", "Anna Nowak"]);
       expect(lines[1]?.[0]).toBe("order-date");
-      expect(lines[1]?.[1]).toMatch(/^05\.11\.2026.*13:30:00$/);
+      expect(lines[1]?.[1]).toMatch(/^Data zamówienia: 05\.11\.2026.*13:30:00$/);
       expect(lines[2]).toEqual(["order-items-line", "Pozycje: 3"]);
       // The date has no cell of its own, the units have theirs for a card wide enough.
       expect(row.findAll("td")).toHaveLength(5);

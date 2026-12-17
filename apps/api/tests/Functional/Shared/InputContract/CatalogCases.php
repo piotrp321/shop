@@ -264,6 +264,8 @@ final class CatalogCases
         yield from ValidatorRows::phrase(self::BACKOFFICE_PRODUCTS, $staff);
         yield from ValidatorRows::perPage(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 100);
         yield from ValidatorRows::after(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, self::productCursor());
+        yield from IdempotencyKeyRows::of('POST /api/v1/admin/products', $staff, 'productWrite',
+            '{"name":"Buty biegowe","shortDescription":"","brand":"","description":"","parameters":[],"mainCategoryId":"{categoryId}","additionalCategoryIds":[],"taxClass":"standard","images":[],"variantAxes":[],"variants":[{"variantId":null,"values":[],"sku":"","ean":""}]}');
         yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'status', 'status[]=x', 'status=draft', 'status[]=x', [['status', ValidatorRows::TYPE]]);
         yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'status', 'unknown status', 'status=published', 'status=archived', [['status', 'Status produktu musi być jednym z: draft, published.']]);
         yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'after', 'after=abc', 'after='.self::productCursor(), 'after=abc', [['after', 'Kursor stronicowania jest nieprawidłowy.']]);

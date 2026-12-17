@@ -74,7 +74,9 @@ fi
 shift # kubectl
 echo "kubectl $*" >> /tmp/fake/log
 case "$1" in
-  apply) shift; [ "$1" = -f ] && echo "applied $(basename "$2") $(sha256sum < "$2" | cut -d' ' -f1)" >> /tmp/fake/log ;;
+  apply) shift; [ "$1" = -f ] && echo "applied $(basename "$2") $(sha256sum < "$2" | cut -d' ' -f1)" >> /tmp/fake/log
+    # a real apply of a Secret that exists fails on the metadata of another cluster
+    if [ "$1" = -f ] && grep -Eq '^[[:space:]-]*(resourceVersion|uid|creationTimestamp): .' "$2"; then echo "stale-metadata $(basename "$2")" >> /tmp/fake/log; fi ;;
   get) [ "$2" = --raw ] && cat /tmp/fake/cert.pem ;;
 esac
 exit 0
@@ -218,7 +220,7 @@ cp -R "$payload" "$fake/payload-key"
 cp "$keyfile" "$fake/payload-key/sealed-secrets-key.yaml"
 run "$fake/payload-key"
 order="$(grep '^applied ' "$fake/log" | cut -d' ' -f2)"
-if [ "$status" -eq 0 ] && [ "$order" = "$(printf 'traefik.yaml\nargocd.yaml\nsealed-secrets-key.yaml\nsealed-secrets.yaml\nroot.yaml')" ]; then ok "with a backup the key is applied before the controller"; else fail "key order" "status $status: $order"; fi
+if [ "$status" -eq 0 ] && [ "$order" = "$(printf 'traefik.yaml\nargocd.yaml\nsealed-secrets-key.clean.yaml\nsealed-secrets.yaml\nroot.yaml')" ]; then ok "with a backup the key is applied before the controller"; else fail "key order" "status $status: $order"; fi
 if grep -q "$KEY_MATERIAL" "$fake/out" "$fake/log"; then fail "key printed" "the key material is in the output or the log"; else ok "the key material is not printed"; fi
 
 # --- the backup in the format of the command of the runbook (kind: List) ------------------------------------------
@@ -244,7 +246,28 @@ metadata:
   resourceVersion: ""
 YAML
 run "$fake/payload-list"
-if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.yaml' "$fake/log"; then ok "a backup in the format of the runbook (a List of Secrets) is accepted and applied"; else fail "list backup" "status $status: $(tail -n 3 "$fake/out")"; fi
+if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.clean.yaml' "$fake/log"; then ok "a backup in the format of the runbook (a List of Secrets) is accepted and applied"; else fail "list backup" "status $status: $(tail -n 3 "$fake/out")"; fi
+
+# --- a backup with the metadata of the old cluster is applied without it (a repeated run must not conflict) --------
+
+clean_system
+cp -R "$payload" "$fake/payload-meta"
+cat > "$fake/payload-meta/sealed-secrets-key.yaml" << YAML
+apiVersion: v1
+kind: Secret
+metadata:
+  creationTimestamp: "2026-12-10T10:00:00Z"
+  labels:
+    sealedsecrets.bitnami.com/sealed-secrets-key: active
+  name: sealed-secrets-key7xk2p
+  namespace: kube-system
+  resourceVersion: "4711"
+  uid: 0b9c2a1e-0000-4000-8000-000000000000
+data:
+  tls.key: $KEY_MATERIAL
+YAML
+run "$fake/payload-meta"
+if [ "$status" -eq 0 ] && grep -q '^applied sealed-secrets-key.clean.yaml' "$fake/log" && ! grep -q '^stale-metadata' "$fake/log"; then ok "resourceVersion, uid and creationTimestamp of the backup are not applied"; else fail "stale metadata" "status $status: $(grep -E 'stale|applied sealed' "$fake/log")"; fi
 
 # --- the certificate of the repository against the controller's, before the root ---------------------------------
 

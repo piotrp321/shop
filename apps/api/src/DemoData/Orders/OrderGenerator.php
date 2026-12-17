@@ -210,12 +210,14 @@ final class OrderGenerator
         $this->accounts = new AccountGenerator($namespace, $people);
         $this->companies = new CompanyBuyers($namespace);
         // The actors of the history hold the permission of the operation: the staff who ship, deliver and restock, and the
-        // staff who cancel, take returns and settle refunds. The first number of a cycle is an administrator, so both lists hold at least it.
+        // staff who cancel, take returns and settle refunds. Number 1 is an administrator (StaffPlan), so both lists hold at least it.
         $plan = $this->accounts->plan();
         $shippers = $plan->numbersWith($staff, [StaffPlan::FULFIL, StaffPlan::RESTOCK]);
-        $this->shippers = [] === $shippers ? [1] : $shippers;
+        \assert([] !== $shippers);
+        $this->shippers = $shippers;
         $service = $plan->numbersWith($staff, [StaffPlan::CANCEL, StaffPlan::RETURN, StaffPlan::REFUNDS]);
-        $this->service = [] === $service ? [1] : $service;
+        \assert([] !== $service);
+        $this->service = $service;
 
         $this->codes = $codes->codes();
         $covered = 0;

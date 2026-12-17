@@ -108,8 +108,12 @@ function loadFailureMessage(status: number): string {
   return status === 403 ? FORBIDDEN_MESSAGE : `Nie udało się pobrać zamówienia (HTTP ${status}).`;
 }
 
+// A note of nothing but white space, separators, control or format characters (U+200B, U+2060, BOM) says nothing:
+// `trim()` knows only the white space, so the zero-width characters are named here.
+const INVISIBLE_ONLY = /^[\s\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*$/u;
+
 function blankToNull(note: string | null): string | null {
-  return note === null || note.trim() === "" ? null : note;
+  return note === null || INVISIBLE_ONLY.test(note) ? null : note;
 }
 
 /**

@@ -248,6 +248,7 @@ describe("DiscountCodeFormView", () => {
           combinesWithCart: false,
           combinesWithFreeDelivery: true,
         },
+        params: { header: { "Idempotency-Key": expect.any(String) } },
       });
       expect(mounted!.router.currentRoute.value.name).toBe("discount-code");
       expect(mounted!.router.currentRoute.value.params.id).toBe("code-1");

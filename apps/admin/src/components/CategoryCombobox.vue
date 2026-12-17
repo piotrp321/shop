@@ -137,7 +137,10 @@ const activeDescendantWhenClosed = computed(() => (listOpen.value && hasHighligh
 
 function onOpenChange(open: boolean) {
   listOpen.value = open;
-  searchTerm.value = "";
+  // Only closing forgets the text: a pasted text arrives while the list is still closed and is what opens it.
+  if (!open) {
+    searchTerm.value = "";
+  }
 }
 
 // A mouse press on an option would move the focus to the option (`tabindex="-1"`) and, as the list closes, to the page;

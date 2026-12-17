@@ -103,7 +103,7 @@ async function retryAndRefocus() {
             role="region"
             aria-label="Ostatnie zamówienia"
             tabindex="0"
-            class="overflow-x-auto"
+            class="relative overflow-x-auto"
             @scroll="measure"
           >
             <!-- „Pozycje” is a column only where the card is wide enough for it (a container query on the width of the card,
@@ -154,7 +154,7 @@ async function retryAndRefocus() {
                       data-testid="order-date"
                       class="text-xs whitespace-nowrap text-muted-foreground"
                     >
-                      {{ formatDateTime(order.placedAt) }}
+                      <span class="sr-only">Data zamówienia: </span>{{ formatDateTime(order.placedAt) }}
                     </div>
                     <div
                       data-testid="order-items-line"

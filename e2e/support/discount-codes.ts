@@ -29,7 +29,7 @@ export const uniqueCodeText = (): string => `E2E-${Date.now().toString(36)}-${Ma
 export async function createDiscountCode(request: APIRequestContext, token: string, code: NewDiscountCode): Promise<string> {
   const text = uniqueCodeText();
   const response = await request.post(`${urls.api}/api/v1/admin/discount-codes`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": crypto.randomUUID() },
     data: {
       code: text,
       kind: code.kind,

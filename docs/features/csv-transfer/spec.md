@@ -216,7 +216,8 @@ Drzewo kategorii i pulpit nie są gridami i nie mają eksportu.
 
 `bin/generate-demo` kończy się komendą `backoffice:transfers:seed-demo`, więc w obu zakładkach są reprezentatywne zadania,
 w tej samej liczbie w każdym profilu. Komenda zakłada je zwykłymi komendami panelu, a wykonuje je działający
-`worker-jobs`. Autorzy to konta demo realmu `backoffice`: `admin`, `warehouse` i `marketing`.
+`worker-jobs`. Autorzy to konta demo realmu `backoffice`: `admin`, `warehouse` i `marketing`; w realmie klastra, który ich nie ma,
+komenda bierze konta testowe tych samych ról (`test-admin`, `test-warehouse`, `test-marketing`), także wyłączone.
 
 - Eksporty gotowe: ceny i stany z filtrem `q` równym kodowi pierwszego wariantu cennika, magazyny, raport sprzedaży
   z ostatnich 7 dni i promocje. Eksport wszystkich produktów jest anulowany od razu.

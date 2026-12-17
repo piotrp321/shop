@@ -259,6 +259,11 @@ export function useProductForm(options: ProductFormOptions) {
   // (`safety`). Opening another product, or the form of a new one, resets it, and the answer of a request sent for the
   // previous one is then ignored; moving to the page of the product just created does not (`open`). Leaving the form
   // disposes it.
+  // The key of the creation of this opened form: every save of a new object sends the same one, so a save repeated after an
+  // unknown result creates the object once (the API answers 200 with it); the same key with another content is a 409.
+  // A new one with every opened form of a new object (`startNew`): the component stays when the route goes between
+  // the new object and an existing one.
+  let idempotencyKey = crypto.randomUUID();
   const safety = useFormSafety<ProductEditView, ProductBody>({
     id: () => view.value?.id ?? options.productId(),
     read: fetchProduct,
@@ -339,6 +344,7 @@ export function useProductForm(options: ProductFormOptions) {
   }
 
   function startNew(): void {
+    idempotencyKey = crypto.randomUUID();
     source = null;
     form.value = emptyForm();
     view.value = null;
@@ -529,7 +535,7 @@ export function useProductForm(options: ProductFormOptions) {
       canSave.value,
       () =>
         current === null
-          ? getApiClient().POST("/api/v1/admin/products", { body: { code, ...body } })
+          ? getApiClient().POST("/api/v1/admin/products", { params: { header: { "Idempotency-Key": idempotencyKey } }, body: { code, ...body } })
           : getApiClient().PUT("/api/v1/admin/products/{id}", { params: { path: { id: current.id } }, body: { version: current.version, ...body } }),
       "Produkt zapisany.",
     );

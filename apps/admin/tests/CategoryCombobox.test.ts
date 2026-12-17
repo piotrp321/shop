@@ -110,6 +110,13 @@ describe("CategoryCombobox", () => {
     expect(optionNames()).toEqual(["Turystyka › Biwak › Namioty"]);
   });
 
+  it("filters by a text put into the closed field at once (paste, autofill)", async () => {
+    mountCombobox();
+    await type("namio");
+
+    expect(optionNames()).toEqual(["Turystyka › Biwak › Namioty"]);
+  });
+
   it("filters by the path, ignoring case and matching Polish letters as typed", async () => {
     mountCombobox();
     await open();
