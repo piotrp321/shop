@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref, useId } from "vue";
+import { computed, nextTick, reactive, ref, useId } from "vue";
 import FormField from "@/components/FormField.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import type { BuyerField, CorrectBuyerBody, CorrectionResult, Invoice } from "./
 
 /**
  * The correction of the buyer of an invoice (docs/features/invoicing/spec.md, F10): the billing details as in the
- * checkout, filled with the buyer of the document. The API decides everything: the same NIP (or a person) gives a
+ * checkout, filled with the buyer of the document; „Wystaw korektę” is off until a field differs from the filled data
+ * (the API refuses the unchanged buyer too, after the rules of the checkout). The API decides everything: the same NIP (or a person) gives a
  * correction of the data, another NIP a correction to zero and a new invoice; its 422 is said at the fields. While the
  * correction is on the way the fields take no typing and the window cannot be dismissed. The view opens the window with
  * `start` and gets `done` with the result after a saved correction or a conflict, which close it.
@@ -25,16 +26,20 @@ const emit = defineEmits<{ done: [result: "saved" | "conflict", message: string 
 const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] max-w-none overflow-y-auto sm:max-w-none w-[min(32rem,calc(100vw-2rem))]";
 const LIMITS = { name: 200, street: 100, city: 60 };
 
-const ids = { type: useId(), typeLabel: useId(), name: useId(), nip: useId(), street: useId(), postalCode: useId(), city: useId() };
+const ids = { type: useId(), typeLabel: useId(), name: useId(), nip: useId(), street: useId(), postalCode: useId(), city: useId(), unchanged: useId() };
 
 const open = ref(false);
 const sending = ref(false);
 const number = ref("");
 const form = reactive<CorrectBuyerBody>({ type: "person", name: "", nip: null, street: "", postalCode: "", city: "" });
+const filled = ref("");
 const errors = ref<Partial<Record<BuyerField, string>>>({});
 const message = ref<string | null>(null);
 const content = ref<HTMLElement | null>(null);
 const alert = ref<InstanceType<typeof Alert> | null>(null);
+const body = (): CorrectBuyerBody => ({ ...form, nip: form.type === "company" ? form.nip : null });
+const unchanged = computed(() => JSON.stringify(body()) === filled.value);
+const submitOff = computed(() => sending.value || unchanged.value);
 // Counts the openings and closings: an answer reaches only the window it was sent from.
 let session = 0;
 
@@ -49,6 +54,7 @@ function start(invoice: Invoice): void {
   form.street = buyer.street;
   form.postalCode = buyer.postalCode;
   form.city = buyer.city;
+  filled.value = JSON.stringify(body());
   errors.value = {};
   message.value = null;
   sending.value = false;
@@ -87,14 +93,14 @@ async function focusProblem(): Promise<void> {
 }
 
 async function submit(): Promise<void> {
-  if (sending.value) {
+  if (submitOff.value) {
     return;
   }
   errors.value = {};
   message.value = null;
   const sentFrom = session;
   sending.value = true;
-  const result = await props.correct({ ...form, nip: form.type === "company" ? form.nip : null });
+  const result = await props.correct(body());
   if (sentFrom !== session) {
     return;
   }
@@ -308,6 +314,13 @@ function onCloseAutoFocus(event: Event): void {
               />
             </FormField>
           </div>
+          <p
+            v-if="unchanged"
+            :id="ids.unchanged"
+            class="text-sm text-muted-foreground"
+          >
+            Zmień dane nabywcy, aby wystawić korektę.
+          </p>
           <DialogFooter>
             <Button
               type="button"
@@ -321,7 +334,9 @@ function onCloseAutoFocus(event: Event): void {
               type="submit"
               variant="interface"
               data-testid="buyer-correction-submit"
-              :aria-disabled="sending ? 'true' : undefined"
+              class="aria-disabled:opacity-50"
+              :aria-disabled="submitOff ? 'true' : undefined"
+              :aria-describedby="unchanged ? ids.unchanged : undefined"
             >
               Wystaw korektę
             </Button>

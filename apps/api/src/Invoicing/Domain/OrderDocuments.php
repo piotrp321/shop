@@ -72,7 +72,8 @@ final readonly class OrderDocuments
 
     /**
      * The invoice whose buyer is corrected: the current one, at the version the staff member saw, with its data
-     * present; another taxpayer only for an order without a return.
+     * present, and a buyer other than its current one (the last correction of its data, else its own); another
+     * taxpayer only for an order without a return.
      *
      * @throws InvoiceNotCurrent
      * @throws InvoiceModifiedConcurrently
@@ -92,6 +93,9 @@ final readonly class OrderDocuments
         }
         if (!$current->isTaxpayer($buyer) && ($orderReturned || $this->hasReturnCorrection())) {
             throw BuyerNotCorrectable::nipAfterReturn();
+        }
+        if ($buyer->equals($this->currentBuyer() ?? $current->buyer())) {
+            throw BuyerNotCorrectable::unchanged();
         }
 
         return $current;

@@ -427,7 +427,7 @@ faktura `VAT` zamówienia, której żadna korekta nie zeruje. Każde zamówienie
 | dane nabywcy, ten sam NIP | jest faktura bieżąca, dane osobowe obecne | korekta danych (`Podmiot2K`) |
 | dane nabywcy, zmiana NIP | faktura bieżąca bez korekty zwrotu, zamówienie bez zwrotu, dane obecne | korekta do zera i nowa faktura |
 | dane nabywcy | dokument nie jest fakturą bieżącą | 409 |
-| dane nabywcy | dane usunięte albo zmiana NIP po zwrocie | 422 z polskim komunikatem |
+| dane nabywcy | dane usunięte, dane takie same jak bieżące dane nabywcy faktury (z ostatniej korekty danych, a bez niej z faktury) po regułach danych do faktury z kasy albo zmiana NIP po zwrocie | 422 z polskim komunikatem, bez dokumentu |
 
 Zamówienie, którego dane osobowe usunęła retencja przed wysyłką, i tak dostaje fakturę: nabywca ma wtedy oznaczenie
 „Dane usunięte”, a dokument nie idzie e-mailem. Dzięki temu każde wysłane zamówienie ma fakturę.
@@ -537,7 +537,7 @@ klockach co ekrany zamówień:
   odpowiedzi, błąd sieci i 5xx to „nieznany wynik”, po którym ponowienie KSeF nie czyta karty. Udane ponowienie
   i 409 czytają kartę ponownie;
 - korekta danych nabywcy to okno z polami danych do faktury, wypełnione nabywcą dokumentu (NIP tylko dla firmy).
-  Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
+  „Wystaw korektę” jest nieaktywne, dopóki pola nie różnią się od wypełnionych. Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
   pierwszym, nieznany wynik zostawia wpisane dane z komunikatem, 409 zamyka okno, mówi powód i czyta kartę ponownie,
   a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
 - karta zamówienia ma sekcję „Faktury” (tylko z `finance.invoices.view`) z dokumentami zamówienia, czytanymi ponownie przy

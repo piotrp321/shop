@@ -15955,7 +15955,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed. */
+            /** @description A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, the buyer is the same as the current one of the invoice after the rules of the billing details, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;

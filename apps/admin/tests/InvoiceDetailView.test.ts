@@ -438,6 +438,7 @@ describe("InvoiceDetailView", () => {
 
     it("keeps the card of the document the view moved to when the answer of the correction comes late", async () => {
       await openCorrection();
+      await type("buyer-city", "Kraków");
       const request = pending();
       mocks.post.mockReturnValue(request.promise);
       inBody("[data-testid=buyer-correction-submit]")!.click();
@@ -496,6 +497,21 @@ describe("InvoiceDetailView", () => {
       expect(document.activeElement).toBe(wrapper!.get("[data-testid=correct-buyer]").element);
     });
 
+    it("keeps „Wystaw korektę” off until the data differ from the buyer of the document", async () => {
+      await openCorrection();
+      const button = () => inBody("[data-testid=buyer-correction-submit]")!;
+
+      expect(button().getAttribute("aria-disabled")).toBe("true");
+      expect(button().getAttribute("aria-describedby")).toBeTruthy();
+      await submit();
+      expect(mocks.post).not.toHaveBeenCalled();
+
+      await type("buyer-city", "Kraków");
+      expect(button().getAttribute("aria-disabled")).toBeNull();
+      await type("buyer-city", "Warszawa");
+      expect(button().getAttribute("aria-disabled")).toBe("true");
+    });
+
     it("sends no NIP for a private person", async () => {
       await openCorrection();
       inBody("[data-testid=buyer-type-person]")!.click();
@@ -509,6 +525,7 @@ describe("InvoiceDetailView", () => {
 
     it("says the 422 at the fields and focuses the first wrong one", async () => {
       await openCorrection();
+      await type("buyer-nip", "5260250275");
       mocks.post.mockResolvedValue({
         error: { violations: [{ propertyPath: "nip", title: "NIP ma nieprawidłową sumę kontrolną." }, { propertyPath: "postalCode", title: "Kod pocztowy ma format NN-NNN." }] },
         response: { status: 422 },
@@ -537,6 +554,7 @@ describe("InvoiceDetailView", () => {
 
     it("closes on a 409, says why and shows the card read again", async () => {
       await openCorrection();
+      await type("buyer-city", "Kraków");
       mocks.post.mockResolvedValue({ error: { detail: "Dokument zmienił się w międzyczasie." }, response: { status: 409 } });
       serve(card({ version: 5, actions: { downloadUpo: true, retryKsef: false, resendEmail: true, correctBuyer: false } }));
 
@@ -551,6 +569,7 @@ describe("InvoiceDetailView", () => {
 
     it("takes no typing and cannot be dismissed while the correction is on the way", async () => {
       await openCorrection();
+      await type("buyer-city", "Kraków");
       const request = pending();
       mocks.post.mockReturnValue(request.promise);
 
