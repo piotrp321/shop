@@ -46,8 +46,17 @@ nie jest.
   porównujesz z odpowiadającym ekranem wzorca; niezapisane odstępstwo to błąd. Specyfikacje: sklep
   `docs/features/store-design/spec.md`, panel `docs/features/admin-design/spec.md`; tokeny w `src/styles/tokens.css` aplikacji; zasady
   w „Wygląd” `CLAUDE.md` aplikacji; wzorce panelu: skill `admin-patterns`. Najpierw istniejące komponenty i tokeny.
+- Układ: elementy, które dzielą kolumny i wiersze (nagłówek z kilkoma rzędami, karty z wyrównanymi częściami,
+  formularz), to Grid, a wyrównanie dzieci do linii rodzica to Subgrid; jeden wiersz albo jedna kolumna, której
+  rozmiar wynika z treści, to Flexbox; komponent, którego układ zależy od szerokości miejsca, a nie ekranu, to
+  Container Queries. Miejsca nie rezerwuje się przez `position: absolute`, sztywne wymiary, `z-index` ani pomiar
+  w JS. Układu, który działa, nie przebudowuje się bez powodu.
 - Zrzuty oglądasz (Read PNG); ekran bez obejrzanego zrzutu jest niesprawdzony. Sklep 375, 768, 1440 px; panel 1280,
   768, 375 px i reflow 320 × 640, także otwarte okna i menu.
+- Stany, w których układ się zmienia, sprawdzasz na zrzutach każdej szerokości: po przewinięciu (element
+  przyklejony), przy najdłuższej i pustej treści (zawijanie, brak elementu opcjonalnego), z otwartym menu,
+  wyszukiwarką albo panelem, po zmianie szerokości okna przez punkt łamania i z treścią doładowaną po wyrenderowaniu.
+  Elementy nie nachodzą na siebie i nie przeskakują.
 - Brak poziomego przewijania (`scrollWidth` = `clientWidth`); poppery panelu (`[data-reka-popper-content-wrapper]`)
   w szerokości ekranu; cele dotyku ≥ 24 × 24 px; najdłuższa wartość pola (`maxlength`, bez spacji) nie rozpycha
   układu.
