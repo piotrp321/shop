@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { loadMenuCategories } from "@/catalog/category-tree";
 import { SearchBox } from "@/catalog/SearchBox";
 import { BackToTop } from "@/catalog/BackToTop";
+import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/catalog/SiteFooter";
 import { WishlistLive } from "@/wishlist/WishlistLive";
 import { SiteHeader } from "@/catalog/SiteHeader";
@@ -32,19 +33,14 @@ export default async function RootLayout({ children, search }: LayoutProps<"/">)
   return (
     <html lang="pl" className={fontVariables}>
       <body className="min-h-screen antialiased">
-        {/* The first stop of the keyboard: past the header to the content of the page (a plain link, no script needed). */}
-        <a
-          href="#tresc"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-button focus:bg-card focus:px-4 focus:py-2.5 focus:text-ui focus:font-semibold focus:text-foreground focus:shadow-lg"
-        >
-          Przejdź do treści
-        </a>
+        <SkipLink />
         {/* The switches of the deployment (`/api/site`) are read in the browser, so this HTML is the same everywhere. */}
         <SiteSwitchesProvider>
           {/* The page grows, so the footer is at the bottom of a short page (the 404). The padding is the room for the demo bar pinned to the bottom of the window. */}
           <div className="flex min-h-screen flex-col pb-[var(--demo-notice-height,0px)]">
             <DemoNotice />
             <SiteHeader categories={categories} search={search ?? <SearchBox />} />
+            {/* The target of SkipLink (its CONTENT_ID). */}
             <div id="tresc" tabIndex={-1} className="flex-1">
               {children}
             </div>
