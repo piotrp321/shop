@@ -8,8 +8,8 @@ use App\Shared\Infrastructure\Health\ConcurrentServiceProbe;
 use App\Shared\Infrastructure\Health\ProbeResult;
 
 /**
- * Sends PING over a plain socket and expects +PONG; with a password, AUTH first (Redis answers PING before AUTH with an
- * error), both in one write, and the answer is complete with its second line. The connection is opened without waiting for it; when it is made
+ * Sends PING over a plain socket and expects +PONG; with a password, AUTH first, as the user of the ACL when one is
+ * named (Redis answers PING before AUTH with an error), both in one write, and the answer is complete with its second line. The connection is opened without waiting for it; when it is made
  * and answered within a few milliseconds (the usual case inside the compose network) start() already holds the result
  * and its latency. A slower Redis is waited for when the result is collected, up to one second counted from the start;
  * an answer that has already arrived is accepted whatever the time.
@@ -22,7 +22,7 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
     /** A connection that took longer than the grace gets at least this much time left to be made and answered. */
     private const int LATE_CONNECT_MINIMUM_NANOSECONDS = 250_000_000;
 
-    public function __construct(private string $host, private int $port = 6379, #[\SensitiveParameter] private string $password = '')
+    public function __construct(private string $host, private int $port = 6379, #[\SensitiveParameter] private string $password = '', private string $user = '')
     {
     }
 
@@ -39,7 +39,7 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
             return static fn (): ProbeResult => ProbeResult::down();
         }
         stream_set_blocking($socket, false);
-        $request = self::request($this->password);
+        $request = self::request($this->password, $this->user);
         $lines = '' === $this->password ? 1 : 2;
         $sent = self::connect($socket, self::GRACE_MICROSECONDS) && self::send($socket, $request);
 
@@ -129,11 +129,19 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
     /**
      * PING, after AUTH when there is a password: commands of the protocol (RESP arrays), so any byte of the password is data.
      */
-    private static function request(#[\SensitiveParameter] string $password): string
+    private static function request(#[\SensitiveParameter] string $password, string $user): string
     {
         $ping = "*1\r\n\$4\r\nPING\r\n";
+        if ('' === $password) {
+            return $ping;
+        }
+        $arguments = '' === $user ? ['AUTH', $password] : ['AUTH', $user, $password];
+        $auth = \sprintf("*%d\r\n", \count($arguments));
+        foreach ($arguments as $argument) {
+            $auth .= \sprintf("\$%d\r\n%s\r\n", \strlen($argument), $argument);
+        }
 
-        return '' === $password ? $ping : \sprintf("*2\r\n\$4\r\nAUTH\r\n\$%d\r\n%s\r\n%s", \strlen($password), $password, $ping);
+        return $auth.$ping;
     }
 
     /**

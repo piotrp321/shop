@@ -91,7 +91,8 @@ synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Odrzucone: wymóg ak
 zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
 
 **D8. Poza standardowym CI:** pełne testy generatora danych demo tylko na żądanie (`demo-data.yml`; standardowe CI ma
-ich smoke), Lighthouse w pełnym CI i na żądanie (`store-checks.yml`). `make -C infra/k8s check` biegnie
+ich smoke), Lighthouse w pełnym CI i na żądanie (`store-checks.yml`), skan podatności obrazów Trivy co tydzień
+i na żądanie (`image-scan.yml`, nie jest wymaganym checkiem; `infra/k8s/README.md`, sekcja 7). `make -C infra/k8s check` biegnie
 w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`.
 
 ## Promocja

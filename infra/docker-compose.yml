@@ -45,11 +45,15 @@ services:
     image: redis:8.12.2
     # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
     # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
-    # No command before AUTH: the password is REDIS_PASSWORD of .env.local, read by the shell of the container ($$: not
+    # No command before AUTH: the passwords are of .env.local, read by the shell of the container ($$: not
     # interpolated by compose); exec gives the server to the entrypoint of the image, which runs it as the user redis.
     # An empty password would start Redis without one, so the container stops instead. redis-cli reads the password
     # from REDISCLI_AUTH and exits 0 on an error reply, so the healthcheck looks for PONG.
-    command: ["sh", "-c", ": \"$${REDIS_PASSWORD:?REDIS_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 512mb --maxmemory-policy noeviction"]
+    # Three users (ACL): the API (REDIS_API_PASSWORD) reads and writes only the keys api:* (its limiters, locks and
+    # caches), the store (REDIS_STORE_PASSWORD) only its sessions, logins in progress, refresh locks and login counters, neither runs an
+    # administrative or dangerous command (FLUSHALL, KEYS, CONFIG); the default user (REDIS_PASSWORD) is the
+    # healthcheck and the operator.
+    command: ["sh", "-c", ": \"$${REDIS_PASSWORD:?REDIS_PASSWORD of .env.local is empty}\" \"$${REDIS_API_PASSWORD:?REDIS_API_PASSWORD of .env.local is empty}\" \"$${REDIS_STORE_PASSWORD:?REDIS_STORE_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\" --user api on \">$$REDIS_API_PASSWORD\" ~api:* +@all -@admin -@dangerous --user store on \">$$REDIS_STORE_PASSWORD\" ~session:* ~login:* ~lock:refresh:* ~login-rate:* +@all -@admin -@dangerous --maxmemory 512mb --maxmemory-policy noeviction"]
     env_file:
       - path: ./.env.local
         required: true
@@ -103,6 +107,25 @@ services:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
+    # The broker creates the user of the applications as an administrator; the API needs AMQP and two reads of the
+    # management API (the alarms, the queues), which the tag `management` gives. Once the broker listens, the hook takes
+    # the tag `administrator` away (also on a volume of an older stack) and creates the vhost of the tests; `make up`
+    # and CI wait for it (`docker compose up --wait`). As the user of the server: root would leave a cookie the server
+    # cannot read. The operator administers the broker with rabbitmqctl in the container.
+    post_start:
+      - user: rabbitmq
+        command:
+          - bash
+          - -ec
+          - |
+            tries=0
+            until (exec 3<>/dev/tcp/127.0.0.1/5672) 2>/dev/null; do
+              tries=$$((tries + 1)); [ "$$tries" -lt 300 ] || exit 1; sleep 1
+            done
+            # `policymaker` only here: a test of the relay sets a policy on the queue of the vhost of the tests.
+            rabbitmqctl -q set_user_tags "$$RABBITMQ_DEFAULT_USER" management policymaker
+            rabbitmqctl -q add_vhost test
+            rabbitmqctl -q set_permissions -p test "$$RABBITMQ_DEFAULT_USER" '.*' '.*' '.*'
     healthcheck:
       # Runs as the server user: as root, an early probe on a fresh volume creates a root-owned
       # .erlang.cookie that the server (uid 999) then cannot read.
@@ -112,30 +135,6 @@ services:
       timeout: 10s
       retries: 20
       start_period: 20s
-
-  rabbitmq-init:
-    image: curlimages/curl:8.24.0
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-    env_file:
-      - path: ./.env.local
-        required: true
-    environment:
-      RABBITMQ_DEFAULT_USER: shop
-    restart: "no"
-    entrypoint:
-      - /bin/sh
-      - -ec
-      - |
-        api=http://rabbitmq:15672/api
-        auth="$$RABBITMQ_DEFAULT_USER:$$RABBITMQ_DEFAULT_PASS"
-        # The management listener can come up a moment after the broker answers ping.
-        retry="--retry 30 --retry-delay 2 --retry-all-errors"
-        curl -fsS $$retry -u "$$auth" -X PUT "$$api/vhosts/test"
-        curl -fsS $$retry -u "$$auth" -X PUT -H 'content-type: application/json' \
-          -d '{"configure":".*","write":".*","read":".*"}' \
-          "$$api/permissions/test/$$RABBITMQ_DEFAULT_USER"
 
   keycloak:
     # The official image plus the login themes (infra/keycloak/Dockerfile).
@@ -247,11 +246,12 @@ services:
       IMGPROXY_MAX_SRC_RESOLUTION: "50"
       # The images processed at once: written down, because the default is 2 x the CPUs it sees (the chart has the same value).
       IMGPROXY_WORKERS: "4"
-    # Maps our secret names to the AWS names read by the S3 client.
+    # Maps our secret names to the AWS names read by the S3 client: the key of imgproxy, which only reads the two
+    # buckets of the product images (infra/garage/init.sh).
     entrypoint:
       - /bin/sh
       - -c
-      - 'export AWS_ACCESS_KEY_ID="$$GARAGE_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$$GARAGE_SECRET_ACCESS_KEY"; exec entrypoint.sh "$$@"'
+      - 'export AWS_ACCESS_KEY_ID="$$IMGPROXY_GARAGE_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$$IMGPROXY_GARAGE_SECRET_ACCESS_KEY"; exec entrypoint.sh "$$@"'
       - imgproxy
     command: ["imgproxy"]
     ports:

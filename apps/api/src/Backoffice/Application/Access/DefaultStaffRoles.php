@@ -37,8 +37,10 @@ final class DefaultStaffRoles
         return [
             self::ADMINISTRATOR => [
                 'name' => 'Administrator',
-                'description' => 'Pełny dostęp do panelu, w tym pracownicy, role i bezpieczeństwo kont.',
-                'permissions' => P::all(),
+                'description' => 'Pełny dostęp do panelu, w tym pracownicy, role i bezpieczeństwo kont, bez zmiany zasad logowania.',
+                // Not the login policy: switching TOTP off for everybody stays with the superadministrator until somebody
+                // gives the permission on purpose (docs/features/staff-rbac/spec.md, "Katalog").
+                'permissions' => array_values(array_diff(P::all(), [P::STAFF_LOGIN_POLICY_MANAGE])),
             ],
             self::CUSTOMER_SERVICE => [
                 'name' => 'Obsługa klienta',

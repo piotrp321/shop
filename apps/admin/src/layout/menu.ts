@@ -247,7 +247,7 @@ export const MENU: MenuSection[] = [
         to: { name: "login-settings" },
         icon: KeyRound,
         matches: named("login-settings"),
-        visible: allowed("staff.security.manage"),
+        visible: allowed("staff.login_policy.manage"),
       },
     ],
   },

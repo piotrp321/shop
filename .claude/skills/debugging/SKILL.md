@@ -11,7 +11,7 @@ jednego czynnika.
 ## Od objawu do pierwszego miejsca
 
 - **Stos nie wstaje.** `make ps` (stan i health check usług), `docker compose logs --tail=200 <usługa>`. `make up`
-  startuje po kolei (`rabbitmq-init`, `make -C apps/api init`, workery); komunikat pokazuje, który krok padł.
+  startuje po kolei (usługi, `make -C apps/api init`, workery); komunikat pokazuje, który krok padł.
 - **5xx albo dziwny 4xx z API.** Odpowiedź wytworzona przez PHP ma `X-Correlation-ID`; jego brak (np. 413 z Caddy)
   znaczy, że żądanie nie doszło do aplikacji. Log Monologa ma `extra.correlation_id`:
   `docker compose logs --no-log-prefix api worker worker-payments worker-scheduled worker-jobs worker-indexing | grep <id>`.

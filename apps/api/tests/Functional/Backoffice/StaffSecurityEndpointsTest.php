@@ -276,6 +276,7 @@ final class StaffSecurityEndpointsTest extends WebTestCase
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'require_totp', 'target' => null, 'result' => 'done'],
             ['actor' => TestTokenFactory::STAFF_ID, 'operation' => 'end_sessions', 'target' => null, 'result' => 'done'],
         ], $this->operations());
+        self::assertSame([['login_settings', 'updated'], ['login_settings', 'updated']], $this->auditEntries(), 'Each change of the policy has its entry.');
     }
 
     /**
@@ -374,10 +375,16 @@ final class StaffSecurityEndpointsTest extends WebTestCase
      */
     public static function routesWithoutTheirPermission(): iterable
     {
-        // The reads need staff.view, the rest staff.security.manage; every other permission of the catalog does not
-        // open them. A token without any permission is AdminRouteAccessTest's.
+        // The reads need staff.view, the login policy staff.login_policy.manage, the rest staff.security.manage; every
+        // other permission of the catalog does not open them: staff.security.manage does not switch TOTP off for
+        // everybody. A token without any permission is AdminRouteAccessTest's.
         foreach (self::routes() as $name => [$method, $path]) {
-            yield $name => [$method, $path, self::everyPermissionBut(\in_array($name, ['list', 'show'], true) ? P::STAFF_VIEW : P::STAFF_SECURITY_MANAGE)];
+            $needed = match ($name) {
+                'list', 'show' => P::STAFF_VIEW,
+                'settings', 'change settings' => P::STAFF_LOGIN_POLICY_MANAGE,
+                default => P::STAFF_SECURITY_MANAGE,
+            };
+            yield $name => [$method, $path, self::everyPermissionBut($needed)];
         }
     }
 
