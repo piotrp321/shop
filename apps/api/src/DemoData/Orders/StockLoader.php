@@ -160,6 +160,9 @@ final readonly class StockLoader
                  WINDOW w AS (PARTITION BY x.variant_id ORDER BY x.occurred_at, x.id ROWS UNBOUNDED PRECEDING)",
                 $parameters,
             );
+            // A temporary table has no statistics until ANALYZE (autovacuum never sees it): without them the planner takes the
+            // millions of rows of a big profile for a few and joins them with nested loops.
+            $this->connection->executeStatement('ANALYZE demo_stock_event');
             $this->connection->executeStatement(
                 'CREATE TEMP TABLE demo_stock_variant AS
                  SELECT v.id AS variant_id, v.product_id, coalesce(t.peak, 0) AS peak, coalesce(t.committed, 0) AS committed, coalesce(t.restocked, 0) AS restocked,
@@ -176,6 +179,8 @@ final readonly class StockLoader
                  WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id)',
                 $parameters,
             );
+
+            $this->connection->executeStatement('ANALYZE demo_stock_variant');
 
             // The warehouses of each variant with units: 1, 2 or 3 of the 100, a step apart, and the share of each; the
             // first by priority (the lowest number) holds the rest of the stock and opens with what the window committed
@@ -199,6 +204,8 @@ final readonly class StockLoader
                  ) p',
                 $parameters,
             );
+
+            $this->connection->executeStatement('ANALYZE demo_stock_place');
 
             // The opening receipts, one in each warehouse of a variant: together the stock at the end and what the window
             // committed, with the running sum of the variant in the order of their ids.

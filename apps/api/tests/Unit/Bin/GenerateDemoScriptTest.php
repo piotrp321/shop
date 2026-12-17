@@ -81,7 +81,8 @@ final class GenerateDemoScriptTest extends TestCase
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
-            ['demo-data:stock '.$common, 'demo-data:invoices '.$common, 'demo-data:addresses '.$common, 'demo-data:reviews '.$common, 'demo-data:staff-access '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all', 'backoffice:transfers:seed-demo'],
+            // The statistics of the orders are refreshed before the steps that join them, and of every table at the end.
+            ['demo-data:analyze', 'demo-data:stock '.$common, 'demo-data:invoices '.$common, 'demo-data:addresses '.$common, 'demo-data:reviews '.$common, 'demo-data:staff-access '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all', 'backoffice:transfers:seed-demo'],
             \array_slice($calls, 9),
             'The script does not verify the data.',
         );
@@ -91,7 +92,7 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $photos, 'The upload starts after the reset and the seed, like the other steps that need the seed.');
         // The upload starts in the background before the promotions, but its call can be logged after any later step: only the
         // wait before ANALYZE bounds it (that it runs beside the other steps is the next test).
-        self::assertLessThan(array_search('demo-data:analyze', $all, true), $photos, 'The upload is awaited before ANALYZE.');
+        self::assertLessThan(array_search('demo-data:analyze', $all, true) + 1 + array_search('demo-data:analyze', \array_slice($all, array_search('demo-data:analyze', $all, true) + 1), true), $photos, 'The upload is awaited before the last ANALYZE.');
         $rebuild = array_search('ordering:read-models:rebuild --no-debug', $all, true);
         self::assertIsInt($rebuild);
         self::assertGreaterThan(array_search('demo-data:orders '.$common.' --worker=1 --workers=2', $all, true), $rebuild);
@@ -110,7 +111,7 @@ final class GenerateDemoScriptTest extends TestCase
                 demo-data:photos*--preflight) ;;
                 demo-data:photos*) wait_for stock.ran; sleep 0.5; touch "$dir/photos.done" ;;
                 demo-data:stock*) touch "$dir/stock.ran" ;;
-                demo-data:analyze*) [ -e "$dir/photos.done" ] && touch "$dir/analyze.after.photos" ;;
+                demo-data:analyze*) [ ! -e "$dir/photos.done" ] || touch "$dir/analyze.after.photos" ;;
                 ordering:read-models:rebuild*) wait_for reindex.ran; sleep 0.5; touch "$dir/rebuild.done" ;;
                 catalog:reindex*) touch "$dir/reindex.ran" ;;
                 catalog:sitemap:generate*) [ -e "$dir/rebuild.done" ] && touch "$dir/sitemap.after.rebuild" ;;
@@ -254,7 +255,8 @@ final class GenerateDemoScriptTest extends TestCase
     {
         // The steps of the main line; the photos and the read models (background steps) have tests of their own. One row per
         // kind of step: the first console step, bin/seed-demo (its own exit code), the parts and the last step.
-        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:invoices', 'demo-data:addresses', 'demo-data:reviews', 'demo-data:staff-access', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
+        // ANALYZE runs after the orders and again at the end; the names count once, so the list has the first.
+        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:analyze', 'demo-data:stock', 'demo-data:invoices', 'demo-data:addresses', 'demo-data:reviews', 'demo-data:staff-access', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
         foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:orders', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }

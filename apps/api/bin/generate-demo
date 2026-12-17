@@ -286,6 +286,12 @@ run_parts demo-data:products || exit "$?"
 
 run_parts demo-data:orders || exit "$?"
 
+# The steps after the orders read the orders, their lines and the products in joins over millions of rows: the planner
+# needs their statistics now, not after autovacuum (docs/features/demo-data/spec.md). ANALYZE samples each table, so it takes
+# seconds.
+"$console" demo-data:analyze
+check_background || exit "$?"
+
 # The read models of the orders (the hourly sales and the customers of the panel) read only the orders, so they are rebuilt
 # beside the stock and the index. --no-debug: in dev the debug collectors keep every query and log of the hours and the
 # batches, so the memory of a long rebuild would grow until the limit.

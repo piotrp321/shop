@@ -385,10 +385,14 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu),
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
-  (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
+  (z cenami i kluczami zdjęć), części zamówień, `ANALYZE` (kolejne kroki łączą zamówienia i produkty, a autovacuum
+  nie zdążył policzyć milionów nowych wierszy), potem dwa łańcuchy obok siebie:
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), opinie (krok 10), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
+- Krok, który w tym samym przebiegu czyta tabelę zapisaną wcześniej (także tabelę tymczasową, której autovacuum nie
+  analizuje), najpierw robi na niej `ANALYZE`; bez statystyk planer bierze miliony wierszy za kilka i łączy je pętlami
+  zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
   osobnym poleceniem (skrypt nie zmienia Keycloaka, a weryfikacja go nie sprawdza) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
