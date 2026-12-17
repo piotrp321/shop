@@ -42,7 +42,6 @@ punkcie. Limity nie zatrzymują atakującego z wieloma adresami (botnet, własna
 | Pozycja | Powód |
 |---|---|
 | Jeden komunikat dla wszystkich przyczyn odrzucenia kodu w podglądzie (R2) | Nie daje ochrony: kod z progiem i tak daje `applied` w koszyku powyżej progu, który atakujący składa sam, a `used_up` mówi tylko, że kod chwilowo nie działa. Klient traci informację, co zrobić („dodaj produkty za X zł”). Ochronę daje limit L3 i losowość kodu (D4, „Zgadywanie kodów rabatowych”). |
-| Wyrocznia kodu przez 409 złożenia zamówienia | Złożenie ma limit `order_placement` (10 na 15 min na adres) i L6; to wolniej niż L3. |
 | Limit wyszukiwarki i porcji mapy strony, katalog na hoście `api.` przez Varnish (SA-30, R2) | Varnish nie chroni przed unikalnymi frazami i parametrami, a ta sama droga istnieje przez stronę `/szukaj` sklepu, która czyta katalog przez Varnish bez adresu klienta. Skuteczny limit wymaga adresu klienta na odczytach katalogu za Varnishem, a koszt odczytu trzeba najpierw zmierzyć na skali (SA-30: Low, „do ponownej oceny”). Miejsce: PERFORMANCE (#781). Zamknięcie tras katalogu na hoście `api.` psuje test dymny i pomiar k6, które czytają przez nie dane. |
 | Maile zamówienia z treścią atakującego (SA-31) | Poczta zamówień w `prod` nie wychodzi z klastra (`orderMail: mailpit`). Do zamknięcia przed włączeniem Brevo, razem z prawdziwą pocztą (SA-36). L6 ogranicza nieopłacone zamówienia gościa na jeden e-mail do 3 naraz. |
 | Krótsza rezerwacja przed rozpoczęciem płatności, rozdzielenie użycia kodu „wstępnego” i „potwierdzonego” (SA-04 p. 3, R2) | Zmienia terminy płatności widoczne dla klienta, e-maile i cykl płatności (PAYMENT). Limity L5 i L6 ograniczają skutek bez tej zmiany. Poza celem demo: bez prawdziwego operatora płatności (`docs/vision.md`, „Poza zakresem”). |
@@ -108,7 +107,7 @@ Wartości i zachowania w tabeli są decyzjami użytkownika.
 |---|---|
 | D1 | **Blokada licznika limitera (#421; nowa zależność, „Wymagane przed startem”).** `symfony/lock` (komponent Symfony 8.1, magazyn blokad w tym samym Redisie i z tym samym DSN co limitery (`default_redis_provider`), bez nowej zmiennej środowiska) jako `lock_factory` każdego limitera w `prod` i `dev` (`when@test` bez blokady, magazyn w pamięci jednego procesu). Blokada ma czas życia 5 s, a żądanie czeka na nią najwyżej 300 ms (dekorator `LockFactory`, E1). Rywalizacja dłuższa niż 300 ms to 429 jak przekroczenie limitu (rywalizacja nie może otwierać limitu). Błąd Redisa (połączenie, odczyt) przy blokadzie działa jak D7 HARDENING: żądanie przechodzi bez limitu, a log `prod` ma wpis `warning` poza `fingers_crossed`. Blokada jest pierwszym wywołaniem Redisa w limitowanym żądaniu: po jej błędzie żądanie nie woła licznika, więc Redis, który nie odpowiada, wydłuża je najwyżej o limit czasu połączenia i limit czasu odczytu DSN (50 ms i 50 ms, `docs/features/overload-protection/spec.md`, R2a). Limiter nie sprawdza wyniku wzięcia blokady, więc rywalizację zgłasza wyjątek dekoratora; błąd Redisa przy zwalnianiu blokady nie przerywa żądania (`warning`). |
 | D2 | **Klucz nowych limiterów: adres klienta** (`guest:<adres>` z `ClientIp`), także na trasie klienta podglądu kodu, więc przełączanie trasy gościa i klienta nie zeruje licznika. |
-| D3 | **Wartości limiterów (okno przesuwne):** `guest_cart_create` 30 na 15 min (`POST /api/v1/guest-carts`); `guest_cart_write` 300 na 15 min (`POST …/items`, `PUT` i `DELETE …/items/{variantId}` koszyka gościa); `discount_preview` 20 na 15 min (`GET /api/v1/guest-carts/{id}` i `GET /api/v1/me/cart` z parametrem `discountCode`, L3). `when@dev` po 10 000 (stos compose i E2E mają jeden adres sklepu). `when@test`: wartości powyżej liczby żądań danego rodzaju w jednym istniejącym teście (zasada z komentarza `rate_limiter.yaml`); testy limitów wykonują limit + 1 żądań. Uczciwy klient zakłada koszyk raz na przeglądarkę, zmienia go kilkadziesiąt razy i sprawdza kod kilka razy. |
+| D3 | **Wartości limiterów (okno przesuwne):** `guest_cart_create` 30 na 15 min (`POST /api/v1/guest-carts`); `guest_cart_write` 300 na 15 min (`POST …/items`, `PUT` i `DELETE …/items/{variantId}` koszyka gościa); `discount_preview` 20 na 15 min (`GET /api/v1/guest-carts/{id}` i `GET /api/v1/me/cart` z parametrem `discountCode` oraz złożenie zamówienia gościa i klienta z kodem, L3). `when@dev` po 10 000 (stos compose i E2E mają jeden adres sklepu). `when@test`: wartości powyżej liczby żądań danego rodzaju w jednym istniejącym teście (zasada z komentarza `rate_limiter.yaml`); testy limitów wykonują limit + 1 żądań. Uczciwy klient zakłada koszyk raz na przeglądarkę, zmienia go kilkadziesiąt razy i sprawdza kod kilka razy. |
 | D4 | **Osobne komunikaty odrzucenia kodu.** Podgląd i 409 zamówienia zachowują `invalid`, `used_up` i `below_minimum` z tekstami jak dziś. Wspólny komunikat nie utrudnia zgadywania; ogranicza je liczba prób (L3) i losowość kodu („Zgadywanie kodów rabatowych”). |
 | D5 | **Wielkość zamówienia gościa (#332):** najwyżej 10 pozycji (wariantów) i 10 sztuk jednej pozycji. Reguła domeny Ordering (obiekt reguły, np. `GuestOrderSize`), którą `PlaceOrder` sprawdza dla zamówienia gościa zaraz po blokadzie koszyka i sprawdzeniu powtórzenia, przed wyceną, użyciem kodu, numerem i rezerwacją. Kolejność odrzuceń: `CartEmpty`, wielkość gościa, potem jak dziś (`CartNotOrderable`, `DiscountCodeRejected`, `OrderTotalChanged`, niedobór). Zamówienie klienta i koszyki bez zmian (50 pozycji, 99 sztuk); koszyk gościa nadal przyjmuje 50 × 99, bo nie rezerwuje towaru, a kasa pokazuje komunikat przy złożeniu. Przekroczenie: 409 z nowym typem problemu. |
 | D6 | **Nieopłacone zamówienia (SA-04 p. 1):** liczone są zamówienia `new` do ich wygaszenia (`paymentDeadline` + `DELIVERY_WINDOW`, 35 min), także gdy worker spóźnia się z wygaszeniem. Każde złożenie (gość i klient): najwyżej 5 z jednego adresu klienta. Zamówienie gościa: najwyżej 3 na jeden e-mail (bez odstępów na brzegach, bez wielkości liter, bez części `+…` przed `@`). Zamówienie klienta: najwyżej 3 na konto (`sub`); e-mail klienta nie liczy się do limitu e-maila gościa i odwrotnie, więc cudzy e-mail podany przez gościa nie blokuje konta. Limit sprawdza tylko złożenie nowego zamówienia: rozpoczęcie i ponowienie płatności istniejącego zamówienia go nie sprawdza, a zamówienia opłacone, anulowane i po czasie wygaszenia nie liczą się. Wszystkie przypadki to ten sam 409 i ten sam neutralny komunikat (nie mówi, czy chodzi o adres, e-mail, czy konto). Wartości w konfiguracji API: domyślne (produkcja), `when@dev` 10 000, `when@test` 20 (powyżej 10 równoległych złożeń z jednym e-mailem w `PlaceOrderConcurrencyTest`; testy limitu składają 21). |
@@ -151,7 +150,7 @@ Limity L2, L3 i L6 liczą po adresie z `ClientIp`, jak limity HARDENING (D2 i D3
 |---|---|---|
 | 30 nowych koszyków gościa na 15 min (L2) | ponad 30 osób z adresu dodaje pierwszy produkt do koszyka w 15 min (koszyk powstaje przy pierwszym dodaniu) | dodanie pokazuje komunikat; istniejące koszyki działają |
 | 300 zmian koszyka gościa na 15 min (L2) | osoby z adresu robią razem ponad 300 zmian | zmiana pokazuje komunikat; odczyt koszyka, kasa i zamówienie działają |
-| 20 podglądów kodu na 15 min (L3) | kilka osób z adresu sprawdza kody (liczy się każde sprawdzenie, także poprawnego kodu) | pole kodu pokazuje komunikat, a kasa do końca okna liczy koszyk bez kodu; zamówienie bez kodu działa |
+| 20 prób kodu na 15 min (L3) | kilka osób z adresu sprawdza kody (liczy się każdy podgląd i każde złożenie zamówienia z kodem, także poprawnym) | pole kodu pokazuje komunikat, a kasa do końca okna liczy koszyk bez kodu; zamówienie bez kodu działa |
 | 5 nieopłaconych zamówień (L6) | szósta osoba z adresu składa zamówienie, gdy pięć wcześniejszych czeka na płatność | komunikat w kasie; złożenie przechodzi po opłaceniu albo wygaśnięciu jednego z nich |
 
 Wartości są w konfiguracji API (`rate_limiter.yaml`, `ordering.yaml`), więc zmienia je commit bez zmiany kodu. Dla
@@ -179,8 +178,9 @@ dla `invalid`, `used_up` i `below_minimum` tego nie zmienia: próg `below_minimu
 dokładając produkty (koszyk nie rezerwuje towaru), a `used_up` oznacza kod, którego nie da się teraz użyć. Dlatego
 komunikaty zostają (D4), a zgadywanie ograniczają liczba prób i losowość kodu.
 
-- Próby z jednego adresu na 15 minut: 20 podglądów (L3) i 10 złożeń zamówienia (`order_placement`), czyli ok. 2900
-  na dobę (dziś ok. 50 na sekundę).
+- Próby z jednego adresu na 15 minut: 20 łącznie, podglądów i złożeń zamówienia z kodem (L3; odpowiedź 409 złożenia
+  odróżnia kod tak samo jak podgląd, więc liczy się w tym samym limicie, także na trasie klienta, niezależnie od liczby
+  kont), czyli ok. 1900 na dobę.
 - Kod ma 3–32 znaki z `A–Z`, `0–9` i `-` (37 symboli). Kod losowy o 10 znakach ma ok. 4,8 × 10^15 wartości i nie da
   się go odgadnąć w tym tempie także z tysięcy adresów.
 - Kod słownikowy (`LATO10`) limit tylko spowalnia: słownik 80 haseł, którym audyt znalazł oba kody seeda, to cztery
@@ -254,12 +254,20 @@ uzna za niepusty. Odczyt bez parametru albo z `discountCode=` nie zużywa limitu
 limiterów tras (`RateLimitSubscriber`), nie kontrolera. Treść odpowiedzi podglądu bez zmian (D4). OpenAPI opisuje
 429 na obu trasach. Wpis o odłożonym limicie w specyfikacji kodów znika.
 
+Złożenie zamówienia z kodem (`POST /api/v1/guest-carts/{id}/order` i `POST /api/v1/me/cart/order` z niepustym
+`discountCode`) zużywa ten sam limiter po adresie, po walidacji treści i przed złożeniem, obok limitu
+`order_placement` swojej trasy (`OrderPlacement` woła `RateLimitGate`, wspólną bramkę limiterów tras): odrzucony kod
+daje 409 z tą samą wiedzą co podgląd, a limit `order_placement` klienta liczy się po koncie, więc bez wspólnego
+limitu kolejne konta z jednego adresu zgadywałyby kody bez ograniczenia. Zamówienie bez kodu go nie zużywa.
+
 **Kryteria akceptacji.**
 1. (`when@test`) Podgląd z kodem ponad limit to 429 przed wyceną; odczyt bez kodu z tego adresu nadal 200.
 2. Próby obejścia, każda zużywa ten sam licznik: inny koszyk gościa; przełączanie tras gościa i klienta (`/me/cart`)
    z jednego adresu; kod małymi literami, z odstępami ASCII i NBSP na brzegach, ten sam kod powtórzony;
    `discountCode` jako tablica albo za długi (400); adres z tego samego /56; podrobiony `CF-Connecting-IP` jak w L2.
 3. `?discountCode=` nie zużywa limitu i daje koszyk bez kodu jak dziś.
+4. Zamówienia z kodem z tras gościa i klienta (z różnych kont) oraz podglądy z jednego adresu zużywają jeden licznik:
+   po 20 próbach każda z trzech dróg daje 429, a zamówienie bez kodu i próby z innego adresu przechodzą.
 4. Równoległa seria podglądów nie przekracza limitu (L1).
 
 **Skutek dla klienta.** 20 sprawdzeń kodu na 15 minut; kasa czyta koszyk z kodem przy zastosowaniu kodu i po konflikcie

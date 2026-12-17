@@ -5213,7 +5213,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many orders of the customer (by the account, whatever the address): the rate limit of the order placement. Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description Too many orders of the customer (by the account, whatever the address): the rate limit of the order placement; or, for an order with a `discountCode`, too many attempts of a discount code from the address of the client (the limit shared with the preview of a code in the cart, whatever the account). Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             429: {
                 headers: {
                     /** @description Seconds to wait before the next attempt. */
@@ -5373,7 +5373,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many orders from the address of the client: the rate limit of the order placement (spec: docs/features/hardening/spec.md). Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description Too many orders from the address of the client (the rate limit of the order placement, spec: docs/features/hardening/spec.md), or, for an order with a `discountCode`, too many attempts of a discount code from the address (the limit shared with the preview of a code in the cart). Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             429: {
                 headers: {
                     /** @description Seconds to wait before the next attempt. */

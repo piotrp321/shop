@@ -65,8 +65,8 @@ framework:
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
             cache_pool: cache.rate_limits
-        # A read of the guest or the customer cart with a discount code to preview, per address on both routes, so
-        # switching them does not reset it.
+        # A read of the guest or the customer cart with a discount code to preview and an order placed with a discount
+        # code (OrderPlacement), per address on all four routes, so switching them does not reset it.
         discount_preview:
             policy: sliding_window
             limit: 20

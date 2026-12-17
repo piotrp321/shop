@@ -6,7 +6,7 @@ namespace App\Shared\Infrastructure\Http;
 
 /**
  * The key of a rate limit stayed locked by another request for the whole wait (RateLimitLock): the request is refused
- * like one over the limit (RateLimitSubscriber).
+ * like one over the limit (RateLimitGate).
  */
 final class RateLimitLockContended extends \RuntimeException
 {

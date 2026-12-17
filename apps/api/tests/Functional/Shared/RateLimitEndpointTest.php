@@ -25,6 +25,7 @@ final class RateLimitEndpointTest extends WebTestCase
     private const int ORDER_LIMIT = 10;
     private const int PAYMENT_LIMIT = 10;
     private const int WEBHOOK_LIMIT = 10;
+    private const int PREVIEW_LIMIT = 20;
 
     private const string ADDRESS = '198.51.100.1';
     private const string OTHER_ADDRESS = '198.51.100.2';
@@ -179,6 +180,62 @@ final class RateLimitEndpointTest extends WebTestCase
         self::assertSame('succeeded', $this->paymentStatus($payment));
     }
 
+    /**
+     * An order with a discount code tells whether the code works, like the preview of the code in the cart, so both
+     * use the one limit of the address (docs/features/abuse-limits/spec.md, L3): changing the route, the account or
+     * the cart does not give more attempts, and an order without a code is not counted.
+     */
+    public function testAnOrderWithADiscountCodeUsesTheLimitOfThePreviewOfACodeByTheAddressOnEveryRoute(): void
+    {
+        $this->from(self::ADDRESS);
+        $shoes = $this->variant(self::GROSS, 100);
+        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
+        $guessing = fn (string $code): array => [...$this->guestBody($cart), 'discountCode' => $code];
+        $customerBody = static function (array $guest): array {
+            unset($guest['cartId'], $guest['email']);
+
+            return $guest;
+        };
+        // The attempts of one address: the two order routes (the customer one from two accounts, each within its own
+        // limit of orders) and the preview of the cart.
+        $attempts = 0;
+        for ($attempt = 1; $attempt <= 4; ++$attempt, ++$attempts) {
+            $this->assertCodeRefused($this->place('/api/v1/orders', $guessing('GUESS-'.$attempt), key: 'guest-'.$attempt));
+        }
+        foreach ([TestTokenFactory::CUSTOMER_ID, self::OTHER_CUSTOMER] as $customer) {
+            CartFixture::cart($this->connection, customerId: $customer, lines: [[$shoes, 1]]);
+            for ($attempt = 1; $attempt <= 6; ++$attempt, ++$attempts) {
+                $this->assertCodeRefused($this->place('/api/v1/me/orders', $customerBody($guessing('GUESS-'.$attempt)), key: $customer.'-'.$attempt, token: TestTokenFactory::customer(['sub' => $customer])));
+            }
+        }
+        // White space only is no code for Pricing (the order is placed), but the limit trims nothing.
+        $this->place('/api/v1/orders', [...$this->guestBody(CartFixture::cart($this->connection, lines: [[$shoes, 1]])), 'discountCode' => ' '], key: 'blank');
+        self::assertResponseStatusCodeSame(201);
+        for (++$attempts; $attempts < self::PREVIEW_LIMIT; ++$attempts) {
+            $this->client->request('GET', '/api/v1/guest-carts/'.$cart.'?discountCode=GUESS');
+            self::assertResponseStatusCodeSame(200);
+        }
+        $orders = $this->orders();
+
+        $this->assertTooManyRequests($this->place('/api/v1/orders', $guessing('GUESS-21'), key: 'guest-over'), 15 * 60);
+        $third = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+        CartFixture::cart($this->connection, customerId: $third, lines: [[$shoes, 1]]);
+        $this->assertTooManyRequests($this->place('/api/v1/me/orders', $customerBody($guessing('GUESS-21')), key: 'customer-over', token: TestTokenFactory::customer(['sub' => $third])), 15 * 60);
+        $this->client->request('GET', '/api/v1/guest-carts/'.$cart.'?discountCode=GUESS');
+        self::assertResponseStatusCodeSame(429, 'the preview shares the limit');
+        self::assertSame($orders, $this->orders(), 'nothing is ordered');
+
+        // Without a code (no key, null or the empty text) the order is not an attempt of a code.
+        foreach (['none' => $this->guestBody($cart), 'null' => [...$this->guestBody($cart), 'discountCode' => null], 'empty' => $guessing('')] as $case => $body) {
+            $this->place('/api/v1/orders', $body, key: 'no-code-'.$case);
+            self::assertContains($this->client->getResponse()->getStatusCode(), [201, 409], $case.': past the limit of the codes (a 409 is the cart ordered already)');
+        }
+
+        $this->from(self::OTHER_ADDRESS);
+        $other = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
+        $this->assertCodeRefused($this->place('/api/v1/orders', [...$this->guestBody($other), 'discountCode' => 'GUESS-1'], key: 'other-address'));
+    }
+
     public function testAForgedClientAddressHeaderIsIgnoredWithoutTheVariable(): void
     {
         $this->from(self::ADDRESS);
@@ -227,6 +284,16 @@ final class RateLimitEndpointTest extends WebTestCase
     }
 
     private const string UNKNOWN_ORDER = '0199a0b0-0000-7000-8000-000000000999';
+
+    /**
+     * @param array<mixed> $problem
+     */
+    private function assertCodeRefused(array $problem): void
+    {
+        self::assertResponseStatusCodeSame(409);
+        self::assertIsString($problem['type'] ?? null);
+        self::assertStringEndsWith('/discount-code-invalid', $problem['type']);
+    }
 
     private function from(string $address): void
     {
