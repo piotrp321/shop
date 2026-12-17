@@ -243,11 +243,11 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   wartością `clientIpHeaderWithoutAllowList: true` (tylko pomiar na lokalnym klastrze); to potwierdzenie razem
   z `image.requireDigests: true` (obrazy wydania) też kończy render błędem.
 - CronJob `cart:purge-expired` (co godzinę, `concurrencyPolicy: Forbid`, strefa `Europe/Warsaw`).
-- CronJob `demo-data` (profile `prod`, `ci` i `load`; `demoData.enabled`): zawieszony (`suspend: true`), jego Job zastępuje
 - Limity CronJobów uruchamianych harmonogramem (`order-expiry`, `sitemap-generate`, `cart-purge-expired`,
   `transfers-purge`): `Forbid`, `startingDeadlineSeconds` (przebieg spóźniony ponad limit czeka na następny termin),
   `backoffLimit: 1` (jedno ponowienie; każdy przebieg jest bezpieczny do powtórzenia) i `activeDeadlineSeconds`
   kończący zawieszony przebieg. Wartości i ich test: `tests/test_jobs.py` (`ScheduledCronJobLimitsTest`).
+- CronJob `demo-data` (profile `prod`, `ci` i `load`; `demoData.enabled`): zawieszony (`suspend: true`), jego Job zastępuje
   dane sklepu danymi profilu generatora albo seedem, więc sam się nie uruchamia, a skrypt `files/scripts/demo-data.sh`
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). Chart nie zna profilu: w `prod` Job powstaje wyłącznie z celu
   `make -C infra/k8s generate PROFILE=<profil>` po zgodzie użytkownika (dowolny profil z `profiles.yaml`, bez wdrożenia);
@@ -413,15 +413,15 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
+    CronJob jest zawsze zdrowy (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym
+    ostatnim Jobem za zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Nieudany przebieg zgłaszają
+    alerty (`docs/features/deploy-ops/spec.md`), nieudany Job fali jego własne zdrowie. Zmiana `argocd-cm` działa po
+    `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, ; agent uruchamia
     go tylko po zgodzie użytkownika w rozmowie (`docs/features/search/spec.md`, „Infrastruktura”).
   - `create-admin`: agent uruchamia go tylko po zgodzie użytkownika w rozmowie.
   - `seal-secrets` (Sekrety) i `cloudflare-ips` (zakresy Cloudflare w `ipAllowList` z opublikowanych list; `CHECK=1`
-    CronJob jest zawsze zdrowy (customizacja `batch_CronJob`): wbudowane sprawdzenie Argo CD uznaje CronJob z nieudanym
-    ostatnim Jobem za zdegradowany, co zatrzymywało synchronizację `shop` przed falami 2 i 3. Nieudany przebieg zgłaszają
-    alerty (`docs/features/deploy-ops/spec.md`), nieudany Job fali jego własne zdrowie. Zmiana `argocd-cm` działa po
-    `kubectl apply -f argocd/install/argocd.yaml` (bootstrap).
     tylko raportuje).
 - Runbook `infra/k8s/README.md` jest sekwencją tych celów i kroków w Cloudflare, Brevo i GitHubie, oznaczonych:
   „agent”, „zgoda użytkownika” (firewall, operacje kasujące dane, konta), „użytkownik” (zakupy, konta zewnętrzne,
