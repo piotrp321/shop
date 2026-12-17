@@ -12,10 +12,13 @@ import TodoCard from "@/dashboard/TodoCard.vue";
 import { todoFor } from "@/dashboard/todo";
 import { useDashboard } from "@/dashboard/useDashboard";
 import { useRecentOrders } from "@/dashboard/useRecentOrders";
+import { setPageTitle } from "@/layout/pageTitle";
 import { useAccessDenied, useNotFound } from "@/layout/useAccessDenied";
 import { can } from "@/auth/permissions";
 import { useAuthStore } from "@/stores/auth";
 
+// The dashboard has its own H1 instead of PageHeader, so it names the tab itself.
+setPageTitle("Pulpit");
 const accessDenied = useAccessDenied();
 const notFound = useNotFound();
 

@@ -300,7 +300,7 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   (`checks.py`: `/config.js` ma `VITE_STORE_URL` środowiska) i `test_workloads.py`. Compose i chart mają zmienną razem
   (zasada głównego `CLAUDE.md`).
 - **Tytuł karty przeglądarki**: `PageHeader` ustawia `document.title` na „<H1 ekranu> – Panel” i śledzi zmianę tytułu; bez H1 (pusty
-  tytuł) jest „Panel administracyjny”.
+  tytuł) i po wyjściu z ekranu jest „Panel administracyjny”; pulpit (bez `PageHeader`) ma „Pulpit – Panel”.
 - **Okruszki** (`PageHeader`, `<nav aria-label="Okruszki">`, ostatnia pozycja `aria-current="page"` bez linku) na
   każdym ekranie poza pulpitem, zaczynają się od „Pulpit”. Formularze i szczegóły kończą się nazwą obiektu (np.
   „Pulpit › Katalog › Produkty › Buty trailowe Norvane Grań 300”, „Pulpit › Zamówienia › R-100002”); nie ma „Wróć do
@@ -321,7 +321,10 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
 - **Strażniki tras**: `/orders` i `/orders/:id` tylko z `orders.view`; `/system` tylko z `system.status.view`. Bez uprawnienia (po wczytaniu `/me`, jak `beforeEnter` dla `/products/new`) router przekierowuje na pulpit
   z `history.state.denied = true`, a pulpit pokazuje komunikat „Nie masz dostępu do tej strony.” (`role="alert"`);
   przeładowanie pulpitu go nie powtarza. Adres, który nie pasuje do żadnej trasy, też przekierowuje na pulpit, z `history.state.notFound = true`
-  i tym samym komunikatem (`role="alert"`) o treści „Nie ma takiej strony.” (też raz). Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a layout pokazuje
+  i tym samym komunikatem (`role="alert"`) o treści „Nie ma takiej strony.” (też raz). Nieznany adres sprawdza strażnik
+  po logowaniu, więc po przeładowaniu logowanie wraca na ten adres i komunikat też się pokazuje. Z samego pulpitu router
+  odrzuciłby to samo przekierowanie jako duplikat: strażnik oznacza bieżący wpis historii i zatrzymuje nawigację, a pulpit
+  czyta znacznik po każdej nawigacji. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a layout pokazuje
   dzisiejszy błąd wczytania pracownika (`staff-error`); dostęp i tak sprawdza API (403 widoku).
 - **Konto bez roli personelu** (`/me` z pustą listą ról; API odpowiada mu tylko na `/me`): na każdej trasie, także po
   wejściu z linku, `<main>` zamiast widoku pokazuje H1 „Brak dostępu do panelu” i komunikat „Twoje konto nie ma roli

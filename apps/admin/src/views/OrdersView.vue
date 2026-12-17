@@ -336,7 +336,7 @@ async function clearFilters() {
         <template #cell-delivery="{ row }">
           <span
             data-testid="delivery"
-            class="block min-w-28 whitespace-normal"
+            class="block min-w-28 whitespace-normal wrap-anywhere"
           >{{ row.deliveryMethodName ?? "—" }}<span
             v-if="row.pickup"
             data-testid="pickup"

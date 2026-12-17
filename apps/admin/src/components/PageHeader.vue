@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRouter } from "vue-router";
+import { setPageTitle } from "@/layout/pageTitle";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
-
-const DEFAULT_TITLE = "Panel administracyjny";
 
 export interface Crumb {
   label: string;
@@ -24,14 +23,9 @@ const props = defineProps<{ title: string; crumbs: Crumb[] }>();
 const router = useRouter();
 const heading = ref<HTMLElement | null>(null);
 
-// The title of the browser tab follows the H1 of the screen; an empty title (still loading) shows the name of the panel.
-watch(
-  () => props.title,
-  (title) => {
-    document.title = title.trim() === "" ? DEFAULT_TITLE : `${title} – Panel`;
-  },
-  { immediate: true },
-);
+// The title of the browser tab follows the H1 of the screen; leaving the screen gives the tab back the name of the panel.
+watch(() => props.title, setPageTitle, { immediate: true });
+onBeforeUnmount(() => setPageTitle(""));
 
 // A plain link, not RouterLink: RouterLink marks the link of the page it points at with aria-current, and in the crumbs
 // only the last one is the current page.

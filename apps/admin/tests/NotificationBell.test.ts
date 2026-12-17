@@ -152,4 +152,8 @@ describe("relativeTime", () => {
     expect(relativeTime("2026-12-15T22:30:00Z", now)).toBe("2 dni temu");
     expect(relativeTime("2026-12-15T10:00:00Z", now)).toBe("2 dni temu");
   });
+
+  it("says nothing for a moment it cannot read, instead of breaking the list", () => {
+    expect(relativeTime("not a date", now)).toBe("");
+  });
 });

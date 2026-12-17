@@ -91,5 +91,9 @@ describe("PageHeader", () => {
 
     await header.setProps({ title: "" });
     expect(document.title).toBe("Panel administracyjny");
+
+    await header.setProps({ title: "Produkty" });
+    header.unmount();
+    expect(document.title).toBe("Panel administracyjny");
   });
 });

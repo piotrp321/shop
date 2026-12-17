@@ -143,14 +143,14 @@ const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 // The refunds and restocks of the returns are the actions in the rows of „Zwroty”.
 // The correction of the details (docs/features/order-edit/spec.md): the API says whether this staff member may make it now.
 const canEditDetails = computed(() => order.value?.canEditDetails ?? false);
-// The next step of the order (ship, deliver) is the main button, the cancellation a red outline next to it
-// (docs/features/admin-design/spec.md, odstępstwo A-02); the other actions stay grey.
 // The e-mail split after its last „@” (the local part with the sign, the domain).
 function emailParts(email: string): [string, string] {
   const at = email.lastIndexOf("@") + 1;
   return [email.slice(0, at), email.slice(at)];
 }
 
+// The next step of the order (ship, deliver) is the main button, the cancellation a red outline next to it
+// (docs/features/admin-design/spec.md, odstępstwo A-02); the other actions stay grey.
 function actionVariant(transition: OrderTransition): "interface" | "destructive-outline" | "secondary" {
   if (transition === "cancel") return "destructive-outline";
   return transition === "ship" || transition === "deliver" ? "interface" : "secondary";

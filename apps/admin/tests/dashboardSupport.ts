@@ -258,11 +258,15 @@ export function describeFreshness(name: string, screen: FreshnessScreen) {
       expect(wrapper?.get("[data-testid=dashboard-error] span").text()).toBe("Nie udało się pobrać danych pulpitu.");
 
       serve(dashboard());
-      await wrapper?.get("[data-testid=dashboard-retry]").trigger("click");
+      const retry = wrapper?.get("[data-testid=dashboard-retry]");
+      (retry?.element as HTMLElement).focus();
+      await retry?.trigger("click");
       await flushPromises();
 
       expect(dashboardCalls()).toBe(2);
       expect(wrapper?.find("[data-testid=dashboard-error]").exists()).toBe(false);
+      // The button is gone with the alert: the focus is on „Odśwież”, not on the body.
+      expect(document.activeElement).toBe(wrapper?.get("[data-testid=refresh]").element);
     });
 
     it("keeps the last data on screen during a refresh", async () => {

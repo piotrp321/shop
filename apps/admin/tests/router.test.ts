@@ -156,6 +156,18 @@ describe("router guard", () => {
     expect(history.state.denied).toBeUndefined();
   });
 
+  it("marks the current entry of the dashboard for an unknown path opened from the dashboard itself", async () => {
+    const { router } = setup({ expired: false });
+    await router.push("/");
+
+    await router.push("/unknown");
+
+    expect(router.currentRoute.value.name).toBe("dashboard");
+    // The web history of the panel is window.history, which the dashboard reads (useAccessDenied).
+    expect(window.history.state?.notFound).toBe(true);
+    window.history.replaceState(null, "");
+  });
+
   it("reports a problem instead of leaving a blank page when the sign-in redirect fails", async () => {
     const { router, userManager } = setup(null);
     userManager.signinRedirect.mockRejectedValue(new Error("Keycloak unreachable"));

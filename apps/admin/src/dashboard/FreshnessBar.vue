@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RefreshCw } from "lucide-vue-next";
-import { nextTick, ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 import { focusAfterAction } from "@/lib/focus";
 import CardHeader from "@/components/CardHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,20 +12,32 @@ import { formatFetchTime } from "./useDashboard";
  * The freshness of the data of a dashboard screen (docs/features/dashboard-data-freshness/spec.md): the time of the
  * last successful fetch, „Odśwież”, and the error that names the time of the data still shown.
  */
-defineProps<{ updatedAt: Date | null; loading: boolean; error: string | null }>();
+const props = defineProps<{ updatedAt: Date | null; loading: boolean; error: string | null }>();
 const emit = defineEmits<{ refresh: [] }>();
 
 const refreshButton = ref<InstanceType<typeof Button> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
+let retryTrigger: HTMLElement | null = null;
 
-// A successful retry removes the message with its button: the focus goes back to the button while it is still there
-// (the retry failed), otherwise to „Odśwież”, never to the body.
-async function retry() {
-  const trigger = (retryButton.value?.$el as HTMLElement | undefined) ?? null;
+// A successful retry removes the message with its button: when the refresh ends, the focus goes back to the button
+// while it is still there (the retry failed), otherwise to „Odśwież”, never to the body.
+function retry() {
+  retryTrigger = (retryButton.value?.$el as HTMLElement | undefined) ?? null;
   emit("refresh");
-  await nextTick();
-  focusAfterAction(trigger, (refreshButton.value?.$el as HTMLElement | undefined) ?? null);
 }
+
+watch(
+  () => props.loading,
+  async (loading) => {
+    if (loading || retryTrigger === null) {
+      return;
+    }
+    const trigger = retryTrigger;
+    retryTrigger = null;
+    await nextTick();
+    focusAfterAction(trigger, (refreshButton.value?.$el as HTMLElement | undefined) ?? null);
+  },
+);
 </script>
 
 <template>

@@ -81,6 +81,9 @@ function warsawDayNumber(moment: number): number {
 /** „5 min temu” within the calendar day (Europe/Warsaw), then „wczoraj” and „N dni temu” by calendar days, not by 24 h. */
 export function relativeTime(occurredAt: string, now: number = Date.now()): string {
   const then = Date.parse(occurredAt);
+  if (Number.isNaN(then)) {
+    return "";
+  }
   const days = warsawDayNumber(now) - warsawDayNumber(then);
   if (days >= 1) {
     return days === 1 ? "wczoraj" : `${days} dni temu`;
