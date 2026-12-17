@@ -379,7 +379,8 @@ class KeycloakConfigTest(unittest.TestCase):
         store_url = json.loads(files["shop.client.store.json"])["redirectUris"][0].removesuffix("/auth/callback")
         texts = json.loads(files["shop.localization.pl.json"])
         self.assertEqual(json.loads(files["shop.json"])["localizationTexts"]["pl"], texts)
-        self.assertIn(f"Polityka prywatności: {store_url}/polityka-prywatnosci", texts["requiredFields"])
+        # The footer of the theme worf-store links the store and its privacy policy with this text.
+        self.assertEqual(store_url, texts["storeUrl"])
         self.assertNotIn("${", files["shop.localization.pl.json"])
         self.assertEqual([], [key for key in files if key.startswith("backoffice.localization.")])
         for realms in ("master", "master,shop,backoffice"):
@@ -391,6 +392,12 @@ class KeycloakConfigTest(unittest.TestCase):
             localized = next(i for i, call in enumerate(calls) if call.startswith("create localization/pl -r shop "))
             self.assertGreater(localized, made, realms)
             self.assertIn("realm shop: the texts pl set", result.stdout)
+
+    def test_the_verification_link_of_the_realm_shop_lives_a_day_on_every_run(self):
+        # The registration link of a customer (store-design spec, „Strony logowania realmu shop”); the import does not
+        # change the attributes of an existing realm.
+        settings = json.loads(realm_files("ci")["shop.settings.json"])
+        self.assertEqual("86400", settings["attributes"]["actionTokenGeneratedByUserLifespan.verify-email"])
 
     def test_the_password_policy_of_the_realm_files_is_set_in_every_run_also_in_an_existing_realm(self):
         for case in ("ci", "prod"):

@@ -8,7 +8,8 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             passwordPolicy, the loginTheme and the security settings (shop.keycloak.securitySettings:
                             brute force, rotation of refresh tokens, events) of the realm file (an existing realm does not
                             take them from the file; a key missing in the file fails the render); for backoffice resetPasswordAllowed is set by the job once the reset flow is safe; for shop
-                            also the registration (customerAccounts) and the e-mail verification. The login flow of
+                            also the registration (customerAccounts), the e-mail verification and the realm attributes of the file (the
+                            lifespan of the verification link). The login flow of
                             backoffice is not among them: the job pins it itself once the flow is complete, and never
                             changes the requirement of its TOTP form, which the panel sets (docs/features/admin-totp)
   <realm>.localization.<locale>.json
@@ -59,6 +60,7 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{- $_ := set $settings "registrationAllowed" $.Values.customerAccounts }}
 {{- $_ := set $settings "verifyEmail" true }}
 {{- $_ := set $settings "displayName" $document.displayName }}
+{{- $_ := set $settings "attributes" (required "files/realms/shop.json has no attributes" $document.attributes) }}
 {{- end }}
 {{ $realm }}.settings.json: |
   {{- toPrettyJson $settings | nindent 2 }}

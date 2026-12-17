@@ -34,6 +34,9 @@
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionIdleTimeoutRememberMe": 2592000,
   "ssoSessionMaxLifespanRememberMe": 2592000,
+  "attributes": {
+    "actionTokenGeneratedByUserLifespan.verify-email": "86400"
+  },
   "internationalizationEnabled": true,
   "supportedLocales": ["pl"],
   "defaultLocale": "pl",
@@ -44,14 +47,23 @@
       "emailVerifiedMessageHeader": "Adres e-mail został zweryfikowany",
       "emailVerifiedAlreadyMessageHeader": "Adres e-mail został już zweryfikowany",
       "emailVerifySendCooldown": "Odczekaj {0} s przed ponownym wysłaniem wiadomości weryfikacyjnej.",
-      "requiredFields": "Pola wymagane. To demo: nie podawaj prawdziwych danych. Polityka prywatności: ${STORE_URL}/polityka-prywatnosci"
+      "requiredFields": "Pola wymagane. To demo: nie podawaj prawdziwych danych.",
+      "storeUrl": "${STORE_URL}",
+      "backToStore": "Wróć do sklepu",
+      "privacyPolicy": "Polityka prywatności",
+      "doLogIn": "Zaloguj się",
+      "doRegister": "Załóż konto",
+      "registerTitle": "Załóż konto",
+      "emailVerificationSubject": "Potwierdzenie adresu e-mail",
+      "emailVerificationBody": "Dziękujemy za założenie konta w sklepie Worf. Potwierdź adres e-mail, otwierając link:\n\n{0}\n\nLink jest ważny przez {3}. Jeśli to nie Ty zakładasz konto, zignoruj tę wiadomość.",
+      "emailVerificationBodyHtml": "<p>Dziękujemy za założenie konta w sklepie Worf.</p><p><a href=\"{0}\">Potwierdź adres e-mail</a></p><p>Link jest ważny przez {3}. Jeśli to nie Ty zakładasz konto, zignoruj tę wiadomość.</p>"
     }
   },
   "smtpServer": {
     "host": "mailpit",
     "port": "1025",
-    "from": "sklep@example.com",
-    "fromDisplayName": "Sklep",
+    "from": "konto@worf.localhost",
+    "fromDisplayName": "Worf",
     "auth": "false",
     "ssl": "false",
     "starttls": "false"
