@@ -368,7 +368,7 @@ services:
   # header equal to VARNISH_PURGE_SECRET from .env.local; without the secret the VCL does not load and Varnish
   # does not start.
   varnish:
-    image: varnish:9.1.0
+    image: varnish:9.1.1
     depends_on:
       # The backend hosts `api`, `garage` and `store` are resolved when the VCL is loaded, so Varnish restarts when any
       # of them is recreated.
