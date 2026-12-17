@@ -143,6 +143,18 @@ const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 // The refunds and restocks of the returns are the actions in the rows of „Zwroty”.
 // The correction of the details (docs/features/order-edit/spec.md): the API says whether this staff member may make it now.
 const canEditDetails = computed(() => order.value?.canEditDetails ?? false);
+// The next step of the order (ship, deliver) is the main button, the cancellation a red outline next to it
+// (docs/features/admin-design/spec.md, odstępstwo A-02); the other actions stay grey.
+// The e-mail split after its last „@” (the local part with the sign, the domain).
+function emailParts(email: string): [string, string] {
+  const at = email.lastIndexOf("@") + 1;
+  return [email.slice(0, at), email.slice(at)];
+}
+
+function actionVariant(transition: OrderTransition): "interface" | "destructive-outline" | "secondary" {
+  if (transition === "cancel") return "destructive-outline";
+  return transition === "ship" || transition === "deliver" ? "interface" : "secondary";
+}
 const hasActions = computed(() => actions.value.length > 0 || cancellationRefundToDo.value || canChangeTrackingNumber.value || canEditDetails.value);
 const refundableReturns = computed(() => returnRefundsToDo.value.map((item) => item.returnId));
 const restockableReturns = computed(() => returnsToRestock.value.map((item) => item.returnId));
@@ -882,7 +894,7 @@ function statusName(status: string | undefined): string {
                 v-for="action in actions"
                 :key="action.transition"
                 type="button"
-                :variant="action.transition === 'cancel' ? 'destructive' : 'secondary'"
+                :variant="actionVariant(action.transition)"
                 :data-testid="`action-${action.transition}`"
                 :disabled="action.transition === 'ship' && planBlocksShipment"
                 @click="open({ kind: 'status', transition: action.transition }, $event.currentTarget)"
@@ -1510,8 +1522,9 @@ function statusName(status: string | undefined): string {
                 <a
                   v-if="order.email"
                   :href="`mailto:${order.email}`"
+                  :title="order.email"
                   class="rounded-sm break-words text-interface underline underline-offset-4"
-                >{{ order.email }}</a>
+                ><!-- The address may wrap after „@”, not in the middle of the domain. -->{{ emailParts(order.email)[0] }}<wbr>{{ emailParts(order.email)[1] }}</a>
                 <template v-else>
                   {{ valueOrDash(order.email) }}
                 </template>

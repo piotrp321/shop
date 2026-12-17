@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRouter } from "vue-router";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
+
+const DEFAULT_TITLE = "Panel administracyjny";
 
 export interface Crumb {
   label: string;
@@ -17,10 +19,19 @@ export interface Crumb {
  * for the `fallback-focus` of a dialog. The slot `status` is
  * shown right after the H1 (the status label of the object a detail screen is about).
  */
-defineProps<{ title: string; crumbs: Crumb[] }>();
+const props = defineProps<{ title: string; crumbs: Crumb[] }>();
 
 const router = useRouter();
 const heading = ref<HTMLElement | null>(null);
+
+// The title of the browser tab follows the H1 of the screen; an empty title (still loading) shows the name of the panel.
+watch(
+  () => props.title,
+  (title) => {
+    document.title = title.trim() === "" ? DEFAULT_TITLE : `${title} – Panel`;
+  },
+  { immediate: true },
+);
 
 // A plain link, not RouterLink: RouterLink marks the link of the page it points at with aria-current, and in the crumbs
 // only the last one is the current page.

@@ -1,7 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
-import { useAccessDenied } from "@/layout/useAccessDenied";
+import { useAccessDenied, useNotFound } from "@/layout/useAccessDenied";
 
 const Probe = defineComponent({
   setup() {
@@ -41,5 +41,32 @@ describe("useAccessDenied", () => {
 
     expect(wrapper.get("p").attributes("data-denied")).toBe("false");
     wrapper.unmount();
+  });
+});
+
+describe("useNotFound", () => {
+  afterEach(() => window.history.replaceState(null, ""));
+
+  const NotFoundProbe = defineComponent({
+    setup() {
+      const notFound = useNotFound();
+      return () => h("p", { "data-not-found": String(notFound.value) });
+    },
+  });
+
+  it("is true once for an entry marked by the router, then cleared", () => {
+    window.history.replaceState({ notFound: true }, "");
+    const first = mount(NotFoundProbe);
+    expect(first.get("p").attributes("data-not-found")).toBe("true");
+    first.unmount();
+
+    expect(window.history.state.notFound).toBe(false);
+    expect(mount(NotFoundProbe).get("p").attributes("data-not-found")).toBe("false");
+  });
+
+  it("is not set by the mark of a denied page", () => {
+    window.history.replaceState({ denied: true }, "");
+
+    expect(mount(NotFoundProbe).get("p").attributes("data-not-found")).toBe("false");
   });
 });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { can } from "@/auth/permissions";
+import { useMediaQuery } from "@vueuse/core";
 import { ClipboardPen, History, PackagePlus, Warehouse } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
@@ -90,6 +91,8 @@ watch(loading, (now) => {
 });
 const scopeChanging = computed(() => loading.value && list.warehouse.value !== shownWarehouse.value);
 const shownRows = computed(() => (scopeChanging.value ? [] : rows.value));
+// Below 640 px a variant is a card with its product, as on the list of orders (one layout at a time).
+const phone = useMediaQuery("(max-width: 639.98px)");
 
 // The reservations are of the variant, not of a warehouse: scoped to one, the list shows its physical units, the units on
 // their way to it and their level, without the reserved and the available ones (decision D7 B).
@@ -280,6 +283,7 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
         row-testid="stock-row"
         :group-key="(row: StockRow) => row.productId"
         group-testid="product-row"
+        :cards="phone"
         error-testid="stock-error"
         :loading="loading"
         :loaded="loaded && !scopeChanging"
@@ -373,6 +377,64 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
             :actions="rowActions"
             @select="(key, trigger) => onAction(key, row, trigger)"
           />
+        </template>
+        <template #card="{ row }">
+          <div class="flex flex-col gap-2">
+            <div class="min-w-0">
+              <span
+                data-testid="name"
+                class="block font-bold break-words text-heading"
+              >{{ row.name }}</span>
+              <span
+                data-testid="variant-label"
+                class="block text-sm break-words"
+              >{{ row.label === "" ? "Wariant domyślny" : row.label }}</span>
+              <span
+                v-if="row.sku !== ''"
+                data-testid="variant-sku"
+                class="block text-xs text-muted-foreground"
+              >SKU: {{ row.sku }}</span>
+            </div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <span>Fizycznie: <span
+                data-testid="physical"
+                class="tabular-nums"
+              >{{ row.warehouse === null ? number(row.stock?.physical) : row.warehouse.physical }}</span></span>
+              <span v-if="row.warehouse === null">Dostępne: <span
+                data-testid="available"
+                class="font-bold text-heading tabular-nums"
+              >{{ number(row.stock?.available) }}</span></span>
+              <span>W drodze: <span
+                data-testid="in-transit"
+                class="tabular-nums"
+              >{{ row.inTransit }}</span></span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <Badge
+                v-if="row.warehouse"
+                data-testid="level"
+                :variant="physicalLevelLabel(row.warehouse.level).variant"
+              >
+                {{ physicalLevelLabel(row.warehouse.level).label }}
+              </Badge>
+              <Badge
+                v-else-if="row.stock"
+                data-testid="level"
+                :variant="levelLabel(row.stock.level).variant"
+              >
+                {{ levelLabel(row.stock.level).label }}
+              </Badge>
+              <span
+                v-else
+                data-testid="level"
+              >—</span>
+              <RowActions
+                :name="variantName(row)"
+                :actions="rowActions"
+                @select="(key, trigger) => onAction(key, row, trigger)"
+              />
+            </div>
+          </div>
         </template>
         <template #empty>
           <ListEmpty

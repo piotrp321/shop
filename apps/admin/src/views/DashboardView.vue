@@ -12,11 +12,12 @@ import TodoCard from "@/dashboard/TodoCard.vue";
 import { todoFor } from "@/dashboard/todo";
 import { useDashboard } from "@/dashboard/useDashboard";
 import { useRecentOrders } from "@/dashboard/useRecentOrders";
-import { useAccessDenied } from "@/layout/useAccessDenied";
+import { useAccessDenied, useNotFound } from "@/layout/useAccessDenied";
 import { can } from "@/auth/permissions";
 import { useAuthStore } from "@/stores/auth";
 
 const accessDenied = useAccessDenied();
+const notFound = useNotFound();
 
 // The roles come from /me, which the layout loads; the card and the rows only hide what the API would refuse anyway.
 const auth = useAuthStore();
@@ -39,6 +40,13 @@ const nothingToShow = computed(
       variant="destructive"
     >
       <AlertDescription>Nie masz dostępu do tej strony.</AlertDescription>
+    </Alert>
+    <Alert
+      v-else-if="notFound"
+      data-testid="not-found"
+      variant="destructive"
+    >
+      <AlertDescription>Nie ma takiej strony.</AlertDescription>
     </Alert>
 
     <h1 class="rounded-lg bg-page-title px-3 py-2 text-base font-bold text-heading">

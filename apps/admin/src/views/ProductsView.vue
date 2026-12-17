@@ -94,8 +94,8 @@ const columns = computed<ListColumn<ProductListItem>[]>(() => [
   { key: "rating", header: "Ocena", hideBelow: "xl", text: (product) => (product.rating ? `${RATING.format(product.rating.average)} (${product.rating.count})` : "—") },
   { key: "status", header: "Status" },
   { key: "published", header: "Opublikowano", hideBelow: "xl", text: (product) => plainDate(product.publishedAt) },
-  { key: "updated", header: "Ostatnia zmiana", hideBelow: "xl", text: (product) => formatDateTime(product.updatedAt), sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.updated!) },
-  { key: "actions", header: "Akcje", align: "right" },
+  { key: "updated", header: "Ostatnia zmiana", hideBelow: "2xl", text: (product) => formatDateTime(product.updatedAt), sortable: true, sort: ariaSortOf(query.value.sort, SORT_KEYS.updated!) },
+  { key: "actions", header: "Akcje", align: "right", sticky: true },
 ]);
 
 // „Edytuj” only for a role that can change products, or its prices or stocks (the form is read-only then, with the card
@@ -134,6 +134,8 @@ const countText = computed(() => {
 
 // The filter panel of the grid stands in the left column from 1024 px and in a drawer below.
 const wide = useMediaQuery("(min-width: 1024px)");
+// Below 640 px the rows are cards, as on the list of orders (one layout at a time, the rows are never in the DOM twice).
+const phone = useMediaQuery("(max-width: 639.98px)");
 const filtersOpen = ref(false);
 watch(wide, (isWide) => {
   if (isWide) {
@@ -211,7 +213,7 @@ async function clearFilters() {
             <Button
               v-if="canAdd"
               as-child
-              variant="destructive"
+              variant="default"
             >
               <RouterLink
                 data-testid="add-product"
@@ -473,10 +475,16 @@ async function clearFilters() {
             label="Eksportuj ceny"
             :filters="list.exportFilters"
           />
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'products') && !forbidden"
+            type="products"
+            :filters="list.exportFilters"
+          />
+          <!-- The main action of the list last, after the exports (A-11). -->
           <Button
             v-if="canAdd"
             as-child
-            variant="destructive"
+            variant="default"
           >
             <RouterLink
               data-testid="add-product"
@@ -486,11 +494,6 @@ async function clearFilters() {
               Dodaj produkt
             </RouterLink>
           </Button>
-          <CsvExportButton
-            v-if="canExport(auth.staff, 'products') && !forbidden"
-            type="products"
-            :filters="list.exportFilters"
-          />
         </template>
       </ListToolbar>
 
@@ -530,6 +533,7 @@ async function clearFilters() {
         :rows="items"
         :row-key="(product: ProductListItem) => product.id"
         row-testid="product-row"
+        :cards="phone"
         :loading="loading"
         :loaded="loaded"
         :error="error"
@@ -664,6 +668,65 @@ async function clearFilters() {
             :name="row.name"
             :actions="actionsOf(row)"
           />
+        </template>
+        <template #card="{ row }">
+          <div class="flex gap-3">
+            <img
+              v-if="row.image && thumbnailSources(row.image.variants)"
+              data-testid="product-image"
+              class="size-10.5 shrink-0 rounded-md object-cover"
+              :src="thumbnailSources(row.image.variants)!.src"
+              :srcset="thumbnailSources(row.image.variants)!.srcset"
+              sizes="42px"
+              width="42"
+              height="42"
+              :alt="row.image.alt"
+            >
+            <span
+              v-else
+              data-testid="product-placeholder"
+              class="flex size-10.5 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+            >
+              <ImageIcon
+                class="size-5"
+                aria-hidden="true"
+              />
+            </span>
+            <div class="flex min-w-0 flex-1 flex-col gap-2">
+              <RouterLink
+                data-testid="product-link"
+                class="line-clamp-2 block rounded-sm font-semibold break-words text-heading hover:text-interface"
+                :to="{ name: 'product', params: { id: row.id } }"
+              >
+                {{ row.name }}
+              </RouterLink>
+              <div class="flex flex-wrap items-center gap-2">
+                <Badge
+                  data-testid="product-status"
+                  :variant="row.status === 'published' ? 'success' : 'warning'"
+                >
+                  {{ statusLabels[row.status] }}
+                </Badge>
+                <Badge
+                  data-testid="product-availability"
+                  :variant="row.purchasable ? 'success' : 'danger'"
+                >
+                  {{ row.purchasable ? "Dostępny" : "Niedostępny" }}
+                </Badge>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span
+                  data-testid="product-price"
+                  class="font-semibold whitespace-nowrap tabular-nums"
+                >{{ row.price ? formatMoneyRange(row.price.from, row.price.to, "PLN") : "—" }}</span>
+                <span class="text-xs text-muted-foreground">Kod: <span data-testid="product-code">{{ row.code }}</span></span>
+              </div>
+              <RowActions
+                :name="row.name"
+                :actions="actionsOf(row)"
+              />
+            </div>
+          </div>
         </template>
         <template #empty>
           <ListEmpty

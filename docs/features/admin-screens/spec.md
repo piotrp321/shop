@@ -441,7 +441,7 @@ funkcje” `docs/features/admin-design/spec.md` jest w panelu. Funkcje, które m
 | lista cen (dawna `/prices`) | zmiana ceny i historia w karcie „Ceny i stany” formularza produktu; eksport CSV cen: przycisk „Eksportuj ceny” na liście produktów |
 | opuszczenie formularza promocji i kodu z niezapisanymi zmianami | okno strażnika zmian |
 | teksty pustych list | teksty ze „Standardu listy” |
-| kolumny tabel przy każdej szerokości | kolumny niższego priorytetu jako linie komórki głównej, lista zamówień jako karty poniżej 640 px |
+| kolumny tabel przy każdej szerokości | kolumny niższego priorytetu jako linie komórki głównej, listy zamówień, produktów i stanów jako karty poniżej 640 px |
 
 Logika ekranów jest w composables (`usePriceHistory`, `useStockList`, `useStockHistory`,
 `usePromotionList`, `usePromotionForm`, `useDiscountCodeList`, `useDiscountCodeForm`, `useOrderList`,
@@ -576,7 +576,7 @@ Decyzje techniczne:
 - A1. Stany stronicują produkty przez `useCursorPager` i rozbijają je na wiersze wariantów w composable; wybór
   wariantów promocji składa własną listę z czystych funkcji `fetchPricePage` i `priceRows`.
 - A2. Rodzaj rabatu kodu jako `RadioGroup` shadcn-vue (kod w repo, prymityw Reka UI już w zależnościach).
-- A3. Lista zamówień poniżej 640 px jako karty z tych samych danych co tabela; widok renderuje jeden układ według
+- A3. Listy zamówień, produktów (nazwa, status, dostępność, cena, kod, akcje) i stanów (produkt, wariant, SKU, stany, poziom, akcje) poniżej 640 px jako karty z tych samych danych co tabela; widok renderuje jeden układ według
   `useMediaQuery`, nie oba ukrywane CSS-em.
 - A4. Wyjątek kolejności fokusu (kolumna boczna przed główną) obejmuje formularze promocji i kodu oraz szczegóły
   zamówienia, jak formularz produktu.

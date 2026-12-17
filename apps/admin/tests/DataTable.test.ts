@@ -59,6 +59,17 @@ function mountTable(props: Record<string, unknown> = {}) {
 }
 
 describe("DataTable", () => {
+  it("keeps a sticky column at the right edge of the region, its header and its cells, and no other", () => {
+    const table = mountTable({ columns: columns.map((column) => (column.key === "actions" ? { ...column, sticky: true } : column)) });
+
+    const lastHead = table.findAll("th").at(-1)!;
+    const lastCell = table.get("[data-testid=product-row]").findAll("td").at(-1)!;
+    for (const cell of [lastHead, lastCell]) {
+      expect(cell.classes()).toEqual(expect.arrayContaining(["sticky", "right-0", "bg-card"]));
+    }
+    expect(table.get("[data-testid=product-row]").findAll("td").at(0)!.classes()).not.toContain("sticky");
+  });
+
   it("shows a header cell per column and a row per item, with the cells of the slots", () => {
     const table = mountTable();
 

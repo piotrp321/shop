@@ -65,6 +65,17 @@ describe("DashboardView", () => {
       expect(alert.text()).toBe("Nie masz dostępu do tej strony.");
     });
 
+    it("shows „Nie ma takiej strony.” in the same alert when the router sent the staff member here from an unknown address", async () => {
+      window.history.replaceState({ notFound: true }, "");
+      serve(dashboard());
+      wrapper = await mountDashboard();
+
+      const alert = wrapper.get("[data-testid=not-found]");
+      expect(alert.attributes("role")).toBe("alert");
+      expect(alert.text()).toBe("Nie ma takiej strony.");
+      expect(wrapper.find("[data-testid=access-denied]").exists()).toBe(false);
+    });
+
     it("does not show it again after a reload, which keeps history.state", async () => {
       window.history.replaceState({ denied: true }, "");
       serve(dashboard());
@@ -100,7 +111,7 @@ describe("DashboardView", () => {
 
       expect(callsTo("/api/v1/admin/dashboard")).toHaveLength(1);
       expect(wrapper.get("[data-testid=product-count]").text()).toBe("412");
-      expect(wrapper.get("[data-testid=kpi-estimated]").text()).toBe("ok.");
+      expect(wrapper.get("[data-testid=kpi-estimated]").text()).toBe("≈");
       expect(wrapper.get("[data-testid=category-count]").text()).toBe("36");
       expect(wrapper.get("[data-testid=products-without-images]").text()).toBe("8");
     });
@@ -112,12 +123,12 @@ describe("DashboardView", () => {
       expect(wrapper.get("[data-testid=product-count]").text().replace(/\s/g, " ")).toBe("12 345");
     });
 
-    it("shortens millions of products to „ok. 10 mln”", async () => {
+    it("shortens millions of products to „≈ 10 mln”", async () => {
       serve(dashboard({ catalog: { productCount: { value: 10_000_000, estimated: true }, categoryCount: 36 } }));
       wrapper = await mountDashboard();
 
       expect(wrapper.get("[data-testid=product-count]").text().replace(/\s/g, " ")).toBe("10 mln");
-      expect(wrapper.get("[data-testid=kpi-estimated]").text()).toBe("ok.");
+      expect(wrapper.get("[data-testid=kpi-estimated]").text()).toBe("≈");
     });
 
     it("shows „—” with the explanation, and no estimate marker, without an estimate of the number of products", async () => {
@@ -144,13 +155,12 @@ describe("DashboardView", () => {
       expect(tiles[2]?.findAll("a").map((link) => link.attributes("href"))).toEqual(["/products?images=none"]);
     });
 
-    it("shows the products without images in the footer of „Produkty”", async () => {
+    it("shows the products without images once, in its own tile, not in the footer of „Produkty”", async () => {
       serve(dashboard({ queues: queues({ productsWithoutImages: count(8) }) }));
       wrapper = await mountDashboard(["marketing"]);
 
-      const footer = wrapper.findAll("[data-testid=kpi-tile]")[0]?.get("[data-testid=kpi-footer]");
-      expect(footer?.text()).toContain("Bez zdjęć");
-      expect(footer?.text()).toContain("8");
+      expect(wrapper.findAll("[data-testid=kpi-tile]")[0]?.find("[data-testid=kpi-footer]").exists()).toBe(false);
+      expect(wrapper.findAll("[data-testid=products-without-images]")).toHaveLength(1);
     });
 
     it("shows „1000+” when the queue of the products without images is capped", async () => {
@@ -158,7 +168,6 @@ describe("DashboardView", () => {
       wrapper = await mountDashboard(["marketing"]);
 
       expect(wrapper.get("[data-testid=products-without-images]").text()).toBe("1000+");
-      expect(wrapper.findAll("[data-testid=kpi-tile]")[0]?.get("[data-testid=kpi-footer]").text()).toContain("1000+");
     });
 
     it("asks to add the images when some products have none", async () => {
@@ -177,7 +186,7 @@ describe("DashboardView", () => {
       expect(wrapper.get("[data-testid=products-without-images]").text()).toBe("0");
     });
 
-    it("has no tile „Bez zdjęć” and no footer of „Produkty” for a role without that queue", async () => {
+    it("has no tile „Bez zdjęć” for a role without that queue", async () => {
       serve(dashboard({ queues: QUEUES_OF.support }));
       wrapper = await mountDashboard(["support"]);
 

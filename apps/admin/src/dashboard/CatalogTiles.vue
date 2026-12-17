@@ -36,7 +36,6 @@ const withoutImagesText = computed(() => (withoutImages.value === null ? "" : fo
       :to="{ name: 'products' }"
       :estimated="catalog.productCount !== null"
       :description="catalog.productCount === null ? 'Liczba produktów będzie dostępna po aktualizacji statystyk bazy.' : undefined"
-      :footer="withoutImages === null ? undefined : { label: 'Bez zdjęć', value: withoutImagesText }"
     >
       <template #value>
         <span data-testid="product-count">{{ products }}</span>

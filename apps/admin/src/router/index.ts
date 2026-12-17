@@ -319,7 +319,13 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             component: LoginSettingsView,
             beforeEnter: screenGuard("staff.login_policy.manage"),
           },
-          { path: ":pathMatch(.*)*", redirect: "/" },
+          // A guard, not `redirect`: a redirect is resolved before the login guard, which would then return to „/”
+          // after signing in on a reload and lose the address the staff member asked for (and with it the mark).
+          {
+            path: ":pathMatch(.*)*",
+            component: DashboardView,
+            beforeEnter: () => ({ name: "dashboard", state: { notFound: true } }),
+          },
         ],
       },
     ],

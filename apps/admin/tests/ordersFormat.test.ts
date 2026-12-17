@@ -11,7 +11,7 @@ function change(overrides: Partial<StatusChange>): StatusChange {
 describe("statusLabel", () => {
   it.each([
     ["new", "Czeka na płatność"],
-    ["paid", "Opłacone"],
+    ["paid", "Do wysłania"],
     ["shipped", "Wysłane"],
     ["delivered", "Dostarczone"],
     ["cancelled", "Anulowane"],
@@ -37,7 +37,7 @@ describe("statusLabel", () => {
 
   it("offers every status as a filter option, in the order of the lifecycle", () => {
     expect(STATUS_OPTIONS.map((option) => option.value)).toEqual(["new", "paid", "shipped", "delivered", "cancelled", "returned"]);
-    expect(STATUS_OPTIONS.map((option) => option.label)).toEqual(["Czeka na płatność", "Opłacone", "Wysłane", "Dostarczone", "Anulowane", "Zwrócone"]);
+    expect(STATUS_OPTIONS.map((option) => option.label)).toEqual(["Czeka na płatność", "Do wysłania", "Wysłane", "Dostarczone", "Anulowane", "Zwrócone"]);
   });
 });
 

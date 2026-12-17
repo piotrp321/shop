@@ -1,18 +1,28 @@
 import { onMounted, ref } from "vue";
 
 /**
- * Whether the route guard sent the staff member here because the page they asked for is not for their role
- * (`history.state.denied`). The mark is read once and cleared in the same history entry, because the browser keeps
- * `history.state` over a reload and the message must not come back then.
+ * Whether the route guard marked the history entry with `key` (`history.state[key]`). The mark is read once and cleared
+ * in the same history entry, because the browser keeps `history.state` over a reload and the message must not come back
+ * then.
  */
-export function useAccessDenied() {
-  const denied = ref(window.history.state?.denied === true);
+function useHistoryMark(key: "denied" | "notFound") {
+  const marked = ref(window.history.state?.[key] === true);
 
   onMounted(() => {
-    if (denied.value) {
-      window.history.replaceState({ ...window.history.state, denied: false }, "");
+    if (marked.value) {
+      window.history.replaceState({ ...window.history.state, [key]: false }, "");
     }
   });
 
-  return denied;
+  return marked;
+}
+
+/** The route guard sent the staff member here because the page they asked for is not for their role (`denied`). */
+export function useAccessDenied() {
+  return useHistoryMark("denied");
+}
+
+/** The router sent the staff member here because the address matched no page (`notFound`). */
+export function useNotFound() {
+  return useHistoryMark("notFound");
 }

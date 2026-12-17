@@ -74,6 +74,7 @@ async function clearFilters() {
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="list.searchHint.value"
         :search-rule="SEARCH_HINT"
+        search-on-enter
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="list.sortOptions.value"

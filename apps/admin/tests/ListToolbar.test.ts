@@ -51,6 +51,14 @@ describe("ListToolbar", () => {
     expect(toolbar.get("[data-testid=search]").attributes("aria-describedby")).toBe(`${hintId} other-text`);
   });
 
+  it("says under the field that Enter searches when the list searches on Enter, until another hint shows", async () => {
+    const toolbar = mountToolbar({ searchOnEnter: true });
+    expect(toolbar.get("[data-testid=search-on-enter]").text()).toBe("Enter wyszukuje.");
+
+    await toolbar.setProps({ searchHint: "Wpisz co najmniej 3 znaki." });
+    expect(toolbar.find("[data-testid=search-on-enter]").exists()).toBe(false);
+  });
+
   it("has an enabled search field by default", () => {
     expect(mountToolbar().get<HTMLInputElement>("[data-testid=search]").element.disabled).toBe(false);
   });

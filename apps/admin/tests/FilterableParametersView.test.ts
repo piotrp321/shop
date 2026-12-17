@@ -70,7 +70,7 @@ describe("FilterableParametersView: what the staff member sees", () => {
     wrapper = await mountView();
 
     expect(wrapper.get("h1").text()).toBe("Parametry filtrowalne");
-    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Sklep.*Katalog.*Parametry filtrowalne$/);
+    expect(wrapper.get("nav[aria-label=Okruszki]").text()).toMatch(/^Pulpit.*Katalog.*Parametry filtrowalne$/);
     expect(wrapper.get("[role=region]").attributes("aria-label")).toBe("Lista parametrów filtrowalnych");
     expect(rowNames()).toEqual(["Kolor", "Materiał"]);
     expect(mocks.get).toHaveBeenCalledTimes(1);

@@ -109,7 +109,7 @@ powiadomienia; każda inna trasa `/api/v1/admin` ma klucz z `PermissionCatalog` 
   kafle listy zamówień (`GetOrderQueues`): każda jest w Redisie przez 300 s (`docs/features/order-management/spec.md`,
   „Stan płatności, kolejki i skutki operacji”), więc może być do 5 minut stara.
 - **Liczba produktów** (`catalog.productCount`) nigdy nie jest `count(*)`: to szacunek z `pg_class.reltuples`
-  (`{value, estimated: true}`; panel „ok. 10 mln”, `KpiTile` dostaje oznaczenie wartości szacunkowej). Statystyki
+  (`{value, estimated: true}`; panel „≈ 10 mln szacunek”, `KpiTile` dostaje oznaczenie wartości szacunkowej). Statystyki
   aktualizuje autovacuum, a po masowych zmianach jawne `ANALYZE catalog_product`: na końcu `catalog:seed-demo`
   i generatora danych demo. Szacunek niedostępny
   (`reltuples` < 0: tabela jeszcze nie analizowana) daje `productCount: null`; panel pokazuje w kaflu „—” z opisem

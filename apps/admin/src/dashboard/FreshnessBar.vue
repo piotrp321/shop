@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { RefreshCw } from "lucide-vue-next";
+import { nextTick, ref } from "vue";
+import { focusAfterAction } from "@/lib/focus";
 import CardHeader from "@/components/CardHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,19 @@ import { formatFetchTime } from "./useDashboard";
  * last successful fetch, „Odśwież”, and the error that names the time of the data still shown.
  */
 defineProps<{ updatedAt: Date | null; loading: boolean; error: string | null }>();
-defineEmits<{ refresh: [] }>();
+const emit = defineEmits<{ refresh: [] }>();
+
+const refreshButton = ref<InstanceType<typeof Button> | null>(null);
+const retryButton = ref<InstanceType<typeof Button> | null>(null);
+
+// A successful retry removes the message with its button: the focus goes back to the button while it is still there
+// (the retry failed), otherwise to „Odśwież”, never to the body.
+async function retry() {
+  const trigger = (retryButton.value?.$el as HTMLElement | undefined) ?? null;
+  emit("refresh");
+  await nextTick();
+  focusAfterAction(trigger, (refreshButton.value?.$el as HTMLElement | undefined) ?? null);
+}
 </script>
 
 <template>
@@ -32,6 +46,7 @@ defineEmits<{ refresh: [] }>();
           >Dane z {{ formatFetchTime(updatedAt) }}</span>
         </div>
         <Button
+          ref="refreshButton"
           type="button"
           variant="outline"
           data-testid="refresh"
@@ -52,7 +67,19 @@ defineEmits<{ refresh: [] }>();
       data-testid="dashboard-error"
       class="m-5 w-auto"
     >
-      <AlertDescription>{{ error }}</AlertDescription>
+      <AlertDescription class="flex flex-wrap items-center gap-3">
+        <span>{{ error }}</span>
+        <Button
+          ref="retryButton"
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="dashboard-retry"
+          @click="retry"
+        >
+          Spróbuj ponownie
+        </Button>
+      </AlertDescription>
     </Alert>
   </Card>
 </template>

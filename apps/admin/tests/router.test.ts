@@ -11,8 +11,9 @@ function setup(user: { expired: boolean } | null) {
     getUser: vi.fn().mockResolvedValue(user),
     signinRedirect: vi.fn().mockResolvedValue(undefined),
   };
-  const router = createAppRouter(userManager, createMemoryHistory());
-  return { router, userManager };
+  const history = createMemoryHistory();
+  const router = createAppRouter(userManager, history);
+  return { router, userManager, history };
 }
 
 describe("router guard", () => {
@@ -137,12 +138,22 @@ describe("router guard", () => {
     },
   );
 
-  it("sends an unknown path of a signed-in user to the dashboard", async () => {
-    const { router } = setup({ expired: false });
+  it("signs in back to an unknown path, so the dashboard can still say it was not found", async () => {
+    const { router, userManager } = setup(null);
+
+    await router.push("/unknown/page?x=1");
+
+    expect(userManager.signinRedirect).toHaveBeenCalledWith({ state: { returnTo: "/unknown/page?x=1" } });
+  });
+
+  it("sends an unknown path of a signed-in user to the dashboard, marked as not found", async () => {
+    const { router, history } = setup({ expired: false });
 
     await router.push("/unknown");
 
     expect(router.currentRoute.value.name).toBe("dashboard");
+    expect(history.state.notFound).toBe(true);
+    expect(history.state.denied).toBeUndefined();
   });
 
   it("reports a problem instead of leaving a blank page when the sign-in redirect fails", async () => {

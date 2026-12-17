@@ -467,10 +467,11 @@ describe("PromotionFormView", () => {
       await click(wrapper, "save");
 
       expect(mocks.post).not.toHaveBeenCalled();
+      expect(wrapper.get("[data-testid=name-error]").text()).toBe("Podaj nazwę promocji.");
       expect(wrapper.get("[data-testid=value-error]").text()).toBe("Podaj procent jako liczbę całkowitą.");
       expect(wrapper.get("[data-testid=starts-error]").text()).toContain("Podaj początek");
       expect(wrapper.get("[data-testid=ends-error]").text()).toBe("Podaj koniec promocji.");
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=value-input]").element);
+      expect(document.activeElement).toBe(wrapper.get("[data-testid=name-input]").element);
     });
   });
 
