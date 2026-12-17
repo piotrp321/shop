@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Pricing\Concurrency;
 
 use App\Pricing\Application\Command\PlanPromotion;
-use App\Pricing\Application\Command\PromotionTerms;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Domain\Promotion\PriceLockedByPromotion;
 use App\Tests\Integration\Inventory\CatalogFixture;
 use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
+use App\Tests\Support\CatalogPromotionTerms;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -65,8 +65,8 @@ final class PromotionConcurrencyTest extends KernelTestCase
             $second = Uuid::v7()->toRfc4122();
 
             $outcomes = ConcurrentCommands::run($this->control, [
-                PlanPromotion::byStaff($first, 'Pierwsza', PromotionTerms::percentOfVariants(10, [$a, $common]), new \DateTimeImmutable('+1 day'), new \DateTimeImmutable('+10 days'), 'sub-1', 'Anna'),
-                PlanPromotion::byStaff($second, 'Druga', PromotionTerms::percentOfVariants(20, [$common, $b]), new \DateTimeImmutable('+5 days'), new \DateTimeImmutable('+15 days'), 'sub-2', 'Bartek'),
+                PlanPromotion::byStaff($first, 'Pierwsza', CatalogPromotionTerms::percentOfVariants(10, [$a, $common]), new \DateTimeImmutable('+1 day'), new \DateTimeImmutable('+10 days'), 'sub-1', 'Anna'),
+                PlanPromotion::byStaff($second, 'Druga', CatalogPromotionTerms::percentOfVariants(20, [$common, $b]), new \DateTimeImmutable('+5 days'), new \DateTimeImmutable('+15 days'), 'sub-2', 'Bartek'),
             ]);
 
             $message = 'round '.$round.': '.self::messages($outcomes);
@@ -83,7 +83,7 @@ final class PromotionConcurrencyTest extends KernelTestCase
             $promotion = Uuid::v7()->toRfc4122();
 
             $outcomes = ConcurrentCommands::run($this->control, [
-                PlanPromotion::byStaff($promotion, 'Od teraz', PromotionTerms::percentOfVariants(20, [$variant]), null, new \DateTimeImmutable('+1 day'), 'sub-1', 'Anna'),
+                PlanPromotion::byStaff($promotion, 'Od teraz', CatalogPromotionTerms::percentOfVariants(20, [$variant]), null, new \DateTimeImmutable('+1 day'), 'sub-1', 'Anna'),
                 SetVariantPrice::byStaff($variant, 2460, 1, 'sub-2', 'Bartek'),
             ]);
 

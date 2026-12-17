@@ -234,7 +234,7 @@ final class RebuildAliasWritesTest extends TestCase
         $previous = $this->maintenance()->activeIndex();
         $new = $this->maintenance()->createIndex();
         $documents = array_map(fn (string $id) => new ProductDocumentBuilder()->build($this->snapshot($id), null, ProductIndexing::version($this->clock->now())), self::IDS);
-        self::assertTrue($this->maintenance()->write($new, $documents)->allIndexed());
+        self::assertSame('none', \$this->maintenance()->write(\$new, \$documents)->describeProblems());
         $this->maintenance()->verify($new, \count(self::IDS));
         $offers = new InMemoryProductOfferFacts();
         $offers->onRead = function () use ($new, $previous): void {
