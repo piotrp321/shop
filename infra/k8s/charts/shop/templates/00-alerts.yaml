@@ -77,6 +77,20 @@ spec:
           annotations:
             summary: "Migracja bazy przy wdrożeniu nie powiodła się"
             description: "Job migrate wdrożenia zakończył się błędem po wszystkich ponowieniach, więc nowa wersja nie wystartuje. Sprawdź log Joba (kubectl -n shop logs job/<job_name>), popraw migrację i wdroż ponownie albo cofnij wersję. Runbook: Eksploatacja."
+        # Any other Job of a version (garage-init, keycloak-config, initialize, purge-caches) failed for good: its retries are used up
+        # or it ran past activeDeadlineSeconds, e.g. stuck on a call outside the database. The deploy waits only for /health of the
+        # API (wave 1), so a failed Job of waves 2 and 3 left only the health Degraded in Argo CD, whose metrics nobody reads. The
+        # same list as the Jobs of a version in jobs.yaml (test_alerts); migrate has its own critical alert.
+        - alert: ReleaseJobFailed
+          expr: |-
+            max by (namespace, job_name) (
+              kube_job_status_condition{namespace="{{ $ns }}", job_name=~"(garage-init|keycloak-config|initialize|purge-caches)-.*", condition="Failed", status="true"}
+            ) == 1
+          labels:
+            severity: warning
+          annotations:
+            summary: "Zadanie wdrożenia nie powiodło się"
+            description: "Job wersji (etykieta job_name) zakończył się błędem po wszystkich ponowieniach albo po limicie czasu, a aplikacja shop w Argo CD jest Degraded. Sprawdź log Joba (kubectl -n shop logs job/<job_name>); po poprawce usuń Job (kubectl -n shop delete job <job_name>) i zsynchronizuj aplikację shop. Runbook: Eksploatacja."
         # More than 5% of the responses of the API are 5xx for 5 minutes, while the API has at least 0.2 requests per second (D5):
         # at the traffic of the demo a single error of a few requests is not an alert. Only the requests of clients: the server srv0
         # (the probes of the kubelet have the server probes of the Caddyfile), and one handler, because Caddy counts a request once
