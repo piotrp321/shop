@@ -17,7 +17,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 
 ## Decyzje użytkownika
 
-- Alerty: `OrderExpiryFailed`, zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
+- Alerty: `OrderExpiryFailed`, `CronJobFailed` (pozostałe CronJoby uruchamiane harmonogramem), zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
   (Deploymenty i StatefulSety w `shop`, w tym Redis, niedostępne repliki albo brak workloadu przez 10 minut); nieudana
   migracja, odsetek 5xx API i pamięć Redisa: `docs/features/ops-guards/spec.md`. Alerty
   z treści logów są poza zakresem. Planowane prace: ręczne wyciszenie w Grafana Cloud według runbooka, bez automatycznego

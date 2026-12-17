@@ -328,6 +328,13 @@ Wszystko **użytkownik**.
   albo zamknięcie płatności). Przyczynę usuwa poprawka w kodzie (PR, wdrożenie) albo decyzja właściciela. Ponowienie to
   nowy Job z CronJoba: `kubectl -n shop create job --from=cronjob/order-expiry order-expiry-reczny-$(date +%s)`; jego
   sukces gasi alert. Alert gaśnie po następnym udanym Jobie.
+- **`CronJobFailed`** (`warning`, etykieta `cronjob`: `sitemap-generate`, `cart-purge-expired` albo `transfers-purge`): przebieg
+  CronJoba skończył się błędem po ponowieniu i nie było po nim sukcesu. Zdrowie CronJoba w Argo CD jest zawsze `Healthy`, więc
+  wdrożenie trwa dalej, a awarię widać tylko tu. **Agent** czyta log nieudanego Joba (`status`, „logs of the failed jobs”):
+  typowe przyczyny to niedostępna usługa (`network-ready` czekał 180 s), błąd Garage przy zapisie mapy strony albo przekroczony
+  `activeDeadlineSeconds`. Każdy z tych przebiegów można powtórzyć: następny termin harmonogramu albo nowy Job
+  `kubectl -n shop create job --from=cronjob/<cronjob> <cronjob>-reczny-$(date +%s)`; jego sukces gasi alert. Do tego czasu
+  sklep działa: mapa strony zostaje poprzednia, a wygasłe koszyki i eksporty czekają na usunięcie.
 - **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk
   powiększa **użytkownik**), `ClusterSilent` (brak metryk klastra przez 15 minut: serwer, k3s albo Alloy; `status`
   i panel dostawcy), `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż
@@ -425,7 +432,8 @@ Elasticsearch przyjmuje tylko żądania kont `shop` (API i workery, ręczne `cur
 z `$ELASTICSEARCH_PASSWORD`) i `exporter` (Alloy, sonda), bez TLS.
 
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
-`OrderExpiryFailed` (nieudany Job `order-expiry`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
+`OrderExpiryFailed` (nieudany Job `order-expiry`), `CronJobFailed` (nieudany przebieg `sitemap-generate`, `cart-purge-expired`
+albo `transfers-purge`), `MigrationJobFailed` (Job `migrate-*` ostatecznie nieudany) i `ApiErrorRate`
 (ponad 5% odpowiedzi 5xx API przez 5 minut przy ruchu klientów co najmniej 0,2 żądania na sekundę, bez sond kubeleta; grupa `shop-orders`), `NodeDiskFull`
 (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo
 StatefulSet w `shop` niegotowy albo usunięty przez 10 minut) i `RedisMemoryHigh` (ponad 80% `maxmemory` przez 10 minut;
@@ -461,8 +469,8 @@ Postgres loguje zapytania dłuższe niż 500 ms bez wartości parametrów; liter
 6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu
    zawęża listę metryk w manifeście.
 7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny
-   w drzewie powiadomień Alertmanagera Grafany. `NodeDiskFull` i `RedisMemoryHigh` mają `severity: warning`, reszta `critical`.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać siedem reguł grup `shop-orders` i `shop-cluster`
+   w drzewie powiadomień Alertmanagera Grafany. Poziom (`severity`) każdej reguły podaje `charts/shop/templates/00-alerts.yaml`.
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać reguły grup `shop-orders` i `shop-cluster`
    w folderze `agent/shop/shop-alerts/…`, oznaczone jako provisioned (źródło: `PrometheusRule` `shop-alerts`; zmiana reguły
    to zmiana chartu, nie edycja w UI). Brak reguł po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401
    przy złym tokenie konta serwisowego). Agent widzi stronę alertu: w Alertmanagerze Grafany (Alerting → Groups) alert ma
