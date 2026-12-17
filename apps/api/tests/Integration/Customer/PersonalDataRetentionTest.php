@@ -42,7 +42,11 @@ final class PersonalDataRetentionTest extends KernelTestCase
         $this->markChecked($store, self::OLD, new \DateTimeImmutable('2026-12-03 10:00:00+00'));
 
         self::assertSame([self::NEW, self::OLD], $this->ours($this->leastRecentlyChecked($store, 1000000)));
-        self::assertSame(2, $this->rowCount($store, self::NEW), 'checking an account does not touch the other');
+        self::assertSame(
+            ['2026-12-03 10:00:00+00', '2026-12-03 10:00:00+00', '2026-12-02 10:00:00+00', '2026-12-02 10:00:00+00'],
+            $this->checkedAtOfAllRows($store, [self::OLD, self::NEW]),
+            'every row of the checked account has the new time and no row of the other is touched',
+        );
     }
 
     #[DataProvider('stores')]
@@ -109,6 +113,25 @@ final class PersonalDataRetentionTest extends KernelTestCase
         \assert(\is_int($count));
 
         return $count;
+    }
+
+    /**
+     * @param list<string> $customerIds
+     *
+     * @return list<string> the checked_at of every row of these accounts, UTC, newest first
+     */
+    private function checkedAtOfAllRows(string $store, array $customerIds): array
+    {
+        $rows = $this->connection()->fetchFirstColumn(
+            "SELECT to_char(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS\"+00\"') FROM ".self::table($store).' WHERE customer_id IN (?, ?) ORDER BY checked_at DESC, customer_id',
+            $customerIds,
+        );
+
+        return array_map(static function (mixed $at): string {
+            \assert(\is_string($at));
+
+            return $at;
+        }, $rows);
     }
 
     private static function table(string $store): string

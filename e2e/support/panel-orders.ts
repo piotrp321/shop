@@ -69,3 +69,18 @@ export async function backToOrders(page: Page, heading: "Zamówienia" | "Zwroty 
   await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
 }
 
+/** warehouse ships the order and marks it delivered, so its requests may be submitted (the window of the API opens). */
+export async function shipAndDeliver(browser: Browser, number: string): Promise<void> {
+  const panel = await openPanelAs(browser, staff.warehouse);
+  try {
+    await openOrderList(panel.page);
+    await openOrderDetail(panel.page, number);
+    await panel.page.getByTestId("action-ship").click();
+    await confirmWithNote(panel.page, "E2E: paczka u kuriera");
+    await panel.page.getByTestId("action-deliver").click();
+    await confirmWithNote(panel.page, "E2E: paczka doręczona");
+    await expect(panel.page.getByTestId("status")).toHaveText("Dostarczone");
+  } finally {
+    await panel.close();
+  }
+}
