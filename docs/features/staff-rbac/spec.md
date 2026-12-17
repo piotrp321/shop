@@ -189,7 +189,8 @@ cudzym modułem: promocje nie wymagają zmiany katalogu ani cen. Role domyślne 
 - `GET /permissions` (`staff.view`): drzewo katalogu `[{key, label, permissions: [{key, label, description,
   requires}]}]`.
 - `GET /roles` (`staff.view`): role z `memberCount`, `permissions`, `version`, `updatedAt` i `canManage`,
-  alfabetycznie.
+  alfabetycznie. `memberCount` liczy tylko członków z kontem w Keycloaku, tak jak lista członków: przypisanie konta
+  usuniętego z Keycloaka zostaje w bazie, ale nie jest ani liczone, ani pokazywane.
 - `GET /roles/{id}` (`staff.view`): jak element listy, z opisem i `createdAt`.
 - `GET /roles/{id}/members` (`staff.view`): członkowie z danymi kont z Keycloaka (`id`, `username`, `firstName`,
   `lastName`, `email`, `enabled`), wyszukiwanie `q`, strona `page` i `perPage` liczone w pamięci.
