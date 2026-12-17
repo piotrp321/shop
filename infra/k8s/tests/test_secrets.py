@@ -244,6 +244,15 @@ class GarageKeysTest(unittest.TestCase):
         self.assertEqual(['product-images | product-images-test) g bucket allow --read "$bucket" --key "$IMGPROXY_GARAGE_ACCESS_KEY_ID" ;;'], grants)
         self.assertEqual((REPO / "infra/k8s/charts/shop/files/garage-init.sh").read_text(), script)
 
+    def test_the_key_of_the_api_owns_only_the_buckets_whose_cors_it_sets(self):
+        script = (REPO / "infra/garage/init.sh").read_text()
+        grants = [line.strip() for line in script.splitlines() if '--key "$GARAGE_ACCESS_KEY_ID"' in line]
+        self.assertEqual([
+            'g bucket allow --read --write "$bucket" --key "$GARAGE_ACCESS_KEY_ID"',
+            'exports | exports-test | imports | imports-test) g bucket allow --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID" ;;',
+            '*) g bucket deny --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID" ;;',
+        ], grants)
+
     def test_imgproxy_reads_garage_with_its_own_key(self):
         from test_workloads import compose_service
         mapping = 'AWS_ACCESS_KEY_ID="$IMGPROXY_GARAGE_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$IMGPROXY_GARAGE_SECRET_ACCESS_KEY"'

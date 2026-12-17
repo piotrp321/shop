@@ -28,8 +28,8 @@ if g status | grep -q "NO ROLE ASSIGNED"; then
   g layout apply --version "$(( ${version:-0} + 1 ))"
 fi
 
-# The S3 key of the API (reads, writes and owns every bucket: it sets their CORS) and the key of imgproxy, which only
-# reads the originals of the product images.
+# The S3 key of the API (reads and writes every bucket, owns only those of the CSV transfers: it sets their CORS) and the
+# key of imgproxy, which only reads the originals of the product images.
 if ! g key info "$GARAGE_ACCESS_KEY_ID" >/dev/null 2>&1; then
   g key import --yes -n shop "$GARAGE_ACCESS_KEY_ID" "$GARAGE_SECRET_ACCESS_KEY"
 fi
@@ -41,7 +41,12 @@ for bucket in $BUCKETS; do
   if ! g bucket info "$bucket" >/dev/null 2>&1; then
     g bucket create "$bucket"
   fi
-  g bucket allow --read --write --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID"
+  g bucket allow --read --write "$bucket" --key "$GARAGE_ACCESS_KEY_ID"
+  # Owner (the bucket's configuration) only where the API sets CORS; denied elsewhere, also when an older run granted it.
+  case "$bucket" in
+    exports | exports-test | imports | imports-test) g bucket allow --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID" ;;
+    *) g bucket deny --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID" ;;
+  esac
   case "$bucket" in
     product-images | product-images-test) g bucket allow --read "$bucket" --key "$IMGPROXY_GARAGE_ACCESS_KEY_ID" ;;
   esac

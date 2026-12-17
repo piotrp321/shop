@@ -29,13 +29,15 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
    odmawia przed zmianami. Na serwerze, który ma tylko roota, **użytkownik** zakłada konto raz (jako root):
 
    ```sh
-   adduser --disabled-password --gecos "" <user>
+   adduser --disabled-password --gecos "" <user>   # konto bez hasła: logowanie kluczem, sudo bez hasła
    install -d -m 700 -o <user> -g <user> /home/<user>/.ssh
    install -m 600 -o <user> -g <user> /root/.ssh/authorized_keys /home/<user>/.ssh/authorized_keys
    echo '<user> ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-<user> && chmod 440 /etc/sudoers.d/90-<user> && visudo -c
    ```
 
-   i sprawdza w drugim terminalu, bez zamykania sesji roota: `ssh <user>@<adres> 'sudo -n true && echo ok'`.
+   i sprawdza w drugim terminalu, bez zamykania sesji roota: `ssh <user>@<adres> 'sudo -n true && echo ok'`. Obraz
+   dostawcy dopisuje czasem przed kluczem roota opcje (`command="echo 'Please login as…'"`, `no-port-forwarding`):
+   w kopii dla nowego konta linia zaczyna się od typu klucza (`ssh-ed25519`, `ssh-rsa`, `ecdsa-…`).
 3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`, host sklepu `global.storeSubdomain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
    **użytkownik**. Merge do `main` uruchamia wdrożenie (`deploy.yml`, sekcja 7); job `deploy` działa w środowisku
@@ -441,16 +443,21 @@ nazywa operację i host.
 1. **Sekrety przed wdrożeniem.** `environments/prod/secrets/shop-secrets.yaml` na `main` musi mieć klucze
    `REDIS_API_PASSWORD`, `REDIS_STORE_PASSWORD`, `IMGPROXY_GARAGE_ACCESS_KEY_ID` i `IMGPROXY_GARAGE_SECRET_ACCESS_KEY`
    (`make -C infra/k8s seal-secrets WHAT=shop` dopisuje brakujące z losowymi wartościami, istniejących nie zmienia;
-   `make -C infra/k8s check` odmawia bez nich). Sekret i chart idą jednym wdrożeniem: aplikacja `secrets` Argo CD
-   synchronizuje się przed `shop`.
+   `make -C infra/k8s check` odmawia bez nich). Sekret i chart idą jednym wdrożeniem, ale aplikacje `secrets` i `shop`
+   Argo CD śledzą tę samą rewizję niezależnie (fale `root` nie porządkują ich synchronizacji): gdy `shop` zdąży pierwsza,
+   pod, który czyta nowy klucz (Redis w fali -1), czeka w `CreateContainerConfigError`, aż kontroler odszyfruje sekret
+   (do kilku minut), i startuje sam. Na ten czas Redis nie działa: limity API przepuszczają żądania (fail open),
+   logowanie w sklepie nie działa. Sprawdzenie: `kubectl -n shop get secret shop-secrets -o json | grep -c
+   REDIS_API_PASSWORD` (1 = sekret ma nowe klucze).
 2. **Wdrożenie** (merge kandydata do `main`, **użytkownik**). Nowe poświadczenia powstają w działających usługach,
    zanim użyją ich pody aplikacji; kolejność dają fale synchronizacji, niczego nie zakłada się ręcznie:
    - fala -1: Redis i RabbitMQ startują ponownie. Redis definiuje użytkowników `api` i `store` z argumentów serwera
      przy starcie (hasła z sekretu z kroku 1), użytkownik `default` i jego hasło zostają, więc pody starej wersji
      działają dalej do swojej wymiany. Sesje sklepu i liczniki limitów giną przy restarcie (klienci logują się
      ponownie). Hook `postStart` RabbitMQ odbiera tag `administrator`; kolejki są trwałe.
-   - fala 0: Job `garage-init` importuje do działającego Garage klucz imgproxy i nadaje mu odczyt bucketu zdjęć
-     (klucz API zostaje bez zmian); `keycloak-config` włącza blokadę kont w obu realmach.
+   - fala 0: Job `garage-init` importuje do działającego Garage klucz imgproxy i nadaje mu odczyt bucketu zdjęć,
+     a kluczowi API zostawia prawo właściciela tylko na bucketach transferów CSV (odczyt i zapis bez zmian);
+     `keycloak-config` włącza blokadę kont w obu realmach.
    - fala 1: API, workery, sklep i imgproxy startują już z nowymi poświadczeniami. Argo CD przechodzi do fali dopiero
      po gotowości poprzedniej; wdrożenie zatrzymane w fali (np. Redis nie wstaje: `kubectl -n shop logs redis-0`)
      zostawia starą wersję aplikacji działającą.
@@ -462,7 +469,7 @@ nazywa operację i host.
    ```sh
    sudo k3s kubectl -n shop exec rabbitmq-0 -- rabbitmqctl -q list_users          # shop [management]
    sudo k3s kubectl -n shop exec redis-0 -- sh -c 'redis-cli ACL LIST | cut -d" " -f1-3'   # api, default, store
-   sudo k3s kubectl -n shop exec garage-0 -- /garage bucket info product-images   # imgproxy: R, shop: RWO
+   sudo k3s kubectl -n shop exec garage-0 -- /garage bucket info product-images   # imgproxy: R, shop: RW (RWO tylko exports i imports)
    ```
 
    Cofnięcie kroków 1–3: revert na `main` (wdraża się samo). Starsza wersja używa użytkownika `default` Redisa
@@ -473,8 +480,13 @@ nazywa operację i host.
    (`curl -s https://ifconfig.me` na tym komputerze), jako `API_ALLOW_FROM`. Zmienny adres domowy: sieć dostawcy w CIDR
    albo brak listy i praca przez `ssh … 'sudo k3s kubectl …'`.
 6. **Bootstrap** (**agent** po zgodzie): `make -C infra/k8s bootstrap HOST=<user>@<adres> API_ALLOW_FROM="…"`, już jako
-   konto z kroku 4. Skrypt usuwa regułę `6443` dla wszystkich adresów i ustawia sshd. Sprawdzenie przed zamknięciem
-   starej sesji, każde z nowego terminala:
+   konto z kroku 4 i z tym samym adresem co przy pierwszym bootstrapie (trafia do certyfikatu API k3s: inny adres
+   zmienia konfigurację k3s i restartuje go). Skrypt usuwa regułę `6443` dla wszystkich adresów i ustawia sshd, ale
+   uruchomiony ponownie wyrównuje też resztę serwera do repozytorium: k3s do `K3S_VERSION` z `scripts/tools.sh`
+   (nowszy instalator restartuje klaster, starszego nie cofa), manifesty Argo CD, Traefika i kontrolera Sealed Secrets
+   (klucz kontrolera zostaje; certyfikat inny niż w repozytorium zatrzymuje skrypt przed `root`). Przed uruchomieniem
+   (odczyt): `ssh <user>@<adres> k3s --version` równe `K3S_VERSION`; inna wersja to osobna decyzja o aktualizacji
+   klastra. Sprawdzenie przed zamknięciem starej sesji, każde z nowego terminala:
 
    ```sh
    ssh <user>@<adres> 'sudo -n true && echo ok'                      # działa: klucz i sudo

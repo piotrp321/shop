@@ -292,7 +292,8 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   niebezpiecznych (`-@admin -@dangerous`: `KEYS`, `FLUSHALL`, `CONFIG`, `ACL`); pod API nie ma hasła sklepu, a pod
   sklepu hasła API. Użytkownik aplikacji w RabbitMQ ma tag `management` zamiast `administrator` (hook `postStart`
   StatefulSetu po każdym starcie): czyta kolejki i sondy, nie zarządza użytkownikami, vhostami ani uprawnieniami.
-  Garage ma dwa klucze: API (`GARAGE_ACCESS_KEY_ID`: odczyt i zapis wszystkich bucketów) i imgproxy
+  Garage ma dwa klucze: API (`GARAGE_ACCESS_KEY_ID`: odczyt i zapis wszystkich bucketów, właściciel tylko bucketów
+  transferów CSV, którym ustawia CORS) i imgproxy
   (`IMGPROXY_GARAGE_ACCESS_KEY_ID`: tylko odczyt bucketu zdjęć produktów), więc przejęcie imgproxy nie daje zapisu
   zdjęć ani dostępu do plików CSV i faktur. Elasticsearch
   wymaga uwierzytelnienia (konta `shop`, `exporter`, `elastic`), a pod spoza jego wierszy tabeli nie sięga portu 9200.
