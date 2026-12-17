@@ -11,7 +11,14 @@ ARG PHPREDIS_VERSION=6.4.0RC1
 # Pinned: FrankenPHP 1.14.1 on PHP 8.5.13 (ZTS build, Debian trixie), by the digest of the multi-arch index of the tag
 # (`docker buildx imagetools inspect dunglas/frankenphp:1.14.1-php8.5.13-trixie`, line "Digest"); change the tag and
 # the digest together.
-FROM dunglas/frankenphp:1.14.1-php8.5.13-trixie@sha256:5d79780df5aabf790f6812481b2515a209a5a9a16d6a9515b7e727f3a1dc30f7 AS php
+FROM dunglas/frankenphp:1.14.1-php8.5.13-trixie@sha256:94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b AS php
+
+# The tag is the newest one, but its Debian layer is older than the security fixes of glibc, openssl, zstd, shadow and
+# others (make -C infra/k8s scan-images). `apt-get upgrade` brings them to the current Debian trixie. Drop the upgrade
+# when `apt-get -s upgrade` in the tag has nothing to upgrade.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 # gmp: web-token converts every RSA JWK to PEM with brick/math before openssl signs or verifies; without gmp the
 # conversion runs in pure PHP (about 0.2 s per access token verification, 0.6 s per signature).

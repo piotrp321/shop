@@ -121,7 +121,27 @@ final class InvoiceBuyerCorrectionTest extends TestCase
             } catch (InvoiceNotCurrent) {
             }
         }
-        self::assertSame($new, $documents->forBuyerCorrection($new->id(), 1, $company, false));
+        self::assertSame($new, $documents->forBuyerCorrection($new->id(), 1, Buyer::company('Firma 2', '5260250274', 'Długa 2', '00-951', 'Kraków', 'PL'), false));
+    }
+
+    public function testTheCurrentBuyerUnchangedIsRefused(): void
+    {
+        $original = Buyer::person('Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL');
+        $invoice = self::invoice($original);
+        $corrected = Buyer::person('Jan Nowak', 'Długa 1', '00-950', 'Warszawa', 'PL');
+
+        try {
+            (new OrderDocuments([$invoice]))->forBuyerCorrection($invoice->id(), 1, Buyer::person('Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL'), false);
+            self::fail('The buyer of the invoice unchanged is no correction.');
+        } catch (BuyerNotCorrectable $refused) {
+            self::assertEquals(BuyerNotCorrectable::unchanged(), $refused);
+        }
+
+        $correction = $invoice->correctBuyer(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), $corrected, new \DateTimeImmutable(self::AT), true);
+        $documents = new OrderDocuments([$invoice, $correction]);
+        self::assertSame($invoice, $documents->forBuyerCorrection($invoice->id(), 2, $original, false), 'the data before the last correction are a change');
+        $this->expectExceptionObject(BuyerNotCorrectable::unchanged());
+        $documents->forBuyerCorrection($invoice->id(), 2, $corrected, false);
     }
 
     public function testRemovedDataAreNotCorrected(): void

@@ -50,8 +50,7 @@ Właściciel zaakceptował 2026-11-23 (D6 po poprawce o zmianę konta A na konto
 - **Z3. Sklep: komunikat rozbieżności (#852)** dla zmiany zawartości i zmiany kwoty.
 - **Z4. Sklep: zmiana kupującego (R4).**
 - **Z5. Pozostałe wywołania składania zamówienia:** `load/lib/flows.js` (k6, `make load-smoke` w CI; woła BFF sklepu,
-  więc wysyła też `buyer: "guest"`) i `infra/k8s/smoke/checks.py` (test dymny wdrożenia; woła API) z testem
-  `infra/k8s/tests/test_smoke_messaging.py`.
+  więc wysyła też `buyer: "guest"`) i `infra/k8s/smoke/checks.py` (test dymny wdrożenia; woła API).
 
 Poza zakresem:
 

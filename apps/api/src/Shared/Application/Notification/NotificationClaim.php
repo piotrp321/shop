@@ -11,7 +11,6 @@ namespace App\Shared\Application\Notification;
 final readonly class NotificationClaim
 {
     private function __construct(
-        private bool $claimed,
         private bool $alreadySent,
         private ?\DateTimeImmutable $heldUntil,
     ) {
@@ -19,22 +18,17 @@ final readonly class NotificationClaim
 
     public static function claimed(): self
     {
-        return new self(true, false, null);
+        return new self(false, null);
     }
 
     public static function alreadySent(): self
     {
-        return new self(false, true, null);
+        return new self(true, null);
     }
 
     public static function inProgress(\DateTimeImmutable $until): self
     {
-        return new self(false, false, $until);
-    }
-
-    public function isClaimed(): bool
-    {
-        return $this->claimed;
+        return new self(false, $until);
     }
 
     public function isAlreadySent(): bool

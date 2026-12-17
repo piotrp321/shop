@@ -45,7 +45,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 - Klient poufny `backoffice-api` z kontem usługi (`client_credentials`, bez logowania użytkowników, bez przepływu
   standardowego), z rolami `realm-management`: `view-users`, `query-users`, `manage-users` (lista, wyjątek, reset,
   wylogowanie konta, `logout-all`) i `manage-realm` (wyłącznie wymaganie wykonania OTP; źródło: `RealmAdminResource`,
-  `AuthenticationManagementResource` 26.8.2). Jedyny domyślny zakres klienta to `kc-admin-api`: Keycloak 26.8 przyjmuje
+  `AuthenticationManagementResource` 26.8.3). Jedyny domyślny zakres klienta to `kc-admin-api`: Keycloak 26.8 przyjmuje
   w admin API token konta usługi realmu tylko z jego audiencją, bez niej odpowiada 401 (eksperyment). Sekret klienta `BACKOFFICE_API_CLIENT_SECRET`: w compose z
   `init-env.sh` i placeholdera w pliku realmu, w klastrze z Secretu `shop-secrets` (lista `appendable`,
   `seal-secrets WHAT=shop`), ustawiany przez Job przy każdym uruchomieniu. Dostaje go Deployment `api` i dwa
@@ -185,8 +185,7 @@ kont nie zakłada ani nie zmienia.
 
 - Jeden moduł Pythona (biblioteka standardowa) loguje konto przepływem kodu z PKCE klienta `admin`, jak przeglądarka:
   hasło, kod TOTP tylko gdy konto go ma, wynik JSON z tokenem dostępu, tokenem odświeżania, czasami życia i adresem
-  endpointu tokenów. Zastępuje logowanie pracownika z `kc_login.py`, `load/panel_token.py`, `load/admin-token.py`
-  i odnawianie z `load/panel_mix.py`. Hasło tylko ze zmiennej środowiska albo domyślnych kont lokalnych.
+  endpointu tokenów. Hasło tylko ze zmiennej środowiska albo domyślnych kont lokalnych.
 - k6: jeden moduł sesji panelu (odnawianie w ostatniej minucie, licznik odnowień, odmowa kończy przebieg kodem
   przyczyny) dla `panel.js` i `writes.js`. Przebieg nie przekracza maksymalnej sesji (8 h); każdy przebieg loguje się
   osobno, więc równoległe przebiegi mają osobne sesje.
@@ -253,11 +252,11 @@ kont nie zakłada ani nie zmienia.
 | Conditional OTP Form bez roli `totp-exempt` wymusza TOTP | sprawdzone (eksperyment) |
 | Zmiana przepływu nie kończy sesji; `logout-all` i wylogowanie konta kończą je i blokują odnowienie | sprawdzone (eksperyment) |
 | `logout-all` przesuwa `notBefore` realmu (sekundy), więc admin API odrzuca 401 także token konta usługi wydany wcześniej (bez `sid`) | sprawdzone (eksperyment, test integracyjny adaptera z dwiema sesjami API) |
-| `isOTPRequired` przegląda wszystkie konfiguracje authenticatorów realmu | źródło (kod 26.8.2); kontrola niezmienników w Jobie |
-| `ConditionalOtpFormAuthenticator` sprawdza rolę przez `user.hasRole` (grupy, role złożone, domyślne) | źródło (kod 26.8.2); kontrola niezmienników w Jobie |
-| `passwordHistory(5)` odrzuca ustawienie hasła równego bieżącemu | źródło (`HistoryPasswordPolicyProvider`, 26.8.2); potwierdzić na k3d |
-| Pełna reprezentacja konta na liście (`briefRepresentation=false`) ma pole `totp`; lista bez filtrów pomija konta usług | źródło (`ModelToRepresentation`, `UsersResource`, 26.8.2); test integracyjny adaptera |
-| `manage-realm` wystarcza do zmiany wymagania wykonania, `manage-users` do `logout-all`, mapowań ról, usuwania poświadczeń i wylogowania konta | źródło (26.8.2); test integracyjny adaptera na Keycloaku stosu |
+| `isOTPRequired` przegląda wszystkie konfiguracje authenticatorów realmu | źródło (kod 26.8.3); kontrola niezmienników w Jobie |
+| `ConditionalOtpFormAuthenticator` sprawdza rolę przez `user.hasRole` (grupy, role złożone, domyślne) | źródło (kod 26.8.3); kontrola niezmienników w Jobie |
+| `passwordHistory(5)` odrzuca ustawienie hasła równego bieżącemu | źródło (`HistoryPasswordPolicyProvider`, 26.8.3); potwierdzić na k3d |
+| Pełna reprezentacja konta na liście (`briefRepresentation=false`) ma pole `totp`; lista bez filtrów pomija konta usług | źródło (`ModelToRepresentation`, `UsersResource`, 26.8.3); test integracyjny adaptera |
+| `manage-realm` wystarcza do zmiany wymagania wykonania, `manage-users` do `logout-all`, mapowań ról, usuwania poświadczeń i wylogowania konta | źródło (26.8.3); test integracyjny adaptera na Keycloaku stosu |
 | Token `offline_access` personelu nie przeżywa `logout-all` ani wylogowania konta (odnowienie: `invalid_grant`, „Stale token”) | sprawdzone (eksperyment na Keycloaku stosu, konto z rolą `offline_access` z ról domyślnych, jak konta z `create-admin`; konta importowane z realmu tej roli nie mają i tokenu offline nie dostają) |
 | Na worf.pl żadne konto nie ma zapisanego `CONFIGURE_TOTP` poza nieukończonym `create-admin` | do sprawdzenia odczytem przed wdrożeniem; takie konto bez wyjątku i tak konfiguruje TOTP |
 

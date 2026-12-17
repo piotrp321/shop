@@ -6,7 +6,7 @@ Większość kodu sklepu piszą agenci Claude Code. Shop jest demo: pokazuje arc
 i jakość techniczną, bez realnej sprzedaży i otoczki operacyjnej prawdziwego sklepu. Wcześniejsze wersje procesu
 (własny orkiestrator, role agentów, obowiązkowe etapy, wielokrotne przeglądy, TDD i testy na każdym poziomie)
 kosztowały więcej czasu i tokenów, niż dawały jakości; historia jest w gicie. Audyt z 2026-12-09 zakończył się
-decyzjami właściciela D1–D13, a audyt z 2026-12-13 (`docs/reports/ash-v2.3-audit-2026-12-13.md`) zmianami Z1–Z8;
+decyzjami właściciela D1–D13, a audyt z 2026-12-13 zmianami Z1–Z8;
 ta decyzja zapisuje jedne i drugie. Obowiązuje ASH 2.4; wersje oznaczają tagi `ash-v<wersja>`.
 
 ## Decyzja

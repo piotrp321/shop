@@ -110,6 +110,16 @@ final class CorrectInvoiceBuyerTest extends KernelTestCase
         self::assertCount(0, array_filter($this->documents($orderId), static fn (array $document): bool => 'zero' === $document['correction_kind']));
     }
 
+    public function testTheDataOfTheInvoiceAfterTheRulesOfTheCheckoutAreRefusedWithoutADocument(): void
+    {
+        $orderId = $this->invoicedOrder(self::COMPANY);
+        $invoice = $this->documents($orderId)[0];
+
+        $this->expectInner(BuyerNotCorrectable::class, fn () => $this->correct($invoice['id'], 1, 'company', ' Firma Żółw sp. z o.o. ', '526-025-02-74', 'Długa 2 ', '00-951', ' Kraków'));
+        self::assertCount(1, $this->documents($orderId));
+        self::assertSame(1, $this->documents($orderId)[0]['version']);
+    }
+
     public function testTheDocumentsAreReadFromTheDatabaseUnderTheLock(): void
     {
         $orderId = $this->invoicedOrder();

@@ -89,9 +89,11 @@ final class ExportsController
         ],
     )]
     #[IsGranted('ROLE_STAFF')]
+    #[IsGranted(TransferTypeVoter::EXPORT, subject: 'httpRequest')]
     public function create(
         #[RequiredKeysBody]
         CreateExportRequest $request,
+        Request $httpRequest,
         #[CurrentUser] AuthenticatedStaffMember $staffMember,
     ): JsonResponse {
         // Validated by the body mapping.

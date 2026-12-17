@@ -23,6 +23,7 @@ use App\Backoffice\Application\Import\ListImports;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Backoffice\UI\Http\Export\ExportListQuery;
 use App\Backoffice\UI\Http\Export\TransferAccess;
+use App\Backoffice\UI\Http\Export\TransferTypeVoter;
 use App\Shared\Domain\Text;
 use App\Shared\Infrastructure\Http\ClientIp;
 use App\Shared\UI\Http\ProblemResponse;
@@ -97,6 +98,7 @@ final class ImportsController
         ],
     )]
     #[IsGranted('ROLE_STAFF')]
+    #[IsGranted(TransferTypeVoter::IMPORT, subject: 'httpRequest')]
     public function create(
         #[RequiredKeysBody]
         CreateImportRequest $request,

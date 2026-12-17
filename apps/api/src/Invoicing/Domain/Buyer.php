@@ -55,6 +55,13 @@ final readonly class Buyer
         return new self($type, $name, $nip, $street, $postalCode, $city, $country);
     }
 
+    public function equals(self $other): bool
+    {
+        return $this->type === $other->type && $this->name === $other->name && $this->nip === $other->nip
+            && $this->street === $other->street && $this->postalCode === $other->postalCode && $this->city === $other->city
+            && $this->country === $other->country;
+    }
+
     public function isRemoved(): bool
     {
         return self::REMOVED === $this->type;

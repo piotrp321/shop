@@ -42,11 +42,16 @@ do Sentry każde uruchomienie w czasie awarii. Test ścieżki błędu używa `Ap
 
 - `src/<Context>/{Domain,Application,Infrastructure,UI}`. Deptrac pilnuje granic; przy błędzie popraw projekt, nie
   `deptrac.yaml`.
-- Domain: czysty PHP, bez Symfony i Doctrine. Persystencja przez rekordy w `Infrastructure/Persistence/Doctrine`;
+- Domain: czysty PHP, bez Symfony i Doctrine. Persystencja przez rekordy w `Infrastructure/Persistence/Doctrine`
+  (`docs/adr/persistence-model.md`);
   repozytoria mapują agregat ↔ rekord, agregat odtwarzają przez `reconstitute()` (bez zdarzeń; po tej nazwie
   `DemoDataBoundaryTest` rozpoznaje agregaty, więc nie używaj jej dla value objectów).
 - Context nie importuje Domain innego contextu (zdarzenia albo port w Application) i nie woła cudzego repozytorium
   ani encji. Logika biznesowa nie trafia do kontrolerów, listenerów Doctrine ani handlerów wiadomości.
+- Odczyty w nowym kodzie (istniejącego nie przenosimy): odczyt, o który pyta inny context, jest zapytaniem na
+  `query.bus` w pytanym contexcie, a pytający woła je przez własny port z adapterem `QueryBus*` w Infrastructure.
+  Odczyt używany tylko we własnym contexcie nie dostaje klasy zapytania ani handlera: kontroler albo handler woła port
+  odczytu z Application wprost. Wynik szyny odbieraj przez `HandleTrait`, nie ręcznie z `HandledStamp`.
 - Brak wspólnych value objectów między contextami. Wyjątek: reguła tekstów wpisywanych przez ludzi jest wyłącznie
   w `App\Shared\Domain\Text` (value objecty i klasy żądań wołają `Text`, limity i komunikaty zostają własne; pola
   z listy „Pola tekstowe poza regułą” w `docs/features/api-input-contract/spec.md` mają własne reguły). Kursor koduje

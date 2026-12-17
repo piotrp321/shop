@@ -275,7 +275,7 @@ final readonly class BackofficeInvoiceController
             new ProblemResponse(404, self::NOT_FOUND),
             new ProblemResponse(409, 'The document is not the current invoice of its order, or it changed since the `version` sent (problem details). Nothing is changed.'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed.'),
+            new ProblemResponse(422, 'A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, the buyer is the same as the current one of the invoice after the rules of the billing details, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed.'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]

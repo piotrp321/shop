@@ -30,6 +30,7 @@ use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
 use App\Tests\Support\Audit\RecordingAuditTrail;
+use App\Tests\Support\CatalogPromotionTerms;
 use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryCatalogCategories;
 use App\Tests\Unit\Pricing\InMemoryPromotionRepository;
@@ -179,9 +180,9 @@ final class PromotionCommandsTest extends TestCase
     public function testTheStartIsAnnouncedForTheStaffAndNotForTheSeed(): void
     {
         ($this->plan)(self::planCommand());
-        ($this->plan)(PlanPromotion::bySeed(self::OTHER, 'Demo', PromotionTerms::percentOfVariants(10, [self::C]), new \DateTimeImmutable('2026-12-10T12:00:00Z')));
-        ($this->plan)(PlanPromotion::bySeed('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c98', 'Demo planned', PromotionTerms::percentOfVariants(10, [self::C]), new \DateTimeImmutable('2026-12-20T12:00:00Z'), new \DateTimeImmutable('2026-12-12T12:00:00Z')));
-        ($this->revise)(new RevisePromotion(self::ID, 1, 'Jesień', PromotionTerms::percentOfVariants(20, [self::A, self::B]), new \DateTimeImmutable('2026-11-12T00:00:00Z'), new \DateTimeImmutable('2026-11-21T00:00:00Z'), 'sub-2', 'Bartek'));
+        ($this->plan)(PlanPromotion::bySeed(self::OTHER, 'Demo', CatalogPromotionTerms::percentOfVariants(10, [self::C]), new \DateTimeImmutable('2026-12-10T12:00:00Z')));
+        ($this->plan)(PlanPromotion::bySeed('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c98', 'Demo planned', CatalogPromotionTerms::percentOfVariants(10, [self::C]), new \DateTimeImmutable('2026-12-20T12:00:00Z'), new \DateTimeImmutable('2026-12-12T12:00:00Z')));
+        ($this->revise)(new RevisePromotion(self::ID, 1, 'Jesień', CatalogPromotionTerms::percentOfVariants(20, [self::A, self::B]), new \DateTimeImmutable('2026-11-12T00:00:00Z'), new \DateTimeImmutable('2026-11-21T00:00:00Z'), 'sub-2', 'Bartek'));
 
         // The seed announces the start only of a promotion planned for later than the seed.
         self::assertSame([true, false, true, true], $this->boundaries->announcedStart);
@@ -302,7 +303,7 @@ final class PromotionCommandsTest extends TestCase
 
     public function testPlanReviseAndDeleteLeaveAnEntryWithTheDiscountBeforeAndAfter(): void
     {
-        ($this->plan)(PlanPromotion::byStaff(self::ID, 'Jesień', PromotionTerms::percentOfVariants(90, [self::A]), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-21T00:00:00Z'), 'sub-1', 'Anna Marketing'));
+        ($this->plan)(PlanPromotion::byStaff(self::ID, 'Jesień', CatalogPromotionTerms::percentOfVariants(90, [self::A]), new \DateTimeImmutable('2026-11-11T00:00:00Z'), new \DateTimeImmutable('2026-11-21T00:00:00Z'), 'sub-1', 'Anna Marketing'));
         ($this->revise)(self::reviseCommand(1, percentOff: 10, variantIds: [self::A]));
         ($this->delete)(new DeletePromotion(self::ID, 2));
 
@@ -317,7 +318,7 @@ final class PromotionCommandsTest extends TestCase
      */
     private static function planCommand(?string $startsAt = '2026-11-11T00:00:00Z', string $endsAt = '2026-11-21T00:00:00Z', array $variantIds = [self::A, self::B]): PlanPromotion
     {
-        return PlanPromotion::byStaff(self::ID, 'Jesień', PromotionTerms::percentOfVariants(20, $variantIds), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-1', 'Anna Marketing');
+        return PlanPromotion::byStaff(self::ID, 'Jesień', CatalogPromotionTerms::percentOfVariants(20, $variantIds), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-1', 'Anna Marketing');
     }
 
     /**
@@ -325,7 +326,7 @@ final class PromotionCommandsTest extends TestCase
      */
     private static function reviseCommand(int $version, string $name = 'Jesień', int $percentOff = 20, ?string $startsAt = '2026-11-11T00:00:00Z', string $endsAt = '2026-11-21T00:00:00Z', array $variantIds = [self::A, self::B]): RevisePromotion
     {
-        return new RevisePromotion(self::ID, $version, $name, PromotionTerms::percentOfVariants($percentOff, $variantIds), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-2', 'Bartek');
+        return new RevisePromotion(self::ID, $version, $name, CatalogPromotionTerms::percentOfVariants($percentOff, $variantIds), null === $startsAt ? null : new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), 'sub-2', 'Bartek');
     }
 
     /**
