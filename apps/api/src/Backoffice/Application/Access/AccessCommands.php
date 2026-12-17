@@ -72,8 +72,13 @@ final readonly class AccessCommands
         $members = $this->store->memberIds($role->id);
         $this->store->deleteRole($role->id, $this->clock->now());
         $this->audit->record(AuditChange::action(AccessAudit::role(), $role->id, $role->name, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)]));
+        // One read of the directory for the labels of all the members; an account removed from Keycloak has none.
+        $labels = [];
+        foreach ([] === $members ? [] : $this->accounts->directory() as $person) {
+            $labels[$person->id] = AccessAudit::name($person->username, $person->firstName, $person->lastName);
+        }
         foreach ($members as $staffId) {
-            $this->audit->record(AuditChange::action(AccessAudit::staff(), $staffId, null, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)]));
+            $this->audit->record(AuditChange::action(AccessAudit::staff(), $staffId, $labels[$staffId] ?? null, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)]));
         }
     }
 

@@ -148,8 +148,13 @@ final class StaffSecurityOperationsTest extends TestCase
         $this->endSessions(self::TARGET);
 
         self::assertSame(['find', 'removeTotp '.self::TARGET, 'endSessionsOf '.self::TARGET], $this->directory->calls);
-        self::assertSame([[self::TARGET, 'totp_reset', ['totp' => true], ['totp' => false]]], array_map(
-            static fn (AuditChange $change): array => [$change->resourceId, $change->action, $change->before, $change->after],
+        // A second reset finds no TOTP: the entry says the state read before it.
+        new ResetTotpHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance, $this->audit)(new ResetTotp($this->actor(), self::TARGET));
+        self::assertSame([
+            [self::TARGET, 'Jan Nowak', 'totp_reset', ['totp' => true], ['totp' => false]],
+            [self::TARGET, 'Jan Nowak', 'totp_reset', ['totp' => false], ['totp' => false]],
+        ], array_map(
+            static fn (AuditChange $change): array => [$change->resourceId, $change->resourceLabel, $change->action, $change->before, $change->after],
             $this->audit->changes,
         ));
         self::assertFalse($this->directory->find(self::TARGET)->totpConfigured);
@@ -168,8 +173,12 @@ final class StaffSecurityOperationsTest extends TestCase
     {
         $this->grant();
         $this->grant();
+        new RevokeTotpExemptionHandler($this->directory, new StaffSecurityLog($this->logger), $this->dominance, $this->audit)(new RevokeTotpExemption($this->actor(), self::TARGET));
 
-        self::assertSame([AccessChange::TOTP_EXEMPTION_GRANTED], array_map(static fn (AuditChange $change): string => $change->action, $this->audit->changes));
+        self::assertSame([[AccessChange::TOTP_EXEMPTION_GRANTED, 'Jan Nowak'], [AccessChange::TOTP_EXEMPTION_REVOKED, 'Jan Nowak']], array_map(
+            static fn (AuditChange $change): array => [$change->action, $change->resourceLabel],
+            $this->audit->changes,
+        ));
     }
 
     public function testEachOperationIsLoggedWithItsActorTargetAndResult(): void

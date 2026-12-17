@@ -157,6 +157,13 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
         self::assertSame([P::CUSTOMERS_VIEW], $this->me($anna)['permissions']);
         $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/history');
         self::assertSame(['member_removed', 'member_removed', 'access_changed'], array_column($this->rows('items'), 'action'));
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        self::assertInstanceOf(\Doctrine\DBAL\Connection::class, $connection);
+        self::assertSame(
+            ['anna', 'anna'],
+            $connection->fetchFirstColumn("SELECT resource_label FROM backoffice_audit_entry WHERE action = 'member_removed' AND resource_id = ?", [self::ANNA]),
+            'the deletion of the role names its members as the removal of one does',
+        );
     }
 
     public function testWithoutPermissionsAMemberReachesNothingButMe(): void
