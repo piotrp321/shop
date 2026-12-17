@@ -140,10 +140,11 @@ async function clearFilters() {
         ref="toolbar"
         v-model:search="search"
         search-label="Szukaj po numerze zamówienia lub e-mailu"
-        search-placeholder="Nr zamówienia, e-mail lub nazwisko"
+        search-placeholder="Nr, e-mail lub nazwisko"
         :search-max="MAX_SEARCH_LENGTH"
         :search-hint="list.searchHint.value"
         :search-rule="SEARCH_HINT"
+        search-on-enter
         :filtered="filtered"
         :filter-count="list.filterCount.value"
         :per-page="query.perPage"
@@ -335,7 +336,7 @@ async function clearFilters() {
         <template #cell-delivery="{ row }">
           <span
             data-testid="delivery"
-            class="block min-w-0 whitespace-normal wrap-anywhere"
+            class="block min-w-28 whitespace-normal wrap-anywhere"
           >{{ row.deliveryMethodName ?? "—" }}<span
             v-if="row.pickup"
             data-testid="pickup"

@@ -60,7 +60,7 @@ test("the warehouse ships with a number, the customer sees it with its link in t
       "Numer przesyłki może mieć 1–40 znaków: litery bez polskich znaków, cyfry i myślniki.",
     );
     await expect(dialog.getByTestId("change-tracking-number-field")).toBeFocused();
-    await expect(admin.getByTestId("status"), "nothing was shipped").toHaveText("Opłacone");
+    await expect(admin.getByTestId("status"), "nothing was shipped").toHaveText("Do wysłania");
 
     await dialog.getByTestId("change-tracking-number-field").fill(first);
     await confirmWithNote(admin, "E2E: kurier z numerem");

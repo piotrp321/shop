@@ -1,5 +1,5 @@
 import type { UserManager } from "oidc-client-ts";
-import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
 import { installListMemory } from "@/composables/listMemory";
@@ -88,10 +88,23 @@ function allows(staff: StaffMe | null, check: Check): boolean {
  * shows the 403.
  */
 function screenGuard(check: Check) {
-  return async () => {
+  return async (_to: RouteLocationNormalized, from: RouteLocationNormalized) => {
     const staff = await signedInStaff();
-    return staff === null || allows(staff, check) ? true : { name: "dashboard", state: { denied: true } };
+    return staff === null || allows(staff, check) ? true : toDashboard(from, "denied");
   };
+}
+
+/**
+ * Sends the staff member to the dashboard with a mark of the history entry it reads (`useAccessDenied`). From the
+ * dashboard itself the router would drop the same target as a duplicate (with the state of the guard), so the guard marks
+ * the current entry and stops the navigation; the dashboard reads the mark after it.
+ */
+function toDashboard(from: RouteLocationNormalized, mark: "denied" | "notFound") {
+  if (from.name === "dashboard") {
+    window.history.replaceState({ ...window.history.state, [mark]: true }, "");
+    return false;
+  }
+  return { name: "dashboard", state: { [mark]: true } };
 }
 
 /** The form of a new object (or a change only some staff make): the others go back to the list it belongs to. */
@@ -319,7 +332,13 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             component: LoginSettingsView,
             beforeEnter: screenGuard("staff.login_policy.manage"),
           },
-          { path: ":pathMatch(.*)*", redirect: "/" },
+          // A guard, not `redirect`: a redirect is resolved before the login guard, which would then return to „/”
+          // after signing in on a reload and lose the address the staff member asked for (and with it the mark).
+          {
+            path: ":pathMatch(.*)*",
+            component: DashboardView,
+            beforeEnter: (_to, from) => toDashboard(from, "notFound"),
+          },
         ],
       },
     ],

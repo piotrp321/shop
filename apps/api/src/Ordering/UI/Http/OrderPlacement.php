@@ -9,6 +9,8 @@ use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Application\View\OrderView;
 use App\Shared\Infrastructure\Http\ClientIp;
+use App\Shared\Infrastructure\Http\RateLimit;
+use App\Shared\Infrastructure\Http\RateLimitGate;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,12 +24,23 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  * with the address of the client (ClientIp, as the rate limits count it, for the limit of unpaid orders) and answer
  * with the order, 201 for a new one and 200 for the order of an earlier request with the same key and
  * content. A failure of the handler passes on wrapped (ProblemDetailsSubscriber unwraps it).
+ *
+ * An order with a discount code tells whether the code works (its 409 against a 201 or another 409), as the preview of
+ * the code in the cart does, so it uses the limit of that preview too, by the address of the client on both routes
+ * (spec: docs/features/abuse-limits/spec.md, L3): over it the answer is a 429 with a `type` of its own (the order would
+ * pass without the code, which the 429 of the order placement does not say) and nothing is dispatched. Any text other
+ * than the empty one counts, as in the preview. The limit counts before the key is looked up, as the limit of the
+ * placement does: a retry of an order already placed counts too, and is answered with that order once it passes.
  */
 final readonly class OrderPlacement
 {
+    public const string DISCOUNT_CODE_ATTEMPTS_TYPE = 'tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts';
+    public const string DISCOUNT_CODE_ATTEMPTS_DETAIL = 'Zbyt wiele prób użycia kodu rabatowego. Złóż zamówienie bez kodu albo spróbuj ponownie za kilka minut.';
+
     public function __construct(
         #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,
         private ClientIp $clientIp,
+        private RateLimitGate $limits,
     ) {
     }
 
@@ -44,6 +57,12 @@ final readonly class OrderPlacement
         $saveAddress = $details instanceof PlaceCustomerOrderRequest && true === $details->saveAddress;
         \assert(null === $details->discountCode || \is_string($details->discountCode));
         $key = IdempotencyKeyHeader::of($request);
+        if (null !== $details->discountCode && '' !== $details->discountCode) {
+            $refusal = $this->limits->refusal($request, RateLimit::DISCOUNT_PREVIEW, RateLimit::BY_GUEST, ['type' => self::DISCOUNT_CODE_ATTEMPTS_TYPE, 'detail' => self::DISCOUNT_CODE_ATTEMPTS_DETAIL]);
+            if (null !== $refusal) {
+                return $refusal;
+            }
+        }
 
         $placed = $this->commandBus
             ->dispatch(new PlaceOrder($cart, $email, $details->fullName, $details->phone, $details->street, $details->postalCode, $details->city, $details->deliveryMethodId, $details->expectedTotalGross, self::expectedLines($details->expectedLines), $key, $details->discountCode, $this->clientIp->of($request), self::billingDetails($details->billingDetails), $details->pickupPointId, $saveAddress))

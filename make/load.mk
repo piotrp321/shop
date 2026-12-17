@@ -3,6 +3,7 @@
 CI_AFTER_E2E += load-smoke
 CI_AFTER_E2E += load-cookies
 CI_AFTER_E2E += load-logic
+CI_AFTER_E2E += load-panel-check
 TEST_TARGETS += load-cookies
 TEST_TARGETS += load-logic
 TEST_TARGETS += load-panel-check

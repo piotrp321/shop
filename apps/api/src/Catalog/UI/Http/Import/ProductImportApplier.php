@@ -107,23 +107,25 @@ final readonly class ProductImportApplier implements ImportApplier
     {
         $optional = ProductImportRow::optionalColumns();
         $header = [ProductImportRow::CODE, ...\array_slice($optional, 0, -1), ProductImportRow::SKU, ProductImportRow::EAN];
-        $example = array_fill_keys($header, '');
-        $example = [
-            ...$example,
-            ProductImportRow::CODE => 'KOSZULKA-BASIC',
-            ProductImportRow::NAME => 'Koszulka basic',
+        // Two variants of one product with two pairs of parameters (docs/features/csv-transfer/spec.md, I14), in a
+        // category of the demo data, so the template imports as it is.
+        $product = [
+            ...array_fill_keys($header, ''),
+            ProductImportRow::CODE => 'KOSZULKA-BIEGOWA',
+            ProductImportRow::NAME => 'Koszulka biegowa',
             ProductImportRow::BRAND => 'Hallen',
             ProductImportRow::STATUS => 'szkic',
             ProductImportRow::TAX_CLASS => 'standard',
-            ProductImportRow::MAIN_CATEGORY => 'odziez/koszulki',
+            ProductImportRow::MAIN_CATEGORY => 'bieganie/odziez',
             ProductImportRow::parameterName(1) => 'Materiał',
-            ProductImportRow::parameterValue(1) => 'Bawełna',
+            ProductImportRow::parameterValue(1) => 'Poliester',
+            ProductImportRow::parameterName(2) => 'Krój',
+            ProductImportRow::parameterValue(2) => 'Dopasowany',
             ProductImportRow::axis(1) => 'Rozmiar',
-            ProductImportRow::value(1) => 'M',
-            ProductImportRow::SKU => 'KOSZULKA-BASIC-M',
         ];
+        $variant = static fn (string $size): array => array_values([...$product, ProductImportRow::value(1) => $size, ProductImportRow::SKU => 'KOSZULKA-BIEGOWA-'.$size]);
 
-        return [$header, array_values($example)];
+        return [$header, $variant('M'), $variant('L')];
     }
 
     public function unitKey(array $cells): string

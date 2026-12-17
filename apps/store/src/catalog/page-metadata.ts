@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { catalogHref, categoryHref } from "./catalog-href";
-import { STORE_NAME } from "@/site";
+import { pageTitle, STORE_NAME } from "@/site";
 import type { CatalogResult } from "./load-catalog";
 
 type Listing = Exclude<CatalogResult, { kind: "unknown-category" }>;
@@ -21,12 +21,12 @@ function listingMetadata(catalog: Listing, subject: string | undefined, canonica
   const alternates = { canonical };
 
   if (catalog.kind === "invalid-filter") {
-    return { title: `Nieprawidłowy filtr | ${STORE_NAME}`, alternates, robots: { index: false } };
+    return { title: pageTitle("Nieprawidłowy filtr"), alternates, robots: { index: false } };
   }
 
   const { page } = catalog.products;
   const metadata: Metadata = {
-    title: `${subject ?? "Wszystkie produkty"}${pageSuffix(page)} | ${STORE_NAME}`,
+    title: pageTitle(`${subject ?? "Wszystkie produkty"}${pageSuffix(page)}`),
     description: describe(subject),
     alternates,
   };
@@ -56,14 +56,14 @@ export function buildCategoryMetadata(catalog: Listing, category: { name: string
  */
 export function buildSearchMetadata(result: Listing | { kind: "short-phrase" }, phrase: string | undefined): Metadata {
   if (result.kind === "invalid-filter") {
-    return { title: `Nieprawidłowy filtr | ${STORE_NAME}`, robots: { index: false } };
+    return { title: pageTitle("Nieprawidłowy filtr"), robots: { index: false } };
   }
   if (result.kind === "short-phrase" || phrase === undefined) {
-    return { title: `Wyszukiwanie | ${STORE_NAME}`, robots: NOINDEX_FOLLOW };
+    return { title: pageTitle("Wyszukiwanie"), robots: NOINDEX_FOLLOW };
   }
   const page = result.kind === "ok" ? result.products.page : 1;
   return {
-    title: `Wyniki dla „${phrase}”${pageSuffix(page)} | ${STORE_NAME}`,
+    title: pageTitle(`Wyniki dla „${phrase}”${pageSuffix(page)}`),
     description: `Wyniki wyszukiwania w sklepie ${STORE_NAME}.`,
     robots: NOINDEX_FOLLOW,
   };

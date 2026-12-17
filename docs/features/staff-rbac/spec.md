@@ -79,7 +79,10 @@ uprawnienie. Keycloak odpowiada za tożsamość (konto, logowanie, hasło, TOTP,
   wołają SQL ani Keycloaka. Provider nie ma stanu, a tryb worker FrankenPHP nie przenosi uprawnień między żądaniami.
   Publiczne API sklepu (firewall `api`) tego nie woła.
 - Eksporty i importy: typ wymaga swojego uprawnienia (`*.export`, `*.import`), także przy odczycie zadania i pliku.
-  `system.transfers.view_all` pokazuje zadania innych autorów tylko w typach, do których pracownik ma uprawnienie.
+  `system.transfers.view_all` pokazuje zadania innych autorów (lista, szczegóły, pobranie pliku i raportu, audyt)
+  tylko w typach, do których pracownik ma uprawnienie. Zmiana cudzego zadania (dosłanie pliku, zatwierdzenie,
+  anulowanie, usunięcie) wymaga dodatkowo `system.transfers.manage_all`; bez niego to 403, a odpowiedź zadania ma
+  flagę `canManage`, którą panel stosuje do akcji.
 - Pulpit, kolejki i powiadomienia sprawdzają te same klucze co ekrany, do których prowadzą.
 
 ### Reguła przewagi (eskalacja)
@@ -88,7 +91,10 @@ Aktor (pracownik z `staff.roles.manage`, `staff.security.manage` albo `staff.acc
 ma **przewagę**:
 
 - **rola:** uprawnienia roli przed zmianą i po niej ⊆ uprawnienia efektywne aktora. Dotyczy tworzenia, edycji,
-  usunięcia, dodania i odebrania członka;
+  usunięcia, dodania i odebrania członka. Edycja (także samej nazwy albo opisu) i usunięcie roli zmieniają dostęp
+  wszystkich jej członków, więc wymagają też, żeby uprawnienia efektywne każdego członka poza aktorem ⊆ uprawnienia
+  efektywne aktora: rola, do której należy ktoś o szerszym dostępie, jest dla aktora tylko do odczytu
+  (`canManage: false`);
 - **pracownik:** cel nie jest superadministratorem, nie jest samym aktorem, a jego uprawnienia efektywne przed zmianą
   i po niej ⊆ uprawnienia efektywne aktora. Dotyczy przypisań ról, uprawnień indywidualnych, resetu TOTP i zwolnienia
   z TOTP oraz operacji na koncie (`docs/features/staff-admin/spec.md`: edycja, aktywacja, dezaktywacja, zaproszenie).
@@ -166,7 +172,8 @@ Administrator, O = Obsługa klienta, M = Magazyn, K = Marketing (odpowiedniki da
 | `system.shop_settings.manage` | Ustawienia sklepu | | A |
 | `system.delivery_methods.view` | Metody dostawy: lista | | A O M |
 | `system.delivery_methods.manage` | Metody dostawy: dodawanie, edycja | `system.delivery_methods.view` | A |
-| `system.transfers.view_all` | Eksporty i importy innych pracowników (w typach, do których ma uprawnienie) | | A |
+| `system.transfers.view_all` | Eksporty i importy innych pracowników: lista, szczegóły, pobieranie (w typach, do których ma uprawnienie) | | A |
+| `system.transfers.manage_all` | Eksporty i importy innych pracowników: zatwierdzanie, anulowanie, usuwanie | `system.transfers.view_all` | A |
 | `staff.view` | Pracownicy, role i członkowie, historia zmian dostępu: podgląd | | A |
 | `staff.accounts.manage` | Konta pracowników: zakładanie, edycja, aktywacja, dezaktywacja, zaproszenia | `staff.view` | A |
 | `staff.roles.manage` | Role, przypisania, uprawnienia indywidualne | `staff.view` | A |
@@ -189,7 +196,8 @@ cudzym modułem: promocje nie wymagają zmiany katalogu ani cen. Role domyślne 
 - `GET /permissions` (`staff.view`): drzewo katalogu `[{key, label, permissions: [{key, label, description,
   requires}]}]`.
 - `GET /roles` (`staff.view`): role z `memberCount`, `permissions`, `version`, `updatedAt` i `canManage`,
-  alfabetycznie.
+  alfabetycznie. `memberCount` liczy tylko członków z kontem w Keycloaku, tak jak lista członków: przypisanie konta
+  usuniętego z Keycloaka zostaje w bazie, ale nie jest ani liczone, ani pokazywane.
 - `GET /roles/{id}` (`staff.view`): jak element listy, z opisem i `createdAt`.
 - `GET /roles/{id}/members` (`staff.view`): członkowie z danymi kont z Keycloaka (`id`, `username`, `firstName`,
   `lastName`, `email`, `enabled`), wyszukiwanie `q`, strona `page` i `perPage` liczone w pamięci.

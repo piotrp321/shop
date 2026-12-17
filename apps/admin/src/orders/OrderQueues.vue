@@ -60,7 +60,7 @@ const COLUMNS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:g
     <div
       v-if="queues.loading.value"
       data-testid="queues-loading"
-      :class="['grid grid-cols-1 gap-2.5 md:grid-cols-2', COLUMNS[tiles.length]]"
+      :class="['grid grid-cols-2 gap-2.5', COLUMNS[tiles.length]]"
     >
       <Skeleton
         v-for="index in tiles.length"
@@ -87,7 +87,7 @@ const COLUMNS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:g
     </div>
     <div
       v-else
-      :class="['grid grid-cols-1 gap-2.5 md:grid-cols-2', COLUMNS[visible.length]]"
+      :class="['grid grid-cols-2 gap-2.5', COLUMNS[visible.length]]"
     >
       <RouterLink
         v-for="entry in visible"

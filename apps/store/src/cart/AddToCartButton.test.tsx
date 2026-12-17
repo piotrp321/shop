@@ -40,7 +40,7 @@ describe("AddToCartButton", () => {
   it("is disabled and adds nothing without a variant", () => {
     render(<AddToCartButton variantId={null} />);
 
-    expect(button().disabled).toBe(true);
+    expect(button().getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(button());
     expect(addCartItem).not.toHaveBeenCalled();
   });
@@ -70,15 +70,15 @@ describe("AddToCartButton", () => {
   });
 
   it("shows the detail of a 409 next to the button and announces nothing", async () => {
-    vi.mocked(addCartItem).mockResolvedValue({ status: "conflict", detail: "Nie mamy tylu sztuk tego produktu." });
+    vi.mocked(addCartItem).mockResolvedValue({ status: "conflict", detail: "Możesz kupić najwyżej 3 szt. tego produktu." });
     render(<AddToCartButton variantId={PRODUCT} />);
 
     fireEvent.click(button());
 
-    expect((await screen.findByText("Nie mamy tylu sztuk tego produktu.")).getAttribute("role")).toBe("alert");
+    expect((await screen.findByText("Możesz kupić najwyżej 3 szt. tego produktu.")).getAttribute("role")).toBe("alert");
     expect(screen.queryByText("Dodano do koszyka")).toBeNull();
     expect(counts).toEqual([]);
-    expect(button().disabled).toBe(false);
+    expect(button().getAttribute("aria-disabled")).toBeNull();
   });
 
   it("shows the text of the limit of cart changes as an alert after a 429, and the button works again", async () => {
@@ -90,7 +90,7 @@ describe("AddToCartButton", () => {
     const alert = await screen.findByText("Zbyt wiele zmian koszyka. Spróbuj ponownie za kilka minut.");
     expect(alert.getAttribute("role")).toBe("alert");
     expect(counts).toEqual([]);
-    expect(button().disabled).toBe(false);
+    expect(button().getAttribute("aria-disabled")).toBeNull();
   });
 
   it("says the product is no longer available on a 404", async () => {

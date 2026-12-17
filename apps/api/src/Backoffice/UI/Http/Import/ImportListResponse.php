@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Import;
 
+use App\Backoffice\Application\Import\ImportJob;
 use App\Backoffice\Application\Import\ImportList;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -22,8 +23,11 @@ final readonly class ImportListResponse
     ) {
     }
 
-    public static function of(ImportList $list): self
+    /**
+     * @param \Closure(ImportJob): bool $canManage
+     */
+    public static function of(ImportList $list, \Closure $canManage): self
     {
-        return new self(array_map(ImportResponse::of(...), $list->items), $list->next);
+        return new self(array_map(static fn (ImportJob $job): ImportResponse => ImportResponse::of($job, $canManage($job)), $list->items), $list->next);
     }
 }

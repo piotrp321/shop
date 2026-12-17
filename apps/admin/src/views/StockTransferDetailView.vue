@@ -246,7 +246,7 @@ async function confirmTransition(): Promise<void> {
                 tabindex="-1"
                 class="text-lg font-medium text-heading outline-none"
               >
-                Przesunięcie {{ transfer.number }}
+                Podsumowanie
               </h2>
               <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <CalendarDays

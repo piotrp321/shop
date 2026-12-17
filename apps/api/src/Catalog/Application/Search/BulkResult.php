@@ -32,11 +32,6 @@ final readonly class BulkResult
         return [] !== $this->transientFailures || [] !== $this->permanentFailures;
     }
 
-    public function allIndexed(): bool
-    {
-        return [] === $this->stale && [] === $this->transientFailures && [] === $this->permanentFailures;
-    }
-
     /**
      * A short summary of the items that were not indexed, for logs and console output.
      */

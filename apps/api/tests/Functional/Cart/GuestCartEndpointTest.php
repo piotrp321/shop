@@ -160,11 +160,10 @@ final class GuestCartEndpointTest extends WebTestCase
 
         $three = $this->variant(1_000, 3);
         $problem = $this->add($cart, $three, 4);
-        $this->assertProblem(409, 'Nie mamy tylu sztuk tego produktu.', $problem);
-        self::assertIsString($problem['detail'] ?? null);
-        self::assertStringNotContainsString('3', $problem['detail']);
+        // The refusal tells the limit, the available units.
+        $this->assertProblem(409, 'Możesz kupić najwyżej 3 szt. tego produktu.', $problem);
         $this->add($cart, $three, 3);
-        $this->assertProblem(409, 'Nie mamy tylu sztuk tego produktu.', $this->request('PUT', $cart.'/items/'.$three, '{"quantity": 4}'));
+        $this->assertProblem(409, 'Możesz kupić najwyżej 3 szt. tego produktu.', $this->request('PUT', $cart.'/items/'.$three, '{"quantity": 4}'));
 
         // A decrease is always possible, also once the product cannot be bought any more.
         $this->connection->executeStatement('UPDATE inventory_stock_item SET physical = 0 WHERE variant_id = ?', [$three]);

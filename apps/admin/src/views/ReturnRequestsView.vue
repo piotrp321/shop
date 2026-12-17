@@ -123,6 +123,7 @@ async function clearCustomer() {
         search-placeholder="Nr zgłoszenia lub zamówienia"
         :search-max="MAX_SEARCH_LENGTH"
         :search-rule="SEARCH_HINT"
+        search-on-enter
         :filtered="filtered"
         :filter-count="list.filterCount.value"
         :per-page="query.perPage"

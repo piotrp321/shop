@@ -38,6 +38,7 @@ function job(id: string, overrides: Partial<ImportJob> = {}): ImportJob {
     approvedByName: null,
     approvedAt: null,
     expiresAt: "2027-12-07T14:30:00+00:00",
+    canManage: true,
     ...overrides,
   };
 }
@@ -175,6 +176,17 @@ describe("ImportsView", () => {
     expect(actions(1)).toEqual(["import-audit", "import-cancel"]);
     expect(actions(2)).toEqual(["import-report", "import-audit", "import-delete"]);
     expect(actions(3)).toEqual(["import-audit", "import-delete"]);
+  });
+
+  it("offers only the report and the history for a job the staff member may not manage", async () => {
+    serve([job("i-1", { canManage: false }), job("i-2", { status: "running", hasReport: false, canManage: false }), job("i-3", { status: "completed_with_errors", canManage: false })]);
+    wrapper = await mountView();
+    vi.useFakeTimers();
+
+    const actions = (row: number) => wrapper!.findAll("[data-testid=import-row]")[row]!.findAll("button").map((button) => button.attributes("data-testid"));
+    expect(actions(0)).toEqual(["import-report", "import-audit"]);
+    expect(actions(1)).toEqual(["import-audit"]);
+    expect(actions(2)).toEqual(["import-report", "import-audit"]);
   });
 
   it("shows the administrator the operations on the files of a job, and no one else the action", async () => {

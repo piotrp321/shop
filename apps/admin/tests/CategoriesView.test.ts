@@ -49,12 +49,13 @@ async function expandAll() {
 }
 
 describe("CategoriesView: the screen and its states", () => {
-  it("has the H1 „Kategorie” and the crumbs „Pulpit › Sklep › Katalog › Kategorie”", async () => {
+  it("has the H1 „Kategorie” and the crumbs „Pulpit › Katalog › Kategorie”", async () => {
     wrapper = await mountView();
 
     expect(wrapper.get("h1").text()).toBe("Kategorie");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
-    expect(crumbs.text()).toMatch(/^Pulpit.*Sklep.*Katalog.*Kategorie$/);
+    expect(crumbs.text()).toMatch(/^Pulpit.*Katalog.*Kategorie$/);
+    expect(crumbs.text()).not.toContain("Sklep");
     expect(crumbs.get("[aria-current=page]").text()).toBe("Kategorie");
     expect(mocks.get).toHaveBeenCalledWith(CATEGORIES, { params: { query: { withCounts: "true" } } });
   });

@@ -49,6 +49,8 @@ const STATE_LABELS: Record<Exclude<CartLine["state"], "purchasable">, string> = 
 const PHOTO_SIZES = "88px";
 const MIN_QUANTITY = 1;
 const MAX_QUANTITY = 99;
+// The limit of a line the API sets too (its 409 says the same); a number over it keeps the quantity and says why.
+const MAX_QUANTITY_MESSAGE = "Można dodać najwyżej 99 sztuk jednej pozycji.";
 
 const TITLE_ID = "cart-title";
 const RETRY_ID = "cart-retry";
@@ -455,6 +457,7 @@ export function CartPage() {
                       error={lineErrors[line.variantId]}
                       resetKey={resets[line.variantId] ?? 0}
                       onEditQuantity={() => editQuantity(line.variantId)}
+                      onQuantityOverLimit={() => showLineError(line.variantId, MAX_QUANTITY_MESSAGE)}
                       onChangeQuantity={(quantity) => request({ variantId: line.variantId, action: { kind: "quantity", quantity } })}
                       onRemove={() => request({ variantId: line.variantId, action: { kind: "remove" } })}
                     />
@@ -689,6 +692,7 @@ function CartLineRow({
   error,
   resetKey,
   onEditQuantity,
+  onQuantityOverLimit,
   onChangeQuantity,
   onRemove,
 }: {
@@ -702,6 +706,7 @@ function CartLineRow({
   error?: string;
   resetKey: number;
   onEditQuantity: () => void;
+  onQuantityOverLimit: () => void;
   onChangeQuantity: (quantity: number) => void;
   onRemove: () => void;
 }) {
@@ -739,6 +744,7 @@ function CartLineRow({
           locked={quantitySaving || removalGiven || locked}
           waiting={quantityWaiting}
           onEdit={onEditQuantity}
+          onOverLimit={onQuantityOverLimit}
           onCommit={onChangeQuantity}
         />
       </div>
@@ -775,7 +781,8 @@ function CartLineRow({
 }
 
 /**
- * Commits a changed number on blur or Enter; anything but a whole number from 1 to 99 goes back to the quantity.
+ * Commits a changed number on blur or Enter; anything but a whole number from 1 to 99 goes back to the quantity, and a
+ * whole number over 99 also says the limit (`onOverLimit`), so the quantity does not come back without a word.
  * It is the same element for the whole life of the line, so the keyboard focus stays where the customer put it: while
  * the change of its quantity is saved or its removal is given, the field is `aria-disabled` and read-only (not
  * `disabled`, which would drop the focus) and ignores every commit. A committed quantity that waits for the operation
@@ -791,6 +798,7 @@ function QuantityField({
   locked,
   waiting,
   onEdit,
+  onOverLimit,
   onCommit,
 }: {
   id: string;
@@ -800,6 +808,7 @@ function QuantityField({
   locked: boolean;
   waiting: boolean;
   onEdit: () => void;
+  onOverLimit: () => void;
   onCommit: (quantity: number) => void;
 }): ReactNode {
   const [draft, setDraft] = useState(String(quantity));
@@ -819,6 +828,7 @@ function QuantityField({
     if (locked) return;
     if (!Number.isInteger(value) || value < MIN_QUANTITY || value > MAX_QUANTITY || value === quantity) {
       setDraft(String(quantity));
+      if (Number.isInteger(value) && value > MAX_QUANTITY) onOverLimit();
       return;
     }
     setDraft(String(value));

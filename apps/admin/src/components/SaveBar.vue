@@ -25,11 +25,10 @@ const props = withDefaults(
     saveDisabled?: boolean;
     /** The id of the element that says why „Zapisz” is off (e.g. „Promocja kończy się”); it describes the button. */
     saveDescribedBy?: string;
-    /** The labels and the looks of the two buttons; a form of the pattern „Add Product” of Paces says „Odrzuć zmiany” (red) and „Zapisz szkic” (grey). */
+    /** The labels of the two buttons and the look of „Odrzuć”; the product form says „Odrzuć zmiany” (red outline) next to the main „Zapisz szkic” (docs/features/admin-design/spec.md, odstępstwo A-02). */
     discardLabel?: string;
     saveLabel?: string;
-    discardVariant?: "outline" | "destructive";
-    saveVariant?: "default" | "secondary";
+    discardVariant?: "outline" | "destructive-outline";
   }>(),
   {
     creating: false,
@@ -40,7 +39,6 @@ const props = withDefaults(
     discardLabel: "Odrzuć",
     saveLabel: "Zapisz",
     discardVariant: "outline",
-    saveVariant: "default",
   },
 );
 const emit = defineEmits<{ save: []; discard: []; cancel: [] }>();
@@ -98,7 +96,7 @@ onBeforeUnmount(() => {
       </Button>
       <Button
         type="button"
-        :variant="saveVariant"
+        variant="default"
         data-testid="save"
         :aria-busy="busy"
         :aria-describedby="saveDescribedBy"

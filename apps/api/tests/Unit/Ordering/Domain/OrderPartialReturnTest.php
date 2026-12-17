@@ -118,7 +118,7 @@ final class OrderPartialReturnTest extends TestCase
         $order->registerReturn(self::returnId(), self::staff(), 'Zwrot', new \DateTimeImmutable(self::RETURNED_AT), [self::quantity(self::SHOES, $returned)]);
 
         self::assertSame($refund, self::refundOf($order));
-        self::assertSame($refund, $order->returnedGrossOf($order->lines()[0]), 'the refund of the line is the one of the order');
+        self::assertSame($refund, $order->returnedGrossOfReturn($order->lines()[0], self::returnId()), 'the refund of the line is the one of the order');
     }
 
     public function testTheRefundIsTheReturnedGrossOfTheLinesAndTheDeliveryOnlyWithEverything(): void
@@ -128,9 +128,9 @@ final class OrderPartialReturnTest extends TestCase
         $fully = self::delivered(OrderExamples::paidDelivery());
         $fully->registerReturn(self::returnId(), self::staff(), 'Wszystko', new \DateTimeImmutable(self::RETURNED_AT));
 
-        self::assertSame([12_300, 0], array_map($partly->returnedGrossOf(...), $partly->lines()));
+        self::assertSame([12_300, 0], array_map(static fn (OrderLine $line): int => $partly->returnedGrossOfReturn($line, self::returnId()), $partly->lines()));
         self::assertFalse($partly->isDeliveryReturnedWith(self::returnId()));
-        self::assertSame(array_map(static fn (OrderLine $line): int => $line->lineGross()->amount(), $fully->lines()), array_map($fully->returnedGrossOf(...), $fully->lines()));
+        self::assertSame(array_map(static fn (OrderLine $line): int => $line->lineGross()->amount(), $fully->lines()), array_map(static fn (OrderLine $line): int => $fully->returnedGrossOfReturn($line, self::returnId()), $fully->lines()));
         self::assertTrue($fully->isDeliveryReturnedWith(self::returnId()));
         self::assertFalse(self::delivered(OrderExamples::paidDelivery())->isDeliveryReturnedWith(self::returnId()));
     }
@@ -266,7 +266,6 @@ final class OrderPartialReturnTest extends TestCase
         self::assertSame([5_001, 5_000], array_map(static fn ($return): int => $return->refund()->amount()->amount(), $order->returns()));
         self::assertSame(5_001, $order->returnedGrossOfReturn($order->lines()[0], self::returnId()));
         self::assertSame(5_000, $order->returnedGrossOfReturn($order->lines()[0], OrderReturnId::fromString(self::SECOND_RETURN)));
-        self::assertSame(10_001, $order->returnedGrossOf($order->lines()[0]));
     }
 
     public function testAnOrderReturnedInFullTakesNoMoreReturns(): void

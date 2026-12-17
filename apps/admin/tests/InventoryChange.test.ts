@@ -551,7 +551,8 @@ describe("InventoryView: receipts and corrections", () => {
       expect(page().get("label[for=receive-note]").text()).toBe("Notatka (opcjonalnie)");
       expect(page().get("[data-testid=receive-submit]").text()).toBe("Przyjmij");
       expect(page().get("[data-testid=receive-submit]").classes()).toContain("bg-interface");
-      expect(page().get("[data-testid=receive-cancel]").text()).toBe("Anuluj");
+      expect(page().get("[data-testid=receive-cancel]").text()).toBe("Wróć");
+      expect(window.text()).toContain("Nowy stan zobaczysz po zapisaniu.");
       await page().get("[data-testid=receive-cancel]").trigger("click");
       await settle();
 

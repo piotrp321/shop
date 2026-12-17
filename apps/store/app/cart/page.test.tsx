@@ -7,6 +7,6 @@ describe("the cart page", () => {
   });
 
   it("has its own title", () => {
-    expect(metadata.title).toBe("Koszyk");
+    expect(metadata.title).toBe("Koszyk | Worf");
   });
 });

@@ -37,7 +37,7 @@ final readonly class GrantTotpExemptionHandler
             if ($account->totpExempt) {
                 $this->audit->noChange();
             } else {
-                $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, null, AccessChange::TOTP_EXEMPTION_GRANTED, null, ['totpExempt' => true]));
+                $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, AccessAudit::label($account), AccessChange::TOTP_EXEMPTION_GRANTED, null, ['totpExempt' => true]));
             }
             $this->accounts->grantTotpExemption($command->staffId);
         });

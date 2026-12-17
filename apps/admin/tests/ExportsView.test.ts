@@ -34,6 +34,7 @@ function job(id: string, overrides: Partial<Job> = {}): Job {
     size: 2_621_440,
     error: null,
     expiresAt: "2027-12-07T14:30:00+00:00",
+    canManage: true,
     fileName: "produkty-2026-12-07-1530.csv",
     ...overrides,
   };
@@ -115,7 +116,7 @@ describe("ExportsView", () => {
     serve([
       job("e-1"),
       job("e-2", { type: "orders", status: "failed", filterLabels: [], error: "Eksport przerwany.", rows: 0, size: 512 }),
-      job("e-3", { type: "stock", status: "pending", filterLabels: ["Poziom: Niski", "Kategoria: Sport"] }),
+      job("e-3", { type: "stock", status: "pending", filterLabels: ["Szukaj: 2026-12-11", "Kod: SKU-2026-01-02", "Od: 2026-12-11", "Do: 2026-12-17", "Złożone od: 2026-12-01", "Złożone do: 2026-12-05"] }),
     ]);
     wrapper = await mountView();
 
@@ -124,7 +125,7 @@ describe("ExportsView", () => {
     expect(rows[0]!.get("[data-testid=export-author]").text()).toBe("Anna Nowak");
     expect(rows[0]!.get("[data-testid=export-created]").text()).toBe(`${formatDate("2026-12-07T14:30:00+00:00")}${formatTime("2026-12-07T14:30:00+00:00")}`);
     expect(rows[0]!.get("[data-testid=export-file-name]").text()).toBe("produkty-2026-12-07-1530.csv");
-    expect(rows.map((row) => row.get("[data-testid=export-filters]").text())).toEqual(["Status: Opublikowany", "Bez filtrów", "Poziom: Niski, Kategoria: Sport"]);
+    expect(rows.map((row) => row.get("[data-testid=export-filters]").text())).toEqual(["Status: Opublikowany", "Bez filtrów", "Szukaj: 2026-12-11, Kod: SKU-2026-01-02, Od: 11.12.2026, Do: 17.12.2026, Złożone od: 01.12.2026, Złożone do: 05.12.2026"]);
     expect(rows.map((row) => row.get("[data-testid=export-status]").text())).toEqual(["Gotowy", "Błąd", "W kolejce"]);
     expect(rows[1]!.get("[data-testid=export-error]").text()).toBe("Eksport przerwany.");
     expect(flat(rows[0]!.get("[data-testid=export-rows]").text().replaceAll(" ", " "))).toBe("12 345");
@@ -142,6 +143,17 @@ describe("ExportsView", () => {
     expect(actions(0)).toEqual(["export-download", "export-repeat", "export-delete"]);
     expect(actions(1)).toEqual(["export-cancel"]);
     expect(actions(2)).toEqual(["export-repeat", "export-delete"]);
+  });
+
+  it("offers no cancel and no delete for a job the staff member may not manage", async () => {
+    serve([job("e-1", { canManage: false }), job("e-2", { status: "running", canManage: false }), job("e-3", { status: "failed", canManage: false })]);
+    wrapper = await mountView();
+    vi.useFakeTimers();
+
+    const actions = (row: number) => wrapper!.findAll("[data-testid=export-row]")[row]!.findAll("button").map((button) => button.attributes("data-testid"));
+    expect(actions(0)).toEqual(["export-download", "export-repeat"]);
+    expect(actions(1)).toEqual([]);
+    expect(actions(2)).toEqual(["export-repeat"]);
   });
 
   it("says when there are no exports yet, and shows the error of the list with a retry", async () => {

@@ -208,7 +208,7 @@ function ZoomView({ name, zooms, start, onCloseAutoFocus }: { name: string; zoom
           <span />
         )}
         <DialogClose asChild>
-          <Button type="button" variant="outline" className="border-inverse-foreground text-inverse-foreground hover:bg-inverse-border">
+          <Button type="button" variant="outline" className="border-inverse-foreground bg-transparent text-inverse-foreground hover:border-inverse-foreground hover:bg-inverse-border">
             <XIcon aria-hidden />
             Zamknij
           </Button>

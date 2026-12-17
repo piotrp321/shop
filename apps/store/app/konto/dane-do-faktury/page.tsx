@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { BillingDetailsPage } from "@/account/BillingDetailsPage";
+import { pageTitle } from "@/site";
 
 // A personal page: nothing in it belongs in a search index.
 export const metadata: Metadata = {
-  title: "Dane do faktury",
+  title: pageTitle("Dane do faktury"),
   robots: { index: false, follow: false },
 };
 

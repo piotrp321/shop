@@ -46,7 +46,7 @@ describe("the checkout page", () => {
   });
 
   it("has its own title", () => {
-    expect(metadata.title).toBe("Kasa");
+    expect(metadata.title).toBe("Kasa | Worf");
   });
 
   it("gives the checkout the providers of the API", async () => {

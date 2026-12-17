@@ -858,15 +858,6 @@ final class Order
     }
 
     /**
-     * The part of the refunds for the pieces of the line returned with all returns (returnRefund()); 0 without a
-     * return.
-     */
-    public function returnedGrossOf(OrderLine $line): int
-    {
-        return self::refundOf($line, $this->returnedQuantityOf($line->variantId()));
-    }
-
-    /**
      * The part of the refund of the return for its pieces of the line: the value of the pieces returned up to it and
      * with it, minus those returned before it (returnRefund()).
      */

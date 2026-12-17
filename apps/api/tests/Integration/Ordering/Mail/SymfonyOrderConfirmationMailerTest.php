@@ -10,6 +10,7 @@ use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderTotalsView;
 use App\Ordering\Application\View\OrderView;
 use App\Ordering\Application\View\ShippingAddressView;
+use App\Ordering\Infrastructure\Mail\OrderMailHtml;
 use App\Ordering\Infrastructure\Mail\SymfonyOrderConfirmationMailer;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -52,6 +53,11 @@ final class SymfonyOrderConfirmationMailerTest extends KernelTestCase
         self::assertSame([$this->inbox->recipient], $messages[0]['to']);
         // Mailpit adds a trailing newline to the text it returns.
         self::assertSame(trim((new OrderConfirmationText())->body($view)."\nStatus zamówienia, numer przesyłki i historia: http://localhost:3000/zamowienie/0192f0c4-7c1a-7c4e-9a6e-0000000000aa#dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM"), trim(str_replace("\r\n", "\n", $messages[0]['text'])), 'the text ends with the link to the order status');
+        // The HTML part lays the same text out, escaped, with the link as the button (OrderMailHtml).
+        $html = $messages[0]['html'];
+        self::assertStringContainsString('<title>Potwierdzenie zamówienia R-100001</title>', $html);
+        self::assertStringContainsString('<li>Buty Asfalt', $html, 'the lines of the order are a list');
+        self::assertMatchesRegularExpression('~<a href="http://localhost:3000/zamowienie/0192f0c4-7c1a-7c4e-9a6e-0000000000aa#dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM"[^>]*>Zobacz zamówienie</a>~', $html);
     }
 
     public function testAnUnreachableSmtpServerIsAnExceptionOfTheTransport(): void
@@ -81,7 +87,7 @@ final class SymfonyOrderConfirmationMailerTest extends KernelTestCase
     {
         self::assertInstanceOf(MailerInterface::class, $mailer);
 
-        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::FROM);
+        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::html(), self::FROM);
     }
 
     private function view(): OrderView
@@ -103,5 +109,13 @@ final class SymfonyOrderConfirmationMailerTest extends KernelTestCase
             new \DateTimeImmutable('2026-11-05 12:30:00+00:00'),
             'dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM',
         );
+    }
+
+    private static function html(): OrderMailHtml
+    {
+        $html = self::getContainer()->get(OrderMailHtml::class);
+        self::assertInstanceOf(OrderMailHtml::class, $html);
+
+        return $html;
     }
 }

@@ -104,7 +104,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a CSV export job
-         * @description Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.
+         * @description Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.
          */
         delete: operations["deleteExport"];
         options?: never;
@@ -123,7 +123,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a CSV export job
-         * @description Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.view_all`.
+         * @description Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.manage_all`.
          */
         post: operations["cancelExport"];
         delete?: never;
@@ -187,7 +187,7 @@ export interface paths {
         put?: never;
         /**
          * Addresses of parts of the file of a CSV import
-         * @description Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.view_all`.
+         * @description Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.manage_all`.
          */
         post: operations["issueImportPartUrls"];
         delete?: never;
@@ -207,7 +207,7 @@ export interface paths {
         put?: never;
         /**
          * Complete the upload of the file of a CSV import
-         * @description Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or a staff member with `system.transfers.view_all`.
+         * @description Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or a staff member with `system.transfers.manage_all`.
          */
         post: operations["completeImport"];
         delete?: never;
@@ -232,7 +232,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a CSV import job
-         * @description Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.
+         * @description Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.
          */
         delete: operations["deleteImport"];
         options?: never;
@@ -251,7 +251,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a validated CSV import
-         * @description Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.
+         * @description Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.manage_all`, with the import permission of its type.
          */
         post: operations["approveImport"];
         delete?: never;
@@ -271,7 +271,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a CSV import job
-         * @description Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.view_all`.
+         * @description Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.manage_all`.
          */
         post: operations["cancelImport"];
         delete?: never;
@@ -3620,6 +3620,8 @@ export interface components {
             paidAt: string | null;
             seller: components["schemas"]["BackofficeInvoiceSeller"];
             buyer: components["schemas"]["BackofficeInvoiceBuyer"];
+            /** @description The buyer with the corrections of its data, the one a correction of the buyer starts from (docs/features/invoicing/spec.md, F10); `buyer` is the one the document was issued to. */
+            currentBuyer: components["schemas"]["BackofficeInvoiceBuyer"];
             /** @description Where the document is sent; null when the retention removed it. */
             buyerEmail: string | null;
             personalDataRemoved: boolean;
@@ -5742,6 +5744,8 @@ export interface components {
              * @example produkty-2026-12-07-1530.csv
              */
             fileName: string;
+            /** @description Whether the staff member may change the job (cancel, delete): its author, or anyone with `system.transfers.manage_all`. */
+            canManage: boolean;
         };
         /** @description A page of the CSV export jobs, the newest first. */
         ExportListResponse: {
@@ -5813,6 +5817,8 @@ export interface components {
              * @description When the job and its files are removed (a year after the creation).
              */
             expiresAt: string;
+            /** @description Whether the staff member may change the job (send its file, approve, cancel, delete): its author, or anyone with `system.transfers.manage_all`. */
+            canManage: boolean;
         };
         /** @description A page of the CSV import jobs, the newest first. */
         ImportListResponse: {
@@ -8432,6 +8438,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -8483,6 +8498,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8764,6 +8788,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -8846,6 +8879,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8976,6 +9018,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -9034,6 +9085,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -9085,6 +9145,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A job of another staff member, without `system.transfers.manage_all` (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15955,7 +16024,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed. */
+            /** @description A key is missing or of a wrong type, a field breaks the rules of the billing details, the personal data of the buyer were removed, the buyer is the same as the current one of the invoice after the rules of the billing details, or the NIP changes after a return (problem details with Polish `violations` or `detail`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;

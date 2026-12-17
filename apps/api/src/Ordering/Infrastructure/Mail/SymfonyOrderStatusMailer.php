@@ -21,7 +21,7 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 /**
- * Sends the emails about the payment, the shipment, the cancellation, the return, the return requests and the new link of a guest order as plain text through the mail transport, synchronously,
+ * Sends the emails about the payment, the shipment, the cancellation, the return, the return requests and the new link of a guest order as plain text with its HTML layout (OrderMailHtml) through the mail transport, synchronously,
  * like SymfonyOrderConfirmationMailer (no message bus, so a transport failure reaches the caller).
  */
 final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
@@ -36,6 +36,7 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
         private ReturnRequestText $returnRequest,
         private AccessLinkText $accessLink,
         private OrderStatusLink $link,
+        private OrderMailHtml $html,
         #[Autowire('%env(MAILER_FROM)%')]
         private string $from,
     ) {
@@ -88,7 +89,8 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
                 ->from(Address::create($this->from))
                 ->to($order->email)
                 ->subject($subject)
-                ->text($body.$this->link->paragraph($order)),
+                ->text($body.$this->link->paragraph($order))
+                ->html($this->html->render($subject, $body, $this->link->of($order))),
         );
     }
 }

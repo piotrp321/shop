@@ -4,7 +4,7 @@ import { ChevronDown, CircleUser, LogOut, Maximize, Menu, Minimize, Moon, Search
 import { computed, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { useTheme } from "@/composables/useTheme";
@@ -108,7 +108,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
         v-model="phrase"
         type="search"
         class="rounded-full border-search-border bg-search pr-2 pl-9 text-topbar-item sm:pr-3 sm:pl-10 placeholder:text-topbar-item/50 hover:border-search-border"
-        placeholder="Szukaj…"
+        placeholder="Szukaj produktu…"
         aria-label="Szukaj produktu"
         :aria-describedby="hinted ? HINT_ID : undefined"
         @input="hinted = false"
@@ -252,9 +252,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
           align="end"
           class="min-w-48"
         >
-          <DropdownMenuLabel>Witaj ponownie!</DropdownMenuLabel>
           <template v-if="roles && roles.all.length > 0">
-            <DropdownMenuSeparator />
             <!-- Plain text, not items: the roles are only shown, there is nothing to switch (D6). -->
             <div
               data-testid="account-roles"

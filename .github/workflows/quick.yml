@@ -19,10 +19,9 @@ concurrency:
   group: quick-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+# The least every job needs; a job that pushes a prebuilt CI image asks for the registry itself.
 permissions:
   contents: read
-  # Prebuilt CI images in GitHub Container Registry (.github/scripts/ghcr-image.sh): pulled, and pushed when missing.
-  packages: write
 
 env:
   # Any run of the repository can push a tag to the registry, so only this level, whose result gates `develop` alone, pulls
@@ -42,6 +41,10 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'draft (no CI)' || 'quick' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # Prebuilt CI images in GitHub Container Registry (.github/scripts/ghcr-image.sh): pulled, and pushed when missing.
+      packages: write
     steps:
       - name: Draft pull request, nothing runs
         if: github.event.pull_request.draft
@@ -232,7 +235,8 @@ jobs:
           has admin && sh .github/scripts/background.sh start tests-admin make -C apps/admin test RUN="$CI_RUN"
           true
 
-      # The unit suite needs neither services nor a database: it runs in seconds.
+      # The unit suite needs neither services nor a database: it runs in seconds. It holds the guards of the closed lists
+      # (they read the router and the OpenAPI files), so a new route or filter without its row fails here, not at the promotion.
       - name: api unit tests
         if: contains(steps.plan.outputs.parts, 'api')
         run: make -C apps/api test-unit RUN="$CI_RUN"

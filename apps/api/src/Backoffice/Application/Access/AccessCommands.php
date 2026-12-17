@@ -8,6 +8,7 @@ use App\Backoffice\Application\Port\StaffAccounts;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Application\Security\StaffPermissionsSource;
 use App\Backoffice\Application\Staff\StaffAccountNotFound;
+use App\Backoffice\Application\Staff\StaffDirectoryUnavailable;
 use App\Shared\Application\Audit\AuditChange;
 use App\Shared\Application\Audit\AuditTrail;
 use Psr\Clock\ClockInterface;
@@ -50,7 +51,7 @@ final readonly class AccessCommands
         $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->id) ?? throw new RoleNotFound();
         $role->version === $command->expectedVersion || throw new RoleModifiedConcurrently();
-        AccessRules::assertCanManageRole($actor, $role->permissions, $permissions);
+        AccessRules::assertCanManageRole($actor, $role->permissions, $permissions, ...AccessRules::memberSets($actor, $role->id, $this->store, $this->permissions));
         $this->store->nameTaken($command->name, $role->id) && throw new RoleNameTaken();
         $changed = new Role($role->id, $command->name, $command->description, $permissions, $role->version + 1, $role->createdAt, $this->clock->now());
         if ($changed->snapshot() === $role->snapshot()) {
@@ -65,15 +66,16 @@ final readonly class AccessCommands
     #[AsMessageHandler(bus: 'command.bus')]
     public function delete(DeleteRole $command): void
     {
+        $labels = $this->memberLabels($command->id);
         $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->id) ?? throw new RoleNotFound();
         $role->version === $command->expectedVersion || throw new RoleModifiedConcurrently();
-        AccessRules::assertCanManageRole($actor, $role->permissions);
+        AccessRules::assertCanManageRole($actor, $role->permissions, ...AccessRules::memberSets($actor, $role->id, $this->store, $this->permissions));
         $members = $this->store->memberIds($role->id);
         $this->store->deleteRole($role->id, $this->clock->now());
         $this->audit->record(AuditChange::action(AccessAudit::role(), $role->id, $role->name, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)]));
         foreach ($members as $staffId) {
-            $this->audit->record(AuditChange::action(AccessAudit::staff(), $staffId, null, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)]));
+            $this->audit->record(AuditChange::action(AccessAudit::staff(), $staffId, $labels[$staffId] ?? null, AccessChange::MEMBER_REMOVED, ['role' => self::ref($role)]));
         }
     }
 
@@ -142,6 +144,31 @@ final readonly class AccessCommands
             $this->accessSnapshot($access->roleIds, $access->permissions),
             ['roles' => array_values(array_map(self::ref(...), $roles)), 'permissions' => $permissions],
         ));
+    }
+
+    /**
+     * The labels of the members of a role for the entries of its deletion, read from Keycloak before the lock: the deletion
+     * does not wait for Keycloak, so a member without a label (added meanwhile, removed from Keycloak, Keycloak not
+     * available) gets its entry without one.
+     *
+     * @return array<string, string> the label by the id of the account
+     */
+    private function memberLabels(string $roleId): array
+    {
+        if ([] === $this->store->memberIds($roleId)) {
+            return [];
+        }
+        try {
+            $people = $this->accounts->directory();
+        } catch (StaffDirectoryUnavailable) {
+            return [];
+        }
+        $labels = [];
+        foreach ($people as $person) {
+            $labels[$person->id] = AccessAudit::name($person->username, $person->firstName, $person->lastName);
+        }
+
+        return $labels;
     }
 
     /**

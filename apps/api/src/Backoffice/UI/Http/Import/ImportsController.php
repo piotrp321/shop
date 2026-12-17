@@ -23,6 +23,7 @@ use App\Backoffice\Application\Import\ListImports;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Backoffice\UI\Http\Export\ExportListQuery;
 use App\Backoffice\UI\Http\Export\TransferAccess;
+use App\Backoffice\UI\Http\Export\TransferTypeVoter;
 use App\Shared\Domain\Text;
 use App\Shared\Infrastructure\Http\ClientIp;
 use App\Shared\UI\Http\ProblemResponse;
@@ -97,6 +98,7 @@ final class ImportsController
         ],
     )]
     #[IsGranted('ROLE_STAFF')]
+    #[IsGranted(TransferTypeVoter::IMPORT, subject: 'httpRequest')]
     public function create(
         #[RequiredKeysBody]
         CreateImportRequest $request,
@@ -116,7 +118,7 @@ final class ImportsController
         $this->handle(new CreateImport($id, $request->type, Text::normalize($request->fileName), $request->size, $staffMember->id(), $staffMember->username(), $this->clientIp->address($httpRequest)));
 
         return new JsonResponse(
-            new CreateImportResponse(ImportResponse::of($this->job($id)), $this->partBytes, $this->partCount($request->size)),
+            new CreateImportResponse(ImportResponse::of($this->job($id), true), $this->partBytes, $this->partCount($request->size)),
             Response::HTTP_CREATED,
         );
     }
@@ -127,7 +129,7 @@ final class ImportsController
         operationId: 'issueImportPartUrls',
         summary: 'Addresses of parts of the file of a CSV import',
         description: 'Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part\'s content, so the storage refuses '
-            .'another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.view_all`.',
+            .'another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.manage_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ImportPartsRequest::class))),
@@ -135,6 +137,7 @@ final class ImportsController
             new OA\Response(response: 200, description: 'The addresses.', content: new OA\JsonContent(ref: new Model(type: ImportPartUrlsResponse::class))),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The file of the job was sent already, or the job ended (problem details).'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -145,7 +148,7 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function parts(string $id, #[RequiredKeysBody] ImportPartsRequest $request, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $beyond = $request->beyond($this->partCount($this->visible($id, $staffMember)->job->size));
+        $beyond = $request->beyond($this->partCount($this->managed($id, $staffMember)->job->size));
         if (null !== $beyond) {
             throw self::unprocessable($request, $beyond[0], $beyond[1], null);
         }
@@ -163,7 +166,7 @@ final class ImportsController
         summary: 'Complete the upload of the file of a CSV import',
         description: 'Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file '
             .'refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file '
-            .'starts the validation. Its author or a staff member with `system.transfers.view_all`.',
+            .'starts the validation. Its author or a staff member with `system.transfers.manage_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CompleteImportRequest::class))),
@@ -171,6 +174,7 @@ final class ImportsController
             new OA\Response(response: 200, description: 'The job, validating.', content: new OA\JsonContent(ref: new Model(type: ImportResponse::class))),
             new ProblemResponse(400, ProblemResponse::INVALID_JSON),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The file of the job was sent already, or the job ended (problem details).'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
@@ -181,13 +185,13 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function complete(string $id, #[RequiredKeysBody] CompleteImportRequest $request, Request $httpRequest, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $this->visible($id, $staffMember);
+        $this->managed($id, $staffMember);
         $refused = $this->handle(new CompleteImport($id, $request->parts(), $staffMember->id(), $staffMember->username(), $this->clientIp->address($httpRequest)));
         if (\is_string($refused)) {
             throw self::unprocessable($request, 'file', $refused, null);
         }
 
-        return new JsonResponse(ImportResponse::of($this->job($id)));
+        return new JsonResponse(ImportResponse::of($this->job($id), true));
     }
 
     #[Route('/api/v1/admin/imports', name: 'backoffice_imports', methods: ['GET'])]
@@ -230,7 +234,7 @@ final class ImportsController
         }
         \assert($list instanceof ImportList);
 
-        return new JsonResponse(ImportListResponse::of($list));
+        return new JsonResponse(ImportListResponse::of($list, fn (ImportJob $job): bool => $this->access->manages($staffMember, $job->staffId)));
     }
 
     #[Route('/api/v1/admin/imports/{id}', name: 'backoffice_import', requirements: ['id' => self::UUID], methods: ['GET'])]
@@ -251,7 +255,7 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function show(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        return new JsonResponse(ImportDetailsResponse::of($this->visible($id, $staffMember), $this->access->seesAllAuthors()));
+        return new JsonResponse(ImportDetailsResponse::of($details = $this->visible($id, $staffMember), $this->access->manages($staffMember, $details->job->staffId), $this->access->seesAllAuthors()));
     }
 
     #[Route('/api/v1/admin/imports/{id}/approve', name: 'backoffice_approve_import', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -259,12 +263,13 @@ final class ImportsController
     #[OA\Post(
         operationId: 'approveImport',
         summary: 'Approve a validated CSV import',
-        description: 'Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.',
+        description: 'Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.manage_all`, with the import permission of its type.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The job, running.', content: new OA\JsonContent(ref: new Model(type: ImportResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The job does not await the approval (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
@@ -273,10 +278,10 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function approve(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $this->visible($id, $staffMember);
+        $this->managed($id, $staffMember);
         $this->handle(new ApproveImport($id, $staffMember->id(), $staffMember->username()));
 
-        return new JsonResponse(ImportResponse::of($this->job($id)));
+        return new JsonResponse(ImportResponse::of($this->job($id), true));
     }
 
     #[Route('/api/v1/admin/imports/{id}/cancel', name: 'backoffice_cancel_import', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -284,12 +289,13 @@ final class ImportsController
     #[OA\Post(
         operationId: 'cancelImport',
         summary: 'Cancel a CSV import job',
-        description: 'Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.view_all`.',
+        description: 'Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.manage_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The job, cancelled.', content: new OA\JsonContent(ref: new Model(type: ImportResponse::class))),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The job ended already (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
@@ -298,10 +304,10 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function cancel(string $id, Request $request, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $this->visible($id, $staffMember);
+        $this->managed($id, $staffMember);
         $this->handle(new CancelImport($id, $staffMember->id(), $staffMember->username(), $this->clientIp->address($request)));
 
-        return new JsonResponse(ImportResponse::of($this->job($id)));
+        return new JsonResponse(ImportResponse::of($this->job($id), true));
     }
 
     #[Route('/api/v1/admin/imports/{id}/errors/download', name: 'backoffice_download_import_errors', requirements: ['id' => self::UUID], methods: ['POST'])]
@@ -335,12 +341,13 @@ final class ImportsController
     #[OA\Delete(
         operationId: 'deleteImport',
         summary: 'Delete a CSV import job',
-        description: 'Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.',
+        description: 'Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 204, description: 'Removed.'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The job is pending, validating or running: cancel it first (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
@@ -349,7 +356,7 @@ final class ImportsController
     #[IsGranted('ROLE_STAFF')]
     public function delete(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): Response
     {
-        $this->visible($id, $staffMember);
+        $this->managed($id, $staffMember);
         $this->handle(new DeleteImport($id));
 
         return new Response(null, Response::HTTP_NO_CONTENT);
@@ -392,6 +399,19 @@ final class ImportsController
         $details = $this->ask(new GetImport($id));
         if (!$details instanceof ImportDetails || !$this->access->seesImport($staffMember, $details->job->type, $details->job->staffId)) {
             throw new ImportNotFound();
+        }
+
+        return $details;
+    }
+
+    /**
+     * A job the staff member sees and may change; one they only see is refused, not hidden.
+     */
+    private function managed(string $id, AuthenticatedStaffMember $staffMember): ImportDetails
+    {
+        $details = $this->visible($id, $staffMember);
+        if (!$this->access->manages($staffMember, $details->job->staffId)) {
+            throw new AccessDeniedHttpException();
         }
 
         return $details;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Search\ActivationResult;
+use App\Catalog\Application\Search\BulkResult;
 use App\Catalog\Application\Search\IndexOutcome;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\SearchIndexError;
@@ -257,7 +258,7 @@ final class ProductIndexerTest extends TestCase
         self::assertSame([$bad->id], array_keys($result->permanentFailures));
         self::assertSame([], $result->stale);
         self::assertSame([], $result->transientFailures);
-        self::assertFalse($result->allIndexed());
+        self::assertTrue($result->hasFailures());
         $this->refresh();
         self::assertSame(2, $this->indexer()->countDocuments());
     }
@@ -282,7 +283,7 @@ final class ProductIndexerTest extends TestCase
     {
         $this->maintenance()->setup();
 
-        self::assertTrue($this->maintenance()->write($this->maintenance()->activeIndex(), [])->allIndexed());
+        self::assertEquals(new BulkResult(), $this->maintenance()->write($this->maintenance()->activeIndex(), []));
     }
 
     private function indexer(): ElasticsearchProductIndexer

@@ -56,10 +56,12 @@ for (const weak of weakPasswords) {
   });
 }
 
-test("the registration form asks for no real data and names the address of the privacy policy", async ({ page }) => {
+test("the registration form asks for no real data and links the privacy policy and the store", async ({ page }) => {
   await openRegistration(page);
   await expect(page.locator("#email")).toBeVisible();
-  // localizationTexts.pl.requiredFields of the realm shop, with the address of the store (docs/features/legal-content/spec.md, L6).
+  // localizationTexts.pl of the realm shop and the footer of the theme worf-store, with the address of the store
+  // (docs/features/legal-content/spec.md, L6).
   await expect(page.getByText("To demo: nie podawaj prawdziwych danych.")).toBeVisible();
-  await expect(page.getByText(/Polityka prywatności: http:\/\/localhost:\d+\/polityka-prywatnosci/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Polityka prywatności" })).toHaveAttribute("href", /^http:\/\/localhost:\d+\/polityka-prywatnosci$/);
+  await expect(page.getByRole("link", { name: "Wróć do sklepu" })).toHaveAttribute("href", /^http:\/\/localhost:\d+$/);
 });

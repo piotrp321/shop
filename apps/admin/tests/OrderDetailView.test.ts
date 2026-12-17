@@ -258,7 +258,7 @@ describe("OrderDetailView", () => {
     wrapper = await mountView();
 
     expect(wrapper.get("h1").text()).toBe("Zamówienie R-100001");
-    expect(text("status")).toBe("Opłacone");
+    expect(text("status")).toBe("Do wysłania");
     expect(wrapper.get("[data-testid=status]").classes().join(" ")).toContain("text-status-info");
     const crumbs = wrapper.get("nav[aria-label=Okruszki]");
     expect(crumbs.text()).toMatch(/^Pulpit.*Zamówienia.*R-100001$/);
@@ -319,7 +319,7 @@ describe("OrderDetailView", () => {
     const summary = wrapper.get("[data-testid=order-summary]");
     expect(summary.get("[data-testid=placed-at]").text()).toMatch(/^05\.11\.2026\s*13:30$/);
     expect(summary.get("[data-testid=payment-state]").text()).toBe("Opłacone");
-    expect(summary.get("[data-testid=status]").text()).toBe("Opłacone");
+    expect(summary.get("[data-testid=status]").text()).toBe("Do wysłania");
     const actions = summary.get("[data-testid=actions]");
     expect(actions.attributes("role")).toBe("group");
     expect(actions.attributes("aria-label")).toBe("Akcje");
@@ -572,8 +572,8 @@ describe("OrderDetailView", () => {
     const history = wrapper.findAll("[data-testid=history-row]").map((row) => ["history-change", "history-actor"].map((id) => row.get(`[data-testid=${id}]`).text()));
     expect(history).toEqual([
       ["Czeka na płatność", "Klient"],
-      ["Czeka na płatność → Opłacone", "System"],
-      ["Opłacone → Wysłane", "bartek"],
+      ["Czeka na płatność → Do wysłania", "System"],
+      ["Do wysłania → Wysłane", "bartek"],
     ]);
     expect(wrapper.get("[data-testid=order-main]").findAll("li[data-testid=history-row]")).toHaveLength(3);
     expect(wrapper.findAll("[data-testid=history-note]").map((note) => note.text())).toEqual(["Kurier DPD"]);
@@ -625,12 +625,14 @@ describe("OrderDetailView", () => {
   });
 
   describe("the card Akcje", () => {
-    it("shows only the buttons the API allows, red for the cancellation", async () => {
+    it("shows only the buttons the API allows, the next step as the main one and the cancellation as a red outline", async () => {
       serve(order({ allowedTransitions: ["ship", "cancel"] }));
       wrapper = await mountView();
 
       expect(wrapper.findAll("[data-testid=actions] button").map((button) => button.text())).toEqual(["Oznacz jako wysłane", "Anuluj zamówienie"]);
-      expect(wrapper.get("[data-testid=action-cancel]").classes().join(" ")).toContain("bg-destructive");
+      expect(wrapper.get("[data-testid=action-ship]").classes()).toContain("bg-interface");
+      expect(wrapper.get("[data-testid=action-cancel]").classes()).toEqual(expect.arrayContaining(["border-destructive", "text-destructive"]));
+      expect(wrapper.get("[data-testid=action-cancel]").classes()).not.toContain("bg-destructive");
       expect(wrapper.find("[data-testid=complete-refund]").exists()).toBe(false);
     });
 
@@ -1088,7 +1090,7 @@ describe("OrderDetailView", () => {
     });
 
     it.each([
-      ["paid", "Opłacone"],
+      ["paid", "Do wysłania"],
       ["delivered", "Dostarczone"],
       ["cancelled", "Anulowane"],
       ["returned", "Zwrócone"],

@@ -1,7 +1,8 @@
 # Rate limits of the order placement, the payment start and the webhooks (spec: docs/features/hardening/spec.md,
 # D1, D4–D7), of the guest carts and of the preview of a discount code (docs/features/abuse-limits/spec.md, L2, L3,
 # D2, D3). RateLimitSubscriber (src/Shared/Infrastructure/Http) applies the limiter that a route names in its
-# RateLimit::ROUTE_DEFAULT, before the controller. Sliding windows; the defaults are the production values.
+# RateLimit::ROUTE_DEFAULT, before the controller; OrderPlacement applies discount_preview itself to an order with a
+# code. Both go through RateLimitGate. Sliding windows; the defaults are the production values.
 #
 # The state is in Redis (pool cache.rate_limits), over the one connection of the limiters, shared with their locks
 # (rate_limiter.redis_connection, config/packages/lock.yaml; docs/features/api-runtime/spec.md, D6), bounded by the
@@ -65,8 +66,8 @@ framework:
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
             cache_pool: cache.rate_limits
-        # A read of the guest or the customer cart with a discount code to preview, per address on both routes, so
-        # switching them does not reset it.
+        # A read of the guest or the customer cart with a discount code to preview and an order placed with a discount
+        # code (OrderPlacement), per address on all four routes, so switching them does not reset it.
         discount_preview:
             policy: sliding_window
             limit: 20

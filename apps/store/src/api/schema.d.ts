@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Add a variant of a product to the cart of the customer
-         * @description Adds a line, or adds the units to the line of the variant; the first change creates the cart. The variant must have a current price and enough available units (the number of units is never told); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
+         * @description Adds a line, or adds the units to the line of the variant; the first change creates the cart. The variant must have a current price and enough available units (above them the 409 `detail` tells the available units as the limit); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
          */
         post: operations["addCustomerCartItem"];
         delete?: never;
@@ -179,7 +179,7 @@ export interface paths {
         put?: never;
         /**
          * Add a variant of a product to a guest cart
-         * @description Adds a line, or adds the units to the line of the variant. The variant must have a current price and enough available units (the number of units is never told); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
+         * @description Adds a line, or adds the units to the line of the variant. The variant must have a current price and enough available units (above them the 409 `detail` tells the available units as the limit); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
          */
         post: operations["addGuestCartItem"];
         delete?: never;
@@ -5213,7 +5213,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many orders of the customer (by the account, whatever the address): the rate limit of the order placement. Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description Too many orders of the customer (by the account, whatever the address): the rate limit of the order placement; or, for an order with a `discountCode`, too many attempts of a discount code from the address of the client (the limit shared with the preview of a code in the cart, whatever the account): that 429 has the `type` `tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts`, and the order would pass without the code. Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             429: {
                 headers: {
                     /** @description Seconds to wait before the next attempt. */
@@ -5373,7 +5373,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Too many orders from the address of the client: the rate limit of the order placement (spec: docs/features/hardening/spec.md). Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description Too many orders from the address of the client (the rate limit of the order placement, spec: docs/features/hardening/spec.md), or, for an order with a `discountCode`, too many attempts of a discount code from the address (the limit shared with the preview of a code in the cart): that 429 has the `type` `tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts`, and the order would pass without the code. Nothing is ordered or reserved, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             429: {
                 headers: {
                     /** @description Seconds to wait before the next attempt. */

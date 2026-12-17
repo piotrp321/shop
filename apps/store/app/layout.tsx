@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { loadMenuCategories } from "@/catalog/category-tree";
 import { SearchBox } from "@/catalog/SearchBox";
 import { BackToTop } from "@/catalog/BackToTop";
+import { SkipLink } from "@/components/SkipLink";
 import { SiteFooter } from "@/catalog/SiteFooter";
 import { WishlistLive } from "@/wishlist/WishlistLive";
 import { SiteHeader } from "@/catalog/SiteHeader";
@@ -32,13 +33,17 @@ export default async function RootLayout({ children, search }: LayoutProps<"/">)
   return (
     <html lang="pl" className={fontVariables}>
       <body className="min-h-screen antialiased">
+        <SkipLink />
         {/* The switches of the deployment (`/api/site`) are read in the browser, so this HTML is the same everywhere. */}
         <SiteSwitchesProvider>
           {/* The page grows, so the footer is at the bottom of a short page (the 404). The padding is the room for the demo bar pinned to the bottom of the window. */}
           <div className="flex min-h-screen flex-col pb-[var(--demo-notice-height,0px)]">
             <DemoNotice />
             <SiteHeader categories={categories} search={search ?? <SearchBox />} />
-            <div className="flex-1">{children}</div>
+            {/* The target of SkipLink (its CONTENT_ID). */}
+            <div id="tresc" tabIndex={-1} className="flex-1">
+              {children}
+            </div>
             <SiteFooter categories={categories} />
             <BackToTop />
             <WishlistLive />

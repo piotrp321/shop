@@ -79,7 +79,10 @@ Układ ekranu przy szerokości od 1024 px:
   kontrolka zajmuje własny wiersz na całą szerokość (przycisk główny na górze albo na dole paska, jak we wzorcu); lista produktów (wariant `paces`): w pierwszym rzędzie wyszukiwarka i akcje, pod nimi na całą szerokość „Filtruj:” z filtrami, „Sortuj” i rozmiarem strony, a poniżej 768 px filtry w dwóch kolumnach: wyszukiwarka z ikoną lupy, filtry jako
   listy wyboru z nazwą filtra w środku („Status: Wszystkie”, nazwa jest widoczną etykietą kontrolki), rozmiar strony,
   „Sortuj” i eksport, przycisk główny listy po prawej. Bez etykiet nad polami i bez stałych podpowiedzi pod
-  wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia).
+  wyszukiwarką (reguła wyszukiwania jest w opisie dostępnym pola i pojawia się, gdy fraza jej nie spełnia). Wyjątek
+  (odstępstwo zaakceptowane przez właściciela): lista, która szuka dopiero po Enterze (zamówienia, klienci, faktury,
+  zgłoszenia, pracownicy, członkowie roli; `ListToolbar` `searchOnEnter`), pokazuje pod polem „Enter wyszukuje.”, bo
+  bez tego wpisana fraza wygląda na zignorowaną; placeholder zamówień „Nr, e-mail lub nazwisko” mieści się w polu.
 - **Pager**: kwadratowe przyciski 30 px z promieniem 10 px i ramką `input-border` (poprzednia, następna) i bieżący
   numer strony (14 px, 400) w kwadracie wypełnionym granatem.
 - **Kafel KPI**: tytuł (16 px, 600) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
@@ -97,7 +100,15 @@ Układ ekranu przy szerokości od 1024 px:
 - **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
 - **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 37 px, promień 10 px, etykieta
   500, ikona i etykieta. Pozostałe przyciski: ten sam granat dla akcji interfejsu (np. „Zapisz” w oknie), obrysowany
-  ramką pól (drugorzędny; ramka ciemnieje pod kursorem), czerwony (niszczący, ciemniejszy pod kursorem).
+  ramką pól (drugorzędny; ramka ciemnieje pod kursorem), czerwony (niszczący, ciemniejszy pod kursorem) i czerwony
+  obrys (`destructive-outline`: akcja cofająca obok głównej, pod kursorem wypełniony). Odstępstwo od wzorca (akcje
+  szczegółów zamówienia i pasek formularza produktu: we wzorcu „Modify” jasny i „Delete” czerwony), zaakceptowane przez
+  właściciela, bo codzienny krok procesu nie może być słabszy od anulowania: w szczegółach zamówienia następny krok
+  („Oznacz jako wysłane”, „Oznacz jako dostarczone”) jest granatowy, „Anuluj zamówienie” czerwonym obrysem, pozostałe
+  akcje szare; w formularzu produktu „Zapisz zmiany” albo „Zapisz szkic” jest przyciskiem głównym, a „Odrzuć zmiany”
+  czerwonym obrysem.
+  Tak samo przyciski „Dodaj …” list (we wzorcu czerwony „Add Product” i zielony „Add New Role”) są zawsze przyciskiem
+  głównym, w pasku narzędzi po eksportach.
 - **Pola formularza** (pole tekstowe, lista wyboru, pole wielowierszowe) jak `form-input` wzorca: 37 px (pole
   wielowierszowe od 64 px), promień 10 px, białe tło (`card`), ramka 1 px `input-border`, tekst 14 px, odstęp 12 px
   w poziomie, placeholder `muted-foreground`; pod kursorem i przy fokusie ramka ciemnieje (`input-border-hover`), bez
@@ -206,7 +217,7 @@ Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z
 | `status-success` | `#8abe9f` na 15% | — | „Opublikowany”, „Dostępny”, „Wysłane”, „Aktywna” |
 | `status-warning` | `#ffaa40` na 15% | — | „Szkic”, „Ostatnie sztuki”, „Czeka na płatność”, „Zaplanowana” |
 | `status-danger` | `#e5513e` na 15% | — | „Niedostępny”, „Anulowane”, „Po terminie”, błędy |
-| `status-info` | `#4557a3` na 15% | — | „Opłacone”, „Dostarczone” |
+| `status-info` | `#4557a3` na 15% | — | „Do wysłania” (status zamówienia), „Dostarczone” |
 | `status-neutral` | `#6c757d` na `#eef2f7` | `#adb5bf` na `#272832` | „Zakończona”, „Wyłączony”, „Zwrócone” |
 | `rating`, `rating-muted` | `#ffaa40`, `#cfd8eb` | — | gwiazdki ocen i ilustracja podsumowania ocen |
 | `tree-folder`, `tree-leaf`, `tree-guide` | `#f8ac59`, `#587581`, `#9ba6b7` | — | drzewo kategorii: folder, liść, kropkowane linie poziomów (skórka jsTree wzorca) |
@@ -270,7 +281,7 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   sidebarem rozwiniętym na stałe a zwiniętym do ikon; stan w `localStorage` (`admin.sidebar`), domyślnie rozwinięty.
   W zwiniętym ikona pozycji ma nazwę dostępną z etykiety (etykieta jest ukryta tylko wizualnie), a kursor albo fokus
   w sidebarze rozwija go nad treścią. Bez automatycznego zwijania przy szerokości okna: wybór należy do pracownika.
-- **Topbar** (wygląd: „Wzorzec wyglądu”): na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj…” (nazwa dostępna „Szukaj produktu”; poniżej 640 px bez ikony „Sklep”, który jest też w stopce)
+- **Topbar** (wygląd: „Wzorzec wyglądu”): na początku przycisk „Menu” (tylko poniżej 1024 px, otwiera szufladę); pole „Szukaj produktu…” (nazwa dostępna „Szukaj produktu”; prowadzi zawsze do listy produktów, wyszukiwarki globalnej panel nie ma; poniżej 640 px bez ikony „Sklep”, który jest też w stopce)
   (`role="search"`, `searchbox` z etykietą). Enter z frazą, która po przycięciu ma 2–100 znaków (punkty kodowe, jak
   liczy API i lista produktów), przechodzi do `/products?q=` z tą frazą. Fraza pusta nic nie robi. Fraza krótsza niż
   2 znaki albo dłuższa niż 100 nie nawiguje: pod polem pojawia się „Wpisz od 2 do 100 znaków.” (połączona z polem
@@ -288,6 +299,8 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   `admin`), chart (`templates/admin.yaml`, ten sam adres co `STORE_URL` sklepu: `shop.url` z hostem sklepu), test dymny
   (`checks.py`: `/config.js` ma `VITE_STORE_URL` środowiska) i `test_workloads.py`. Compose i chart mają zmienną razem
   (zasada głównego `CLAUDE.md`).
+- **Tytuł karty przeglądarki**: `PageHeader` ustawia `document.title` na „<H1 ekranu> – Panel” i śledzi zmianę tytułu; bez H1 (pusty
+  tytuł) i po wyjściu z ekranu jest „Panel administracyjny”; pulpit (bez `PageHeader`) ma „Pulpit – Panel”.
 - **Okruszki** (`PageHeader`, `<nav aria-label="Okruszki">`, ostatnia pozycja `aria-current="page"` bez linku) na
   każdym ekranie poza pulpitem, zaczynają się od „Pulpit”. Formularze i szczegóły kończą się nazwą obiektu (np.
   „Pulpit › Katalog › Produkty › Buty trailowe Norvane Grań 300”, „Pulpit › Zamówienia › R-100002”); nie ma „Wróć do
@@ -307,7 +320,11 @@ w podzbiorze `latin-ext`, „ó” w `latin`.
   z innym filtrem listy, oddaje fokus „Menu”).
 - **Strażniki tras**: `/orders` i `/orders/:id` tylko z `orders.view`; `/system` tylko z `system.status.view`. Bez uprawnienia (po wczytaniu `/me`, jak `beforeEnter` dla `/products/new`) router przekierowuje na pulpit
   z `history.state.denied = true`, a pulpit pokazuje komunikat „Nie masz dostępu do tej strony.” (`role="alert"`);
-  przeładowanie pulpitu go nie powtarza. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a layout pokazuje
+  przeładowanie pulpitu go nie powtarza. Adres, który nie pasuje do żadnej trasy, też przekierowuje na pulpit, z `history.state.notFound = true`
+  i tym samym komunikatem (`role="alert"`) o treści „Nie ma takiej strony.” (też raz). Nieznany adres sprawdza strażnik
+  po logowaniu, więc po przeładowaniu logowanie wraca na ten adres i komunikat też się pokazuje. Z samego pulpitu router
+  odrzuciłby to samo przekierowanie jako duplikat: strażnik oznacza bieżący wpis historii i zatrzymuje nawigację, a pulpit
+  czyta znacznik po każdej nawigacji. Gdy `/me` się nie wczyta, strażnik przepuszcza trasę, a layout pokazuje
   dzisiejszy błąd wczytania pracownika (`staff-error`); dostęp i tak sprawdza API (403 widoku).
 - **Konto bez roli personelu** (`/me` z pustą listą ról; API odpowiada mu tylko na `/me`): na każdej trasie, także po
   wejściu z linku, `<main>` zamiast widoku pokazuje H1 „Brak dostępu do panelu” i komunikat „Twoje konto nie ma roli
@@ -443,7 +460,9 @@ do adresu trafia dopiero zastosowana fraza.
   doszło do limitu; kolejne strony pokazują licznik pierwszej do zmiany zapytania, a bez licznika (brak w odpowiedzi,
   nieudane zapytanie) stopka jest bez „z N”. Nie ma numerów dalszych stron. Fokus po zmianie strony zostaje na
   naciśniętym przycisku, a gdy ten zostaje wyłączony, przechodzi na drugi przycisk pagera (standard obejmuje wszystkie
-  listy, #260 F7), chyba że pracownik sam przeniósł fokus poza pager.
+  listy, #260 F7), chyba że pracownik sam przeniósł fokus poza pager. Gdy po naciśnięciu przyjdzie nowa strona, a górna
+  krawędź karty listy jest nad oknem, okno przewija się do niej (pod przyklejonym topbarem), żeby nową stronę czytać od
+  początku.
 - **Puste stany** rozdzielone: bez danych w ogóle (tekst listy, z przyciskiem głównym listy, gdy rola może tworzyć)
   i bez wyników dla filtrów („Brak wyników dla wybranych filtrów.” z „Wyczyść filtry”, wspólny dla wszystkich list).
   Pager jest wtedy ukryty. Teksty „brak danych” standardu: produkty „Nie ma jeszcze produktów.”, ceny i stany
@@ -612,10 +631,9 @@ błędu z czasem pokazanych danych; dotyczy kafli katalogu i „Ostatnich zamów
   szacunkową), `description` (wyjaśnienie wartości, połączone z wartością przez `aria-describedby`) i `trend` (linia
   zmiany pod wartością w tonie `success`, `danger` albo wyciszonym); `CatalogTiles` składa kafle katalogu, `SalesTiles`
   kafle sprzedaży):
-  - „Produkty”: `catalog.productCount` to szacunek bazy (`{value, estimated: true}`), pokazany z „ok.” (od miliona
-    „ok. 10 mln”), link do `/products`; bez szacunku (`null`, baza jeszcze nie ma statystyk) kafel pokazuje „—”
-    i opis „Liczba produktów będzie dostępna po aktualizacji statystyk bazy.”; stopka „Bez zdjęć” z kolejki
-    `queues.productsWithoutImages` (tylko gdy rola ją widzi);
+  - „Produkty”: `catalog.productCount` to szacunek bazy (`{value, estimated: true}`), pokazany jak na liście produktów, z „≈” przed liczbą i „szacunek” po niej (od miliona
+    „≈ 10 mln szacunek”), link do `/products`; bez szacunku (`null`, baza jeszcze nie ma statystyk) kafel pokazuje „—”
+    i opis „Liczba produktów będzie dostępna po aktualizacji statystyk bazy.”; bez stopki o zdjęciach (osobny kafel „Bez zdjęć”);
   - „Kategorie”: `categoryCount`, link do `/categories` (ekran kategorii dodaje ADMIN-FEATURES);
   - „Bez zdjęć”: kolejka `queues.productsWithoutImages` (`catalog.products.manage`; bez uprawnienia kafla nie ma), link do
     `/products?images=none`; stopka „Uzupełnij zdjęcia w formularzu produktu” tylko przy liczbie większej od zera.
@@ -970,7 +988,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
   wariantu; strażnik niezapisanych zmian), `docs/features/order-management/spec.md` (strażnik trasy przed 403 przy
   bezpośrednim adresie, filtry listy z adresu).
 - `docs/features/dashboard-data-freshness/spec.md`: zachowanie dotyczy pulpitu i ekranu „Stan systemu”.
-- `.claude/skills/ui/SKILL.md`: panel oceniany przy 1280, 768 i 375 px,
+- `.claude/skills/qa/SKILL.md`: panel oceniany przy 1280, 768 i 375 px,
   także wizualnie według tej specyfikacji (tokeny, układ, standard listy i formularza) na zrzutach każdego ekranu,
   z przejściem samą klawiaturą i sprawdzeniem reflow przy 320 px, nie tylko pod kątem użyteczności i dostępności
   (sekcja „Weryfikacja UX i odbiór”).

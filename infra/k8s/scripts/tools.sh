@@ -9,20 +9,36 @@
 
 TOOLS_REPO="${REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 
-HELM_IMAGE="${HELM_IMAGE:-alpine/helm:3.22.1}"
-KUBECONFORM_IMAGE="${KUBECONFORM_IMAGE:-ghcr.io/yannh/kubeconform:v0.7.0}"
-SHELLCHECK_IMAGE="${SHELLCHECK_IMAGE:-koalaman/shellcheck:v0.11.0}"
+# Every image is pinned by its tag and the digest of its multi-platform index: a tag moved in the registry changes nothing
+# here (tests/test_tool_images.py). A new version needs the new tag and digest
+# (docker buildx imagetools inspect <image:tag> --format '{{.Manifest.Digest}}').
+
+HELM_IMAGE="${HELM_IMAGE:-alpine/helm:3.22.1@sha256:8191701ad1f82ee3695c87211fcbfe6d7b1bb7df92ac1c8de9ccdb0995a6a2c1}"
+KUBECONFORM_IMAGE="${KUBECONFORM_IMAGE:-ghcr.io/yannh/kubeconform:v0.7.0@sha256:85dbef6b4b312b99133decc9c6fc9495e9fc5f92293d4ff3b7e1b30f5611823c}"
+SHELLCHECK_IMAGE="${SHELLCHECK_IMAGE:-koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d}"
 # Also runs shellcheck on the scripts of the steps (run:) of the workflows; the image has it.
-ACTIONLINT_IMAGE="${ACTIONLINT_IMAGE:-rhysd/actionlint:1.7.12}"
-YQ_IMAGE="${YQ_IMAGE:-mikefarah/yq:4.47.1}"
-PYTHON_IMAGE="${PYTHON_IMAGE:-python:3.13-alpine}"
-K3D_IMAGE="${K3D_IMAGE:-ghcr.io/k3d-io/k3d:5.9.0}"
-# The cluster runs k3s of this version; the manifests are validated against the same Kubernetes version.
-K3S_VERSION="${K3S_VERSION:-v1.36.6-k3s1}"
-K3S_IMAGE="${K3S_IMAGE:-rancher/k3s:$K3S_VERSION}"
+ACTIONLINT_IMAGE="${ACTIONLINT_IMAGE:-rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667}"
+YQ_IMAGE="${YQ_IMAGE:-mikefarah/yq:4.47.1@sha256:b9285dd3b0bea3c34d0c54415dd48d767dabd9644d489bd6e253660847b58419}"
+PYTHON_IMAGE="${PYTHON_IMAGE:-python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56}"
+K3D_IMAGE="${K3D_IMAGE:-ghcr.io/k3d-io/k3d:5.9.0@sha256:6c1e2bd3b80185499ee6fd2315077e712c6cfa92279dc4bfd7645a5f992a1937}"
+# The cluster runs k3s of this version; the manifests are validated against the same Kubernetes version. The digests of
+# the k3s and kubectl images below are of this version: a new version needs both new digests. Docker runs the digest
+# whatever the tag says, so another version from the environment has to come with its images.
+K3S_PINNED_VERSION=v1.36.6-k3s1
+K3S_VERSION="${K3S_VERSION:-$K3S_PINNED_VERSION}"
+KUBERNETES_PINNED_VERSION="${K3S_PINNED_VERSION%%-*}"
 KUBERNETES_VERSION="${KUBERNETES_VERSION:-${K3S_VERSION%%-*}}"
+if [ "$K3S_VERSION" != "$K3S_PINNED_VERSION" ] && [ -z "${K3S_IMAGE:-}" ]; then
+  echo "tools.sh: K3S_VERSION=$K3S_VERSION is not the pinned $K3S_PINNED_VERSION: set K3S_IMAGE (tag and digest) too" >&2
+  exit 2
+fi
+if [ "v${KUBERNETES_VERSION#v}" != "$KUBERNETES_PINNED_VERSION" ] && [ -z "${KUBECTL_IMAGE:-}" ]; then
+  echo "tools.sh: Kubernetes $KUBERNETES_VERSION is not the pinned $KUBERNETES_PINNED_VERSION: set KUBECTL_IMAGE (tag and digest) too" >&2
+  exit 2
+fi
+K3S_IMAGE="${K3S_IMAGE:-rancher/k3s:$K3S_VERSION@sha256:88d3fac10eb4a429d3c5275f4868fe4b13620f6bbca5bdb5dca0627ac76ae2a0}"
 KUBERNETES_VERSION="${KUBERNETES_VERSION#v}"
-KUBECTL_IMAGE="${KUBECTL_IMAGE:-registry.k8s.io/kubectl:v$KUBERNETES_VERSION}"
+KUBECTL_IMAGE="${KUBECTL_IMAGE:-registry.k8s.io/kubectl:v$KUBERNETES_VERSION@sha256:0650805141538d13ccbb6bb9e0dd647bc415bc002898357970211c4d47224396}"
 # kubeseal, the client of Sealed Secrets, of the version of the controller chart pinned in argocd/apps/sealed-secrets.yaml.
 KUBESEAL_IMAGE="${KUBESEAL_IMAGE:-ghcr.io/bitnami/sealed-secrets-kubeseal:0.41.2@sha256:6697225a70537d94061b56e6a138ba9ca26307a702f827dac0a77b0a007bc84f}"
 # Ubuntu 26.04, the system bootstrap.sh supports: the image the test of the bootstrap runs it in (infra/k8s/tests/bootstrap).
@@ -38,7 +54,7 @@ PROMETHEUS_IMAGE="${PROMETHEUS_IMAGE:-prom/prometheus:v3.16.0@sha256:e04987641b5
 # Trivy, the scanner of the images (scripts/scan-images.sh). A new version needs a new tag and digest here
 # (docker buildx imagetools inspect aquasec/trivy:<tag> --format '{{.Manifest.Digest}}').
 TRIVY_IMAGE="${TRIVY_IMAGE:-aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36}"
-CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.18.0}"
+CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.18.0@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17}"
 
 # Renders and files of the checks (the cache of the images of promtool and Alloy tests); survives between runs.
 TOOLS_CACHE="${TOOLS_CACHE:-${TMPDIR:-/tmp}/shop-k8s-cache}"

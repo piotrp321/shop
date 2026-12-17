@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Export;
 
+use App\Backoffice\Application\Export\ExportJob;
 use App\Backoffice\Application\Export\ExportList;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
@@ -22,8 +23,11 @@ final readonly class ExportListResponse
     ) {
     }
 
-    public static function of(ExportList $list): self
+    /**
+     * @param \Closure(ExportJob): bool $canManage
+     */
+    public static function of(ExportList $list, \Closure $canManage): self
     {
-        return new self(array_map(ExportResponse::of(...), $list->items), $list->next);
+        return new self(array_map(static fn (ExportJob $job): ExportResponse => ExportResponse::of($job, $canManage($job)), $list->items), $list->next);
     }
 }

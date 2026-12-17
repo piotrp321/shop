@@ -115,7 +115,7 @@ woła go i kiedy:
 
 - `ProductBatchIndexer::write(string $index, list<ProductSearchSnapshot>, int $version): int` (Catalog Application): fakty ofert
   (`ProductOfferFacts::of`), wersja dokumentu (czas przed odczytem), budowa dokumentów, zapis jednym bulkiem
-  i sprawdzenie `allIndexed()` (błąd, gdy cokolwiek się nie zapisało). To dzisiejsza treść pętli `fill`; `fill` woła ją
+  i sprawdzenie `hasFailures()` (błąd, gdy zapis pozycji się nie udał). To dzisiejsza treść pętli `fill`; `fill` woła ją
   na stronie z `page`, handler paczki woła ją na wyniku `findMany(ids)`.
 - **Wersja dokumentu jest wyznaczana przed odczytem.** Dziś `fill` bierze `ProductIndexing::version($clock->now())` przed
   `page`, a wersja przechodzi do `builder->build`. Po wydzieleniu `write` dostaje już odczytane migawki, więc nie może sam

@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Pinned: Node 26.15.0 (npm 11.21.3) on Alpine, by the digest of the multi-arch index of the tag
-# (`docker buildx imagetools inspect node:26.15.0-alpine`, line "Digest"); change the tag and the digest together.
-FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS node
+# Pinned: Node 26.15.0 (npm 11.21.3; the stage prod removes npm) on Alpine, by the digest of the multi-arch index of
+# the tag (`docker buildx imagetools inspect node:26.15.0-alpine`, line "Digest"); change the tag and the digest together.
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS node
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -53,6 +53,10 @@ FROM node AS prod
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     PORT=3000
+
+# The server runs `node server.js` and needs no package manager: npm of the base image (and its bundled dependencies,
+# e.g. tar with known vulnerabilities) is removed from the production image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static

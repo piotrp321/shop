@@ -212,6 +212,29 @@ final class AdminInvoiceEndpointTest extends WebTestCase
         self::assertCount(5, InvoicingFixture::invoices($this->connection, $orderId));
     }
 
+    public function testTheCardGivesTheBuyerAsIssuedAndTheCurrentOneAfterACorrectionOfItsData(): void
+    {
+        [, $invoiceId] = $this->invoicedOrder();
+        $path = '/api/v1/admin/invoices/'.$invoiceId;
+        $issued = $this->getJson($path, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertSame($issued['buyer'], $issued['currentBuyer']);
+
+        $this->postJson($path.'/buyer-correction', ['version' => 1, 'type' => 'person', 'name' => 'Jan Kowalski', 'nip' => null, 'street' => 'Krótka 3', 'postalCode' => '00-951', 'city' => 'Kraków'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertResponseStatusCodeSame(200);
+        $card = $this->getJson($path, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+
+        self::assertMatchesSchema('BackofficeInvoice', $card);
+        self::assertSame($issued['buyer'], $card['buyer']);
+        self::assertSame(['type' => 'person', 'name' => 'Jan Kowalski', 'nip' => null, 'street' => 'Krótka 3', 'postalCode' => '00-951', 'city' => 'Kraków', 'country' => 'PL'], $card['currentBuyer']);
+
+        // The removal of the personal data took the invoice, not yet its correction: the card gives no data of the correction.
+        $this->connection->executeStatement("UPDATE invoicing_invoice SET personal_data_removed = true, buyer_email = NULL, buyer = CAST('{\"type\":\"removed\",\"name\":\"\",\"nip\":null,\"street\":\"\",\"postalCode\":\"\",\"city\":\"\",\"country\":\"\"}' AS jsonb) WHERE id = ?", [$invoiceId]);
+        $removed = $this->getJson($path, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertIsArray($removed['buyer']);
+        self::assertSame('removed', $removed['buyer']['type']);
+        self::assertSame($removed['buyer'], $removed['currentBuyer']);
+    }
+
     public function testABadCorrectionOfTheBuyerChangesNothing(): void
     {
         [$orderId, $invoiceId] = $this->invoicedOrder();

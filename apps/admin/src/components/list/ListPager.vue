@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
-import { computed, ref, toRef } from "vue";
+import { computed, ref, toRef, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import type { ListTotal } from "@/composables/useCursorPager";
 import { usePagerFocus } from "@/composables/usePagerFocus";
@@ -10,7 +10,9 @@ import { usePagerFocus } from "@/composables/usePagerFocus";
  * buttons „Poprzednia strona” and „Następna strona” with the number of the page. The total of the first page of the
  * list (the API counts at most up to its limit) gives „Pokazano 1–25 z 1 234”, or „z ponad 10 000” when the count stopped
  * at the limit; without it there is no „z N”. There are no numbers of further pages. The focus stays on the pressed button, and when that button is disabled by the
- * page that came (the last or the first one) it moves to the other one, never to the body.
+ * page that came (the last or the first one) it moves to the other one, never to the body. A page that came after a press
+ * starts where it is read: when the top of the card of the list is above the window, the window scrolls to it (under the
+ * sticky topbar), so the new page is not read from its end.
  */
 const props = withDefaults(
   defineProps<{
@@ -53,7 +55,29 @@ const { press: remember, onFocusOut } = usePagerFocus({
   next: nextButton,
 });
 
+// The height of the sticky topbar (65 px) and the gap of the content above a card.
+const TOP_OFFSET = 77;
+const root = ref<HTMLElement | null>(null);
+let pressed = false;
+
+watch(
+  () => props.pageNumber,
+  () => {
+    if (!pressed) {
+      return;
+    }
+    pressed = false;
+    const card = root.value?.closest<HTMLElement>("[data-slot=card]");
+    const top = card?.getBoundingClientRect().top;
+    if (top !== undefined && top < TOP_OFFSET) {
+      window.scrollTo({ top: window.scrollY + top - TOP_OFFSET });
+    }
+  },
+  { flush: "post" },
+);
+
 function press(which: "previous" | "next") {
+  pressed = true;
   remember(which);
   if (which === "next") {
     emit("next");
@@ -64,7 +88,10 @@ function press(which: "previous" | "next") {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+  <div
+    ref="root"
+    class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2"
+  >
     <p
       role="status"
       data-testid="range"

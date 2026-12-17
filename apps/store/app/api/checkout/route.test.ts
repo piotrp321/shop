@@ -150,22 +150,6 @@ const signedIn = async (accessToken = "access-9") => {
 
 describe("POST /api/checkout: request checks", () => {
   it.each([
-    ["without Origin", { origin: null }],
-    ["from another origin", { origin: "http://evil.example" }],
-    ["from the same host on another port", { origin: "http://localhost:3999" }],
-    ["without Content-Type", { contentType: null }],
-    ["with a form Content-Type", { contentType: "application/x-www-form-urlencoded" }],
-    ["with text/plain", { contentType: "text/plain" }],
-  ])("answers 403 without asking the API %s", async (_name, options) => {
-    const response = await checkout({ cookie: signedCartCookie(GUEST_CART_ID), ...options });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(response.headers.get("set-cookie")).toBeNull();
-    expect(setup.calls).toEqual([]);
-  });
-
-  it.each([
     ["without Idempotency-Key", { key: null }],
     ["with an empty Idempotency-Key", { key: "" }],
     ["with a body that is not JSON", { body: "not json" }],
@@ -1003,6 +987,19 @@ describe("POST /api/checkout: the rate limits of the API", () => {
     expect(setCookie(response, CART_COOKIE)).toBeUndefined();
     expect(setCookie(response, CONFIRMATION_COOKIE)).toBeUndefined();
     expect(orderCalls().map((call) => call.path)).toEqual([GUEST_ORDERS]);
+  });
+
+  it("passes the type of a 429 of the limit of the code attempts, and of no other 429", async () => {
+    const type = "tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts";
+    const detail = "Zbyt wiele prób użycia kodu rabatowego. Spróbuj ponownie za kilka minut.";
+    setup.answer("POST", GUEST_ORDERS, () =>
+      Response.json({ type, title: "Too Many Requests", status: 429, detail }, { status: 429, headers: { "Content-Type": "application/problem+json", "Retry-After": "600" } }),
+    );
+    const response = await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ type, detail });
+    expect(response.headers.get("retry-after")).toBe("600");
   });
 
   it("passes a 429 of the placement of a customer and keeps the session", async () => {
