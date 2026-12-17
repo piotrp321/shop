@@ -447,6 +447,6 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 
 - Zrzuty każdego ekranu z tabeli „Ekrany” na 1440, 768 i 375 px obok zrzutu wzorca przy tej samej szerokości,
   z otwartym panelem działów, menu i wyszukiwarką telefonu; reflow 320 px.
-- Brak poziomego przewijania; cele dotyku ≥ 24 px (kontrolki główne 44 px); axe bez naruszeń (`checkA11y` w E2E);
+- Brak poziomego przewijania; cele dotyku ≥ 24 px (kontrolki główne 44 px); axe bez naruszeń (`checkA11y` w E2E; strony konta i status zamówienia: `e2e/tests/account-a11y.spec.ts`);
   klawiatura w nagłówku, menu, filtrach, galerii; kolejność fokusu (`e2e/support/focus-order.ts`).
 - `make -C apps/store check test`, E2E zmienionych ekranów, `make varnish-test`, test slugów zarezerwowanych w API.

@@ -190,6 +190,11 @@ odwzorowuje tabele B1, B2 i C wiersz po wierszu. Tabela jest podzielona na pliki
   `OrderingFixture`, `StockFixture`, pomocniki `OrderEndpointTestTrait`, `PaymentEndpointTestTrait`,
   `StockEndpointTestTrait`, agregat `Promotion::plan` oraz repozytoria Doctrine kategorii, produktów, kodów rabatowych,
   promocji i przekierowań kategorii, którymi zapisują stan.
+- **Strażniki w `quick`:** `ClosedInputListTest`, `ClosedTextFieldListTest`, `QueryStringClassesTest`,
+  `RequiredKeysBodyClassesTest` i `ExportDefinitionsCompletenessTest` nie używają bazy ani kolejki (czytają router
+  i pliki OpenAPI), więc należą do suity `unit` (`phpunit.dist.xml`), którą uruchamia `quick`, i są wyłączone ze swoich
+  katalogów, żeby biegły raz. Strażniki zamkniętych list nie mają liczników na sztywno: dolny próg chroni przed
+  chodzikiem, który nic nie znajduje, a pokrycie każdego opisanego wejścia pilnuje asercja „brak wejścia bez wiersza”.
 - **Granice mechanizmu:** nie generuje wartości ze schematów, nie mutuje treści JSON i nie jest biblioteką dla innych
   testów; zawiera tylko przypadki z tej specyfikacji.
 - **Router i OpenAPI** służą do list operacji przypadków 405 i 401 (wzorem `AdminRouteAccessTest`) i do strażnika

@@ -25,6 +25,14 @@
     <testsuites>
         <testsuite name="unit">
             <directory>tests/Unit</directory>
+            <!-- The guards of the closed lists read the router and the OpenAPI files, not the database or a queue: they
+                 run here, so that `quick` (which runs only this suite) stops a new route or filter without its row. They
+                 are excluded from the suites of their directories below, so each runs once. -->
+            <file>tests/Functional/Shared/InputContract/ClosedInputListTest.php</file>
+            <file>tests/Functional/Shared/InputContract/ClosedTextFieldListTest.php</file>
+            <file>tests/Functional/Shared/InputContract/QueryStringClassesTest.php</file>
+            <file>tests/Functional/Shared/InputContract/RequiredKeysBodyClassesTest.php</file>
+            <file>tests/Integration/Backoffice/Export/ExportDefinitionsCompletenessTest.php</file>
         </testsuite>
         <!-- The integration tests of the demo data generator (each runs the steps of the profile small) take about two
              thirds of the integration time: two suites of their own of about the same time in CI (the tests of the
@@ -32,6 +40,7 @@
         <testsuite name="integration">
             <directory>tests/Integration</directory>
             <exclude>tests/Integration/DemoData</exclude>
+            <exclude>tests/Integration/Backoffice/Export/ExportDefinitionsCompletenessTest.php</exclude>
         </testsuite>
         <testsuite name="demo-data">
             <directory>tests/Integration/DemoData</directory>
@@ -48,6 +57,10 @@
         </testsuite>
         <testsuite name="functional">
             <directory>tests/Functional</directory>
+            <exclude>tests/Functional/Shared/InputContract/ClosedInputListTest.php</exclude>
+            <exclude>tests/Functional/Shared/InputContract/ClosedTextFieldListTest.php</exclude>
+            <exclude>tests/Functional/Shared/InputContract/QueryStringClassesTest.php</exclude>
+            <exclude>tests/Functional/Shared/InputContract/RequiredKeysBodyClassesTest.php</exclude>
         </testsuite>
     </testsuites>
 
