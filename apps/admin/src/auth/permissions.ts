@@ -53,7 +53,8 @@ export type Permission =
   | "staff.view"
   | "staff.roles.manage"
   | "staff.accounts.manage"
-  | "staff.security.manage";
+  | "staff.security.manage"
+  | "staff.login_policy.manage";
 
 type Staff = Pick<StaffMe, "superAdmin" | "permissions"> | null;
 

@@ -9,7 +9,7 @@ The script is files/scripts/network-ready.sh, the targets its arguments; scripts
 the reason), so a new Job that is in neither fails the test; network-ready probes exactly those services, on a port the Service
 of that name exposes, from a pod that the policy of the service admits, and runs before every container that is not a wait for
 a rollout. The script: against stubs of nc, date and sleep, it goes on once every service connected, retries a refused one every
-0.2 s and fails with the service it could not reach once 60 s passed.
+0.2 s and fails with the service it could not reach once 180 s passed.
 
 The cases: prod, ci and load."""
 
@@ -37,7 +37,7 @@ NETWORK = {
     "purge-caches": {"varnish"},
 }
 # Job or CronJob -> why it has no network-ready. The first four start with a wait that retries the same service with no deadline
-# of its own: during an installation the service may still be starting, which a deadline of 60 s would not survive.
+# of its own: during an installation the service may still be starting, which a deadline of 180 s would not survive.
 EXEMPT = {
     "garage-init": "wait-for-garage retries until Garage answers",
     "migrate": "wait-for-postgres and wait-for-elasticsearch retry until they answer",
@@ -193,18 +193,18 @@ class TheScriptTest(unittest.TestCase):
         )
         self.assertIn("network-ready: elasticsearch:9200 accepts connections from this pod (try 3)", result.stdout)
 
-    def test_after_60_s_the_pod_fails_with_the_service_it_could_not_reach(self):
-        # Every call of date moves the clock by 10 s: the first one sets the deadline (1060), the seventh reaches it.
-        result, log = self.run_script({"rabbitmq": 1000}, step=10)
+    def test_after_180_s_the_pod_fails_with_the_service_it_could_not_reach(self):
+        # Every call of date moves the clock by 30 s: the first one sets the deadline (1180), the seventh reaches it.
+        result, log = self.run_script({"rabbitmq": 1000}, step=30)
         self.assertEqual(1, result.returncode)
-        self.assertIn("network-ready: rabbitmq:5672 did not accept a connection from this pod within 60 s (6 tries)", result.stderr)
+        self.assertIn("network-ready: rabbitmq:5672 did not accept a connection from this pod within 180 s (6 tries)", result.stderr)
         self.assertEqual(6, log.count("nc -z -w 1 rabbitmq 5672"), log)
 
     def test_the_deadline_counts_from_the_start_for_all_services(self):
-        # postgres takes the first 60 s: elasticsearch gets one try, not 60 s of its own.
-        result, log = self.run_script({"postgres": 5, "elasticsearch": 1000}, step=10)
+        # postgres takes the first 180 s: elasticsearch gets one try, not 180 s of its own.
+        result, log = self.run_script({"postgres": 5, "elasticsearch": 1000}, step=30)
         self.assertEqual(1, result.returncode)
-        self.assertIn("network-ready: elasticsearch:9200 did not accept a connection from this pod within 60 s (1 tries)", result.stderr)
+        self.assertIn("network-ready: elasticsearch:9200 did not accept a connection from this pod within 180 s (1 tries)", result.stderr)
         self.assertNotIn("nc -z -w 1 rabbitmq 5672", log)
 
 

@@ -207,7 +207,7 @@ final class ProbesTest extends KernelTestCase
 
     public function testRedisProbeWithThePasswordIsUp(): void
     {
-        $result = (new RedisProbe((string) getenv('REDIS_HOST'), 6379, (string) getenv('REDIS_PASSWORD')))->probe();
+        $result = (new RedisProbe((string) getenv('REDIS_HOST'), 6379, (string) getenv('REDIS_API_PASSWORD'), 'api'))->probe();
 
         self::assertTrue($result->up);
     }

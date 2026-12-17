@@ -216,7 +216,7 @@ jobs:
 
       # The api integration and functional tests need PostgreSQL (database shop_test, created by its init script),
       # the image services: Garage (buckets created by garage-init) and imgproxy, RabbitMQ with the
-      # `test` vhost (created by the one-shot rabbitmq-init), Elasticsearch (the test index is created by
+      # `test` vhost (created by the post_start hook of its service), Elasticsearch (the test index is created by
       # init-test, which `make -C apps/api test` runs first) and Keycloak with the imported realms (discovery tests).
       # The dashboard probes (ProbesTest and the dashboard endpoint test) reach all of them, plus Redis and Mailpit.
       # Mailpit also receives the order confirmation emails of the api mailer tests (MAILER_DSN and MAILER_FROM come from
@@ -227,9 +227,8 @@ jobs:
       - name: Start PostgreSQL, Redis, Garage, imgproxy, RabbitMQ, Elasticsearch, Keycloak and Mailpit in the background
         if: env.FULL_CI == 'true' && matrix.stack == 'full'
         run: >-
-          sh .github/scripts/background.sh start services sh -c
-          'docker compose up -d --wait postgres redis garage imgproxy rabbitmq elasticsearch keycloak mailpit
-          && docker compose run --rm rabbitmq-init'
+          sh .github/scripts/background.sh start services
+          docker compose up -d --wait postgres redis garage imgproxy rabbitmq elasticsearch keycloak mailpit
 
       # The store integration tests need Redis (sessions, refresh lock); the other front suites need no service.
       - name: Start Redis in the background

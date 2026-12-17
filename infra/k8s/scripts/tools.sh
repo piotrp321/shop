@@ -35,6 +35,9 @@ ALLOY_IMAGE="${ALLOY_IMAGE:-grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53
 # Prometheus, for its promtool only (the test of the alert rules, step alerts of scripts/check.sh). A new version needs a new tag and
 # digest here (docker buildx imagetools inspect prom/prometheus:<tag>).
 PROMETHEUS_IMAGE="${PROMETHEUS_IMAGE:-prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06}"
+# Trivy, the scanner of the images (scripts/scan-images.sh). A new version needs a new tag and digest here
+# (docker buildx imagetools inspect aquasec/trivy:<tag> --format '{{.Manifest.Digest}}').
+TRIVY_IMAGE="${TRIVY_IMAGE:-aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36}"
 CURL_IMAGE="${CURL_IMAGE:-curlimages/curl:8.18.0}"
 
 # Renders and files of the checks (the cache of the images of promtool and Alloy tests); survives between runs.

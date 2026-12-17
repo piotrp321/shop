@@ -7,13 +7,20 @@
 # Environment (set by bootstrap.sh):
 #   K3S_VERSION  the k3s release to install, e.g. v1.36.6+k3s1 (at least v1.36: the chart needs image volumes)
 #   TLS_SAN      the address the API of k3s is reached by (added to its certificate), optional
+#   API_ALLOW_FROM  the addresses or networks (IPv4 or IPv6, CIDR; separated by spaces) that may reach the API of k3s
+#                (port 6443), optional. Empty: the port is closed to the internet, and kubectl works on the server
+#                (`ssh ... sudo k3s kubectl`) or through an SSH tunnel. Rules of 6443 for other sources are removed.
+# It runs through sudo, as an administrative user who logs in with an SSH key: afterwards sshd takes no password and no
+# login of root, so a run as root itself (nobody else could log in then) is refused.
 # The payload directory has argocd/ (the manifests of infra/k8s/argocd) and, optionally, sealed-secrets-key.yaml (the
 # backup of the key of the Sealed Secrets controller: a Secret or the List that the runbook's command prints; then the
 # certificate in the repository stays valid) and, when the repository has it, sealed-secrets.pem (that certificate: when the
 # controller's differs, the script stops before it applies the root application).
 #
-# Before any change it checks: root, Ubuntu 26.04, the k3s version, the payload. Then: packages, automatic security
-# updates, vm.max_map_count, the AppArmor profile runc (also for the runc of k3s), the firewall (ufw: SSH and the API of k3s), journald, k3s (with the kubelet config: image and log retention), Argo CD (the Helm controller of k3s installs
+# Before any change it checks: root, the administrative user and its SSH key, Ubuntu 26.04, the k3s version, the
+# addresses of API_ALLOW_FROM, the payload. Then: packages, automatic security updates, vm.max_map_count, the AppArmor
+# profile runc (also for the runc of k3s), the firewall (ufw: SSH, and the API of k3s only from API_ALLOW_FROM), sshd
+# (keys only, no root), journald, k3s (with the kubelet config: image and log retention), Argo CD (the Helm controller of k3s installs
 # the pinned chart), the key of Sealed Secrets (from the backup, when given), the Sealed Secrets controller (the same
 # Application the root adopts later), the certificate of the controller written to /var/lib/shop-bootstrap/ for
 # bootstrap.sh to copy to the repository, and the root application of Argo CD.
@@ -33,6 +40,17 @@ payload="${1:-}"
 # Checks before any change
 # ---------------------------------------------------------------------------------------------------------------
 [ "$(id -u)" -eq 0 ] || fail "must run as root (the user is $(id -un)); nothing was changed" 2
+
+# sshd will refuse root and passwords: the way in that stays is the user who ran this through sudo (bootstrap.sh connects
+# with BatchMode, so with a key, and runs sudo -n), and it must be there before anything is closed.
+admin_user="${SUDO_USER:-}"
+case "$admin_user" in
+  "" | root) fail "run it through sudo as an administrative user with an SSH key, not as root (sshd will refuse the login of root): create the user first (infra/k8s/README.md, 0.2); nothing was changed" 2 ;;
+esac
+admin_home="$(getent passwd "$admin_user" | cut -d: -f6)"
+if [ -z "$admin_home" ] || ! grep -Eqs '^([^#]*[[:space:]])?(ssh-|ecdsa-|sk-)' "$admin_home/.ssh/authorized_keys"; then
+  fail "the user $admin_user has no SSH key in ~/.ssh/authorized_keys (sshd will refuse passwords): add the key first; nothing was changed" 2
+fi
 
 os_release=/etc/os-release
 [ -r "$os_release" ] || fail "no $os_release: this is not Ubuntu 26.04; nothing was changed" 2
@@ -56,6 +74,20 @@ minor="${minor%%.*}"
 case "${TLS_SAN:-}" in
   *[!A-Za-z0-9.:-]*) fail "TLS_SAN '$TLS_SAN' is not a host name or an address; nothing was changed" 2 ;;
 esac
+
+api_allow_from="${API_ALLOW_FROM:-}"
+case "$api_allow_from" in
+  *[!0-9A-Fa-f.:/\ ]*) fail "API_ALLOW_FROM '$api_allow_from' is not a list of addresses or networks separated by spaces; nothing was changed" 2 ;;
+esac
+for source in $api_allow_from; do
+  case "$source" in
+    *[0-9A-Fa-f][.:]*[0-9A-Fa-f] | *[0-9A-Fa-f][.:]*[0-9A-Fa-f]/[0-9] | *[0-9A-Fa-f][.:]*[0-9A-Fa-f]/[0-9][0-9] | *::/[0-9] | *[0-9A-Fa-f][.:]*[0-9A-Fa-f]/1[0-2][0-9]) ;;
+    *) fail "API_ALLOW_FROM has '$source', which is not an address or a network (CIDR); nothing was changed" 2 ;;
+  esac
+  case "$source" in
+    */0 | */0[0-9] | /* | */*/*) fail "API_ALLOW_FROM has '$source': the API of k3s is not opened to every address; nothing was changed" 2 ;;
+  esac
+done
 
 for file in argocd/root.yaml argocd/apps/sealed-secrets.yaml argocd/install/argocd.yaml argocd/install/traefik.yaml; do
   [ -f "$payload/$file" ] || fail "the payload lacks $file; nothing was changed" 2
@@ -152,7 +184,7 @@ ln -sf /etc/apparmor.d/runc /etc/apparmor.d/disable/runc
 apparmor_parser -r /etc/apparmor.d/shop-runc
 
 # ---------------------------------------------------------------------------------------------------------------
-log "firewall: SSH and the API of k3s (ufw)"
+log "firewall: SSH, and the API of k3s only from API_ALLOW_FROM (ufw)"
 # ---------------------------------------------------------------------------------------------------------------
 # The port of the SSH session this runs in (22 when it is not run over SSH). Ports 80 and 443 are not here: the traffic to
 # Traefik is DNAT-ed past the INPUT chain, Cloudflare and the ipAllowList of the chart guard it (D6).
@@ -161,11 +193,55 @@ case "$ssh_port" in "" | *[!0-9]*) ssh_port=22 ;; esac
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow "$ssh_port/tcp"
-ufw allow 6443/tcp
+# The API of k3s (6443) is not open to the internet: nothing of the deployment connects to it from outside (Argo CD runs
+# in the cluster and pulls), so only the listed addresses of the administrators reach it. The rule of the previous
+# versions (every address) and the rules of sources no longer listed are removed; `ufw delete` of a missing rule is not an error.
+ufw delete allow 6443/tcp
+ufw show added | sed -n 's/^ufw allow from \([^ ]*\) to any port 6443 proto tcp$/\1/p' | while read -r source; do
+  case " $api_allow_from " in
+    *" $source "*) ;;
+    *) ufw delete allow from "$source" to any port 6443 proto tcp ;;
+  esac
+done
+for source in $api_allow_from; do
+  ufw allow from "$source" to any port 6443 proto tcp
+done
 # Pods and services of k3s reach the host (recommended by the k3s documentation for ufw).
 ufw allow from 10.42.0.0/16 to any
 ufw allow from 10.43.0.0/16 to any
 ufw --force enable
+
+# ---------------------------------------------------------------------------------------------------------------
+log "sshd: keys only, no login of root"
+# ---------------------------------------------------------------------------------------------------------------
+# The first value of an option wins in sshd, and the files of sshd_config.d are read in the order of their names before
+# the rest of sshd_config: 00- goes before what the image of the provider or cloud-init left there (50-cloud-init.conf may
+# say PasswordAuthentication yes). The new config is checked (sshd -t) and read back as sshd sees it (sshd -T) before sshd
+# reloads; a config that is wrong or without effect is taken back and sshd keeps running with the old one. Sessions that
+# are open stay open: check a new login in a second terminal before closing the one at hand.
+sshd_drop_in=/etc/ssh/sshd_config.d/00-shop.conf
+sshd_previous="$(mktemp)"
+if [ -f "$sshd_drop_in" ]; then cp "$sshd_drop_in" "$sshd_previous"; else rm -f "$sshd_previous"; fi
+restore_sshd() {
+  if [ -f "$sshd_previous" ]; then install -m 644 "$sshd_previous" "$sshd_drop_in"; else rm -f "$sshd_drop_in"; fi
+  rm -f "$sshd_previous"
+  fail "$1; the previous config of sshd is back and sshd was not reloaded"
+}
+write_if_different "$sshd_drop_in" 644 << 'EOF6'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+EOF6
+if [ "$written" = 1 ]; then
+  sshd -t || restore_sshd "sshd refuses its config with $sshd_drop_in"
+  effective="$(sshd -T)" || restore_sshd "sshd could not print its config"
+  for option in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" "pubkeyauthentication yes"; do
+    printf '%s\n' "$effective" | grep -qix "$option" || restore_sshd "sshd does not take '$option' from $sshd_drop_in (another file sets it first, or sshd_config does not include sshd_config.d)"
+  done
+  systemctl reload-or-restart ssh
+fi
+rm -f "$sshd_previous"
 
 # ---------------------------------------------------------------------------------------------------------------
 log "journald: the system logs keep at most 200 MB and seven days"

@@ -17,7 +17,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
 
 ## Decyzje użytkownika
 
-- Alerty: `OrderExpiryFailed`, zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
+- Alerty: `OrderExpiryFailed`, `CronJobFailed` (pozostałe CronJoby uruchamiane harmonogramem), zajęty dysk węzła powyżej 85%, brak sygnału z klastra przez 15 minut i `WorkloadNotReady`
   (Deploymenty i StatefulSety w `shop`, w tym Redis, niedostępne repliki albo brak workloadu przez 10 minut); nieudana
   migracja, odsetek 5xx API i pamięć Redisa: `docs/features/ops-guards/spec.md`; długa transakcja Postgresa i brak połączenia
   eksportera z gotowym Postgresem (`PostgresExporterDown`) oraz nieudany Job wersji poza `migrate` (`ReleaseJobFailed`) niżej. Alerty
@@ -111,6 +111,11 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     z warunkiem `Failed`, nowszy niż ostatni sukces tego CronJoba; po nieudanym podzie, po którym ponowienie się udało,
     alert nie odpala; jedna instancja alertu bez względu na liczbę nieudanych Jobów (agregacja bez `job_name`); gaśnie po
     następnym udanym Jobie;
+  - `CronJobFailed` (`warning`, grupa `shop-orders`): to samo dla pozostałych CronJobów uruchamianych harmonogramem
+    (`sitemap-generate`, `cart-purge-expired`, `transfers-purge`), jedna instancja na CronJob (etykieta `cronjob`).
+    Zdrowie tych CronJobów w Argo CD jest zawsze `Healthy` (nieudany przebieg nie blokuje wdrożenia,
+    `docs/features/deploy/spec.md`), więc awarię widać tylko tu; to samo dotyczy `order-expiry` i `OrderExpiryFailed`. Zawieszone CronJoby (`demo-data`, `reindex`, `load`)
+    uruchamia operator, a wynik podaje ich cel `make`;
   - `ReleaseJobFailed` (`warning`, grupa `shop-orders`): Job wersji `garage-init`, `keycloak-config`, `initialize` albo
     `purge-caches` (ta sama lista co Joby wersji w `jobs.yaml` poza `migrate`, który ma `MigrationJobFailed`) z warunkiem
     `Failed`: ponowienia wyczerpane albo przekroczony `activeDeadlineSeconds`, np. Job utknął na wywołaniu poza bazą, którego
@@ -251,7 +256,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   `WorkloadNotReady`, na czas prac z zapasem); po pracach sprawdza, że wyciszenie wygasło albo je usuwa.
 - **zgoda użytkownika**: scenariusz utraty serwera: nowy VPS, `bootstrap` z kopią klucza Sealed Secrets, wdrożenie
   i `generate` (dane demo odtwarza generator).
-- Eksploatacja: reakcja na `OrderExpiryFailed` (log Joba przez `status`, ponowienie Jobem z CronJoba).
+- Eksploatacja: reakcja na `OrderExpiryFailed` i `CronJobFailed` (log Joba przez `status`, ponowienie Jobem z CronJoba).
 
 ## Scenariusze błędów
 
@@ -259,6 +264,7 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 |---|---|
 | Serwer albo Alloy nie żyje | metryk brak, `ClusterSilent` po 15 min |
 | Dysk węzła zajęty w ponad 85% przez 10 min | `NodeDiskFull` |
+| Nieudany przebieg CronJoba `sitemap-generate`, `cart-purge-expired` albo `transfers-purge` bez późniejszego sukcesu | `CronJobFailed`; synchronizacja Argo CD trwa dalej |
 | Transakcja Postgresa otwarta ponad 60 min (zapytanie utknęło) | `PostgresTransactionTooLong` |
 | Redis, API albo inny workload `shop` niegotowy albo usunięty przez 10 min | `WorkloadNotReady` |
 | Gotowy Postgres bez połączenia z eksporterem przez 15 min (wszystkie połączenia zajęte, sekret `shop-exporter`) | `PostgresExporterDown` |
@@ -272,8 +278,8 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
 ## Kryteria akceptacji
 
 1. `make -C infra/k8s check` przechodzi z nowymi testami.
-2. `promtool test rules`: każdy z czterech alertów odpala w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty
-   `OrderExpiryFailed` milczy przy udanym ponowieniu i po powrocie do zdrowia; `WorkloadNotReady` odpala przy niedostępnej replice
+2. `promtool test rules`: każdy alert odpala w swoim scenariuszu i milczy, gdy wszystko jest zdrowe; alerty
+   `OrderExpiryFailed` i `CronJobFailed` milczą przy udanym ponowieniu i po powrocie do zdrowia; `WorkloadNotReady` odpala przy niedostępnej replice
    i brakującym workloadzie, a milczy przy krótkiej niedostępności, zeskalowaniu do zera i ciszy klastra; reguła ma
    `absent` dla każdego Deploymentu i StatefulSetu z renderu `prod`.
 3. Test filtrowania logów (O7): żadna podłożona wartość (hasło, token, JWT, nagłówek `Authorization`, ciasteczko,
@@ -300,8 +306,18 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   zatrzymać zbieranie (zmienić albo usunąć Alloy) i bez limitów przestrzeni zająć zasoby węzła. Istniejących Deploymentów
   kube-state-metrics ani DaemonSetu `monitoring-node-exporter` nie zmieni.
 - **Sieć klastra.** Usługi danych przyjmują połączenia tylko od podów ze swojej listy w
-  `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis sesji
-  (`REDIS_PASSWORD`) wymaga w klastrze własnego hasła. Elasticsearch
+  `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis ma
+  trzech użytkowników (ACL, definiowanych argumentami serwera w compose i chartcie): `api` (hasło `REDIS_API_PASSWORD`,
+  klucze `api:*`: limity i blokady API), `store` (`REDIS_STORE_PASSWORD`, klucze `session:*`, `login:*`,
+  `lock:refresh:*`, `login-rate:*`: sesje i limit logowań sklepu) i `default` (`REDIS_PASSWORD`: sonda i eksporter
+  metryk). `api` i `store` nie czytają ani nie zmieniają cudzych kluczy i nie mają komend administracyjnych ani
+  niebezpiecznych (`-@admin -@dangerous`: `KEYS`, `FLUSHALL`, `CONFIG`, `ACL`); pod API nie ma hasła sklepu, a pod
+  sklepu hasła API. Użytkownik aplikacji w RabbitMQ ma tag `management` zamiast `administrator` (hook `postStart`
+  StatefulSetu po każdym starcie): czyta kolejki i sondy, nie zarządza użytkownikami, vhostami ani uprawnieniami.
+  Garage ma dwa klucze: API (`GARAGE_ACCESS_KEY_ID`: odczyt i zapis wszystkich bucketów, właściciel tylko bucketów
+  transferów CSV, którym ustawia CORS) i imgproxy
+  (`IMGPROXY_GARAGE_ACCESS_KEY_ID`: tylko odczyt bucketu zdjęć produktów), więc przejęcie imgproxy nie daje zapisu
+  zdjęć ani dostępu do plików CSV i faktur. Elasticsearch
   wymaga uwierzytelnienia (konta `shop`, `exporter`, `elastic`), a pod spoza jego wierszy tabeli nie sięga portu 9200.
   Przełączenie polityki `public-entry` zamyka sklep na czas generowania danych (`docs/features/demo-scale/spec.md`).
 - **Zależności w ruchu.** Interfejs chartu `k8s-monitoring` zmienia się między głównymi wersjami (operator od 3.x,

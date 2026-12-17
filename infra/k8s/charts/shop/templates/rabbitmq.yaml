@@ -14,6 +14,22 @@ ports:
 volumeMounts:
   - name: data
     mountPath: /var/lib/rabbitmq
+# The broker creates the user of the applications as an administrator; the API needs AMQP and two reads of the management
+# API (the alarms, the queues), which the tag `management` gives. Once the broker listens, the hook takes the tag
+# `administrator` away, also from the user of a volume that had it (the same hook as in compose, less the vhost of the
+# tests). The operator administers the broker with rabbitmqctl in the pod.
+lifecycle:
+  postStart:
+    exec:
+      command:
+        - bash
+        - -ec
+        - |
+          tries=0
+          until (exec 3<>/dev/tcp/127.0.0.1/5672) 2>/dev/null; do
+            tries=$((tries + 1)); [ "$tries" -lt 300 ] || exit 1; sleep 1
+          done
+          rabbitmqctl -q set_user_tags "$RABBITMQ_DEFAULT_USER" management
 # A TCP probe of the AMQP listener, which the broker opens once it has booted. The Erlang CLI (rabbitmq-diagnostics) starts a
 # VM of its own: about 1 s of CPU a call, 0.3-0.4 of a core of the 8 vCPU at a probe every 5 s (the control run of 2026-12-03).
 readinessProbe:
