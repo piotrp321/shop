@@ -397,6 +397,15 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   analizuje), najpierw robi na niej `ANALYZE`; bez statystyk kolumn planer zgaduje selektywność złączeń i grupowań i potrafi
   łączyć miliony wierszy pętlami zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.
   Zapytanie kroku czyta tabelę tymczasową dopiero po jej `ANALYZE` (`StepsPlannerStatisticsTest`, kolejność zapytań, nie plan).
+- Ponowienie jednego kroku tym samym poleceniem `demo-data:*`, bez automatycznego wznawiania:
+  - bezpieczne zawsze, bo krok jest idempotentny: `order-numbers`, `categories`, `photos`, `analyze`, `invoices`,
+    `addresses`, `reviews`, `staff-access`, `accounts`, `ordering:read-models:rebuild`, `catalog:reindex` (alias
+    przełącza dopiero nowy, kompletny indeks) i `storefront:cache:purge-all`;
+  - bezpieczne po błędzie: `promotions` i `stock` to jedna transakcja, więc błąd nie zostawia nic. Po sukcesie
+    ponowienie kończy się błędem klucza, a dane się nie dublują;
+  - `products` i `orders`: każda część to osobna transakcja. Po przerwaniu zostają tylko kompletne części, ale
+    ponowienie kroku kończy się błędem klucza na pierwszej zapisanej części. Takie generowanie zaczyna się od nowa
+    (`bin/generate-demo`, reset `TRUNCATE`).
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
   osobnym poleceniem (skrypt nie zmienia Keycloaka, a weryfikacja go nie sprawdza) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
