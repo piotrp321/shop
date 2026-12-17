@@ -30,7 +30,7 @@ export function newCustomerEmail(label: string): string {
 export async function openRegistration(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("link", { name: "Zaloguj się" }).click();
-  await page.getByRole("link", { name: "Rejestracja" }).click();
+  await page.getByRole("link", { name: "Załóż konto" }).click();
 }
 
 /**
