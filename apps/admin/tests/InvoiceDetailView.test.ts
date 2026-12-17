@@ -512,6 +512,23 @@ describe("InvoiceDetailView", () => {
       expect(button().getAttribute("aria-disabled")).toBe("true");
     });
 
+    it("leaves „Wystaw korektę” on after a correction of the buyer, whose data the document does not show", async () => {
+      const shown = card();
+      await openCorrection(
+        card({
+          related: [
+            ...shown.related,
+            { invoiceId: "i2", kind: "correction", correctionKind: "buyer", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 0, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: "i1", returnSequence: null },
+          ],
+        }),
+      );
+
+      expect(inBody("[data-testid=buyer-correction-submit]")!.getAttribute("aria-disabled")).toBeNull();
+      mocks.post.mockResolvedValue({ data: card(), response: { status: 201 } });
+      await submit();
+      expect(mocks.post).toHaveBeenCalledTimes(1);
+    });
+
     it("sends no NIP for a private person", async () => {
       await openCorrection();
       inBody("[data-testid=buyer-type-person]")!.click();

@@ -13,7 +13,9 @@ import type { BuyerField, CorrectBuyerBody, CorrectionResult, Invoice } from "./
 /**
  * The correction of the buyer of an invoice (docs/features/invoicing/spec.md, F10): the billing details as in the
  * checkout, filled with the buyer of the document; „Wystaw korektę” is off until a field differs from the filled data
- * (the API refuses the unchanged buyer too, after the rules of the checkout). The API decides everything: the same NIP (or a person) gives a
+ * (the API refuses the unchanged buyer too, after the rules of the checkout). After a correction of the buyer of the
+ * document the current buyer is the one of that correction, so the window blocks nothing and the API says an unchanged
+ * buyer. The API decides everything: the same NIP (or a person) gives a
  * correction of the data, another NIP a correction to zero and a new invoice; its 422 is said at the fields. While the
  * correction is on the way the fields take no typing and the window cannot be dismissed. The view opens the window with
  * `start` and gets `done` with the result after a saved correction or a conflict, which close it.
@@ -54,7 +56,8 @@ function start(invoice: Invoice): void {
   form.street = buyer.street;
   form.postalCode = buyer.postalCode;
   form.city = buyer.city;
-  filled.value = JSON.stringify(body());
+  const corrected = invoice.related.some((document) => document.correctionKind === "buyer" && document.correctedInvoiceId === invoice.invoiceId);
+  filled.value = corrected ? "" : JSON.stringify(body());
   errors.value = {};
   message.value = null;
   sending.value = false;

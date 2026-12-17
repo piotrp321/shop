@@ -537,7 +537,7 @@ klockach co ekrany zamówień:
   odpowiedzi, błąd sieci i 5xx to „nieznany wynik”, po którym ponowienie KSeF nie czyta karty. Udane ponowienie
   i 409 czytają kartę ponownie;
 - korekta danych nabywcy to okno z polami danych do faktury, wypełnione nabywcą dokumentu (NIP tylko dla firmy).
-  „Wystaw korektę” jest nieaktywne, dopóki pola nie różnią się od wypełnionych. Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
+  „Wystaw korektę” jest nieaktywne, dopóki pola nie różnią się od wypełnionych; po korekcie danych nabywcy tej faktury okno niczego nie blokuje, bo bieżący nabywca pochodzi z korekty, a niezmienione dane odrzuca API. Na czas żądania pola są tylko do odczytu, a okna nie da się zamknąć; 422 pokazuje błędy przy polach z fokusem na
   pierwszym, nieznany wynik zostawia wpisane dane z komunikatem, 409 zamyka okno, mówi powód i czyta kartę ponownie,
   a sukces pokazuje kartę z odpowiedzi z nowymi dokumentami;
 - karta zamówienia ma sekcję „Faktury” (tylko z `finance.invoices.view`) z dokumentami zamówienia, czytanymi ponownie przy
