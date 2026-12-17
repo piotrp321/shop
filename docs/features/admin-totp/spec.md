@@ -1,8 +1,7 @@
 # TOTP panelu administracyjnego, zarządzanie w panelu i konta testowe
 
-Status: przyjęta przez właściciela (W1–W5, 2026-12-07), w implementacji (epik `epic/admin-totp`).
+Status: wdrożona (decyzje właściciela W1–W5, 2026-12-07).
 Audyt stanu obecnego i wyniki eksperymentu na Keycloak 26.8.2: `docs/reports/admin-totp-audit-2026-12-07.md`.
-Kolejność prac: `plan.md`.
 
 ## Cel
 

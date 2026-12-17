@@ -1,6 +1,6 @@
 # Metadane strony katalogu
 
-Status: zaakceptowana do realizacji (task `CATALOG-PAGE-METADATA`). Ryzyko: FAST.
+Status: wdrożona (task `CATALOG-PAGE-METADATA`). Ryzyko: FAST.
 
 ## Problem
 

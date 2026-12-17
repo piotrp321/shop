@@ -1,6 +1,6 @@
 # Pricing: ceny katalogowe (MVP)
 
-Status: zaakceptowana do realizacji. Punkt 5 MVP z `docs/vision.md`.
+Status: wdrożona. Punkt 5 MVP z `docs/vision.md`.
 
 ## Cel i zakres
 

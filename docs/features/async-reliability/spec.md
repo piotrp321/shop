@@ -12,7 +12,7 @@ Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.gith
 `infra/k8s`, `e2e/tests/staff-dashboard.spec.ts`, `docs/vision.md`, `docs/adr/observability.md`,
 `docs/features/payment/spec.md`, `docs/features/product-page/spec.md`, `docs/features/pricing/spec.md`,
 `docs/features/deploy/spec.md`, `docs/features/deploy-ops/spec.md`, `docs/features/admin-features/spec.md`,
-`docs/features/oncall/spec.md`, `docs/features/demo-data/spec.md`, `README.md`
+`docs/features/demo-data/spec.md`, `README.md`
 
 ## Cel i zakres
 
@@ -231,8 +231,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   wszystkie transporty z `messenger.yaml` poza `failed` (nowy transport bez workera kończy test błędem).
 - Każdy worker jest na listach skryptów i szablonów: oczekiwanie na rollout w Jobie `initialize`,
   listy podów i faza nieudanej migracji w teście dymnym, DSN Sentry api (`tests/test_sentry.py`), rejestr
-  workloadów `WorkloadNotReady` (z `shop.deployment`), lista workloadów wdrażanych hypercare
-  (`docs/features/oncall/spec.md`, K1–K3).
+  workloadów `WorkloadNotReady` (z `shop.deployment`).
 - `worker` relayuje outbox przed `events`. Transport Doctrine pobiera wiersz z blokadą (E6), więc przy kilku replikach
   albo przy wymianie wersji wiadomość obsługuje jeden proces.
 
@@ -241,9 +240,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Wszystkie workery (compose i chart) mają `--time-limit=86400 --memory-limit=192M`. 192 MB to 75% `memory_limit` PHP
   (256M), poniżej limitu kontenera każdego profilu. Worker sprawdza limity po każdej wiadomości i kończy się kodem 0
   (E3); compose (`restart: unless-stopped`) i Kubernetes uruchamiają go od nowa.
-- Limit czasu to doba, nie godzina: restart kontenera liczy się w `kube_pod_container_status_restarts_total`, a planowany
-  hypercare `/oncall` (`docs/features/oncall/spec.md`, K2) ma rekomendować rollback przy 3 restartach nowej wersji w workloadzie w oknie
-  do 24 h. Doba daje najwyżej jeden planowy restart w tym oknie.
+- Limit czasu to doba, nie godzina: restart kontenera liczy się w `kube_pod_container_status_restarts_total`, więc częstszy
+  planowy restart zaciemniałby tę metrykę. Doba daje najwyżej jeden planowy restart dziennie.
 - Sygnał zakończenia (SIGTERM przy wymianie poda) kończy worker po bieżącej wiadomości, jak dziś.
 
 ### W3. Ponowienia `events` i outboxa
@@ -539,6 +537,4 @@ z `failed`, ale niczego nie ponawia ani nie usuwa (tylko do odczytu). Webhooka p
   hardening); przy symulatorze bez znaczenia, przy prawdziwym operatorze do przeniesienia w PAYMENTS-REAL.
 - **Zawieszony worker** (pętla w handlerze, zawieszone połączenie) widać dopiero po 10 minutach wieku kolejki i nikt go
   nie restartuje automatycznie (liveness: OPS-GUARDS).
-- **Restarty z `--memory-limit`** będą się liczyć w K2 planowanego `/oncall`; wyciek, który restartuje worker częściej
-  niż co kilka godzin, da wtedy rekomendację rollbacku, co przy wycieku jest właściwym sygnałem.
 - **Wydajność transportów Doctrine przy docelowej skali** dalej niepotwierdzona testami obciążeniowymi (bez zmian).
