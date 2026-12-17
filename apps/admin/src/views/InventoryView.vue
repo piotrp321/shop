@@ -392,7 +392,7 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
               <span
                 v-if="row.sku !== ''"
                 data-testid="variant-sku"
-                class="block text-xs text-muted-foreground"
+                class="block text-xs text-muted-foreground wrap-anywhere"
               >SKU: {{ row.sku }}</span>
             </div>
             <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">

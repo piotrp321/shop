@@ -719,7 +719,7 @@ async function clearFilters() {
                   data-testid="product-price"
                   class="font-semibold whitespace-nowrap tabular-nums"
                 >{{ row.price ? formatMoneyRange(row.price.from, row.price.to, "PLN") : "—" }}</span>
-                <span class="text-xs text-muted-foreground">Kod: <span data-testid="product-code">{{ row.code }}</span></span>
+                <span class="min-w-0 text-xs text-muted-foreground wrap-anywhere">Kod: <span data-testid="product-code">{{ row.code }}</span></span>
               </div>
               <RowActions
                 :name="row.name"
