@@ -58,7 +58,7 @@ describe("AppTopbar: search", () => {
 
     const input = topbar.get("form[role=search] input[type=search]");
     expect(input.attributes("aria-label") ?? topbar.get(`label[for='${input.attributes("id")}']`).text()).toBe("Szukaj produktu");
-    expect(input.attributes("placeholder")).toBe("Szukaj…");
+    expect(input.attributes("placeholder")).toBe("Szukaj produktu…");
   });
 
   it("goes to the product list with the trimmed phrase of 2 to 100 characters", async () => {
@@ -197,6 +197,7 @@ describe("AppTopbar: store link, menu button and account", () => {
     expect(menu?.textContent).toContain("Twoje role");
     expect(menu?.textContent).toContain("Magazyn");
     expect(menu?.textContent).toContain("Obsługa klienta");
+    expect(document.body.textContent).not.toContain("Witaj ponownie");
   });
 
   it("shows one role without „+N” and the superadministrator by that name", async () => {

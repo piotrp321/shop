@@ -1302,8 +1302,9 @@ function CheckoutContent({
             : "Część pozycji w koszyku nie może zostać kupiona. Usuń albo popraw oznaczone pozycje."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {/* An empty cart has nothing to fix: back to the shop, as the empty cart says; lines to fix: the cart. */}
           <Button asChild>
-            <Link href="/cart">Przejdź do koszyka</Link>
+            {cart.lines.length === 0 ? <Link href="/">Wróć do sklepu</Link> : <Link href="/cart">Przejdź do koszyka</Link>}
           </Button>
           {cart.lines.length === 0 && pendingOrderNumber !== null ? (
             <Button asChild variant="outline">

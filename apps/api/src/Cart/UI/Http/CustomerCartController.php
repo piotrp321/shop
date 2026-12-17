@@ -89,7 +89,7 @@ final readonly class CustomerCartController
         operationId: 'addCustomerCartItem',
         summary: 'Add a variant of a product to the cart of the customer',
         description: 'Adds a line, or adds the units to the line of the variant; the first change creates the cart. The variant must '
-            .'have a current price and enough available units (the number of units is never told); the cart holds at most 50 variants '
+            .'have a current price and enough available units (above them the 409 `detail` tells the available units as the limit); the cart holds at most 50 variants '
             .'and 99 units of one. Nothing is reserved.',
         tags: ['Cart'],
         responses: [

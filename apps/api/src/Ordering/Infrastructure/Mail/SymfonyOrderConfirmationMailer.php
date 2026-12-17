@@ -14,7 +14,7 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 /**
- * Sends the confirmation as a plain-text email through the mail transport (SMTP, `MAILER_DSN`). The mailer has no
+ * Sends the confirmation as a plain-text email with its HTML layout (OrderMailHtml) through the mail transport (SMTP, `MAILER_DSN`). The mailer has no
  * message bus (`framework.mailer.message_bus: false`), so send() returns only after the transport accepted the mail,
  * and a transport failure is thrown to the caller (TransportExceptionInterface).
  */
@@ -24,6 +24,7 @@ final readonly class SymfonyOrderConfirmationMailer implements OrderConfirmation
         private MailerInterface $mailer,
         private OrderConfirmationText $text,
         private OrderStatusLink $link,
+        private OrderMailHtml $html,
         #[Autowire('%env(MAILER_FROM)%')]
         private string $from,
     ) {
@@ -31,12 +32,15 @@ final readonly class SymfonyOrderConfirmationMailer implements OrderConfirmation
 
     public function send(OrderView $order): void
     {
+        $subject = $this->text->subject($order);
+        $body = $this->text->body($order);
         $this->mailer->send(
             (new Email())
                 ->from(Address::create($this->from))
                 ->to($order->email)
-                ->subject($this->text->subject($order))
-                ->text($this->text->body($order).$this->link->paragraph($order)),
+                ->subject($subject)
+                ->text($body.$this->link->paragraph($order))
+                ->html($this->html->render($subject, $body, $this->link->of($order))),
         );
     }
 }

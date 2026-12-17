@@ -410,7 +410,7 @@ final class Cart
     {
         match ($offer->purchasability($quantity)) {
             Purchasability::NoPrice, Purchasability::OutOfStock => throw new ProductNotPurchasable(),
-            Purchasability::InsufficientStock => throw new InsufficientStock(),
+            Purchasability::InsufficientStock => throw new InsufficientStock($offer->available),
             Purchasability::Purchasable => null,
         };
     }

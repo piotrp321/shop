@@ -349,7 +349,7 @@ async function start(): Promise<void> {
             data-testid="import-close"
             @click="open = false"
           >
-            {{ sending ? "Przerwij" : "Anuluj" }}
+            {{ sending ? "Przerwij" : "Wróć" }}
           </Button>
           <Button
             type="submit"

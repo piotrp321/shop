@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Add a variant of a product to the cart of the customer
-         * @description Adds a line, or adds the units to the line of the variant; the first change creates the cart. The variant must have a current price and enough available units (the number of units is never told); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
+         * @description Adds a line, or adds the units to the line of the variant; the first change creates the cart. The variant must have a current price and enough available units (above them the 409 `detail` tells the available units as the limit); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
          */
         post: operations["addCustomerCartItem"];
         delete?: never;
@@ -179,7 +179,7 @@ export interface paths {
         put?: never;
         /**
          * Add a variant of a product to a guest cart
-         * @description Adds a line, or adds the units to the line of the variant. The variant must have a current price and enough available units (the number of units is never told); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
+         * @description Adds a line, or adds the units to the line of the variant. The variant must have a current price and enough available units (above them the 409 `detail` tells the available units as the limit); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.
          */
         post: operations["addGuestCartItem"];
         delete?: never;

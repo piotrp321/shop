@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 // and in cards, then the listing.
 
 // The featured categories of the demo content (apps/api/fixtures/content.yaml), in their order.
-const DEPARTMENTS = ["Bieganie", "Rower", "Turystyka", "Sporty zimowe", "Fitness", "Sporty wodne", "Sporty drużynowe"];
+const DEPARTMENTS = ["Bieganie", "Fitness", "Rower", "Sporty drużynowe", "Sporty wodne", "Sporty zimowe", "Turystyka"];
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1440, height: 900 };
 const HERO_TITLE = "Ruszaj w góry z lekkim plecakiem";

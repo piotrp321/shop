@@ -14,6 +14,7 @@ use App\Ordering\Application\PaymentReceivedText;
 use App\Ordering\Application\ReturnReceivedText;
 use App\Ordering\Application\ReturnRequestText;
 use App\Ordering\Domain\OrderPaid;
+use App\Ordering\Infrastructure\Mail\OrderMailHtml;
 use App\Ordering\Infrastructure\Mail\SymfonyOrderStatusMailer;
 use App\Tests\Integration\Ordering\Mail\MailpitInbox;
 use App\Tests\Integration\Ordering\Mail\WaitingOrderStatusMailer;
@@ -108,9 +109,11 @@ final class SendOrderEmailsConcurrencyTest extends KernelTestCase
             \assert($mailer instanceof MailerInterface);
             $from = $_SERVER['MAILER_FROM'] ?? $_ENV['MAILER_FROM'] ?? getenv('MAILER_FROM');
             \assert(\is_string($from));
+            $html = $container->get(OrderMailHtml::class);
+            \assert($html instanceof OrderMailHtml);
             $other = $flags.'/'.(1 - $index);
             $container->set(SymfonyOrderStatusMailer::class, new WaitingOrderStatusMailer(
-                new SymfonyOrderStatusMailer($mailer, new PaymentReceivedText(), new OrderCancelledText(), new OrderCancelledByStaffText(), new OrderShippedText(), new ReturnReceivedText(), new ReturnRequestText(), new AccessLinkText(), new OrderStatusLink('http://localhost:3000'), $from),
+                new SymfonyOrderStatusMailer($mailer, new PaymentReceivedText(), new OrderCancelledText(), new OrderCancelledByStaffText(), new OrderShippedText(), new ReturnReceivedText(), new ReturnRequestText(), new AccessLinkText(), new OrderStatusLink('http://localhost:3000'), $html, $from),
                 static fn (): bool => is_file($other),
                 self::OVERLAP_TIMEOUT_SECONDS,
             ));

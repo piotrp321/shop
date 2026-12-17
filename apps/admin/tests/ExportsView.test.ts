@@ -116,7 +116,7 @@ describe("ExportsView", () => {
     serve([
       job("e-1"),
       job("e-2", { type: "orders", status: "failed", filterLabels: [], error: "Eksport przerwany.", rows: 0, size: 512 }),
-      job("e-3", { type: "stock", status: "pending", filterLabels: ["Poziom: Niski", "Kategoria: Sport"] }),
+      job("e-3", { type: "stock", status: "pending", filterLabels: ["Szukaj: 2026-12-11", "Kod: SKU-2026-01-02", "Od: 2026-12-11", "Do: 2026-12-17", "Złożone od: 2026-12-01", "Złożone do: 2026-12-05"] }),
     ]);
     wrapper = await mountView();
 
@@ -125,7 +125,7 @@ describe("ExportsView", () => {
     expect(rows[0]!.get("[data-testid=export-author]").text()).toBe("Anna Nowak");
     expect(rows[0]!.get("[data-testid=export-created]").text()).toBe(`${formatDate("2026-12-07T14:30:00+00:00")}${formatTime("2026-12-07T14:30:00+00:00")}`);
     expect(rows[0]!.get("[data-testid=export-file-name]").text()).toBe("produkty-2026-12-07-1530.csv");
-    expect(rows.map((row) => row.get("[data-testid=export-filters]").text())).toEqual(["Status: Opublikowany", "Bez filtrów", "Poziom: Niski, Kategoria: Sport"]);
+    expect(rows.map((row) => row.get("[data-testid=export-filters]").text())).toEqual(["Status: Opublikowany", "Bez filtrów", "Szukaj: 2026-12-11, Kod: SKU-2026-01-02, Od: 11.12.2026, Do: 17.12.2026, Złożone od: 01.12.2026, Złożone do: 05.12.2026"]);
     expect(rows.map((row) => row.get("[data-testid=export-status]").text())).toEqual(["Gotowy", "Błąd", "W kolejce"]);
     expect(rows[1]!.get("[data-testid=export-error]").text()).toBe("Eksport przerwany.");
     expect(flat(rows[0]!.get("[data-testid=export-rows]").text().replaceAll(" ", " "))).toBe("12 345");

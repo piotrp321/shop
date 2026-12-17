@@ -360,6 +360,26 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
         self::assertSame(['role' => ['id' => $id, 'name' => 'Zmiana nocna']], $this->rows('items')[0]['after']);
     }
 
+    public function testAMemberWhoseAccountIsGoneFromKeycloakIsNeitherCountedNorListed(): void
+    {
+        $id = $this->createRole('Zmiana nocna', [P::ORDERS_VIEW]);
+        foreach ([self::ANNA, self::OLGA] as $staffId) {
+            $this->send('POST', '/api/v1/admin/roles/'.$id.'/members', ['staffId' => $staffId]);
+            self::assertResponseStatusCodeSame(200);
+        }
+        $directory = self::getContainer()->get(InMemoryStaffDirectory::class);
+        self::assertInstanceOf(InMemoryStaffDirectory::class, $directory);
+        $directory->remove(self::OLGA);
+
+        $this->send('GET', '/api/v1/admin/roles/'.$id.'/members');
+        self::assertSame(['anna'], array_column($this->rows('items'), 'username'));
+        self::assertSame(1, $this->json()['total']);
+        $this->send('GET', '/api/v1/admin/roles/'.$id);
+        self::assertSame(1, $this->json()['memberCount'], 'the role counts the people its list shows');
+        $this->send('GET', '/api/v1/admin/roles');
+        self::assertSame([1], array_column(array_filter($this->rows('items'), static fn (array $role): bool => $role['id'] === $id), 'memberCount'));
+    }
+
     public function testTheHistoryIsPagedWithACursor(): void
     {
         $id = $this->createRole('Zmiana', [P::ORDERS_VIEW]);

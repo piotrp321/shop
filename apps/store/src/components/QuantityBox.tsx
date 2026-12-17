@@ -7,7 +7,7 @@ const BOX =
 const STEP =
   "grid h-full w-8 place-items-center rounded-full text-soft-foreground transition-colors hover:bg-muted hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:text-border";
 const NUMBER =
-  "w-8 appearance-none bg-transparent p-0 text-center text-sm font-semibold tabular-nums text-foreground [appearance:textfield] aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+  "h-full w-8 appearance-none bg-transparent p-0 text-center text-sm font-semibold tabular-nums text-foreground [appearance:textfield] aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 /**
  * The small quantity box of the template (`.qty.qty--sm`): a pill with steppers around the number. The owner keeps

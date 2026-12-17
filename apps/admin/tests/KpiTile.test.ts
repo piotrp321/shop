@@ -77,12 +77,12 @@ describe("KpiTile", () => {
     expect(tile.get("[data-testid=kpi-footer]").text()).toBe("Uzupełnij zdjęcia w formularzu produktu");
   });
 
-  it("marks an estimated value with „ok.” read as an estimate, and an exact one with nothing", async () => {
+  it("marks an estimated value with „≈” and „szacunek” read as an estimate, and an exact one with nothing", async () => {
     const tile = await mountTile({ estimated: true });
 
-    expect(tile.get("[data-testid=kpi-estimated]").text()).toBe("ok.");
+    expect(tile.get("[data-testid=kpi-estimated]").text()).toBe("≈");
     expect(tile.get("[data-testid=kpi-estimated]").attributes("title")).toBe("około");
-    expect(tile.get("[data-testid=kpi-value]").text()).toBe("ok. 412");
+    expect(tile.get("[data-testid=kpi-value]").text()).toBe("≈ 412 szacunek");
     await tile.setProps({ estimated: false });
     expect(tile.find("[data-testid=kpi-estimated]").exists()).toBe(false);
   });

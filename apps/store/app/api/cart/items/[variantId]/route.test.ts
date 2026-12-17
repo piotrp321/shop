@@ -125,7 +125,7 @@ describe("PATCH /api/cart/items/[variantId]", () => {
   });
 
   it.each([
-    [409, "Nie mamy tylu sztuk tego produktu."],
+    [409, "Możesz kupić najwyżej 3 szt. tego produktu."],
     [422, "Quantity must be between 1 and 99."],
   ])("passes %s through with the detail of the API", async (status, detail) => {
     setup.answer("PUT", GUEST_LINE, () => problem(status, detail));

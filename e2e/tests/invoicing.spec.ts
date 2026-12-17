@@ -90,7 +90,7 @@ test("a company invoice reaches the buyer by e-mail and in the account, a partia
     await test.step("the panel ships the order, which issues the invoice", async () => {
       await openOrderList(admin);
       await openOrderDetail(admin, number);
-      await expect(admin.getByTestId("status")).toHaveText("Opłacone");
+      await expect(admin.getByTestId("status")).toHaveText("Do wysłania");
       await admin.getByTestId("action-ship").click();
       await confirmWithNote(admin, "E2E: wysyłka z fakturą");
       await expect(admin.getByTestId("status")).toHaveText("Wysłane");

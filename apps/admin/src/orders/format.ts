@@ -20,7 +20,7 @@ export const STATUS_TEXT: Record<StatusVariant, string> = {
 
 const statusLabels: Record<OrderStatus, { label: string; variant: StatusVariant }> = {
   new: { label: "Czeka na płatność", variant: "warning" },
-  paid: { label: "Opłacone", variant: "info" },
+  paid: { label: "Do wysłania", variant: "info" },
   shipped: { label: "Wysłane", variant: "success" },
   delivered: { label: "Dostarczone", variant: "info" },
   cancelled: { label: "Anulowane", variant: "danger" },

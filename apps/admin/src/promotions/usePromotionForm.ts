@@ -86,6 +86,7 @@ export const MODIFIED_MESSAGE = "Promocja została w międzyczasie zmieniona. Tw
 /** The same after an action that shows the promotion again („Zakończ teraz”, „Usuń”). */
 export const MODIFIED_RELOADED_MESSAGE = "Promocja została w międzyczasie zmieniona – pokazujemy jej aktualny stan.";
 const MISSING_END = "Podaj koniec promocji.";
+const MISSING_NAME = "Podaj nazwę promocji.";
 const MISSING_START = "Podaj początek promocji albo wybierz „od teraz”.";
 const IMPOSSIBLE_TIME = "Ta godzina nie istnieje w czasie polskim (zmiana czasu) albo data jest niepoprawna.";
 const PERCENT_NOT_WHOLE = "Podaj procent jako liczbę całkowitą.";
@@ -449,8 +450,13 @@ export function usePromotionForm(options: PromotionFormOptions) {
    */
   function buildBody(typed: PromotionFormData, current: PromotionView | null, report: Report | null): Body | null {
     const endsAt = moment(typed, current, "endsAt", MISSING_END, report);
+    // An empty name is marked with the other fields (the API judges the rest of it); comparisons (`report` null) skip it.
+    const nameMissing = report !== null && typed.name.trim() === "";
+    if (nameMissing) {
+      report("name", MISSING_NAME);
+    }
     if (current !== null && current.status === "active") {
-      return endsAt === null
+      return endsAt === null || nameMissing
         ? null
         : {
             name: typed.name,
@@ -468,7 +474,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
             combinesWithFreeDelivery: current.combinesWithFreeDelivery,
           };
     }
-    let valid = endsAt !== null;
+    let valid = endsAt !== null && !nameMissing;
 
     let benefitValue: number | null = null;
     if (typed.benefitKind === "percent") {

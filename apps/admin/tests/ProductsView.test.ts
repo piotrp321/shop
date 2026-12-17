@@ -113,6 +113,17 @@ const IMAGE = {
   variants: { webp: [{ width: 96, url: "https://img.test/buty-96.webp" }] },
 };
 
+function phoneScreen() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 639.98px)",
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+  }));
+}
+
 describe("ProductsView", () => {
   let wrapper: Mounted | undefined;
 
@@ -319,6 +330,19 @@ describe("ProductsView", () => {
   });
 
   describe("the rows", () => {
+    it("shows a card per product with the name, the status, the availability, the price and the actions below 640 px, without the table", async () => {
+      phoneScreen();
+      serve({ "": { items: [item("Buty", { status: "published", purchasable: true, price: { from: 19900, to: 19900 } })], next: null } });
+      wrapper = await mountView();
+
+      expect(wrapper.find("table").exists()).toBe(false);
+      const card = wrapper.get("li[data-testid=product-row]");
+      expect(["product-link", "product-status", "product-availability"].map((id) => card.get(`[data-testid=${id}]`).text())).toEqual(["Buty", "Opublikowany", "Dostępny"]);
+      expect(card.get("[data-testid=product-price]").text()).toMatch(/^199,00\szł$/);
+      expect(card.findAll("a").map((link) => link.attributes("aria-label")).filter(Boolean)).toContain("Edytuj: Buty");
+      vi.unstubAllGlobals();
+    });
+
     it("shows a row per product with the thumbnail, the linked name, the brand, the code, the category, the availability, the price, the variants, the rating, the status and the dates", async () => {
       serve({
         "": {
@@ -433,7 +457,7 @@ describe("ProductsView", () => {
       expect(main.get("[data-testid=line-category]").text()).toBe("Kategoria: Sport");
       expect(main.get("[data-testid=line-category]").classes()).toContain("xl:hidden");
       expect(main.get("[data-testid=line-updated]").text()).toBe("Ostatnia zmiana: 01.11.2026, 13:30:00");
-      expect(main.get("[data-testid=line-updated]").classes()).toContain("xl:hidden");
+      expect(main.get("[data-testid=line-updated]").classes()).toContain("2xl:hidden");
       expect(main.get("[data-testid=line-code]").text()).toBe("Kod: P-1");
       expect(main.get("[data-testid=line-code]").classes()).toContain("min-[900px]:hidden");
       const heads = wrapper.findAll("th");
@@ -452,7 +476,8 @@ describe("ProductsView", () => {
       ]);
       expect(heads[1]!.classes()).toContain("min-[900px]:table-cell");
       expect(heads[2]!.classes()).toContain("xl:table-cell");
-      expect(heads[9]!.classes()).toContain("xl:table-cell");
+      expect(heads[9]!.classes()).toContain("2xl:table-cell");
+      expect(heads[10]!.classes()).toEqual(expect.arrayContaining(["sticky", "right-0"]));
     });
 
     it("scrolls in a region named by the list", async () => {

@@ -77,7 +77,7 @@ Decyzje użytkownika:
 | Status | Etykieta (panel i sklep) |
 |---|---|
 | `new` | Czeka na płatność |
-| `paid` | Opłacone |
+| `paid` | Opłacone (sklep); w panelu „Do wysłania”, bo obok stoi stan płatności „Opłacone” |
 | `shipped` | Wysłane |
 | `delivered` | Dostarczone |
 | `cancelled` | Anulowane |

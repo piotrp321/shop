@@ -123,7 +123,7 @@ describe("ProductDetailsView", () => {
       render(<ProductDetailsView details={SHOES_DETAILS} offer={SHOES} reviews={makeReviews()} />);
       // The gallery is a group too; the choices are the groups with a legend.
       expect(screen.getAllByRole("group").flatMap((group) => group.querySelector("legend")?.textContent ?? [])).toEqual(["Kolor", "Rozmiar"]);
-      expect((screen.getByRole("button", { name: "Do koszyka" }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole("button", { name: "Do koszyka" }) as HTMLButtonElement).getAttribute("aria-disabled")).toBe("true");
       expect(screen.getByTestId("price").textContent).toBe("od 300,00\u00a0zł");
     });
 

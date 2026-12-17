@@ -31,7 +31,7 @@ describe("OrderTimeline", () => {
 
     expect(wrapper.find("ol").exists()).toBe(true);
     const rows = wrapper.findAll("li[data-testid=history-row]");
-    expect(rows.map((row) => row.get("[data-testid=history-change]").text())).toEqual(["Czeka na płatność", "Czeka na płatność → Opłacone", "Opłacone → Wysłane"]);
+    expect(rows.map((row) => row.get("[data-testid=history-change]").text())).toEqual(["Czeka na płatność", "Czeka na płatność → Do wysłania", "Do wysłania → Wysłane"]);
   });
 
   it("shows the time in a <time> element with the machine-readable moment, in Polish time", () => {
@@ -47,7 +47,7 @@ describe("OrderTimeline", () => {
     const wrapper = mount(OrderTimeline, { props: { timeline: [change({ from: "paid", to: "cancelled" })] } });
 
     const badges = wrapper.get("[data-testid=history-change]").findAll("[data-slot=badge]");
-    expect(badges.map((badge) => badge.text())).toEqual(["Opłacone", "Anulowane"]);
+    expect(badges.map((badge) => badge.text())).toEqual(["Do wysłania", "Anulowane"]);
     expect(badges[0]!.classes().join(" ")).toContain("text-status-info");
     expect(badges[1]!.classes().join(" ")).toContain("text-status-danger");
   });

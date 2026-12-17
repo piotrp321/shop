@@ -47,7 +47,7 @@ test("a customer pays an order and finds it in the history, warehouse ships it i
   try {
     await openOrderList(panel.page);
     await openOrderDetail(panel.page, number);
-    await expect(panel.page.getByTestId("status")).toHaveText("Opłacone");
+    await expect(panel.page.getByTestId("status")).toHaveText("Do wysłania");
     await expect(panel.page.getByTestId("action-cancel"), "warehouse cannot cancel").toHaveCount(0);
     await panel.page.getByTestId("action-ship").click();
     await confirmWithNote(panel.page, "E2E: paczka u kuriera");
@@ -59,7 +59,7 @@ test("a customer pays an order and finds it in the history, warehouse ships it i
     await expect(panel.page.getByTestId("shipment")).toHaveCount(0);
     await expect(panel.page.getByTestId("change-tracking-number")).toHaveText("Dodaj numer przesyłki");
     const lastChange = panel.page.getByTestId("history-row").last();
-    await expect(lastChange.getByTestId("history-change")).toHaveText("Opłacone → Wysłane");
+    await expect(lastChange.getByTestId("history-change")).toHaveText("Do wysłania → Wysłane");
     await expect(lastChange.getByTestId("history-actor")).toHaveText(staff.warehouse.username);
     await expect(lastChange.getByTestId("history-note")).toHaveText("E2E: paczka u kuriera");
   } finally {
@@ -96,7 +96,7 @@ test("support cancels a customer's paid order with a note, the panel shows the r
     const { page: admin } = panel;
     await openOrderList(admin);
     await openOrderDetail(admin, number);
-    await expect(admin.getByTestId("status")).toHaveText("Opłacone");
+    await expect(admin.getByTestId("status")).toHaveText("Do wysłania");
     await expect(admin.getByTestId("action-ship"), "support cannot ship").toHaveCount(0);
     await expect(admin.getByTestId("refund"), "a paid order has no refund").toHaveCount(0);
 
@@ -108,7 +108,7 @@ test("support cancels a customer's paid order with a note, the panel shows the r
 
     await expect(admin.getByTestId("status")).toHaveText("Anulowane");
     const lastChange = admin.getByTestId("history-row").last();
-    await expect(lastChange.getByTestId("history-change")).toHaveText("Opłacone → Anulowane");
+    await expect(lastChange.getByTestId("history-change")).toHaveText("Do wysłania → Anulowane");
     await expect(lastChange.getByTestId("history-actor")).toHaveText(staff.support.username);
     await expect(lastChange.getByTestId("history-note")).toHaveText("E2E: klient zrezygnował");
     await expect(admin.getByTestId("cancelled-at")).toContainText("Anulowane przez pracownika");

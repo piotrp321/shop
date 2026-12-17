@@ -481,11 +481,12 @@ describe("CheckoutPage content", () => {
     expect(field("Imię i nazwisko").value).toBe("");
   });
 
-  it("shows an empty cart with a link to the cart instead of the form", async () => {
+  it("shows an empty cart with a link back to the shop instead of the form", async () => {
     await renderCheckout(cart(0, []));
 
     expect(screen.getByText("Twój koszyk jest pusty.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Przejdź do koszyka" }).getAttribute("href")).toBe("/cart");
+    expect(screen.getByRole("link", { name: "Wróć do sklepu" }).getAttribute("href")).toBe("/");
+    expect(screen.queryByRole("link", { name: "Przejdź do koszyka" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Zamawiam z obowiązkiem zapłaty" })).toBeNull();
     expect(screen.queryByLabelText("Telefon")).toBeNull();
   });
@@ -676,7 +677,7 @@ describe("CheckoutPage placing the order", () => {
     expect(vi.mocked(placeOrder).mock.calls.map((call) => call[1])).toEqual([used, used]);
   });
 
-  it("on a 409 that empties the cart shows the detail and the message of the summary instead of the form, with one link to the cart", async () => {
+  it("on a 409 that empties the cart shows the detail and the message of the summary instead of the form, with one link back to the shop", async () => {
     await renderCheckout();
     fillGuestForm();
     vi.mocked(loadCart).mockResolvedValue({ status: "ok", data: cart(0, []) });
@@ -685,7 +686,8 @@ describe("CheckoutPage placing the order", () => {
     expect(screen.getByRole("alert").textContent).toBe("Koszyk jest pusty.");
     expect(screen.getByText("Twój koszyk jest pusty.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Zamawiam z obowiązkiem zapłaty" })).toBeNull();
-    expect(screen.getAllByRole("link", { name: /koszyka/ })).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: /koszyka/ })).toHaveLength(0);
+    expect(screen.getAllByRole("link", { name: "Wróć do sklepu" })).toHaveLength(1);
     expect(announced).toEqual([0]);
   });
 
@@ -1363,7 +1365,7 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
     expect(alert().querySelector("ul")).toBeNull();
   });
 
-  it("shows the empty cart instead of the form, with the changes and one link to the cart", async () => {
+  it("shows the empty cart instead of the form, with the changes and one link back to the shop", async () => {
     const release = await refuseHeld("cart_changed");
     await release({ status: "ok", data: cart(0, []) });
 
@@ -1371,7 +1373,8 @@ describe("CheckoutPage after a 409 of a changed cart or total (#852)", () => {
     expect(items()).toEqual(["Buty trailowe, czarne, 42: usunięto z koszyka"]);
     expect(screen.getByText("Twój koszyk jest pusty.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Zamawiam z obowiązkiem zapłaty" })).toBeNull();
-    expect(screen.getAllByRole("link", { name: /koszyka/ })).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: /koszyka/ })).toHaveLength(0);
+    expect(screen.getAllByRole("link", { name: "Wróć do sklepu" })).toHaveLength(1);
     expect(status()).toBe("");
   });
 

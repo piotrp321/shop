@@ -58,6 +58,14 @@ final class InMemoryStaffDirectory implements StaffAccounts, LoginPolicy
     }
 
     /**
+     * The account deleted in Keycloak (its assignments in the database stay).
+     */
+    public function remove(string $id): void
+    {
+        unset(self::$accounts[$id]);
+    }
+
+    /**
      * The calls named so (e.g. `endAllSessions`, `requireTotp`, `*` for any), from the given one on, fail like an
      * unreachable Keycloak, or with the given failure.
      */

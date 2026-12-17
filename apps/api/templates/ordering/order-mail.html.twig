@@ -1,0 +1,35 @@
+{#- The HTML part of the e-mails of an order (OrderMailHtml): inline styles only, as mail clients drop <style>; the
+    colours and the shapes of the store (ink #142038, blue #2453c4, page #f6f7f9, card radius 24 px, button 8 px). -#}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f6f7f9;color:#142038;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+<tr><td style="padding:0 0 20px;font-size:22px;font-weight:700;letter-spacing:-0.02em;">
+<span style="display:inline-block;width:28px;height:28px;margin-right:10px;vertical-align:-6px;border-radius:8px;background:#2453c4;"></span>Worf
+</td></tr>
+<tr><td style="padding:32px;background:#ffffff;border-radius:24px;border:1px solid #e3e6eb;">
+{% for block in blocks %}
+{% if block.list %}
+<ul style="margin:0 0 16px;padding-left:20px;">
+{% for line in block.lines %}<li>{{ line }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p style="margin:0 0 16px;">{% for line in block.lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+{% endif %}
+{% endfor %}
+<p style="margin:24px 0 0;"><a href="{{ link }}" style="display:inline-block;padding:12px 24px;border-radius:8px;background:#2453c4;color:#ffffff;font-weight:600;text-decoration:none;">Zobacz zamówienie</a></p>
+</td></tr>
+<tr><td style="padding:20px 8px 0;font-size:13px;color:#5f6675;">Wiadomość dotyczy Twojego zamówienia w sklepie Worf.</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

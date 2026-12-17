@@ -111,7 +111,7 @@ function panelGet(cls, path) {
 }
 
 // The step of the cart that raises the quantity from 1 to 2 gets 409 from the API for a variant that has fewer than 2 units available (the cart answers
-// `Nie mamy tylu sztuk tego produktu.`; measured: 5 of 5 variants with 1 unit, none of 159 with 2 or more), so the scenario takes only the variants with at least
+// `Możesz kupić najwyżej N szt. tego produktu.`; measured: 5 of 5 variants with 1 unit, none of 159 with 2 or more), so the scenario takes only the variants with at least
 // 2 available units, read from the admin stock list of their products (the public API never tells the units). The 409 of the earlier measurement were that.
 export function setup() {
   // The shop side needs the variants that can be bought; the panel does not (and a run without a shop reads nothing).

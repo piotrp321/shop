@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import NotificationBell from "@/notifications/NotificationBell.vue";
-import { countLabel, notificationTarget, notificationText, POLL_INTERVAL_MS } from "@/notifications/notifications";
+import { countLabel, notificationTarget, notificationText, POLL_INTERVAL_MS, relativeTime } from "@/notifications/notifications";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("@/api/client", () => ({ getApiClient: () => api }));
@@ -126,5 +126,34 @@ describe("notification texts", () => {
     const ready = { type: "export_finished", subjectId: "e1", label: null } as const;
     expect(notificationText(ready)).toBe("Eksport gotowy do pobrania");
     expect(notificationTarget(ready)).toEqual({ name: "exports", query: { status: "completed" } });
+  });
+});
+
+describe("relativeTime", () => {
+  // 2026-12-17 10:00 in Warsaw (UTC+1).
+  const now = Date.parse("2026-12-17T09:00:00Z");
+
+  it("counts minutes and hours within the calendar day", () => {
+    expect(relativeTime("2026-12-17T08:59:30Z", now)).toBe("przed chwilą");
+    expect(relativeTime("2026-12-17T08:30:00Z", now)).toBe("30 min temu");
+    expect(relativeTime("2026-12-17T00:00:00Z", now)).toBe("9 godz. temu");
+  });
+
+  it("says wczoraj by calendar days across midnight in Warsaw, not by 24 hours", () => {
+    // 23:30 on the 16th in Warsaw is 22:30Z; at 00:10 on the 17th (23:10Z) it is only 40 minutes ago, but yesterday.
+    expect(relativeTime("2026-12-16T22:30:00Z", Date.parse("2026-12-16T23:10:00Z"))).toBe("wczoraj");
+    // 23:30Z on the 16th is 00:30 on the 17th in Warsaw: the same day as 10:00 on the 17th.
+    expect(relativeTime("2026-12-16T23:30:00Z", now)).toBe("9 godz. temu");
+    // Early on the 16th, 30 hours before now: still yesterday.
+    expect(relativeTime("2026-12-16T03:00:00Z", now)).toBe("wczoraj");
+  });
+
+  it("says 2 dni temu for the 15th when it is the 17th, even less than 48 hours later", () => {
+    expect(relativeTime("2026-12-15T22:30:00Z", now)).toBe("2 dni temu");
+    expect(relativeTime("2026-12-15T10:00:00Z", now)).toBe("2 dni temu");
+  });
+
+  it("says nothing for a moment it cannot read, instead of breaking the list", () => {
+    expect(relativeTime("not a date", now)).toBe("");
   });
 });

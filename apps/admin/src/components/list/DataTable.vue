@@ -16,6 +16,8 @@ export interface ListColumn<Row> {
   sort?: "ascending" | "descending";
   /** The header is a button that emits `sort` with the key of the column (the view says which order a press gives); an arrow shows the direction. */
   sortable?: boolean;
+  /** The column stays at the right edge of the scrolling region (the actions of a wide list), with the background of its row. */
+  sticky?: boolean;
 }
 </script>
 
@@ -136,8 +138,18 @@ const hiddenLine = (below: Below) => (props.containerWidth ? HIDDEN_LINE_BOX : H
 const mainKey = computed(() => (props.columns.find((column) => column.main) ?? props.columns[0])?.key);
 const hiddenColumns = computed(() => props.columns.filter((column) => column.hideBelow !== undefined));
 
+// A sticky cell covers what scrolls under it: the card under the (translucent) colour of the row.
+const STICKY_CELL = "sticky right-0 z-1 bg-card group-hover/row:bg-linear-to-r group-hover/row:from-table-row-hover group-hover/row:to-table-row-hover";
+const STICKY_HEAD = "sticky right-0 z-1 bg-card bg-linear-to-r from-table-head to-table-head";
+
 const cellClass = (column: ListColumn<Row>) =>
-  cn("px-2.5 py-3 first:pl-4.5 last:pr-4.5", column.align === "right" && "text-right", column.hideBelow && hiddenCell(column.hideBelow), column.key === mainKey.value && "whitespace-normal");
+  cn(
+    "px-2.5 py-3 first:pl-4.5 last:pr-4.5",
+    column.align === "right" && "text-right",
+    column.hideBelow && hiddenCell(column.hideBelow),
+    column.key === mainKey.value && "whitespace-normal",
+    column.sticky && STICKY_CELL,
+  );
 
 const alertElement = ref<HTMLElement | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
@@ -241,6 +253,7 @@ const { edges, measure } = useScrollEdges(region, table);
                       'h-auto p-2 text-2xs font-bold whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
                       column.align === 'right' && 'text-right',
                       column.hideBelow && hiddenCell(column.hideBelow),
+                      column.sticky && STICKY_HEAD,
                     )
                   "
                 >
@@ -299,7 +312,7 @@ const { edges, measure } = useScrollEdges(region, table);
                 v-for="row in section.rows"
                 :key="rowKey(row)"
                 :data-testid="rowTestid"
-                class="hover:bg-table-row-hover"
+                class="group/row hover:bg-table-row-hover"
               >
                 <TableCell
                   v-for="column in columns"

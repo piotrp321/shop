@@ -20,7 +20,9 @@ Tylko panel (`apps/admin`). Bez zmian w API, kliencie TS i sklepie. Dotyczy pulp
   w regionie `aria-live="polite"`. Przed pierwszym udanym pobraniem napisu nie ma.
 - Gdy ostatnie odświeżenie się nie udało, a na ekranie są wcześniejsze dane, komunikat błędu (`role="alert"`) mówi,
   z której chwili są pokazane dane, np. `… Pokazane dane z 01.11.2026, 14:03:12 mogą być nieaktualne.` Bez
-  wcześniejszych danych komunikat zostaje jak dziś.
+  wcześniejszych danych komunikat zostaje jak dziś: „Nie udało się pobrać danych pulpitu.” (bez kodu HTTP), a przy
+  braku odpowiedzi API dodatkowo „Sprawdź połączenie z API.” W komunikacie jest przycisk „Spróbuj ponownie”, który
+  odświeża dane jak „Odśwież”.
 - Odświeżanie co 30 s nie wysyła żądań, gdy karta jest ukryta (`document.visibilityState === "hidden"`).
   Po powrocie do karty dashboard odświeża się od razu, jeśli od ostatniego pobrania minęło co najmniej 30 s,
   i dalej co 30 s.

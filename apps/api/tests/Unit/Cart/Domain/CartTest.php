@@ -191,7 +191,7 @@ final class CartTest extends TestCase
             $cart->add(self::variant(self::V1), Quantity::of(1), new ProductOffer(true, 3), $this->now);
             self::fail('Expected InsufficientStock.');
         } catch (InsufficientStock $short) {
-            self::assertSame('Nie mamy tylu sztuk tego produktu.', $short->getMessage());
+            self::assertSame('Możesz kupić najwyżej 3 szt. tego produktu.', $short->getMessage());
         }
         self::assertSame([[self::V1, 3]], self::lines($cart));
     }

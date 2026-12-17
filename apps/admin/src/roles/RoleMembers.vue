@@ -111,6 +111,7 @@ async function clearFilters() {
       search-placeholder="Szukaj członków…"
       :search-max="MAX_SEARCH_LENGTH"
       :search-rule="SEARCH_HINT"
+      search-on-enter
       :filtered="members.filtered.value"
       :per-page="members.query.value.perPage"
       @update:per-page="members.setPerPage"

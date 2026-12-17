@@ -66,8 +66,10 @@ prawa z „Organizacja” (kategorie, klasa podatkowa, marka) i „Status”. Lo
 bez zmian. Pole „Opis” ma wysokość edytora wzorca (192 px), a „Zdjęcia” to strefa upuszczania jak we wzorcu:
 przerywana ramka z ikoną, wezwaniem i przyciskiem „Dodaj zdjęcia”; pliki upuszczone na strefę trafiają tą samą drogą
 co wybrane (przy limicie zdjęć nic).
-Kolumny „Warianty”, „Opublikowano” i „Ostatnia zmiana” listy są kolumnami od 1280 px (tabela przewija się w swoim
-regionie), poniżej wierszami komórki produktu.
+Kolumny „Warianty” i „Opublikowano” listy są kolumnami od 1280 px, „Ostatnia zmiana” od 1536 px (tabela przewija się
+w swoim regionie), poniżej wierszami komórki produktu. Kolumna „Akcje” jest przyklejona do prawej krawędzi regionu, więc
+akcje wiersza są widoczne bez przewijania w bok (odstępstwo od wzorca zaakceptowane przez właściciela: jedenaście
+kolumn nie mieści się w 1280 px).
 
 ## Opinie produktu
 

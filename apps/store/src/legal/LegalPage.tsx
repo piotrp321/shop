@@ -10,7 +10,7 @@ import { PageHero } from "@/components/PageHero";
 export function LegalPage({ icon, label, title, lead, aside, children }: { icon: LucideIcon; label: string; title: string; lead?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <main className="container-page flex flex-col gap-[clamp(2rem,1.25rem+1.6vw,2.75rem)] pt-[clamp(1.25rem,0.75rem+1vw,1.75rem)] pb-[clamp(3rem,2rem+2vw,4.5rem)]">
-      <PageHero icon={icon} label={label} title={title} lead={lead} crumbs={[{ name: "Wszystkie produkty", href: "/" }, { name: title }]} />
+      <PageHero icon={icon} label={label} title={title} lead={lead} crumbs={[{ name: "Strona główna", href: "/" }, { name: title }]} />
       {aside}
       <div className="flex flex-col gap-8 rounded-xl bg-card p-panel leading-[1.7] text-soft-foreground shadow-card [&>*]:max-w-3xl">{children}</div>
     </main>

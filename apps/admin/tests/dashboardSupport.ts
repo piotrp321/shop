@@ -235,7 +235,7 @@ export function describeFreshness(name: string, screen: FreshnessScreen) {
       mocks.get.mockRejectedValue(new TypeError("Failed to fetch"));
       await start();
 
-      expect(wrapper?.get("[data-testid=dashboard-error]").text()).toBe("Nie udało się pobrać danych dashboardu. Sprawdź połączenie z API.");
+      expect(wrapper?.get("[data-testid=dashboard-error] span").text()).toBe("Nie udało się pobrać danych pulpitu. Sprawdź połączenie z API.");
     });
 
     it("reloads when „Odśwież” is clicked and clears the error on success", async () => {
@@ -250,6 +250,23 @@ export function describeFreshness(name: string, screen: FreshnessScreen) {
       expect(dashboardCalls()).toBe(2);
       expect(wrapper?.find("[data-testid=dashboard-error]").exists()).toBe(false);
       expect(wrapper?.text()).toContain(screen.shown);
+    });
+
+    it("has „Spróbuj ponownie” in the alert, which reloads and removes the alert on success", async () => {
+      failDashboard();
+      await start();
+      expect(wrapper?.get("[data-testid=dashboard-error] span").text()).toBe("Nie udało się pobrać danych pulpitu.");
+
+      serve(dashboard());
+      const retry = wrapper?.get("[data-testid=dashboard-retry]");
+      (retry?.element as HTMLElement).focus();
+      await retry?.trigger("click");
+      await flushPromises();
+
+      expect(dashboardCalls()).toBe(2);
+      expect(wrapper?.find("[data-testid=dashboard-error]").exists()).toBe(false);
+      // The button is gone with the alert: the focus is on „Odśwież”, not on the body.
+      expect(document.activeElement).toBe(wrapper?.get("[data-testid=refresh]").element);
     });
 
     it("keeps the last data on screen during a refresh", async () => {
@@ -340,7 +357,7 @@ export function describeFreshness(name: string, screen: FreshnessScreen) {
       await wrapper?.get("[data-testid=refresh]").trigger("click");
       await flushPromises();
 
-      expect(wrapper?.get("[data-testid=dashboard-error]").text()).toMatch(/Pokazane dane z 01\.11\.2026.*14:03:12 mogą być nieaktualne\.$/);
+      expect(wrapper?.get("[data-testid=dashboard-error]").text()).toMatch(/Pokazane dane z 01\.11\.2026.*14:03:12 mogą być nieaktualne\./);
       expect(wrapper?.get("[data-testid=updated-at]").text()).toMatch(/^Dane z 01\.11\.2026.*14:03:12$/);
       expect(wrapper?.text()).toContain(screen.shown);
     });

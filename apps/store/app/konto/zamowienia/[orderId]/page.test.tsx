@@ -7,7 +7,7 @@ describe("the order detail page", () => {
   });
 
   it("has its own title", () => {
-    expect(metadata.title).toBe("Zamówienie");
+    expect(metadata.title).toBe("Zamówienie | Worf");
   });
 
   it("hands the id of the path to the client component", async () => {

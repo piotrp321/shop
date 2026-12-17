@@ -53,11 +53,11 @@ export function useDashboard(intervalMs = 30000, alongside?: () => void) {
         updatedAt.value = new Date();
         error.value = null;
       } else {
-        error.value = withNote(`Nie udało się pobrać danych dashboardu (HTTP ${result.response.status}).`);
+        error.value = withNote("Nie udało się pobrać danych pulpitu.");
       }
     } catch {
       if (request === latest) {
-        error.value = withNote("Nie udało się pobrać danych dashboardu. Sprawdź połączenie z API.");
+        error.value = withNote("Nie udało się pobrać danych pulpitu. Sprawdź połączenie z API.");
       }
     } finally {
       if (request === latest) {

@@ -81,4 +81,19 @@ describe("PageHeader", () => {
     expect(h1.nextElementSibling).toBe(status);
     expect(h1.parentElement).toBe(status.parentElement);
   });
+
+  it("sets the title of the tab from the H1 and follows it, with the name of the panel while it is empty", async () => {
+    const header = await mountHeader({ title: "Zamówienie R-105005", crumbs: [] });
+    expect(document.title).toBe("Zamówienie R-105005 – Panel");
+
+    await header.setProps({ title: "Produkty" });
+    expect(document.title).toBe("Produkty – Panel");
+
+    await header.setProps({ title: "" });
+    expect(document.title).toBe("Panel administracyjny");
+
+    await header.setProps({ title: "Produkty" });
+    header.unmount();
+    expect(document.title).toBe("Panel administracyjny");
+  });
 });

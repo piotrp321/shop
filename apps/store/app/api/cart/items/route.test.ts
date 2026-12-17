@@ -174,7 +174,7 @@ describe("POST /api/cart/items as a guest", () => {
   });
 
   it.each([
-    [409, "Nie mamy tylu sztuk tego produktu."],
+    [409, "Możesz kupić najwyżej 3 szt. tego produktu."],
     [422, "Quantity must be between 1 and 99."],
   ])("passes %s through with the detail of the API", async (status, detail) => {
     setup.answer("POST", GUEST_ITEMS, () => problem(status, detail));
@@ -254,11 +254,11 @@ describe("POST /api/cart/items with a session", () => {
 
   it("passes a 409 through", async () => {
     const id = await setup.deps.sessions.create(sessionData());
-    setup.answer("POST", "/api/v1/me/cart/items", () => problem(409, "Nie mamy tylu sztuk tego produktu."));
+    setup.answer("POST", "/api/v1/me/cart/items", () => problem(409, "Możesz kupić najwyżej 3 szt. tego produktu."));
     const response = await add({ body: BODY, cookie: sessionCookie(id) });
 
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ detail: "Nie mamy tylu sztuk tego produktu." });
+    expect(await response.json()).toEqual({ detail: "Możesz kupić najwyżej 3 szt. tego produktu." });
   });
 
   it("answers 503 and keeps the session when the API fails", async () => {

@@ -30,6 +30,8 @@ const props = withDefaults(
      * hints under the search): a `searchHint` equal to it is not shown either, any other hint (a text too short) is.
      */
     searchRule?: string;
+    /** The search runs on Enter only (not while typing): a visible „Enter wyszukuje.” under the field while no hint shows. */
+    searchOnEnter?: boolean;
     /** The search is off (another filter excludes it): the field is disabled; `searchHint` or `searchDescribedBy` says why. */
     searchDisabled?: boolean;
     /** The id of another text that describes the field (a status elsewhere on the page, so it is not announced twice). */
@@ -59,6 +61,7 @@ const props = withDefaults(
     searchPlaceholder: undefined,
     searchMax: undefined,
     searchHint: null,
+    searchOnEnter: false,
     searchRule: undefined,
     searchDisabled: false,
     searchDescribedBy: undefined,
@@ -127,6 +130,15 @@ defineExpose({
         class="text-xs text-muted-foreground empty:hidden"
       >
         {{ shownHint }}
+      </p>
+      <!-- Visible only; the rule read by a screen reader already says it. -->
+      <p
+        v-if="searchOnEnter && !shownHint"
+        aria-hidden="true"
+        data-testid="search-on-enter"
+        class="text-xs text-muted-foreground"
+      >
+        Enter wyszukuje.
       </p>
       <span
         v-if="searchRule !== undefined"
