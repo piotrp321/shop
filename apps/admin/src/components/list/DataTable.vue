@@ -221,7 +221,7 @@ const { edges, measure } = useScrollEdges(region, table);
           :aria-label="label"
           tabindex="0"
           :aria-busy="loading"
-          class="overflow-x-auto"
+          class="relative overflow-x-auto"
           @scroll="measure"
         >
           <table

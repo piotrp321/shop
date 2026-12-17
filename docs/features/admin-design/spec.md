@@ -426,8 +426,9 @@ do adresu trafia dopiero zastosowana fraza.
     nieudanym powrocie, inna ścieżka, przeładowanie); pager bez `memory` w `tests/useCursorPager.test.ts`; przekazanie
     statusu przez listę raz, w `tests/useOrderList.test.ts`.
 - **Pozycje menu a stan listy**: wybór pozycji menu to zwykła nawigacja routera. Listy zapisują filtry do adresu, więc
-  adres zawsze je odzwierciedla, a pozycja, której cel jest równy bieżącej lokalizacji, nic nie zmienia (router
-  odrzuca duplikat) i tylko zamyka szufladę. Pozycja „Zwroty pieniędzy” na otwartej liście zamówień zmienia adres,
+  adres zawsze je odzwierciedla, a pozycja, której cel jest równy bieżącej lokalizacji, nie zmienia adresu (router
+  odrzuca duplikat), zamyka szufladę, a otwartą listę (`meta.list`) wraca na pierwszą stronę tego samego zapytania i na
+  górę okna (`reopenList` w `listMemory`; kursory nie są w adresie). Pozycja „Zwroty pieniędzy” na otwartej liście zamówień zmienia adres,
   więc lista przełącza się bez przeładowania. Klik z Ctrl, Cmd, Shift, Alt albo środkowym przyciskiem zostaje
   przeglądarce (nowa karta) i nie zamyka szuflady. Lista rozpoznaje „swój” widok po nazwie trasy, nie po ścieżce.
 - **Rozmiar strony** (każda z sześciu list): 10, 25 albo 50 (`perPage`
@@ -580,6 +581,9 @@ komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
   wiemy, czy <obiekt> został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym
   zapisem.” i linkiem do listy (nowa karta). Kolejny zapis z 409 pola unikalnego, `sku-taken` albo
   422 zajętego SKU dostaje dopisek „Możliwe, że utworzył go Twój wcześniejszy zapis.”.
+  Każdy zapis jednego formularza nowego obiektu wysyła ten sam `Idempotency-Key`
+  (`docs/features/admin-idempotency/spec.md`): ponowienie z tą samą treścią zwraca obiekt utworzony wcześniej, a ze
+  zmienioną treścią daje 409 z komunikatem z `detail`.
 - **„Odrzuć” paska zapisu** przywraca stan bazowy, a wiedza o serwerze zostaje: nieznany wynik bez zdania o zmianach
   („Nie wiemy, czy zapis się powiódł.”), wynik „Sprawdź stan”, a po 409 jego kontekst (dla wersji „Na serwerze jest inna
   wersja niż ta, którą edytujesz.”, inaczej `detail`) z przyciskiem „Odrzuć moje zmiany i pokaż stan z serwera”

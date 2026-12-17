@@ -287,6 +287,7 @@ describe("useDiscountCodeForm", () => {
           combinesWithCart: false,
           combinesWithFreeDelivery: true,
         },
+        params: { header: { "Idempotency-Key": expect.any(String) } },
       });
       expect(onCreated).toHaveBeenCalledWith("code-1");
       expect(form.message.value).toBe("Kod rabatowy zapisany.");

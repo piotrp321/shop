@@ -16,9 +16,9 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 ## 0. Przygotowanie
 
-1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 24 GB RAM, Ubuntu 26.04 LTS, OVH) i domenę; domena jest w Cloudflare
+1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 24 GB RAM, Ubuntu 26.04 LTS, BelgiumVM) i domenę; domena jest w Cloudflare
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
-2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu OVH, łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
+2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu dostawcy (BelgiumVM), łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
    odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
 3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`, host sklepu `global.storeSubdomain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
@@ -50,7 +50,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo).
    gałąź `main`. Środowisko trzeba skonfigurować **przed pierwszym przebiegiem** workflowu: GitHub zakłada brakujące
    środowisko sam i bez zabezpieczeń. Settings → Environments → New environment `production`:
    - **Required reviewers**: brak.
-   - **Deployment branches and tags** → Selected branches and tags → reguła `main` (nazwa gałęzi, bez wzorców i tagów).
+   - **Deployment branches and tags** → Selected branches and tags → reguła `main` z **Ref type: Branch** (nazwa gałęzi, bez wzorców i tagów; typ „Tag” dopuściłby tag `main`).
    - **Environment secrets**: `DEPLOY_KEY` (poniżej). Sekret repozytorium o tej nazwie nie może istnieć.
 
    Repo ma mieć **tylko jeden** deploy key, bo aktor `DeployKey` obejmuje każdy:
@@ -64,7 +64,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo).
    ```
 
    Środowisko `sentry` (sekret `SENTRY_AUTH_TOKEN` map źródeł, sekcja 10, krok 4): Settings → Environments → New environment
-   `sentry`, **bez** Required reviewers, **Deployment branches and tags** → Selected branches and tags → reguła `main`;
+   `sentry`, **bez** Required reviewers, **Deployment branches and tags** → Selected branches and tags → reguła `main` z **Ref type: Branch**;
    zakładane przed pierwszym wdrożeniem. Kolejny sekret Actions dostaje środowisko tylko dla `main` i trafia do listy
    `MAIN_ONLY_ENVIRONMENTS` w `infra/k8s/tests/test_deploy_workflow.py` razem z opisem tutaj; ustawień środowisk w GitHubie
    test nie widzi, więc te kroki użytkownik sprawdza sam.
@@ -203,7 +203,7 @@ Wszystko **użytkownik**.
 
    Zakłada użytkownika z rolą `admin` bez hasła i wysyła mu e-mail (Brevo) z akcją „ustaw hasło” (link ważny 12 h). Hasło
    ustawia **użytkownik** w przeglądarce.
-4. **użytkownik** – włącza automatyczny backup VPS-a w panelu OVH. Klaster sam kopii nie robi (dane demo odtwarza `generate`).
+4. **użytkownik** – włącza automatyczny backup VPS-a w panelu dostawcy (BelgiumVM). Klaster sam kopii nie robi (dane demo odtwarza `generate`).
 5. **zgoda użytkownika** – weryfikacja originu (`docs/features/hardening/spec.md`, „Weryfikacja originu na serwerze”):
    limity API liczą się po `CF-Connecting-IP`, któremu można ufać tylko wtedy, gdy nic poza Cloudflare nie dociera do
    originu. Agent opisuje żądania i po zgodzie wysyła je z komputera spoza Cloudflare (`<IP>` – adres serwera):
@@ -330,7 +330,7 @@ Wszystko **użytkownik**.
   sukces gasi alert. Alert gaśnie po następnym udanym Jobie.
 - **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk
   powiększa **użytkownik**), `ClusterSilent` (brak metryk klastra przez 15 minut: serwer, k3s albo Alloy; `status`
-  i panel OVH), `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż
+  i panel dostawcy), `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż
   oczekiwane albo go nie ma przez 10 minut; etykieta `deployment` albo `statefulset` mówi który: `status`, zdarzenia
   i log poda). Awarie Redisa limiterów i kolejek nie mają osobnych alertów: ostrzeżenia kanału `cache` w logach `api`
   i `WorkloadNotReady`.
@@ -409,7 +409,7 @@ Klaster nie robi kopii zapasowych: dane demo nie mają wartości biznesowej i od
   z kopią klucza Sealed Secrets (`SEALED_KEY_FILE`, 2.: te same sekrety), pierwsza synchronizacja wczytuje dane demo
   (`initialize`), `generate` z profilem wdrożonych wartości (sekcja 11), `create-admin` dla kont personelu (baza `keycloak`
   powstaje od nowa). Zamówienia złożone po poprzednim generowaniu i zmiany z panelu giną.
-- **Backup VPS-a w OVH** (**użytkownik**, 5.4) to jedyna kopia poza generatorem; repo nie zna jego stanu i nic na nim nie polega.
+- **Backup VPS-a u dostawcy** (**użytkownik**, 5.4) to jedyna kopia poza generatorem; repo nie zna jego stanu i nic na nim nie polega.
 
 ## 9. Logi, metryki i alerty: Grafana Cloud i Alloy
 
@@ -527,9 +527,7 @@ Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie
 
 Pomiar `make -C infra/k8s load` działa na jednorazowym klastrze k3d na komputerze użytkownika, nie na serwerze
 (`docs/features/hardening/spec.md`, „Testy obciążeniowe”; dane: `docs/features/demo-data/spec.md`, „k3d”). Opcje, pliki
-wyniku: komentarz celu w `Makefile` i nagłówek `scripts/load.sh`. Kody wyjścia (pełna lista przyczyn w nagłówku
-skryptu): 0 pomiar wykonany, 2 środowisko nie nadaje się do pomiaru (przed pomiarem, z komunikatem), 1 inny błąd (k6,
-build, uśpienie hosta w trakcie przebiegu), 130 po Ctrl-C, 143 po TERM. Dane w skali na serwerze generują
+wyniku i kody wyjścia: komentarz celu w `Makefile` i nagłówek `scripts/load.sh` (jedyne źródło kodów). Dane w skali na serwerze generują
 osobne cele `generate`, `open` i `close` (niżej).
 
 Profile `prod`, `ci` i `load` chartu mają zawieszony CronJob `demo-data` (`suspend: true`), który sam nigdy się nie
@@ -601,7 +599,7 @@ zgody, ale nie czeka na ten cache. `open` i `close` agent uruchamia po zwykłym 
    i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla adresu operatora ustawia
    w Cloudflare **użytkownik**.
 6. Stan kopii: klaster nie robi kopii; dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia
-   złożone po generowaniu i zmiany z panelu giną. Automatyczny backup VPS-a od OVH jest dodatkiem tylko, gdy **użytkownik**
+   złożone po generowaniu i zmiany z panelu giną. Automatyczny backup VPS-a od dostawcy jest dodatkiem tylko, gdy **użytkownik**
    to potwierdzi.
 
 **Uruchomienie** (po zgodzie użytkownika; przebieg trwa godziny i wymaga komputera, który nie śpi):

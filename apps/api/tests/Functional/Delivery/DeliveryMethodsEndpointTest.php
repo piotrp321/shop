@@ -531,7 +531,8 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
      */
     private function request(string $method, string $path, ?string $body, ?string $token): array
     {
-        $server = ['CONTENT_TYPE' => 'application/json'];
+        // Every creation is a new request of the form (docs/features/admin-idempotency/spec.md).
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => Uuid::v4()->toRfc4122()];
         if (null !== $token) {
             $server['HTTP_AUTHORIZATION'] = 'Bearer '.$token;
         }

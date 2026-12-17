@@ -298,8 +298,8 @@ spec:
           enabled: true
           destinations: [grafana-metrics]
           # The allowed metrics (the free plan of Grafana Cloud holds 10 thousand active series): the default list of the chart
-          # (what the Kubernetes dashboards of Grafana Cloud need) plus the metrics of the alerts (spec, O6) and of hypercare of
-          # /oncall (the image tag and owner of a pod, its readiness, the restarts; docs/features/oncall/spec.md), named here so
+          # (what the Kubernetes dashboards of Grafana Cloud need) plus the metrics of the alerts (spec, O6) and of the pods (the
+          # image tag and owner of a pod, its readiness, the restarts of its containers), named here so
           # that a change of the default list in a new version of the chart cannot take them away.
           kube-state-metrics:
             metricsTuning:

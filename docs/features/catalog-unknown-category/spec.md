@@ -1,6 +1,6 @@
 # Nieznana kategoria w liście produktów
 
-Status: zaakceptowana do realizacji (task `CAT-UNKNOWN-CATEGORY`). Ryzyko: FAST.
+Status: wdrożona (task `CAT-UNKNOWN-CATEGORY`). Ryzyko: FAST.
 
 ## Problem
 

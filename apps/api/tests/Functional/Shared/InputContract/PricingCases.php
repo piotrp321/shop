@@ -69,5 +69,10 @@ final class PricingCases
         }
 
         yield InputCase::query('DELETE /api/v1/admin/promotions/{id}', $staff, 'promotion', 'version', 'version[]=x', 'version=1', 'version[]=x', [['version', 'Wersja musi być dodatnią liczbą całkowitą.']]);
+
+        yield from IdempotencyKeyRows::of('POST /api/v1/admin/discount-codes', $staff, $none,
+            '{"code":"KONTRAKT10","kind":"percent","value":10,"minimumOrderGross":null,"startsAt":"2099-01-01T00:00:00+01:00","endsAt":null,"usageLimit":null,"enabled":true,"combinesWithCatalog":true,"combinesWithCart":true,"combinesWithFreeDelivery":true}');
+        yield from IdempotencyKeyRows::of('POST /api/v1/admin/promotions', $staff, 'variant',
+            '{"name":"Jesień w górach","type":"catalog","benefitKind":"percent","benefitValue":20,"categoryId":null,"minimumOrderGross":null,"combinesWithCatalog":false,"combinesWithCart":true,"combinesWithCode":true,"combinesWithFreeDelivery":true,"startsAt":null,"endsAt":"'.$now->modify('+5 days')->format(\DATE_RFC3339).'","variantIds":["{variantId}"]}');
     }
 }

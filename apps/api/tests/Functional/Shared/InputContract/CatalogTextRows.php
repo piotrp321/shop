@@ -86,53 +86,64 @@ final class CatalogTextRows
         $id = ['id' => '{response.id}'];
 
         foreach ($operations as $operation => [$fixture, $request]) {
+            // A creation sends the key of its form (docs/features/admin-idempotency/spec.md).
+            $headers = str_starts_with($operation, 'POST ') ? ['Idempotency-Key' => '{idempotencyKey}'] : [];
             yield TextRow::required($operation, InputCase::STAFF, $fixture, 'name', 'Buty biegowe', $request,
                 empty: 'Podaj nazwę produktu.',
                 forbidden: 'Nazwa produktu zawiera niedozwolone znaki.',
                 wrongType: 'Podaj nazwę produktu.',
-                stored: TextRow::column(\sprintf(self::PRODUCT, 'name'), $id));
+                stored: TextRow::column(\sprintf(self::PRODUCT, 'name'), $id),
+                headers: $headers);
             yield TextRow::optional($operation, InputCase::STAFF, $fixture, 'shortDescription', 'Lekkie buty na szlak.', $request,
                 noValue: '',
                 forbidden: 'Krótki opis zawiera niedozwolone znaki.',
                 wrongType: 'Krótki opis musi być tekstem.',
                 stored: TextRow::column(\sprintf(self::PRODUCT, 'short_description'), $id),
+                headers: $headers,
                 allowed: "\n");
             yield TextRow::optional($operation, InputCase::STAFF, $fixture, 'brand', 'Hallen', $request,
                 noValue: '',
                 forbidden: 'Marka zawiera niedozwolone znaki.',
                 wrongType: 'Marka musi być tekstem.',
-                stored: TextRow::column(\sprintf(self::PRODUCT, 'brand'), $id));
+                stored: TextRow::column(\sprintf(self::PRODUCT, 'brand'), $id),
+                headers: $headers);
             yield TextRow::optional($operation, InputCase::STAFF, $fixture, 'description', 'Pierwszy akapit opisu.', $request,
                 noValue: '',
                 forbidden: 'Opis zawiera niedozwolone znaki.',
                 wrongType: 'Opis musi być tekstem.',
                 stored: TextRow::column(\sprintf(self::PRODUCT, 'description'), $id),
+                headers: $headers,
                 allowed: "\n");
             yield TextRow::required($operation, InputCase::STAFF, $fixture, 'parameters[0].name', 'Waga', $request,
                 empty: 'Nazwa parametru musi mieć od 1 do 60 znaków.',
                 forbidden: 'Nazwa parametru zawiera niedozwolone znaki.',
                 wrongType: 'Nazwa parametru musi mieć od 1 do 60 znaków.',
-                stored: TextRow::column(\sprintf(self::PRODUCT, "parameters->0->>'name'"), $id));
+                stored: TextRow::column(\sprintf(self::PRODUCT, "parameters->0->>'name'"), $id),
+                headers: $headers);
             yield TextRow::required($operation, InputCase::STAFF, $fixture, 'parameters[0].value', '2,4 kg', $request,
                 empty: 'Wartość parametru musi mieć od 1 do 200 znaków.',
                 forbidden: 'Wartość parametru zawiera niedozwolone znaki.',
                 wrongType: 'Wartość parametru musi mieć od 1 do 200 znaków.',
-                stored: TextRow::column(\sprintf(self::PRODUCT, "parameters->0->>'value'"), $id));
+                stored: TextRow::column(\sprintf(self::PRODUCT, "parameters->0->>'value'"), $id),
+                headers: $headers);
             yield TextRow::required($operation, InputCase::STAFF, $fixture, 'images[0].alt', 'Buty z boku', $request,
                 empty: 'Podaj tekst alternatywny zdjęcia.',
                 forbidden: 'Tekst alternatywny zawiera niedozwolone znaki.',
                 wrongType: 'Podaj tekst alternatywny zdjęcia.',
-                stored: TextRow::column(\sprintf(self::PRODUCT, "images->0->>'alt'"), $id));
+                stored: TextRow::column(\sprintf(self::PRODUCT, "images->0->>'alt'"), $id),
+                headers: $headers);
             yield TextRow::required($operation, InputCase::STAFF, $fixture, 'variantAxes[0]', 'Rozmiar', $request,
                 empty: 'Nazwa osi musi mieć od 1 do 30 znaków.',
                 forbidden: 'Nazwa osi zawiera niedozwolone znaki.',
                 wrongType: 'Nazwa osi musi mieć od 1 do 30 znaków.',
-                stored: TextRow::column(\sprintf(self::PRODUCT, 'variant_axes->>0'), $id));
+                stored: TextRow::column(\sprintf(self::PRODUCT, 'variant_axes->>0'), $id),
+                headers: $headers);
             yield TextRow::required($operation, InputCase::STAFF, $fixture, 'variants[0].values[0]', 'Czerwony', $request,
                 empty: 'Wartość musi mieć od 1 do 40 znaków.',
                 forbidden: 'Wartość wariantu zawiera niedozwolone znaki.',
                 wrongType: 'Wartość musi mieć od 1 do 40 znaków.',
-                stored: TextRow::column('SELECT option_values->>0 FROM catalog_product_variant WHERE product_id = :id AND position = 0', $id));
+                stored: TextRow::column('SELECT option_values->>0 FROM catalog_product_variant WHERE product_id = :id AND position = 0', $id),
+                headers: $headers);
         }
     }
 

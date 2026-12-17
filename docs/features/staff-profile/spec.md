@@ -1,6 +1,6 @@
 # STAFF-PROFILE: profil pracownika, awatar i powiadomienia panelu
 
-Decyzje właściciela D10–D12 (`docs/features/admin-shell/plan.md`) z doprecyzowaniami z 2026-12-13. Wygląd według Paces
+Decyzje właściciela D10–D12 (awatar, profil, powiadomienia) z doprecyzowaniami z 2026-12-13. Wygląd według Paces
 Minimal (`docs/adr/ui-reference-templates.md`).
 
 ## Profil `/profile`

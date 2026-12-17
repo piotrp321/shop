@@ -367,6 +367,7 @@ describe("useProductForm", () => {
           variantAxes: [],
           variants: [{ variantId: null, values: [], sku: "", ean: "" }],
         },
+        params: { header: { "Idempotency-Key": expect.any(String) } },
       });
       expect(onCreated).toHaveBeenCalledWith("p-1");
       expect(form.view.value?.version).toBe(3);

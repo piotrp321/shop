@@ -242,7 +242,8 @@ client c1 {
 	}
 } -run
 
-# A listing tag removes every page and variant of the listing; a product tag its page.
+# A listing tag removes every page and variant of the listing; a product tag its page; the home tag (CacheTags::HOME of
+# the API, sent after a change of the content of the home page) both pages of home.
 client c2 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: listing-sport/buty" -hdr "X-Purge-Token: s3cret"
 	rxresp
@@ -250,6 +251,9 @@ client c2 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: product-page-12" -hdr "X-Purge-Token: s3cret"
 	rxresp
 	expect resp.reason == "Purged 1"
+	txreq -req PURGE -url "/" -hdr "xkey-purge: home" -hdr "X-Purge-Token: s3cret"
+	rxresp
+	expect resp.reason == "Purged 2"
 } -run
 
 client c3 {
@@ -264,11 +268,11 @@ client c3 {
 	expect resp.http.X-Cache == "HIT"
 } -run
 
-# The deployment: every page (listing, product, two searches, two pages of home), and nothing of the API.
+# The deployment: every page left (listing, product, two searches), and nothing of the API.
 client c4 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: pages" -hdr "X-Purge-Token: s3cret"
 	rxresp
-	expect resp.reason == "Purged 6"
+	expect resp.reason == "Purged 4"
 } -run
 
 client c5 {
