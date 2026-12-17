@@ -276,7 +276,7 @@ async function retry(event: MouseEvent) {
     <PageHeader
       ref="header"
       title="Kategorie"
-      :crumbs="[{ label: 'Sklep' }, { label: 'Katalog' }, { label: 'Kategorie' }]"
+      :crumbs="[{ label: 'Katalog' }, { label: 'Kategorie' }]"
     />
 
     <Card class="gap-0 py-0">

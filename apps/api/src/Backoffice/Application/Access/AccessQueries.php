@@ -29,13 +29,17 @@ final readonly class AccessQueries
     #[AsMessageHandler(bus: 'query.bus')]
     public function roles(ListRoles $query): array
     {
-        return array_map(fn (Role $role): RoleView => $this->view($role, $query->actor), $this->store->roles());
+        $accounts = $this->accountIds();
+
+        return array_map(fn (Role $role): RoleView => $this->view($this->counted($role, $accounts), $query->actor), $this->store->roles());
     }
 
     #[AsMessageHandler(bus: 'query.bus')]
     public function role(GetRole $query): RoleView
     {
-        return $this->view($this->store->role($query->id) ?? throw new RoleNotFound(), $query->actor);
+        $role = $this->store->role($query->id) ?? throw new RoleNotFound();
+
+        return $this->view($this->counted($role, $this->accountIds()), $query->actor);
     }
 
     /**
@@ -122,9 +126,35 @@ final readonly class AccessQueries
         return $this->store->history($query->subjectType, $query->subjectId, $query->before, $query->limit);
     }
 
+    /**
+     * The ids of the staff accounts of the realm (the directory the list of members reads).
+     *
+     * @return array<string, true>
+     */
+    private function accountIds(): array
+    {
+        return array_fill_keys(array_map(static fn (StaffPerson $person): string => $person->id, $this->accounts->directory()), true);
+    }
+
+    /**
+     * The role with the number of its members that have an account: an assignment of an account removed from Keycloak
+     * stays in the database, and the list of members (members()) shows only accounts of the directory, so the number
+     * counts the same people as the list.
+     *
+     * @param array<string, true> $accounts
+     */
+    private function counted(Role $role, array $accounts): Role
+    {
+        $count = \count(array_filter($this->store->memberIds($role->id), static fn (string $id): bool => isset($accounts[$id])));
+
+        return new Role($role->id, $role->name, $role->description, $role->permissions, $role->version, $role->createdAt, $role->updatedAt, $count);
+    }
+
     private function view(Role $role, AccessActor $actor): RoleView
     {
-        return new RoleView($role, $this->canManageRole($actor, $role->permissions));
+        // A change or a deletion of the role needs the dominance over its members too (AccessCommands).
+        return new RoleView($role, $this->canManageRole($actor, $role->permissions)
+            && AccessRules::canManageRole($actor, ...AccessRules::memberSets($actor, $role->id, $this->store, $this->permissions)));
     }
 
     /**

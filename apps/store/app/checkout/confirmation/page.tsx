@@ -11,10 +11,11 @@ import { readPaymentStatus } from "@/checkout/payment-bff";
 import { PaymentConfirmation, type StatusView } from "@/checkout/PaymentConfirmation";
 import { Panel, ScreenBody, ScreenHead, ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
 import { Button } from "@/components/ui/button";
+import { pageTitle } from "@/site";
 
 // A personal page: nothing in it belongs in a search index.
 export const metadata: Metadata = {
-  title: "Potwierdzenie zamówienia",
+  title: pageTitle("Potwierdzenie zamówienia"),
   robots: { index: false, follow: false },
 };
 
@@ -78,5 +79,5 @@ export default async function OrderConfirmationPage() {
   const id = encodeURIComponent(orderId);
   // The link of the e-mails (OrderStatusLink of the API): the token of a guest in the fragment, never sent to a server.
   const statusHref = accessToken === null ? `/konto/zamowienia/${id}` : `/zamowienie/${id}#${accessToken}`;
-  return <PaymentConfirmation order={{ number, email, totalGross, currency }} initial={initial} providers={providers} statusHref={statusHref} />;
+  return <PaymentConfirmation order={{ number, email, totalGross, currency }} initial={initial} providers={providers} statusHref={statusHref} account={accessToken === null} />;
 }

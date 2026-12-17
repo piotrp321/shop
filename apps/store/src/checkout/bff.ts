@@ -23,7 +23,7 @@ import { GUEST_BUYER } from "./buyer";
 import { forwardingClientIp } from "@/lib/client-ip";
 import { setOrderConfirmation } from "./cookies";
 import { listPaymentProviders, startCustomerPayment, startGuestPayment } from "./payment-api";
-import { CART_EMPTY_TYPE, CHECKOUT_BUYER_CHANGED_TYPE } from "./problems";
+import { CART_EMPTY_TYPE, CHECKOUT_BUYER_CHANGED_TYPE, DISCOUNT_CODE_ATTEMPTS_TYPE } from "./problems";
 
 const CART_EMPTY = "Koszyk jest pusty.";
 const BUYER_CHANGED = "Od wczytania kasy zmienił się kupujący. Nie złożyliśmy zamówienia.";
@@ -147,7 +147,9 @@ async function toOutcome(result: OrderResult, effects: Effects, api: ApiClient, 
     return { status: result.status, body: { detail: result.detail, violations: result.violations } };
   }
   if (result.status === 429) {
-    return rateLimited(result);
+    const limited = rateLimited(result);
+    // The limit of the code attempts is told apart by its `type`: the page says the order passes without the code.
+    return result.type === DISCOUNT_CODE_ATTEMPTS_TYPE ? { ...limited, body: { ...limited.body, type: result.type } } : limited;
   }
   // Includes a 400 or 415 of the API (a bug of this BFF, nothing the browser can fix) and a 401 of the guest endpoint.
   console.error(`The API answered ${result.status} to an order.`);

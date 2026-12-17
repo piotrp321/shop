@@ -216,3 +216,21 @@ a {
     transition: none !important;
   }
 }
+
+/* The footer of the panel (footer.ftl): the way back to the store and the privacy policy, links of 24 px or more. */
+.worf-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.worf-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  color: var(--worf-blue);
+  font-weight: 500;
+}

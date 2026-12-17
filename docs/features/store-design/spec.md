@@ -148,12 +148,15 @@ strony logowania realmu `shop`).
 ## Strony logowania realmu `shop`
 
 - Motyw Keycloaka `worf-store` (`infra/keycloak/themes/worf-store`): domyślny motyw `keycloak.v2` z własnym CSS na
-  wartościach tokenów sklepu i czcionką Inter (kopie plików `src/styles/fonts/`), bez nadpisanych szablonów, więc
+  wartościach tokenów sklepu i czcionką Inter (kopie plików `src/styles/fonts/`), bez nadpisanych szablonów formularzy, więc
   identyfikatory i nazwy pól zostają tymi, od których zależą E2E i `kc_login.py`. Panel formularza jak wzorca (biała
   karta 24 px z cieniem karty na tle strony), pola 44 px z jednym obrysem fokusu (pierścień pola, bez obrysu
   samego `input`), przycisk główny 56 px. Nad panelem marka nagłówka sklepu: znak w niebieskim kafelku 40 px
   (`resources/img/logo.svg`, rysunek `LogoMark`) i nazwa realmu `Worf` jako słowo; `displayName` ustawia plik realmu
-  i Job. Motywy (wszystkie z katalogu) są
+  i Job. Pod formularzem stopka `footer.ftl` (jedyny nadpisany szablon, pusty w motywie bazowym): linki „Wróć do
+  sklepu” i „Polityka prywatności” (`docs/features/legal-content/spec.md`, L6). Teksty przycisków i nagłówków jak
+  w sklepie („Zaloguj się”, „Załóż konto”) i e-mail weryfikacyjny („Potwierdzenie adresu e-mail”, nadawca „Worf” jak
+  e-maile zamówień) są w `localizationTexts` pliku realmu. Motywy (wszystkie z katalogu) są
   w obrazie Keycloaka z `infra/keycloak/Dockerfile`, który buduje compose i wdrożenie; `loginTheme` ustawia plik realmu i Job.
 
 ## Nagłówek
@@ -197,7 +200,7 @@ Od 1024 px (`lg`) trzy rzędy jak wzorzec; poniżej jeden rząd z ikonami.
 Biała (tło `card`, linia `border-soft` u góry), jak wzorzec:
 
 - blok „Wszystkie działy” (odstęp 56/48, tytuł 20/600): działy z nagłówkiem i do pięciu podkategorii (15/1,7),
-  sześć kolumn od `lg`, trzy od `md` (dane z drzewa layoutu, bez dodatkowego żądania);
+  siedem kolumn od `xl`, cztery od `md` (dane z drzewa layoutu, bez dodatkowego żądania);
 - rząd (odstęp 48/56, kolumny 32×40): znak i opis sklepu demo (16/1,7, 36 znaków); kolumny „Obsługa klienta” (Kontakt, Dostawa i płatności, Zwroty i reklamacje, Moje
   zamówienia) i „Informacje” (O demo, Regulamin, Polityka prywatności);
 - pasek dolny (24 px, 16 px `muted`): „© <rok> Worf · Zdjęcia: Unsplash”.
@@ -363,7 +366,7 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | ikony | Phosphor | lucide-react o podobnym kształcie | bez nowej zależności |
 | koszyk w nagłówku | kwota koszyka | sam licznik | `/api/cart/summary` nie ma sumy; bez zmian API |
 | porównanie, raty | są | brak | funkcji nie ma w sklepie |
-| ulubione: serce na karcie produktu | brak w szablonie (jest tylko na kafelku) | okrągły przycisk 44 px w prawym górnym rogu galerii, jak przycisk akcji kafla | funkcja: ulubione na stronie produktu (`docs/features/wishlist/spec.md`) |
+| ulubione: serce na karcie produktu | brak w szablonie (jest tylko na kafelku) | okrągły przycisk 44 px w prawym górnym rogu zdjęcia, obok lupy powiększenia wzorca (odstęp 8 px), jak przycisk akcji kafla | funkcja: ulubione na stronie produktu (`docs/features/wishlist/spec.md`) |
 | serce w nagłówku | `shop-action--wishlist`: 48 px, ikona 26 px, licznik z pierścieniem 2 px | 44 px (48 px od `lg`), ikona 22 px (24 px od `lg`), licznik jak w szablonie; poniżej 23 rem serce 36 px i odstępy 4 px | ikony i rozmiary nagłówka sklepu jak przy koszyku; 320 px bez przewijania w poziomie |
 | widok „Wishlist” | sekcja strony konta | osobna strona „Ulubione” z siatką kafelków jak listing | dostępna także dla gościa; szablon ma ją tylko w koncie |
 | awatar, tytuł, lokalizacja autora i „Pomocna” w opiniach | są | brak | API opinii nie ma tych danych (`docs/features/reviews/spec.md`) |
@@ -395,6 +398,11 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 | osobna sekcja adresu dostawy i wiersz „Subtotal” w kasie | są | adres jeden, dostawa w podsumowaniu, sumy netto/VAT/brutto z API | bez nowej funkcji; sumy liczy API |
 | pozycje, data i oś czasu na potwierdzeniu | są | stan płatności i panel „Co dalej” | potwierdzenie nie czyta pozycji; płatność jest na tej stronie |
 | awatar, imię, pulpit i inne sekcje konta | są | nawigacja: zamówienia, faktura, dane konta | funkcji nie ma; imię wymagałoby nowego żądania |
+| kolumny działów w stopce | sześć od `lg`, trzy od `md` | siedem od `xl`, cztery od `md` | siedem działów w jednym rzędzie, bez samotnej kolumny w drugim |
+| link „Przejdź do treści” | brak | pierwszy element strony, widoczny przy fokusie, prowadzi do treści (`#tresc`) | WCAG 2.4.1 |
+| przycisk „Do koszyka” przed wyborem wariantu | nieaktywny bez opisu | `aria-disabled` z podpowiedzią „Wybierz kolor i rozmiar.” (osie z API) pod nim, opisującą przycisk | WCAG 3.3.2: kupujący wie, czemu przycisk nie działa |
+| nazwa na kafelku produktu | jedna linia | najwyżej dwie linie, wysokość dwóch linii na każdym kafelku | długie nazwy produktów; ceny kafli w jednym rzędzie |
+| strona symulatora płatności (API) | brak w szablonie | znak, kolory i krój sklepu na tokenach palety | demo bez prawdziwego operatora; strona nie wygląda na obcą |
 | miniatury pozycji w zamówieniach i szczegółach | są | brak | API zamówień nie zwraca zdjęć |
 | „Track” w wierszu zamówienia | jest | „Szczegóły” | status i przesyłka są na stronie szczegółów |
 | formularz wyszukiwania zamówienia i opisy osi czasu na stronie statusu | są | brak; daty w postępie zamówienia | gość wchodzi linkiem z tokenem; API nie ma opisów zdarzeń |
@@ -439,6 +447,6 @@ Wszystkie odstępstwa z tabeli zaakceptował właściciel.
 
 - Zrzuty każdego ekranu z tabeli „Ekrany” na 1440, 768 i 375 px obok zrzutu wzorca przy tej samej szerokości,
   z otwartym panelem działów, menu i wyszukiwarką telefonu; reflow 320 px.
-- Brak poziomego przewijania; cele dotyku ≥ 24 px (kontrolki główne 44 px); axe bez naruszeń (`checkA11y` w E2E);
+- Brak poziomego przewijania; cele dotyku ≥ 24 px (kontrolki główne 44 px); axe bez naruszeń (`checkA11y` w E2E; strony konta i status zamówienia: `e2e/tests/account-a11y.spec.ts`);
   klawiatura w nagłówku, menu, filtrach, galerii; kolejność fokusu (`e2e/support/focus-order.ts`).
 - `make -C apps/store check test`, E2E zmienionych ekranów, `make varnish-test`, test slugów zarezerwowanych w API.

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /** A step of the path; the one without `href` is the current page (shown as text). */
 export type BreadcrumbItem = { name: string; href?: string };
 
-/** The path of the page as the template (`locked`: its links are blocked, `blockedLink`): 14/1.4 in the soft text, „›” in the muted text between the steps, the page in ink. */
+/** The path of the page as the template (`locked`: its links are blocked, `blockedLink`): 14/1.4 in the soft text, „›” in the muted text between the steps, the page in ink; links at least 24 px high (WCAG 2.5.8). */
 export function Breadcrumbs({ items, locked = false }: { items: BreadcrumbItem[]; locked?: boolean }) {
   const blocked = blockedLink(locked);
   return (
@@ -19,7 +19,7 @@ export function Breadcrumbs({ items, locked = false }: { items: BreadcrumbItem[]
                 {item.name}
               </span>
             ) : (
-              <Link href={item.href} prefetch={false} {...blocked} className={cn("wrap-anywhere hover:text-primary hover:underline", blocked.className)}>
+              <Link href={item.href} prefetch={false} {...blocked} className={cn("inline-flex min-h-6 items-center wrap-anywhere hover:text-primary hover:underline", blocked.className)}>
                 {item.name}
               </Link>
             )}

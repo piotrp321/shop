@@ -550,7 +550,7 @@ describe("OrdersView", () => {
     wrapper = await mountView("/orders?status=paid&perPage=10");
 
     expect(queries()).toEqual([{ status: "paid", perPage: 10 }]);
-    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Opłacone");
+    expect(wrapper.get("[data-testid=status-filter]").text()).toBe("Do wysłania");
     expect(wrapper.get("[data-testid=per-page]").text()).toBe("Na stronie: 10");
   });
 

@@ -150,6 +150,7 @@ async function clearFilters() {
         search-placeholder="Login, nazwisko lub e-mail"
         :search-max="MAX_SEARCH_LENGTH"
         :search-rule="SEARCH_HINT"
+        search-on-enter
         :filtered="filtered"
         :per-page="query.perPage"
         :sort-options="STAFF_SORT_OPTIONS"

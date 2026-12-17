@@ -35,7 +35,7 @@ function Links({ links }: { links: readonly { href: string; label: string; phone
 /**
  * The footer of every page, as in the template (docs/features/store-design/spec.md, „Stopka”): „Wszystkie działy” with
  * the departments and up to five of their categories (the tree the layout has already read for the header, so it asks
- * for nothing; six columns from `lg`, three from `md`), then the brand with a word on the demo, „Obsługa klienta” and
+ * for nothing; seven columns from `xl`, so the seven departments of the demo make one row, four from `md`), then the brand with a word on the demo, „Obsługa klienta” and
  * „Informacje”, and the bottom bar with the year and the source of the photos. On a phone every column is a section
  * that opens (`FooterSection`). `categories` is `null` or empty when the tree could not be read: the footer then has no
  * departments, and the information links stay (legal-content L4).
@@ -49,7 +49,7 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
             <h2 id="footer-departments" className="mb-7 text-xl leading-[1.15] font-semibold tracking-[-0.02em]">
               Wszystkie działy
             </h2>
-            <div className="grid md:grid-cols-3 md:gap-x-8 md:gap-y-10 lg:grid-cols-6">
+            <div className="grid md:grid-cols-4 md:gap-x-8 md:gap-y-10 xl:grid-cols-7 xl:gap-x-6">
               {categories.map((department) => (
                 <FooterSection
                   key={department.id}

@@ -47,7 +47,6 @@ final class DbalNotificationLedgerTest extends KernelTestCase
         $claim = $this->notifications->claim($this->order, NotificationKind::Confirmation->value, $this->at('+4 minutes 59 seconds'));
 
         self::assertEquals(NotificationClaim::inProgress($this->at('+5 minutes')), $claim);
-        self::assertFalse($claim->isClaimed());
         self::assertSame('2026-11-07 12:05:00', $this->rows()[0]['claimed_until'], 'the lease of the holder stays');
     }
 

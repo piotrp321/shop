@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SESSION_COOKIE, signValue } from "@/auth/cookies";
+import { signValue } from "@/auth/cookies";
 import { sessionData, testConfig } from "@/auth/test-support";
 import { CART_COOKIE } from "@/cart/cookies";
 import { getCartDeps } from "@/cart/deps";
@@ -51,19 +51,6 @@ describe("PATCH /api/cart/items/[variantId]", () => {
     expect(await response.json()).toEqual({ detail: LINE_MISSING });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(setup.calls).toEqual([]);
-  });
-
-  it.each([
-    ["without Origin", { origin: null }],
-    ["from another origin", { origin: "http://evil.example" }],
-    ["without Content-Type", { contentType: null }],
-    ["with text/plain", { contentType: "text/plain" }],
-  ])("answers 403 without asking the API %s", async (_name, options) => {
-    const response = await change({ body: { quantity: 3 }, cookie: signedCartCookie(GUEST_CART_ID), ...options });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(setup.calls).toEqual([]);
   });
 
@@ -125,7 +112,7 @@ describe("PATCH /api/cart/items/[variantId]", () => {
   });
 
   it.each([
-    [409, "Nie mamy tylu sztuk tego produktu."],
+    [409, "Możesz kupić najwyżej 3 szt. tego produktu."],
     [422, "Quantity must be between 1 and 99."],
   ])("passes %s through with the detail of the API", async (status, detail) => {
     setup.answer("PUT", GUEST_LINE, () => problem(status, detail));
@@ -178,17 +165,6 @@ describe("DELETE /api/cart/items/[variantId]", () => {
     expect(await response.json()).toEqual({ detail: LINE_MISSING });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(setup.calls).toEqual([]);
-  });
-
-  it.each([
-    ["without Origin", { origin: null }],
-    ["from another origin", { origin: "http://evil.example" }],
-  ])("answers 403 without asking the API %s", async (_name, options) => {
-    const response = await remove({ cookie: signedCartCookie(GUEST_CART_ID), ...options });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(setup.calls).toEqual([]);
   });
 

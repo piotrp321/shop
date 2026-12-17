@@ -541,6 +541,8 @@ final class OrderValuesTest extends TestCase
             RequestFingerprint::of('guest:6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', self::contact(), ShippingAddress::inPoland('Długa 1', '00-951', 'Warszawa'), 12_300),
             RequestFingerprint::of('guest:6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', self::contact(), ShippingAddress::inPoland('Długa 1', '00-950', 'Kraków'), 12_300),
             RequestFingerprint::of('guest:6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', self::contact(), $address, 12_301),
+            RequestFingerprint::of('guest:6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', self::contact(), $address, 12_300, pickupPointId: 'KRA01M'),
+            RequestFingerprint::of('guest:6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', self::contact(), $address, 12_300, saveAddress: true),
         ] as $index => $other) {
             self::assertFalse($fingerprint->equals($other), 'variation '.$index);
         }

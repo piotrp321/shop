@@ -4,16 +4,38 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Access;
 
+use App\Backoffice\Application\Security\StaffPermissionSet;
+use App\Backoffice\Application\Security\StaffPermissionsSource;
+
 /**
  * The rule of dominance (docs/features/staff-rbac/spec.md, "Reguła przewagi"): an actor changes a role or a staff
  * member only when everything involved, before and after the change, is within their own effective permissions. A
  * staff member is never changed by themselves nor when they are a superadministrator; the superadministrator dominates
- * everything else.
+ * everything else. A change or a deletion of a role changes the access of every member, so it also needs the effective
+ * permissions of the members (memberSets) within those of the actor.
  */
 final class AccessRules
 {
     /**
-     * @param list<string> ...$sets the permissions of the role before and after
+     * The effective permissions of the members of the role, as sets to pass to canManageRole with the permissions of
+     * the role when the role itself changes or goes. Without the actor: what they hold only narrows then, as the role
+     * after the change is within their permissions. None for a superadministrator, who dominates every member.
+     *
+     * @return list<list<string>>
+     */
+    public static function memberSets(AccessActor $actor, string $roleId, StaffAccessStore $store, StaffPermissionsSource $permissions): array
+    {
+        if ($actor->superAdmin) {
+            return [];
+        }
+        $members = array_values(array_diff($store->memberIds($roleId), [$actor->id]));
+
+        return array_values(array_map(static fn (StaffPermissionSet $set): array => $set->permissions, $permissions->ofMany($members)));
+    }
+
+    /**
+     * @param list<string> ...$sets the permissions of the role before and after, and for a change or a deletion of the
+     *                              role those of its members (memberSets)
      */
     public static function canManageRole(AccessActor $actor, array ...$sets): bool
     {

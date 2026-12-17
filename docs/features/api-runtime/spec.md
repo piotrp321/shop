@@ -128,15 +128,15 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
   Przyczyna awarii w phpredis 6.3.0 nie jest potwierdzona w kodzie, więc warunek P10 obejmuje każdą nieudaną próbę
   połączenia pod ruchem: także PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch.
 - Zmiana połączenia limitera (D6) zachowuje to, co dziś gwarantują `config/packages/rate_limiter.yaml`, `lock.yaml`
-  i `RateLimitSubscriber` (P11):
+  i `RateLimitGate` (bramka limiterów tras, którą woła `RateLimitSubscriber`; P11):
   - semantykę limitera: te same limity, okna, klucze (`guest:<adres>`, `customer:<sub>`), blokada klucza z czekaniem
     najwyżej 300 ms, 429 z `Retry-After` przy przekroczeniu i przy zajętym kluczu;
   - fail open (HARDENING D7, ABUSE-LIMITS D1): błąd Redisa na każdym etapie (zestawienie połączenia, blokada, licznik,
     zwolnienie blokady) przepuszcza żądanie bez limitu z ostrzeżeniem w kanale `cache`, nigdy 5xx. Połączenie
     zestawiane od razu rzuca błąd przy tworzeniu usługi z lokatora limiterów (`RateLimitRedis`), więc
-    `RateLimitSubscriber` pobiera limiter w tym samym `try` co blokadę i obsługuje go tak samo;
+    `RateLimitGate` pobiera limiter w tym samym `try` co blokadę i obsługuje go tak samo;
   - brak połączenia z Redisem na trasach bez limitu: połączenie powstaje dopiero przy pierwszym użyciu limitera
-    w żądaniu (lokator usług `RateLimitSubscriber`), nie przy budowie jądra ani w innym subskrybencie.
+    w żądaniu (lokator usług `RateLimitGate`), nie przy budowie jądra ani w innym subskrybencie.
 - Połączenie trwałe z Redisem przenosi stan między żądaniami wątku tak jak PDO: żądanie przerwane błędem
   krytycznym między wysłaniem polecenia a odczytem odpowiedzi nie może zostawić następnemu żądaniu nieodczytanej
   odpowiedzi (P11).

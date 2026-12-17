@@ -2,7 +2,7 @@ import { expect, type Browser, type Page, test } from "@playwright/test";
 import { customers, staff } from "../support/accounts";
 import { registerCustomer } from "../support/customer-account";
 import { placeAndPayOrder } from "../support/orders";
-import { confirmWithNote, openOrderDetail, openOrderList, openPanelAs } from "../support/panel-orders";
+import { confirmWithNote, openOrderDetail, openOrderList, openPanelAs, shipAndDeliver } from "../support/panel-orders";
 import { decideAtSimulator, expectSimulatorPage, WEBHOOK_TIMEOUT_MS } from "../support/payment";
 import { addVariantOf, chooseDelivery, chooseProvider, fillAddress, logInAs, tileNamed } from "../support/shop";
 
@@ -11,22 +11,6 @@ const PRODUCT = "Buty szosowe Norvane Tempo 600";
 // The payment webhook, two panel logins (with the wait for the next TOTP window), the e-mail of a registration and 120 s
 // for the rest of the steps.
 const FLOW_TIMEOUT_MS = WEBHOOK_TIMEOUT_MS + 4 * 15_000 + 30_000 + 120_000;
-
-/** warehouse ships the order and marks it delivered, so its requests may be submitted (the window of the API opens). */
-async function shipAndDeliver(browser: Browser, number: string): Promise<void> {
-  const panel = await openPanelAs(browser, staff.warehouse);
-  try {
-    await openOrderList(panel.page);
-    await openOrderDetail(panel.page, number);
-    await panel.page.getByTestId("action-ship").click();
-    await confirmWithNote(panel.page, "E2E: paczka u kuriera");
-    await panel.page.getByTestId("action-deliver").click();
-    await confirmWithNote(panel.page, "E2E: paczka doręczona");
-    await expect(panel.page.getByTestId("status")).toHaveText("Dostarczone");
-  } finally {
-    await panel.close();
-  }
-}
 
 /** support opens the request of the order from its detail in the panel and accepts or rejects it with a text. */
 async function decideInPanel(browser: Browser, number: string, decision: "accept" | "reject", text: string): Promise<void> {

@@ -21,8 +21,9 @@ final class ClosedInputListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedInputList::describedInputs($documents);
-        self::assertCount(151, array_filter($described, static fn (string $input): bool => str_contains($input, ', query ')));
-        self::assertCount(13, array_filter($described, static fn (string $input): bool => str_contains($input, ', header Idempotency-Key')));
+        // Floors, not counts: a walk that finds (almost) nothing must not pass, and a new input needs no change here.
+        self::assertGreaterThanOrEqual(100, \count(array_filter($described, static fn (string $input): bool => str_contains($input, ', query '))));
+        self::assertGreaterThanOrEqual(10, \count(array_filter($described, static fn (string $input): bool => str_contains($input, ', header Idempotency-Key'))));
         self::assertSame([], ClosedInputList::inputsWithoutARow($documents, InputRows::all()));
     }
 

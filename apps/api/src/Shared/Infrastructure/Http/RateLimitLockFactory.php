@@ -20,9 +20,9 @@ use Symfony\Component\Lock\Store\RedisStore;
  * - a life of TTL seconds in Redis, set by the save itself (the initial TTL of the store, no refresh call), so a lock
  *   whose request died blocks its key at most that long;
  * - a wait of at most WAIT seconds for a key held by another request; then RateLimitLockContended, which
- *   RateLimitSubscriber answers with a 429, as contention must never open the limit;
+ *   RateLimitGate answers with a 429, as contention must never open the limit;
  * - fail open on a failure of Redis: RateLimitLockUnavailable, so the limiter does not call its counter and
- *   RateLimitSubscriber lets the request through; a failed release does not stop the request. Both are a `warning` of
+ *   RateLimitGate lets the request through; a failed release does not stop the request. Both are a `warning` of
  *   the `cache` channel, like the failures of the pool of the counters.
  */
 final class RateLimitLockFactory extends LockFactory

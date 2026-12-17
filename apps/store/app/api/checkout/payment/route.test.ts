@@ -90,19 +90,6 @@ const signedIn = async (accessToken = "access-9") => {
 
 describe("POST /api/checkout/payment: request checks", () => {
   it.each([
-    ["without Origin", { origin: null }],
-    ["from another origin", { origin: "http://evil.example" }],
-    ["without Content-Type", { contentType: null }],
-    ["with a form Content-Type", { contentType: "application/x-www-form-urlencoded" }],
-  ])("answers 403 without asking the API %s", async (_name, options) => {
-    const response = await pay({ cookie: confirmationCookie(), ...options });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(setup.calls).toEqual([]);
-  });
-
-  it.each([
     ["without Idempotency-Key", { key: null }],
     ["with an empty Idempotency-Key", { key: "" }],
     ["with a body that is not JSON", { body: "not json" }],

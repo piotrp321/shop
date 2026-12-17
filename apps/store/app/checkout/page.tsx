@@ -5,10 +5,11 @@ import { getCartDeps } from "@/cart/deps";
 import { CheckoutPage } from "@/checkout/CheckoutPage";
 import { CONFIRMATION_COOKIE, readOrderConfirmation } from "@/checkout/cookies";
 import { listPaymentProviders, type PaymentProvider } from "@/checkout/payment-api";
+import { pageTitle } from "@/site";
 
 // A personal page: nothing in it belongs in a search index.
 export const metadata: Metadata = {
-  title: "Kasa",
+  title: pageTitle("Kasa"),
   robots: { index: false, follow: false },
 };
 

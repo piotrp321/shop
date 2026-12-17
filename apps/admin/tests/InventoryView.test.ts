@@ -104,6 +104,17 @@ async function mountView(roles: string[] = ["support"], address = "/inventory") 
 
 type Mounted = Awaited<ReturnType<typeof mountView>>;
 
+function phoneScreen() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 639.98px)",
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+  }));
+}
+
 describe("InventoryView", () => {
   let wrapper: Mounted | undefined;
 
@@ -181,6 +192,18 @@ describe("InventoryView", () => {
     expect(notice.text()).toBe(DEGRADED_MESSAGE);
     expect(notice.attributes("aria-live")).toBe("polite");
     expect(page().findAll("[data-testid=stock-row]")).toHaveLength(1);
+  });
+
+  it("shows a card per variant with its product, stock, level and actions below 640 px, without the table", async () => {
+    phoneScreen();
+    serve({ pages: { "": { items: [item("Bidon")], next: null } } });
+    wrapper = await mountView();
+
+    expect(page().find("table").exists()).toBe(false);
+    const card = page().get("li[data-testid=stock-row]");
+    expect(["name", "variant-label", "physical", "available", "in-transit", "level"].map((id) => card.get(`[data-testid=${id}]`).text())).toEqual(["Bidon", "Wariant domyślny", "10", "6", "0", "Dostępny"]);
+    expect(card.find("[data-testid=receive-stock], button").exists()).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("shows a row per variant under the row of its product, with the label in the 'Wariant' column", async () => {

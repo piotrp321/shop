@@ -27,6 +27,12 @@ export const CART_EMPTY_TYPE: OrderConflictType = "tag:piotrp321.github.io,2026:
  */
 export const CHECKOUT_BUYER_CHANGED_TYPE = "tag:piotrp321.github.io,2026:shop/problems/checkout-buyer-changed";
 
+/**
+ * The `type` of the 429 of an order with a discount code refused by the limit of the code attempts of the address (the
+ * limit of the cart preview, docs/features/abuse-limits/spec.md, L3): the order would pass without the code.
+ */
+export const DISCOUNT_CODE_ATTEMPTS_TYPE = "tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts";
+
 // `satisfies` makes the compiler demand one reason for every type the schema lists, so a new type cannot be forgotten.
 const REASONS = {
   "tag:piotrp321.github.io,2026:shop/problems/cart-empty": "cart_empty",

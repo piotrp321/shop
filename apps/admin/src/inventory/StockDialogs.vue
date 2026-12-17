@@ -475,7 +475,7 @@ defineExpose({ openReceipt, openCorrection, openWarehouses, openHistory });
         v-if="receiving"
         class="text-sm text-muted-foreground"
       >
-        Stan fizyczny: {{ receiving.stock?.physical ?? 0 }}. Nowy stan wyliczy API.
+        Stan fizyczny: {{ receiving.stock?.physical ?? 0 }}. Nowy stan zobaczysz po zapisaniu.
       </p>
       <WarehouseField
         v-model="receiptWarehouseId"
@@ -541,7 +541,7 @@ defineExpose({ openReceipt, openCorrection, openWarehouses, openHistory });
           data-testid="receive-cancel"
           @click="receiptOpen = false"
         >
-          Anuluj
+          Wróć
         </Button>
         <Button
           type="button"

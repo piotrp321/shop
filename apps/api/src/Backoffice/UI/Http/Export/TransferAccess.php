@@ -15,6 +15,9 @@ use Symfony\Bundle\SecurityBundle\Security;
  * request, and its author or a staff member with `system.transfers.view_all` (docs/features/staff-rbac/spec.md), who
  * still sees only the types they may export or import. A job the staff member may not see is answered as if it did not
  * exist.
+ *
+ * Seeing is not changing: a job of another author is cancelled, approved, continued and deleted only with
+ * `system.transfers.manage_all`.
  */
 final readonly class TransferAccess
 {
@@ -84,6 +87,14 @@ final readonly class TransferAccess
     public function seesImport(AuthenticatedStaffMember $staffMember, string $type, string $authorId): bool
     {
         return $this->mayImport($type) && $this->owns($staffMember, $authorId);
+    }
+
+    /**
+     * Whether the staff member may change a job they see: their own, or anyone's with `system.transfers.manage_all`.
+     */
+    public function manages(AuthenticatedStaffMember $staffMember, string $authorId): bool
+    {
+        return $authorId === $staffMember->id() || $this->security->isGranted(PermissionCatalog::SYSTEM_TRANSFERS_MANAGE_ALL);
     }
 
     private function owns(AuthenticatedStaffMember $staffMember, string $authorId): bool

@@ -26,18 +26,20 @@ final class ClosedTextFieldListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedTextFieldList::describedFields($documents);
-        self::assertCount(14, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
-        self::assertCount(172, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
+        // Floors, not counts: a walk that finds (almost) nothing must not pass, and a new field needs no change here.
+        self::assertGreaterThanOrEqual(10, \count(array_filter($described, static fn (string $field): bool => str_contains($field, ', query q'))));
+        self::assertGreaterThanOrEqual(100, \count(array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q'))));
         self::assertContains('POST /api/v1/orders, email', $described, 'a format outside the closed list is a text');
         self::assertNotContains('POST /api/v1/admin/discount-codes, startsAt', $described, 'date-time is outside the guard');
         self::assertNotContains('POST /api/v1/admin/orders/{orderId}/status-changes, transition', $described, 'an enum is outside the guard');
         self::assertNotContains('POST /api/v1/admin/products, mainCategoryId', $described, 'uuid is outside the guard');
 
         self::assertSame([], ClosedTextFieldList::violations($documents, TextRows::all(), TextFieldExceptions::all()));
-        // Each described text is covered once by a row or an exception: 150 rows of fields plus 36 excepted ones.
-        self::assertCount(150, array_unique(ClosedTextFieldList::coveredFields(TextRows::all())));
-        self::assertCount(36, ClosedTextFieldList::excepted(TextFieldExceptions::all()));
-        self::assertCount(186, $described);
+        // Each described text is covered once, by a row or by an exception, never by both.
+        self::assertCount(
+            \count($described),
+            [...array_unique(ClosedTextFieldList::coveredFields(TextRows::all())), ...ClosedTextFieldList::excepted(TextFieldExceptions::all())],
+        );
     }
 
     public function testTheExceptionsAreTheTextsOutsideTheRuleOfTheSpec(): void

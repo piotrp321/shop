@@ -57,14 +57,15 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   - Odrzucone: jeden worker komend z kolejnością transportów (pierwszeństwo webhooków tylko w jednym procesie, a łańcuch
     partii `jobs` wstrzymywał webhooki i anulowania) i jeden worker na wszystko (awaria RabbitMQ zatrzymuje komendy).
 - **D3. Serializer wiadomości (R13): serializer PHP na transportach Doctrine zostaje; test „złotych” serializacji
-  i zasada „nowy kształt to nowa klasa”.**
-  - (a) Bez zmiany serializera (rekomendacja na ten epik): zero zmian w działającym systemie i zero ryzyka przy wymianie
-    wersji. Zasada „pola dodawaj jako opcjonalne” w `apps/api/CLAUDE.md` jest dziś prawdziwa tylko dla JSON (`events`):
-    `unserialize` nie woła konstruktora, więc w klasie `final readonly` nowe pole zostaje niezainicjalizowane, a nieznane
-    pole kończy się błędem (klasa readonly nie przyjmuje właściwości dynamicznych). Zasada zmienia się na „pól klasy
-    wiadomości i zdarzenia domenowego nie zmieniamy; nowy kształt to nowa klasa, nadawana dopiero w wersji po tej, która
-    ją obsługuje” (jak dziś stemple), a test pilnuje, że kształt się nie zmienił bez nowej klasy. Koszt przechodzi na
-    przyszłe zmiany zdarzeń (klasa `…V2` i dwa wdrożenia).
+  pilnuje kształtu wiadomości i zdarzeń.**
+  - (a) Bez zmiany serializera (wybrany): zero zmian w działającym systemie. „Pola dodawaj jako opcjonalne” działa tylko
+    dla JSON (`events`): `unserialize` nie woła konstruktora, więc w klasie `final readonly` nowe pole zostaje
+    niezainicjalizowane, a nieznane pole kończy się błędem (klasa readonly nie przyjmuje właściwości dynamicznych).
+    Dlatego zmiana pól klasy wiadomości albo zdarzenia domenowego kończy test błędem (W11) i nie przechodzi
+    niezauważona. Na etapie demo (`docs/vision.md`) zmiana niezgodna jest dopuszczalna: celowa zmiana kształtu wymienia
+    zapis klasy w tym samym PR, razem z opisem przejścia przy wdrożeniu (W11). Gdy wymiana wersji ma zachować
+    wiadomości czekające w kolejkach, nowy kształt to nowa klasa (`…V2`), nadawana dopiero w wersji po tej, która ją
+    obsługuje (dwa wdrożenia).
   - (b) JSON (Symfony Serializer) na wszystkich transportach: jedna zasada „pola opcjonalne” i czytelne wiersze
     `failed`; zdarzenia już dziś serializują się do JSON na `events`, więc koszt kodu jest mały, ale wymiana formatu
     wymaga dwóch kolejnych wdrożeń (najpierw odczyt obu formatów, potem zapis JSON), bo stary worker w trakcie wymiany

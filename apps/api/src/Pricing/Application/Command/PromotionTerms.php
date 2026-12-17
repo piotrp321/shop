@@ -29,14 +29,4 @@ final readonly class PromotionTerms
         public bool $combinesWithFreeDelivery,
     ) {
     }
-
-    /**
-     * A catalog promotion by a percent of a list of variants with the default combinations (the seed of the demo).
-     *
-     * @param list<string> $variantIds
-     */
-    public static function percentOfVariants(int $percentOff, array $variantIds): self
-    {
-        return new self('catalog', 'percent', $percentOff, $variantIds, null, null, false, true, true, true);
-    }
 }

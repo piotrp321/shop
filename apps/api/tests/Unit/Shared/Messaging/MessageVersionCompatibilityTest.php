@@ -22,14 +22,14 @@ use Symfony\Component\Yaml\Yaml;
  * serializer of the Doctrine transports and, for the events, the JSON of the `events` transport, each in an envelope
  * with the stamps that production leaves on the message (without ErrorDetailsStamp, whose FlattenException is not
  * deterministic). `unserialize` does not call the constructor: a field added to a `readonly` class stays
- * uninitialized and an unknown field fails, so a changed shape must be a new class, sent only in the version after
- * the one that handles it.
+ * uninitialized and an unknown field fails, so a changed shape of a class fails this test.
  *
  * One record of a message read back from `failed` (variant "failed", FinalizeSearchRebuild) pins the envelope that
  * messenger:failed:retry decodes, with the SentToFailureTransportStamp that names the transport it goes back to.
  *
- * Records are only added, never overwritten. A new class (or a Symfony stamp whose serialization changed) gets a
- * record next to the old ones. A record of a class that is gone from the code is removed together with its handler.
+ * A new class (or a Symfony stamp whose serialization changed) gets a record next to the old ones. An intentional
+ * incompatible change of the shape of a class (the demo stage, docs/vision.md) replaces the record of that class in the
+ * same PR. A record of a class that is gone from the code is removed together with its handler.
  * To record a class, encode an envelope of a sample message with the stamps of the existing files through the
  * serializers of the container (PhpSerializer, `messenger.transport.symfony_serializer`) and write them in the format
  * of the existing files: {"class", "records": [{"serializer": "php"|"json", "variant", "encoded": {"body", "headers"?}}]}.

@@ -12,6 +12,7 @@ use App\Ordering\Application\OrderConfirmationText;
 use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\View\OrderView;
+use App\Ordering\Infrastructure\Mail\OrderMailHtml;
 use App\Ordering\Infrastructure\Mail\SymfonyOrderConfirmationMailer;
 use App\Ordering\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Persistence\DbalNotificationLedger;
@@ -204,7 +205,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
      */
     private function smtpSwitch(): ToggleableOrderConfirmationMailer
     {
-        $down = new SymfonyOrderConfirmationMailer(new Mailer(Transport::fromDsn('smtp://127.0.0.1:1')), new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::FROM);
+        $down = new SymfonyOrderConfirmationMailer(new Mailer(Transport::fromDsn('smtp://127.0.0.1:1')), new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::html(), self::FROM);
         $mailer = new ToggleableOrderConfirmationMailer($down, $this->adapter());
         self::getContainer()->set(SymfonyOrderConfirmationMailer::class, $mailer);
 
@@ -216,7 +217,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $mailer = self::getContainer()->get('mailer.mailer');
         self::assertInstanceOf(MailerInterface::class, $mailer);
 
-        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::FROM);
+        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::html(), self::FROM);
     }
 
     private function place(): OrderView
@@ -246,5 +247,13 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $tester = new CommandTester((new Application(self::$kernel))->find('messenger:consume'));
         $tester->execute(['receivers' => ['outbox', 'notifications'], '--limit' => 3, '--time-limit' => 10, '--sleep' => 0.05]);
         $tester->assertCommandIsSuccessful();
+    }
+
+    private static function html(): OrderMailHtml
+    {
+        $html = self::getContainer()->get(OrderMailHtml::class);
+        self::assertInstanceOf(OrderMailHtml::class, $html);
+
+        return $html;
     }
 }

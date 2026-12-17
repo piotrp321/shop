@@ -1,5 +1,5 @@
 // The available units of the variants, for the scenarios whose cart step raises a quantity. The public API never tells the units of a variant, and the
-// cart answers 409 (`Nie mamy tylu sztuk tego produktu.`) to a raise above them, so the scenario of the panel (load/panel.js) takes the units from the
+// cart answers 409 (`Możesz kupić najwyżej N szt. tego produktu.`) to a raise above them, so the scenario of the panel (load/panel.js) takes the units from the
 // admin stock list (GET /api/v1/admin/stock?productId=...) and raises only the quantity of the variants that have enough of them.
 
 // The available units by variant id, from the body of GET /api/v1/admin/stock (items, each with its variants and their `stock.available`).

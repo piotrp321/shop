@@ -147,7 +147,7 @@ describe("TileOffer", () => {
 
     expect(screen.getByRole("button", { name: "Do koszyka" }).getAttribute("aria-disabled")).toBe("true");
     await act(async () => finish({ status: "ok", data: { id: "c", lines: [], totals: { subtotalGross: 0, discountGross: 0, gross: 0, currency: "PLN", itemCount: 1 }, hasExcludedLines: false, discount: null, cartPromotion: null, freeDelivery: null, delivery: null } }));
-    expect((screen.getByRole("button", { name: "Do koszyka" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Do koszyka" }) as HTMLButtonElement).getAttribute("aria-disabled")).toBeNull();
     expect(screen.queryByText("Dodano do koszyka")).toBeNull();
     expect(addCartItem).toHaveBeenCalledExactlyOnceWith(COLOURS.variants[1].variantId, 1);
   });

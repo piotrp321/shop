@@ -157,6 +157,13 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
         self::assertSame([P::CUSTOMERS_VIEW], $this->me($anna)['permissions']);
         $this->send('GET', '/api/v1/admin/staff/'.self::ANNA.'/history');
         self::assertSame(['member_removed', 'member_removed', 'access_changed'], array_column($this->rows('items'), 'action'));
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        self::assertInstanceOf(\Doctrine\DBAL\Connection::class, $connection);
+        self::assertSame(
+            ['anna', 'anna'],
+            $connection->fetchFirstColumn("SELECT resource_label FROM backoffice_audit_entry WHERE action = 'member_removed' AND resource_id = ?", [self::ANNA]),
+            'the deletion of the role names its members as the removal of one does',
+        );
     }
 
     public function testWithoutPermissionsAMemberReachesNothingButMe(): void
@@ -236,6 +243,51 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
     }
 
     /**
+     * A change or a deletion of a role changes the access of its members, so a manager reaches a role only when every
+     * member is within the manager's permissions: what they may not do to the account (take the role away) they may
+     * not do through the role either (docs/features/staff-rbac/spec.md, "Reguła przewagi").
+     */
+    public function testAManagerCannotChangeOrDeleteARoleOfAMemberWiderThanThemselves(): void
+    {
+        $manager = self::staffWithPermissions(self::MANAGER_PERMISSIONS, ['sub' => self::MANAGER, 'preferred_username' => 'kierownik']);
+        $wide = $this->createRole('Szeroka', [P::ORDERS_VIEW, P::ORDERS_CANCEL, P::CUSTOMERS_VIEW]);
+        $narrow = $this->createRole('Wąska', [P::ORDERS_VIEW, P::ORDERS_CANCEL]);
+        $this->send('PUT', '/api/v1/admin/staff/'.self::OLGA.'/access', ['roleIds' => [$wide, $narrow], 'permissions' => [], 'expectedVersion' => 0]);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('POST', '/api/v1/admin/roles/'.$narrow.'/members', ['staffId' => self::ANNA]);
+        self::assertResponseStatusCodeSame(200);
+
+        // The role is within the manager, its member Olga is not: narrowed, renamed or deleted, it stays.
+        $this->send('DELETE', '/api/v1/admin/roles/'.$narrow.'/members/'.self::OLGA, token: $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('PUT', '/api/v1/admin/roles/'.$narrow, ['name' => 'Wąska', 'description' => '', 'permissions' => [P::ORDERS_VIEW], 'expectedVersion' => 1], $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('PUT', '/api/v1/admin/roles/'.$narrow, ['name' => 'Inna', 'description' => '', 'permissions' => [P::ORDERS_VIEW, P::ORDERS_CANCEL], 'expectedVersion' => 1], $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('DELETE', '/api/v1/admin/roles/'.$narrow.'?expectedVersion=1', token: $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', '/api/v1/admin/roles/'.$narrow, token: $manager);
+        self::assertFalse($this->json()['canManage']);
+        self::assertSame(['name' => 'Wąska', 'permissions' => [P::ORDERS_VIEW, P::ORDERS_CANCEL], 'memberCount' => 2, 'version' => 1], array_intersect_key($this->json(), array_flip(['name', 'permissions', 'memberCount', 'version'])));
+        $this->send('GET', '/api/v1/admin/roles', token: $manager);
+        self::assertSame(['Szeroka' => false, 'Wąska' => false], array_column($this->rows('items'), 'canManage', 'name'));
+        $this->send('GET', '/api/v1/admin/staff/'.self::OLGA.'/access');
+        self::assertSame([P::ORDERS_VIEW, P::ORDERS_CANCEL, P::CUSTOMERS_VIEW], array_column($this->rows('effective'), 'key'), 'the access of the wider member did not change');
+
+        // Without the wider member the manager may, also as a member of the role: their own access only narrows then.
+        $this->send('DELETE', '/api/v1/admin/roles/'.$wide.'/members/'.self::OLGA);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('POST', '/api/v1/admin/roles/'.$narrow.'/members', ['staffId' => self::MANAGER]);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('GET', '/api/v1/admin/roles/'.$narrow, token: $manager);
+        self::assertTrue($this->json()['canManage']);
+        $this->send('PUT', '/api/v1/admin/roles/'.$narrow, ['name' => 'Wąska', 'description' => '', 'permissions' => [P::ORDERS_VIEW], 'expectedVersion' => 1], $manager);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('DELETE', '/api/v1/admin/roles/'.$narrow.'?expectedVersion=2', token: $manager);
+        self::assertResponseStatusCodeSame(204);
+    }
+
+    /**
      * The rule counts what the actor holds under the lock, not what their request read before it: a manager whose
      * permissions were narrowed meanwhile cannot give what they no longer hold (docs/features/staff-rbac/spec.md,
      * "Współbieżność").
@@ -306,6 +358,26 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
         self::assertSame(['member_added'], array_column($this->rows('items'), 'action'));
         self::assertNull($this->rows('items')[0]['before']);
         self::assertSame(['role' => ['id' => $id, 'name' => 'Zmiana nocna']], $this->rows('items')[0]['after']);
+    }
+
+    public function testAMemberWhoseAccountIsGoneFromKeycloakIsNeitherCountedNorListed(): void
+    {
+        $id = $this->createRole('Zmiana nocna', [P::ORDERS_VIEW]);
+        foreach ([self::ANNA, self::OLGA] as $staffId) {
+            $this->send('POST', '/api/v1/admin/roles/'.$id.'/members', ['staffId' => $staffId]);
+            self::assertResponseStatusCodeSame(200);
+        }
+        $directory = self::getContainer()->get(InMemoryStaffDirectory::class);
+        self::assertInstanceOf(InMemoryStaffDirectory::class, $directory);
+        $directory->remove(self::OLGA);
+
+        $this->send('GET', '/api/v1/admin/roles/'.$id.'/members');
+        self::assertSame(['anna'], array_column($this->rows('items'), 'username'));
+        self::assertSame(1, $this->json()['total']);
+        $this->send('GET', '/api/v1/admin/roles/'.$id);
+        self::assertSame(1, $this->json()['memberCount'], 'the role counts the people its list shows');
+        $this->send('GET', '/api/v1/admin/roles');
+        self::assertSame([1], array_column(array_filter($this->rows('items'), static fn (array $role): bool => $role['id'] === $id), 'memberCount'));
     }
 
     public function testTheHistoryIsPagedWithACursor(): void

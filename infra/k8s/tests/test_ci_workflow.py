@@ -146,6 +146,54 @@ def quick_problems(wf):
     return found
 
 
+def registry_writers(wf):
+    """The jobs whose token may push to the registry: by their own permissions, or by those of the workflow."""
+    return sorted(
+        name for name, job in wf["jobs"].items()
+        if job.get("permissions", wf.get("permissions", {})).get("packages") == "write"
+    )
+
+
+def image_pushers(wf):
+    """The jobs with a step that pushes a prebuilt CI image (.github/scripts/ghcr-image.sh push)."""
+    return sorted(
+        name for name, job in wf["jobs"].items()
+        if any("ghcr-image.sh push" in step.get("run", "") for step in job.get("steps", []))
+    )
+
+
+class Permissions(unittest.TestCase):
+    """The token of a job has only what the job needs: the workflows give `contents: read`, and the registry can be written
+    only by the jobs that push a prebuilt CI image."""
+
+    def test_the_workflows_give_only_the_reading_of_the_repository(self):
+        for name, wf in (("ci.yml", workflow), ("quick.yml", quick)):
+            with self.subTest(workflow=name):
+                self.assertEqual({"contents": "read"}, wf["permissions"])
+
+    def test_only_the_jobs_that_push_ci_images_can_write_packages(self):
+        self.assertEqual(["checks-part", "e2e-shard"], image_pushers(workflow))
+        self.assertEqual(["quick"], image_pushers(quick))
+        for name, wf in (("ci.yml", workflow), ("quick.yml", quick)):
+            with self.subTest(workflow=name):
+                self.assertEqual(image_pushers(wf), registry_writers(wf))
+                for job in image_pushers(wf):
+                    self.assertEqual({"contents": "read", "packages": "write"}, wf["jobs"][job]["permissions"])
+
+    def test_no_job_has_more_than_reading_besides_the_registry(self):
+        for name, wf in (("ci.yml", workflow), ("quick.yml", quick)):
+            for job_name, job in wf["jobs"].items():
+                with self.subTest(workflow=name, job=job_name):
+                    granted = dict(job.get("permissions", {}))
+                    granted.pop("packages", None)
+                    self.assertEqual(set(), {scope for scope, level in granted.items() if level != "read"})
+
+    def test_a_workflow_that_gives_every_job_the_registry_is_found(self):
+        copied = copy.deepcopy(workflow)
+        copied["permissions"]["packages"] = "write"
+        self.assertNotEqual(image_pushers(copied), registry_writers(copied))
+
+
 class Quick(unittest.TestCase):
     """quick.yml: the job `quick` and the shell of its plan and wait steps."""
 

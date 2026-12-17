@@ -70,20 +70,32 @@ export function countLabel(unread: number): string {
   return unread > 99 ? "99+" : String(unread);
 }
 
+const warsawDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The number of the calendar day (Europe/Warsaw) of a moment, to compare days regardless of the hours between them. */
+function warsawDayNumber(moment: number): number {
+  const [year, month, day] = warsawDay.format(moment).split("-").map(Number);
+  return Date.UTC(year!, month! - 1, day!) / 86_400_000;
+}
+
+/** „5 min temu” within the calendar day (Europe/Warsaw), then „wczoraj” and „N dni temu” by calendar days, not by 24 h. */
 export function relativeTime(occurredAt: string, now: number = Date.now()): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(occurredAt)) / 60_000));
+  const then = Date.parse(occurredAt);
+  if (Number.isNaN(then)) {
+    return "";
+  }
+  const days = warsawDayNumber(now) - warsawDayNumber(then);
+  if (days >= 1) {
+    return days === 1 ? "wczoraj" : `${days} dni temu`;
+  }
+  const minutes = Math.max(0, Math.floor((now - then) / 60_000));
   if (minutes < 1) {
     return "przed chwilą";
   }
   if (minutes < 60) {
     return `${minutes} min temu`;
   }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours} godz. temu`;
-  }
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "wczoraj" : `${days} dni temu`;
+  return `${Math.floor(minutes / 60)} godz. temu`;
 }
 
 /**

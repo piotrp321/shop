@@ -109,7 +109,7 @@ async function confirmRemove() {
     <PageHeader
       ref="header"
       title="Parametry filtrowalne"
-      :crumbs="[{ label: 'Sklep' }, { label: 'Katalog' }, { label: 'Parametry filtrowalne' }]"
+      :crumbs="[{ label: 'Katalog' }, { label: 'Parametry filtrowalne' }]"
     />
 
     <Card class="gap-0 py-0">

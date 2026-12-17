@@ -75,10 +75,12 @@ final class NotificationLedgerConcurrencyTest extends KernelTestCase
 
     private static function describe(NotificationClaim $claim): string
     {
+        $heldUntil = $claim->heldUntil();
+
         return match (true) {
-            $claim->isClaimed() => 'claimed',
             $claim->isAlreadySent() => 'alreadySent',
-            default => 'inProgress until '.$claim->heldUntil()?->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM),
+            null !== $heldUntil => 'inProgress until '.$heldUntil->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM),
+            default => 'claimed',
         };
     }
 }

@@ -1,5 +1,5 @@
 import { mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ListPager from "@/components/list/ListPager.vue";
 
 let wrapper: VueWrapper | undefined;
@@ -22,6 +22,23 @@ const previous = () => document.body.querySelector<HTMLButtonElement>("[data-tes
 const next = () => document.body.querySelector<HTMLButtonElement>("[data-testid=next-page]")!;
 
 describe("ListPager", () => {
+  it("scrolls the window to the top of the card of the list when a pressed page comes, not when the page changes otherwise", async () => {
+    const card = document.createElement("div");
+    card.dataset.slot = "card";
+    card.getBoundingClientRect = () => ({ top: -1500 }) as DOMRect;
+    document.body.append(card);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    wrapper = mount(ListPager, { props: { hasPrevious: false, hasNext: true, pageNumber: 1, range: { from: 1, to: 25 } }, attachTo: card });
+
+    await wrapper.setProps({ pageNumber: 2 });
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    next().click();
+    await wrapper.setProps({ pageNumber: 3 });
+    expect(scrollTo).toHaveBeenCalledWith({ top: window.scrollY - 1500 - 77 });
+    scrollTo.mockRestore();
+  });
+
   it("names the buttons and shows the number of the page", () => {
     mountPager({ hasPrevious: true, pageNumber: 2 });
 

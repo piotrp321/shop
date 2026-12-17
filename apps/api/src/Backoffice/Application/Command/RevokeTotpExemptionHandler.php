@@ -30,9 +30,13 @@ final readonly class RevokeTotpExemptionHandler
     public function __invoke(RevokeTotpExemption $command): void
     {
         $this->log->record($command->actor->id, 'revoke_totp_exemption', $command->staffId, function () use ($command): void {
-            $this->dominance->assert($command->actor, $command->staffId);
+            $account = $this->dominance->assert($command->actor, $command->staffId);
             // Before the call of Keycloak: its failure rolls the entry back (docs/features/audit-log/spec.md, "Zapis (D2)").
-            $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, null, AccessChange::TOTP_EXEMPTION_REVOKED, ['totpExempt' => true], ['totpExempt' => false]));
+            if ($account->totpExempt) {
+                $this->audit->record(AuditChange::action(AccessAudit::staff(), $command->staffId, AccessAudit::label($account), AccessChange::TOTP_EXEMPTION_REVOKED, ['totpExempt' => true], ['totpExempt' => false]));
+            } else {
+                $this->audit->noChange();
+            }
             $this->accounts->revokeTotpExemption($command->staffId);
         });
     }

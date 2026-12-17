@@ -89,7 +89,8 @@ Wczytaj przed pracą w zakresie:
 
 ## Testy
 
-- Vitest, `@vue/test-utils`, jsdom; testy jednostkowe bez usług stosu, w `tests/` albo obok kodu jako `*.test.ts`.
+- Vitest, `@vue/test-utils`, jsdom; testy jednostkowe bez usług stosu, wyłącznie w `tests/` jako `*.test.ts`
+  (tylko tam szuka ich `vitest.config.ts`).
 - Mechanizm wspólny (np. `formRequests`, `useNameSearch`) testuje się raz; formularz ma po jednym teście
   podłączenia na rodzaj żądania.
 - Testy Sentry bez konta i ruchu do Sentry (`admin-runtime`); okna, menu, comboboxy w jsdom (`admin-patterns`).

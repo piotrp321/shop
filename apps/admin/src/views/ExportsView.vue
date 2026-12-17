@@ -67,7 +67,10 @@ function sizeOf(bytes: number): string {
   return bytes < MEGABYTE ? `${decimal.format(bytes / 1024)} kB` : `${decimal.format(bytes / MEGABYTE)} MB`;
 }
 
-const filtersOf = (job: ExportJob) => (job.filterLabels.length > 0 ? job.filterLabels.join(", ") : "Bez filtrów");
+// The API names a day filter with the day as it was sent („Od: 2026-12-11”); the list shows days as dd.mm.rrrr, like its
+// dates. Only a whole day filter changes: a searched phrase or a code that looks like a day stays as it was typed.
+const polishDays = (label: string) => label.replace(/^(Od|Do|Złożone od|Złożone do): (\d{4})-(\d{2})-(\d{2})$/, "$1: $4.$3.$2");
+const filtersOf = (job: ExportJob) => (job.filterLabels.length > 0 ? job.filterLabels.map(polishDays).join(", ") : "Bez filtrów");
 const rowsOf = (job: ExportJob) => (job.status === "pending" ? "—" : number.format(job.rows));
 const sizeText = (job: ExportJob) => (job.status === "pending" ? "—" : sizeOf(job.size));
 const nameOf = (job: ExportJob) => `eksport ${exportTypeLabel(job.type)} z ${formatDateTime(job.createdAt)}`;
@@ -91,11 +94,16 @@ function actionsOf(job: ExportJob): RowAction[] {
       actions.push({ key: "audit", label: "Historia pobrań", icon: History, testid: "export-audit" });
     }
   }
+  // Cancelling and deleting a job of another author needs its own permission; the API says who may (canManage).
   if (isActive(job)) {
-    actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "export-cancel" });
+    if (job.canManage) {
+      actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "export-cancel" });
+    }
   } else {
     actions.push({ key: "repeat", label: "Ponów", icon: RotateCw, testid: "export-repeat" });
-    actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "export-delete" });
+    if (job.canManage) {
+      actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "export-delete" });
+    }
   }
   return actions;
 }

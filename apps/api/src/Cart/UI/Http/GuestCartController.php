@@ -118,7 +118,7 @@ final readonly class GuestCartController
         operationId: 'addGuestCartItem',
         summary: 'Add a variant of a product to a guest cart',
         description: 'Adds a line, or adds the units to the line of the variant. The variant must have a current price and enough available '
-            .'units (the number of units is never told); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.',
+            .'units (above them the 409 `detail` tells the available units as the limit); the cart holds at most 50 variants and 99 units of one. Nothing is reserved.',
         tags: ['Cart'],
         parameters: [new OA\Parameter(name: 'cartId', in: 'path', required: true, description: 'Cart id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [

@@ -20,7 +20,7 @@ import { useAuthStore } from "@/stores/auth";
 
 /**
  * The roles page of the template: a header with „Dodaj rolę”, then a grid of role cards (one column on a phone, two on a
- * tablet, four from 1280 px). A deletion asks first and says how many members lose the role.
+ * tablet, three from 1280 px, four from 1536 px). A deletion asks first and says how many members lose the role.
  */
 const auth = useAuthStore();
 const manage = computed(() => can(auth.staff, "staff.roles.manage"));
@@ -74,7 +74,7 @@ async function confirmRemove() {
       <Button
         v-if="manage"
         as-child
-        variant="success"
+        variant="default"
       >
         <RouterLink
           :to="{ name: 'role-new' }"
@@ -107,7 +107,7 @@ async function confirmRemove() {
     <div
       v-if="!loaded && loading"
       data-testid="roles-loading"
-      class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4"
+      class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
       aria-busy="true"
     >
       <Skeleton
@@ -128,7 +128,7 @@ async function confirmRemove() {
       <Button
         v-if="manage"
         as-child
-        variant="success"
+        variant="default"
       >
         <RouterLink :to="{ name: 'role-new' }">
           <Plus aria-hidden="true" />
@@ -139,7 +139,7 @@ async function confirmRemove() {
 
     <div
       v-else-if="loaded"
-      class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4"
+      class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
       aria-live="polite"
       :aria-busy="loading ? 'true' : undefined"
     >

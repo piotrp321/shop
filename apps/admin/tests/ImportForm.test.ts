@@ -207,6 +207,13 @@ describe("ImportForm", () => {
     expect(calls("/api/v1/admin/imports")[0]![1].body).toMatchObject({ fileName: "zrzut.csv", size: 2048 });
   });
 
+  it("names the close button „Wróć” like the other dialogs, and „Przerwij” while sending", async () => {
+    api();
+    wrapper = await mountForm();
+
+    expect(page().get("[data-testid=import-close]").text()).toBe("Wróć");
+  });
+
   it("asks for a file before sending, with the focus on the field", async () => {
     api();
     wrapper = await mountForm();

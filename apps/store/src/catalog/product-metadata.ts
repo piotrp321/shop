@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { components } from "@/api/schema";
-import { STORE_NAME } from "@/site";
+import { pageTitle } from "@/site";
 import { productHref } from "./catalog-href";
 import { largestVariant } from "./image-props";
 
@@ -17,7 +17,7 @@ export function productUrl(product: { publicId: number; slug: string }, storeUrl
  */
 export function buildProductMetadata(details: ProductDetails, storeUrl: string): Metadata {
   const url = productUrl(details, storeUrl);
-  const title = `${details.name} | ${STORE_NAME}`;
+  const title = pageTitle(details.name);
   const description = details.shortDescription === "" ? undefined : details.shortDescription;
   const first = details.images[0];
   const image = first === undefined ? null : largestVariant(first);

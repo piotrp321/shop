@@ -12,7 +12,7 @@ export type KpiTrend = { label: string; tone: "success" | "danger" | "neutral" }
  * A tile of the dashboard (docs/features/admin-design/spec.md, „Wzorzec wyglądu”): the title, the icon in a pastel
  * circle of the colour pair `kpi-<tone>`, the value (already formatted by the screen) and optionally a footer with a
  * dot of the same colour. With `to` the tile is a link: the title is the link and stretches over the tile.
- * `estimated` marks a value that is an estimate („ok.” before it); `description` explains a value that is not there
+ * `estimated` marks a value that is an estimate („≈” before it and „szacunek” after it, as on the product list); `description` explains a value that is not there
  * („—”) under it and is tied to the value for assistive technology. `trend` is a line under the value in the colour of
  * its tone (a change against an earlier period, already formatted by the screen).
  */
@@ -92,8 +92,13 @@ const TREND_TONES: Record<KpiTrend["tone"], string> = {
           data-testid="kpi-estimated"
           title="około"
           class="text-base font-normal text-muted-foreground no-underline"
-        >ok.&#32;</abbr>
+        >≈&#32;</abbr>
         <slot name="value">{{ value }}</slot>
+        <span
+          v-if="estimated"
+          data-testid="kpi-estimated-caption"
+          class="text-sm font-normal text-muted-foreground"
+        >&#32;szacunek</span>
       </span>
     </div>
     <p

@@ -7,12 +7,13 @@ namespace App\Cart\Domain;
 use App\Shared\Domain\Exception\Conflict;
 
 /**
- * The quantity would exceed the available units. The message never tells how many units there are.
+ * The quantity would exceed the available units. The message tells the limit: the available units (at least one, as no
+ * unit at all is ProductNotPurchasable), so the customer knows what quantity can be bought.
  */
 final class InsufficientStock extends \DomainException implements Conflict
 {
-    public function __construct()
+    public function __construct(int $available)
     {
-        parent::__construct('Nie mamy tylu sztuk tego produktu.');
+        parent::__construct(\sprintf('Możesz kupić najwyżej %d szt. tego produktu.', $available));
     }
 }

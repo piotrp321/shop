@@ -16,6 +16,25 @@ final class PaymentPageHtml
 {
     private const string ABOUT = 'To symulacja: żadne pieniądze nie zostaną pobrane.';
 
+    /**
+     * The look of the store (apps/store/src/styles/tokens.css: the ink, the blue of the buttons, the page and border
+     * greys, 8 px buttons 44 px high, the card with 24 px corners), so the payment does not look like a broken page.
+     */
+    private const string CSS = 'body{font-family:Inter,system-ui,sans-serif;font-size:1rem;line-height:1.6;color:#142038;background:#f6f7f9;margin:0}'
+        .'header{display:flex;align-items:center;gap:.625rem;max-width:30rem;margin:2rem auto 0;padding:0 1.25rem;font-weight:700;font-size:1.125rem;letter-spacing:-.01em}'
+        .'.mark{width:1.75rem;height:1.75rem;border-radius:.5rem;background:#2453c4}'
+        .'main{max-width:30rem;margin:1rem auto 3rem;padding:1.75rem;background:#fff;border-radius:1.5rem;box-shadow:0 0 0 1px rgba(20,32,56,.08),0 12px 32px -22px rgba(20,32,56,.16)}'
+        .'h1{font-size:1.5rem;line-height:1.2;letter-spacing:-.02em;margin:1.25rem 0 1rem}'
+        .'.about{margin:0;background:#eef2fb;color:#142038;padding:.625rem .875rem;border-radius:.625rem;font-size:.9375rem}'
+        .'dl{margin:0 0 1.5rem}dt{color:#5f6675;font-size:.9375rem}dd{margin:0 0 .75rem;font-weight:600}'
+        .'form{display:flex;flex-wrap:wrap;gap:.75rem}'
+        .'button{font:inherit;font-size:.9375rem;font-weight:600;min-height:2.75rem;padding:0 1.25rem;border:1px solid #2453c4;border-radius:.5rem;background:#2453c4;color:#fff;cursor:pointer}'
+        .'button:hover{background:#1c47ad;border-color:#1c47ad}'
+        .'button.secondary{background:#fff;color:#142038;border-color:#d7dbe2}button.secondary:hover{border-color:#142038}'
+        .':focus-visible{outline:2px solid #2453c4;outline-offset:2px}'
+        .'a{color:#2453c4;font-weight:600;text-underline-offset:3px}'
+        .'.closed{font-weight:600}';
+
     /** The page of an open transaction: the choices and the way back. */
     public static function open(Transaction $transaction, string $action, string $csrfToken): Response
     {
@@ -72,9 +91,9 @@ final class PaymentPageHtml
     private static function page(int $status, string $title, string $content): Response
     {
         $html = \sprintf(
-            '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>%1$s</title><style>%2$s</style></head><body><main><p class="about">%3$s</p><h1>%1$s</h1>%4$s</main></body></html>',
+            '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>%1$s</title><style>%2$s</style></head><body><header><span class="mark" aria-hidden="true"></span>Symulator płatności</header><main><p class="about">%3$s</p><h1>%1$s</h1>%4$s</main></body></html>',
             self::e($title),
-            'body{font-family:system-ui,sans-serif;background:#f4f4f5;margin:0}main{max-width:28rem;margin:3rem auto;padding:1.5rem;background:#fff;border-radius:.5rem}.about{background:#fef3c7;padding:.5rem .75rem;border-radius:.25rem}dt{color:#52525b}dd{margin:0 0 .75rem;font-weight:600}button{font:inherit;padding:.5rem 1rem;border:0;border-radius:.25rem;background:#18181b;color:#fff;cursor:pointer}button.secondary{background:#e4e4e7;color:#18181b}.closed{font-weight:600}',
+            self::CSS,
             self::ABOUT,
             $content,
         );

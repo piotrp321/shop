@@ -100,8 +100,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, flagi przepływów i PKCE klientów (także `admin-cli` bez ROPC), rejestrację, `verifyEmail`,
-  politykę haseł, brute force, rotację refresh tokenów i zdarzenia z pliku realmu
+  i `webOrigins` z domeny, flagi przepływów i PKCE klientów (także `admin-cli` bez ROPC), rejestrację, `verifyEmail`
+  z ważnością linku weryfikacyjnego (atrybut realmu `actionTokenGeneratedByUserLifespan.verify-email`), politykę haseł, brute force, rotację refresh tokenów i zdarzenia z pliku realmu
   (`docs/features/identity-hardening/spec.md`, D7), SMTP, sekret klienta
   `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
   zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
@@ -335,8 +335,8 @@ w chartcie w tym samym PR.
   administrator w przeglądarce, więc nie trafiają do repo, skryptów, logów ani kontekstu agenta. Istniejący login albo
   e-mail: błąd (kod 3) bez zmian; błąd po założeniu użytkownika usuwa go, więc polecenie można powtórzyć.
 - Konta klientów: `customerAccounts: true` w `prod` włącza rejestrację w realmie `shop` i link „Zaloguj się” w sklepie
-  (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez
-  Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
+  (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone, link weryfikacyjny ważny 24 h; e-mail weryfikacyjny (nadawca
+  „Worf”, temat „Potwierdzenie adresu e-mail” z tekstów realmu) i reset hasła idą przez Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
   (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
 - Ochrona przed zgadywaniem haseł: logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
   ingressu, 30 żądań na minutę na adres IP, a Keycloak w obu realmach blokuje konto czasowo po 10 błędnych hasłach

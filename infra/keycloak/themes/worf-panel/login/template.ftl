@@ -1,4 +1,4 @@
-<#-- Presentation layer of the realm backoffice over the stock template of keycloak.v2 (Keycloak 26.8.2): the card with the photo,
+<#-- Presentation layer of the realm backoffice over the stock template of keycloak.v2 (Keycloak 26.8.3): the card with the photo,
      the mark of Worf, the title and subtitle from the messages of the theme and the favicon. The forms, actions, hidden fields, scripts
      and sections are those of the stock template; keep them equal to it when Keycloak is updated. -->
 <#import "field.ftl" as field>
