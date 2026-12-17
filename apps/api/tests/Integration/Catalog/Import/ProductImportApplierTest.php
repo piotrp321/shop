@@ -164,11 +164,6 @@ final class ProductImportApplierTest extends KernelTestCase
     }
 
     /**
-     * @param list<array<string, string>> $rows
-     *
-     * @return array<string, non-empty-list<array<string, string>>>
-     */
-    /**
      * @param list<mixed> $categories the tree of fixtures/catalog.yaml
      *
      * @return list<string> the paths of slugs
@@ -196,6 +191,11 @@ final class ProductImportApplierTest extends KernelTestCase
         return $value;
     }
 
+    /**
+     * @param list<array<string, string>> $rows
+     *
+     * @return array<string, non-empty-list<array<string, string>>>
+     */
     private static function byCode(array $rows): array
     {
         $groups = [];

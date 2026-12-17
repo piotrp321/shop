@@ -34,7 +34,6 @@ final class TransferTypeVoter extends Voter
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
-        \assert($subject instanceof Request);
         $type = self::typeOf($subject);
         if (self::IMPORT === $attribute) {
             return null !== $type && \in_array($type, $this->access->knownImportTypes(), true)
