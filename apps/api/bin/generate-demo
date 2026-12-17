@@ -217,7 +217,7 @@ cleanup() {
   rm -rf "$workdir"
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'log_step "interrupted"; exit 130' INT TERM
 
 # The parts of a step (the products, the orders): one process per worker, each in a subshell of its own that records the
 # process id of the command and, when it ends, its exit code. The script polls those records, so it notices a failing part

@@ -128,6 +128,10 @@ final readonly class StockLoader
                  WHERE o.placed_at > CAST(:start AS timestamptz) AND '.self::GENERATED,
                 $parameters,
             );
+            // A temporary table has no statistics of its columns until ANALYZE (autovacuum never sees it): without them the
+            // planner guesses how selective the joins and groupings over the millions of rows of a big profile are and may
+            // join them with nested loops. Each one is analyzed before it is read.
+            $this->connection->executeStatement('ANALYZE demo_stock_line');
             $this->connection->executeStatement(
                 'INSERT INTO inventory_reservation_line (reservation_key, variant_id, quantity) SELECT reference, variant_id, quantity FROM demo_stock_line',
             );
@@ -160,8 +164,6 @@ final readonly class StockLoader
                  WINDOW w AS (PARTITION BY x.variant_id ORDER BY x.occurred_at, x.id ROWS UNBOUNDED PRECEDING)",
                 $parameters,
             );
-            // A temporary table has no statistics until ANALYZE (autovacuum never sees it): without them the planner takes the
-            // millions of rows of a big profile for a few and joins them with nested loops.
             $this->connection->executeStatement('ANALYZE demo_stock_event');
             $this->connection->executeStatement(
                 'CREATE TEMP TABLE demo_stock_variant AS
@@ -276,6 +278,7 @@ final readonly class StockLoader
              WHERE least(p.share, a.least_available) > 0",
             $parameters,
         );
+        $this->connection->executeStatement('ANALYZE demo_transfer_pool');
         // The transfers: a source among the warehouses of the pool, another warehouse as the destination, the status and
         // the moments of the transitions. The size of the pool of a warehouse is read once per warehouse (`sizes`), not
         // scanned from the pool for each of the candidates.
@@ -325,6 +328,7 @@ final readonly class StockLoader
                 OR t.t NOT IN (SELECT k.t FROM demo_transfer k WHERE EXISTS (SELECT 1 FROM demo_transfer_line l WHERE l.transfer_id = k.id) ORDER BY k.t LIMIT '.self::TRANSFERS.')',
         );
         $this->connection->executeStatement('DELETE FROM demo_transfer_line l WHERE NOT EXISTS (SELECT 1 FROM demo_transfer t WHERE t.id = l.transfer_id)');
+        $this->connection->executeStatement('ANALYZE demo_transfer, demo_transfer_line');
 
         // The numbers follow the moments of the creation after the last number there is (none after the reset), not the
         // identity, whose next value depends on the runs before; the identity then goes past them.

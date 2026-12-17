@@ -394,8 +394,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   w sekundach (`[generate-demo <czas>] <krok>: started`, `finished in <n> s`, przy błędzie `failed with code <kod>
   after <n> s`); liczby wierszy podaje sam krok w swoim komunikacie `[OK]`.
 - Krok, który w tym samym przebiegu czyta tabelę zapisaną wcześniej (także tabelę tymczasową, której autovacuum nie
-  analizuje), najpierw robi na niej `ANALYZE`; bez statystyk planer bierze miliony wierszy za kilka i łączy je pętlami
-  zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.
+  analizuje), najpierw robi na niej `ANALYZE`; bez statystyk kolumn planer zgaduje selektywność złączeń i grupowań i potrafi
+  łączyć miliony wierszy pętlami zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
   osobnym poleceniem (skrypt nie zmienia Keycloaka, a weryfikacja go nie sprawdza) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
