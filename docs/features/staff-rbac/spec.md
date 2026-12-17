@@ -88,7 +88,10 @@ Aktor (pracownik z `staff.roles.manage`, `staff.security.manage` albo `staff.acc
 ma **przewagę**:
 
 - **rola:** uprawnienia roli przed zmianą i po niej ⊆ uprawnienia efektywne aktora. Dotyczy tworzenia, edycji,
-  usunięcia, dodania i odebrania członka;
+  usunięcia, dodania i odebrania członka. Edycja (także samej nazwy albo opisu) i usunięcie roli zmieniają dostęp
+  wszystkich jej członków, więc wymagają też, żeby uprawnienia efektywne każdego członka poza aktorem ⊆ uprawnienia
+  efektywne aktora: rola, do której należy ktoś o szerszym dostępie, jest dla aktora tylko do odczytu
+  (`canManage: false`);
 - **pracownik:** cel nie jest superadministratorem, nie jest samym aktorem, a jego uprawnienia efektywne przed zmianą
   i po niej ⊆ uprawnienia efektywne aktora. Dotyczy przypisań ról, uprawnień indywidualnych, resetu TOTP i zwolnienia
   z TOTP oraz operacji na koncie (`docs/features/staff-admin/spec.md`: edycja, aktywacja, dezaktywacja, zaproszenie).

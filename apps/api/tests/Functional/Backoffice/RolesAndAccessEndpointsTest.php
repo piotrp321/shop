@@ -243,6 +243,51 @@ final class RolesAndAccessEndpointsTest extends WebTestCase
     }
 
     /**
+     * A change or a deletion of a role changes the access of its members, so a manager reaches a role only when every
+     * member is within the manager's permissions: what they may not do to the account (take the role away) they may
+     * not do through the role either (docs/features/staff-rbac/spec.md, "Reguła przewagi").
+     */
+    public function testAManagerCannotChangeOrDeleteARoleOfAMemberWiderThanThemselves(): void
+    {
+        $manager = self::staffWithPermissions(self::MANAGER_PERMISSIONS, ['sub' => self::MANAGER, 'preferred_username' => 'kierownik']);
+        $wide = $this->createRole('Szeroka', [P::ORDERS_VIEW, P::ORDERS_CANCEL, P::CUSTOMERS_VIEW]);
+        $narrow = $this->createRole('Wąska', [P::ORDERS_VIEW, P::ORDERS_CANCEL]);
+        $this->send('PUT', '/api/v1/admin/staff/'.self::OLGA.'/access', ['roleIds' => [$wide, $narrow], 'permissions' => [], 'expectedVersion' => 0]);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('POST', '/api/v1/admin/roles/'.$narrow.'/members', ['staffId' => self::ANNA]);
+        self::assertResponseStatusCodeSame(200);
+
+        // The role is within the manager, its member Olga is not: narrowed, renamed or deleted, it stays.
+        $this->send('DELETE', '/api/v1/admin/roles/'.$narrow.'/members/'.self::OLGA, token: $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('PUT', '/api/v1/admin/roles/'.$narrow, ['name' => 'Wąska', 'description' => '', 'permissions' => [P::ORDERS_VIEW], 'expectedVersion' => 1], $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('PUT', '/api/v1/admin/roles/'.$narrow, ['name' => 'Inna', 'description' => '', 'permissions' => [P::ORDERS_VIEW, P::ORDERS_CANCEL], 'expectedVersion' => 1], $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('DELETE', '/api/v1/admin/roles/'.$narrow.'?expectedVersion=1', token: $manager);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', '/api/v1/admin/roles/'.$narrow, token: $manager);
+        self::assertFalse($this->json()['canManage']);
+        self::assertSame(['name' => 'Wąska', 'permissions' => [P::ORDERS_VIEW, P::ORDERS_CANCEL], 'memberCount' => 2, 'version' => 1], array_intersect_key($this->json(), array_flip(['name', 'permissions', 'memberCount', 'version'])));
+        $this->send('GET', '/api/v1/admin/roles', token: $manager);
+        self::assertSame(['Szeroka' => false, 'Wąska' => false], array_column($this->rows('items'), 'canManage', 'name'));
+        $this->send('GET', '/api/v1/admin/staff/'.self::OLGA.'/access');
+        self::assertSame([P::ORDERS_VIEW, P::ORDERS_CANCEL, P::CUSTOMERS_VIEW], array_column($this->rows('effective'), 'key'), 'the access of the wider member did not change');
+
+        // Without the wider member the manager may, also as a member of the role: their own access only narrows then.
+        $this->send('DELETE', '/api/v1/admin/roles/'.$wide.'/members/'.self::OLGA);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('POST', '/api/v1/admin/roles/'.$narrow.'/members', ['staffId' => self::MANAGER]);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('GET', '/api/v1/admin/roles/'.$narrow, token: $manager);
+        self::assertTrue($this->json()['canManage']);
+        $this->send('PUT', '/api/v1/admin/roles/'.$narrow, ['name' => 'Wąska', 'description' => '', 'permissions' => [P::ORDERS_VIEW], 'expectedVersion' => 1], $manager);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('DELETE', '/api/v1/admin/roles/'.$narrow.'?expectedVersion=2', token: $manager);
+        self::assertResponseStatusCodeSame(204);
+    }
+
+    /**
      * The rule counts what the actor holds under the lock, not what their request read before it: a manager whose
      * permissions were narrowed meanwhile cannot give what they no longer hold (docs/features/staff-rbac/spec.md,
      * "Współbieżność").

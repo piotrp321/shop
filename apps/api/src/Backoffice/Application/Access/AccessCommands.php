@@ -51,7 +51,7 @@ final readonly class AccessCommands
         $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->id) ?? throw new RoleNotFound();
         $role->version === $command->expectedVersion || throw new RoleModifiedConcurrently();
-        AccessRules::assertCanManageRole($actor, $role->permissions, $permissions);
+        AccessRules::assertCanManageRole($actor, $role->permissions, $permissions, ...AccessRules::memberSets($actor, $role->id, $this->store, $this->permissions));
         $this->store->nameTaken($command->name, $role->id) && throw new RoleNameTaken();
         $changed = new Role($role->id, $command->name, $command->description, $permissions, $role->version + 1, $role->createdAt, $this->clock->now());
         if ($changed->snapshot() === $role->snapshot()) {
@@ -70,7 +70,7 @@ final readonly class AccessCommands
         $actor = $this->lockFor($command->actor);
         $role = $this->store->role($command->id) ?? throw new RoleNotFound();
         $role->version === $command->expectedVersion || throw new RoleModifiedConcurrently();
-        AccessRules::assertCanManageRole($actor, $role->permissions);
+        AccessRules::assertCanManageRole($actor, $role->permissions, ...AccessRules::memberSets($actor, $role->id, $this->store, $this->permissions));
         $members = $this->store->memberIds($role->id);
         $this->store->deleteRole($role->id, $this->clock->now());
         $this->audit->record(AuditChange::action(AccessAudit::role(), $role->id, $role->name, AccessChange::ROLE_DELETED, $role->snapshot() + ['memberCount' => \count($members)]));
