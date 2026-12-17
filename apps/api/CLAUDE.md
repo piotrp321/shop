@@ -12,7 +12,7 @@ Z katalogu głównego: `make -C apps/api <cel>`.
   i brak sieci to też błąd. Wyjątek to wyłącznie wpis `config.audit.ignore` w `composer.json` z identyfikatorem
   ogłoszenia i powodem (test `ComposerAuditConfigTest` w `check` zakazuje kluczy `config.policy` i innych kluczy
   `config.audit` niż `ignore`, bo wyłączają audyt albo robią z braku sieci wynik „czysto”); zwykle zależność się aktualizuje (`composer update <pakiet>`).
-- `test` – wszystkie, `test-unit` – jednostkowe (bez Postgresa, Elasticsearch, RabbitMQ); argumenty w `PHPUNIT_ARGS`.
+- `test` – wszystkie, `test-unit` – jednostkowe i strażniki list zamkniętych z `phpunit.dist.xml` (bez Postgresa, Elasticsearch, RabbitMQ; to jedyna suita w `quick`, nowy strażnik czytający tylko router i OpenAPI dopisuje się do niej i wyłącza ze swojej suity); argumenty w `PHPUNIT_ARGS`.
   CI uruchamia suity `unit`, `integration`, `functional` w macierzy `checks-part` w `ci.yml`: nowa suita wymaga
   nowej części. Suity `demo-data*` biegną tylko na żądanie (`demo-data.yml`); standardowe CI uruchamia grupę
   `demo-data-smoke` (`test-demo-smoke`): test generatora łapiący błąd w PR dostaje tę grupę.

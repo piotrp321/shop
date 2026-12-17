@@ -235,7 +235,8 @@ jobs:
           has admin && sh .github/scripts/background.sh start tests-admin make -C apps/admin test RUN="$CI_RUN"
           true
 
-      # The unit suite needs neither services nor a database: it runs in seconds.
+      # The unit suite needs neither services nor a database: it runs in seconds. It holds the guards of the closed lists
+      # (they read the router and the OpenAPI files), so a new route or filter without its row fails here, not at the promotion.
       - name: api unit tests
         if: contains(steps.plan.outputs.parts, 'api')
         run: make -C apps/api test-unit RUN="$CI_RUN"
