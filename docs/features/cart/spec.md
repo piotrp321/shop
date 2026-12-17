@@ -498,6 +498,11 @@ zwracana.
   `variantId` (napis) i `quantity` (liczba) albo ciało `PATCH` bez `quantity` (liczba) to 422 „Nieprawidłowe dane.”,
   a `variantId` w ścieżce `PATCH` i `DELETE`, które nie jest UUID, to 404 „Tej pozycji nie ma w koszyku.” (oba bez
   wywołania API).
+- Strażnik CSRF (`refuseForeignWrite`) ma jeden pełny zestaw przypadków (`src/cart/refuse-foreign-write.test.ts`), a to, że
+  każda trasa zapisu BFF (`POST`, `PUT`, `PATCH`, `DELETE` w `app/**/route.ts`, lista z systemu plików) odmawia obcemu
+  `Origin` i, gdy ma treść, treści innej niż JSON, bez wywołania API i z `private, no-store`, sprawdza jeden test
+  (`tests/bff-write-origin.test.ts`): nowa trasa zapisu bez strażnika go czerwieni; zapis bez treści trzeba wpisać
+  na listę w tym teście. Testy tras nie powtarzają tych przypadków.
 - Wybór koszyka:
   1. Sesja istnieje: koszyk klienta (token z `freshAccessToken`). Jeśli jest też `store_cart`, najpierw
      `POST /me/cart/merge` (`mergeGuestCart` w `src/cart/merge.ts`); każda odpowiedź 200 (`merged`, `already_merged`,

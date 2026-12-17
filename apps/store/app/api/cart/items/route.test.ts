@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SESSION_COOKIE } from "@/auth/cookies";
 import { sessionData } from "@/auth/test-support";
 import { CART_COOKIE } from "@/cart/cookies";
 import { getCartDeps } from "@/cart/deps";
@@ -41,22 +40,6 @@ const add = (options: Parameters<typeof cartRequest>[2] = { body: BODY }) => POS
 const createsGuestCart = () => setup.answer("POST", "/api/v1/guest-carts", () => Response.json(emptyView(NEW_GUEST_CART_ID), { status: 201 }));
 
 describe("POST /api/cart/items: request checks", () => {
-  it.each([
-    ["without Origin", { origin: null }],
-    ["from another origin", { origin: "http://evil.example" }],
-    ["from the same host on another port", { origin: "http://localhost:3999" }],
-    ["without Content-Type", { contentType: null }],
-    ["with a form Content-Type", { contentType: "application/x-www-form-urlencoded" }],
-    ["with text/plain", { contentType: "text/plain" }],
-  ])("answers 403 without asking the API %s", async (_name, options) => {
-    const response = await add({ body: BODY, cookie: signedCartCookie(GUEST_CART_ID), ...options });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(response.headers.get("set-cookie")).toBeNull();
-    expect(setup.calls).toEqual([]);
-  });
-
   it("accepts application/json with a charset", async () => {
     setup.answer("POST", GUEST_ITEMS, () => Response.json(viewWithOneLine(GUEST_CART_ID)));
     const response = await add({ body: BODY, cookie: signedCartCookie(GUEST_CART_ID), contentType: "application/json; charset=utf-8" });

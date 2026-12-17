@@ -150,22 +150,6 @@ const signedIn = async (accessToken = "access-9") => {
 
 describe("POST /api/checkout: request checks", () => {
   it.each([
-    ["without Origin", { origin: null }],
-    ["from another origin", { origin: "http://evil.example" }],
-    ["from the same host on another port", { origin: "http://localhost:3999" }],
-    ["without Content-Type", { contentType: null }],
-    ["with a form Content-Type", { contentType: "application/x-www-form-urlencoded" }],
-    ["with text/plain", { contentType: "text/plain" }],
-  ])("answers 403 without asking the API %s", async (_name, options) => {
-    const response = await checkout({ cookie: signedCartCookie(GUEST_CART_ID), ...options });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(response.headers.get("set-cookie")).toBeNull();
-    expect(setup.calls).toEqual([]);
-  });
-
-  it.each([
     ["without Idempotency-Key", { key: null }],
     ["with an empty Idempotency-Key", { key: "" }],
     ["with a body that is not JSON", { body: "not json" }],
