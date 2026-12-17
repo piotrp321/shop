@@ -226,6 +226,13 @@ final class AdminInvoiceEndpointTest extends WebTestCase
         self::assertMatchesSchema('BackofficeInvoice', $card);
         self::assertSame($issued['buyer'], $card['buyer']);
         self::assertSame(['type' => 'person', 'name' => 'Jan Kowalski', 'nip' => null, 'street' => 'Krótka 3', 'postalCode' => '00-951', 'city' => 'Kraków', 'country' => 'PL'], $card['currentBuyer']);
+
+        // The removal of the personal data took the invoice, not yet its correction: the card gives no data of the correction.
+        $this->connection->executeStatement("UPDATE invoicing_invoice SET personal_data_removed = true, buyer_email = NULL, buyer = CAST('{\"type\":\"removed\",\"name\":\"\",\"nip\":null,\"street\":\"\",\"postalCode\":\"\",\"city\":\"\",\"country\":\"\"}' AS jsonb) WHERE id = ?", [$invoiceId]);
+        $removed = $this->getJson($path, self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertIsArray($removed['buyer']);
+        self::assertSame('removed', $removed['buyer']['type']);
+        self::assertSame($removed['buyer'], $removed['currentBuyer']);
     }
 
     public function testABadCorrectionOfTheBuyerChangesNothing(): void

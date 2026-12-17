@@ -65,7 +65,9 @@ final class InvoiceJson
         $rejection = $ksef?->rejection;
         $documents = new OrderDocuments($orderDocuments);
         $current = $documents->current();
-        $currentBuyer = $documents->buyerOf($invoice);
+        // A document whose personal data are removed gives its removed buyer: the removal takes the documents in batches,
+        // so a correction of its buyer may still hold the data for a while.
+        $currentBuyer = $invoice->personalDataRemoved() ? $buyer : $documents->buyerOf($invoice);
 
         return [
             'invoiceId' => $invoice->id()->toString(),
