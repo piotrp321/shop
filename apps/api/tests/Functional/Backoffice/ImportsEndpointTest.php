@@ -326,6 +326,20 @@ final class ImportsEndpointTest extends WebTestCase
         self::assertSame(0, $this->jobCount());
     }
 
+    public function testThePermissionOfTheTypeComesBeforeTheValidationOfTheBody(): void
+    {
+        // 403 before the body: the type without its permission, and any type without the permission of some import.
+        $this->send('POST', self::PATH, ['type' => 'prices', 'fileName' => '', 'size' => 0], self::staff([DefaultStaffRoles::WAREHOUSE]));
+        self::assertResponseStatusCodeSame(403);
+        $this->send('POST', self::PATH, ['type' => 'planets', 'fileName' => '', 'size' => 0], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertResponseStatusCodeSame(403);
+        $this->send('POST', self::PATH, ['fileName' => 'a.csv'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
+        self::assertResponseStatusCodeSame(403);
+        $this->send('POST', self::PATH, ['type' => 'planets', 'fileName' => 'a.csv', 'size' => 1], self::staff([DefaultStaffRoles::WAREHOUSE]));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(0, $this->jobCount());
+    }
+
     public function testTheWarehouseImportsStockAndNoOtherRoleDoes(): void
     {
         $this->send('POST', self::PATH, ['type' => 'stock', 'fileName' => 'stany.csv', 'size' => 10], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE, DefaultStaffRoles::MARKETING]));

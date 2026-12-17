@@ -262,7 +262,8 @@ final class AdminRouteAccessTest extends WebTestCase
             if (null === $needed || self::NO_PERMISSION === $needed) {
                 continue;
             }
-            $alone = \in_array($needed, P::all(), true) ? $needed : P::CATALOG_PRODUCTS_VIEW;
+            // A new import needs the permission of some import before its body (TransferTypeVoter).
+            $alone = \in_array($needed, P::all(), true) ? $needed : ('POST /api/v1/admin/imports' === $method.' '.$path ? P::CATALOG_PRODUCTS_IMPORT : P::CATALOG_PRODUCTS_VIEW);
             $status = $this->request($method, $url, self::staffWithPermissions([$alone]))->getStatusCode();
             if (403 === $status || $status >= 500) {
                 $failures[] = \sprintf('%s %s with only %s: %d', $method, $path, $alone, $status);

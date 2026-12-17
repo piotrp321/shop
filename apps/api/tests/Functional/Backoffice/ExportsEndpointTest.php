@@ -99,8 +99,11 @@ final class ExportsEndpointTest extends WebTestCase
     {
         // The orders: administrators and support only (docs/features/csv-transfer/spec.md, U2).
         $this->send('POST', self::PATH, ['type' => 'orders', 'filters' => []], self::staff([DefaultStaffRoles::WAREHOUSE]));
-
         self::assertResponseStatusCodeSame(403);
+        // Before the validation of the body too.
+        $this->send('POST', self::PATH, ['type' => 'orders', 'filters' => 'x'], self::staff([DefaultStaffRoles::WAREHOUSE]));
+        self::assertResponseStatusCodeSame(403);
+
         self::assertSame(0, $this->jobCount());
     }
 
