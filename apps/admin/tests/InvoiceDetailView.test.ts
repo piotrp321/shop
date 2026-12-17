@@ -33,6 +33,7 @@ function card(overrides: Partial<Invoice> = {}): Invoice {
     paidAt: "2026-12-02T10:10:00+00:00",
     seller: { name: "Sklep Sp. z o.o.", nip: "1234563218", street: "Prosta 1", postalCode: "00-001", city: "Warszawa", country: "PL" },
     buyer: { type: "company", name: "Nowak Sp. z o.o.", nip: "5260250274", street: "Długa 1", postalCode: "00-950", city: "Warszawa", country: "PL" },
+    currentBuyer: { type: "company", name: "Nowak Sp. z o.o.", nip: "5260250274", street: "Długa 1", postalCode: "00-950", city: "Warszawa", country: "PL" },
     buyerEmail: "anna.nowak@example.com",
     personalDataRemoved: false,
     lines: [{ name: "Kubek", quantity: 2, unitGross: 12300, rateBp: 2300, discount: 0, gross: 24600 }],
@@ -512,21 +513,13 @@ describe("InvoiceDetailView", () => {
       expect(button().getAttribute("aria-disabled")).toBe("true");
     });
 
-    it("leaves „Wystaw korektę” on after a correction of the buyer, whose data the document does not show", async () => {
-      const shown = card();
-      await openCorrection(
-        card({
-          related: [
-            ...shown.related,
-            { invoiceId: "i2", kind: "correction", correctionKind: "buyer", number: "KOR/1/12/2026", issuedAt: "2026-12-03T10:00:00+00:00", totalGross: 0, currency: "PLN", ksefStatus: "accepted", correctedInvoiceId: "i1", returnSequence: null },
-          ],
-        }),
-      );
+    it("fills the window with the current buyer, its corrections included, and keeps „Wystaw korektę” off for it", async () => {
+      await openCorrection(card({ currentBuyer: { type: "company", name: "Nowak Sp. z o.o.", nip: "5260250274", street: "Krótka 2", postalCode: "00-950", city: "Warszawa", country: "PL" } }));
 
+      expect(field("buyer-street")?.value).toBe("Krótka 2");
+      expect(inBody("[data-testid=buyer-correction-submit]")!.getAttribute("aria-disabled")).toBe("true");
+      await type("buyer-street", "Długa 1");
       expect(inBody("[data-testid=buyer-correction-submit]")!.getAttribute("aria-disabled")).toBeNull();
-      mocks.post.mockResolvedValue({ data: card(), response: { status: 201 } });
-      await submit();
-      expect(mocks.post).toHaveBeenCalledTimes(1);
     });
 
     it("sends no NIP for a private person", async () => {

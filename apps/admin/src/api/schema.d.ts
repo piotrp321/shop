@@ -3620,6 +3620,8 @@ export interface components {
             paidAt: string | null;
             seller: components["schemas"]["BackofficeInvoiceSeller"];
             buyer: components["schemas"]["BackofficeInvoiceBuyer"];
+            /** @description The buyer with the corrections of its data, the one a correction of the buyer starts from (docs/features/invoicing/spec.md, F10); `buyer` is the one the document was issued to. */
+            currentBuyer: components["schemas"]["BackofficeInvoiceBuyer"];
             /** @description Where the document is sent; null when the retention removed it. */
             buyerEmail: string | null;
             personalDataRemoved: boolean;
