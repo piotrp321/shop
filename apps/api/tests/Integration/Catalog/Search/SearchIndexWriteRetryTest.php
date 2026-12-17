@@ -35,7 +35,7 @@ final class SearchIndexWriteRetryTest extends TestCase
 
         $result = $maintenance->write($index, self::documents(5));
 
-        self::assertSame('none', \$result->describeProblems());
+        self::assertSame('none', $result->describeProblems());
         self::assertEqualsCanonicalizing(array_map(static fn (ProductDocument $d): string => $d->id, self::documents(5)), $result->indexed);
         // The first request carries all 5 items, the next ones only what was rejected before.
         self::assertSame([3, 1, 1], $http->forwardedItems);
@@ -51,7 +51,7 @@ final class SearchIndexWriteRetryTest extends TestCase
 
         $result = $maintenance->write($index, self::documents(3));
 
-        self::assertSame('none', \$result->describeProblems());
+        self::assertSame('none', $result->describeProblems());
         self::assertSame(3, $http->bulkRequests);
         self::assertSame([1000, 2000], $this->sleeps);
         $maintenance->verify($index, 3);
