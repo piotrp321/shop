@@ -314,9 +314,10 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file lacks the newest value of the summary. The epic is always derived from the transcripts (session_epic); an
-    epic written earlier is not kept. Number of files written. Time = last message, not the modification
-    time of the file (an update of the app may touch old transcripts)."""
+    file lacks the newest value of the summary; for a session without a work branch of its own also when the
+    transcript of the session that launched it changed since (its epic may be the one of that session). The epic is
+    always derived from the transcripts (session_epic); an epic written earlier is not kept. Number of files written.
+    Time = last message, not the modification time of the file (an update of the app may touch old transcripts)."""
     count, since = 0, time.time() - days * 86400
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
         session_id = os.path.basename(path)[:-len('.jsonl')]
@@ -325,8 +326,10 @@ def backfill(days=BACKFILL_DAYS):
         target = os.path.join(state_dir(), 'sessions', session_id + '.json')
         try:
             with open(target, encoding='utf-8') as handle:
-                written = json.load(handle)
-            if 'parent' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
+                written = json.load(handle)['transcript']
+            follows = written['parent'] and branch_rank(written['branch']) < 2   # its epic may be the launcher's
+            launcher = transcript_path(written['parent']) if follows else None
+            if os.path.getmtime(target) >= max(os.path.getmtime(source) for source in (path, launcher) if source):
                 continue
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass

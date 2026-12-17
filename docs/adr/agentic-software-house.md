@@ -50,8 +50,8 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
     telemetrii i aktualizuje główny checkout, a sesja się archiwizuje. Przy niegotowym PR odmawia i niczego nie
     zatrzymuje; tak samo kończy się `make session-end` bez zgody, gdy PR jest otwarty, i każde uruchomienie, w którym
     nie dało się ustalić stanu gałęzi albo PR (błąd gita, GitHuba, limit czasu). Przed uruchomieniem narzędzia sesja
-    zawsze czyta aktualną sekcję „Czerwone i pominięte” opisu PR: zgoda na merge nie obejmuje pozycji, o którą
-    właściciel nie został zapytany. Hooki są dwa. `PreToolUse` na
+    z otwartym PR zawsze czyta aktualną sekcję „Czerwone i pominięte” jego opisu: zgoda na merge nie obejmuje pozycji,
+    o którą właściciel nie został zapytany. Sesja bez PR kończy się bez tego kroku. Hooki są dwa. `PreToolUse` na
     narzędziu archiwizacji aplikacji desktopowej sprawdza ten sam stan, niczego nie zatrzymując: działający stos
     worktree to odmowa, pozostałe braki to pytanie do właściciela (archiwizacja czeka na jego odpowiedź na karcie,
     także w trybie auto); dotyczy archiwizacji własnej sesji (`self`). `SessionStart` przy starcie sesji aktualizuje

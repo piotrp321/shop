@@ -368,6 +368,23 @@ class SessionTest(unittest.TestCase):
                     shutil.rmtree(os.path.join(self.home.name, name))
                 telemetry._branch.cache_clear()   # the next case writes the same path, maybe within one clock tick
 
+    def test_backfill_follows_the_epic_of_the_launcher_when_only_the_transcript_of_the_launcher_changed(self):
+        self.assertEqual(self.launched('claude/side-aaaaaa', 'claude/planning-bbbbbb')[0], 'claude/side-aaaaaa')
+        own = self.transcript('-x-shop', [{'type': 'derived-from', 'sessions': [{'id': self.PARENT, 'via': 'launch'}]},
+                                          self.message('o', 'm', 1, branch='fix/own-change')],
+                              session='8123abcd-0123-4abc-8def-0123456789ab')
+        self.assertEqual(telemetry.backfill(), 1)
+        now = time.time()
+        for name in os.listdir(os.path.join(self.home.name, 'state', 'sessions')):   # every file is up to date
+            os.utime(os.path.join(self.home.name, 'state', 'sessions', name), (now + 10, now + 10))
+        self.assertEqual(telemetry.backfill(), 0)
+        parent = self.transcript('-x-shop', [self.message('p', 'm', 1, branch='epic/staff-rbac')], session=self.PARENT)
+        os.utime(parent, (now + 20, now + 20))   # the launcher moved to an epic branch, no side transcript changed
+        self.assertEqual(telemetry.backfill(), 2)   # the launcher and the session without a work branch of its own
+        self.assertEqual(self.state_file()['epic'], 'staff-rbac')
+        with open(os.path.join(self.home.name, 'state', 'sessions', os.path.basename(own)[:-1])) as handle:
+            self.assertEqual(json.load(handle)['epic'], 'fix/own-change')   # a session with its own work branch stays
+
     def test_backfill_gives_no_epic_to_a_session_without_a_work_branch(self):
         self.transcript('-x-shop', [self.message('a', 'm', 1, branch='develop')])
         self.assertEqual(telemetry.backfill(), 1)
