@@ -85,7 +85,12 @@ describe("Redis login rate limiter", () => {
     const key = uniqueKey();
     await limiter.hit(key);
 
-    expect(await redis.keys(`*${key}*`)).toEqual([`login-rate:${key}`]);
+    // SCAN, not KEYS: the user of the store in Redis runs no dangerous command (infra/docker-compose.yml, redis).
+    const written: string[] = [];
+    for await (const page of redis.scanIterator({ MATCH: `*${key}*`, COUNT: 1000 })) {
+      written.push(...page);
+    }
+    expect(written).toEqual([`login-rate:${key}`]);
   });
 
   it("rejects when Redis is not reachable, so that the route answers 503", async () => {

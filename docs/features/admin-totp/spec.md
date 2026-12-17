@@ -23,7 +23,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 | T6 | Włączenie globalnego TOTP kończy wszystkie sesje realmu `backoffice` (także sesję administratora, który je włączył), a awaria w trakcie zostawia stan „wyłączony” albo tylko sesje z ostatnich sekund, więc ponowienie z panelu jest możliwe i bezpieczne; odebranie wyjątku i reset TOTP kończą sesje tego konta; wyłączenie kont testowych kończy ich sesje; pierwsza migracja ze słabszej polityki też kończy wszystkie sesje, odpornie na ponowienie Joba. Zakończenie sesji blokuje odnowienie tokenu; wydany token dostępu działa do swojego wygaśnięcia (W5) | testy API, `test_keycloak_config.py` (atrapa `kcadm` odrzucająca pierwszy `logout-all`) |
 | T7 | Reset TOTP usuwa poświadczenia OTP konta w każdym stanie globalnym i nie zmienia wyjątku; nadanie i odebranie wyjątku nie zmienia poświadczeń; nadanie zdejmuje z konta zapisaną akcję `CONFIGURE_TOTP` | testy API |
 | T8 | Lista i karta pracownika w panelu pokazują: login, imię i nazwisko, e-mail, aktywność, role Shop, superadministrator, stan TOTP (skonfigurowane / nieskonfigurowane), wyjątek, oznaczenie konta testowego; stany loading, empty, error; ekran 375 px | testy widoków (Vitest), E2E, skill `qa` |
-| T9 | Podgląd pracowników wymaga `staff.view`, operacje (wyjątek, reset TOTP, globalny obowiązek) `staff.security.manage` (`docs/features/staff-rbac/spec.md`), niezależnie od własnego wyjątku; wyjątek i reset TOTP tylko wobec konta, nad którym pracownik ma przewagę (nigdy własnego ani superadministratora); bez uprawnienia 403, a panel nie pokazuje modułu | testy funkcjonalne API (uprawnienia, przewaga), testy panelu |
+| T9 | Podgląd pracowników wymaga `staff.view`, wyjątek i reset TOTP `staff.security.manage`, globalny obowiązek osobnego `staff.login_policy.manage` (`docs/features/staff-rbac/spec.md`), niezależnie od własnego wyjątku; wyjątek i reset TOTP tylko wobec konta, nad którym pracownik ma przewagę (nigdy własnego ani superadministratora); bez uprawnienia 403, a panel nie pokazuje modułu | testy funkcjonalne API (uprawnienia, przewaga), testy panelu |
 | T10 | Każda operacja bezpieczeństwa zostawia wpis w logu API (kto, co, któremu kontu, wynik), bez danych uwierzytelniających | test funkcjonalny (log testowy) |
 | T11 | Niedostępny Keycloak: lista, karta i operacje dają w panelu istniejący stan błędu, API odpowiada 503 z problemem, nigdy 500; operacje są idempotentne, więc ponowienie po błędzie jest bezpieczne | testy funkcjonalne (wzór `KeycloakOutageTest`), testy panelu |
 | T12 | Konta testowe `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (rola panelu i `totp-exempt`, bez TOTP) istnieją w każdym środowisku; lokalnie, w CI i na k3d są włączone stale, na worf.pl tylko w oknie pomiarowym (`test-accounts ON=1\|0` w ramach zgody na okno, W2); w klastrze zakłada je Job `keycloak-config` i później nie zmienia ich `enabled` ani hasła; Job kończy się błędem, gdy konto o tej nazwie jest spoza grupy `panel-test-accounts` albo grupa ma innych członków | E2E, `test_keycloak_config.py`, testy celu |
@@ -133,7 +133,8 @@ kont nie zakłada ani nie zmienia.
   sprawdza, że przypięty jest bieżący alias przepływu (`browser-totp`) o oczekiwanym kształcie; inaczej API zgłasza stan nieznany
   (problem 503 typu `tag:piotrp321.github.io,2026:shop/problems/login-policy-unknown`, bez `detail`; różnica jest
   w logu), a panel pokazuje błąd zamiast przełącznika.
-- Uprawnienia (T9): `staff.view` do odczytu, `staff.security.manage` do operacji, a wyjątek i reset TOTP także
+- Uprawnienia (T9): `staff.view` do odczytu, `staff.security.manage` do wyjątku i resetu TOTP,
+  `staff.login_policy.manage` do globalnego obowiązku, a wyjątek i reset TOTP także
   przewaga nad kontem (`docs/features/staff-rbac/spec.md`, „Reguła przewagi”); odmowa przewagi trafia do logu
   operacji jako `failed`.
 - Log operacji (T10) przez istniejący logger API.
@@ -144,7 +145,7 @@ kont nie zakłada ani nie zmienia.
   „Logowanie dwuetapowe”: stan TOTP, wyjątek, akcje „Zwolnij z TOTP”, „Przywróć obowiązek TOTP”, „Resetuj TOTP”,
   każda z `ConfirmDialog` opisującym skutek (np. wylogowanie pracownika; przy własnym koncie: wylogowanie bieżącej
   sesji).
-- „Ustawienia logowania” (`/settings/login`, `staff.security.manage`), sekcja „Logowanie pracowników”: przełącznik „Wymagaj TOTP od wszystkich pracowników”
+- „Ustawienia logowania” (`/settings/login`, `staff.login_policy.manage`), sekcja „Logowanie pracowników”: przełącznik „Wymagaj TOTP od wszystkich pracowników”
   z potwierdzeniem; włączenie ostrzega, że wyloguje wszystkich, także bieżącą sesję, i po sukcesie prowadzi do
   logowania; błąd zostawia przełącznik w stanie z odpowiedzi API z istniejącym komunikatem i ponowieniem.
 - Wzorce `admin-patterns` (listy, `ConfirmDialog`, fokus po akcji, blokada formularza do odpowiedzi).
@@ -267,5 +268,5 @@ kont nie zakłada ani nie zmienia.
 | W1 | Wyłączony TOTP oznacza całkowite wyłączenie obowiązku, bez usuwania istniejących poświadczeń |
 | W2 | Automatyczne włączanie i wyłączanie kont testowych w ramach zgody na pomiar, z uwzględnieniem równoległych pomiarów, przerwania i awarii; stałe konta dopuszczone, jeśli równie proste i bezpieczne (nie są: „Decyzje”) |
 | W3 | Zarządzanie TOTP od razu w panelu: stan TOTP pracownika, wyjątek, reset, uprawnienia; globalny obowiązek w ustawieniach panelu, z jednym źródłem prawdy odpornym na redeploy |
-| W4 | Globalnym TOTP, wyjątkiem i resetem TOTP zarządza pracownik z `staff.security.manage` (niezależnie od własnego TOTP), wyjątkiem i resetem tylko wobec kont, nad którymi ma przewagę (STAFF-RBAC, `docs/features/staff-rbac/spec.md`); dedykowane konto usługi API z `manage-users` i `manage-realm` przyjęte |
+| W4 | Wyjątkiem i resetem TOTP zarządza pracownik z `staff.security.manage` (niezależnie od własnego TOTP), tylko wobec kont, nad którymi ma przewagę; globalnym TOTP pracownik z `staff.login_policy.manage`, którego nie ma żadna rola domyślna (STAFF-RBAC, `docs/features/staff-rbac/spec.md`); dedykowane konto usługi API z `manage-users` i `manage-realm` przyjęte |
 | W5 | Wyłączenie kont testowych kończy ich sesje; wydane tokeny dostępu działają do wygaśnięcia, zakończenie sesji blokuje odnowienie, bez listy unieważnień i sprawdzania sesji przy każdym żądaniu |

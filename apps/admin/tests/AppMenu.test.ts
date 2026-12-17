@@ -207,7 +207,7 @@ const ENTRY_PERMISSIONS: [string[], Permission][] = [
   [["Dziennik zmian"], "system.audit.view"],
   [["Metody dostawy"], "system.delivery_methods.view"],
   [["Pracownicy", "Role i uprawnienia"], "staff.view"],
-  [["Zasady logowania"], "staff.security.manage"],
+  [["Zasady logowania"], "staff.login_policy.manage"],
 ];
 
 describe("AppMenu: structure and permissions", () => {

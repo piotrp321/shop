@@ -5,9 +5,9 @@ tested by promtool on the rules of this render (tests/alerts/alerts.test.yml, st
 import re
 import unittest
 
-from support import REPO, docs, name, of_kind
+from support import REPO, by_logical, docs, logical, name, of_kind
 
-ALERTS = ["OrderExpiryFailed", "MigrationJobFailed", "ApiErrorRate", "NodeDiskFull", "ClusterSilent", "WorkloadNotReady", "RedisMemoryHigh", "PostgresTransactionTooLong"]
+ALERTS = ["OrderExpiryFailed", "CronJobFailed", "MigrationJobFailed", "ReleaseJobFailed", "ApiErrorRate", "NodeDiskFull", "ClusterSilent", "WorkloadNotReady", "RedisMemoryHigh", "PostgresTransactionTooLong", "PostgresExporterDown"]
 
 
 def rules(case="prod"):
@@ -48,6 +48,29 @@ class RenderTest(unittest.TestCase):
 
     def test_cluster_silent_fires_without_any_metric(self):
         self.assertRegex(rules()["ClusterSilent"]["expr"], r"absent\(\s*kube_node_info\s*\)")
+
+
+class CronJobFailedTest(unittest.TestCase):
+    def test_every_cronjob_that_runs_by_its_schedule_has_an_alert_of_a_failed_run(self):
+        # The health of these CronJobs in Argo CD is always Healthy (test_argocd), so a failed run shows only in an alert: order-expiry has
+        # its own, every other scheduled CronJob is in CronJobFailed. The suspended ones run only by hand.
+        for case in ("prod", "prod-noinit"):
+            scheduled = {cron for cron, doc in by_logical(case, "CronJob").items() if not doc["spec"].get("suspend", False)}
+            covered = set(re.findall(r'owner_name="([^"]+)"', rules(case)["CronJobFailed"]["expr"]))
+            self.assertEqual(scheduled - {"order-expiry"}, covered, case)
+            self.assertIn('owner_name="order-expiry"', rules(case)["OrderExpiryFailed"]["expr"], case)
+
+
+class ReleaseJobFailedTest(unittest.TestCase):
+    def test_every_job_of_a_version_has_an_alert_of_its_failure(self):
+        # migrate has MigrationJobFailed; every other Job of a version (label shop/job-kind: version) is in ReleaseJobFailed.
+        for case in ("prod", "prod-noinit"):
+            versions = {logical(d) for d in of_kind(case, "Job") if d["metadata"]["labels"].get("shop/job-kind") == "version"}
+            covered = set(re.search(r'job_name=~"\(([^)]+)\)-\.\*"', rules(case)["ReleaseJobFailed"]["expr"]).group(1).split("|"))
+            self.assertIn("purge-caches", versions, case)
+            self.assertEqual({"garage-init", "keycloak-config", "initialize", "purge-caches"} - covered, set(), case)
+            self.assertEqual(versions - {"migrate"}, covered & versions, case)
+            self.assertNotIn("migrate", covered, case)
 
 
 class WorkloadNotReadyTest(unittest.TestCase):

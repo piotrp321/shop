@@ -14,9 +14,7 @@ komentarze w `Makefile`, nagłówki skryptów w `scripts/` i `charts/shop/files/
   `make -C infra/k8s seal-secrets` do `environments/prod/secrets/` w tym samym PR.
 - Zmiana wersji obrazu w compose wymaga tego samego tagu i nowego digestu w `images.*` chartu (indeks multi-arch:
   `docker buildx imagetools inspect <obraz:tag> --format '{{.Manifest.Digest}}'`, komenda i wynik w opisie commita albo
-  PR). PR Dependabota z obrazem compose uzupełnia się o tag i digest w chartcie na polecenie użytkownika. Wyjątki: obraz
-  bez odpowiednika w chartcie (`curlimages/curl` w `rabbitmq-init`) zmienia się z wyjątkiem w
-  `tests/test_workloads.py`; obraz powtórzony w `dockerfile_inline` (`garage-init`) ma ten sam tag co jego usługa albo
+  PR). PR Dependabota z obrazem compose uzupełnia się o tag i digest w chartcie na polecenie użytkownika. Wyjątek: obraz powtórzony w `dockerfile_inline` (`garage-init`) ma ten sam tag co jego usługa albo
   `images.alpine`. Obraz Playwrighta zmienia się ręcznie razem z `@playwright/test`. `images.rclone` nie ma workloadu:
   używa go `apps/api/bin/upload-demo-photos`.
 - Każdy pod ma domyślną odmowę ruchu przychodzącego i wychodzącego (`default-deny`); dozwolone przepływy to wiersze

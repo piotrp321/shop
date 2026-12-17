@@ -19,20 +19,16 @@ run_each = $(foreach t,$(1),+$(MAKE) $(t)$(newline))
 # Override RUN to run outside Docker Compose, e.g. inside CI.
 RUN ?= docker compose exec
 
-# One-shot services that nothing waits on yet. `docker compose up --wait` reports a service that
-# exited as an error unless a dependent service waits for it, so these run separately.
-ONESHOT := rabbitmq-init
 # Started last: the workers (relay, events, notifications, commands and indexing) need the tables that `init` creates.
 # They are recreated on every `make up`, so that they always run the code (and handler wiring) as of that moment.
 LAST := worker-relay worker worker-notifications worker-payments worker-scheduled worker-jobs worker-indexing
 
 up:
 	sh infra/scripts/init-env.sh
-	docker compose up -d --wait $$(docker compose config --services | grep -vx $(foreach s,$(ONESHOT) $(LAST),-e '$(s)'))
+	docker compose up -d --wait $$(docker compose config --services | grep -vx $(foreach s,$(LAST),-e '$(s)'))
 	$(MAKE) keycloak-realm-check
 	$(MAKE) keycloak-accounts-client
 	docker compose exec -T postgres sh /docker-entrypoint-initdb.d/20-monitoring.sh
-	docker compose run --rm $(ONESHOT)
 	$(MAKE) -C apps/api init
 	docker compose up -d --wait --force-recreate $(LAST)
 

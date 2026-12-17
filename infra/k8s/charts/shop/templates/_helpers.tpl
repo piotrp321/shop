@@ -83,14 +83,14 @@ The keys of the secret a container reads, as env entries (never envFrom): each c
 (security audit 2026-12-02, SA-05). Parameters: root, set (a key of the table below).
 */}}
 {{- define "shop.secretEnv" -}}
-{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" "ELASTICSEARCH_PASSWORD" -}}
+{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_API_PASSWORD" "ELASTICSEARCH_PASSWORD" -}}
 {{- $sets := dict
   "api" $api
   "api-server" (append $api "BACKOFFICE_API_CLIENT_SECRET")
   "initialize" (append $api "BACKOFFICE_API_CLIENT_SECRET")
   "demo-data" (concat $api (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "BACKOFFICE_API_CLIENT_SECRET"))
   "order-expiry" (append $api "KEYCLOAK_ACCOUNTS_CLIENT_SECRET")
-  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "REDIS_PASSWORD")
+  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "REDIS_STORE_PASSWORD")
   "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET" "BACKOFFICE_API_CLIENT_SECRET" "PANEL_TEST_PASSWORD" "KEYCLOAK_ACCOUNTS_CLIENT_SECRET")
   "wait-elasticsearch" (list "ELASTICSEARCH_PASSWORD")
@@ -98,10 +98,11 @@ The keys of the secret a container reads, as env entries (never envFrom): each c
   "postgres" (list "POSTGRES_PASSWORD" "SHOP_DB_PASSWORD" "KEYCLOAK_DB_PASSWORD" "EXPORTER_DB_PASSWORD")
   "postgres-setup" (list "EXPORTER_DB_PASSWORD")
   "rabbitmq" (list "RABBITMQ_DEFAULT_PASS")
+  "redis" (list "REDIS_API_PASSWORD" "REDIS_STORE_PASSWORD")
   "garage" (list "GARAGE_RPC_SECRET" "GARAGE_ADMIN_TOKEN")
-  "garage-init" (list "GARAGE_RPC_SECRET" "GARAGE_ADMIN_TOKEN" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY")
-  "garage-buckets" (list "GARAGE_ADMIN_TOKEN" "GARAGE_ACCESS_KEY_ID")
-  "imgproxy" (list "IMGPROXY_KEY" "IMGPROXY_SALT" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY")
+  "garage-init" (list "GARAGE_RPC_SECRET" "GARAGE_ADMIN_TOKEN" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_GARAGE_ACCESS_KEY_ID" "IMGPROXY_GARAGE_SECRET_ACCESS_KEY")
+  "garage-buckets" (list "GARAGE_ADMIN_TOKEN" "IMGPROXY_GARAGE_ACCESS_KEY_ID")
+  "imgproxy" (list "IMGPROXY_KEY" "IMGPROXY_SALT" "IMGPROXY_GARAGE_ACCESS_KEY_ID" "IMGPROXY_GARAGE_SECRET_ACCESS_KEY")
   "varnish" (list "VARNISH_PURGE_SECRET")
 -}}
 {{- range $key := required (printf "unknown secret set %q" .set) (index $sets .set) }}
@@ -158,7 +159,7 @@ after its first container starts; until then it rejects the pod's connections, w
 <server>-ingress and <client>-egress policy of network-policies.yaml, and default-deny, which selects every pod). The
 containers of a pod share
 its address: once a TCP connection from this container to each service succeeds, the pod is admitted and the next containers'
-connections pass. Each service is tried every 0.2 s up to 60 s after the start; then the container, and so the pod, fails with
+connections pass. Each service is tried every 0.2 s up to 180 s after the start; then the container, and so the pod, fails with
 the service it could not reach. The script is files/scripts/network-ready.sh (the Jobs of scripts/measure.sh run the same file),
 its arguments the host:port targets. The image is the alpine of the chart (busybox nc), the one of shop.wait, whatever the image of
 the Job. Parameters: root, services (logical names of the table below; the port is one that the Service of that name exposes,

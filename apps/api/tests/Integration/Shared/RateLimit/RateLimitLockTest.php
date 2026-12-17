@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared\RateLimit;
 
+use App\Shared\Infrastructure\Http\RateLimitRedis;
 use App\Tests\Integration\Ordering\Concurrency\ParallelProcesses;
 use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
@@ -189,8 +190,10 @@ final class RateLimitLockTest extends WebTestCase
     {
         $host = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
         \assert(\is_string($host) && '' !== $host);
-        $redis = RedisAdapter::createConnection('redis://:'.rawurlencode((string) getenv('REDIS_PASSWORD')).'@'.$host.':6379?timeout=1&read_timeout=1');
+        // As the API itself: its user of Redis and the prefix of its keys (RateLimitRedis).
+        $redis = RedisAdapter::createConnection('redis://api:'.rawurlencode((string) getenv('REDIS_API_PASSWORD')).'@'.$host.':6379?timeout=1&read_timeout=1');
         \assert($redis instanceof \Redis);
+        $redis->setOption(\Redis::OPT_PREFIX, RateLimitRedis::KEY_PREFIX);
 
         return $redis;
     }

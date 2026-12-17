@@ -385,10 +385,27 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu),
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
-  (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
+  (z cenami i kluczami zdjęć), części zamówień, `ANALYZE` (kolejne kroki łączą zamówienia i produkty, a autovacuum
+  nie zdążył policzyć milionów nowych wierszy), potem dwa łańcuchy obok siebie:
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, dokumenty (krok 9), opinie (krok 10), czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
+- Postęp: każdy krok wypisuje na standardowe wyjście wiersz startu i wiersz końca z czasem UTC i czasem trwania
+  w sekundach (`[generate-demo <czas>] <krok>: started`, `finished in <n> s`, przy błędzie `failed with code <kod>
+  after <n> s`); liczby wierszy podaje sam krok w swoim komunikacie `[OK]`.
+- Krok, który w tym samym przebiegu czyta tabelę zapisaną wcześniej (także tabelę tymczasową, której autovacuum nie
+  analizuje), najpierw robi na niej `ANALYZE`; bez statystyk kolumn planer zgaduje selektywność złączeń i grupowań i potrafi
+  łączyć miliony wierszy pętlami zagnieżdżonymi. Ustawień planera ani PostgreSQL generator nie zmienia.
+  Zapytanie kroku czyta tabelę tymczasową dopiero po jej `ANALYZE` (`StepsPlannerStatisticsTest`, kolejność zapytań, nie plan).
+- Ponowienie jednego kroku tym samym poleceniem `demo-data:*`, bez automatycznego wznawiania:
+  - bezpieczne zawsze, bo krok jest idempotentny: `order-numbers`, `categories`, `photos`, `analyze`, `invoices`,
+    `addresses`, `reviews`, `staff-access`, `accounts`, `ordering:read-models:rebuild`, `catalog:reindex` (alias
+    przełącza dopiero nowy, kompletny indeks) i `storefront:cache:purge-all`;
+  - bezpieczne po błędzie: `promotions` i `stock` to jedna transakcja, więc błąd nie zostawia nic. Po sukcesie
+    ponowienie kończy się błędem klucza, a dane się nie dublują;
+  - `products` i `orders`: każda część to osobna transakcja. Po przerwaniu zostają tylko kompletne części, ale
+    ponowienie kroku kończy się błędem klucza na pierwszej zapisanej części. Takie generowanie zaczyna się od nowa
+    (`bin/generate-demo`, reset `TRUNCATE`).
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
   osobnym poleceniem (skrypt nie zmienia Keycloaka, a weryfikacja go nie sprawdza) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
