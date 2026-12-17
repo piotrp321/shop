@@ -1,4 +1,4 @@
-<#-- Presentation layer over the stock field.ftl of keycloak.v2 (Keycloak 26.8.2): an icon in front of the text and password fields
+<#-- Presentation layer over the stock field.ftl of keycloak.v2 (Keycloak 26.8.3): an icon in front of the text and password fields
      (Tabler Icons, MIT, apps/admin/THIRD_PARTY_NOTICES.md) and the star of a required field by default. The ids, names and attributes of
      the fields are those of the stock macros. -->
 <#macro iconSvg>
