@@ -26,12 +26,33 @@ framework:
         Symfony\Component\Validator\Exception\ValidationFailedException:
             status_code: 400
 
-    # Bounds every request of the shared HTTP client, e.g. the OIDC discovery: a hanging Keycloak must not hold
-    # API requests for the PHP default of 60 s.
     http_client:
+        # The shared client: the OIDC discovery and JWKS of the security bundle (which always takes `http_client`) and
+        # the short calls of an API request (Keycloak admin, probes, the RabbitMQ management API). A hanging Keycloak must
+        # not hold API requests for the PHP default of 60 s, and a retry would only hold them longer.
         default_options:
             timeout: 2
             max_duration: 5
+        scoped_clients:
+            # Garage (app.s3_client): files of up to 64 MB in one PUT (photos, CSV parts, sitemap files), from the
+            # console, the workers and the panel. An idle gap of the disk of a few seconds is not a failure, and a failed
+            # attempt is sent again, but only for the idempotent methods of S3 (GET, HEAD, PUT of an object or a part,
+            # DELETE): a POST (CreateMultipartUpload, CompleteMultipartUpload, DeleteObjects) is never repeated.
+            # max_duration bounds the whole call with its retries and their delays (a retry gets what is left of it).
+            garage.client:
+                base_uri: '%env(GARAGE_S3_ENDPOINT)%'
+                timeout: 30
+                max_duration: 300
+                retry_failed:
+                    max_retries: 3
+                    delay: 500
+                    multiplier: 2
+                    http_codes:
+                        0: [GET, HEAD, PUT, DELETE]
+                        500: [GET, HEAD, PUT, DELETE]
+                        502: [GET, HEAD, PUT, DELETE]
+                        503: [GET, HEAD, PUT, DELETE]
+                        504: [GET, HEAD, PUT, DELETE]
     cache:
         pools:
             # Discovery documents and JWKS of the Keycloak realms (TTL from the JWKS response, at most 1 h by default).
