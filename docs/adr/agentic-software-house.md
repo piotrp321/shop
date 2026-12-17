@@ -48,14 +48,18 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
     tym commicie, bez niezacommitowanych plików i commitów poza PR), potem zatrzymuje stosy worktree (tylko projekt
     Compose, którego wszystkie kontenery uruchomiono z tego worktree; nigdy stos głównego checkoutu), zapisuje sesję w
     telemetrii i aktualizuje główny checkout, a sesja się archiwizuje. Przy niegotowym PR odmawia i niczego nie
-    zatrzymuje; tak samo kończy się `make session-end` bez zgody, gdy PR jest otwarty. Hooki są dwa. `PreToolUse` na
+    zatrzymuje; tak samo kończy się `make session-end` bez zgody, gdy PR jest otwarty, i każde uruchomienie, w którym
+    nie dało się ustalić stanu gałęzi albo PR (błąd gita, GitHuba, limit czasu). Przed uruchomieniem narzędzia sesja
+    zawsze czyta aktualną sekcję „Czerwone i pominięte” opisu PR: zgoda na merge nie obejmuje pozycji, o którą
+    właściciel nie został zapytany. Hooki są dwa. `PreToolUse` na
     narzędziu archiwizacji aplikacji desktopowej sprawdza ten sam stan, niczego nie zatrzymując: działający stos
     worktree to odmowa, pozostałe braki to pytanie do właściciela (archiwizacja czeka na jego odpowiedź na karcie,
     także w trybie auto); dotyczy archiwizacji własnej sesji (`self`). `SessionStart` przy starcie sesji aktualizuje
     główny checkout: tylko `git pull --ff-only` i tylko gdy stoi on na `develop`, więc lokalnych zmian nic nie
     nadpisuje; nieudaną aktualizację sesja dostaje jako ostrzeżenie. Stanu sesji poza tym nikt nie prowadzi.
 12. **Telemetria**: epik sesji to praca z jej gałęzi: nazwa gałęzi `epic/<nazwa>`, bez niej ostatnia inna gałąź
-    robocza, bez niej gałąź samej sesji; razem z projektem, czasem i kompakcjami pochodzi z transkryptu. Zapis robi
+    robocza, bez niej gałąź samej sesji; sesja bez własnej gałęzi roboczej, uruchomiona przez sesję epiku, liczy się
+    do tego epiku, a każda inna zostaje osobno. Epik, projekt, czas i kompakcje pochodzą z transkryptu. Zapis robi
     `make session-end`, a zgodność z transkryptem pokazują panele Grafany. Kwota w telemetrii to wycena według cennika
     API, nie rachunek. Sesja telemetrii nie sprawdza (`docs/features/telemetry/spec.md`).
 13. **Twarde granice** zostają technicznie wymuszone: CI z rulesetami, bramka pochodzenia treści z GitHuba

@@ -15,6 +15,7 @@ SESSION = '01234567-89ab-cdef-0123-456789abcdef'
 
 
 MAIN = '/main/checkout'
+UNKNOWN = 'niczego nie zatrzymano ani nie zapisano (nie ustalono stanu gałęzi albo PR)'
 GREEN = (('quick', 'SUCCESS', '2026-12-17T10:00:00Z'),)
 
 
@@ -192,7 +193,8 @@ class SessionEndTest(unittest.TestCase):
 
     def test_pull_request_head_unknown_locally_is_a_gap_that_says_so(self):
         runner = Runner(**{'pr list': (0, pull_request(head='b' * 40), ''), 'rev-list --count b': (128, '', 'bad revision')})
-        self.assertEqual(self.end(runner)[1], ['nie porównano gałęzi epic/wishlist z PR #7: brak jego commita lokalnie (git fetch)'])
+        self.assertEqual(self.end(runner)[1], [
+            'nie porównano gałęzi epic/wishlist z PR #7: brak jego commita lokalnie (git fetch)', UNKNOWN])
 
     def test_local_commits_without_a_pull_request_are_a_gap(self):
         gaps = self.end(Runner(**{'pr list': (0, '[]', ''), '--not --remotes': (0, '3', '')}))[1]
@@ -203,7 +205,30 @@ class SessionEndTest(unittest.TestCase):
 
     def test_failing_gh_is_a_gap_not_a_pass(self):
         gaps = self.end(Runner(**{'pr list': (1, '', 'HTTP 502')}))[1]
-        self.assertEqual(gaps, ['nie sprawdzono PR gałęzi epic/wishlist (gh: HTTP 502)'])
+        self.assertEqual(gaps, ['nie sprawdzono PR gałęzi epic/wishlist (gh: HTTP 502)', UNKNOWN])
+
+    def test_a_state_that_could_not_be_read_ends_it_with_nothing_stopped_or_written(self):
+        # the pull request behind a failed command may be open: the stack and the telemetry wait, as for an open one
+        failures = {
+            'status --porcelain': (128, '', 'fatal: index file corrupt'),
+            'rev-parse --abbrev-ref': (127, '', 'git: TimeoutExpired'),
+            '--not --remotes': (128, '', 'fatal: bad object'),
+            'pr list': (127, '', 'gh: TimeoutExpired'),
+            'rev-list --count b': (127, '', 'git: TimeoutExpired'),
+        }
+        for words, answer in failures.items():
+            for merging in (False, True):
+                rules = {'pr list': (0, pull_request(head='b' * 40), '')}
+                rules[words] = answer
+                runner = Runner(containers=['wish1'], **rules)
+                with self.subTest(words, merging=merging):
+                    text, gaps = self.end(runner, merging=merging)
+                    self.assertEqual(gaps[-1], UNKNOWN)
+                    self.assertEqual(len(gaps), 2)
+                    self.assert_nothing_done(runner)
+                    self.assertEqual(runner.ran('pr merge'), [])
+                    self.assertEqual(runner.containers, ['wish1'])
+                    self.assertTrue(text.splitlines()[-1].startswith('session-end: BRAKI (2): '))
 
     def test_trunk_branch_has_no_pull_request_check(self):
         runner = Runner(**{'rev-parse --abbrev-ref': (0, 'develop', '')})

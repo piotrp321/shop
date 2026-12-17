@@ -32,7 +32,9 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   Sesja to `CLAUDE_CODE_SESSION_ID` (albo `--session`), jej transkrypt to `~/.claude/projects/*/<id>.jsonl`. Epik to
   praca, do której liczy się sesja, z gałęzi transkryptu (`gitBranch`): `<nazwa>` ostatniej gałęzi `epic/<nazwa>`, bez
   niej nazwa ostatniej innej gałęzi roboczej (`fix/*`, `chore/*`, `docs/*`), bez niej gałąź samej sesji (`claude/*`);
-  `main`, `develop`, `promote/*`, `sync/*` i odłączony HEAD nie nazywają pracy (`"epic": null`).
+  `main`, `develop`, `promote/*`, `sync/*` i odłączony HEAD nie nazywają pracy (`"epic": null`). Sesja bez własnej
+  gałęzi roboczej, uruchomiona przez sesję z gałęzią `epic/<nazwa>` (wpis `derived-from` transkryptu), liczy się do
+  tego epiku; każda inna zostaje pod własną gałęzią.
   Zapisuje `sessions/<id>.json` w katalogu stanu `shop-metrics` (epik oraz policzone z transkryptu i transkryptów
   subagentów: projekt, tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, liczba kompakcji, czas pracy
   jako suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym

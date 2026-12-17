@@ -134,6 +134,11 @@ uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
   gałęzi `epic/<nazwa>`; bez niej nazwa ostatniej innej gałęzi roboczej (`fix/*`, `chore/*`, `docs/*`); bez niej gałąź
   samej sesji (`claude/*`). `main`, `develop`, `promote/*`, `sync/*` i odłączony HEAD nie nazywają pracy: sesja tylko
   z nimi ma `"epic": null`.
+- **Sesja poboczna:** transkrypt zapisuje, która sesja uruchomiła daną sesję (wpis `derived-from`, `via: launch`).
+  Sesja bez własnej gałęzi roboczej (tylko `claude/*` albo żadna), uruchomiona przez sesję z gałęzią `epic/<nazwa>`,
+  liczy się do tego epiku. Innego powiązania nie ma i niczego się nie zgaduje: sesja z własną gałęzią roboczą (osobna
+  zmiana, także znaleziona w trakcie epiku) i sesja uruchomiona przez sesję bez gałęzi epiku zostają pod własną
+  gałęzią. Gałąź sesji uruchamiającej czyta się przy zapisie pliku.
 - **Plik sesji:** `~/.local/state/shop-metrics/sessions/<id>.json` z epikiem i podsumowaniem transkryptu (także
   transkryptów subagentów): projekt (nazwa katalogu, w którym sesja wystartowała, bez części worktree), tokeny na
   model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości, liczba kompakcji oraz czas pracy, czyli

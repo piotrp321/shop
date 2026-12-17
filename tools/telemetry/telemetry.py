@@ -22,7 +22,9 @@ session: the command that runs when a session ends (the target `make session-end
 stack. The session is CLAUDE_CODE_SESSION_ID (or --session), its transcript is ~/.claude/projects/*/<id>.jsonl. The
 epic is the work the session is counted under, from the branches of the transcript (gitBranch): <name> of the last
 branch `epic/<name>`; without one the name of the last other work branch (fix/*, chore/*, docs/*); without one the
-branch of the session itself (claude/*). main, develop, promote/*, sync/* and a detached HEAD name no work. Writes
+branch of the session itself (claude/*). main, develop, promote/*, sync/* and a detached HEAD name no work. A session
+without a work branch of its own that another session launched (the entry `derived-from` of its transcript) is counted
+under the epic of that session, when that one has a branch `epic/<name>`; nothing else links sessions. Writes
 sessions/<id>.json in the shop-metrics state directory (epic, and from the transcript and its subagent transcripts:
 the project, the name of the directory the session started in without the worktree part; the tokens by model and
 source; the first and last message time; the active time, the sum of the gaps between consecutive entries not longer
@@ -47,6 +49,7 @@ import sys
 import tempfile
 import time
 import datetime
+import functools
 import glob
 
 DEFAULT_TELEMETRY_ENDPOINT = 'http://127.0.0.1:4318'   # OTLP/HTTP collector of the stack
@@ -206,6 +209,33 @@ def branch_epic(branch):
     return match.group(1) if match else branch if branch_rank(branch) else None
 
 
+def launched_by(entry):
+    """The id of the session that launched this one, from a `derived-from` entry of its transcript, or None."""
+    origins = entry.get('sessions')
+    for origin in origins if isinstance(origins, list) else []:
+        if isinstance(origin, dict) and origin.get('via') == 'launch' and isinstance(origin.get('id'), str) \
+                and SESSION_ID.match(origin['id']) and origin['id'] != origin.get('started'):
+            return origin['id']
+    return None
+
+
+def session_epic(summary):
+    """The epic a session is counted under: the one of its own branch (branch_epic), and for a session without a work
+    branch of its own that another session launched, the epic of the `epic/<name>` branch of that session. A session
+    with its own work branch, or launched by one without an epic branch, stands on its own: nothing is guessed."""
+    if branch_rank(summary['branch']) < 2 and summary.get('parent'):
+        path = transcript_path(summary['parent'])
+        launcher = _branch(path, os.path.getmtime(path)) if path else None
+        if branch_rank(launcher) == 3:
+            return branch_epic(launcher)
+    return branch_epic(summary['branch'])
+
+
+@functools.lru_cache(maxsize=None)
+def _branch(path, _modified):
+    return summarize(path)['branch']
+
+
 def transcript_path(session_id):
     """The transcript file of a session id (ids are unique, so the project directory is not needed), or None."""
     found = glob.glob(os.path.join(projects_dir(), '*', session_id + '.jsonl'))
@@ -221,14 +251,14 @@ def summarize(path):
     active time (the sum of the gaps between consecutive entries of all these files not longer than IDLE_GAP), the
     tokens by model and source (main, subagent) and, from the main transcript, the branch that names the work best
     (branch_rank; the last one of the best rank), the project (the directory of the first entry without the worktree
-    part) and the number of compactions. A message is counted once (a streamed message is written several times with
-    the same id)."""
-    seen, first, last, times, branch, project, compactions = {}, None, None, [], None, None, 0
+    part), the number of compactions and the session that launched this one (launched_by). A message is counted once
+    (a streamed message is written several times with the same id)."""
+    seen, first, last, times, branch, project, compactions, parent = {}, None, None, [], None, None, 0, None
     files = [(path, 'main')] + [(f, 'subagent') for f in sorted(glob.glob(path[:-len('.jsonl')] + '/subagents/*.jsonl'))]
     for file, source in files:
         with open(file, encoding='utf-8', errors='replace') as handle:
             for line in handle:
-                if '"usage"' not in line and '"timestamp"' not in line:
+                if '"usage"' not in line and '"timestamp"' not in line and '"derived-from"' not in line:
                     continue
                 try:
                     entry = json.loads(line)
@@ -249,6 +279,8 @@ def summarize(path):
                     if project is None and isinstance(entry.get('cwd'), str):
                         project = os.path.basename(entry['cwd'].split('/.claude/worktrees/', 1)[0].rstrip('/')) or None
                     compactions += entry.get('type') == 'system' and entry.get('subtype') == 'compact_boundary'
+                    if entry.get('type') == 'derived-from':
+                        parent = launched_by(entry) or parent
                 message = entry.get('message')
                 if entry.get('type') == 'assistant' and isinstance(message, dict) and isinstance(message.get('usage'), dict):
                     seen[(source, message.get('id') or entry.get('uuid'))] = (message.get('model') or 'unknown', message['usage'])
@@ -261,7 +293,7 @@ def summarize(path):
     times.sort()
     active = sum(later - earlier for earlier, later in zip(times, times[1:]) if later - earlier <= IDLE_GAP)
     return {'first': first, 'last': last, 'active_seconds': int(active), 'branch': branch, 'project': project,
-            'compactions': compactions, 'messages': len(seen), 'tokens': tokens}
+            'compactions': compactions, 'parent': parent, 'messages': len(seen), 'tokens': tokens}
 
 
 def write_session(session_id, epic, summary):
@@ -282,8 +314,8 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file lacks the newest value of the summary. The epic is always derived from the transcript (branch_epic of its
-    branch); an epic written earlier is not kept. Number of files written. Time = last message, not the modification
+    file lacks the newest value of the summary. The epic is always derived from the transcripts (session_epic); an
+    epic written earlier is not kept. Number of files written. Time = last message, not the modification
     time of the file (an update of the app may touch old transcripts)."""
     count, since = 0, time.time() - days * 86400
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
@@ -294,12 +326,12 @@ def backfill(days=BACKFILL_DAYS):
         try:
             with open(target, encoding='utf-8') as handle:
                 written = json.load(handle)
-            if 'compactions' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
+            if 'parent' in written['transcript'] and os.path.getmtime(target) >= os.path.getmtime(path):
                 continue
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
         summary = summarize(path)
-        write_session(session_id, branch_epic(summary['branch']), summary)
+        write_session(session_id, session_epic(summary), summary)
         count += 1
     return count
 
@@ -315,7 +347,7 @@ def session_command(args):
         print('telemetry: brak transkryptu sesji %s w %s' % (session_id, projects_dir()), file=sys.stderr)
         return 1
     summary = summarize(path)
-    epic = branch_epic(summary['branch'])
+    epic = session_epic(summary)
     write_session(session_id, epic, summary)
     filled = backfill()
     print('telemetry: sesja %s, %s; uzupełniono pliki %d sesji' % (

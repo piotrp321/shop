@@ -9,6 +9,7 @@ import json
 import os
 import socket
 import subprocess
+import shutil
 import sys
 import tempfile
 import threading
@@ -329,6 +330,43 @@ class SessionTest(unittest.TestCase):
         os.utime(target, (time.time() + 10, time.time() + 10))
         self.assertEqual(telemetry.backfill(), 1)
         self.assertEqual(self.state_file()['transcript']['compactions'], 0)
+        self.assertIsNone(self.state_file()['transcript']['parent'])
+
+    PARENT = '9123abcd-0123-4abc-8def-0123456789ab'
+
+    def launched(self, branch, parent_branch, origin=None):
+        """The epic and the parent written for a session with `branch` that a session with `parent_branch` launched."""
+        origin = origin or {'type': 'claude_code_session', 'id': self.PARENT, 'via': 'launch', 'started': self.ID}
+        if parent_branch:
+            self.transcript('-x-shop', [self.message('p', 'm', 1, branch=parent_branch)], session=self.PARENT)
+        self.transcript('-x-shop--claude-worktrees-side-aaaaaa',
+                        [{'type': 'derived-from', 'v': 1, 'sessionId': self.ID, 'sessions': [origin]},
+                         self.message('a', 'm', 1, branch=branch)])
+        telemetry.backfill()
+        return self.state_file()['epic'], self.state_file()['transcript']['parent']
+
+    def test_a_session_without_a_work_branch_is_counted_under_the_epic_of_the_session_that_launched_it(self):
+        self.assertEqual(self.launched('claude/side-aaaaaa', 'epic/staff-rbac'), ('staff-rbac', self.PARENT))
+
+    def test_a_launched_session_stands_on_its_own_when_the_link_to_an_epic_is_not_there(self):
+        cases = (('fix/own-change', 'epic/staff-rbac', None, 'fix/own-change'),          # its own work branch
+                 ('epic/own', 'epic/staff-rbac', None, 'own'),                             # its own epic
+                 ('claude/side-aaaaaa', 'fix/no-epic', None, 'claude/side-aaaaaa'),      # the launcher has no epic
+                 ('claude/side-aaaaaa', 'claude/planning-bbbbbb', None, 'claude/side-aaaaaa'),
+                 ('claude/side-aaaaaa', None, None, 'claude/side-aaaaaa'),               # no transcript of the launcher
+                 ('claude/side-aaaaaa', 'epic/staff-rbac', {'id': self.PARENT, 'via': 'compact'}, 'claude/side-aaaaaa'),
+                 ('claude/side-aaaaaa', 'epic/staff-rbac', {'id': self.ID, 'via': 'launch', 'started': self.ID},
+                  'claude/side-aaaaaa'),
+                 ('claude/side-aaaaaa', 'epic/staff-rbac', {'id': None, 'via': 'launch', 'started': self.ID},
+                  'claude/side-aaaaaa'),
+                 ('claude/side-aaaaaa', 'epic/staff-rbac', {'id': '../x', 'via': 'launch'}, 'claude/side-aaaaaa'),
+                 ('claude/side-aaaaaa', 'epic/staff-rbac', 'launch', 'claude/side-aaaaaa'))
+        for branch, parent_branch, origin, epic in cases:
+            with self.subTest(branch=branch, parent=parent_branch, origin=origin):
+                self.assertEqual(self.launched(branch, parent_branch, origin)[0], epic)
+                for name in ('projects', 'state'):
+                    shutil.rmtree(os.path.join(self.home.name, name))
+                telemetry._branch.cache_clear()   # the next case writes the same path, maybe within one clock tick
 
     def test_backfill_gives_no_epic_to_a_session_without_a_work_branch(self):
         self.transcript('-x-shop', [self.message('a', 'm', 1, branch='develop')])

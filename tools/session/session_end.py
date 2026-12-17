@@ -9,11 +9,12 @@
 The end of a session, in this order:
 
 - looks at the branch: uncommitted files, commits that are on no remote or not in the pull request, the pull request
-  of the branch. An open pull request ends it here, with nothing stopped and nothing written: the session waits for
-  the review and the merge. Only with --merge, which is the owner's consent to merge this pull request, it is merged
-  first (squash; a merge commit for a branch `sync/*`), when its base is `develop`, it is not a draft, its head is the
-  commit of the branch, the tree is clean and the last check `quick` of the head is green; otherwise the end is
-  refused the same way;
+  of the branch. A state that could not be read (a failed git or gh command, a timeout) ends it here, with nothing
+  stopped and nothing written: an open pull request may be behind it. An open pull request ends it the same way: the
+  session waits for the review and the merge. Only with --merge, which is the owner's consent to merge this pull
+  request, it is merged first (squash; a merge commit for a branch `sync/*`), when its base is `develop`, it is not a
+  draft, its head is the commit of the branch, the tree is clean and the last check `quick` of the head is green;
+  otherwise the end is refused the same way;
 - stops the Docker Compose stacks of this worktree (`docker compose -p <project> down`): only a project whose every
   container was started from this worktree. A project that also has containers of another directory (two worktrees
   with the same project name) is left alone and reported, and so is the main checkout, which the owner and other
@@ -74,20 +75,26 @@ OPEN = 'PR #%s jest otwarty: zadanie nie jest skończone, dopóki czeka na merge
 
 
 def work(cwd, run):
-    """(notes, gaps, open pull request) of the branch: what is uncommitted, on no remote, or waits in an open pull
-    request (the last value: its fields with `branch` and `head` of the checkout, None when none is open)."""
+    """(notes, gaps, open pull request, known) of the branch: what is uncommitted, on no remote, or waits in an open
+    pull request (its fields with `branch` and `head` of the checkout, None when none is open). `known` is False when
+    a command that reads this state failed: the gap says which, and what the state is stays unknown."""
     notes, gaps = [], []
     code, out, err = run(['git', 'status', '--porcelain'], cwd)
     if code != 0:
-        return notes, ['git status nie działa (%s)' % _last_line(err)], None
+        return notes, ['git status nie działa (%s)' % _last_line(err)], None, False
     if out:
         gaps.append('niezacommitowane pliki: %d' % len(out.splitlines()))
-    code, branch, _ = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd)
-    if code != 0 or branch in TRUNK:
-        notes.append('gałąź %s: bez gałęzi roboczej, PR nie dotyczy' % (branch or '?'))
-        return notes, gaps, None
-    _, head, _ = run(['git', 'rev-parse', 'HEAD'], cwd)
-    _, local, _ = run(['git', 'rev-list', '--count', 'HEAD', '--not', '--remotes'], cwd)
+    code, branch, err = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd)
+    if code != 0:
+        return notes, gaps + ['nie ustalono gałęzi (git: %s)' % _last_line(err)], None, False
+    if branch in TRUNK:
+        notes.append('gałąź %s: bez gałęzi roboczej, PR nie dotyczy' % branch)
+        return notes, gaps, None, True
+    code, head, err = run(['git', 'rev-parse', 'HEAD'], cwd)
+    if code == 0:
+        code, local, err = run(['git', 'rev-list', '--count', 'HEAD', '--not', '--remotes'], cwd)
+    if code != 0:
+        return notes, gaps + ['nie ustalono commitów gałęzi %s (git: %s)' % (branch, _last_line(err))], None, False
     code, out, err = run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--limit', '1', '--json',
                           'number,state,headRefOid,closingIssuesReferences,baseRefName,isDraft,statusCheckRollup'], cwd)
     try:
@@ -96,25 +103,27 @@ def work(cwd, run):
         found = None
     if found is None:
         gaps.append('nie sprawdzono PR gałęzi %s (gh: %s)' % (branch, _last_line(err) or 'zła odpowiedź'))
-        return notes, gaps, None
+        return notes, gaps, None, False
     if not found:
-        if local.isdigit() and int(local) > 0:
+        if local != '0':
             gaps.append('gałąź %s: %s commitów poza zdalnym repozytorium i bez PR' % (branch, local))
         else:
             notes.append('gałąź %s: bez PR, bez niewypchniętych commitów' % branch)
-        return notes, gaps, None
+        return notes, gaps, None, True
     pr = found[0]
     issues = ', '.join('#%s %s' % (i.get('number'), i.get('state')) for i in pr.get('closingIssuesReferences') or [])
     notes.append('PR #%s %s%s' % (pr['number'], pr['state'], '; zgłoszenia: ' + issues if issues else ''))
     if pr['state'] == 'OPEN':
         gaps.append(OPEN % pr['number'])
+    known = True
     if pr.get('headRefOid') != head:   # also for a pull request closed without a merge: its commits are at least there
         code, ahead, _ = run(['git', 'rev-list', '--count', '%s..HEAD' % pr.get('headRefOid')], cwd)
         if code != 0:
             gaps.append('nie porównano gałęzi %s z PR #%s: brak jego commita lokalnie (git fetch)' % (branch, pr['number']))
+            known = False
         elif ahead != '0':
             gaps.append('gałąź %s ma commity, których nie ma w PR #%s' % (branch, pr['number']))
-    return notes, gaps, dict(pr, branch=branch, head=head) if pr['state'] == 'OPEN' else None
+    return notes, gaps, dict(pr, branch=branch, head=head) if pr['state'] == 'OPEN' else None, known
 
 
 def merge(pr, cwd, run):
@@ -213,13 +222,15 @@ def telemetry(cwd, session_id, run):
 
 
 def session_end(cwd, session_id, run=sh, merging=False):
-    """(lines, gaps). An open pull request that is not merged here ends it with nothing stopped or written; after
-    that every step runs, also after a gap of an earlier one."""
+    """(lines, gaps). A state of the branch that is unknown, or an open pull request that is not merged here, ends it
+    with nothing stopped or written; after that every step runs, also after a gap of an earlier one."""
     cwd = os.path.realpath(cwd)
     code, top, _ = run(['git', 'rev-parse', '--show-toplevel'], cwd)
     if code != 0:
         return [], ['%s nie jest repozytorium git' % cwd]
-    lines, gaps, pr = work(top, run)
+    lines, gaps, pr, known = work(top, run)
+    if not known:
+        return lines, gaps + ['niczego nie zatrzymano ani nie zapisano (nie ustalono stanu gałęzi albo PR)']
     if pr:
         if not merging:
             why = 'sesja czeka na review i merge; kończy ją komenda właściciela /session-end'
@@ -261,7 +272,7 @@ def look(cwd, run=sh):
     code, top, _ = run(['git', 'rev-parse', '--show-toplevel'], cwd)
     if code != 0:
         return [], ['%s nie jest repozytorium git' % cwd], []
-    lines, gaps, _ = work(top, run)
+    lines, gaps, _, _ = work(top, run)
     mine, shared, error = stacks(top, run)
     if error:
         gaps.append('nie sprawdzono stosu Dockera (%s)' % error)
