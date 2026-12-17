@@ -259,6 +259,12 @@ lokalnego nie jest spełnieniem kryterium na `server`. Strony głębokie i frazy
   szacunek ok. 1 GiB, niezmierzony, a budżet węzła nie mieści większego requestu podczas wdrożenia), limit 2 GiB poniżej
   32 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
   i długiego obciążenia osobno nie mierzymy: należą do W14 w PERF-9.
+- Klienci HTTP API (`config/packages/framework.yaml`): wspólny `http_client` ma 2 s bezczynności i 5 s łącznie, bez
+  ponowień; używa go discovery i JWKS OIDC (pakiet security bierze zawsze `http_client`) i krótkie wywołania w żądaniu
+  (Keycloak admin, RabbitMQ, sondy). Garage (`app.s3_client`) ma własny klient `garage.client`: 30 s bezczynności,
+  300 s na próbę (pliki do 64 MB) i do 3 ponowień po 0,5, 1 i 2 s, tylko dla GET, HEAD, PUT i DELETE (błąd transportu,
+  500, 502, 503, 504); POST (`CreateMultipartUpload`, `CompleteMultipartUpload`) nie jest ponawiany. Klient puli zdjęć
+  demo i administracji Keycloaka w generatorze mają własne limity (`config/services.yaml`).
 
 ### Redis
 
