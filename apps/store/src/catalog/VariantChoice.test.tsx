@@ -169,6 +169,17 @@ describe("VariantChoice", () => {
       expect(addCartItem).toHaveBeenCalledExactlyOnceWith(variantId(1, 1), 1);
     });
 
+    it("says nothing to choose when the only variant cannot be bought", () => {
+      const { details, offer } = shoes([["czarne", "42", false]]);
+      render(
+        <VariantChoice details={details} offer={offer}>
+          <p data-testid="price">300,00&nbsp;zł</p>
+        </VariantChoice>,
+      );
+      expect(screen.queryByText(/^Wybierz/)).toBeNull();
+      expect(addButton().getAttribute("aria-describedby")).toBeNull();
+    });
+
     it("shows no values for the default variant of a product without axes", () => {
       render(
         <VariantChoice details={makeDetails(1)} offer={makeOffer(1)}>

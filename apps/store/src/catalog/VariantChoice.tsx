@@ -33,7 +33,8 @@ export function VariantChoice({ details, offer, children }: { details: ProductDe
   const coded = single ? details.variants[0] : details.variants.find((variant) => variant.variantId === chosen?.variantId);
   const hintId = useId();
   // Until a variant is chosen the button says why it is blocked; the controls stay in the focus order (`aria-disabled`).
-  const hint = chosen === undefined ? choiceHint(axes) : null;
+  // Only when there is something to choose: a single variant or a product without axes has no hint.
+  const hint = chosen === undefined && !single && axes.length > 0 ? choiceHint(axes) : null;
 
   return (
     <>
