@@ -13,6 +13,7 @@ use App\Shared\Infrastructure\Import\ImportUnitRejected;
 use App\Tests\Support\Search\IndexesProducts;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * The import of products (docs/features/csv-transfer/spec.md, I5, I6, I10) on shop_test: the validation of units and
@@ -55,6 +56,27 @@ final class ProductImportApplierTest extends KernelTestCase
         self::assertSame([ImportOutcome::Unchanged, ImportOutcome::Unchanged], $outcomes);
         self::assertSame($versions, [$this->product($shirt)['version'], $this->product($mug)['version']]);
         self::assertSame(0, $this->changes($shirt) + $this->changes($mug));
+    }
+
+    public function testTheTemplateIsOneProductWithTwoVariantsInACategoryOfTheDemoAndPassesTheValidation(): void
+    {
+        $template = $this->applier->template();
+        $header = $template[0];
+        $examples = \array_slice($template, 1);
+        $rows = array_map(static fn (array $row): array => array_combine($header, $row), $examples);
+
+        self::assertCount(2, $rows);
+        self::assertSame(['M', 'L'], array_column($rows, 'wartosc_1'));
+        self::assertSame(['Materiał', 'Krój'], [$rows[0]['parametr_1_nazwa'], $rows[0]['parametr_2_nazwa']]);
+        $catalog = Yaml::parseFile(\dirname(__DIR__, 4).'/fixtures/catalog.yaml');
+        self::assertIsArray($catalog);
+        self::assertContains($rows[0]['kategoria_glowna'], self::paths(self::list($catalog['categories'] ?? null)), 'make seed has the category of the template');
+
+        // In the category tree of the test, which has no categories of the demo.
+        $unit = self::unit(array_map(fn (array $row): array => [...$row, 'kategoria_glowna' => $this->childPath], $rows));
+        $check = $this->applier->check([$unit])[0];
+        self::assertSame([], $check->errors);
+        self::assertSame(ImportOutcome::Created, $check->outcome);
     }
 
     public function testAnUnknownCodeCreatesADraftWithItsVariantsAndTheSameJobGivesTheSameIds(): void
@@ -146,6 +168,34 @@ final class ProductImportApplierTest extends KernelTestCase
      *
      * @return array<string, non-empty-list<array<string, string>>>
      */
+    /**
+     * @param list<mixed> $categories the tree of fixtures/catalog.yaml
+     *
+     * @return list<string> the paths of slugs
+     */
+    private static function paths(array $categories, string $prefix = ''): array
+    {
+        $paths = [];
+        foreach ($categories as $category) {
+            self::assertIsArray($category);
+            self::assertIsString($category['slug'] ?? null);
+            $path = $prefix.$category['slug'];
+            $paths = [...$paths, $path, ...self::paths(self::list($category['children'] ?? []), $path.'/')];
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private static function list(mixed $value): array
+    {
+        self::assertIsList($value);
+
+        return $value;
+    }
+
     private static function byCode(array $rows): array
     {
         $groups = [];
