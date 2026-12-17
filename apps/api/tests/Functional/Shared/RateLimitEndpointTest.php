@@ -217,10 +217,15 @@ final class RateLimitEndpointTest extends WebTestCase
         }
         $orders = $this->orders();
 
-        $this->assertTooManyRequests($this->place('/api/v1/orders', $guessing('GUESS-21'), key: 'guest-over'), 15 * 60);
+        // Told apart from the 429 of the order placement by its `type`: the order would pass without the code.
+        $codeAttempts = ['type' => 'tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts', 'title' => 'Too Many Requests', 'status' => 429, 'detail' => 'Zbyt wiele prób użycia kodu rabatowego. Złóż zamówienie bez kodu albo spróbuj ponownie za kilka minut.'];
+        self::assertSame($codeAttempts, $this->place('/api/v1/orders', $guessing('GUESS-21'), key: 'guest-over'));
+        self::assertResponseStatusCodeSame(429);
+        self::assertLessThanOrEqual(15 * 60 + 1, (int) $this->response()->headers->get('Retry-After'));
         $third = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
         CartFixture::cart($this->connection, customerId: $third, lines: [[$shoes, 1]]);
-        $this->assertTooManyRequests($this->place('/api/v1/me/orders', $customerBody($guessing('GUESS-21')), key: 'customer-over', token: TestTokenFactory::customer(['sub' => $third])), 15 * 60);
+        self::assertSame($codeAttempts, $this->place('/api/v1/me/orders', $customerBody($guessing('GUESS-21')), key: 'customer-over', token: TestTokenFactory::customer(['sub' => $third])));
+        self::assertResponseStatusCodeSame(429);
         $this->client->request('GET', '/api/v1/guest-carts/'.$cart.'?discountCode=GUESS');
         self::assertResponseStatusCodeSame(429, 'the preview shares the limit');
         self::assertSame($orders, $this->orders(), 'nothing is ordered');

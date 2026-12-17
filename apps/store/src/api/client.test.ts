@@ -507,6 +507,7 @@ describe("placeOrder", () => {
     [403, {}, { status: "failed" }],
     [429, { detail: "Zbyt wiele prób. Spróbuj ponownie za kilka minut." }, { status: "rate_limited" }],
     [429, {}, { status: "rate_limited" }],
+    [429, { type: `${PROBLEMS}discount-code-attempts`, detail: "x" }, { status: "rate_limited", discountCode: true }],
     [500, {}, { status: "failed" }],
     [503, {}, { status: "failed" }],
   ])("maps a %s with %j to %j", async (status, body, expected) => {

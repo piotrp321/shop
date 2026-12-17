@@ -27,11 +27,16 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  *
  * An order with a discount code tells whether the code works (its 409 against a 201 or another 409), as the preview of
  * the code in the cart does, so it uses the limit of that preview too, by the address of the client on both routes
- * (spec: docs/features/abuse-limits/spec.md, L3): over it the answer is the 429 of the limiters and nothing is
- * dispatched. Any text other than the empty one counts, as in the preview.
+ * (spec: docs/features/abuse-limits/spec.md, L3): over it the answer is a 429 with a `type` of its own (the order would
+ * pass without the code, which the 429 of the order placement does not say) and nothing is dispatched. Any text other
+ * than the empty one counts, as in the preview. The limit counts before the key is looked up, as the limit of the
+ * placement does: a retry of an order already placed counts too, and is answered with that order once it passes.
  */
 final readonly class OrderPlacement
 {
+    public const string DISCOUNT_CODE_ATTEMPTS_TYPE = 'tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts';
+    public const string DISCOUNT_CODE_ATTEMPTS_DETAIL = 'Zbyt wiele prób użycia kodu rabatowego. Złóż zamówienie bez kodu albo spróbuj ponownie za kilka minut.';
+
     public function __construct(
         #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,
         private ClientIp $clientIp,
@@ -53,7 +58,7 @@ final readonly class OrderPlacement
         \assert(null === $details->discountCode || \is_string($details->discountCode));
         $key = IdempotencyKeyHeader::of($request);
         if (null !== $details->discountCode && '' !== $details->discountCode) {
-            $refusal = $this->limits->refusal($request, RateLimit::DISCOUNT_PREVIEW, RateLimit::BY_GUEST);
+            $refusal = $this->limits->refusal($request, RateLimit::DISCOUNT_PREVIEW, RateLimit::BY_GUEST, ['type' => self::DISCOUNT_CODE_ATTEMPTS_TYPE, 'detail' => self::DISCOUNT_CODE_ATTEMPTS_DETAIL]);
             if (null !== $refusal) {
                 return $refusal;
             }

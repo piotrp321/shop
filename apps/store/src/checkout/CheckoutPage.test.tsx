@@ -792,6 +792,15 @@ describe("CheckoutPage placing the order", () => {
     expect(screen.queryByTestId("account-email")).toBeNull();
   });
 
+  it("on a 429 of the limit of the code attempts says the order passes without the code", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    await submit({ status: "rate_limited", discountCode: true });
+
+    expect(screen.getByRole("alert").textContent).toBe("Zbyt wiele prób użycia kodu rabatowego. Usuń kod albo spróbuj ponownie za kilka minut.");
+    expect(submitButton().disabled).toBe(false);
+  });
+
   it("on a 429 says there were too many attempts, keeps the form and orders with the same key on the next click", async () => {
     await renderCheckout();
     fillGuestForm();

@@ -46,10 +46,12 @@ final readonly class RateLimitGate
     /**
      * @param string      $limiter a limiter constant of RateLimit
      * @param string|null $key     a key constant of RateLimit; by the guest address when null
+     * @param array{type: string, detail: string}|null $problem the `type` and the `detail` of the 429 of an endpoint that
+     *                                                          has to tell this limit from another one of its own
      *
      * @return JsonResponse|null the 429 of a request over the limit, null for one that passes
      */
-    public function refusal(Request $request, string $limiter, ?string $key): ?JsonResponse
+    public function refusal(Request $request, string $limiter, ?string $key, ?array $problem = null): ?JsonResponse
     {
         try {
             // The limiter and its connection to Redis come into being here, on a request with a limit only.
@@ -58,14 +60,14 @@ final readonly class RateLimitGate
             $limit = $factory->create($this->key($request, $key))->consume();
         } catch (RateLimitLockContended) {
             // Another request held the key for the whole wait: refused like a request over the limit.
-            return self::tooManyRequests(self::CONTENDED_RETRY_AFTER);
+            return self::tooManyRequests(self::CONTENDED_RETRY_AFTER, $problem);
         } catch (RateLimitLockUnavailable) {
             // Redis failed at the connection or the lock (RateLimitRedis or the lock logged it): no counter was called and the
             // request passes without a limit.
             return null;
         }
 
-        return $limit->isAccepted() ? null : self::tooManyRequests(self::secondsUntil($limit));
+        return $limit->isAccepted() ? null : self::tooManyRequests(self::secondsUntil($limit), $problem);
     }
 
     private function key(Request $request, ?string $kind): string
@@ -91,11 +93,14 @@ final readonly class RateLimitGate
         return max(1, (int) ceil((float) $limit->getRetryAfter()->format('U.u') - microtime(true)));
     }
 
-    private static function tooManyRequests(int $seconds): JsonResponse
+    /**
+     * @param array{type: string, detail: string}|null $problem
+     */
+    private static function tooManyRequests(int $seconds, ?array $problem): JsonResponse
     {
         $status = Response::HTTP_TOO_MANY_REQUESTS;
         $response = new JsonResponse(
-            ['type' => 'about:blank', 'title' => Response::$statusTexts[$status], 'status' => $status, 'detail' => self::DETAIL],
+            ['type' => $problem['type'] ?? 'about:blank', 'title' => Response::$statusTexts[$status], 'status' => $status, 'detail' => $problem['detail'] ?? self::DETAIL],
             $status,
             ['Retry-After' => (string) $seconds, 'Cache-Control' => 'private, no-store'],
         );

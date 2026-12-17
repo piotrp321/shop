@@ -1005,6 +1005,19 @@ describe("POST /api/checkout: the rate limits of the API", () => {
     expect(orderCalls().map((call) => call.path)).toEqual([GUEST_ORDERS]);
   });
 
+  it("passes the type of a 429 of the limit of the code attempts, and of no other 429", async () => {
+    const type = "tag:piotrp321.github.io,2026:shop/problems/discount-code-attempts";
+    const detail = "Zbyt wiele prób użycia kodu rabatowego. Spróbuj ponownie za kilka minut.";
+    setup.answer("POST", GUEST_ORDERS, () =>
+      Response.json({ type, title: "Too Many Requests", status: 429, detail }, { status: 429, headers: { "Content-Type": "application/problem+json", "Retry-After": "600" } }),
+    );
+    const response = await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ type, detail });
+    expect(response.headers.get("retry-after")).toBe("600");
+  });
+
   it("passes a 429 of the placement of a customer and keeps the session", async () => {
     const { id, cookie } = await signedIn();
     setup.answer("POST", CUSTOMER_ORDERS, tooManyRequests);

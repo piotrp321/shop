@@ -150,7 +150,7 @@ Limity L2, L3 i L6 liczą po adresie z `ClientIp`, jak limity HARDENING (D2 i D3
 |---|---|---|
 | 30 nowych koszyków gościa na 15 min (L2) | ponad 30 osób z adresu dodaje pierwszy produkt do koszyka w 15 min (koszyk powstaje przy pierwszym dodaniu) | dodanie pokazuje komunikat; istniejące koszyki działają |
 | 300 zmian koszyka gościa na 15 min (L2) | osoby z adresu robią razem ponad 300 zmian | zmiana pokazuje komunikat; odczyt koszyka, kasa i zamówienie działają |
-| 20 prób kodu na 15 min (L3) | kilka osób z adresu sprawdza kody (liczy się każdy podgląd i każde złożenie zamówienia z kodem, także poprawnym) | pole kodu pokazuje komunikat, a kasa do końca okna liczy koszyk bez kodu; zamówienie bez kodu działa |
+| 20 prób kodu na 15 min (L3) | kilka osób z adresu sprawdza kody (liczy się każdy podgląd i każde złożenie zamówienia z kodem, także poprawnym) | pole kodu pokazuje komunikat, a kasa do końca okna liczy koszyk bez kodu; zamówienie bez kodu działa. Zamówienie z kodem dostaje 429 z własnym `type` (`…/problems/discount-code-attempts`), po którym kasa mówi, żeby usunąć kod albo spróbować za kilka minut, zamiast komunikatu limitu zamówień |
 | 5 nieopłaconych zamówień (L6) | szósta osoba z adresu składa zamówienie, gdy pięć wcześniejszych czeka na płatność | komunikat w kasie; złożenie przechodzi po opłaceniu albo wygaśnięciu jednego z nich |
 
 Wartości są w konfiguracji API (`rate_limiter.yaml`, `ordering.yaml`), więc zmienia je commit bez zmiany kodu. Dla
