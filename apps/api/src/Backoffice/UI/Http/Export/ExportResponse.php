@@ -10,7 +10,7 @@ use OpenApi\Attributes as OA;
 
 #[OA\Schema(
     description: 'A CSV export job.',
-    required: ['id', 'type', 'status', 'staffName', 'filters', 'filterLabels', 'createdAt', 'startedAt', 'finishedAt', 'rows', 'size', 'error', 'expiresAt', 'fileName'],
+    required: ['id', 'type', 'status', 'staffName', 'filters', 'filterLabels', 'createdAt', 'startedAt', 'finishedAt', 'rows', 'size', 'error', 'expiresAt', 'fileName', 'canManage'],
 )]
 final readonly class ExportResponse
 {
@@ -46,10 +46,12 @@ final readonly class ExportResponse
         public string $expiresAt,
         #[OA\Property(description: 'The name the file is downloaded under.', example: 'produkty-2026-12-07-1530.csv')]
         public string $fileName,
+        #[OA\Property(description: 'Whether the staff member may change the job (cancel, delete): its author, or anyone with `system.transfers.manage_all`.')]
+        public bool $canManage,
     ) {
     }
 
-    public static function of(ExportJob $job): self
+    public static function of(ExportJob $job, bool $canManage): self
     {
         return new self(
             $job->id,
@@ -66,6 +68,7 @@ final readonly class ExportResponse
             ExportStatus::Failed === $job->status ? $job->error : null,
             $job->expiresAt->format(\DATE_ATOM),
             $job->fileName,
+            $canManage,
         );
     }
 }

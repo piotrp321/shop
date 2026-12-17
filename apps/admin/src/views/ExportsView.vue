@@ -91,11 +91,16 @@ function actionsOf(job: ExportJob): RowAction[] {
       actions.push({ key: "audit", label: "Historia pobrań", icon: History, testid: "export-audit" });
     }
   }
+  // Cancelling and deleting a job of another author needs its own permission; the API says who may (canManage).
   if (isActive(job)) {
-    actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "export-cancel" });
+    if (job.canManage) {
+      actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "export-cancel" });
+    }
   } else {
     actions.push({ key: "repeat", label: "Ponów", icon: RotateCw, testid: "export-repeat" });
-    actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "export-delete" });
+    if (job.canManage) {
+      actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "export-delete" });
+    }
   }
   return actions;
 }

@@ -6,7 +6,7 @@ namespace App\Shared\Infrastructure\Http;
 
 /**
  * Redis failed while the lock of a rate limit was taken (RateLimitLock) or before, at the connection (RateLimitRedis);
- * both logged it. The limiter does not call its counter and the request passes without a limit (RateLimitSubscriber).
+ * both logged it. The limiter does not call its counter and the request passes without a limit (RateLimitGate).
  */
 final class RateLimitLockUnavailable extends \RuntimeException
 {

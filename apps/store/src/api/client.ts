@@ -1,7 +1,7 @@
 import createClient, { type Client, type ClientOptions } from "openapi-fetch";
 import { isSearchSuggestions } from "@/catalog/listing-contract";
 import { isMenuTree, type MenuCategory } from "@/catalog/menu";
-import { conflictReason, type OrderConflictReason, type PaymentConflictReason, paymentConflictReason } from "@/checkout/problems";
+import { conflictReason, DISCOUNT_CODE_ATTEMPTS_TYPE, type OrderConflictReason, type PaymentConflictReason, paymentConflictReason } from "@/checkout/problems";
 import type { components, paths } from "./schema";
 
 export type ApiClient = Client<paths>;
@@ -726,8 +726,11 @@ export type PlaceOrderResult =
   | { status: "conflict"; reason: Exclude<OrderConflictReason, "unknown">; detail?: string }
   | { status: "not_found"; detail?: string }
   | { status: "unauthorized" }
-  /** 429: the rate limit of the order placement; nothing was placed, so a retry goes with the same key. */
-  | { status: "rate_limited" }
+  /**
+   * 429: the rate limit of the order placement, or with `discountCode` that of the attempts of a discount code (the order
+   * would pass without the code); nothing was placed, so a retry goes with the same key.
+   */
+  | { status: "rate_limited"; discountCode?: true }
   | { status: "failed" };
 
 /**
@@ -776,7 +779,8 @@ export async function placeOrder(input: PlaceOrderInput, idempotencyKey: string)
           ? { status: "invalid", detail, violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [] }
           : { status: "failed" };
       case 429:
-        return problem ? { status: "rate_limited" } : { status: "failed" };
+        if (!problem) return { status: "failed" };
+        return body?.type === DISCOUNT_CODE_ATTEMPTS_TYPE ? { status: "rate_limited", discountCode: true } : { status: "rate_limited" };
       default:
         return { status: "failed" };
     }

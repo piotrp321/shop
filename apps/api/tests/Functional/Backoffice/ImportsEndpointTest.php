@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Backoffice;
 
 use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Import\ImportBatch;
+use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
@@ -439,6 +440,42 @@ final class ImportsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
         self::assertSame('Nie ma takiego importu.', $problem['detail']);
         self::assertSame('pending', $this->job($id)['status']);
+    }
+
+    public function testSeeingTheJobsOfOthersDoesNotLetContinueApproveCancelOrDeleteThem(): void
+    {
+        $this->pricedVariant('IMP-CUDZY', 100);
+        $pending = $this->started(10);
+        $id = self::text($this->upload("sku;cena_brutto\r\nIMP-CUDZY;2\r\n")['id']);
+        $this->drain();
+        $viewer = static fn (): string => self::staffWithPermissions([PermissionCatalog::PRICING_PRICES_IMPORT, PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL], ['sub' => self::OTHER_ADMIN, 'preferred_username' => 'jan']);
+
+        $details = $this->send('GET', self::PATH.'/'.$id, null, $viewer());
+        self::assertResponseStatusCodeSame(200);
+        self::assertFalse(self::map($details['import'])['canManage']);
+        self::assertSame([false, false], array_column(self::map($this->send('GET', self::PATH, null, $viewer())['items']), 'canManage'));
+
+        $refused = [
+            [$pending, '/parts', ['parts' => [['number' => 1, 'sha256' => ImportUploads::sha256('a')]]]],
+            [$pending, '/complete', ['parts' => [['number' => 1, 'etag' => '"a"']]]],
+            [$id, '/approve', null],
+            [$id, '/cancel', null],
+        ];
+        foreach ($refused as [$job, $suffix, $body]) {
+            $problem = $this->send('POST', self::PATH.'/'.$job.$suffix, $body, $viewer());
+            self::assertResponseStatusCodeSame(403, $suffix);
+            self::assertSame('Brak dostępu.', $problem['detail']);
+        }
+        $this->send('DELETE', self::PATH.'/'.$id, null, $viewer());
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('awaiting_approval', $this->job($id)['status']);
+        self::assertSame('pending', $this->job($pending)['status']);
+        self::assertTrue(self::map($this->send('GET', self::PATH.'/'.$id)['import'])['canManage'], 'the author manages their own');
+
+        $manager = self::staffWithPermissions([PermissionCatalog::PRICING_PRICES_IMPORT, PermissionCatalog::SYSTEM_TRANSFERS_VIEW_ALL, PermissionCatalog::SYSTEM_TRANSFERS_MANAGE_ALL], ['sub' => self::OTHER_ADMIN, 'preferred_username' => 'jan']);
+        self::assertTrue(self::map($this->send('GET', self::PATH.'/'.$id, null, $manager)['import'])['canManage']);
+        $this->send('POST', self::PATH.'/'.$id.'/approve', null, $manager);
+        self::assertResponseStatusCodeSame(200);
     }
 
     public function testTheListShowsTheOwnJobsAndAnAdministratorEveryonesOnRequest(): void

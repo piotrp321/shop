@@ -34,6 +34,7 @@ function job(id: string, overrides: Partial<Job> = {}): Job {
     size: 2_621_440,
     error: null,
     expiresAt: "2027-12-07T14:30:00+00:00",
+    canManage: true,
     fileName: "produkty-2026-12-07-1530.csv",
     ...overrides,
   };
@@ -142,6 +143,17 @@ describe("ExportsView", () => {
     expect(actions(0)).toEqual(["export-download", "export-repeat", "export-delete"]);
     expect(actions(1)).toEqual(["export-cancel"]);
     expect(actions(2)).toEqual(["export-repeat", "export-delete"]);
+  });
+
+  it("offers no cancel and no delete for a job the staff member may not manage", async () => {
+    serve([job("e-1", { canManage: false }), job("e-2", { status: "running", canManage: false }), job("e-3", { status: "failed", canManage: false })]);
+    wrapper = await mountView();
+    vi.useFakeTimers();
+
+    const actions = (row: number) => wrapper!.findAll("[data-testid=export-row]")[row]!.findAll("button").map((button) => button.attributes("data-testid"));
+    expect(actions(0)).toEqual(["export-download", "export-repeat"]);
+    expect(actions(1)).toEqual([]);
+    expect(actions(2)).toEqual(["export-repeat"]);
   });
 
   it("says when there are no exports yet, and shows the error of the list with a retry", async () => {

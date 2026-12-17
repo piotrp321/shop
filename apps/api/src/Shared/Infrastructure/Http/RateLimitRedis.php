@@ -15,9 +15,9 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
  * in a process that keeps state between requests crashed FrankenPHP (`zend_mm_heap corrupted`, report
  * docs/reports/perf-4-persistent-connections-2026-11-30.md, §6.2).
  *
- * The container creates it only when a route with a limit gets its limiter from the locator of RateLimitSubscriber,
+ * The container creates it only when a route with a limit gets its limiter from the locator of RateLimitGate,
  * never on a route without a limit. A connection that fails is a `warning` of the `cache` channel and
- * RateLimitLockUnavailable, which RateLimitSubscriber answers by letting the request through without a limit (fail
+ * RateLimitLockUnavailable, which RateLimitGate answers by letting the request through without a limit (fail
  * open, D7 of HARDENING), as a failed lock.
  *
  * The API is the user `api` of the ACL of Redis, which reaches only the keys under KEY_PREFIX (the sessions of the store

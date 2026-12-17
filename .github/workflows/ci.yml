@@ -36,10 +36,9 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The least every job needs; a job that pushes a prebuilt CI image asks for the registry itself.
 permissions:
   contents: read
-  # Prebuilt CI images in GitHub Container Registry (.github/scripts/ghcr-image.sh): pulled, and pushed when missing.
-  packages: write
 
 env:
   # Compose names the images <project>-<service>; the pull and build steps below tag them to match.
@@ -114,6 +113,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # Prebuilt CI images in GitHub Container Registry (.github/scripts/ghcr-image.sh): pulled, and pushed when missing.
+      packages: write
     strategy:
       # Every part runs to the end, so one run shows all the failures.
       fail-fast: false
@@ -537,6 +540,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      # Prebuilt CI images in GitHub Container Registry (.github/scripts/ghcr-image.sh): pulled, and pushed when missing.
+      packages: write
     strategy:
       # Every part runs to the end, so one run shows all the failing tests.
       fail-fast: false

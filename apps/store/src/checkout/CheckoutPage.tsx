@@ -132,6 +132,10 @@ const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. „Spr�
 const START_OVER_WARNING =
   "„Zacznij od nowa” zaczyna nowe zamówienie: jeśli wcześniejsza próba je złożyła, będzie to drugie zamówienie. Zanim zaczniesz od nowa, sprawdź, czy w poczcie jest potwierdzenie zamówienia.";
 const RATE_LIMITED = "Zbyt wiele prób złożenia zamówienia. Spróbuj ponownie za kilka minut.";
+// The limit of the attempts of a discount code refused the order: it passes without the code.
+const CODE_ATTEMPTS_LIMITED = "Zbyt wiele prób użycia kodu rabatowego. Usuń kod albo spróbuj ponownie za kilka minut.";
+// The same limit on a retry of an attempt with an unknown result: the retry has to be the same request, so the code stays.
+const CODE_ATTEMPTS_LIMITED_RETRY = "Zbyt wiele prób użycia kodu rabatowego. Odczekaj kilka minut i ponów próbę.";
 const CART_GONE = "Koszyk nie jest już dostępny.";
 const ATTEMPT_PLACED =
   "Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie. Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.";
@@ -886,7 +890,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         return FAILURE_ID;
       case "rate_limited":
         // Nothing was placed: the form stays, and so does the key for the retry in a few minutes.
-        setFailure({ kind: "message", text: RATE_LIMITED });
+        setFailure({ kind: "message", text: result.discountCode ? CODE_ATTEMPTS_LIMITED : RATE_LIMITED });
         return FAILURE_ID;
     }
   }
@@ -1106,7 +1110,7 @@ function noteOf(result: Exclude<PlaceOrderResult, { status: "ok" }>): PendingNot
     case "unauthorized":
       return "unauthorized";
     case "rate_limited":
-      return RATE_LIMITED;
+      return result.discountCode ? CODE_ATTEMPTS_LIMITED_RETRY : RATE_LIMITED;
     case "not_found":
       return CART_GONE;
     case "conflict":

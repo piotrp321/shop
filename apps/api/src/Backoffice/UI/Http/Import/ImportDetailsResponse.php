@@ -23,10 +23,10 @@ final readonly class ImportDetailsResponse
     ) {
     }
 
-    public static function of(ImportDetails $details, bool $withAudit): self
+    public static function of(ImportDetails $details, bool $canManage, bool $withAudit): self
     {
         return new self(
-            ImportResponse::of($details->job),
+            ImportResponse::of($details->job, $canManage),
             !$withAudit ? null : array_map(static fn (TransferAuditEntry $entry): ImportAuditResponse => new ImportAuditResponse($entry->file, $entry->staffName, $entry->at->format(\DATE_ATOM), $entry->clientIp), $details->audit),
         );
     }

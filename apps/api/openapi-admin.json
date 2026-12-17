@@ -618,7 +618,7 @@
                     "Transfers"
                 ],
                 "summary": "Delete a CSV export job",
-                "description": "Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.",
+                "description": "Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.",
                 "operationId": "deleteExport",
                 "parameters": [
                     {
@@ -638,6 +638,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -690,7 +700,7 @@
                     "Transfers"
                 ],
                 "summary": "Cancel a CSV export job",
-                "description": "Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.view_all`.",
+                "description": "Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or a staff member with `system.transfers.manage_all`.",
                 "operationId": "cancelExport",
                 "parameters": [
                     {
@@ -717,6 +727,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1077,7 +1097,7 @@
                     "Transfers"
                 ],
                 "summary": "Addresses of parts of the file of a CSV import",
-                "description": "Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.view_all`.",
+                "description": "Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part's content, so the storage refuses another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.manage_all`.",
                 "operationId": "issueImportPartUrls",
                 "parameters": [
                     {
@@ -1124,6 +1144,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1196,7 +1226,7 @@
                     "Transfers"
                 ],
                 "summary": "Complete the upload of the file of a CSV import",
-                "description": "Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or a staff member with `system.transfers.view_all`.",
+                "description": "Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file starts the validation. Its author or a staff member with `system.transfers.manage_all`.",
                 "operationId": "completeImport",
                 "parameters": [
                     {
@@ -1243,6 +1273,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1382,7 +1422,7 @@
                     "Transfers"
                 ],
                 "summary": "Delete a CSV import job",
-                "description": "Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.view_all`.",
+                "description": "Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.",
                 "operationId": "deleteImport",
                 "parameters": [
                     {
@@ -1402,6 +1442,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1454,7 +1504,7 @@
                     "Transfers"
                 ],
                 "summary": "Approve a validated CSV import",
-                "description": "Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.",
+                "description": "Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.manage_all`, with the import permission of its type.",
                 "operationId": "approveImport",
                 "parameters": [
                     {
@@ -1481,6 +1531,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1533,7 +1593,7 @@
                     "Transfers"
                 ],
                 "summary": "Cancel a CSV import job",
-                "description": "Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.view_all`.",
+                "description": "Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.manage_all`.",
                 "operationId": "cancelImport",
                 "parameters": [
                     {
@@ -1560,6 +1620,16 @@
                     },
                     "401": {
                         "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "A job of another staff member, without `system.transfers.manage_all` (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -22649,7 +22719,8 @@
                     "size",
                     "error",
                     "expiresAt",
-                    "fileName"
+                    "fileName",
+                    "canManage"
                 ],
                 "properties": {
                     "id": {
@@ -22726,6 +22797,10 @@
                         "description": "The name the file is downloaded under.",
                         "type": "string",
                         "example": "produkty-2026-12-07-1530.csv"
+                    },
+                    "canManage": {
+                        "description": "Whether the staff member may change the job (cancel, delete): its author, or anyone with `system.transfers.manage_all`.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -22832,7 +22907,8 @@
                     "hasReport",
                     "approvedByName",
                     "approvedAt",
-                    "expiresAt"
+                    "expiresAt",
+                    "canManage"
                 ],
                 "properties": {
                     "id": {
@@ -22927,6 +23003,10 @@
                         "description": "When the job and its files are removed (a year after the creation).",
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "canManage": {
+                        "description": "Whether the staff member may change the job (send its file, approve, cancel, delete): its author, or anyone with `system.transfers.manage_all`.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"

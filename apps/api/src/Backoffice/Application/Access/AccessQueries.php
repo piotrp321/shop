@@ -124,7 +124,9 @@ final readonly class AccessQueries
 
     private function view(Role $role, AccessActor $actor): RoleView
     {
-        return new RoleView($role, $this->canManageRole($actor, $role->permissions));
+        // A change or a deletion of the role needs the dominance over its members too (AccessCommands).
+        return new RoleView($role, $this->canManageRole($actor, $role->permissions)
+            && AccessRules::canManageRole($actor, ...AccessRules::memberSets($actor, $role->id, $this->store, $this->permissions)));
     }
 
     /**
