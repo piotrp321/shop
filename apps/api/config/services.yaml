@@ -177,15 +177,17 @@ services:
         arguments:
             $web: '%app.database.persistent_connections%'
 
+    # The HTTP client of Garage is its own (framework.yaml, `garage.client`: limits and retries), never the shared one.
     app.s3_client:
         class: AsyncAws\S3\S3Client
         arguments:
-            -
+            $configuration:
                 endpoint: '%env(GARAGE_S3_ENDPOINT)%'
                 region: garage
                 pathStyleEndpoint: 'true'
                 accessKeyId: '%env(GARAGE_ACCESS_KEY_ID)%'
                 accessKeySecret: '%env(GARAGE_SECRET_ACCESS_KEY)%'
+            $httpClient: '@garage.client'
 
     # Signs the download URLs of the files of the panel for the public address of Garage (GARAGE_S3_PUBLIC_URL,
     # `files.<domain>`): the signature covers the host, so the internal client cannot sign them. It sends nothing.
@@ -471,7 +473,8 @@ services:
     App\Shared\Infrastructure\Health\Probe\RedisProbe:
         arguments:
             $host: '%env(REDIS_HOST)%'
-            $password: '%env(REDIS_PASSWORD)%'
+            $user: 'api'
+            $password: '%env(REDIS_API_PASSWORD)%'
     App\Shared\Infrastructure\Health\Probe\ElasticsearchProbe:
         arguments:
             $baseUrl: '%env(ELASTICSEARCH_URL)%'
@@ -844,6 +847,13 @@ when@test: &test
             public: true
             decorates: http_client.transport
             decoration_priority: 0
+        # Innermost on the same transport (also below every scoped client, e.g. `garage.client`): a test makes the next
+        # requests of a method fail like a stalled peer and reads the limits each request was sent with.
+        App\Tests\Support\FaultyHttpTransport:
+            public: true
+            decorates: http_client.transport
+            decoration_priority: 5
+            tags: [{ name: kernel.reset, method: reset }]
 
 when@test_messaging: *test
 

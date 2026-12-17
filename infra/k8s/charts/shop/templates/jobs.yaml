@@ -266,7 +266,9 @@ spec:
 ---
 {{ include "shop.job" (dict "root" . "name" "purge-caches" "wave" "3" "template" (include "shop.job.purgeCaches" (dict "root" . "name" "purge-caches"))) }}
 ---
-{{- /* Expired carts, hourly. A run that is still going on is not started again. */}}
+{{- /* Expired carts, hourly. A run that is still going on is not started again. The command deletes expired carts in batches,
+so a retry or the next run continues where a failed one stopped. A run missed by more than ten minutes waits for the next hour;
+a stuck run is stopped after half an hour (a run takes seconds). */}}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -279,12 +281,14 @@ spec:
   schedule: {{ .Values.cartPurge.schedule | quote }}
   timeZone: {{ .Values.cartPurge.timeZone | quote }}
   concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       backoffLimit: 1
+      activeDeadlineSeconds: 1800
       template:
         metadata:
           labels:
@@ -308,7 +312,9 @@ spec:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}
                 {{- include "shop.containerSecurity" . | nindent 14 }}
 ---
-{{- /* Expired CSV transfers and leftover uploads (docs/features/csv-transfer/spec.md, R2), daily. */}}
+{{- /* Expired CSV transfers and leftover uploads (docs/features/csv-transfer/spec.md, R2), daily. Deleting what is expired is
+safe to repeat: a retry or the next day continues. A run missed by more than an hour waits for the next day; a stuck run is stopped
+after half an hour (a run takes seconds). */}}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -321,12 +327,14 @@ spec:
   schedule: {{ .Values.transfersPurge.schedule | quote }}
   timeZone: {{ .Values.transfersPurge.timeZone | quote }}
   concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: {{ .Values.jobs.cronJobTtlSecondsAfterFinished }}
       backoffLimit: 1
+      activeDeadlineSeconds: 1800
       template:
         metadata:
           labels:

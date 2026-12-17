@@ -1,0 +1,55 @@
+# Scans the images the server runs for known vulnerabilities (Trivy, infra/k8s/scripts/scan-images.sh): the images of the
+# chart (`images` of infra/k8s/charts/shop/values.yaml) and the images built by us that the branch `deploy-images` names
+# (infra/k8s/environments/prod/values-images.yaml there: what Argo CD deploys).
+#
+#   schedule            once a week (the workflow file of the default branch `main`): a new vulnerability of an image that
+#                       has not changed is found without a change in the repository.
+#   workflow_dispatch   on demand: gh workflow run image-scan.yml --ref <branch> (the chart of that branch; the images
+#                       built by us are always the deployed ones).
+#
+# Not part of quick.yml or ci.yml on purpose: a vulnerability published overnight must not block a merge of an unrelated
+# change. A red run is a task: update the image (infra/k8s/CLAUDE.md, "Chart a compose") or the base image of our
+# Dockerfile. A finding is HIGH or CRITICAL with a fixed version. It reads only: no secret but GITHUB_TOKEN (the
+# packages of the repository), no write permission.
+name: Image scan
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: image-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: image scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The file of the deployed images lives only on the branch deploy-images. Before the first deployment there is no
+      # such branch: only the images of the chart are scanned then.
+      - name: Read the deployed images
+        id: deployed
+        run: |
+          file="$RUNNER_TEMP/values-images.yaml"
+          if git fetch --depth 1 origin deploy-images && git show FETCH_HEAD:infra/k8s/environments/prod/values-images.yaml > "$file"; then
+            echo "file=$file" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no infra/k8s/environments/prod/values-images.yaml on the branch deploy-images: only the images of the chart are scanned"
+          fi
+
+      - name: Scan
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGES_VALUES: ${{ steps.deployed.outputs.file }}
+        run: |
+          SCAN_SUMMARY="$GITHUB_STEP_SUMMARY" sh infra/k8s/scripts/scan-images.sh ${IMAGES_VALUES:+"$IMAGES_VALUES"}

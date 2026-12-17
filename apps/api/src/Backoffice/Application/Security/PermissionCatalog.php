@@ -79,6 +79,7 @@ final class PermissionCatalog
     public const string STAFF_ACCOUNTS_MANAGE = 'staff.accounts.manage';
     public const string STAFF_ROLES_MANAGE = 'staff.roles.manage';
     public const string STAFF_SECURITY_MANAGE = 'staff.security.manage';
+    public const string STAFF_LOGIN_POLICY_MANAGE = 'staff.login_policy.manage';
 
     /**
      * The groups in the order of the panel; a permission: [label, description, required permissions].
@@ -155,7 +156,8 @@ final class PermissionCatalog
             self::STAFF_VIEW => ['Podgląd pracowników', 'Pracownicy, role, członkowie ról i historia zmian dostępu.', []],
             self::STAFF_ACCOUNTS_MANAGE => ['Konta pracowników', 'Zakładanie, edycja, aktywacja i dezaktywacja kont oraz zaproszenia, wobec kont o węższym dostępie.', [self::STAFF_VIEW]],
             self::STAFF_ROLES_MANAGE => ['Zarządzanie rolami', 'Role, przypisania ról i uprawnienia indywidualne, w granicach własnych uprawnień.', [self::STAFF_VIEW]],
-            self::STAFF_SECURITY_MANAGE => ['Bezpieczeństwo kont', 'TOTP pracowników i zasady logowania.', [self::STAFF_VIEW]],
+            self::STAFF_SECURITY_MANAGE => ['Bezpieczeństwo kont', 'Zwolnienie z TOTP i reset TOTP pracowników, wobec kont o węższym dostępie.', [self::STAFF_VIEW]],
+            self::STAFF_LOGIN_POLICY_MANAGE => ['Zasady logowania', 'Włączanie i wyłączanie obowiązku TOTP dla wszystkich pracowników.', [self::STAFF_VIEW]],
         ]],
     ];
 

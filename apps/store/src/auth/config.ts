@@ -24,7 +24,7 @@ const VARIABLES = {
   storeUrl: "STORE_URL",
   apiInternalUrl: "API_INTERNAL_URL",
   redisUrl: "REDIS_URL",
-  redisPassword: "REDIS_PASSWORD",
+  redisPassword: "REDIS_STORE_PASSWORD",
   keycloakPublicUrl: "KEYCLOAK_PUBLIC_URL",
   keycloakInternalUrl: "KEYCLOAK_INTERNAL_URL",
   clientSecret: "STORE_CLIENT_SECRET",

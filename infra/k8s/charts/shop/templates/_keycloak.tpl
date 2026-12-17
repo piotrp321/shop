@@ -115,5 +115,5 @@ The security settings of a realm the job sets on every run (docs/features/identi
 the realm file. Space-separated keys of the realm representation.
 */}}
 {{- define "shop.keycloak.securitySettings" -}}
-bruteForceProtected revokeRefreshToken refreshTokenMaxReuse eventsEnabled eventsExpiration eventsListeners enabledEventTypes adminEventsEnabled adminEventsDetailsEnabled
+bruteForceProtected permanentLockout maxTemporaryLockouts bruteForceStrategy failureFactor waitIncrementSeconds maxFailureWaitSeconds maxDeltaTimeSeconds quickLoginCheckMilliSeconds minimumQuickLoginWaitSeconds revokeRefreshToken refreshTokenMaxReuse eventsEnabled eventsExpiration eventsListeners enabledEventTypes adminEventsEnabled adminEventsDetailsEnabled
 {{- end }}

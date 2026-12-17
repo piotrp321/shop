@@ -22,6 +22,10 @@ BREVO_DSN = "smtp://$(BREVO_SMTP_LOGIN):$(BREVO_SMTP_PASSWORD)@smtp-relay.brevo.
 MAILPIT_DSN = "smtp://mailpit:1025?timeout=10"
 DOMAIN = {"prod": "worf.pl", "ci": "localhost"}
 REALMS = REPO / "infra/keycloak/realms"
+# The brute force detection of a realm (docs/features/identity-hardening/spec.md, D2).
+BRUTE_FORCE = ("bruteForceProtected", "permanentLockout", "maxTemporaryLockouts", "bruteForceStrategy", "failureFactor",
+               "waitIncrementSeconds", "maxFailureWaitSeconds", "maxDeltaTimeSeconds", "quickLoginCheckMilliSeconds",
+               "minimumQuickLoginWaitSeconds")
 
 
 def profile(case):
@@ -111,14 +115,26 @@ class RealmSettingsTest(unittest.TestCase):
     def security_settings(realm):
         # The security settings of the realm file the job sets on every run (docs/features/identity-hardening/spec.md, D7).
         document = json.loads((REALMS / f"{realm}.json").read_text())
-        keys = ("bruteForceProtected", "revokeRefreshToken", "refreshTokenMaxReuse", "eventsEnabled", "eventsExpiration",
+        keys = (*BRUTE_FORCE, "revokeRefreshToken", "refreshTokenMaxReuse", "eventsEnabled", "eventsExpiration",
                 "eventsListeners", "enabledEventTypes", "adminEventsEnabled", "adminEventsDetailsEnabled")
         return {key: document[key] for key in keys}
 
-    def test_the_realms_rotate_refresh_tokens_keep_events_and_leave_lockout_to_the_ingress(self):
+    def test_the_realms_lock_an_account_only_for_a_time_after_failed_logins(self):
+        # docs/features/identity-hardening/spec.md, D2: ten failures lock the account for a minute, each further ten for a
+        # minute longer, up to 15 minutes; never for good (an attacker must not close an account), and the job sets the
+        # values in an existing realm too.
         for realm in ("shop", "backoffice"):
             settings = json.loads(realm_data("prod")[f"{realm}.settings.json"])
-            self.assertFalse(settings["bruteForceProtected"], realm)
+            self.assertEqual(
+                {"bruteForceProtected": True, "permanentLockout": False, "maxTemporaryLockouts": 0,
+                 "bruteForceStrategy": "MULTIPLE", "failureFactor": 10, "waitIncrementSeconds": 60,
+                 "maxFailureWaitSeconds": 900, "maxDeltaTimeSeconds": 3600, "quickLoginCheckMilliSeconds": 0,
+                 "minimumQuickLoginWaitSeconds": 60},
+                {key: settings[key] for key in BRUTE_FORCE}, realm)
+
+    def test_the_realms_rotate_refresh_tokens_and_keep_events(self):
+        for realm in ("shop", "backoffice"):
+            settings = json.loads(realm_data("prod")[f"{realm}.settings.json"])
             self.assertTrue(settings["revokeRefreshToken"], realm)
             self.assertEqual(0, settings["refreshTokenMaxReuse"], realm)
             self.assertTrue(settings["eventsEnabled"] and settings["adminEventsEnabled"], realm)

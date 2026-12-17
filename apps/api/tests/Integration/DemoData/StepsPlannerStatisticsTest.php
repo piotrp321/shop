@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Copy\Sql;
+use App\Tests\Support\StatementCounter;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -50,6 +51,60 @@ final class StepsPlannerStatisticsTest extends KernelTestCase
             self::assertGreaterThan(0, $rows, $table);
             self::assertGreaterThanOrEqual(intdiv($rows, 2), $this->estimatedRows($table), \sprintf('The planner expects far fewer rows in %s than the %d of the test.', $table, $rows));
         }
+    }
+
+    /**
+     * A temporary table of a step has no statistics of its columns until ANALYZE: autovacuum never sees it. Without them
+     * the planner guesses how selective the joins and groupings over its rows are, and at the millions of rows of a big
+     * profile it chose nested loops (docs/features/demo-data/spec.md). So no statement of the steps reads a temporary
+     * table before an ANALYZE of it; filling it (INSERT INTO it), a DELETE FROM it that does not join it again (one scan of
+     * its own rows, whatever the statistics) and dropping it are not reads. The order of the
+     * statements, not a plan: it holds at any size of the data.
+     */
+    public function testNoStepReadsATemporaryTableBeforeItsAnalyze(): void
+    {
+        $counter = self::getContainer()->get(StatementCounter::class);
+        self::assertInstanceOf(StatementCounter::class, $counter);
+        $counter->record();
+        try {
+            $this->generatedSteps();
+            $this->orderSteps();
+            $this->verify();
+        } finally {
+            $statements = $counter->recorded();
+        }
+
+        $fresh = [];
+        $everyCreated = [];
+        $analyzed = [];
+        foreach ($statements as $sql) {
+            // CREATE TEMP TABLE ... AS SELECT reads the tables of its query.
+            $created = 1 === preg_match('/^\s*CREATE\s+TEMP(?:ORARY)?\s+TABLE\s+(\w+)/i', $sql, $match) ? $match[1] : null;
+            foreach (array_keys($fresh) as $table) {
+                if ($table === $created) {
+                    continue;
+                }
+                $mentions = preg_match_all('/\b'.$table.'\b/', $sql);
+                if (0 === $mentions) {
+                    continue;
+                }
+                if (1 === preg_match('/^\s*ANALYZE\b/i', $sql)) {
+                    unset($fresh[$table]);
+                    $analyzed[$table] = true;
+                } elseif (1 === preg_match('/^\s*DROP\s+TABLE\b/i', $sql)) {
+                    unset($fresh[$table]);
+                } elseif (null !== $created || 1 !== $mentions || 1 !== preg_match('/^\s*(?:INSERT\s+INTO|DELETE\s+FROM)\s+'.$table.'\b/i', $sql)) {
+                    self::fail(\sprintf("The temporary table %s is read before an ANALYZE of it:\n%s", $table, $sql));
+                }
+            }
+            if (null !== $created) {
+                $fresh[$created] = true;
+                $everyCreated[$created] = true;
+            }
+        }
+        // Every temporary table of the steps is analyzed: each one is read after it is filled.
+        self::assertSame([], array_keys(array_diff_key($everyCreated, $analyzed)), 'Temporary tables without an ANALYZE.');
+        self::assertArrayHasKey('demo_stock_line', $analyzed, 'The steps create the temporary tables of the stock step.');
     }
 
     private function estimatedRows(string $table): int

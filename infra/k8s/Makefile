@@ -1,4 +1,4 @@
-.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate accounts open close measure profiler profiler-forward pg-top reindex seal-secrets bootstrap status node-inspect search-slowlog cloudflare-ips
+.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips
 
 # Every target runs its tools in containers (only Docker is needed). The targets that talk to the cluster use the standard
 # kubeconfig: KUBECONFIG (one file, default ~/.kube/config), KUBE_NETWORK (the Docker network of kubectl, default host) and
@@ -83,10 +83,17 @@ reindex:
 seal-secrets:
 	sh scripts/seal-secrets.sh $(WHAT)
 
-# Prepares a clean Ubuntu 26.04 server over SSH (k3s, firewall, updates, Argo CD, Sealed Secrets):
-# make bootstrap HOST=<user>@<address> [SEALED_KEY_FILE=<backup of the key of the controller>]. Idempotent.
+# Scans the images of the chart for known vulnerabilities with Trivy (HIGH and CRITICAL with a fix), and with
+# IMAGES_VALUES=<images values file> also the images built by us that the file names. The workflow image-scan.yml runs
+# it weekly and on demand with the file of the branch deploy-images.
+scan-images:
+	sh scripts/scan-images.sh $(IMAGES_VALUES)
+
+# Prepares a clean Ubuntu 26.04 server over SSH (k3s, firewall, sshd with keys only, updates, Argo CD, Sealed Secrets):
+# make bootstrap HOST=<user>@<address> [API_ALLOW_FROM="<address or CIDR> ..."] [SEALED_KEY_FILE=<backup of the key of the
+# controller>]. Idempotent. API_ALLOW_FROM: who reaches the API of k3s (6443) from outside; empty: nobody.
 bootstrap:
-	sh scripts/bootstrap.sh "$(HOST)"
+	API_ALLOW_FROM="$(API_ALLOW_FROM)" sh scripts/bootstrap.sh "$(HOST)"
 
 # The applications of Argo CD, the pods and jobs of the shop, the logs of the failed jobs, the state of the demo data and the test
 # accounts, read over SSH: make status HOST=<user>@<address>.

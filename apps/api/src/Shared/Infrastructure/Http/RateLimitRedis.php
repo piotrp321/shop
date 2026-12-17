@@ -19,9 +19,14 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
  * never on a route without a limit. A connection that fails is a `warning` of the `cache` channel and
  * RateLimitLockUnavailable, which RateLimitSubscriber answers by letting the request through without a limit (fail
  * open, D7 of HARDENING), as a failed lock.
+ *
+ * The API is the user `api` of the ACL of Redis, which reaches only the keys under KEY_PREFIX (the sessions of the store
+ * are another user's): the connection adds the prefix to every key, so no caller writes it.
  */
 final class RateLimitRedis
 {
+    public const string KEY_PREFIX = 'api:';
+
     private function __construct()
     {
     }
@@ -33,12 +38,13 @@ final class RateLimitRedis
     {
         try {
             $redis = RedisAdapter::createConnection($dsn, ['lazy' => false]);
+            \assert($redis instanceof \Redis);
+            $redis->setOption(\Redis::OPT_PREFIX, self::KEY_PREFIX);
         } catch (\Exception $failure) {
             $warnings->warning('No connection to the Redis of the rate limiters.', ['exception' => $failure]);
 
             throw RateLimitLockUnavailable::noConnection($failure);
         }
-        \assert($redis instanceof \Redis);
 
         return $redis;
     }

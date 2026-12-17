@@ -119,6 +119,9 @@ final readonly class InvoicesLoader
             // theirs: estimated from their joins (an id computed from the order) the returns are one row, and the planner
             // then joins the returns with themselves in nested loops, quadratic in the 600 000 returns of the profile server.
             $this->connection->executeStatement('ANALYZE invoicing_invoice');
+            // ON COMMIT DROP ends it with a transaction of its own; inside the transaction of a caller (a savepoint) it stays
+            // until that one ends, so a repeated run in the same session drops it first.
+            $this->connection->executeStatement('DROP TABLE IF EXISTS '.self::CORRECTION_DOCUMENTS);
             $this->connection->executeStatement(self::correctionDocuments(), $parameters);
             $this->connection->executeStatement('ANALYZE '.self::CORRECTION_DOCUMENTS);
             $corrections = (int) $this->connection->executeStatement(self::corrections(), $parameters + ['reason' => self::RETURN_REASON]);

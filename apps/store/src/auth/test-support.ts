@@ -146,7 +146,7 @@ export async function connectTestRedis(): Promise<RedisClient> {
   if (!url) {
     throw new Error("REDIS_URL is not set: the integration tests run in the store container (make -C apps/store test).");
   }
-  const redis = createRedisClient(url, { database: 1, password: process.env.REDIS_PASSWORD });
+  const redis = createRedisClient(url, { database: 1, password: process.env.REDIS_STORE_PASSWORD });
   const unreachable = new Promise<never>((_, reject) =>
     setTimeout(() => reject(new Error(`Redis at ${url} is not reachable. Is the redis service running?`)), 3000),
   );
