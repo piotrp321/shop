@@ -949,6 +949,8 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
     ["a 404 of the cart", { status: "not_found", detail: "Koszyk nie jest już dostępny." }, "Koszyk nie jest już dostępny."],
     ["a 401", { status: "unauthorized" }, "Twoja sesja wygasła. Zaloguj się ponownie."],
     ["a 429", { status: "rate_limited" }, "Zbyt wiele prób złożenia zamówienia. Spróbuj ponownie za kilka minut."],
+    // The retry is the same request, so the note does not say to remove the code.
+    ["a 429 of the code attempts", { status: "rate_limited", discountCode: true }, "Zbyt wiele prób użycia kodu rabatowego. Odczekaj kilka minut i ponów próbę."],
     [
       "a changed buyer",
       { status: "conflict", reason: "buyer_changed", detail: "Kupujący się zmienił." },
