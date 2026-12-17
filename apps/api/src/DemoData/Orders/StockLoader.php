@@ -330,6 +330,8 @@ final readonly class StockLoader
                 OR t.t NOT IN (SELECT k.t FROM demo_transfer k WHERE EXISTS (SELECT 1 FROM demo_transfer_line l WHERE l.transfer_id = k.id) ORDER BY k.t LIMIT '.self::TRANSFERS.')',
         );
         $this->connection->executeStatement('DELETE FROM demo_transfer_line l WHERE NOT EXISTS (SELECT 1 FROM demo_transfer t WHERE t.id = l.transfer_id)');
+        // The statistics of what is left, for the reads below.
+        $this->connection->executeStatement('ANALYZE demo_transfer, demo_transfer_line');
 
         // The numbers follow the moments of the creation after the last number there is (none after the reset), not the
         // identity, whose next value depends on the runs before; the identity then goes past them.

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Copy\Sql;
+use App\Tests\Support\StatementCounter;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
-use App\Tests\Support\StatementCounter;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -66,12 +66,16 @@ final class StepsPlannerStatisticsTest extends KernelTestCase
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
         $counter->record();
-        $this->generatedSteps();
-        $this->orderSteps();
-        $this->verify();
-        $statements = $counter->recorded();
+        try {
+            $this->generatedSteps();
+            $this->orderSteps();
+            $this->verify();
+        } finally {
+            $statements = $counter->recorded();
+        }
 
         $fresh = [];
+        $everyCreated = [];
         $analyzed = [];
         foreach ($statements as $sql) {
             // CREATE TEMP TABLE ... AS SELECT reads the tables of its query.
@@ -95,11 +99,12 @@ final class StepsPlannerStatisticsTest extends KernelTestCase
             }
             if (null !== $created) {
                 $fresh[$created] = true;
+                $everyCreated[$created] = true;
             }
         }
-        foreach (['demo_stock_line', 'demo_stock_event', 'demo_transfer', 'demo_transfer_line', 'demo_correction_documents', 'demo_verify_customer'] as $table) {
-            self::assertArrayHasKey($table, $analyzed, $table.' was not created and analyzed: the steps changed, so does this list.');
-        }
+        // Every temporary table of the steps is analyzed: each one is read after it is filled.
+        self::assertSame([], array_keys(array_diff_key($everyCreated, $analyzed)), 'Temporary tables without an ANALYZE.');
+        self::assertArrayHasKey('demo_stock_line', $analyzed, 'The steps create the temporary tables of the stock step.');
     }
 
     private function estimatedRows(string $table): int
