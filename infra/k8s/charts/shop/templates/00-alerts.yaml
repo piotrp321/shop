@@ -97,6 +97,18 @@ spec:
             description: "Ponad 5% odpowiedzi API to błędy 5xx od 5 minut. Sprawdź Sentry (projekt api) i logi poda api, a stan usług danych w make -C infra/k8s status."
     - name: shop-cluster
       rules:
+        # The oldest open transaction of Postgres (the exporter of Alloy) is more than an hour old: a statement that hangs with a
+        # bad plan (the invoices of the generator held one for 7 hours) or a session left in a transaction, which also holds
+        # back vacuum. One instance: the age is a maximum over the databases.
+        - alert: PostgresTransactionTooLong
+          expr: |-
+            max(pg_long_running_transactions_oldest_timestamp_seconds) > 3600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Transakcja w Postgresie trwa ponad godzinę"
+            description: "Najstarsza otwarta transakcja w Postgresie trwa ponad 60 minut. Zwykle to zapytanie, które utknęło (zły plan), albo sesja pozostawiona w transakcji. Sprawdź pg_stat_activity (kubectl -n shop exec statefulset/postgres -- psql -U shop -d shop) i przerwij zapytanie, jeśli nie ma postępu. Generator danych może mieć długie kroki: porównaj z jego logiem."
         # The memory of Redis (sessions of the store and the counters of the limiters) above 80% of maxmemory for 10 minutes (D2):
         # with noeviction a full Redis refuses the writes, so new logins fail and the limiters let everything through.
         - alert: RedisMemoryHigh
