@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\DemoTraffic;
+
+use Doctrine\DBAL\Connection;
+
+/**
+ * The reads that pick what the simulated people do (docs/features/demo-traffic/spec.md, W1, W2, W4–W6). Each one is a
+ * short read through an index: a random moment, then the first row at or after it. Buyers, staff members and texts
+ * come from the demo data itself, so the simulator has no dictionaries of its own and never touches the data of a
+ * real user.
+ */
+final readonly class Market
+{
+    public function __construct(private Connection $connection)
+    {
+    }
+
+    /**
+     * The expected number of orders in the window ending now: the mean of the same window of the four previous weeks
+     * (W1).
+     */
+    public function expectedOrders(\DateTimeImmutable $now, int $windowSeconds): float
+    {
+        $total = 0;
+        for ($week = 1; $week <= 4; ++$week) {
+            $end = $now->modify("-{$week} weeks");
+            $count = $this->connection->fetchOne(
+                'SELECT count(*) FROM ordering_order WHERE placed_at > ? AND placed_at <= ?',
+                [$end->modify("-{$windowSeconds} seconds")->format(\DATE_ATOM), $end->format(\DATE_ATOM)],
+            );
+            $total += is_numeric($count) ? (int) $count : 0;
+        }
+
+        return $total / 4;
+    }
+
+    /**
+     * An earlier demo order of a customer or a guest, from the last two years: the buyer comes back with its contact
+     * data, address, delivery method and invoice details.
+     *
+     * @return array{id: string, owner_type: string, customer_id: ?string, email: string, full_name: string, phone: string, street: ?string, postal_code: ?string, city: ?string, delivery_method_id: ?string, billing_details: ?string}|null
+     */
+    public function returningBuyer(bool $customer, \DateTimeImmutable $now): ?array
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT id, owner_type, customer_id, email, full_name, phone, street, postal_code, city, delivery_method_id, billing_details
+            FROM ordering_order
+            WHERE placed_at >= ? AND demo AND owner_type = ?'.($customer ? ' AND substr(customer_id, 15, 1) = \'5\'' : '').'
+            ORDER BY placed_at, id
+            LIMIT 1',
+            [self::randomMoment($now, 730), $customer ? 'customer' : 'guest'],
+        );
+
+        /** @var array{id: string, owner_type: string, customer_id: ?string, email: string, full_name: string, phone: string, street: ?string, postal_code: ?string, city: ?string, delivery_method_id: ?string, billing_details: ?string}|null */
+        return false === $row ? null : $row;
+    }
+
+    /**
+     * A variant bought in the last 30 days, so the bestsellers sell more.
+     */
+    public function popularVariant(\DateTimeImmutable $now): ?string
+    {
+        $id = $this->connection->fetchOne(
+            'SELECT l.variant_id FROM ordering_order_line l
+            WHERE l.order_id = (SELECT o.id FROM ordering_order o WHERE o.placed_at >= ? ORDER BY o.placed_at, o.id LIMIT 1)
+            ORDER BY random() LIMIT 1',
+            [self::randomMoment($now, 30)],
+        );
+
+        return \is_scalar($id) ? (string) $id : null;
+    }
+
+    /**
+     * Any variant of the catalog: the long tail.
+     */
+    public function anyVariant(): ?string
+    {
+        $id = $this->connection->fetchOne(
+            'SELECT id FROM catalog_product_variant WHERE id >= ? ORDER BY id LIMIT 1',
+            [self::randomUuid()],
+        );
+
+        return \is_scalar($id) ? (string) $id : null;
+    }
+
+    /**
+     * A discount code valid now, if the shop has one.
+     */
+    public function activeCode(\DateTimeImmutable $now): ?string
+    {
+        $code = $this->connection->fetchOne(
+            'SELECT code FROM pricing_discount_code
+            WHERE enabled AND (starts_at IS NULL OR starts_at <= :now) AND (ends_at IS NULL OR ends_at > :now)
+            ORDER BY random() LIMIT 1',
+            ['now' => $now->format(\DATE_ATOM)],
+        );
+
+        return \is_scalar($code) ? (string) $code : null;
+    }
+
+    public function pickupPoint(): ?string
+    {
+        $id = $this->connection->fetchOne('SELECT id FROM delivery_pickup_point WHERE id >= ? ORDER BY id LIMIT 1', [self::randomUuid()])
+            ?: $this->connection->fetchOne('SELECT id FROM delivery_pickup_point ORDER BY id LIMIT 1');
+
+        return \is_scalar($id) ? (string) $id : null;
+    }
+
+    /**
+     * The staff members who handled the latest demo orders, for the actions of the staff.
+     *
+     * @return list<array{staff_id: string, staff_username: string}>
+     */
+    public function staff(): array
+    {
+        /** @var list<array{staff_id: string, staff_username: string}> */
+        return $this->connection->fetchAllAssociative(
+            'SELECT DISTINCT c.staff_id, c.staff_username
+            FROM ordering_order_status_change c
+            WHERE c.order_id IN (SELECT o.id FROM ordering_order o WHERE o.status = \'delivered\' AND o.demo ORDER BY o.placed_at DESC LIMIT 50)
+              AND c.actor_type = \'staff\' AND c.staff_id IS NOT NULL AND c.staff_username IS NOT NULL',
+        );
+    }
+
+    /**
+     * The warehouse the returned goods go back to.
+     */
+    public function mainWarehouse(): ?string
+    {
+        $id = $this->connection->fetchOne('SELECT id FROM inventory_warehouse ORDER BY priority, code LIMIT 1');
+
+        return \is_scalar($id) ? (string) $id : null;
+    }
+
+    /**
+     * The text of an earlier demo request of the reason, or null.
+     */
+    public function requestDescription(string $reason, \DateTimeImmutable $now): ?string
+    {
+        $text = $this->connection->fetchOne(
+            'SELECT description FROM ordering_return_request
+            WHERE submitted_at >= ? AND demo AND reason = ? AND description IS NOT NULL
+            ORDER BY submitted_at, id LIMIT 1',
+            [self::randomMoment($now, 365), $reason],
+        );
+
+        return \is_scalar($text) ? (string) $text : null;
+    }
+
+    /**
+     * The reason the staff gave for an earlier rejected demo request of the kind, or null.
+     */
+    public function rejectionReason(string $kind, \DateTimeImmutable $now): ?string
+    {
+        $text = $this->connection->fetchOne(
+            'SELECT rejection_reason FROM ordering_return_request
+            WHERE submitted_at >= ? AND demo AND kind = ? AND status = \'rejected\' AND rejection_reason IS NOT NULL
+            ORDER BY submitted_at, id LIMIT 1',
+            [self::randomMoment($now, 365), $kind],
+        );
+
+        return \is_scalar($text) ? (string) $text : null;
+    }
+
+    /**
+     * The body of an earlier review with the rating, or null.
+     */
+    public function reviewBody(int $rating, \DateTimeImmutable $now): ?string
+    {
+        $text = $this->connection->fetchOne(
+            'SELECT body FROM review_product_review
+            WHERE submitted_at >= ? AND rating = ? AND body IS NOT NULL AND substr(customer_id, 15, 1) = \'5\'
+            ORDER BY submitted_at, id LIMIT 1',
+            [self::randomMoment($now, 365), $rating],
+        );
+
+        return \is_scalar($text) ? (string) $text : null;
+    }
+
+    /**
+     * The variants of the list whose stock to sell is at most the threshold.
+     *
+     * @param list<string> $variantIds
+     *
+     * @return list<string>
+     */
+    public function lowStock(array $variantIds, int $threshold): array
+    {
+        if ([] === $variantIds) {
+            return [];
+        }
+
+        /** @var list<string> */
+        return $this->connection->fetchFirstColumn(
+            'SELECT variant_id FROM inventory_stock_item WHERE variant_id IN (?) AND physical - reserved <= ? ORDER BY variant_id',
+            [array_values(array_unique($variantIds)), $threshold],
+            [\Doctrine\DBAL\ArrayParameterType::STRING, \Doctrine\DBAL\ParameterType::INTEGER],
+        );
+    }
+
+    private static function randomMoment(\DateTimeImmutable $now, int $days): string
+    {
+        return $now->modify('-'.random_int(0, $days * 86400).' seconds')->format(\DATE_ATOM);
+    }
+
+    private static function randomUuid(): string
+    {
+        $hex = bin2hex(random_bytes(16));
+
+        return substr($hex, 0, 8).'-'.substr($hex, 8, 4).'-'.substr($hex, 12, 4).'-'.substr($hex, 16, 4).'-'.substr($hex, 20, 12);
+    }
+}

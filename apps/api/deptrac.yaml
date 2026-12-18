@@ -223,6 +223,11 @@ deptrac:
       collectors:
         - type: classNameRegex
           value: '#^App\\DemoData\\#'
+    # The simulator of the demo traffic (flat module, one layer): see the ruleset.
+    - name: DemoTraffic
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\DemoTraffic\\#'
     - name: Shared_Domain
       collectors:
         - type: classNameRegex
@@ -676,6 +681,21 @@ deptrac:
       - Catalog_Domain
       - Pricing_Domain
       - Ordering_Domain
+    # The simulator of the demo traffic (docs/features/demo-traffic/spec.md, D1, D2) acts as the customers and the staff:
+    # it dispatches the commands and queries of the Application layers on the buses, as the store and the panel do, and
+    # reads what is due with SQL. From a Domain layer only StaffTransition, the argument of ChangeOrderStatus; the
+    # PaymentSimulator for the decision of the buyer at the provider. It is a sink: nothing depends on it.
+    DemoTraffic:
+      - Native
+      - Vendor
+      - Shared_Domain
+      - Cart_Application
+      - Ordering_Application
+      - Ordering_Domain
+      - Payment_Application
+      - Inventory_Application
+      - Review_Application
+      - PaymentSimulator
     # Review (docs/features/reviews/spec.md) depends on no context in Domain and Application: the purchases (Ordering) and
     # the names of the products (Catalog) come through its ports, with adapters on query.bus in Infrastructure, which
     # also implements ProductRatingSource of Catalog (the ratings in the search index). The panel's controllers check
