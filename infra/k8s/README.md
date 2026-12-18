@@ -21,7 +21,7 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 ## 0. Przygotowanie
 
-1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 24 GB RAM, Ubuntu 26.04 LTS, BelgiumVM) i domenę; domena jest w Cloudflare
+1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 32 GB RAM, Ubuntu 26.04 LTS, BelgiumVM) i domenę; domena jest w Cloudflare
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
 2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu dostawcy (BelgiumVM), łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
    odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to konto administracyjne z kluczem SSH i `sudo`
@@ -731,6 +731,9 @@ make -C infra/k8s generate PROFILE=medium
 
 - `PROFILE` to `seed` albo dowolny profil z `profiles.yaml` (`small`, `medium`, `server`, `full`); nieznany profil kończy się kodem 2
   z listą profili z pliku. Sklep nie musi być zamknięty.
+- Postęp na żywo (Job, kroki, przebudowa indeksu, `worker-indexing`, węzeł; co 30 s do Ctrl-C): `make -C infra/k8s generate-progress`.
+- Dla profilu innego niż `seed` cel skaluje `worker-indexing` do `workers.indexing.rebuildReplicas` na czas Joba (reindeks na końcu
+  generatora) i przywraca `replicas` po jego końcu.
 - Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset, i wolne
   miejsce węzłów. Zmienna dodatkowa: `GENERATE_POLL` 30 s.
 - Przebieg: sprawdzenia bez zmian (CronJob `demo-data` zawieszony, profil, brak aktywnego Joba `demo-data-run` — stała

@@ -44,9 +44,9 @@ render() {
   render prod-noaccounts prod --set image.tag=$rev1 $digests --set customerAccounts=false
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
-  # worker-indexing at maxReplicas of prod (12, the replicas a Job of make reindex sets): the node fits them in every scenario but a
+  # worker-indexing at maxReplicas of prod (24, the replicas a Job of make reindex sets): the node fits them in every scenario but a
   # deployment (tests/test_workloads.py, tests/test_indexing.py).
-  render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=12
+  render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=24
 }
 # Argo CD renders prod from the two values files only: the profile and the images file of the branch deploy-images,
 # which scripts/images-values.sh writes (no --set). The file is in the output directory, which the helm container

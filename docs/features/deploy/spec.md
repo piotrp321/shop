@@ -272,7 +272,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   - `values.yaml` – wspólne; wymagane wartości walidowane schematem (`values.schema.json`), więc brak np. sekretu SMTP
     przy `orderMail: brevo` kończy render (i synchronizację Argo) błędem z nazwą wartości;
   - `environments/prod/values.yaml` – domena, przełączniki D10, `clientIpHeader: CF-Connecting-IP`, zasoby na serwer
-    docelowy (8 vCPU, 22,9 GiB RAM): requesty pamięci i CPU wszystkich podów, które mogą istnieć naraz, z systemem i rezerwą
+    docelowy (8 vCPU, 32 GiB RAM, budżet 30 GiB): requesty pamięci i CPU wszystkich podów, które mogą istnieć naraz, z systemem i rezerwą
     w zasobach węzła, limity z overcommitem (reguła i scenariusze: `docs/adr/runtime-resources.md`, test `infra/k8s/tests/budget.py`);
     `demoData` (chwila odniesienia, sekret puli zdjęć, limit czasu 24 h)
     z zasobami Joba liczonymi w scenariuszu generatora;

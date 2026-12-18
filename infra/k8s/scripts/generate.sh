@@ -74,7 +74,7 @@ fi
 # No command reads the standard input of the script (docker run -i would take it).
 exec < /dev/null
 job=demo-data-run
-secret_made=0 job_made=0
+secret_made=0 job_made=0 scaled=0
 cleanup() {
   status=$?
   # A second signal does not cut the cleaning short.
@@ -82,6 +82,15 @@ cleanup() {
   trap - EXIT
   if [ "$secret_made" = 1 ] && ! kc delete secret "$cron_secret" --ignore-not-found > /dev/null 2>&1; then
     echo "generate: the Secret $cron_secret of the photo pool could not be deleted: delete it (make status shows it); the next make generate replaces it" >&2
+  fi
+  # Back to the replicas of the chart when the Job ended (completed or failed); after a signal the Job may run on and needs them.
+  if [ "$scaled" = 1 ]; then
+    if [ "$status" -ge 128 ]; then
+      echo "generate: worker-indexing stays at $rebuild_replicas replicas while the Job runs on; afterwards: kubectl -n $namespace scale deployment worker-indexing --replicas=$back_replicas" >&2
+    else
+      kc scale deployment worker-indexing "--replicas=$back_replicas" > /dev/null 2>&1 ||
+        echo "generate: worker-indexing could not be scaled back: kubectl -n $namespace scale deployment worker-indexing --replicas=$back_replicas" >&2
+    fi
   fi
   [ "$status" -lt 128 ] || [ "$job_made" = 0 ] ||
     echo "generate: stopped; the Job $job may run on (make status)" >&2
@@ -186,6 +195,22 @@ if [ "$photos_needed" = 1 ]; then
   kc delete secret "$cron_secret" --ignore-not-found > /dev/null || fail "the Secret $cron_secret could not be deleted"
   create_photo_secret "$cron_secret" || fail "$demo_data_error"
 fi
+# The reindex at the end of the run is written by worker-indexing: the replicas of a rebuild (as make reindex sets them, read from the
+# CronJob reindex; none when the chart does not scale them or for the seed, whose index is small) from the start to the end of the Job.
+rebuild_replicas="" back_replicas=""
+if [ "$profile" != seed ]; then
+  scale_args="$(kc get cronjob reindex -o 'jsonpath={.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-up")].args[2]} {.spec.jobTemplate.spec.template.spec.initContainers[?(@.name=="indexing-scale-back")].lifecycle.preStop.exec.command[3]}' 2>/dev/null)" || scale_args=""
+  rebuild_replicas="${scale_args%% *}" back_replicas="${scale_args#* }"
+  rebuild_replicas="${rebuild_replicas#--replicas=}" back_replicas="${back_replicas#--replicas=}"
+fi
+case "$rebuild_replicas $back_replicas" in
+  ' ' | ' '* | *' ' | *[!0-9' ']*) rebuild_replicas="" ;;
+  *)
+    kc scale deployment worker-indexing "--replicas=$rebuild_replicas" > /dev/null || fail "worker-indexing could not be scaled to $rebuild_replicas replicas"
+    scaled=1
+    echo "generate: worker-indexing scaled to $rebuild_replicas replicas for the run (back to $back_replicas at its end)"
+    ;;
+esac
 # The Job of the run before goes with its pod.
 stage=replacing
 kc delete job "$job" --cascade=foreground --wait=true --ignore-not-found > /dev/null || fail "the Job $job of the run before could not be deleted"

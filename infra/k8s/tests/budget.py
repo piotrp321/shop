@@ -4,7 +4,7 @@ must, to copies of that render with one fault each.
 
 The rule of the node: the requests of the memory of every pod that can exist at the same time, plus the monitoring, the system (k3s, the
 kernel outside the cgroups of the pods, Argo CD, kube-system: measured, 2.8 GiB) and the reserve of the node (the threshold of the eviction
-and a margin: 1 GiB) do not exceed the memory of the node (22.9 GiB), and their requests of the CPU stay up to 7 vCPU of the 8 for the steady
+and a margin: 1 GiB) do not exceed the memory of the node (30 GiB), and their requests of the CPU stay up to 7 vCPU of the 8 for the steady
 pods and the generator, up to 8 with the Jobs. The scheduler places a pod by its requests, so every scenario can be scheduled and a pod that
 stays within its request is not the one the kubelet evicts. The limits are the ceilings of single services and may sum above the node
 (overcommit): a pod needs a limit at least its request and at most the memory that the node gives the pods, and what the overcommit costs
@@ -34,7 +34,7 @@ from support import JOBS, REPO, containers, logical, name, pod_spec, quantity_by
 
 MIB = 2**20
 GIB = 2**30
-NODE_MEMORY = 22.9 * GIB
+NODE_MEMORY = 30.0 * GIB
 SYSTEM_MEMORY = 2.8 * GIB
 RESERVE_MEMORY = GIB
 # What the node gives the pods: the most one pod may be limited to.

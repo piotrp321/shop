@@ -1,7 +1,7 @@
 # PERF-1: konfiguracja uruchomieniowa i zasoby
 
 Epik PERF-1 programu wydajności (`docs/features/performance-program/plan.md`). Ustawia pamięć, CPU, połączenia,
-wątki, limity czasu i wolumeny usług tak, żeby obecny serwer (8 vCPU, 22,9 GiB RAM, 193 GB dysku) był wykorzystany
+wątki, limity czasu i wolumeny usług tak, żeby obecny serwer (8 vCPU, 32 GiB RAM, 480 GB dysku) był wykorzystany
 możliwie w całości, bez zwiększania jego zasobów i bez ryzyka OOM. Każde ustawienie odbiegające od domyślnego ma
 uzasadnienie liczbowe albo regułę z dokumentacji technologii; reszta zostaje domyślna.
 
@@ -43,7 +43,7 @@ i odpowiedzi 503 z PERF-1. Chart i compose zmieniają też PERF-2 B i ASYNC-INDE
 
 | Obszar | Dziś | Dowód |
 |---|---|---|
-| Węzeł | 22,9 GiB, `allocatable` = pojemność (brak `system-reserved`, próg eksmisji domyślny 100 Mi), bez swapu; system, k3s i jądro ok. 2,1 GiB; pody ok. 5,9 GiB; dostępne minimum 14,0 GiB z 7 dni; cache plików węzła 13,8 GiB | Grafana 2026-11-25 (audyt 2.6, sekcja 4; `server-bootstrap.sh` bez rezerw) |
+| Węzeł | 32 GiB (budżet testów 30 GiB), `allocatable` = pojemność (brak `system-reserved`, próg eksmisji domyślny 100 Mi), bez swapu; system, k3s i jądro ok. 2,1 GiB; pody ok. 5,9 GiB; dostępne minimum 14,0 GiB z 7 dni; cache plików węzła 13,8 GiB | Grafana 2026-11-25 (audyt 2.6, sekcja 4; `server-bootstrap.sh` bez rezerw) |
 | Suma limitów `prod` | sklep 16,9 GiB + monitoring 1,4 GiB = 18,3 GiB z 20 GiB dopuszczonych testem; requesty CPU 4,9 + 0,36 z 7 vCPU | `environments/prod/values.yaml`, `test_workloads.py` `test_prod_fits_the_server` |
 | Limity CPU | brak; 0 throttlingu, szczyt CPU węzła 64%, iowait do 18%; przy generowaniu `server` iowait do 23%, Postgres 2,3 rdzenia, Keycloak 3,8 | Grafana (audyt 2.6); [`runtime-config-baseline-2026-11-27.md`](../../reports/runtime-config-baseline-2026-11-27.md) §1.3–1.4 |
 | Elasticsearch | sterta 2 GiB w limicie 4 GiB, request 1 vCPU; working set do 3589 MiB (88%) przy indeksie 1 GB. Model R przy 10 mln: gorące dane ok. 4,5 GB [SZACUNEK etapu A], nie mieszczą się w limicie 4 GiB. Na `server` (10 mln, 4 shardy, indeks 9,6 GB): working set 3,7–4,1 GiB z 4 GiB, RSS 2,9 GiB, a każdy zimny listing czyta 1–4 GiB z dysku | #928, audyt P5, raport etapu A sekcja 8, `server-profile-baseline-worf-2026-11-26.md`, `runtime-config-baseline-2026-11-27.md` §1.2 |

@@ -1,11 +1,11 @@
-# The server: one node with 8 vCPU and 22.9 GiB of RAM, no swap, behind Cloudflare. The rule of the requests and the limits
+# The server: one node with 8 vCPU and 32 GiB of RAM (30 GiB for the budget), no swap, behind Cloudflare. The rule of the requests and the limits
 # (docs/features/runtime-config/spec.md, Z1, Z2 and D1; `make check` holds it with infra/k8s/tests/budget.py, the measured numbers behind
 # the values are in docs/reports/runtime-config-baseline-2026-11-27.md, 5, 9 and 10):
 #   - request of the memory = what the service uses at its measured peak, with a margin, and not less than its configuration needs (the
 #     heap of a JVM, shared_buffers + maintenance_work_mem of Postgres, maxmemory of Redis, the cache of Varnish);
 #   - the requests of every pod that can exist at once (the ordinary work with the CronJobs that can run together, the reindex, the
 #     generator, a wave of a deployment) + the monitoring + the system (k3s, the kernel, Argo CD: 2.8 GiB) + the reserve of the node (1 GiB)
-#     <= 22.9 GiB, and the requests of the CPU up to 7 vCPU of the 8 (the generator included), 8 with the Jobs: every scenario can be scheduled;
+#     <= 30 GiB, and the requests of the CPU up to 7 vCPU of the 8 (the generator included), 8 with the Jobs: every scenario can be scheduled;
 #   - limit of the memory = the ceiling of one service, with room above its peak. Their sum may exceed the node (overcommit): what that costs
 #     is watched in the metrics of the monitoring (the restarts and the OOM kills of the containers, container_memory_rss and container_memory_cache, the memory
 #     PSI of the node), not computed. No limit of CPU on the path of a request (no throttling).
@@ -132,8 +132,8 @@ workers:
   # decision of 2026-12-07, docs/features/async-indexing/spec.md, "Kolejki i workery").
   indexing:
     replicas: 2
-    rebuildReplicas: 12
-    maxReplicas: 12
+    rebuildReplicas: 24
+    maxReplicas: 24
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g
