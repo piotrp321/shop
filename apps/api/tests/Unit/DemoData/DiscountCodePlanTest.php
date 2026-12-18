@@ -53,11 +53,14 @@ final class DiscountCodePlanTest extends TestCase
         }
     }
 
-    public function testEveryCodeHasEndedBeforeTheAnchorWithinTheThreeYearsOfOrders(): void
+    public function testEveryCodeButTheLastHasEndedBeforeTheAnchorWithinTheThreeYearsOfOrders(): void
     {
         $starts = [];
         $lastEnd = 0;
-        foreach (self::codes() as $code) {
+        $codes = self::codes();
+        $last = array_pop($codes);
+        self::assertNotNull($last);
+        foreach ($codes as $code) {
             $ends = $code->period->endsAt();
             self::assertNotNull($ends, $code->code->toString());
             self::assertLessThanOrEqual(self::anchor()->modify('-1 day'), $ends);
@@ -71,6 +74,13 @@ final class DiscountCodePlanTest extends TestCase
         sort($sorted);
         self::assertSame($sorted, $starts, 'The codes go in the order of their start.');
         self::assertGreaterThan(self::anchor()->modify('-120 days')->getTimestamp(), $lastEnd, 'A code is recent.');
+
+        // The last code is valid at the anchor and two to four weeks after it (P8).
+        self::assertLessThan(self::anchor(), $last->period->startsAt());
+        self::assertGreaterThanOrEqual($starts[\count($starts) - 1], $last->period->startsAt()->getTimestamp());
+        self::assertGreaterThanOrEqual(self::anchor()->modify('+14 days'), $last->period->endsAt());
+        self::assertNotNull($last->period->endsAt());
+        self::assertLessThanOrEqual(self::anchor()->modify('+29 days'), $last->period->endsAt());
     }
 
     public function testTheCodesAreOfBothKindsAndAnAmountCodeNeedsAMinimumAboveIt(): void

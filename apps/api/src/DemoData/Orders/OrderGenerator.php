@@ -105,11 +105,12 @@ final class OrderGenerator
     public const float CODE_SHARE = 0.10;
     private const float TIMEOUT_SHARE = 0.04;
     private const float STAFF_CANCEL_SHARE = 0.02;
-    private const float RETURN_SHARE = 0.045;
+    /** Of the delivered orders, the share returned (a sports shop: about one order in ten). */
+    private const float RETURN_SHARE = 0.10;
     /** 1, 2, 3 or 4 lines. */
-    private const array LINE_WEIGHTS = [45, 30, 15, 10];
+    private const array LINE_WEIGHTS = [60, 25, 10, 5];
     /** 1, 2 or 3 units. */
-    private const array QUANTITY_WEIGHTS = [70, 20, 10];
+    private const array QUANTITY_WEIGHTS = [80, 15, 5];
     private const int CANDIDATES = 4;
     private const float HOT_SHARE = 0.8;
     private const int HOT_EVERY = 5;
