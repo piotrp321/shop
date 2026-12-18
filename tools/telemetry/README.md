@@ -30,15 +30,16 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
 
 - `session`: polecenie, które uruchamia się przy końcu sesji (cel `make session-end` repozytorium); nie wymaga stosu.
   Sesja to `CLAUDE_CODE_SESSION_ID` (albo `--session`), jej transkrypt to `~/.claude/projects/*/<id>.jsonl`. Epik to
-  `<nazwa>` ostatniej gałęzi `epic/<nazwa>` z transkryptu (`gitBranch`); każda inna gałąź (`claude/*`, `fix/*`, `main`,
-  `develop`, `promote/*`, odłączony HEAD) nie daje epiku, a sesja jest „bez epiku” (`"epic": null`).
+  praca, do której liczy się sesja, z gałęzi transkryptu (`gitBranch`): `<nazwa>` ostatniej gałęzi `epic/<nazwa>`, bez
+  niej nazwa ostatniej innej gałęzi roboczej (`fix/*`, `chore/*`, `docs/*`), bez niej gałąź samej sesji (`claude/*`);
+  `main`, `develop`, `promote/*`, `sync/*` i odłączony HEAD nie nazywają pracy (`"epic": null`). Sesja bez własnej
+  gałęzi roboczej, uruchomiona przez sesję z gałęzią `epic/<nazwa>` (wpis `derived-from` transkryptu), liczy się do
+  tego epiku; każda inna zostaje pod własną gałęzią.
   Zapisuje `sessions/<id>.json` w katalogu stanu `shop-metrics` (epik oraz policzone z transkryptu i transkryptów
-  subagentów: tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, czas pracy jako suma odstępów między
-  kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym planie; wiadomość strumieniowana
-  liczy się raz), a następnie robi to samo dla sesji z ostatnich 45 dni, które nie mają pliku albo mają plik starszy od
-  transkryptu. Epik takiej sesji wynika zawsze z jej transkryptu, tą samą regułą; dostają go tylko sesje tego
-  repozytorium (katalog transkryptu zaczyna się od ścieżki głównego checkoutu), sesja innego projektu Claude dostaje
-  plik bez epiku. Wypisuje jedną linię, np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`,
+  subagentów: projekt, tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, liczba kompakcji, czas pracy
+  jako suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym
+  planie; wiadomość strumieniowana liczy się raz), a następnie robi to samo dla sesji z ostatnich 45 dni, które nie mają
+  pliku, mają plik starszy od transkryptu albo bez którejś z tych wartości, w każdym projekcie. Wypisuje jedną linię, np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`,
   i kończy kodem `0`; kod `1` (jedna linia na stderr) tylko wtedy, gdy nie da się ustalić sesji albo jej transkryptu.
   Zgodności tokenów z telemetrią komenda nie sprawdza: pokazują ją panele „Zgodność tokenów” i „Sesje bez telemetrii”
   dashboardu „ASH: sesje”. Licznika czasu aktywnego klienta komenda nie czyta, bo dolicza czas uśpienia komputera.
