@@ -6,6 +6,7 @@ test_log_masking.py, the budget of the node in test_workloads.py."""
 import json
 import re
 import unittest
+from pathlib import Path
 
 from support import RENDER, WORKLOADS, containers, docs, env_of, name, of_kind, pod_spec
 
@@ -770,6 +771,21 @@ class ExportersRun(unittest.TestCase):
         self.assertEqual(0.0, by_name["pg_up"])
         self.assertEqual(0.0, by_name["elasticsearch_node_stats_up"])
         self.assertEqual(0.0, by_name["redis_up"])
+
+    def test_every_job_that_an_alert_selects_is_a_job_that_alloy_sends(self):
+        # The targets of an embedded exporter carry their own job (integrations/<name>), which job_name of their scrape does not
+        # replace: a rule on job="shop/postgres" never sees a series (absent() fires for ever, a threshold never does).
+        rules = (Path(__file__).resolve().parent.parent / "charts/shop/templates/00-alerts.yaml").read_text()
+        selected = set(re.findall(r'\bjob="([^"]+)"', rules))
+        self.assertTrue(selected)
+        sent = {s["labels"]["job"] for s in self.sink() if "job" in s["labels"]}
+        config = extra_config()
+        plain = {
+            re.search(r'job_name\s*=\s*"([^"]+)"', scrape).group(1)
+            for scrape in (block(config, "prometheus.scrape", label) for label in re.findall(r'prometheus\.scrape "([^"]+)"', config))
+            if "prometheus.exporter." not in scrape
+        }
+        self.assertLessEqual(selected, sent | plain, f"Alloy sends the jobs {sorted(sent | plain)}")
 
     def test_the_exporter_of_redis_logs_in_with_the_password_of_the_secret_of_the_exporter(self):
         exporter = block(extra_config(), "prometheus.exporter.redis", "shop")

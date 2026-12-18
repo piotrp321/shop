@@ -564,9 +564,9 @@ tests:
   # --- RedisMemoryHigh: above 80% of maxmemory for 10 minutes (88% here); 70% triggers nothing.
   - interval: 1m
     input_series:
-      - series: 'redis_memory_max_bytes{job="shop/redis",instance="redis"}'
+      - series: 'redis_memory_max_bytes{job="integrations/redis",instance="redis"}'
         values: '536870912x40'
-      - series: 'redis_memory_used_bytes{job="shop/redis",instance="redis"}'
+      - series: 'redis_memory_used_bytes{job="integrations/redis",instance="redis"}'
         values: '375809638x10 472446402x30'
     alert_rule_test:
       - eval_time: 15m
@@ -577,7 +577,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: shop/redis
+              job: integrations/redis
             exp_annotations:
               summary: "Redis zajmuje ponad 80% pamięci"
               description: "Redis zajmuje ponad 80% maxmemory od 10 minut. Po zapełnieniu odrzuca zapisy (noeviction): nowe logowania w sklepie się nie udają, a limity żądań przestają działać. Sprawdź liczbę kluczy i zwiększ redis.maxmemory."
@@ -607,7 +607,7 @@ tests:
   # cluster reports.
   - interval: 1m
     input_series:
-      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+      - series: 'pg_up{job="integrations/postgres",instance="postgres"}'
         values: '1x10 0x50'
       - series: 'kube_node_info{node="node1"}'
         values: '1x60'
@@ -639,13 +639,13 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: shop/postgres
+              job: integrations/postgres
             exp_annotations: *postgres_exporter_down
 
   # Silent: a working exporter; a Postgres that is not ready (WorkloadNotReady); a silent cluster (ClusterSilent).
   - interval: 1m
     input_series:
-      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+      - series: 'pg_up{job="integrations/postgres",instance="postgres"}'
         values: '1x60'
       - series: 'kube_node_info{node="node1"}'
         values: '1x60'
@@ -657,7 +657,7 @@ tests:
         exp_alerts: []
   - interval: 1m
     input_series:
-      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+      - series: 'pg_up{job="integrations/postgres",instance="postgres"}'
         values: '0x60'
       - series: 'kube_node_info{node="node1"}'
         values: '1x60'
@@ -669,7 +669,7 @@ tests:
         exp_alerts: []
   - interval: 1m
     input_series:
-      - series: 'pg_up{job="shop/postgres",instance="postgres"}'
+      - series: 'pg_up{job="integrations/postgres",instance="postgres"}'
         values: '0x60'
     alert_rule_test:
       - eval_time: 40m
