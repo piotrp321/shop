@@ -148,9 +148,9 @@ spec:
         - alert: PostgresExporterDown
           expr: |-
             (
-              absent(pg_up{job="shop/postgres"})
+              absent(pg_up{job="integrations/postgres"})
               or
-              max(pg_up{job="shop/postgres"}) == 0
+              max(pg_up{job="integrations/postgres"}) == 0
             )
             and on() kube_node_info
             and on() (max(kube_statefulset_status_replicas_ready{namespace="{{ $ns }}", statefulset="postgres"}) >= 1)
@@ -164,8 +164,8 @@ spec:
         # with noeviction a full Redis refuses the writes, so new logins fail and the limiters let everything through.
         - alert: RedisMemoryHigh
           expr: |-
-            max by (job) (redis_memory_used_bytes{job="shop/redis"})
-            / max by (job) (redis_memory_max_bytes{job="shop/redis"} > 0)
+            max by (job) (redis_memory_used_bytes{job="integrations/redis"})
+            / max by (job) (redis_memory_max_bytes{job="integrations/redis"} > 0)
             > 0.8
           for: 10m
           labels:
