@@ -19,6 +19,13 @@ final readonly class Market
         'withdrawal' => 'Produkt nosi ślady użytkowania wykraczające poza sprawdzenie jego cech.',
         'complaint' => 'Oględziny nie potwierdziły wady; uszkodzenie powstało w wyniku niewłaściwego użytkowania.',
     ];
+    /** The descriptions of a complaint when the demo data has no request of the reason. */
+    private const array COMPLAINT_DESCRIPTIONS = [
+        'damaged' => 'Paczka dotarła zgnieciona, a produkt ma pęknięcie na obudowie.',
+        'defective' => 'Produkt przestał działać po kilku dniach zwykłego używania.',
+        'not_as_described' => 'Produkt różni się od opisu w sklepie wymiarami i materiałem.',
+        'wrong_item' => 'W paczce był inny produkt niż ten, który zamówiłem.',
+    ];
 
     public function __construct(private Connection $connection)
     {
@@ -142,7 +149,8 @@ final readonly class Market
     }
 
     /**
-     * The text of an earlier demo request of the reason, or null.
+     * The text of an earlier demo request of the reason; without one, a fixed text for a complaint, which needs a
+     * description, and none for a withdrawal.
      */
     public function requestDescription(string $reason, \DateTimeImmutable $now): ?string
     {
@@ -151,7 +159,7 @@ final readonly class Market
             WHERE submitted_at >= ? AND demo AND reason = ? AND description IS NOT NULL
             ORDER BY submitted_at, id LIMIT 1',
             $now, $reason,
-        );
+        ) ?? self::COMPLAINT_DESCRIPTIONS[$reason] ?? null;
     }
 
     /**

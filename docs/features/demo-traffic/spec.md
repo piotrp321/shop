@@ -47,7 +47,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   oferuje, inaczej losowa z dostępnych (kurier tylko z adresem); punkt odbioru losowy, a zamówienie do punktu bez danych
   do faktury dostaje dane osoby prywatnej z adresu kupującego. Ścieżka: koszyk (`CreateGuestCart`, `AddCartItem`),
   odczyt koszyka (`GetCart`) z kodem, `PlaceOrder` z sumą i liniami z tego odczytu i losowym kluczem idempotencji,
-  `demo = true` (D3), `StartPayment` (przelew albo karta po połowie). Każdy kupujący ma własny adres klienta
+  `demo = true` (D3), `StartPayment` (przelew albo karta po połowie). Koszyk, zamówienie i flaga idą w jednej
+  transakcji: odmowa nie zostawia towaru w koszyku klienta, a przerwany przebieg nie zostawia zamówienia bez flagi. Każdy kupujący ma własny adres klienta
   (`demo-traffic:<e-mail>`), więc limit niezapłaconych zamówień liczy go osobno.
 - **W3. Płatność.** Klient płaci na stronie symulatora płatności (`DecideTransaction`) od 1 do 25 minut po starcie
   płatności (termin płatności to 30 minut). Około 4% nie płaci: zamówienie wygasa prawdziwą ścieżką
@@ -60,8 +61,9 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
     opłaconych anuluje pracownik zamiast wysyłki; dostarczenie 1–4 dni po wysyłce;
   - około 10% dostarczonych zamówień dostaje zgłoszenie klienta 1–14 dni po dostarczeniu (tylko dostawy z ostatnich
     13 dni, bo odstąpienie trwa 14 dni): 85% odstąpień, 15% reklamacji, 30% na jedną sztukę pierwszej linii, reszta na
-    całe zamówienie; powód z listy powodów rodzaju, opis z wcześniejszego zgłoszenia demo z tym powodem; zgłoszenie
-    dostaje `demo = true`;
+    całe zamówienie; powód z listy powodów rodzaju, opis z wcześniejszego zgłoszenia demo z tym powodem (reklamacja
+    bez wzorca dostaje stały opis powodu, bo opis jest wymagany); zgłoszenie dostaje `demo = true` w tej samej
+    transakcji;
   - decyzja od godziny do 4 dni po zgłoszeniu: odrzucone 40% reklamacji i 5% odstąpień (powód z wcześniejszego
     odrzucenia demo tego rodzaju, a gdy dane go nie mają, stały powód rodzaju), reszta przyjęta; decyzje obejmują
     zgłoszenia z ostatnich 60 dni;

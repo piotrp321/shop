@@ -180,16 +180,19 @@ final readonly class Desk
         }
         $returned = $order['partial'] ? [new ReturnLine($lines[0]['variant_id'], 1)] : array_map(static fn (array $line): ReturnLine => new ReturnLine($line['variant_id'], (int) $line['quantity']), $lines);
 
-        $this->buses->command(new SubmitReturnRequest(
-            $order['id'],
-            'guest' === $order['owner_type'] ? OrderAccess::guest((string) $order['access_token']) : OrderAccess::customer((string) $order['customer_id']),
-            'demo-traffic:'.$order['id'],
-            $order['complaint'] ? 'complaint' : 'withdrawal',
-            $reason,
-            $this->market->requestDescription($reason, $now),
-            $returned,
-        ));
-        $this->demoFlag->markReturnRequests($order['id']);
+        // The request and its flag commit together: a run stopped between them would leave a request no step reads.
+        $this->connection->transactional(function () use ($order, $reason, $returned, $now): void {
+            $this->buses->command(new SubmitReturnRequest(
+                $order['id'],
+                'guest' === $order['owner_type'] ? OrderAccess::guest((string) $order['access_token']) : OrderAccess::customer((string) $order['customer_id']),
+                'demo-traffic:'.$order['id'],
+                $order['complaint'] ? 'complaint' : 'withdrawal',
+                $reason,
+                $this->market->requestDescription($reason, $now),
+                $returned,
+            ));
+            $this->demoFlag->markReturnRequests($order['id']);
+        });
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Application\Port\DemoOrderFlag;
 use App\Payment\Application\Command\StartPayment;
 use App\Payment\Application\PaymentAccess;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -38,6 +39,7 @@ final readonly class Shopper
         private Buses $buses,
         private Market $market,
         private DemoOrderFlag $demoFlag,
+        private Connection $connection,
     ) {
     }
 
@@ -53,54 +55,61 @@ final readonly class Shopper
         $customerId = $buyer['customer_id'];
         $variants = $this->variants($now);
 
-        if (null !== $customerId) {
-            $cart = CartRef::customer($customerId);
-            // A demo customer someone signed in as keeps the cart: the simulator never takes it over.
-            if ([] !== $this->cart($cart, null)->lines) {
-                throw new Skipped('The cart of the customer is not empty.');
-            }
-        } else {
-            /** @var CartView $created */
-            $created = $this->buses->command(new CreateGuestCart());
-            $cart = CartRef::guest((string) $created->id);
-        }
-        foreach ($variants as $variantId => $quantity) {
-            $this->buses->command(new AddCartItem($cart, $variantId, $quantity));
-        }
-
-        $code = self::chance(self::CODE_SHARE) ? $this->market->activeCode($now) : null;
-        $view = $this->cart($cart, $code);
-        if (null !== $code && !$view->discount instanceof AppliedCartDiscount) {
-            // A code the cart does not take (minimum value, limit): the buyer goes on without it.
-            $code = null;
-            $view = $this->cart($cart, null);
-        }
-        $option = $this->option($view, $buyer['delivery_method_id'], null !== $buyer['street'])
-            ?? throw new Skipped('No delivery method for the cart.');
-        $toPoint = 'pickup_point' === $option->kind;
-        $pickupPoint = $toPoint ? ($this->market->pickupPoint() ?? throw new Skipped('No pickup point.')) : null;
-
+        // The cart, the order and its flag commit together: a refused order leaves nothing in the cart of a customer,
+        // and a run stopped after the order never leaves it without the flag.
         /** @var PlacedOrder $placed */
-        $placed = $this->buses->command(new PlaceOrder(
-            cart: null !== $customerId ? CartReference::customer($customerId) : CartReference::guest((string) $cart->cartId),
-            email: $buyer['email'],
-            fullName: $buyer['full_name'],
-            phone: $buyer['phone'],
-            street: $toPoint ? null : $buyer['street'],
-            postalCode: $toPoint ? null : $buyer['postal_code'],
-            city: $toPoint ? null : $buyer['city'],
-            deliveryMethodId: $option->methodId,
-            expectedTotalGross: $option->totalGross,
-            expectedLines: array_map(static fn ($line): array => ['variantId' => $line->variantId, 'quantity' => $line->quantity], $view->lines),
-            idempotencyKey: Uuid::v4()->toRfc4122(),
-            discountCode: $code,
-            // Each buyer is its own client, so the limits of unpaid orders per address count it alone.
-            clientAddress: 'demo-traffic:'.$buyer['email'],
-            billingDetails: self::billing($buyer, $toPoint),
-            pickupPointId: $pickupPoint,
-        ));
+        $placed = $this->connection->transactional(function () use ($customerId, $variants, $buyer, $now): PlacedOrder {
+            if (null !== $customerId) {
+                $cart = CartRef::customer($customerId);
+                // A demo customer someone signed in as keeps the cart: the simulator never takes it over.
+                if ([] !== $this->cart($cart, null)->lines) {
+                    throw new Skipped('The cart of the customer is not empty.');
+                }
+            } else {
+                /** @var CartView $created */
+                $created = $this->buses->command(new CreateGuestCart());
+                $cart = CartRef::guest((string) $created->id);
+            }
+            foreach ($variants as $variantId => $quantity) {
+                $this->buses->command(new AddCartItem($cart, $variantId, $quantity));
+            }
+
+            $code = self::chance(self::CODE_SHARE) ? $this->market->activeCode($now) : null;
+            $view = $this->cart($cart, $code);
+            if (null !== $code && !$view->discount instanceof AppliedCartDiscount) {
+                // A code the cart does not take (minimum value, limit): the buyer goes on without it.
+                $code = null;
+                $view = $this->cart($cart, null);
+            }
+            $option = $this->option($view, $buyer['delivery_method_id'], null !== $buyer['street'])
+                ?? throw new Skipped('No delivery method for the cart.');
+            $toPoint = 'pickup_point' === $option->kind;
+            $pickupPoint = $toPoint ? ($this->market->pickupPoint() ?? throw new Skipped('No pickup point.')) : null;
+
+            /** @var PlacedOrder $placed */
+            $placed = $this->buses->command(new PlaceOrder(
+                cart: null !== $customerId ? CartReference::customer($customerId) : CartReference::guest((string) $cart->cartId),
+                email: $buyer['email'],
+                fullName: $buyer['full_name'],
+                phone: $buyer['phone'],
+                street: $toPoint ? null : $buyer['street'],
+                postalCode: $toPoint ? null : $buyer['postal_code'],
+                city: $toPoint ? null : $buyer['city'],
+                deliveryMethodId: $option->methodId,
+                expectedTotalGross: $option->totalGross,
+                expectedLines: array_map(static fn ($line): array => ['variantId' => $line->variantId, 'quantity' => $line->quantity], $view->lines),
+                idempotencyKey: Uuid::v4()->toRfc4122(),
+                discountCode: $code,
+                // Each buyer is its own client, so the limits of unpaid orders per address count it alone.
+                clientAddress: 'demo-traffic:'.$buyer['email'],
+                billingDetails: self::billing($buyer, $toPoint),
+                pickupPointId: $pickupPoint,
+            ));
+            $this->demoFlag->mark($placed->order->orderId);
+
+            return $placed;
+        });
         $order = $placed->order;
-        $this->demoFlag->mark($order->orderId);
 
         $this->buses->command(new StartPayment(
             $order->orderId,

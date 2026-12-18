@@ -10,8 +10,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * A sample the demo data lacks is no text, never an empty one, and a rejection still gets a reason (W4): the domain
- * refuses a rejection without one, and the request would stay undecided for ever.
+ * A sample the demo data lacks is no text, never an empty one, and the texts the domain requires are still there (W4):
+ * a complaint without a description and a rejection without a reason are refused, and would be refused for ever.
  */
 final class MarketTest extends KernelTestCase
 {
@@ -25,12 +25,13 @@ final class MarketTest extends KernelTestCase
         $this->connection->executeStatement('DELETE FROM ordering_return_request WHERE demo');
     }
 
-    public function testWithoutASampleThereIsNoTextButARejectionHasAReason(): void
+    public function testWithoutASampleOnlyTheRequiredTextsAreGiven(): void
     {
         $market = new Market($this->connection);
         $now = new \DateTimeImmutable();
 
-        self::assertNull($market->requestDescription('damaged', $now));
+        self::assertNull($market->requestDescription('changed_mind', $now), 'a withdrawal needs no description');
+        self::assertGreaterThanOrEqual(10, mb_strlen((string) $market->requestDescription('damaged', $now)), 'a complaint needs one');
         self::assertNotSame('', trim($market->rejectionReason('withdrawal', $now)));
         self::assertNotSame('', trim($market->rejectionReason('complaint', $now)));
     }
