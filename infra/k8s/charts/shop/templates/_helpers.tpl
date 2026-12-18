@@ -15,13 +15,14 @@ in the comment of each helper.
 
 {{/*
 Image built by us: <registry>/<app>:<tag>, and @<digest> when image.digests has one (the image is then pulled by the
-digest). Keycloak with a digest is referenced by the digest alone: its Deployment is Recreate (login is down while it
-restarts), so the pod spec may change only when the image does, never with the revision of an unrelated deployment.
+digest). Keycloak and Elasticsearch with a digest are referenced by the digest alone: each runs one pod that stops before
+the new one starts (the Recreate Deployment of Keycloak: login is down; the StatefulSet of Elasticsearch: search is
+down), so the pod spec may change only when the image does, never with the revision of an unrelated deployment.
 Parameters: root, app (api, store, admin, elasticsearch, keycloak).
 */}}
 {{- define "shop.appImage" -}}
 {{- $digest := index .root.Values.image.digests .app -}}
-{{- if and $digest (eq .app "keycloak") -}}
+{{- if and $digest (has .app (list "keycloak" "elasticsearch")) -}}
 {{ .root.Values.image.registry }}/{{ .app }}@{{ $digest }}
 {{- else -}}
 {{ .root.Values.image.registry }}/{{ .app }}:{{ required "image.tag (the revision) is required" .root.Values.image.tag }}{{ if $digest }}@{{ $digest }}{{ end }}

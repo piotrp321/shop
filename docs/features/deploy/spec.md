@@ -156,7 +156,11 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   `public/config.js` jest pusty (bez 404 w `vite dev`). Brak wymaganego klucza w obu źródłach: błąd z nazwą klucza.
 - **elasticsearch:** `infra/elasticsearch/Dockerfile`, ten sam, który buduje compose: oficjalny obraz Elasticsearch
   przypięty digestem i wtyczka `analysis-stempel` instalowana w czasie buildu (jej wersja jest wersją Elasticsearch).
-  Wersje w compose i w klastrze są zgodne z definicji.
+  Wersje w compose i w klastrze są zgodne z definicji. W `prod` Elasticsearch jest wskazany wyłącznie digestem
+  (`<rejestr>/elasticsearch@<digest>`, bez tagu rewizji): to jeden pod StatefulSetu, więc jego restart wyłącza
+  wyszukiwanie. Build z cache warstw daje ten sam digest, gdy `infra/elasticsearch` się nie zmienił, więc takie
+  wdrożenie go nie restartuje; nowy digest (zmiana katalogu albo build bez cache, który pobiera nowsze pakiety
+  `microdnf upgrade`) restartuje.
 - **keycloak:** `infra/keycloak/Dockerfile`, ten sam, który buduje compose: oficjalny obraz Keycloaka przypięty digestem
   i motywy logowania realmów (`infra/keycloak/themes`) skopiowane do `/opt/keycloak/themes`. Realmów w obrazie nie ma
   (compose je montuje, chart ma je w ConfigMapie `keycloak-realms`). Motywy nie są ConfigMapą, bo sekret wydania Helm
@@ -164,8 +168,8 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   czas utworzenia i czasy plików warstw (`SOURCE_DATE_EPOCH=0`, `rewrite-timestamp=true`): digest zależy tylko od zawartości `infra/keycloak`, więc wdrożenie, które jej nie
   zmieniło, nie restartuje Keycloaka (strategia Recreate: logowanie nie działa w czasie restartu), a zmiana motywu
   restartuje. Lokalnie po zmianie motywu: `docker compose up -d --build keycloak`. Obraz używa też Job `keycloak-config`.
-- Wdrożenie po digeście, nigdy `latest`: obraz własny to `<rejestr>/<app>:<sha>@<digest>`, gdy wartość
-  `image.digests.<app>` jest podana, inaczej `<rejestr>/<app>:<sha>`; w `prod` tag i digesty daje wyłącznie plik
+- Wdrożenie po digeście, nigdy `latest`: obraz własny to `<rejestr>/<app>:<sha>@<digest>` (Keycloak i Elasticsearch:
+  `<rejestr>/<app>@<digest>`), gdy wartość `image.digests.<app>` jest podana, inaczej `<rejestr>/<app>:<sha>`; w `prod` tag i digesty daje wyłącznie plik
   `values-images.yaml` snapshotu (D4). `image.requireDigests: true` (profil `prod`)
   wymaga wszystkich pięciu digestów (`sha256:` i 64 znaki hex); podany digest zawsze musi mieć ten format,
   a `image.tag` nie może być `latest` (schemat wartości, błąd renderu z nazwą wartości). Profil `ci` digestów nie

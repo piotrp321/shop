@@ -116,7 +116,8 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_elasticsearch_runs_the_image_built_from_its_dockerfile(self):
         for case, image, policy in (
-            ("prod", f"ghcr.io/piotrp321/shop/elasticsearch:{REVISION}@{DIGESTS['elasticsearch']}", "IfNotPresent"),
+            # By the digest alone: a deployment that did not change Elasticsearch must not restart it (one pod: search is down).
+            ("prod", f"ghcr.io/piotrp321/shop/elasticsearch@{DIGESTS['elasticsearch']}", "IfNotPresent"),
             ("ci", f"shop-smoke/elasticsearch:{REVISION}", "Never"),
         ):
             container = containers(by_logical(case, "StatefulSet")["elasticsearch"])[0]
