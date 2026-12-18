@@ -43,7 +43,8 @@ final class ScheduleTest extends KernelTestCase
         );
         $this->connection->executeStatement('UPDATE ordering_order SET demo = true WHERE id IN (?, ?)', [$demoPaid, $demoShipped]);
         $schedule = new Schedule($this->connection);
-        $ids = static fn (array $rows): array => array_values(array_intersect(array_column($rows, 'id'), [$demoPaid, $realPaid, $demoShipped, $realShipped]));
+        $ours = [$demoPaid, $realPaid, $demoShipped, $realShipped];
+        $ids = static fn (array $rows): array => array_values(array_filter(array_column($rows, 'id'), static fn (mixed $id): bool => \in_array($id, $ours, true)));
 
         self::assertSame([$demoPaid], $ids($schedule->shipments($now, 1000)), 'paid more than 3 days ago: shipped, or cancelled');
         self::assertSame([$demoShipped], $ids($schedule->deliveries($now, 1000)), 'shipped more than 4 days ago: delivered');

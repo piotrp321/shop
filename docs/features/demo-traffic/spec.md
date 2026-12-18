@@ -63,7 +63,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
     całe zamówienie; powód z listy powodów rodzaju, opis z wcześniejszego zgłoszenia demo z tym powodem; zgłoszenie
     dostaje `demo = true`;
   - decyzja od godziny do 4 dni po zgłoszeniu: odrzucone 40% reklamacji i 5% odstąpień (powód z wcześniejszego
-    odrzucenia demo tego rodzaju), reszta przyjęta;
+    odrzucenia demo tego rodzaju, a gdy dane go nie mają, stały powód rodzaju), reszta przyjęta; decyzje obejmują
+    zgłoszenia z ostatnich 60 dni;
   - rozliczenie zwrotu pieniędzy od godziny do 10 dni po przyjęciu; przyjęcie odstąpienia na stan pierwszego magazynu
     od 2 godzin do 4 dni po przyjęciu (95%);
   - zwrot po anulowaniu przez pracownika i płatność do zwrotu rozliczone od godziny do 10 dni później.

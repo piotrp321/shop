@@ -14,6 +14,12 @@ use Doctrine\DBAL\Connection;
  */
 final readonly class Market
 {
+    /** The reasons of a rejection when the demo data has no rejected request of the kind. */
+    private const array REJECTION_REASONS = [
+        'withdrawal' => 'Produkt nosi ślady użytkowania wykraczające poza sprawdzenie jego cech.',
+        'complaint' => 'Oględziny nie potwierdziły wady; uszkodzenie powstało w wyniku niewłaściwego użytkowania.',
+    ];
+
     public function __construct(private Connection $connection)
     {
     }
@@ -70,7 +76,7 @@ final readonly class Market
             [self::randomMoment($now, 30)],
         );
 
-        return \is_scalar($id) ? (string) $id : null;
+        return \is_string($id) && '' !== $id ? $id : null;
     }
 
     /**
@@ -83,7 +89,7 @@ final readonly class Market
             [self::randomUuid()],
         );
 
-        return \is_scalar($id) ? (string) $id : null;
+        return \is_string($id) && '' !== $id ? $id : null;
     }
 
     /**
@@ -98,7 +104,7 @@ final readonly class Market
             ['now' => $now->format(\DATE_ATOM)],
         );
 
-        return \is_scalar($code) ? (string) $code : null;
+        return \is_string($code) && '' !== $code ? $code : null;
     }
 
     public function pickupPoint(): ?string
@@ -106,7 +112,7 @@ final readonly class Market
         $id = $this->connection->fetchOne('SELECT id FROM delivery_pickup_point WHERE id >= ? ORDER BY id LIMIT 1', [self::randomUuid()])
             ?: $this->connection->fetchOne('SELECT id FROM delivery_pickup_point ORDER BY id LIMIT 1');
 
-        return \is_scalar($id) ? (string) $id : null;
+        return \is_string($id) && '' !== $id ? $id : null;
     }
 
     /**
@@ -132,7 +138,7 @@ final readonly class Market
     {
         $id = $this->connection->fetchOne('SELECT id FROM inventory_warehouse ORDER BY priority, code LIMIT 1');
 
-        return \is_scalar($id) ? (string) $id : null;
+        return \is_string($id) && '' !== $id ? $id : null;
     }
 
     /**
@@ -140,29 +146,26 @@ final readonly class Market
      */
     public function requestDescription(string $reason, \DateTimeImmutable $now): ?string
     {
-        $text = $this->connection->fetchOne(
+        return $this->sample(
             'SELECT description FROM ordering_return_request
             WHERE submitted_at >= ? AND demo AND reason = ? AND description IS NOT NULL
             ORDER BY submitted_at, id LIMIT 1',
-            [self::randomMoment($now, 365), $reason],
+            $now, $reason,
         );
-
-        return \is_scalar($text) ? (string) $text : null;
     }
 
     /**
-     * The reason the staff gave for an earlier rejected demo request of the kind, or null.
+     * The reason the staff gave for an earlier rejected demo request of the kind, or a fixed one: a rejection needs a
+     * reason, and the demo data may have none of the kind.
      */
-    public function rejectionReason(string $kind, \DateTimeImmutable $now): ?string
+    public function rejectionReason(string $kind, \DateTimeImmutable $now): string
     {
-        $text = $this->connection->fetchOne(
+        return $this->sample(
             'SELECT rejection_reason FROM ordering_return_request
             WHERE submitted_at >= ? AND demo AND kind = ? AND status = \'rejected\' AND rejection_reason IS NOT NULL
             ORDER BY submitted_at, id LIMIT 1',
-            [self::randomMoment($now, 365), $kind],
-        );
-
-        return \is_scalar($text) ? (string) $text : null;
+            $now, $kind,
+        ) ?? self::REJECTION_REASONS[$kind] ?? self::REJECTION_REASONS['withdrawal'];
     }
 
     /**
@@ -170,14 +173,12 @@ final readonly class Market
      */
     public function reviewBody(int $rating, \DateTimeImmutable $now): ?string
     {
-        $text = $this->connection->fetchOne(
+        return $this->sample(
             'SELECT body FROM review_product_review
             WHERE submitted_at >= ? AND rating = ? AND body IS NOT NULL AND substr(customer_id, 15, 1) = \'5\'
             ORDER BY submitted_at, id LIMIT 1',
-            [self::randomMoment($now, 365), $rating],
+            $now, $rating,
         );
-
-        return \is_scalar($text) ? (string) $text : null;
     }
 
     /**
@@ -199,6 +200,18 @@ final readonly class Market
             [array_values(array_unique($variantIds)), $threshold],
             [\Doctrine\DBAL\ArrayParameterType::STRING, \Doctrine\DBAL\ParameterType::INTEGER],
         );
+    }
+
+    /**
+     * The first text after a random moment of the last year, or, when the moment fell after the last one, the first of
+     * the year: so a sparse sample (few rejections, few reviews of a rating) still yields a text when there is one.
+     */
+    private function sample(string $sql, \DateTimeImmutable $now, int|string $key): ?string
+    {
+        $text = $this->connection->fetchOne($sql, [self::randomMoment($now, 365), $key])
+            ?: $this->connection->fetchOne($sql, [$now->modify('-365 days')->format(\DATE_ATOM), $key]);
+
+        return \is_string($text) && '' !== $text ? $text : null;
     }
 
     private static function randomMoment(\DateTimeImmutable $now, int $days): string

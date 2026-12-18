@@ -131,7 +131,7 @@ final readonly class Schedule
 
     /**
      * Requests the staff decides 1 hour to 4 days after the submission: 40 % of the complaints and 5 % of the
-     * withdrawals rejected (W4).
+     * withdrawals rejected (W4); only the requests of the last 60 days, so a request left behind never holds the batch.
      *
      * @return list<array{id: string, version: int, kind: string, reject: bool}>
      */
@@ -142,11 +142,11 @@ final readonly class Schedule
             'SELECT r.id, r.version, r.kind,
                 '.self::share('r.id', 'reject').' < CASE WHEN r.kind = \'complaint\' THEN 0.40 ELSE 0.05 END AS reject
             FROM ordering_return_request r
-            WHERE r.status = \'submitted\' AND r.demo
+            WHERE r.status = \'submitted\' AND r.demo AND r.submitted_at > :since
               AND '.self::after('r.submitted_at', 'r.id', 'decide', 3600, 345600).' <= :now
             ORDER BY r.submitted_at
             LIMIT :limit',
-            $now, $limit,
+            $now, $limit, $now->modify('-60 days'),
         );
 
         return $rows;
