@@ -21,7 +21,7 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 ## 0. Przygotowanie
 
-1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 24 GB RAM, Ubuntu 26.04 LTS, BelgiumVM) i domenę; domena jest w Cloudflare
+1. **użytkownik** – kupuje VPS (docelowo 8 vCore, 32 GB RAM, Ubuntu 26.04 LTS, BelgiumVM) i domenę; domena jest w Cloudflare
    (DNS). Zakłada konto Brevo. Powiadamia agenta o domenie i adresie IP serwera.
 2. **użytkownik** – zapisuje odcisk klucza hosta SSH z panelu dostawcy (BelgiumVM), łączy się raz ręcznie (`ssh <user>@<adres>`) i porównuje
    odcisk (bootstrap odmawia nieznanego klucza hosta). Użytkownik serwera to konto administracyjne z kluczem SSH i `sudo`
