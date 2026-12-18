@@ -1,4 +1,4 @@
-.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips
+.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate generate-progress accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips
 
 # Every target runs its tools in containers (only Docker is needed). The targets that talk to the cluster use the standard
 # kubeconfig: KUBECONFIG (one file, default ~/.kube/config), KUBE_NETWORK (the Docker network of kubectl, default host) and
@@ -43,6 +43,11 @@ staff-token:
 # Checks the CronJob demo-data, the Jobs and the disk first; does not close or open the shop.
 generate:
 	PROFILE="$(PROFILE)" sh scripts/generate.sh
+
+# The progress of the generator (the Job, its steps, the rebuild of the index, worker-indexing, the node), every 30 s until Ctrl-C:
+# make generate-progress [GENERATE_PROGRESS_ONCE=1].
+generate-progress:
+	sh scripts/generate-progress.sh
 
 # Reconciles the generated accounts in Keycloak with the profile: make accounts PROFILE=<profile>.
 accounts:
