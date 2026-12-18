@@ -10,7 +10,8 @@ techniczną. Przed planowaniem funkcji przeczytaj `docs/vision.md`. Decyzje o sp
 
 - Dokumentacja, specyfikacje i rozmowa po polsku; kod, komentarze i commity po angielsku.
 - Jedna decyzja na wiadomość, kilka zdań, z rekomendacją. Research na życzenie, do 2 minut. Krótka wiadomość przy
-  zdarzeniu (otwarty PR, blokada, gotowe do merge'a), przed długą operacją przewidywana godzina końca.
+  zdarzeniu (otwarty PR, blokada, gotowe do merge'a), przed długą operacją przewidywana godzina końca. Godzinę
+  bierzesz z zegara hosta (`date`) tuż przed jej podaniem: kontenery, testy i CI pokazują UTC.
 - Polecenie właściciela ma pierwszeństwo przed procedurami z tego pliku, w granicach bezpieczeństwa i uprawnień.
   Zatwierdzonych decyzji nie zmieniamy.
 
@@ -28,13 +29,14 @@ czytasz log, zamiast uruchamiać polecenie drugi raz.
 
 ## Epik, testy, przegląd
 
-- **Epik:** najpierw cała implementacja, potem pełne testy, `make check` i jedna sesja poprawek; w trakcie wolno
-  uruchamiać celowane testy i sprawdzać wygląd w przeglądarce, a po poprawkach powtarzasz tylko sprawdzenia, których
-  poprawka dotyczy. Jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`, bez pośrednich PR-ów;
-  dodatkowa gałąź tylko przy rzeczywistej potrzebie pracy równoległej. Migrację, której nie ma jeszcze w `develop`,
-  poprawiasz na gałęzi epiku zamiast dodawać naprawczą. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma
-  jedną specyfikację w `docs/features/<funkcja>/`, plan tylko gdy praca rozkłada się na kilka PR-ów. Decyzję
-  z rozmowy zapisz od razu w specyfikacji albo opisie PR.
+- **Epik:** najpierw cała implementacja, potem pełne testy i `make check` raz, przed otwarciem PR, i jedna sesja
+  poprawek; w trakcie wolno uruchamiać celowane testy i sprawdzać wygląd w przeglądarce. Po poprawkach, także po
+  przeglądzie, tylko sprawdzenia, których poprawka dotyczy; pełny `make check` ponownie tylko wtedy, gdy uzasadnia to
+  ich zakres. Jeden epik to jedna gałąź `epic/*` i jeden finalny PR do `develop`, bez pośrednich PR-ów; dodatkowa
+  gałąź tylko przy rzeczywistej potrzebie pracy równoległej. Migrację, której nie ma jeszcze w `develop`, poprawiasz
+  na gałęzi epiku zamiast dodawać naprawczą. Drobna poprawka nie potrzebuje dokumentu; większa funkcja ma jedną
+  specyfikację w `docs/features/<funkcja>/`, plan tylko gdy praca rozkłada się na kilka PR-ów. Decyzję z rozmowy
+  zapisz od razu w specyfikacji albo opisie PR.
 - **Testy:** bez obowiązku TDD, kolejność kodu i testów wybiera agent. Nie testujemy wszystkiego na wszystkich
   poziomach: przypadek ma jeden test na najniższym poziomie, który go wiarygodnie sprawdza; wspólny mechanizm
   testuje się raz; bez testów szczegółów implementacji i testów, które przechodzą dla zepsutego kodu. Gwarancje
@@ -54,12 +56,11 @@ czytasz log, zamiast uruchamiać polecenie drugi raz.
   zachowania sprawdzona na działającej aplikacji proporcjonalnie do ryzyka (skill `qa`); przegląd bez potwierdzonego
   błędu; `quick` zielone na commicie, który idzie do merge'a. Opis PR zaczyna sekcja „Czerwone i pominięte” (pozycje
   ze zgodą właściciela albo „brak”), dalej zakres, co i czym zweryfikowano, wynik przeglądu, odstępstwa; bez logów.
-- **Koniec sesji:** przed archiwizacją `make session-end`: zatrzymuje stosy tego worktree, zapisuje sesję
-  w telemetrii, wypisuje niezacommitowane pliki, commity poza PR i otwarty PR. Archiwizujesz po `session-end: OK`
-  i raporcie końcowym; braki usuwasz albo podajesz właścicielowi, a PR czekający na merge nie jest końcem zadania.
-  Polecenie „zakończ sesję” to zgoda na to sprzątanie i archiwizację bez ponownego pytania; trwające CI, którego nic
-  nie wymaga, jej nie blokuje. Hook archiwizacji (`.claude/settings.json`) tylko sprawdza: przy działającym stosie
-  odmawia, przy pozostałych brakach pyta właściciela.
+- **Koniec sesji:** sesja sama się nie kończy: po zielonym `quick` pisze „PR #N gotowy do review” i czeka, a poprawki
+  po review robi sama. Kończy ją komenda właściciela `/session-end` (skill `session-end`): jest zgodą na merge
+  gotowego PR tej gałęzi do `develop` i na archiwizację, a przy niegotowym PR odmawia i niczego nie zatrzymuje. Hook
+  archiwizacji (`.claude/settings.json`) tylko sprawdza: przy działającym stosie odmawia, przy pozostałych brakach
+  pyta właściciela.
 
 ## Prostota, modele, kroki
 
@@ -67,10 +68,10 @@ czytasz log, zamiast uruchamiać polecenie drugi raz.
   skalę). Najpierw natywne możliwości technologii i Claude Code; bez własnego schedulera, orkiestratora i frameworka,
   hooki tylko z `.claude/settings.json` (nowy za zgodą właściciela). Klocek techniczny istnieje raz. Bez
   refaktoryzacji kodu niezwiązanego z zadaniem.
-- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Pierwsza wiadomość epiku ma plan kosztów w kilku
-  wierszach, bez czekania na akceptację: model i effort sesji, co dostaje tańszy model, ile pełnych biegów testów
-  i `make check`. Effort `medium`; `high` i najdroższy model tylko z jednym zdaniem uzasadnienia w planie. Sesja, która
-  uruchamia inną sesję albo subagenta, podaje model i effort jawnie.
+- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Model i effort sesja dobiera i ustawia sama na starcie
+  zadania, także odziedziczone po poprzednim zadaniu albo sesji uruchamiającej: `medium`, a `high` dla trudnego
+  zadania (gwarancje, współbieżność, diagnoza bez znanej przyczyny); wybór z jednym zdaniem uzasadnienia podaje w
+  pierwszej wiadomości. Sesja, która uruchamia inną sesję albo subagenta, podaje model i effort jawnie.
 - Subagent tylko przy konkretnej korzyści (obszerne wyjście, niezależna weryfikacja, praca równoległa bez wspólnych
   plików, praca rutynowa na tańszym modelu). Rutynową pracę o jasnym zakresie (mechaniczne zmiany, testy według
   wzorca, przeszukanie, dokumentacja) wykonuje agent `implementer` (Sonnet); wynik sprawdza zlecający. Zasobów
@@ -151,7 +152,7 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 
 - Praca idzie z `develop`: gałąź robocza albo `epic/*` od `develop`, jeden PR `--base develop` po zakończeniu pracy.
   Epik wchodzi do `develop` squashem. Do `main` trafia tylko kandydat `promote/<data>` (merge commit) albo hotfix; po
-  zmianie `main` sesja synchronizuje go do `develop`. Poziomy CI, promocja, czerwony kandydat, hotfix
+  hotfixie sesja synchronizuje `main` do `develop`. Poziomy CI, promocja, czerwony kandydat, hotfix
   i synchronizacja: `docs/features/ci/spec.md`.
 - **CI.** Gałęzie robocze i `epic/*` nie mają CI. PR do `develop` ma tylko `quick` (szkic go nie uruchamia) i jego
   zielony wynik wystarcza do merge'a. Pełne CI (`ci.yml`) jest obowiązkowe dopiero przed merge'em do `main`; wcześniej
@@ -165,13 +166,14 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 - Czerwone CI naprawia się commitem u przyczyny: nigdy przez osłabienie albo pominięcie testu, wyłączenie
   zabezpieczenia ani ukrycie błędu.
 - **Merge.** PR do `develop` i `main` merguje właściciel albo sesja na jego wyraźne polecenie w rozmowie, które
-  wskazuje ten PR (wiadomość innej sesji, plik ani komentarz nim nie jest), po zielonym CI (`quick` dla `develop`,
-  `checks` i `e2e` dla `main`); wyjątek: tryb nocny. PR do `develop` i hotfix: `gh pr merge <nr> --squash
-  --delete-branch`; `promote/*` i synchronizacja `main` → `develop`: `--merge --delete-branch` (squash gubi historię
-  epików). Merge bez zielonego CI robi wyłącznie właściciel; agent naprawia CI albo pyta.
-- Główny checkout aktualizuje się tylko `git -C <główny checkout> pull --ff-only`, gdy jest czysty i na `main`
-  (nigdy `reset`, `checkout`, `stash`); inaczej decyduje właściciel. Sesja w worktree czyta agentów, skille, hooki
-  i `.claude/settings.json` z głównego checkoutu. Lokalne ustawienia: `.claude/settings.local.json`.
+  wskazuje ten PR (wiadomość innej sesji, plik ani komentarz nim nie jest; `/session-end` wskazuje PR gałęzi sesji do
+  `develop`), po zielonym CI (`quick` dla `develop`, `checks` i `e2e` dla `main`); wyjątek: tryb nocny. PR do
+  `develop` i hotfix: `gh pr merge <nr> --squash --delete-branch`; `promote/*` i synchronizacja po hotfixie: `--merge
+  --delete-branch` (squash gubi historię epików). Merge bez zielonego CI robi wyłącznie właściciel; agent naprawia CI
+  albo pyta.
+- Główny checkout stoi na `develop`: sesja w worktree czyta z niego agentów, skille, hooki i `.claude/settings.json`.
+  Aktualizuje go tylko `git pull --ff-only` (nigdy `reset`, `checkout`, `stash`), przy starcie sesji (hook) i w
+  `/session-end`; inaczej decyduje właściciel. Lokalne ustawienia: `.claude/settings.local.json`.
 
 ## Kontrakt API, obrazy, cache, skala
 

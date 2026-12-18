@@ -37,7 +37,7 @@ zmiana trafi do `main` albo na serwer.
 |---|---|---|---|
 | robocze, `epic/*` | commity i pushe (bez PR-ów do `epic/*`) | dowolna | brak |
 | `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick` (gałąź nie musi być aktualna względem `develop`) |
-| `promote/<data>` | nic: wskazuje commit `develop` | | |
+| `promote/<data>` | nic: commit `develop` z domergowanym czubkiem `main` (D1) | | |
 | `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
 
 Rulesety są w `tools/rulesets/` (test struktury: `test_rulesets.py`); na GitHubie zakłada i zmienia je wyłącznie
@@ -45,9 +45,9 @@ właściciel (`docs/features/agent-security/spec.md`, R8).
 
 ## Decyzje
 
-**D1. Kandydat do `main` jest zamrożonym commitem `develop`.** Gałąź `promote/<data>` powstaje poleceniem
-`git push origin origin/develop:refs/heads/promote/<data>` i nikt do niej nie commituje. `develop` przyjmuje w tym
-czasie kolejne zmiany i nie unieważnia trwającej weryfikacji. Poprawka regresji trafia zawsze do `develop`, po niej
+**D1. Kandydat do `main` jest zamrożonym commitem `develop`.** Gałąź `promote/<data>` to commit `develop`
+z domergowanym czubkiem `main` (sekcja „Promocja”): jej drzewo jest drzewem tego commita `develop` i nikt do niej nie
+commituje. `develop` przyjmuje w tym czasie kolejne zmiany i nie unieważnia trwającej weryfikacji. Poprawka regresji trafia zawsze do `develop`, po niej
 powstaje nowy kandydat. Odrzucone: poprawki na kandydacie (wymagają synchronizacji wstecz).
 
 **D2. Historia epików zostaje na `main`.** Epik wchodzi do `develop` squashem (jeden commit na epik), kandydat wchodzi
@@ -81,10 +81,12 @@ mogą razem zepsuć gałąź; wyjdzie to w `quick` następnego PR-a (biegnie na 
 w pełnym CI kandydata, a naprawa idzie zwykłym PR-em („Zepsuty `develop`”). Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
 kandydata (hotfix, wcześniejsza promocja) unieważnienie weryfikacji: PR nie da się zmergować, dopóki jego głowa nie
 zawiera czubka `main`, a wynik pełnego CI dotyczy połączenia głowy z `main`, więc po zmianie bazy jest nieaktualny.
-Kandydat jest zamrożony i nie przyjmuje merge commitu z `main` (D1), więc kandydat zawiera czubek `main` tylko wtedy,
-gdy `develop` go zawiera. Stąd synchronizacja `main` → `develop` po każdej promocji i hotfixie oraz sprawdzenie
-przed utworzeniem kandydata (sekcje „Promocja” i „Hotfix i synchronizacja”). Zmiana `main` w trakcie weryfikacji:
-synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Odrzucone: wymóg aktualności na
+Kandydat spełnia wymóg sam: przy tworzeniu dostaje merge commit z czubkiem `main` (D1). Po promocji ten merge nie
+wnosi treści, bo drzewo `main` jest drzewem wcześniejszego commita `develop`, więc promocja nie wymaga PR-a
+synchronizacji do `develop`. Treść spoza `develop` wnosi do `main` tylko hotfix: po nim synchronizacja (sekcja „Hotfix
+i synchronizacja”), a utworzenie kandydata sprawdza, że jej nie brakuje. Zmiana `main` w trakcie weryfikacji: nowy
+kandydat, nowe pełne CI. Odrzucone: PR synchronizacji po każdej promocji (pusty PR i jedno czekanie na `quick` na
+promocję), wymóg aktualności na
 `develop` (każdy merge innego PR-a wymagał aktualizacji gałęzi i ponownego `quick`).
 
 **D7. Gałąź domyślna zostaje `main`.** Push do niej uruchamia `deploy.yml`, a słowa `Closes #N`
@@ -101,17 +103,29 @@ Wykonuje ją zwykła sesja na polecenie właściciela albo sesja w trybie nocnym
 w kroku 4 merguje sama; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
 diagnoza.
 
-1. `git fetch origin`, potem sprawdzenie, że `develop` zawiera czubek `main`:
-   `git merge-base --is-ancestor origin/main origin/develop`. Gdy nie (po poprzedniej promocji albo hotfixie bez
-   synchronizacji): najpierw synchronizacja (niżej), bo PR kandydata, który nie zawiera czubka `main`, nie da się
-   zmergować (D6).
-2. `git push origin origin/develop:refs/heads/promote/<data>`, potem `gh pr create --base main --head promote/<data>`.
+1. Kandydat, w czystym drzewie roboczym:
+
+   ```bash
+   git fetch origin
+   git switch --detach origin/develop
+   git merge --no-ff origin/main -m "Merge main into promote/<data>" \
+     && git diff --quiet origin/develop HEAD \
+     && git push origin HEAD:refs/heads/promote/<data>
+   ```
+
+   Merge daje kandydatowi czubek `main` (D6); gdy `develop` już go zawiera, nic nie dodaje. Kandydat jest wypychany
+   tylko po udanym merge'u i przy drzewie równym `develop`. Konflikt albo różnica drzew (`git diff` kończy się kodem
+   1) znaczy, że `main` ma hotfix, którego nie ma w `develop`: po konflikcie `git merge --abort`, najpierw
+   synchronizacja (niżej). Na koniec `git switch -`.
+2. `gh pr create --base main --head promote/<data>`.
 3. Pełne CI na PR; sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>`. Jeśli w tym czasie zmieni się `main`,
-   weryfikacja jest nieaktualna: sesja zamyka PR, synchronizuje `main` do `develop` i tworzy nowego kandydata.
+   weryfikacja jest nieaktualna: sesja zamyka PR i tworzy nowego kandydata.
 4. Zielone: powiadomienie „gotowe do merge'a”. Na polecenie właściciela wskazujące PR:
    `gh pr merge <nr> --merge --delete-branch`.
 5. Push na `main` uruchamia wdrożenie (`docs/features/deploy/spec.md`); sesja czeka na jego wynik.
-6. Synchronizacja `main` → `develop` (niżej), żeby następny kandydat zawierał merge commit tej promocji.
+
+Merge commity promocji zostają tylko w historii `main`, więc GitHub pokazuje `develop` jako gałąź „za `main`”: to nie
+jest brak synchronizacji, dopóki `git diff --quiet origin/main <commit develop kandydata>` kończy się kodem 0.
 
 ## Czerwony kandydat
 
@@ -129,8 +143,8 @@ Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu ka
 
 ## Hotfix i synchronizacja
 
-Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
-PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
+Po hotfixie `develop` dostaje czubek `main`, bo hotfix wnosi treść, której `develop` nie ma; promocja synchronizacji
+nie wymaga (D6). PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
 merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
 Głową PR do `develop` jest gałąź `sync/<data>`, nie `main`: konflikty rozwiązuje się na niej, a merge z `--delete-branch`
 usuwa gałąź głowy.
@@ -143,12 +157,11 @@ git push -u origin sync/<data>
 gh pr create --base develop --head sync/<data> --title "chore: sync main into develop"
 ```
 
-PR dostaje `quick` (drzewo jest drzewem `develop` albo `develop` z hotfixem) i wchodzi merge commitem, na polecenie
+PR dostaje `quick` (drzewo jest drzewem `develop` z hotfixem) i wchodzi merge commitem, na polecenie
 właściciela jak każdy merge.
 
 - Hotfix: gałąź z `main`, PR do `main` z pełnym CI, squash (awaryjnie merge z bypassem użytkownika). Zaraz potem
   synchronizacja. Trwający kandydat jest po hotfixie nieaktualny (D6): nowy kandydat po synchronizacji.
-- Po promocji synchronizacja nie wnosi treści, tylko merge commit promocji do historii `develop`.
 - Zepsuty `develop`: revert ostatniej zmiany przez PR, naprawa w gałęzi autora.
 
 ## Czasy i raport
@@ -186,6 +199,8 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 Potwierdzone na prawdziwych przebiegach: `quick` nie robi nic na szkicu (job `draft (no CI)`) i biegnie po `gh pr ready`;
 PR do `develop` ma wynik `quick`.
 
-Czeka na pierwszą promocję (kandydat `promote/<data>` → `main` merge commitem):
+Czeka na pierwszą promocję kandydatem z domergowanym `main`:
 
-- próba czerwonego kandydata na gałęzi testowej (PR zamknięty bez merge'a) i synchronizacja `main` → `develop`.
+- PR takiego kandydata spełnia wymóg aktualności względem `main` bez synchronizacji (kolejność commitów i równość
+  drzew sprawdzone na lokalnej kopii historii: trzy promocje z rzędu, hotfix bez synchronizacji, hotfix w konflikcie);
+- próba czerwonego kandydata na gałęzi testowej (PR zamknięty bez merge'a).
