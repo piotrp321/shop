@@ -131,7 +131,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     które utknęło na złym planie, albo sesja pozostawiona w transakcji; krok generatora danych dłuższy niż godzina też go
     odpala;
   - `PostgresExporterDown` (`warning`, grupa `shop-cluster`): przez 15 min eksporter Postgresa w Alloy nie ma połączenia
-    z bazą (`pg_up` równe 0 albo brak serii `pg_up{job="shop/postgres"}`), choć pod `postgres` jest gotowy i metryki
+    z bazą (`pg_up` równe 0 albo brak serii `pg_up{job="integrations/postgres"}`), choć pod `postgres` jest gotowy i metryki
     klastra docierają. Bez niego `PostgresTransactionTooLong` milczałby po cichu, a baza, która odrzuca nowe połączenia
     (wszystkie zajęte, zła rola), nie wywoła `WorkloadNotReady` (próba gotowości `pg_isready` nie otwiera połączenia).
     Niegotowy Postgres zgłasza `WorkloadNotReady`, cichy klaster `ClusterSilent`;
