@@ -731,6 +731,9 @@ make -C infra/k8s generate PROFILE=medium
 
 - `PROFILE` to `seed` albo dowolny profil z `profiles.yaml` (`small`, `medium`, `server`, `full`); nieznany profil kończy się kodem 2
   z listą profili z pliku. Sklep nie musi być zamknięty.
+- Postęp na żywo (Job, kroki, przebudowa indeksu, `worker-indexing`, węzeł; co 30 s do Ctrl-C): `make -C infra/k8s generate-progress`.
+- Dla profilu innego niż `seed` cel skaluje `worker-indexing` do `workers.indexing.rebuildReplicas` na czas Joba (reindeks na końcu
+  generatora) i przywraca `replicas` po jego końcu.
 - Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset, i wolne
   miejsce węzłów. Zmienna dodatkowa: `GENERATE_POLL` 30 s.
 - Przebieg: sprawdzenia bez zmian (CronJob `demo-data` zawieszony, profil, brak aktywnego Joba `demo-data-run` — stała
