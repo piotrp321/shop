@@ -92,7 +92,9 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
   (`PurgeAllStorefrontCacheCommand`). Krok indeksowania generatora (`catalog:reindex --async --wait`,
   `docs/features/async-indexing/spec.md`) zapisuje paczki przez `worker-indexing`: bez jego gotowej repliki `--wait` kończy się
   błędem po braku postępu, a krok i Job razem z nim. Dlatego `generate` nie skaluje `api`, `worker`
-  ani `worker-indexing` do zera.
+  ani `worker-indexing` do zera, a dla profilu innego niż `seed` ustawia `worker-indexing` na `workers.indexing.rebuildReplicas`
+  (wartość z CronJoba `reindex`, jak `make reindex`) na czas Joba i przywraca `replicas` po jego końcu albo błędzie; po sygnale
+  (Ctrl-C) repliki zostają, bo Job biegnie dalej, a komunikat podaje komendę powrotu.
 - **Z5. Przebudowa indeksu sprząta po przerwanej.** `catalog:reindex` usuwa indeksy bez aliasu przed budową nowego
   (`ElasticsearchSearchIndexMaintenance`), więc przerwany przebieg nie zostawia trwale zajętego miejsca.
 - **Z6. `initialize` nie rusza wygenerowanych danych.** Przy niepustych produktach, cenach i stanach kończy się bez

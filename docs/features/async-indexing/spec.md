@@ -188,15 +188,15 @@ IndexDocuments {
 - Worker `worker-indexing` z tego samego obrazu (compose i chart): `messenger:consume indexing --time-limit=86400
   --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu i między przebudowami to
   `workers.indexing.replicas` chartu (prod 2). Job `make -C infra/k8s reindex` skaluje Deployment na czas pełnej przebudowy:
-  kontener init `indexing-scale-up` ustawia `workers.indexing.rebuildReplicas` (prod 12, najwyżej `maxReplicas`), a natywny
+  kontener init `indexing-scale-up` ustawia `workers.indexing.rebuildReplicas` (prod 24, najwyżej `maxReplicas`), a natywny
   sidecar `indexing-scale-back`, uruchomiony przed nim, w `preStop` przywraca `workers.indexing.replicas`, gdy pod Joba kończy
   się w dowolny sposób (przebieg udany albo nieudany, `activeDeadlineSeconds`, usunięty Job). Tylko te dwa kontenery mają
   token konta `shop-indexing-scale`, które może czytać i skalować wyłącznie `worker-indexing`. Utrata węzła w trakcie
   przebudowy zostawia repliki przebudowy: wracają do `workers.indexing.replicas` po ręcznym `kubectl -n shop scale
   deployment worker-indexing --replicas=<n>` albo następnej synchronizacji `shop` w Argo CD (`selfHeal` jest wyłączony,
   więc ręczna zmiana liczby replik trwa do synchronizacji). Decyzja właściciela z 2026-12-07: 2 repliki na co
-  dzień, domyślnie 12 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
-  natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 12 replik we wszystkich scenariuszach poza
+  dzień, domyślnie 24 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
+  natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 24 replik we wszystkich scenariuszach poza
   wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane i nie jest wspierane
   (przed `make reindex` czeka się z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
   z chwili wdrożenia chartu bez warunku, a początek `rebuildReplicas` także wtedy, gdy replik było więcej; `make reindex`
@@ -602,7 +602,7 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
   - Lokalnie przy 1 mln dwa procesy dają 1,8×, a cztery 2,3× tempa jednego.
   - Przebudowa asynchroniczna na worf.pl przy 4 replikach: `docs/reports/async-indexing-server-2026-11-29.md`
     (bez porównania 1 i 2 replik). Prod ma 2 repliki `worker-indexing`, a Job przebudowy podnosi je do
-    `workers.indexing.rebuildReplicas` 12 (`infra/k8s/environments/prod/values.yaml`).
+    `workers.indexing.rebuildReplicas` 24 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję wariantów i produkt obsługuje się nadal po jednej wiadomości (para handlerów

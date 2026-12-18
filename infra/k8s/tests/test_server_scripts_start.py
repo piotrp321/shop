@@ -14,6 +14,7 @@ CASES = {
     "open.sh": [],
     "close.sh": [],
     "generate.sh": [],
+    "generate-progress.sh": [],
     "reindex.sh": [],
     "profiler.sh": ["on"],
     "otp-reset.sh": ["admin"],
