@@ -33,9 +33,11 @@ final readonly class GetProductOffersHandler
     }
 
     /**
-     * The variants of all the products with one call to Catalog, then their prices and their stock with one call to
-     * each of Pricing and Inventory (none without variants). No lock: the offers are a read for the list, an addition
-     * to the cart checks again. One offer per requested product, in the order of the request, a repeated id once.
+     * The variants of the products from Catalog, then their prices and their stock from Pricing and Inventory (none
+     * without variants), each in as few calls as the limits of the ports allow: a page of the store is one call to
+     * each, a batch of the search index one call to Catalog per ProductCatalog::MAX_PRODUCTS products and one to each
+     * of the others per 4800 variants. No lock: the offers are a read for the list, an addition to the cart checks
+     * again. One offer per requested product, in the order of the request, a repeated id once.
      *
      * @return list<ProductOfferView>
      *
@@ -44,7 +46,7 @@ final readonly class GetProductOffersHandler
     public function __invoke(GetProductOffers $query): array
     {
         $count = \count($query->productIds);
-        if ($count < 1 || $count > GetProductOffers::MAX_PRODUCTS) {
+        if ($count < 1 || $count > GetProductOffers::MAX_BATCH_PRODUCTS) {
             throw InvalidProductOffersQuery::productCountOutOfRange();
         }
 
@@ -60,20 +62,24 @@ final readonly class GetProductOffersHandler
 
         $byProduct = [];
         $variantIds = [];
-        foreach ($this->catalog->variantsOf(array_values($ids), $query->includeDrafts) as $list) {
-            $byProduct[$list->productId->toString()] = $list;
-            foreach ($list->variants as $variant) {
-                $variantIds[] = $variant->variantId;
+        foreach (array_chunk(array_values($ids), ProductCatalog::MAX_PRODUCTS) as $chunk) {
+            foreach ($this->catalog->variantsOf($chunk, $query->includeDrafts) as $list) {
+                $byProduct[$list->productId->toString()] = $list;
+                foreach ($list->variants as $variant) {
+                    $variantIds[] = $variant->variantId;
+                }
             }
         }
 
         $prices = [];
-        $stock = [];
-        if ([] !== $variantIds) {
-            foreach ($this->prices->current($variantIds, $query->withLowestPriorPrice) as $price) {
+        foreach (array_chunk($variantIds, CartPrices::MAX_PRICED_VARIANTS) as $chunk) {
+            foreach ($this->prices->current($chunk, $query->withLowestPriorPrice) as $price) {
                 $prices[$price->variantId->toString()] = $price;
             }
-            foreach ($this->stock->of($variantIds) as $one) {
+        }
+        $stock = [];
+        foreach (array_chunk($variantIds, StockAvailability::MAX_STOCKED_VARIANTS) as $chunk) {
+            foreach ($this->stock->of($chunk) as $one) {
                 $stock[$one->variantId->toString()] = $one;
             }
         }

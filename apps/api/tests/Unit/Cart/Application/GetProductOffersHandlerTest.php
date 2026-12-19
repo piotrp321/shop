@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Cart\Application;
 
+use App\Cart\Application\Port\CartPrices;
+use App\Cart\Application\Port\ProductCatalog;
+use App\Cart\Application\Port\StockAvailability;
 use App\Cart\Application\Query\GetProductOffers;
 use App\Cart\Application\Query\GetProductOffersHandler;
 use App\Cart\Application\Query\InvalidProductOffersQuery;
@@ -17,8 +20,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The offers of the products of a page of the list: the variants from Catalog, their prices from Pricing and their
- * stock from Inventory, one call of each port for all the products; the "from" price and the level of a product come
- * from its purchasable variants only.
+ * stock from Inventory, one call of each port for all the products of a page and as few as the limits of the ports
+ * allow for a batch of the search index; the "from" price and the level of a product come from its purchasable
+ * variants only.
  */
 final class GetProductOffersHandlerTest extends TestCase
 {
@@ -179,7 +183,7 @@ final class GetProductOffersHandlerTest extends TestCase
     public static function invalidQueries(): iterable
     {
         yield 'no id' => [[]];
-        yield '49 ids' => [array_map(static fn (int $n): string => \sprintf('c0ffee00-0000-4000-8000-%012d', $n), range(1, 49))];
+        yield 'one id over the limit' => [self::productIds(GetProductOffers::MAX_BATCH_PRODUCTS + 1)];
         yield 'not a uuid' => [[self::SHOES, 'abc']];
     }
 
@@ -197,9 +201,38 @@ final class GetProductOffersHandlerTest extends TestCase
         self::assertSame([], $this->products->variantsOfCalls());
     }
 
-    public function test48IdsAreAllowed(): void
+    public function testTheLimitIsAllowed(): void
     {
-        self::assertCount(48, $this->offers(array_map(static fn (int $n): string => \sprintf('c0ffee00-0000-4000-8000-%012d', $n), range(1, 48))));
+        self::assertCount(GetProductOffers::MAX_BATCH_PRODUCTS, $this->offers(self::productIds(GetProductOffers::MAX_BATCH_PRODUCTS)));
+    }
+
+    public function testABatchIsReadInCallsWithinTheLimitsOfThePorts(): void
+    {
+        // 101 products, 50 variants each: two calls to Catalog (100 + 1 products), two to Pricing and Inventory
+        // (4800 + 250 variants), every offer in the order of the request.
+        $products = new InMemoryProducts();
+        $productIds = self::productIds(ProductCatalog::MAX_PRODUCTS + 1);
+        foreach ($productIds as $p => $productId) {
+            for ($v = 0; $v < 50; ++$v) {
+                $products->variant(\sprintf('0192f0c4-7c1a-7c4e-9a6e-%06d%06d', $p, $v), productId: $productId);
+            }
+        }
+
+        $offers = new GetProductOffersHandler($products, $products, $products)(new GetProductOffers($productIds, false));
+
+        self::assertSame($productIds, array_map(static fn (ProductOfferView $offer): string => $offer->productId, $offers));
+        self::assertSame([1000, 1000], [$offers[0]->fromGross, $offers[100]->fromGross]);
+        self::assertSame([ProductCatalog::MAX_PRODUCTS, 1], array_map(\count(...), $products->variantsOfCalls()));
+        self::assertSame([CartPrices::MAX_PRICED_VARIANTS, 250], array_map(\count(...), $products->calls()['current']));
+        self::assertSame([StockAvailability::MAX_STOCKED_VARIANTS, 250], array_map(\count(...), $products->calls()['of']));
+    }
+
+    /**
+     * @return list<string> $count distinct product ids
+     */
+    private static function productIds(int $count): array
+    {
+        return array_map(static fn (int $n): string => \sprintf('c0ffee00-0000-4000-8000-%012d', $n), range(1, $count));
     }
 
     /**
