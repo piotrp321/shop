@@ -29,9 +29,14 @@ interface WarehouseDirectory
     public function find(WarehouseId $id): ?WarehouseSummary;
 
     /**
-     * @return list<VariantWarehouseStock> the warehouses the variant has a row in, by priority, then by code
+     * The warehouses of many variants in one read.
+     *
+     * @param list<VariantId> $variantIds
+     *
+     * @return array<string, list<VariantWarehouseStock>> by variant id, the warehouses the variant has a row in, by
+     *                                                    priority, then by code; a variant without a row is absent
      */
-    public function stockOf(VariantId $variantId): array;
+    public function stockOf(array $variantIds): array;
 
     /**
      * The units of many variants in their warehouses in one read, for a batch of a CSV import or export.

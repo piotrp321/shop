@@ -34,7 +34,7 @@ final class StubWarehouseDirectory implements WarehouseDirectory
         return \in_array($id->toString(), $this->warehouseIds, true) ? new WarehouseSummary($id->toString(), 'WH', 'Magazyn', 1, null, null, null, null, null, null, 1) : null;
     }
 
-    public function stockOf(VariantId $variantId): array
+    public function stockOf(array $variantIds): array
     {
         return [];
     }

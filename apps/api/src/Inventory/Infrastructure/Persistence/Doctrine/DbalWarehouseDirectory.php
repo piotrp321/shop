@@ -47,21 +47,26 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
     }
 
     /**
-     * The rows of the variant by the primary key (variant_id first), each joined to its warehouse by its key.
+     * One read of the rows of the variants by the primary key (variant_id first), each joined to its warehouse by its key.
      */
-    public function stockOf(VariantId $variantId): array
+    public function stockOf(array $variantIds): array
     {
+        if ([] === $variantIds) {
+            return [];
+        }
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT w.id, w.code, w.name, s.physical FROM inventory_warehouse_stock s JOIN inventory_warehouse w ON w.id = s.warehouse_id
-             WHERE s.variant_id = :variant ORDER BY w.priority, w.code',
-            ['variant' => $variantId->toString()],
+            'SELECT s.variant_id, w.id, w.code, w.name, s.physical FROM inventory_warehouse_stock s JOIN inventory_warehouse w ON w.id = s.warehouse_id
+             WHERE s.variant_id = ANY(CAST(:ids AS uuid[])) ORDER BY s.variant_id, w.priority, w.code',
+            ['ids' => '{'.implode(',', array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)).'}'],
         );
 
-        return array_map(static function (array $row): VariantWarehouseStock {
-            \assert(\is_string($row['id']) && \is_string($row['code']) && \is_string($row['name']) && \is_int($row['physical']));
+        $stock = [];
+        foreach ($rows as $row) {
+            \assert(\is_string($row['variant_id']) && \is_string($row['id']) && \is_string($row['code']) && \is_string($row['name']) && \is_int($row['physical']));
+            $stock[$row['variant_id']][] = new VariantWarehouseStock(new WarehouseRef($row['id'], $row['code'], $row['name']), $row['physical']);
+        }
 
-            return new VariantWarehouseStock(new WarehouseRef($row['id'], $row['code'], $row['name']), $row['physical']);
-        }, $rows);
+        return $stock;
     }
 
     /**
