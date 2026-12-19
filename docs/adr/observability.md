@@ -114,6 +114,13 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   na żądanie w oknie pomiarowym (SPX i Symfony Profiler w `api-profiler`, inspektor Node, lokalnie SPX w CLI), a na
   serwerze patrzy się na metryki (p95/p99 API z kubełków Caddy, pętla zdarzeń i GC Node, Varnish) i trace'y Sentry
   włączane na czas diagnozy.
+- **Błędy i alerty jako zgłoszenia: kolektor autofix** (`docs/features/observability-autofix/spec.md`). Workflow
+  `autofix.yml` co 30 minut czyta nierozwiązane błędy Sentry środowiska `demo` i aktywne alerty reguł repozytorium
+  z Grafany (tokeny tylko do odczytu, a Sentry także do rozwiązywania błędów i zakładania wydań) i zakłada z nich issues;
+  potwierdzony błąd API dostaje sesję naprawczą Claude Code. Błąd jest rozwiązywany w Sentry dopiero, gdy wdrożone
+  wydanie zawiera commit poprawki i błąd nie wystąpił na żadnym wydaniu z poprawką. Integracja Sentry z GitHubem
+  (`Fixes <ID>`) i Sentry Seer odpadają: wymagają instalacji integracji i wiązania commitów z wydaniami, a kolektor zna
+  parę błąd–commit wprost. Powiadomienia e-mail z Grafany działają niezależnie.
 
 ## Konsekwencje
 

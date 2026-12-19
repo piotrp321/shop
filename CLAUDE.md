@@ -147,6 +147,9 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   autora bez prawa zapisu wyłącznie numer, autor i link. Model zagrożeń: `docs/adr/agent-security.md`. Auto-fix
   aplikacji, `/ship` i `/steward` nie są używane: dostarczają komentarze z PR z pominięciem tej bramki.
 - Backlog: GitHub Issues, kolejność na tablicy „Backlog sklepu” (etykiety: `docs/adr/agentic-software-house.md`).
+- Issues z etykietą `autofix` zakłada kolektor (`docs/features/observability-autofix/spec.md`). Sesja naprawcza
+  w chmurze działa wyłącznie według skilla `autofix`: kończy na PR do `develop` albo diagnozie z `needs-info`, nie
+  merguje i nie dotyka serwera (także nocą), a jej PR nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`.
 
 ## Gałęzie, CI, merge
 

@@ -5,7 +5,7 @@ a błąd API potwierdzony w logach dostaje sesję Claude Code w chmurze, która 
 `develop`. Merge zostaje u właściciela. Po wydaniu poprawki błąd jest zamykany w Sentry, a jego powrót otwiera
 zgłoszenie ponownie.
 
-**Stan:** specyfikacja zaakceptowana (2026-12-19); PoC zakończony (sekcja „PoC”), implementacja w toku.
+**Stan:** zaimplementowane; wdrażanie według sekcji „Wdrażanie” (najpierw `AUTOFIX_MODE=issues`).
 
 ## Decyzje właściciela (2026-12-19)
 
@@ -171,7 +171,8 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
 - **Sekrety:** `SENTRY_AUTOFIX_TOKEN` (integracja wewnętrzna Sentry `shop-autofix`: Issue & Event zapis, Release zapis,
   Project odczyt), `GRAFANA_AUTOFIX_TOKEN` (konto serwisowe Viewer)
   i `AUTOFIX_ROUTINE_TOKEN` są sekretami środowiska `autofix` z polityką „tylko `main`” (R5; wpis
-  w `MAIN_ONLY_ENVIRONMENTS` i w runbooku). Sesja naprawcza nie ma dostępu do Sentry ani Grafany, a jej środowisko
+  w `MAIN_ONLY_ENVIRONMENTS` i w runbooku); adres wyzwalacza jest zmienną `AUTOFIX_ROUTINE_URL` tego środowiska
+  (kolektor przyjmuje tylko adres wyzwalacza routine w `api.anthropic.com`). Sesja naprawcza nie ma dostępu do Sentry ani Grafany, a jej środowisko
   w chmurze nie ma żadnych własnych sekretów ani konektorów konta (routine domyślnie je dołącza).
   Kolektor nie wypisuje do logu treści ze źródeł.
 - **Tożsamość sesji** w chmurze to konto właściciela (`piotrp321`), które może mergować PR z pominięciem rulesetów

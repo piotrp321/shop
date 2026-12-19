@@ -56,9 +56,14 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
 - Błąd `gh` (sieć, limit API, odpowiedź inna niż `200`/`404`) kończy wywołanie kodem 1 i komunikatem na stderr, bez wyniku
   na stdout; bramka nigdy nie przepuszcza treści, gdy nie zna uprawnień. Błąd wywołania (kod 2) też nie wypisuje wyniku.
 - Interfejs: podkomendy `issues` (`--state`, `--label`, `--limit`, `--json`), `issue <nr>`, `prs` (`--state`, `--base`,
-  `--head`, `--limit`, `--json`), `comments <nr>`, każda z `--repo` (domyślnie `piotrp321/shop`), wynik JSON w jednej linii
-  na stdout; moduł do importu w skryptach Pythona (klasa `Gate`).
-- Miejsca używające bramki: sesja, skille (`qa`, `ui`, `debugging`), agent `verifier`. Bezpośrednie `gh … --json body,title,comments`
+  `--head`, `--limit`, `--json`), `comments <nr>`, `autofix <nr>`, każda z `--repo` (domyślnie `piotrp321/shop`), wynik
+  JSON w jednej linii na stdout; moduł do importu w skryptach Pythona (klasa `Gate`).
+- `autofix <nr>` (sesja naprawcza, `docs/features/observability-autofix/spec.md`) czyta issue przez REST (sesja
+  w chmurze nie ma GraphQL) i przyjmuje tylko issue z etykietą `autofix`, autora `github-actions[bot]` typu `Bot`
+  (kolektor), niebędące PR. Zwraca wyłącznie rekord z bloku maszynowego po ponownej walidacji wzorców
+  (`tools/autofix/record.py`, ścieżki ramek muszą istnieć w checkoucie), numer bieżącej próby i stan (`open`,
+  `needs_info`); bez tytułu, treści, komentarzy i nazw etykiet.
+- Miejsca używające bramki: sesja, skille (`qa`, `ui`, `debugging`, `autofix`), agent `verifier`. Bezpośrednie `gh … --json body,title,comments`
   w miejscach, które podają treść agentom, jest błędem.
 
 ## Operacje produkcyjne (R5)
@@ -68,7 +73,7 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
   nazwie użytkownik usuwa po merge'u (runbook). Zmiana workflowu usuwająca środowisko traci dostęp do `DEPLOY_KEY`.
 - Każdy workflow: każde wyrażenie z kontekstem `secrets` innym niż `secrets.GITHUB_TOKEN` (także `env:` na poziomie
   workflowu, `secrets['X']`, `toJSON(secrets)`, `secrets: inherit` w wywołaniu workflowu wielokrotnego użytku) jest tylko
-  w jobie ze środowiskiem z polityką „tylko `main`” (`production`, `sentry` albo inne, opisane w runbooku);
+  w jobie ze środowiskiem z polityką „tylko `main`” (`production`, `sentry`, `autofix` albo inne, opisane w runbooku);
   na poziomie workflowu i w `secrets: inherit` jest zabronione. Test w `infra/k8s/tests/test_deploy_workflow.py` obejmuje
   wszystkie pliki `.github/workflows/*.yml`, z przypadkami obejścia jako atrapami, które muszą nie przejść. Środowiska
   z polityką „tylko `main`” wymienia stała `MAIN_ONLY_ENVIRONMENTS` testu; kolejny sekret stosuje tę zasadę: środowisko
