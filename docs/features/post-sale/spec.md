@@ -195,7 +195,7 @@ Ekrany według wzorca Paces Minimal (`docs/adr/ui-reference-templates.md`, `docs
 
 Opis zgłoszenia może zawierać dane osobowe: retencja (`PersonalDataRetention`) czyści opis zgłoszeń z `demo = false`
 starszych niż 30 dni od zgłoszenia, w osobnych partiach po częściowym indeksie (`docs/features/privacy/spec.md`, P8).
-Flaga `demo` jest własna zgłoszenia: każde zgłoszenie z API ma `false`, `true` zapisuje tylko generator.
+Flaga `demo` jest własna zgłoszenia: każde zgłoszenie z API ma `false`, `true` zapisuje tylko generator i symulator ruchu demo (`docs/features/demo-traffic/spec.md`, D3).
 
 ## Generator danych demo
 

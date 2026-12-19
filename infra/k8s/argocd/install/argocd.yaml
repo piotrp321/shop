@@ -70,7 +70,7 @@ spec:
         # (resource_customizations/batch/CronJob/health.lua), here in short.
         resource.customizations.health.batch_CronJob: |
           hs = {}
-          local independent = {["order-expiry"] = true, ["sitemap-generate"] = true, ["cart-purge-expired"] = true, ["transfers-purge"] = true}
+          local independent = {["order-expiry"] = true, ["sitemap-generate"] = true, ["cart-purge-expired"] = true, ["transfers-purge"] = true, ["demo-traffic"] = true}
           if obj.metadata.namespace == "shop" and independent[obj.metadata.name] then
             hs.status = "Healthy"
             hs.message = "a scheduled CronJob of the shop: a failed run is reported by an alert (OrderExpiryFailed, CronJobFailed), not by the health"

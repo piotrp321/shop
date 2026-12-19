@@ -115,13 +115,18 @@ class ScheduledCronJobLimitsTest(unittest.TestCase):
         "sitemap-generate": (600, 1, 1800),
         "cart-purge-expired": (600, 1, 1800),
         "transfers-purge": (3600, 1, 1800),
+        # No retry: the next run, 5 minutes later, takes the same due steps.
+        "demo-traffic": (120, 0, 600),
     }
+    # Scheduled only where it is enabled (demoTraffic.enabled: the server).
+    ONLY_IN = {"demo-traffic": ("prod", "prod-noinit")}
 
     def test_every_scheduled_cronjob_has_its_limits(self):
         for case in self.CASES:
             scheduled = {name: cron for name, cron in by_logical(case, "CronJob").items() if not cron["spec"].get("suspend", False)}
-            self.assertEqual(set(self.LIMITS), set(scheduled), case)
-            for name, (start, backoff, deadline) in self.LIMITS.items():
+            expected = {name: limits for name, limits in self.LIMITS.items() if case in self.ONLY_IN.get(name, (case,))}
+            self.assertEqual(set(expected), set(scheduled), case)
+            for name, (start, backoff, deadline) in expected.items():
                 spec = scheduled[name]["spec"]
                 self.assertEqual("Forbid", spec["concurrencyPolicy"], f"{case} {name}")
                 self.assertEqual(start, spec["startingDeadlineSeconds"], f"{case} {name}")

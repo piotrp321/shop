@@ -18,7 +18,8 @@ use App\Pricing\Domain\DiscountCode\ValidityPeriod;
 /**
  * The historical discount codes of the generated orders (spec: "Realizm", "Zamówienia"): a dozen and a half codes
  * named after the season or the campaign of the month they start in and its year (`ZIMA-24`), one after another over the three years before the anchor,
- * each valid for two to six weeks and ended (P8: none is active). Every third code takes an amount off with a minimum
+ * each valid for two to six weeks and ended, but the last one, which runs two to four weeks past the anchor (P8: a code
+ * needs no message at its end, so the shop has a code of its own to use right after the generation). Every third code takes an amount off with a minimum
  * five times higher, the others a percent; every fourth has a usage limit. Combination flags vary (decision R5): every
  * fifth code combines with a cart promotion, every seventh does not combine with a catalog promotion, every sixth does
  * not combine with the free delivery; the others have the defaults. The ids are UUID v5 `code:<n>` from 1. The
@@ -31,8 +32,10 @@ final class DiscountCodePlan
     private const int HISTORY_DAYS = 1_095;
     private const int DAY_SECONDS = 86_400;
     private const int CREATED_BEFORE_DAYS = 7;
-    /** The last code ends this long before the anchor at the latest. */
+    /** Every code but the last ends this long before the anchor at the latest. */
     private const int ENDED_BEFORE_DAYS = 2;
+    /** The last code ends this many days after the anchor. */
+    private const array ACTIVE_AFTER_DAYS = [14, 28];
     private const int COUNT = 14;
     /** The limits of every fourth code; the first is low, so a busy history uses it up. */
     private const array LIMITS = [150, 500, 1_000, 2_000];
@@ -63,7 +66,9 @@ final class DiscountCodePlan
             // The slot of the code: a code starts in the first two thirds of its slot and ends with the slot at the latest.
             $slotStart = $today - (self::HISTORY_DAYS - $index * $slotDays) * self::DAY_SECONDS;
             $startsAt = $slotStart + $prng->int(0, intdiv($slotDays * 2, 3)) * self::DAY_SECONDS;
-            $endsAt = min($startsAt + $days * self::DAY_SECONDS, $today - self::ENDED_BEFORE_DAYS * self::DAY_SECONDS);
+            $endsAt = self::COUNT - 1 === $index
+                ? $today + $prng->int(...self::ACTIVE_AFTER_DAYS) * self::DAY_SECONDS
+                : min($startsAt + $days * self::DAY_SECONDS, $today - self::ENDED_BEFORE_DAYS * self::DAY_SECONDS);
             $period = ValidityPeriod::of(new \DateTimeImmutable('@'.$startsAt), new \DateTimeImmutable('@'.$endsAt));
 
             // Two codes may start in one month of one year: the later one is told apart by a letter.
