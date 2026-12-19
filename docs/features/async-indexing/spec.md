@@ -1017,7 +1017,7 @@ Błąd unieważnienia wycofuje zakończenie, a ponowienie kroku albo paczki powt
 
 **Ponowienia i błędy.** Błąd przejściowy kroku ponawia transport `jobs` (1, 3, 9, 27, 81 s), paczki transport `indexing`;
 potem `failed`. Trwały błąd indeksu (`SearchIndexError`) idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony
-(nie dostaje `finished_at`), a indeks naprawia `catalog:reindex`. Dwie zmiany drzewa naraz to dwa przebiegi z osobnymi
+(nie dostaje `finished_at`); ponowienie paczki z `failed` (`failed-retry`) rozlicza ją i może dokończyć przebieg, a indeks naprawia też `catalog:reindex`. Dwie zmiany drzewa naraz to dwa przebiegi z osobnymi
 wierszami paczek (klucz `(run_id, batch)`), a oba się kończą.
 
 **Przebieg po parametrze** (`parameter_key`: dodanie albo usunięcie filtrowalnego parametru, `docs/features/search-completeness/spec.md`)
