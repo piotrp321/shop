@@ -151,7 +151,7 @@ final class GenerateDemoScriptTest extends TestCase
             fi
             echo "$*" >> "$dir/calls.log"
             # The connection of the holder ends during the categories step.
-            case "$*" in demo-data:categories*) kill "$(cat "$dir/hold.pid")" ;; esac
+            case "$*" in demo-data:categories*) kill "$(cat "$dir/hold.pid")"; while [ -e "/proc/$(cat "$dir/hold.pid")" ] && ! grep -q ') Z' "/proc/$(cat "$dir/hold.pid")/stat" 2>/dev/null; do sleep 0.05; done ;; esac
             SH);
 
         [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);

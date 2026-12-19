@@ -48,7 +48,7 @@ final class SeedDemoScriptTest extends TestCase
                 exec sleep 60
             fi
             [ -s "$dir/hold.pid" ] && kill -0 "$(cat "$dir/hold.pid")" 2>/dev/null || echo "$*" >> "$dir/unheld.log"
-            [ "${FAKE_DROP_LOCK_ON:-}" != "$1" ] || kill "$(cat "$dir/hold.pid")"
+            [ "${FAKE_DROP_LOCK_ON:-}" != "$1" ] || { kill "$(cat "$dir/hold.pid")"; while [ -e "/proc/$(cat "$dir/hold.pid")" ] && ! grep -q ') Z' "/proc/$(cat "$dir/hold.pid")/stat" 2>/dev/null; do sleep 0.05; done; }
             echo "$*" >> "$dir/calls.log"
             if [ "${FAKE_FAIL_ON:-}" = "$1" ]; then
                 echo "boom in $1" >&2
