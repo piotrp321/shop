@@ -1,0 +1,241 @@
+# OBSERVABILITY-AUTOFIX: błędy z Sentry i alerty Grafany jako zgłoszenia i poprawki agenta
+
+**Cel:** błąd aplikacji zgłoszony w Sentry albo alert Grafany staje się zgłoszeniem w GitHubie bez udziału właściciela,
+a błąd API potwierdzony w logach dostaje sesję Claude Code w chmurze, która go odtwarza, naprawia i otwiera PR do
+`develop`. Merge zostaje u właściciela. Po wydaniu poprawki błąd jest zamykany w Sentry, a jego powrót otwiera
+zgłoszenie ponownie.
+
+**Stan:** specyfikacja zaakceptowana (2026-12-19); implementacja zaczyna się po PoC (sekcja „PoC”).
+
+## Decyzje właściciela (2026-12-19)
+
+- W1. Zbieranie robi skrypt bez modelu w GitHub Actions co 30 minut, naprawę sesja Claude Code w chmurze; kolejką jest
+  GitHub Issue.
+- W2. Uruchomienia są idempotentne: wyścig sesji rozstrzyga atomowa rezerwacja gałęzi na początku pracy, wywołanie
+  o nieznanym wyniku nie jest ponawiane na ślepo, a wyzwalacz niesie numer issue i próby, więc sesja nieaktualnej
+  próby kończy bez zmian; limity obejmują każde wywołanie i każdą aktywną sesję (sekcja „Idempotencja”).
+- W3. Nieudaną naprawę właściciel może ponowić ręcznie mimo gałęzi z poprzedniej próby; rozróżniane są sesja aktywna,
+  nieudana próba i istniejący PR.
+- W4. Błąd w Sentry jest zamykany dopiero po wdrożeniu wydania z poprawką i nigdy wtedy, gdy wystąpił już na takim
+  wydaniu, także jeśli później przyszło zdarzenie ze starszego wydania; powiązanie issue z PR jest zapisane (sekcja
+  „Zamykanie i weryfikacja”).
+- W5. Alert Grafany rozpoznaje się po jego fingerprincie; alert krótszy niż odstęp przebiegów kolektora może zostać
+  pominięty i jest to przyjęte.
+- W6. Dane przekazywane agentowi rozszerza się tylko wtedy, gdy rzeczywiste próby pokażą, że obecne nie wystarczają
+  do odtworzenia błędu.
+- W7. Tylko istniejące mechanizmy: bez nowych usług, przekaźników, baz stanu i płatnych planów; bez rozbudowy
+  uprawnień agenta.
+- W8. Implementację poprzedza PoC potwierdzający wykonalność.
+
+## Przepływ
+
+1. **Kolektor** (`.github/workflows/autofix.yml`: `schedule` co 30 minut i `workflow_dispatch`; jeden job w środowisku
+   `autofix`) uruchamia `tools/autofix/collector.py` (Python, biblioteka standardowa, `gh api`). Czyta nierozwiązane
+   błędy Sentry środowiska `demo` z projektów `api`, `store`, `admin` oraz aktywne alerty Grafany.
+2. **Oczyszczenie.** Z każdego źródła kolektor buduje rekord wyłącznie z pól strukturalnych (sekcja „Rekord”); tekst
+   zdarzenia do niego nie trafia.
+3. **Zgłoszenie.** Jedno źródło to jedno issue na zawsze (etykiety `bug`, `agent`, `autofix`), zakładane tokenem
+   `GITHUB_TOKEN`, z rekordem w treści i linkiem do źródła. Kluczem źródła jest identyfikator błędu Sentry albo
+   fingerprint alertu Grafany.
+4. **Kwalifikacja do naprawy automatycznej:** projekt `api`, poziom `error` albo `fatal`, co najmniej 3 zdarzenia
+   w 7 dni, ostatnie zdarzenie na wdrożonym wydaniu, `correlation_id` zdarzenia znaleziony w logach Loki przestrzeni
+   `shop`. Pozostałe zgłoszenia (przeglądarka sklepu i panelu, serwer sklepu, alerty Grafany, błąd niepotwierdzony)
+   czekają na właściciela: uruchamia je `workflow_dispatch` z numerem issue.
+5. **Uruchomienie.** Kolektor zapisuje w issue numer próby i czas wywołania, potem woła wyzwalacz API jednej routine
+   Claude Code („autofix”) z dwiema liczbami: numerem issue i numerem próby.
+6. **Sesja naprawcza** (skill `autofix`) pobiera rekord przez bramkę (`github_trust.py autofix <nr>`), sprawdza, że
+   przekazany numer próby jest bieżącą próbą zapisaną w issue (inaczej kończy bez zmian), i zaczyna od rezerwacji
+   gałęzi `claude/autofix-<nr>-<próba>` (sekcja „Idempotencja”). Dalej: test odtwarzający błąd na
+   najniższym poziomie, poprawka, celowane testy i `check` zmienianej aplikacji, jeden niezależny przegląd, PR
+   `--base develop` (gotowy, więc biegnie `quick`) z `Closes #<nr>` w komunikacie commita, potem czeka na zielony
+   `quick`. Bez odtworzenia nie otwiera PR: zostawia diagnozę w komentarzu i etykietę `needs-info`. Nie merguje, nie
+   promuje i nie dotyka serwera, także w oknie nocnym.
+7. **Właściciel** przegląda i merguje PR jak każdy inny.
+
+## Rekord
+
+Rekord to jedyna postać, w jakiej dane ze źródeł docierają do issue i do agenta. Pola: źródło, identyfikator i krótki
+identyfikator, projekt, poziom, liczba zdarzeń, pierwsze i ostatnie wystąpienie, wydanie, typ wyjątku, do 20 ramek
+stosu z kodu aplikacji (ścieżka, funkcja, linia), `correlation_id`, wynik potwierdzenia w Loki; dla alertu Grafany
+fingerprint, nazwa reguły, etykiety z listy dozwolonych, czas odpalenia i ustąpienia oraz liczba odpaleń. Każde pole
+ma wzorzec (liczba, data, UUID, SHA, zbiór dozwolonych znaków i długość), a ścieżka ramki musi istnieć
+w repozytorium; pole niezgodne jest pomijane. Komunikat wyjątku, breadcrumbs, tagi, dane żądania i użytkownika nie
+przechodzą nigdy.
+
+Rekord leży w treści issue jako tabela i jako blok maszynowy razem ze stanem kolektora: bieżący numer próby, czasy
+wszystkich wywołań wyzwalacza z numerem próby, adres sesji, numer PR, wydanie zamknięcia w Sentry. Treść issue należy do kolektora, a jej autorem jest
+`github-actions[bot]`.
+
+Nowe pole dochodzi do rekordu tylko decyzją właściciela, na podstawie zgłoszeń z `needs-info`, w których sesja
+nazwała brakującą informację (W6); każde ma własny wzorzec.
+
+## Idempotencja
+
+Wyzwalacz API nie ma klucza idempotencji (każde wywołanie zaczyna nową sesję) i nie daje odczytu stanu sesji, więc
+o tym, co się zdarzyło, świadczy wyłącznie GitHub: issue, gałąź i PR.
+
+- **Jeden przebieg kolektora naraz:** `concurrency` workflowu bez anulowania; ręczne uruchomienie jest w tej samej
+  grupie.
+- **Bez okna czasowego i bez własnego stanu:** przebieg czyta wszystkie nierozwiązane błędy i aktywne alerty, a jedynym
+  stanem są issues z etykietą `autofix` (lista REST ze stanem `all`, nie wyszukiwarka, bo ta bywa opóźniona).
+  Powtórzony, spóźniony albo pominięty przebieg daje ten sam wynik.
+- **Rezerwacja gałęzi.** Pierwszą czynnością sesji jest utworzenie refa `claude/autofix-<nr>-<próba>` na czubku
+  `develop` przez API GitHuba (utworzenie refa, nie `git push`, który na istniejącej gałęzi z tym samym commitem kończy
+  się sukcesem). GitHub tworzy ref atomowo: druga sesja tej samej próby dostaje odmowę i kończy bez zmian.
+- **Gałąź jest potwierdzeniem uruchomienia.** Kolektor zapisuje próbę i czas przed wywołaniem wyzwalacza, a odpowiedzi
+  nie traktuje jako dowodu. W następnych przebiegach patrzy na gałąź próby: jest, więc sesja wystartowała; nie ma jej
+  30 minut po wywołaniu, więc wywołuje wyzwalacz jeszcze raz dla tej samej próby. Po drugim braku gałęzi zgłoszenie
+  dostaje `needs-info` i czeka na właściciela.
+- **Stany próby** wynikają z GitHuba przy każdym przebiegu:
+
+  | Stan | Rozpoznanie | Co robi kolektor |
+  |---|---|---|
+  | ma PR | PR z gałęzi bieżącej próby: otwarty albo zmergowany bez zapisanego powrotu błędu | zapisuje numer PR; nic nie uruchamia |
+  | sesja aktywna | gałąź bieżącej próby bez PR, młodsza niż 6 godzin, bez `needs-info` | nic |
+  | nieudana próba | każdy inny stan po wywołaniu: gałąź bez PR z `needs-info` od sesji albo starsza niż 6 godzin; brak gałęzi po dwóch wywołaniach; PR zamknięty bez merge'a; PR zmergowany, po którym błąd wrócił („Zamykanie i weryfikacja”, kroki 3 i 5) | ustawia `needs-info`; czeka na właściciela |
+
+- **Ponowienie ręczne** (`workflow_dispatch` z numerem issue) działa tylko dla nieudanej próby albo zgłoszenia nigdy
+  nieuruchomionego: zwiększa numer próby, więc nowa sesja rezerwuje nową gałąź, a stara nie przeszkadza. Przy aktywnej
+  sesji albo stanie „ma PR” kolektor odmawia z komunikatem w podsumowaniu przebiegu. Gałęzie nieudanych prób usuwa
+  właściciel.
+- **Sesja pracuje tylko na bieżącej próbie:** numer próby z wyzwalacza musi być równy bieżącej próbie zapisanej
+  w issue. Sesja próby nieaktualnej (spóźnione wywołanie po ręcznym ponowieniu) albo zgłoszenia bez zapisanej próby
+  (czekającego na właściciela) kończy bez zmian, więc samo wywołanie wyzwalacza nie zastępuje kwalifikacji ani decyzji
+  właściciela.
+- **Limity liczone ze stanu, nie z liczników,** dla każdego wywołania wyzwalacza, także ponownego i ręcznego; odmowa
+  trafia do podsumowania przebiegu:
+  - najwyżej 3 wywołania w ostatnich 24 godzinach, liczone z czasów wywołań zapisanych w issues;
+  - najwyżej 3 naprawy naraz: otwarte PR-y autofix plus sesje aktywne, czyli próby wywołane bez PR, których gałąź
+    jest w stanie „sesja aktywna” albo której jeszcze nie ma i nie minęło 30 minut od wywołania;
+  - jedna automatyczna próba na błąd; kolejne tylko z `workflow_dispatch`.
+- **Zamknięcie w Sentry** jest ustawieniem stanu (ponowne daje ten sam stan), a treść issue jest wyliczana ze stanu.
+  Komentarz o regresji poprzedza zapis w issue, więc po przerwaniu może się powtórzyć; to jedyny dopuszczony duplikat.
+- **Wyłącznik:** zmienna repozytorium `AUTOFIX_MODE`: `off` (job pominięty), `issues` (zgłoszenia bez uruchamiania
+  sesji), `fix`.
+
+## Zamykanie i weryfikacja
+
+Wydanie w Sentry to SHA commita `main` (`SENTRY_RELEASE`, tag obrazów), a zmiana trafia na `main` jako commit merge'a
+PR do `develop` (squash albo merge commit) wewnątrz merge commita promocji.
+
+1. **GitHub:** `Closes #<nr>` z komunikatu commita zamyka issue przy promocji do `main`, czyli przy wdrożeniu
+   (`docs/features/ci/spec.md`, D7).
+2. **Czy poprawka jest wdrożona:** dla issue ze zmergowanym PR (numer zapisany w issue) kolektor bierze commit merge'a
+   tego PR i wdrożone wydanie (ostatnie wdrożenie środowiska `production` ze statusem `success` w API wdrożeń
+   GitHuba) i porównuje je (`compare/<commit>...<wydanie>`: `ahead` albo `identical` oznacza, że wydanie zawiera
+   poprawkę). Dopóki nie zawiera, kolektor nic nie robi.
+3. **Czy błąd nie wrócił:** przed zamknięciem kolektor pobiera zdarzenia błędu od chwili merge'a PR, każde z jego
+   wydaniem, i każde odrębne wydanie porównuje jak w kroku 2. Rozstrzyga obecność zdarzenia na wydaniu z poprawką, nie
+   ostatnie zdarzenie ani kolejność: późniejsze zdarzenie ze starszego wydania (pod sprzed wdrożenia, karta przeglądarki
+   ze starym kodem) nie przesłania regresji. Takie zdarzenie oznacza, że poprawka nie zadziałała: błąd zostaje otwarty
+   w Sentry, issue jest otwierane ponownie z komentarzem (wydanie, liczba zdarzeń) i etykietą `needs-info`.
+4. **Zamknięcie:** bez takiego zdarzenia kolektor ustawia błąd w Sentry jako rozwiązany w wdrożonym wydaniu
+   i zapisuje je w issue.
+5. **Po zamknięciu:** błąd znów nierozwiązany w Sentry kolektor sprawdza jak w kroku 3. Zdarzenie na wydaniu
+   z poprawką to regresja (krok 3; drugiej sesji kolektor sam nie uruchamia). Bez takiego zdarzenia (Sentry otworzył
+   błąd po zdarzeniu ze starszego wydania) kolektor ponownie ustawia go jako rozwiązany w tym samym wydaniu, bez
+   komentarza.
+6. **Zamknięcia ręczne:** issue zamknięte przez właściciela bez PR zostaje zamknięte (rekord istnieje, więc nie powstaje
+   drugi raz); błąd rozwiązany w Sentry ręcznie zamyka otwarte issue bez uruchomionej sesji.
+
+Odrzucone: zamykanie słowem `Fixes <ID>` przez integrację Sentry z GitHubem. Wymaga instalacji integracji i wiązania
+commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; kolektor zna parę błąd–commit wprost.
+
+## Alerty Grafany
+
+- **Klucz:** fingerprint instancji alertu (skrót z jej etykiet). Zmiana etykiet reguły daje nowy fingerprint, więc
+  jednorazowo nowe issue.
+- **Odpalenie:** aktywny alert bez issue zakłada issue; sesji kolektor nie uruchamia (krok 4 przepływu).
+- **Ustąpienie:** kolektor zapisuje czas ustąpienia w treści issue; issue zostaje otwarte do decyzji właściciela.
+- **Ponowne odpalenie:** zwiększa liczbę odpaleń w treści; zamknięte issue jest otwierane ponownie. Zmiany stanu
+  alertu nie dodają komentarzy, więc alert migający nie zaśmieca zgłoszenia.
+- **Granica:** kolektor widzi tylko alerty aktywne w chwili przebiegu. Alert, który odpalił i ustąpił między
+  przebiegami, nie dostaje issue (W5); powiadomienie e-mail z Grafany działa niezależnie i go nie pomija.
+
+## Bezpieczeństwo
+
+- **Treść telemetrii jest niezaufana.** DSN-y są jawne, więc każdy może wysłać do Sentry zdarzenie o dowolnej treści,
+  a prawdziwy komunikat wyjątku też niesie dane z żądania. Chroni rekord (skrypt, nie prompt) i potwierdzenie w Loki,
+  którego nie da się podrobić przez DSN.
+- **Jedna bramka treści z GitHuba.** `github_trust.py` dostaje podkomendę `autofix <nr>`: przez REST (`gh api`, bo
+  sesja w chmurze nie ma GraphQL) czyta issue z etykietą `autofix` autora `github-actions[bot]` i zwraca wyłącznie
+  rekord po ponownej walidacji wzorców. Wyzwalacz niesie tylko dwie liczby (issue i próba), więc wyciek jego tokenu
+  pozwala najwyżej wywołać sesję dla istniejącego zgłoszenia: ta kończy się na próbie innej niż bieżąca, na braku
+  zapisanej próby albo na rezerwacji zajętej gałęzi.
+- **Sekrety:** `SENTRY_AUTOFIX_TOKEN` (odczyt i zmiana stanu błędów), `GRAFANA_AUTOFIX_TOKEN` (konto serwisowe Viewer)
+  i `AUTOFIX_ROUTINE_TOKEN` są sekretami środowiska `autofix` z polityką „tylko `main`” (R5; wpis
+  w `MAIN_ONLY_ENVIRONMENTS` i w runbooku). Sesja naprawcza nie ma dostępu do Sentry ani Grafany, a jej środowisko
+  w chmurze ma ograniczoną sieć i żadnych własnych sekretów. Kolektor nie wypisuje do logu treści ze źródeł.
+- **Tożsamość sesji** w chmurze to konto właściciela: zakaz merge'a i obchodzenia checków jest zasadą (`CLAUDE.md`),
+  jak dla każdej sesji. PR autofix nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`; taka potrzeba kończy
+  się diagnozą w issue.
+- Alert krytyczny dalej idzie e-mailem z Grafany; ten przepływ niczego w powiadomieniach nie zastępuje.
+
+## Zakres zmian
+
+`tools/autofix/` (kolektor i testy z atrapami `gh`, Sentry, Grafany i wyzwalacza), `.github/workflows/autofix.yml`,
+`tools/agent-security/github_trust.py` (podkomenda `autofix`), `.claude/skills/autofix/`,
+`infra/k8s/tests/test_deploy_workflow.py`, `infra/k8s/README.md` (tokeny, środowisko, routine, wyłącznik),
+`docs/adr/agent-security.md`, `docs/adr/agentic-software-house.md`, `docs/adr/observability.md`,
+`docs/features/sentry/spec.md`, `docs/features/agent-security/spec.md`, skill `debugging`, `CLAUDE.md`.
+
+Poza zakresem: reakcja w czasie rzeczywistym (webhooki), Sentry Seer, diagnoza alertów z logów przez agenta, błędy
+bez naszego kodu (Keycloak, Varnish), automatyczny merge.
+
+## PoC
+
+Potwierdzone 2026-12-19 bez nowych poświadczeń:
+
+| Założenie | Wynik |
+|---|---|
+| Wydanie Sentry to SHA `main` | `deploy.yml` buduje obrazy z `github.sha` i podaje je jako `SENTRY_RELEASE` |
+| Wdrożone wydanie da się ustalić bez serwera | API wdrożeń: `production`, `aea983881a`, `success` (job czeka na `/health` z tym SHA) |
+| Merge do `develop`, promocja i wdrożenie dają rozstrzygalne „wydanie zawiera poprawkę” | sześć ostatnich wypromowanych PR-ów (cztery squashe, dwa merge commity) daje `ahead` wobec wdrożonego wydania; niewypromowany PR 1535 daje `diverged` |
+| Issue zamyka się przy wydaniu | CI D7; komunikaty commitów trafiają do treści squasha (9 użyć `Closes`/`Fixes` w 200 commitach) |
+| Testy narzędzi i zakres CI | `script-tests.sh` znajduje `tools/*/test_*.py`; zmiana workflowu uruchamia `make -C infra/k8s check` |
+| Issue bota jest niezaufane dla obecnej bramki | `github_trust.py` odrzuca loginy `[bot]`; podkomendy `issue` używają GraphQL |
+| Wyzwalacz nie ma klucza idempotencji ani odczytu stanu sesji | dokumentacja routines: każde wywołanie „starts a new session”, odpowiedź niesie tylko adres sesji |
+
+Do wykonania przed implementacją (wymaga właściciela):
+
+| Nr | Założenie | Sprawdzenie | Gdy nie przejdzie |
+|---|---|---|---|
+| P1 | Darmowy plan Sentry daje token API | lista błędów, ostatnie zdarzenie z ramkami, tagiem `correlation_id` i wydaniem | decyzja właściciela: plan płatny albo koniec epiku |
+| P2 | „Rozwiązany w wydaniu” i regresja działają na wydaniach-SHA | testowy błąd: lista zdarzeń błędu z wydaniem każdego; zdarzenie na wydaniu z poprawką, a po nim na starszym, wykryte przed zamknięciem; po zamknięciu zdarzenie na starszym i na nowszym wydaniu (co robi Sentry w każdym przypadku) | zwykłe zamknięcie po potwierdzonym wdrożeniu |
+| P3 | Token Viewer Grafany czyta Loki i alerty | zapytanie po `correlation_id` znanego zdarzenia; lista aktywnych alertów z fingerprintem, tym samym przy kolejnym odczycie | kwalifikacja bez Loki, każda naprawa po `workflow_dispatch` |
+| P4 | Wyzwalacz API routine | `curl` z numerem issue i próby: adres sesji w odpowiedzi, liczby w sesji; drugie wywołanie zaczyna drugą sesję | wyzwalanie z Actions przez `claude-code-action` (decyzja) |
+| P5 | Sesja w chmurze udźwignie naszą pracę | klon i gałąź, wczytane `CLAUDE.md`, skille i agenci, stos Compose i jeden test API (ok. 4 vCPU, 16 GB, 30 GB), bramka przez REST, komentarz i PR do `develop`, start `quick` | jak P4 |
+| P6 | Rezerwacja gałęzi jest atomowa i dostępna z sesji | utworzenie refa przez API z sesji w chmurze; drugie utworzenie tego samego refa kończy się odmową (zapisać kod odpowiedzi) | rezerwacja przez `git push` z warunkiem „ref nie istnieje” |
+| P7 | Poświadczenie sesji a rulesety | odczyt `current_user_can_bypass` z sesji w chmurze | wpis do luk w ADR, bez zmiany projektu |
+
+Sekrety środowiska przy `schedule` i autor `github-actions[bot]` to udokumentowane zachowanie GitHuba; sprawdza je
+pierwszy przebieg po promocji w trybie `issues`.
+
+## Wdrażanie
+
+1. PoC, potem implementacja jednym PR do `develop` i promocja (workflow z harmonogramem działa tylko z `main`).
+2. `AUTOFIX_MODE=issues` przez tydzień: tylko zgłoszenia; ocena hałasu, progów z kroku 4 przepływu i kosztu.
+3. `AUTOFIX_MODE=fix`.
+
+## Kryteria akceptacji
+
+1. Dwa kolejne przebiegi na tych samych danych źródeł nie tworzą drugiego issue, drugiej sesji ani drugiego komentarza.
+2. Przebieg przerwany po każdym zapisie kończy się po ponowieniu tym samym stanem (testy z atrapami).
+3. Dwie sesje tej samej próby: jedna rezerwuje gałąź, druga kończy bez zmian w repozytorium.
+4. Brak gałęzi 30 minut po wywołaniu daje jedno ponowne wywołanie tej samej próby, a po drugim braku `needs-info`;
+   istniejąca gałąź nie daje ponownego wywołania.
+5. Ręczne ponowienie: po nieudanej próbie (także po zmergowanym PR, po którym błąd wrócił) uruchamia sesję
+   z kolejnym numerem próby; przy aktywnej sesji i w stanie „ma PR” odmawia. Sesja wywołana z próbą inną niż bieżąca
+   albo dla zgłoszenia bez zapisanej próby kończy bez zmian.
+6. Rekord zdarzenia z instrukcją w komunikacie, tagu, nazwie funkcji i ścieżce nie zawiera tej treści; ścieżka spoza
+   repozytorium jest pomijana.
+7. Błąd bez potwierdzenia w Loki, błąd przeglądarki i alert Grafany nie uruchamiają sesji bez `workflow_dispatch`.
+8. Limity są liczone z issues i zatrzymują każde wywołanie, także ponowne i ręczne: czwarte wywołanie w 24 godzinach
+   i czwarta naprawa naraz (otwarte PR-y plus sesje aktywne) są odrzucane.
+9. Błąd jest zamykany w Sentry dopiero, gdy wdrożone wydanie zawiera commit poprawki; zdarzenie na wydaniu
+   z poprawką, przed zamknięciem albo po nim, zostawia błąd otwarty i otwiera issue ponownie, także gdy po nim przyszło
+   zdarzenie ze starszego wydania. Sam powrót błędu po zdarzeniu ze starszego wydania kończy się ponownym zamknięciem.
+10. Alert Grafany: ten sam fingerprint nie tworzy drugiego issue; ustąpienie i ponowne odpalenie zmieniają tylko treść,
+    a zamknięte issue jest otwierane ponownie.
+11. Sekrety workflowu są tylko w jobie środowiska `autofix`; test workflowów przechodzi.
+12. Na serwerze demo: jeden prawdziwy błąd API przechodzi całą drogę do PR i po promocji do zamknięcia w Sentry.
