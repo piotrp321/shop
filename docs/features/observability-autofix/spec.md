@@ -5,7 +5,7 @@ a błąd API potwierdzony w logach dostaje sesję Claude Code w chmurze, która 
 `develop`. Merge zostaje u właściciela. Po wydaniu poprawki błąd jest zamykany w Sentry, a jego powrót otwiera
 zgłoszenie ponownie.
 
-**Stan:** specyfikacja zaakceptowana (2026-12-19); implementacja zaczyna się po PoC (sekcja „PoC”).
+**Stan:** specyfikacja zaakceptowana (2026-12-19); PoC zakończony (sekcja „PoC”), implementacja w toku.
 
 ## Decyzje właściciela (2026-12-19)
 
@@ -82,11 +82,11 @@ o tym, co się zdarzyło, świadczy wyłącznie GitHub: issue, gałąź i PR.
 - **Bez okna czasowego i bez własnego stanu:** przebieg czyta wszystkie nierozwiązane błędy i aktywne alerty, a jedynym
   stanem są issues z etykietą `autofix` (lista REST ze stanem `all`, nie wyszukiwarka, bo ta bywa opóźniona).
   Powtórzony, spóźniony albo pominięty przebieg daje ten sam wynik.
-- **Rezerwacja gałęzi.** Pierwszą czynnością sesji jest wypchnięcie czubka `develop` jako
-  `claude/autofix-<nr>-<próba>` z warunkiem, że gałąź nie istnieje (`git push --force-with-lease=<ref>: origin
-  <sha>:<ref>`); zwykły `git push` na istniejącej gałęzi z tym samym commitem kończy się sukcesem, a tworzenia refa przez
-  API proxy sesji w chmurze nie przepuszcza. GitHub aktualizuje ref atomowo: druga sesja tej samej próby dostaje
-  odmowę i kończy bez zmian.
+- **Rezerwacja gałęzi.** Pierwszą czynnością sesji jest pusty commit na czubku `develop` z identyfikatorem sesji
+  w komunikacie, wypchnięty jako `claude/autofix-<nr>-<próba>` z warunkiem, że gałąź nie istnieje (`git push
+  --force-with-lease=<ref>: origin <sha>:<ref>`). Commit musi być własny dla sesji: wypchnięcie commita, który gałąź już
+  wskazuje, kończy się „Everything up-to-date” bez sprawdzenia warunku; tworzenia refa przez API proxy sesji w chmurze
+  nie przepuszcza. GitHub aktualizuje ref atomowo: druga sesja tej samej próby dostaje odmowę i kończy bez zmian.
 - **Gałąź jest potwierdzeniem uruchomienia.** Kolektor zapisuje próbę i czas przed wywołaniem wyzwalacza, a odpowiedzi
   nie traktuje jako dowodu. W następnych przebiegach patrzy na gałąź próby: jest, więc sesja wystartowała; nie ma jej
   30 minut po wywołaniu, więc wywołuje wyzwalacz jeszcze raz dla tej samej próby. Po drugim braku gałęzi zgłoszenie
@@ -102,7 +102,7 @@ o tym, co się zdarzyło, świadczy wyłącznie GitHub: issue, gałąź i PR.
 - **Ponowienie ręczne** (`workflow_dispatch` z numerem issue) działa tylko dla nieudanej próby albo zgłoszenia nigdy
   nieuruchomionego: zwiększa numer próby, więc nowa sesja rezerwuje nową gałąź, a stara nie przeszkadza. Przy aktywnej
   sesji albo stanie „ma PR” kolektor odmawia z komunikatem w podsumowaniu przebiegu. Gałęzie nieudanych prób usuwa
-  właściciel.
+  właściciel (proxy sesji odrzuca usunięcie gałęzi).
 - **Sesja pracuje tylko na bieżącej próbie:** numer próby z wyzwalacza musi być równy bieżącej próbie zapisanej
   w issue. Sesja próby nieaktualnej (spóźnione wywołanie po ręcznym ponowieniu) albo zgłoszenia bez zapisanej próby
   (czekającego na właściciela) kończy bez zmian, więc samo wywołanie wyzwalacza nie zastępuje kwalifikacji ani decyzji
@@ -177,9 +177,12 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
 - **Tożsamość sesji** w chmurze to konto właściciela (`piotrp321`), które może mergować PR z pominięciem rulesetów
   `develop-merge` i `main-merge` (P7): zakaz merge'a i obchodzenia checków jest zasadą (`CLAUDE.md`), jak dla każdej
   sesji, a nie blokadą techniczną (luka w `docs/adr/agent-security.md`).
-- **Środowisko `autofix`** (W9): pełna sieć, bez skryptu startowego (jego wynik jest buforowany, więc `dockerd`
-  uruchamia skill `autofix` na starcie sesji), brak zmiennych z sekretami; routine
-  `autofix` ma tylko repozytorium `piotrp321/shop` i to środowisko.
+- **Środowisko `autofix`** (W9): pełna sieć, bez skryptu startowego środowiska i bez zmiennych z sekretami; routine
+  `autofix` ma tylko repozytorium `piotrp321/shop` i to środowisko. Stos stawia skrypt skilla
+  (`.claude/skills/autofix/session-start.sh`): uruchamia `dockerd`, a ponieważ bramka sieciowa kontenerów podpisuje TLS
+  własnym CA i odrzuca HTTP/1.0, buduje lokalne kopie przypiętych obrazów bazowych z CA sesji (także w magazynie Javy)
+  i PEAR na HTTP/1.1 oraz podstawia je przez `additional_contexts` w pliku compose spoza repozytorium. Obrazów
+  zbudowanych w sesji się nie publikuje.
 - PR autofix nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`; taka potrzeba kończy się diagnozą w issue.
 - Alert krytyczny dalej idzie e-mailem z Grafany; ten przepływ niczego w powiadomieniach nie zastępuje.
 
@@ -211,16 +214,9 @@ Potwierdzone 2026-12-19 (P1–P3 w sesji przeglądarki właściciela, bez nowych
 | P2. Wydania i regresja w Sentry | testowy błąd w środowisku `poc-autofix`: lista zdarzeń błędu podaje wydanie każdego, także w przedziale czasu; po rozwiązaniu w wydaniu B zdarzenie ze starszego A zostawia błąd rozwiązany, zdarzenie z B daje `unresolved`/`regressed`; rozwiązanie w wydaniu nieznanym Sentry kończy się 400 `release_not_found` |
 | P3. Grafana | API alertmanagera Grafany zwraca aktywne alerty z fingerprintem, stałym między odczytami; aktywne są dziś tylko alerty automatyczne Grafany (folder `knowledge-graph`, np. `KubeCPUOvercommit`), reguły repo są w grupach `shop-cluster` i `shop-orders`; Loki znajduje linie po `correlation_id` w 0,7 s i nic dla zmyślonego; `correlation_id` błędu z polecenia konsoli uruchomionego przez `kubectl exec` nie ma w Loki |
 | P4. Wyzwalacz API routine | testowa routine bez repozytorium: wywołanie z `{"text":"9001 1"}` odpowiada 200 w 0,8 s z identyfikatorem i adresem sesji, sesja odczytuje obie liczby; drugie wywołanie daje osobną sesję; zły token daje 401; sesja routine dostaje konektory konta (Gmail, Miro), więc routine `autofix` ma je wyłączone |
-| P5. Sesja w chmurze (część) | 4 vCPU, 15,7 GB RAM, 60 GB dysku, Docker i Compose (demon trzeba uruchomić); wczytane `CLAUDE.md`, skille projektu i agenci, hook `SessionStart` bez błędu; REST GitHuba czyta, GraphQL zablokowany; w domyślnym środowisku (lista hostów) obraz API się nie buduje: zablokowane `deb.debian.org`, `docker.elastic.co`, GHCR i paczki Composera z GitHuba (proxy GitHuba wpuszcza tylko repo sesji) |
-| P6. Rezerwacja gałęzi (część) | `POST /git/refs` z sesji odrzuca proxy („Write access to this GitHub API path is not permitted through this proxy”); zostaje `git push --force-with-lease=<ref>:` |
+| P5. Sesja w chmurze | 4 vCPU, 15,7 GB RAM, 60 GB dysku, Docker i Compose; wczytane `CLAUDE.md`, skille projektu i agenci, hook `SessionStart` bez błędu. Na liście hostów obraz API się nie buduje, więc środowisko `autofix` ma pełną sieć (W9). Tam skrypt startowy stawia cały stos (19 usług `healthy`) na zimno w 336 s, na ciepło w 26 s, bez zmian w plikach repozytorium; `CartDiscountCodeEndpointTest` przechodzi (13 testów, 22 s). Przez REST: issue i komentarz (201), PR do `develop` (201; `gh pr create` i GraphQL zablokowane), `quick` startuje 2 s po otwarciu PR. Usunięcie gałęzi odrzuca proxy (403) |
+| P6. Rezerwacja gałęzi | `POST /git/refs` z sesji odrzuca proxy; `git push --force-with-lease=<ref>:` z własnym commitem sesji: pierwszy zakłada gałąź, drugi (inny commit) dostaje `rejected (stale info)`; ten sam commit drugi raz daje „Everything up-to-date” bez sprawdzenia warunku |
 | P7. Poświadczenie sesji | sesja działa jako `piotrp321`; `current_user_can_bypass` = `pull_requests_only` dla `develop-merge` i `main-merge`, `never` dla pozostałych |
-
-Do wykonania przed implementacją (wymaga właściciela: aplikacja Claude na repo z zapisem, środowisko `autofix`):
-
-| Nr | Założenie | Sprawdzenie | Gdy nie przejdzie |
-|---|---|---|---|
-| P5 | Sesja w środowisku `autofix` udźwignie naszą pracę | stos Compose i jeden test funkcjonalny API; issue, komentarz i PR do `develop` przez REST; start `quick` dla PR | sesja naprawcza w GitHub Actions (`claude-code-action`, decyzja właściciela) |
-| P6 | Rezerwacja przez `git push --force-with-lease=<ref>:` | pierwsze wypchnięcie zakłada gałąź, drugie tego samego refa kończy się odmową | rezerwacja w kolektorze przed wywołaniem (`GITHUB_TOKEN`, `POST /git/refs`) i sprawdzenie w sesji, że gałąź wskazuje commit zapisany w issue |
 
 Sekrety środowiska przy `schedule` i autor `github-actions[bot]` to udokumentowane zachowanie GitHuba; sprawdza je
 pierwszy przebieg po promocji w trybie `issues`.
