@@ -26,6 +26,8 @@ zgłoszenie ponownie.
 - W7. Tylko istniejące mechanizmy: bez nowych usług, przekaźników, baz stanu i płatnych planów; bez rozbudowy
   uprawnień agenta.
 - W8. Implementację poprzedza PoC potwierdzający wykonalność.
+- W9. Sesja naprawcza działa w osobnym środowisku chmurowym `autofix` z pełnym dostępem do sieci, bez sekretów
+  i konektorów konta: ograniczona lista hostów nie pozwala zbudować stosu API (sekcja „PoC”, P5).
 
 ## Przepływ
 
@@ -80,9 +82,11 @@ o tym, co się zdarzyło, świadczy wyłącznie GitHub: issue, gałąź i PR.
 - **Bez okna czasowego i bez własnego stanu:** przebieg czyta wszystkie nierozwiązane błędy i aktywne alerty, a jedynym
   stanem są issues z etykietą `autofix` (lista REST ze stanem `all`, nie wyszukiwarka, bo ta bywa opóźniona).
   Powtórzony, spóźniony albo pominięty przebieg daje ten sam wynik.
-- **Rezerwacja gałęzi.** Pierwszą czynnością sesji jest utworzenie refa `claude/autofix-<nr>-<próba>` na czubku
-  `develop` przez API GitHuba (utworzenie refa, nie `git push`, który na istniejącej gałęzi z tym samym commitem kończy
-  się sukcesem). GitHub tworzy ref atomowo: druga sesja tej samej próby dostaje odmowę i kończy bez zmian.
+- **Rezerwacja gałęzi.** Pierwszą czynnością sesji jest wypchnięcie czubka `develop` jako
+  `claude/autofix-<nr>-<próba>` z warunkiem, że gałąź nie istnieje (`git push --force-with-lease=<ref>: origin
+  <sha>:<ref>`); zwykły `git push` na istniejącej gałęzi z tym samym commitem kończy się sukcesem, a tworzenia refa przez
+  API proxy sesji w chmurze nie przepuszcza. GitHub aktualizuje ref atomowo: druga sesja tej samej próby dostaje
+  odmowę i kończy bez zmian.
 - **Gałąź jest potwierdzeniem uruchomienia.** Kolektor zapisuje próbę i czas przed wywołaniem wyzwalacza, a odpowiedzi
   nie traktuje jako dowodu. W następnych przebiegach patrzy na gałąź próby: jest, więc sesja wystartowała; nie ma jej
   30 minut po wywołaniu, więc wywołuje wyzwalacz jeszcze raz dla tej samej próby. Po drugim braku gałęzi zgłoszenie
@@ -168,11 +172,14 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
   Project odczyt), `GRAFANA_AUTOFIX_TOKEN` (konto serwisowe Viewer)
   i `AUTOFIX_ROUTINE_TOKEN` są sekretami środowiska `autofix` z polityką „tylko `main`” (R5; wpis
   w `MAIN_ONLY_ENVIRONMENTS` i w runbooku). Sesja naprawcza nie ma dostępu do Sentry ani Grafany, a jej środowisko
-  w chmurze ma ograniczoną sieć, żadnych własnych sekretów ani konektorów konta (routine domyślnie je dołącza).
+  w chmurze nie ma żadnych własnych sekretów ani konektorów konta (routine domyślnie je dołącza).
   Kolektor nie wypisuje do logu treści ze źródeł.
-- **Tożsamość sesji** w chmurze to konto właściciela: zakaz merge'a i obchodzenia checków jest zasadą (`CLAUDE.md`),
-  jak dla każdej sesji. PR autofix nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`; taka potrzeba kończy
-  się diagnozą w issue.
+- **Tożsamość sesji** w chmurze to konto właściciela (`piotrp321`), które może mergować PR z pominięciem rulesetów
+  `develop-merge` i `main-merge` (P7): zakaz merge'a i obchodzenia checków jest zasadą (`CLAUDE.md`), jak dla każdej
+  sesji, a nie blokadą techniczną (luka w `docs/adr/agent-security.md`).
+- **Środowisko `autofix`** (W9): pełna sieć, skrypt startowy uruchamia `dockerd`, brak zmiennych z sekretami; routine
+  `autofix` ma tylko repozytorium `piotrp321/shop` i to środowisko.
+- PR autofix nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`; taka potrzeba kończy się diagnozą w issue.
 - Alert krytyczny dalej idzie e-mailem z Grafany; ten przepływ niczego w powiadomieniach nie zastępuje.
 
 ## Zakres zmian
@@ -203,14 +210,16 @@ Potwierdzone 2026-12-19 (P1–P3 w sesji przeglądarki właściciela, bez nowych
 | P2. Wydania i regresja w Sentry | testowy błąd w środowisku `poc-autofix`: lista zdarzeń błędu podaje wydanie każdego, także w przedziale czasu; po rozwiązaniu w wydaniu B zdarzenie ze starszego A zostawia błąd rozwiązany, zdarzenie z B daje `unresolved`/`regressed`; rozwiązanie w wydaniu nieznanym Sentry kończy się 400 `release_not_found` |
 | P3. Grafana | API alertmanagera Grafany zwraca aktywne alerty z fingerprintem, stałym między odczytami; aktywne są dziś tylko alerty automatyczne Grafany (folder `knowledge-graph`, np. `KubeCPUOvercommit`), reguły repo są w grupach `shop-cluster` i `shop-orders`; Loki znajduje linie po `correlation_id` w 0,7 s i nic dla zmyślonego; `correlation_id` błędu z polecenia konsoli uruchomionego przez `kubectl exec` nie ma w Loki |
 | P4. Wyzwalacz API routine | testowa routine bez repozytorium: wywołanie z `{"text":"9001 1"}` odpowiada 200 w 0,8 s z identyfikatorem i adresem sesji, sesja odczytuje obie liczby; drugie wywołanie daje osobną sesję; zły token daje 401; sesja routine dostaje konektory konta (Gmail, Miro), więc routine `autofix` ma je wyłączone |
+| P5. Sesja w chmurze (część) | 4 vCPU, 15,7 GB RAM, 60 GB dysku, Docker i Compose (demon trzeba uruchomić); wczytane `CLAUDE.md`, skille projektu i agenci, hook `SessionStart` bez błędu; REST GitHuba czyta, GraphQL zablokowany; w domyślnym środowisku (lista hostów) obraz API się nie buduje: zablokowane `deb.debian.org`, `docker.elastic.co`, GHCR i paczki Composera z GitHuba (proxy GitHuba wpuszcza tylko repo sesji) |
+| P6. Rezerwacja gałęzi (część) | `POST /git/refs` z sesji odrzuca proxy („Write access to this GitHub API path is not permitted through this proxy”); zostaje `git push --force-with-lease=<ref>:` |
+| P7. Poświadczenie sesji | sesja działa jako `piotrp321`; `current_user_can_bypass` = `pull_requests_only` dla `develop-merge` i `main-merge`, `never` dla pozostałych |
 
-Do wykonania przed implementacją (wymaga właściciela):
+Do wykonania przed implementacją (wymaga właściciela: aplikacja Claude na repo z zapisem, środowisko `autofix`):
 
 | Nr | Założenie | Sprawdzenie | Gdy nie przejdzie |
 |---|---|---|---|
-| P5 | Sesja w chmurze udźwignie naszą pracę | klon i gałąź, wczytane `CLAUDE.md`, skille i agenci, stos Compose i jeden test API (ok. 4 vCPU, 16 GB, 30 GB), bramka przez REST, komentarz i PR do `develop`, start `quick` | jak P4 |
-| P6 | Rezerwacja gałęzi jest atomowa i dostępna z sesji | utworzenie refa przez API z sesji w chmurze; drugie utworzenie tego samego refa kończy się odmową (zapisać kod odpowiedzi) | rezerwacja przez `git push` z warunkiem „ref nie istnieje” |
-| P7 | Poświadczenie sesji a rulesety | odczyt `current_user_can_bypass` z sesji w chmurze | wpis do luk w ADR, bez zmiany projektu |
+| P5 | Sesja w środowisku `autofix` udźwignie naszą pracę | stos Compose i jeden test funkcjonalny API; issue, komentarz i PR do `develop` przez REST; start `quick` dla PR | sesja naprawcza w GitHub Actions (`claude-code-action`, decyzja właściciela) |
+| P6 | Rezerwacja przez `git push --force-with-lease=<ref>:` | pierwsze wypchnięcie zakłada gałąź, drugie tego samego refa kończy się odmową | rezerwacja w kolektorze przed wywołaniem (`GITHUB_TOKEN`, `POST /git/refs`) i sprawdzenie w sesji, że gałąź wskazuje commit zapisany w issue |
 
 Sekrety środowiska przy `schedule` i autor `github-actions[bot]` to udokumentowane zachowanie GitHuba; sprawdza je
 pierwszy przebieg po promocji w trybie `issues`.
