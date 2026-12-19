@@ -114,9 +114,7 @@ final readonly class ReservationTransitionHandler
             $change($item, $line->quantity());
         }
 
-        foreach ($items as $item) {
-            $this->stock->save($item);
-        }
+        $this->stock->save(...array_values($items));
         $this->reservations->save($reservation);
     }
 }

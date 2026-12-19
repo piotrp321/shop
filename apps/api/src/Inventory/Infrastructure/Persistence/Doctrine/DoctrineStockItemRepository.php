@@ -161,60 +161,89 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
     }
 
     /**
-     * The stock was read at version() − 1 (all its unsaved changes share one version step). The UPDATE compares that
-     * version, so a write that did not hold the row lock and lost a race cannot pass silently; the CHECK constraint
-     * of the table refuses a state breaking the invariant. The movements are inserted by the same transaction, so
-     * there is no change without its movement and no movement without its change. The partial unique index of receipt
-     * keys refuses a receipt with a key another transaction stored after this one looked it up (two variants received
-     * with one key at the same time): the transaction fails as ReceiptKeyReused and must be rolled back. The level
-     * change of the save, if any, is published last, in the same transaction.
+     * Every stock was read at version() − 1 (all its unsaved changes share one version step). Three statements
+     * whatever the number of stocks: one UPDATE of the stock rows that compares the versions and must change exactly
+     * one row per stock with movements, so a write that did not hold a row lock and lost a race (or a stock given
+     * twice as two objects) cannot pass silently; one upsert of the changed warehouse rows; one INSERT of the
+     * movements. The CHECK constraint of the table refuses a state breaking the invariant. The movements are inserted
+     * by the same transaction, so there is no change without its movement and no movement without its change. The
+     * partial unique index of receipt keys refuses a receipt with a key another transaction stored after this one
+     * looked it up (two variants received with one key at the same time): the transaction fails as ReceiptKeyReused
+     * and must be rolled back. The level changes of the save, if any, are published last, in the order of the
+     * stocks, in the same transaction. The rows travel as one JSON parameter per statement, so the statements stay
+     * the same whatever their number.
      */
-    public function save(StockItem $item): void
+    public function save(StockItem ...$items): void
     {
-        $movements = $item->releaseMovements();
-        $events = $item->releaseEvents();
-        if ([] === $movements) {
+        $stocks = [];
+        $warehouses = [];
+        $movements = [];
+        $events = [];
+        foreach ($items as $item) {
+            $released = $item->releaseMovements();
+            $itemEvents = $item->releaseEvents();
+            if ([] === $released) {
+                continue;
+            }
+            $stocks[] = [
+                'variant_id' => $item->id()->toString(),
+                'physical' => $item->physical(),
+                'reserved' => $item->reserved(),
+                'version' => $item->version(),
+                'updated_at' => $this->timestamp($item->updatedAt()),
+            ];
+            foreach ($item->releaseWarehouseChanges() as $warehouse) {
+                $warehouses[] = ['variant_id' => $item->id()->toString(), 'warehouse_id' => $warehouse->warehouseId->toString(), 'physical' => $warehouse->physical];
+            }
+            foreach ($released as $movement) {
+                $movements[] = $this->movementRow($movement);
+            }
+            array_push($events, ...$itemEvents);
+        }
+        if ([] === $stocks) {
             return;
         }
 
         $updated = $this->connection->executeStatement(
-            'UPDATE inventory_stock_item SET physical = :physical, reserved = :reserved, version = :version, updated_at = :updated_at WHERE variant_id = :variant_id AND version = :read_version',
-            [
-                'physical' => $item->physical(),
-                'reserved' => $item->reserved(),
-                'version' => $item->version(),
-                'updated_at' => $item->updatedAt(),
-                'variant_id' => $item->id()->toString(),
-                'read_version' => $item->version() - 1,
-            ],
-            ['updated_at' => Types::DATETIMETZ_IMMUTABLE],
+            'UPDATE inventory_stock_item s SET physical = u.physical, reserved = u.reserved, version = u.version, updated_at = u.updated_at
+             FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS u(variant_id uuid, physical int, reserved int, version int, updated_at timestamptz)
+             WHERE s.variant_id = u.variant_id AND s.version = u.version - 1',
+            ['rows' => self::json($stocks)],
         );
-        if (1 !== $updated) {
+        if (\count($stocks) !== $updated) {
             throw new \LogicException('The stock is not stored at the version it was read with: it was changed without holding its lock.');
         }
 
-        foreach ($item->releaseWarehouseChanges() as $warehouse) {
+        if ([] !== $warehouses) {
             $this->connection->executeStatement(
-                'INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (:variant_id, :warehouse_id, :physical)
+                'INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical)
+                 SELECT variant_id, warehouse_id, physical FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS w(variant_id uuid, warehouse_id uuid, physical int)
                  ON CONFLICT (variant_id, warehouse_id) DO UPDATE SET physical = excluded.physical',
-                ['variant_id' => $item->id()->toString(), 'warehouse_id' => $warehouse->warehouseId->toString(), 'physical' => $warehouse->physical],
+                ['rows' => self::json($warehouses)],
             );
         }
-        foreach ($movements as $movement) {
-            $this->append($movement);
+        $this->append($movements);
+        if ([] !== $events) {
+            $this->events->publish(...$events);
         }
-        $this->events->publish(...$events);
     }
 
     /**
+     * @param list<array<string, int|string|null>> $movements
+     *
      * @throws ReceiptKeyReused
      */
-    private function append(StockMovement $movement): void
+    private function append(array $movements): void
     {
         try {
-            $this->insert($movement);
+            $this->connection->executeStatement(
+                'INSERT INTO inventory_stock_movement (id, variant_id, warehouse_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at)
+                 SELECT id, variant_id, warehouse_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at
+                 FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS m(id uuid, variant_id uuid, warehouse_id uuid, type varchar, physical_delta int, reserved_delta int, physical_after int, reserved_after int, reason varchar, note varchar, reference varchar, source varchar, actor_id varchar, actor_name varchar, occurred_at timestamptz)',
+                ['rows' => self::json($movements)],
+            );
         } catch (UniqueConstraintViolationException $violation) {
-            if (StockMovementType::Receipt === $movement->type() && str_contains($violation->getMessage(), StockMovementRecord::RECEIPT_REFERENCE_INDEX)) {
+            if (str_contains($violation->getMessage(), StockMovementRecord::RECEIPT_REFERENCE_INDEX)) {
                 throw new ReceiptKeyReused($violation);
             }
 
@@ -222,31 +251,46 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
         }
     }
 
-    private function insert(StockMovement $movement): void
+    /**
+     * @return array<string, int|string|null>
+     */
+    private function movementRow(StockMovement $movement): array
     {
-        $this->connection->executeStatement(
-            'INSERT INTO inventory_stock_movement (id, variant_id, warehouse_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at) '
-            .'VALUES (:id, :variant_id, :warehouse_id, :type, :physical_delta, :reserved_delta, :physical_after, :reserved_after, :reason, :note, :reference, :source, :actor_id, :actor_name, :occurred_at)',
-            [
-                // Time-ordered, so the movements of one second keep their order in the history.
-                'id' => Uuid::v7()->toRfc4122(),
-                'variant_id' => $movement->variantId()->toString(),
-                'warehouse_id' => $movement->warehouseId()?->toString(),
-                'type' => $movement->type()->value,
-                'physical_delta' => $movement->physicalDelta(),
-                'reserved_delta' => $movement->reservedDelta(),
-                'physical_after' => $movement->physicalAfter(),
-                'reserved_after' => $movement->reservedAfter(),
-                'reason' => $movement->reason(),
-                'note' => $movement->note(),
-                'reference' => $movement->reference(),
-                'source' => $movement->origin()->source()->value,
-                'actor_id' => $movement->origin()->actorId(),
-                'actor_name' => $movement->origin()->actorName(),
-                'occurred_at' => $movement->occurredAt(),
-            ],
-            ['occurred_at' => Types::DATETIMETZ_IMMUTABLE],
-        );
+        return [
+            // Time-ordered, so the movements of one second keep their order in the history.
+            'id' => Uuid::v7()->toRfc4122(),
+            'variant_id' => $movement->variantId()->toString(),
+            'warehouse_id' => $movement->warehouseId()?->toString(),
+            'type' => $movement->type()->value,
+            'physical_delta' => $movement->physicalDelta(),
+            'reserved_delta' => $movement->reservedDelta(),
+            'physical_after' => $movement->physicalAfter(),
+            'reserved_after' => $movement->reservedAfter(),
+            'reason' => $movement->reason(),
+            'note' => $movement->note(),
+            'reference' => $movement->reference(),
+            'source' => $movement->origin()->source()->value,
+            'actor_id' => $movement->origin()->actorId(),
+            'actor_name' => $movement->origin()->actorName(),
+            'occurred_at' => $this->timestamp($movement->occurredAt()),
+        ];
+    }
+
+    /**
+     * A moment as Doctrine's DATETIMETZ type writes it (whole seconds with the offset), so a stock saved in bulk is
+     * stored to the second like one written through the type.
+     */
+    private function timestamp(\DateTimeImmutable $moment): string
+    {
+        return $moment->format($this->connection->getDatabasePlatform()->getDateTimeTzFormatString());
+    }
+
+    /**
+     * @param list<array<string, int|string|null>> $rows
+     */
+    private static function json(array $rows): string
+    {
+        return json_encode($rows, \JSON_THROW_ON_ERROR);
     }
 
     /**
