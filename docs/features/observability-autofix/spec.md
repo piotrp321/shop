@@ -168,7 +168,8 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
   Project odczyt), `GRAFANA_AUTOFIX_TOKEN` (konto serwisowe Viewer)
   i `AUTOFIX_ROUTINE_TOKEN` są sekretami środowiska `autofix` z polityką „tylko `main`” (R5; wpis
   w `MAIN_ONLY_ENVIRONMENTS` i w runbooku). Sesja naprawcza nie ma dostępu do Sentry ani Grafany, a jej środowisko
-  w chmurze ma ograniczoną sieć i żadnych własnych sekretów. Kolektor nie wypisuje do logu treści ze źródeł.
+  w chmurze ma ograniczoną sieć, żadnych własnych sekretów ani konektorów konta (routine domyślnie je dołącza).
+  Kolektor nie wypisuje do logu treści ze źródeł.
 - **Tożsamość sesji** w chmurze to konto właściciela: zakaz merge'a i obchodzenia checków jest zasadą (`CLAUDE.md`),
   jak dla każdej sesji. PR autofix nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`; taka potrzeba kończy
   się diagnozą w issue.
@@ -201,12 +202,12 @@ Potwierdzone 2026-12-19 (P1–P3 w sesji przeglądarki właściciela, bez nowych
 | P1. API Sentry na planie Developer | plan Developer ma integracje wewnętrzne z wybranymi uprawnieniami (jest już `shop-oncall-read`); API daje listę błędów i ostatnie zdarzenie z wydaniem, tagiem `correlation_id` (UUID) i ramkami `inApp` ze ścieżkami `/src/...`; nie każdy błąd ma `correlation_id` (API-F nie ma) |
 | P2. Wydania i regresja w Sentry | testowy błąd w środowisku `poc-autofix`: lista zdarzeń błędu podaje wydanie każdego, także w przedziale czasu; po rozwiązaniu w wydaniu B zdarzenie ze starszego A zostawia błąd rozwiązany, zdarzenie z B daje `unresolved`/`regressed`; rozwiązanie w wydaniu nieznanym Sentry kończy się 400 `release_not_found` |
 | P3. Grafana | API alertmanagera Grafany zwraca aktywne alerty z fingerprintem, stałym między odczytami; aktywne są dziś tylko alerty automatyczne Grafany (folder `knowledge-graph`, np. `KubeCPUOvercommit`), reguły repo są w grupach `shop-cluster` i `shop-orders`; Loki znajduje linie po `correlation_id` w 0,7 s i nic dla zmyślonego; `correlation_id` błędu z polecenia konsoli uruchomionego przez `kubectl exec` nie ma w Loki |
+| P4. Wyzwalacz API routine | testowa routine bez repozytorium: wywołanie z `{"text":"9001 1"}` odpowiada 200 w 0,8 s z identyfikatorem i adresem sesji, sesja odczytuje obie liczby; drugie wywołanie daje osobną sesję; zły token daje 401; sesja routine dostaje konektory konta (Gmail, Miro), więc routine `autofix` ma je wyłączone |
 
 Do wykonania przed implementacją (wymaga właściciela):
 
 | Nr | Założenie | Sprawdzenie | Gdy nie przejdzie |
 |---|---|---|---|
-| P4 | Wyzwalacz API routine | `curl` z numerem issue i próby: adres sesji w odpowiedzi, liczby w sesji; drugie wywołanie zaczyna drugą sesję | wyzwalanie z Actions przez `claude-code-action` (decyzja) |
 | P5 | Sesja w chmurze udźwignie naszą pracę | klon i gałąź, wczytane `CLAUDE.md`, skille i agenci, stos Compose i jeden test API (ok. 4 vCPU, 16 GB, 30 GB), bramka przez REST, komentarz i PR do `develop`, start `quick` | jak P4 |
 | P6 | Rezerwacja gałęzi jest atomowa i dostępna z sesji | utworzenie refa przez API z sesji w chmurze; drugie utworzenie tego samego refa kończy się odmową (zapisać kod odpowiedzi) | rezerwacja przez `git push` z warunkiem „ref nie istnieje” |
 | P7 | Poświadczenie sesji a rulesety | odczyt `current_user_can_bypass` z sesji w chmurze | wpis do luk w ADR, bez zmiany projektu |
