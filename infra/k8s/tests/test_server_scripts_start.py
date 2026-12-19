@@ -17,6 +17,7 @@ CASES = {
     "generate-progress.sh": [],
     "reindex.sh": [],
     "profiler.sh": ["on"],
+    "demo-traffic.sh": ["0"],
     "otp-reset.sh": ["admin"],
     "staff-token.sh": [],
     "pg-top.sh": [],

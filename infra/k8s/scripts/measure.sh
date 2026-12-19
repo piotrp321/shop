@@ -77,7 +77,8 @@
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
 # Refuses, without any change, while a Job other than the CronJobs order-expiry and sitemap-generate is active in the
-# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read.
+# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, while the CronJob demo-traffic is not
+# suspended (make demo-traffic ON=0), or when the Services cannot be read.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
 # it is copied (kubectl exec): kubectl logs keeps only the end of a log past the rotation of the kubelet (about 10 MB), so it is
@@ -167,6 +168,13 @@ profiler_replicas="$(kc get deployment api-profiler --ignore-not-found -o 'jsonp
   { echo "measure: cannot read the Deployment api-profiler of the namespace $namespace; nothing changed" >&2; exit 1; }
 if [ -n "$profiler_replicas" ] && [ "$profiler_replicas" != 0 ]; then
   echo "measure: the diagnostic api-profiler runs ($profiler_replicas replica): stop it first (make -C infra/k8s profiler ON=0); nothing changed" >&2
+  exit 1
+fi
+# The demo traffic simulator writes orders and steps every five minutes: no measurement while it is not suspended.
+demo_traffic="$(kc get cronjob demo-traffic --ignore-not-found -o 'jsonpath={.metadata.name}/{.spec.suspend}' < /dev/null)" ||
+  { echo "measure: cannot read the CronJob demo-traffic of the namespace $namespace; nothing changed" >&2; exit 1; }
+if [ -n "$demo_traffic" ] && [ "$demo_traffic" != demo-traffic/true ]; then
+  echo "measure: the demo traffic simulator runs: suspend it first (make -C infra/k8s demo-traffic ON=0); nothing changed" >&2
   exit 1
 fi
 services="varnish store"
