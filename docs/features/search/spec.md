@@ -164,7 +164,7 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   `ProductFacts {fromGross: ?int, variants: array<variantId, VariantFacts {gross: ?int, purchasable: bool}>}`. Produkt nieobecny
   w wyniku: brak cen i nic do kupienia; wariant Catalog nieobecny w faktach: bez ceny, niemożliwy do kupienia.
 - Adapter w `Cart_Infrastructure` woła Cart `GetProductOffers` na `query.bus` paczkami po
-  `GetProductOffers::MAX_PRODUCTS` (48). Deptrac: `Cart_Infrastructure`, `Pricing_Infrastructure`
+  `GetProductOffers::MAX_BATCH_PRODUCTS` (1000), więc paczka indeksu to jedno zapytanie. Deptrac: `Cart_Infrastructure`, `Pricing_Infrastructure`
   i `Inventory_Infrastructure` mogą zależeć od `Catalog_Application`; Catalog nie importuje Cart, Pricing ani Inventory
   w żadnej warstwie. W czasie działania powstaje cykl wywołań
   Catalog → Cart → Catalog przez szyny (świadomie przyjęty kompromis).
@@ -278,7 +278,9 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   idzie także po błędzie indeksu (strony nie pochodzą z indeksu), a błąd jest rzucany po nim. Wariant nieznany
   Catalogowi albo „brak produktu”: zdarzenie obsłużone. Błąd przejściowy (ES, oferta) → ponowienie całego wsadu,
   trwały → do `failed` tylko zdarzenia zawodzącego produktu. `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak
-  samo, ale `productId` jest w zdarzeniu, bez `GetVariant`, a unieważnia osobny konsument.
+  samo, ale `productId` jest w zdarzeniu, bez `GetVariants` (zdarzenie z niepoprawnym id idzie samo do `failed`).
+- `Review_Infrastructure`: `RefreshProductOnRatingChange` na `ProductRatingChanged` tak samo wsadowo, z `productId`
+  ze zdarzenia.
 - `Inventory_Infrastructure`: `RefreshProductOnStockLevelChange` na `StockLevelChanged`, tak samo wsadowo, ale
   reindeksuje tylko produkty z wariantem, który przeszedł z albo do `out_of_stock` (unieważnia wszystkie dotknięte): dokument niesie tylko to, czy wariant można kupić, więc przejście
   `in_stock`↔`low_stock` tylko unieważnia cache. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.

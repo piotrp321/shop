@@ -153,8 +153,8 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
     wariant nieznany Catalogowi: nic do unieważnienia, zdarzenie obsłużone.
   - `Inventory_Infrastructure` (`RefreshProductOnStockLevelChange`): `StockLevelChanged` → to samo.
   - `Pricing_Infrastructure` (`ReindexProductOnPromotionChange`): `PromotionPricesChanged` (granica okresu promocji
-    albo przesunięty koniec aktywnej, jedno na produkt) → reindeks i unieważnienie produktu ze zdarzenia, bez pytania
-    Catalog.
+    albo przesunięty koniec aktywnej, jedno na produkt; wsadowo, do 100 zdarzeń) → reindeks i unieważnienie produktów
+    ze zdarzeń, bez pytania Catalog.
   - `Catalog_Application` (`IndexProduct`): integracyjne `ProductChanged` (edycja, publikacja, wycofanie) → reindeks
     i unieważnienie `product-<productId>` i `product-page-<publicId>` (numer czytany z bazy po id) oraz kategorii
     produktu, także tych, które opuścił.
