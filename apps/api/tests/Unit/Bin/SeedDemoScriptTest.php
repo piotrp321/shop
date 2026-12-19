@@ -96,6 +96,33 @@ final class SeedDemoScriptTest extends TestCase
         self::assertSame(\array_slice(self::SEEDS, 0, 3), $this->calls());
     }
 
+    public function testALostLockStopsTheScriptAfterAFinalStep(): void
+    {
+        [$code, $stderr] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_DROP_LOCK_ON' => 'catalog:reindex']);
+
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('The lock of the demo traffic runs is lost', $stderr);
+        self::assertSame([...self::SEEDS, 'catalog:reindex'], $this->calls());
+    }
+
+    public function testForTheGeneratorALostLockOfTheGeneratorStopsTheScriptBeforeTheNextSeed(): void
+    {
+        // The holder of bin/generate-demo: not a child of the script, which gets its pid.
+        $holder = proc_open(['/bin/sh', $this->dir.'/bin/console', 'demo-traffic:hold'], [1 => ['pipe', 'w']], $pipes, $this->dir);
+        self::assertIsResource($holder);
+        self::assertSame('held', trim((string) fgets($pipes[1])));
+
+        [$code, $stderr] = $this->runScript(
+            ['APP_ENV' => 'prod', 'FAKE_DROP_LOCK_ON' => 'pricing:seed-demo', 'DEMO_TRAFFIC_HOLD_PID' => trim((string) file_get_contents($this->dir.'/bin/hold.pid'))],
+            ['--generator', '--force-reset'],
+        );
+        proc_close($holder);
+
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('The lock of the demo traffic runs is lost', $stderr);
+        self::assertSame(['catalog:seed-demo --force-reset --generator', 'content:seed-demo --force-reset', 'pricing:seed-demo --force-reset'], $this->calls());
+    }
+
     public function testForTheGeneratorOnlyTheSeedsRunAndTheCatalogSeedGetsTheOption(): void
     {
         [$code] = $this->runScript(['APP_ENV' => 'prod'], ['--generator', '--force-reset']);

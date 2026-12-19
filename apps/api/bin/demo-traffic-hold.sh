@@ -4,7 +4,8 @@
 # the lock before its first change, checks between its steps that the holder still runs (a holder that ended means the
 # lock is gone, so the script stops), and releases it last, after its own processes have ended.
 
-hold_pid=""
+# bin/seed-demo --generator checks the holder of bin/generate-demo, which passes its pid in DEMO_TRAFFIC_HOLD_PID.
+hold_pid="${DEMO_TRAFFIC_HOLD_PID:-}"
 
 # Whether the holder runs: a holder that ended but is not yet reaped (a zombie, state Z in /proc; the builtin kill of
 # the shell reaps nothing) counts as ended.
@@ -28,6 +29,7 @@ hold_demo_traffic() {
     fi
     sleep 1
   done
+  export DEMO_TRAFFIC_HOLD_PID="$hold_pid"
 }
 
 # Fails when the lock was taken and its holder has ended.

@@ -11,7 +11,8 @@
 #                wait for the index and keeps the originals, and the script ends after the seeds. The search index is
 #                still reset (the alias points to an empty index until the generator rebuilds it).
 # Without --generator the script holds the lock of the demo traffic runs from its first change to its end (W10 of
-# docs/features/demo-traffic/spec.md); with it, bin/generate-demo holds it.
+# docs/features/demo-traffic/spec.md); with it, bin/generate-demo holds it and the script checks that holder between its
+# seeds (DEMO_TRAFFIC_HOLD_PID).
 set -eu
 
 console="$(dirname "$0")/console"
@@ -62,9 +63,12 @@ fi
 # The price and stock events of the seeds are acked without reindexing, so the search index is complete (prices and
 # availability) only after this step.
 "$console" catalog:reindex
+check_demo_traffic_hold
 
 # The sitemap files of the new catalog (the files of the old one name products that the reset deleted).
 "$console" catalog:sitemap:generate
+check_demo_traffic_hold
 
 # Then the catalog in both caches of the store.
 "$console" storefront:cache:purge-all
+check_demo_traffic_hold

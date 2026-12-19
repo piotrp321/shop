@@ -114,7 +114,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   uruchamiają w tle `demo-traffic:hold` (wspólny `bin/demo-traffic-hold.sh`), która czeka na koniec trwającego
   przebiegu, bierze jego blokadę doradczą i trzyma ją, póki odpowiada jej połączenie (każdy przebieg w tym czasie
   kończy się bez działania). Skrypt sprawdza przed i po każdym kroku (`bin/generate-demo` także co 0,2 s w czasie
-  części i przy krokach w tle), że proces blokady działa; gdy się skończył, blokady już nie ma i skrypt kończy się
+  części i przy krokach w tle; `bin/seed-demo --generator` między seedami, z numerem procesu blokady
+  `bin/generate-demo` w `DEMO_TRAFFIC_HOLD_PID`), że proces blokady działa; gdy się skończył, blokady już nie ma i skrypt kończy się
   błędem. Blokadę zwalnia na końcu, po zatrzymaniu własnych procesów (części i kroków w tle).
 
 ## Odczyty i skala
