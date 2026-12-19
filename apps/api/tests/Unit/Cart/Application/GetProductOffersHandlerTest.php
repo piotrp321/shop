@@ -227,6 +227,31 @@ final class GetProductOffersHandlerTest extends TestCase
         self::assertSame([StockAvailability::MAX_STOCKED_VARIANTS, 250], array_map(\count(...), $products->calls()['of']));
     }
 
+    public function testAProductIsNeverSplitBetweenTwoCallsToPricingAndInventory(): void
+    {
+        // 69 products, 70 variants each: 68 of them (4760 variants) fill the first call, the 69th would cross 4800,
+        // so it goes whole to the second one, together with its stock.
+        $products = new InMemoryProducts();
+        $productIds = self::productIds(69);
+        $variantsOf = [];
+        foreach ($productIds as $p => $productId) {
+            for ($v = 0; $v < 70; ++$v) {
+                $variantId = \sprintf('0192f0c4-7c1a-7c4e-9a6e-%06d%06d', $p, $v);
+                $products->variant($variantId, productId: $productId);
+                $variantsOf[$variantId] = $productId;
+            }
+        }
+
+        new GetProductOffersHandler($products, $products, $products)(new GetProductOffers($productIds, false));
+
+        foreach (['current', 'of'] as $port) {
+            $calls = $products->calls()[$port];
+            self::assertSame([68 * 70, 70], array_map(\count(...), $calls), $port);
+            $productsPerCall = array_map(static fn (array $call): array => array_values(array_unique(array_map(static fn (string $id): string => $variantsOf[$id], $call))), $calls);
+            self::assertSame([], array_values(array_intersect(...$productsPerCall)), $port.': a product in two calls');
+        }
+    }
+
     /**
      * @return list<string> $count distinct product ids
      */

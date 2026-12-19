@@ -203,7 +203,9 @@ zakupu i porty do Catalog, Pricing i Inventory.
   `GetStockLevels`). Każdy port dostaje najwyżej tyle, ile przyjmuje zapytanie, które woła (100 produktów, 4800
   wariantów; stałe portów pilnuje `CartPortLimitsTest`), więc strona sklepu to jedno wywołanie każdego portu, a paczka
   indeksu 500 produktów kilka wywołań `variantsOf` i zwykle po jednym cen i stanów (bez wariantów ceny i stany nie są
-  pytane). Odczyt bez blokad. Flaga `withLowestPriorPrice` (cena Omnibus w promocjach) jest `true` dla
+  pytane). Ceny i stany idą grupami całych produktów (do 4800 wariantów): produkt nigdy nie jest dzielony między dwa
+  wywołania, bo każde czyta własną chwilę (zegar promocji, stan), a cena „od” i dostępność produktu muszą pochodzić
+  z jednej. Odczyt bez blokad. Flaga `withLowestPriorPrice` (cena Omnibus w promocjach) jest `true` dla
   endpointu ofert i `false` w `QueryBusProductOfferFacts` (indeks wyszukiwania dostaje cenę skuteczną bez Omnibusa;
   mapowanie indeksu bez zmian).
 - Wariant jest możliwy do kupienia, gdy `ProductOffer::purchasability(1)` = `Purchasable` (aktualna cena i
