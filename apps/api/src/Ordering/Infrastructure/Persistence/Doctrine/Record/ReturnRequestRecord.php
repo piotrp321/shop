@@ -54,8 +54,8 @@ class ReturnRequestRecord
     public ?string $description = null;
 
     /**
-     * A request of the demo data generator, like OrderRecord::$demo: true only from its COPY; every request written
-     * through the ORM is real. No HTTP API sets, changes or shows it.
+     * A request of the demo data, like OrderRecord::$demo: true only from the COPY of the generator or the UPDATE of the
+     * demo traffic (DemoOrderFlag); the ORM writes false and never changes it later. No HTTP API sets, changes or shows it.
      */
     #[ORM\Column(options: ['default' => false])]
     public bool $demo = false;

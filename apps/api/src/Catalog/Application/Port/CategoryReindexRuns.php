@@ -45,6 +45,24 @@ interface CategoryReindexRuns
     public function lock(string $runId): ?CategoryReindexRun;
 
     /**
+     * The run without a lock, for the workers of the index, which write a batch outside any transaction; null when
+     * there is no such run.
+     */
+    public function find(string $runId): ?CategoryReindexRun;
+
+    /**
+     * The producer sent its last batch: the run has $total batches in all. In the lock of the run.
+     */
+    public function closeBatches(string $runId, int $total): void;
+
+    /**
+     * The workers wrote the batch: counts it once (a repeated delivery counts nothing). In the lock of the run.
+     *
+     * @return bool whether the batch was counted now
+     */
+    public function settleBatch(string $runId, int $batch): bool;
+
+    /**
      * The batch is done: the last product id it reindexed and the number of the batch that comes next.
      */
     public function advance(string $runId, string $cursor, int $nextBatch): void;

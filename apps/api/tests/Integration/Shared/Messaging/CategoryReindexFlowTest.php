@@ -26,8 +26,9 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * Criterion 1 of ADMIN-FEATURES-11 on real infrastructure: a rename and a move of a category → outbox (Postgres) →
  * relay → RabbitMQ → the consumer of CategoryTreeChanged → the chain of batches on the Doctrine transport `jobs` →
- * Elasticsearch (a temporary alias). The batches have 2 products in the tests (services.yaml), so the 3 products of the
- * subtree take two batches and the empty third one. The store's cache is a spy.
+ * the batches written in parallel by the workers of the index on `indexing` (RabbitMQ, the `test` vhost) → Elasticsearch
+ * (a temporary alias). The batches have 2 products in the tests (services.yaml), so the 3 products of the subtree are one
+ * step of the chain and two batches. The store's cache is a spy.
  *
  * The tree: Sport > Buty > Biegowe, and Dom. In the subtree of Buty: one product in Buty, one in Biegowe, one in Dom
  * with Biegowe as an additional category. Outside: one product in Sport, one in Dom.
@@ -47,6 +48,7 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->drain('indexing');
         $this->maintenance()->setup();
         $container = self::getContainer();
         $container->set(ElasticsearchProductIndexer::class, new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias()));
@@ -84,7 +86,7 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
         $this->deliverTheChange();
         $batches = $this->runTheChain();
 
-        self::assertSame(3, $batches, 'two batches of the 3 products and the empty one');
+        self::assertSame(2, $batches, 'two batches of the 3 products');
         self::assertSame(['Sport', 'Obuwie'], $this->stored('in shoes')['category_names']);
         // The name of the main category, shown by the panel's product list, follows; a product of a subcategory keeps its own.
         self::assertSame(['Obuwie', 'Biegowe'], [$this->stored('in shoes')['main_category_name'], $this->stored('in running')['main_category_name']]);
@@ -92,7 +94,7 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
         // Ordered by the paths, and Dom's random id may come before or after Sport's.
         self::assertEqualsCanonicalizing(['Dom', 'Sport', 'Obuwie', 'Biegowe'], $this->stored('in home, also running')['category_names']);
         self::assertSame($outside, $this->versions('in sport', 'in home'), 'the products outside the subtree are not rewritten');
-        $this->assertTheRunFinished();
+        $this->assertTheRunFinished($batches);
     }
 
     public function testAMoveReindexesExactlyTheProductsOfTheSubtreeWithTheNewAncestors(): void
@@ -103,7 +105,7 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
         $this->deliverTheChange();
         $batches = $this->runTheChain();
 
-        self::assertSame(2, $batches, 'one batch of the 2 products and the empty one');
+        self::assertSame(1, $batches, 'one batch of the 2 products');
         $home = $this->id($this->home);
         $running = $this->id($this->running);
         self::assertSame([$home, $running], $this->stored('in running')['category_ancestor_ids']);
@@ -111,7 +113,7 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
         self::assertSame([$home, $running], $this->stored('in home, also running')['category_ancestor_ids']);
         self::assertSame(['Dom', 'Biegowe'], $this->stored('in home, also running')['category_names']);
         self::assertSame($outside, $this->versions('in shoes', 'in sport', 'in home'), 'the products outside the subtree are not rewritten');
-        $this->assertTheRunFinished();
+        $this->assertTheRunFinished($batches);
     }
 
     public function testANewOrderAmongTheSameSiblingsReindexesNothing(): void
@@ -132,15 +134,24 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
     }
 
     /**
-     * Consumes `jobs` until it is empty; at most 10 batches.
+     * Consumes `jobs` (the steps of the chain, at most 10) and then `indexing` (the batches the steps sent, at most 10)
+     * until they are empty.
      *
-     * @return int the batches consumed
+     * @return int the batches of `indexing` consumed
      */
     private function runTheChain(): int
     {
-        $batches = 0;
-        while ($this->rows('jobs') > 0 && $batches < 10) {
+        $steps = 0;
+        while ($this->rows('jobs') > 0 && $steps < 10) {
             $this->consume('jobs');
+            ++$steps;
+            self::assertSame(0, $this->rows('failed'));
+        }
+        self::assertSame(1, $steps, 'the subtree is smaller than a step, so one step reads it all and is the last one');
+
+        $batches = 0;
+        while ($this->inQueue('indexing') > 0 && $batches < 10) {
+            $this->consume('indexing');
             ++$batches;
             self::assertSame(0, $this->rows('failed'));
         }
@@ -149,13 +160,16 @@ final class CategoryReindexFlowTest extends MessagingKernelTestCase
         return $batches;
     }
 
-    private function assertTheRunFinished(): void
+    private function assertTheRunFinished(int $batches): void
     {
         self::assertSame(0, $this->rows('jobs'));
-        $runs = $this->connection()->fetchAllAssociative('SELECT category_id, finished_at FROM catalog_category_reindex');
+        self::assertSame(0, $this->inQueue('indexing'));
+        $runs = $this->connection()->fetchAllAssociative('SELECT category_id, total_batches, done_batches, finished_at FROM catalog_category_reindex');
         self::assertCount(1, $runs);
+        self::assertSame([$batches, $batches], [$runs[0]['total_batches'], $runs[0]['done_batches']]);
         self::assertNotNull($runs[0]['finished_at']);
-        self::assertSame(['tags:catalog', 'tags:catalog'], $this->cache()->calls, 'the end of the chain invalidates the catalog again');
+        self::assertSame($batches, $this->connection()->fetchOne('SELECT count(*) FROM catalog_category_reindex_batch'));
+        self::assertSame(['tags:catalog', 'tags:catalog'], $this->cache()->calls, 'the end of the run invalidates the catalog again, and no batch drops the pages of its products');
     }
 
     private function dispatch(object $command): void
