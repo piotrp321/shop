@@ -135,6 +135,22 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         self::assertSame([[self::RUN, 1]], $this->batches->sent);
     }
 
+    public function testAnotherCopyOfTheLastStepChangesNothingEvenWhenTheSubtreeChangedMeanwhile(): void
+    {
+        $this->handle(0);
+        $this->handle(1);
+        $sent = $this->refreshBatches->sent;
+        $run = $this->runs->runs[self::RUN];
+
+        $this->subtrees = new InMemorySubtreeProductIds([self::CATEGORY => \array_slice(self::SUBTREE, 0, 3)]);
+        $this->handle(1);
+
+        self::assertSame($sent, $this->refreshBatches->sent, 'no batch is sent twice');
+        self::assertSame(3, $this->runs->runs[self::RUN]->totalBatches, 'the total set by the last step stays');
+        self::assertEquals($run, $this->runs->runs[self::RUN]);
+        self::assertSame(0, $this->cache->invalidations);
+    }
+
     public function testAStepAheadOfTheNextOneChangesNothing(): void
     {
         $this->handle(1);

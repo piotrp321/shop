@@ -70,7 +70,8 @@ final readonly class ReindexCategoryBatchHandler
     public function __invoke(ReindexCategoryBatch $message): void
     {
         $run = $this->runs->lock($message->runId);
-        if (null === $run || $run->finished || $message->batch !== $run->nextBatch) {
+        // A run with a total has had its last step: its batches are sent, and another scan could change the total.
+        if (null === $run || $run->finished || $message->batch !== $run->nextBatch || null !== $run->totalBatches) {
             return;
         }
 

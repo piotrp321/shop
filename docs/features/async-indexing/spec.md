@@ -986,8 +986,8 @@ i rozsyła paczki, a zapis do ES wykonuje `worker-indexing` równolegle. Przebie
 a rozliczone paczki rejestruje tabela `catalog_category_reindex_batch (run_id, batch)`. Krok to jedna transakcja
 `command.bus`:
 
-1. blokuje wiersz przebiegu (`FOR UPDATE`); krok o numerze innym niż następny albo krok przebiegu zakończonego lub
-   nieznanego kończy się bez skutku;
+1. blokuje wiersz przebiegu (`FOR UPDATE`); krok o numerze innym niż następny, krok przebiegu zakończonego lub
+   nieznanego i krok przebiegu, który ma już `total_batches` (ostatni krok już wysłał wszystkie paczki), kończą się bez skutku;
 2. czyta do 5000 identyfikatorów produktów poddrzewa po kursorze z indeksu wyszukiwania (`ElasticsearchSubtreeProductIds`:
    filtr `category_ancestor_ids`, sort po `id`, `search_after`);
 3. dzieli je na paczki po 500 i wysyła każdą jako `IndexDocuments` typu `product-refresh` na `indexing`. Numer paczki to `numer kroku × ⌈5000/500⌉ + pozycja`, więc powtórzony krok wysyła te

@@ -354,8 +354,8 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
     `_bulk` przez alias przebudowy i alias; wersja zewnętrzna ES daje idempotencję) i rozlicza raz. Pełny krok zapisuje
     `cursor` i `next_batch + 1` i wysyła następny krok; krok z mniej niż 5000 produktami ustawia `total_batches`.
     Przebieg kończy (`finished_at`) i unieważnia `catalog` jeszcze raz ostatni krok albo ostatnia rozliczona paczka.
-    Druga kopia tego samego kroku czeka na blokadę i po niej widzi nowy `next_batch`, więc nie wysyła następnego
-    kroku drugi raz (ostatni krok może powtórzyć się razem z paczkami o tych samych numerach: rozliczone raz);
+    Druga kopia tego samego kroku czeka na blokadę i po niej widzi nowy `next_batch` (albo ustawione
+    `total_batches` po ostatnim kroku), więc nie wysyła paczek ani następnego kroku drugi raz;
   - krok trwa sekundy, daleko poniżej `redeliver_timeout` (300 s); transport `jobs` ponawia 5 razy z rosnącym
     odstępem, potem wiadomość trafia do `failed` z logiem `error`, przebieg zostaje bez `finished_at`, a stan indeksu
     naprawia `catalog:reindex` (zapisane w skillu `messaging`);
