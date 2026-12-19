@@ -6,7 +6,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`). Każdy
 - **zgoda użytkownika** – agent opisuje, co zrobi, pyta w rozmowie i czeka na odpowiedź (firewall, operacje kasujące dane,
   zakładanie kont);
 - **użytkownik** – robi to użytkownik sam (zakupy, konta zewnętrzne, wartości sekretów, Cloudflare, ruleset, środowiska
-  `production` i `sentry`, deploy key, backup VPS-a); agent tego nie wykonuje.
+  `production`, `sentry` i `autofix`, deploy key, backup VPS-a); agent tego nie wykonuje.
 
 Cele Makefile: komentarze w `Makefile`, zasady w `infra/k8s/CLAUDE.md`, „Serwer”. Opcje `ssh` (klucz, port): `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 `kubectl` łączy się z klastrem przez standardowy `KUBECONFIG` (domyślnie `~/.kube/config`): kopia
@@ -43,7 +43,7 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
    **użytkownik**. Merge do `main` uruchamia wdrożenie (`deploy.yml`, sekcja 7); job `deploy` działa w środowisku
    `production` (1.3), a bez sekretu `DEPLOY_KEY` tego środowiska kończy się z ostrzeżeniem (nic nie publikuje).
 
-## 1. GitHub: obrazy, ruleset, środowiska `production` i `sentry`, deploy key
+## 1. GitHub: obrazy, ruleset, środowiska `production`, `sentry` i `autofix`, deploy key
 
 Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 
@@ -83,7 +83,8 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo).
 
    Środowisko `sentry` (sekret `SENTRY_AUTH_TOKEN` map źródeł, sekcja 10, krok 4): Settings → Environments → New environment
    `sentry`, **bez** Required reviewers, **Deployment branches and tags** → Selected branches and tags → reguła `main` z **Ref type: Branch**;
-   zakładane przed pierwszym wdrożeniem. Kolejny sekret Actions dostaje środowisko tylko dla `main` i trafia do listy
+   zakładane przed pierwszym wdrożeniem. Tak samo środowisko `autofix` (sekrety kolektora autofix, sekcja 10, krok 8),
+   zakładane przed ustawieniem zmiennej `AUTOFIX_MODE`. Kolejny sekret Actions dostaje środowisko tylko dla `main` i trafia do listy
    `MAIN_ONLY_ENVIRONMENTS` w `infra/k8s/tests/test_deploy_workflow.py` razem z opisem tutaj; ustawień środowisk w GitHubie
    test nie widzi, więc te kroki użytkownik sprawdza sam.
 
@@ -641,6 +642,23 @@ obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`,
 7. **użytkownik** – po pierwszym miesiącu sprawdza zużycie limitów darmowego planu (Usage Stats); przy przekroczeniu Sentry gubi
    zdarzenia do końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia
    w jego ustawieniach, poza repozytorium.
+
+8. Kolektor autofix (`.github/workflows/autofix.yml`, `docs/features/observability-autofix/spec.md`): błędy Sentry
+   i alerty Grafany jako issues, naprawa błędu API w sesji Claude Code w chmurze. Wartości tylko w tych miejscach, nigdy
+   w rozmowie z agentem.
+   - **użytkownik** – w Sentry integracja wewnętrzna `shop-autofix` (Settings → Custom Integrations → Internal
+     Integration; uprawnienia Issue & Event: Read & Write, Release: Read & Write, Project: Read), jej token:
+     `gh secret set SENTRY_AUTOFIX_TOKEN --env autofix`.
+   - **użytkownik** – w Grafana Cloud konto serwisowe z rolą Viewer i jego token:
+     `gh secret set GRAFANA_AUTOFIX_TOKEN --env autofix`.
+   - **użytkownik** – na claude.ai środowisko chmurowe `autofix` (sieć: pełna, bez skryptu startowego i bez zmiennych)
+     i routine `autofix`: tylko repozytorium `piotrp321/shop`, środowisko `autofix`, bez konektorów, instrukcja
+     `Uruchom skill autofix z argumentami z tekstu wyzwalacza: <issue> <próba>.`, wyzwalacz API. Token wyzwalacza:
+     `gh secret set AUTOFIX_ROUTINE_TOKEN --env autofix`, adres w zmiennej `AUTOFIX_ROUTINE_URL` środowiska `autofix`.
+   - **użytkownik** – wyłącznik w zmiennych repozytorium: `gh variable set AUTOFIX_MODE --body issues` (tydzień tylko
+     zgłoszeń), potem `fix`; `off` albo brak zmiennej wyłącza job. Pierwszy przebieg: `gh workflow run autofix.yml --ref main`.
+   - Ponowienie zgłoszenia z `needs-info`: `gh workflow run autofix.yml --ref main -f issue=<numer>`. Gałęzie
+     `claude/autofix-*` nieudanych prób usuwa użytkownik.
 
 Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie 443 (pody API i sklepu).
 
