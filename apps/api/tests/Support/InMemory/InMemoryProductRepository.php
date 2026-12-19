@@ -64,6 +64,33 @@ final class InMemoryProductRepository implements ProductRepository
         return self::copy($product, $this->versions[$id->toString()]);
     }
 
+    public function getMany(array $ids): array
+    {
+        $products = [];
+        foreach ($ids as $id) {
+            if (isset($this->products[$id->toString()])) {
+                $products[$id->toString()] = $this->get($id);
+            }
+        }
+
+        return $products;
+    }
+
+    public function ownersOfSkus(array $skus): array
+    {
+        $wanted = array_map(static fn (Sku $sku): string => $sku->value(), $skus);
+        $owners = [];
+        foreach ($this->products as $storedId => $stored) {
+            foreach ($stored->variants()->toList() as $variant) {
+                if (null !== $variant->sku() && \in_array($variant->sku()->value(), $wanted, true)) {
+                    $owners[$variant->sku()->value()] = $storedId;
+                }
+            }
+        }
+
+        return $owners;
+    }
+
     public function skusOfOtherProducts(ProductId $product, array $skus): array
     {
         $held = [];

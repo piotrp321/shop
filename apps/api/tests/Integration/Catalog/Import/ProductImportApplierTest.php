@@ -58,6 +58,37 @@ final class ProductImportApplierTest extends KernelTestCase
         self::assertSame(0, $this->changes($shirt) + $this->changes($mug));
     }
 
+    public function testTheValidationOfABatchReadsAsMuchForTwentyUnitsAsForOne(): void
+    {
+        $units = [];
+        for ($i = 0; $i < 21; ++$i) {
+            $code = 'PARTIA-'.$i;
+            $this->createProduct($code, ['Rozmiar'], [['values' => ['M'], 'sku' => $code.'-M'], ['values' => ['L'], 'sku' => $code.'-L']], additionalCategories: [$this->extra]);
+            $units[] = self::unit(array_map(fn (string $size): array => [
+                'kod_produktu' => $code, 'sku' => $code.'-'.$size, 'nazwa' => 'Nowa '.$code, 'kategoria_glowna' => $this->childPath,
+                'kategorie_dodatkowe' => $this->extraPath, 'os_1' => 'Rozmiar', 'wartosc_1' => $size,
+            ], ['M', 'L']));
+        }
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        \assert($entityManager instanceof \Doctrine\ORM\EntityManagerInterface);
+        $counter = self::getContainer()->get(\App\Tests\Support\StatementCounter::class);
+        \assert($counter instanceof \App\Tests\Support\StatementCounter);
+        $entityManager->clear();
+        $this->applier->check([$units[20]]);
+
+        $statements = [];
+        foreach ([1, 20] as $number) {
+            $entityManager->clear();
+            $before = $counter->executions();
+            $checks = $this->applier->check(\array_slice($units, 0, $number));
+            $statements[$number] = $counter->executions() - $before;
+
+            self::assertSame(array_fill(0, $number, [ImportOutcome::Changed, []]), array_map(static fn ($check): array => [$check->outcome, $check->errors], $checks));
+        }
+
+        self::assertSame($statements[1], $statements[20], 'the reads of the units are shared by the batch');
+    }
+
     public function testTheTemplateIsOneProductWithTwoVariantsInACategoryOfTheDemoAndPassesTheValidation(): void
     {
         $template = $this->applier->template();

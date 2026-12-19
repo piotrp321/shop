@@ -93,6 +93,51 @@ final readonly class DoctrineProductRepository implements ProductRepository
         return $this->toDomain($record);
     }
 
+    /**
+     * Two reads: the products with their variants (in position order), then their additional categories, which fill
+     * the collections of the same records (two collections in one join would multiply the rows). Records the entity
+     * manager already holds are taken as it holds them, like find() does.
+     */
+    public function getMany(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $ids = array_map(static fn (ProductId $id): string => $id->toString(), $ids);
+        /** @var list<ProductRecord> $records */
+        $records = $this->entityManager->createQuery('SELECT p, v FROM '.ProductRecord::class.' p LEFT JOIN p.variants v WHERE p.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getResult();
+        if ([] === $records) {
+            return [];
+        }
+        $this->entityManager->createQuery('SELECT p, c FROM '.ProductRecord::class.' p LEFT JOIN p.additionalCategories c WHERE p.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getResult();
+
+        $products = [];
+        foreach ($records as $record) {
+            $products[$record->id] = $this->toDomain($record);
+        }
+
+        return $products;
+    }
+
+    public function ownersOfSkus(array $skus): array
+    {
+        if ([] === $skus) {
+            return [];
+        }
+        /** @var list<array{sku: string, product_id: string}> $rows */
+        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
+            'SELECT sku, product_id FROM catalog_product_variant WHERE sku IN (:skus)',
+            ['skus' => array_map(static fn (Sku $sku): string => $sku->value(), $skus)],
+            ['skus' => ArrayParameterType::STRING],
+        );
+
+        return array_column($rows, 'product_id', 'sku');
+    }
+
     public function skusOfOtherProducts(ProductId $product, array $skus): array
     {
         if ([] === $skus) {

@@ -9,6 +9,7 @@ use App\Catalog\Application\Port\Clock;
 use App\Catalog\Application\Port\ProductImageStorage;
 use App\Catalog\Application\Port\SearchIndexRebuildLock;
 use App\Catalog\Application\Search\SearchIndexRebuildRunning;
+use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryRepository;
 use App\Catalog\Domain\Product\DuplicateVariantValues;
 use App\Catalog\Domain\Product\Ean;
@@ -57,13 +58,72 @@ final readonly class ProductImport
 
     public function __construct(
         private ProductRepository $products,
-        CategoryRepository $categories,
+        private CategoryRepository $categories,
         ProductImageStorage $imageStorage,
         private DomainEventPublisher $events,
         private Clock $clock,
         private SearchIndexRebuildLock $rebuildLock,
     ) {
         $this->input = new ProductInput($categories, $imageStorage);
+    }
+
+    /**
+     * run() without a write for many commands (the validation of a batch of units, I3), with the reads they share
+     * done once for all of them: which categories exist (without the lock of a write, which a check outside the
+     * transaction of the write would not hold anyway), which products hold their SKUs, and the products they edit.
+     * The steps and the errors of each command are those of run(..., false); a product named by two commands is read
+     * again for the second one, so no command sees the changes another made to it.
+     *
+     * @param list<ImportProduct> $commands
+     *
+     * @return list<self::CREATED|self::CHANGED|self::UNCHANGED|\DomainException> the outcome of each command, or the rule of the domain that refuses it
+     */
+    public function check(array $commands): array
+    {
+        $categoryIds = [];
+        $skus = [];
+        $productIds = [];
+        foreach ($commands as $command) {
+            foreach ([$command->mainCategoryId, ...$command->additionalCategoryIds] as $categoryId) {
+                // A malformed value fails in the steps of its own command, as in run().
+                try {
+                    $categoryIds[CategoryId::fromString($categoryId)->toString()] = CategoryId::fromString($categoryId);
+                } catch (\InvalidArgumentException) {
+                }
+            }
+            foreach ($command->variants as $variant) {
+                try {
+                    $sku = Sku::optional($variant['sku']);
+                } catch (\InvalidArgumentException) {
+                    $sku = null;
+                }
+                if (null !== $sku) {
+                    $skus[$sku->value()] = $sku;
+                }
+            }
+            if ($command->exists) {
+                $productIds[ProductId::fromString($command->productId)->toString()] = ProductId::fromString($command->productId);
+            }
+        }
+        $reads = [
+            'categories' => $this->categories->existing(array_values($categoryIds)),
+            'owners' => $this->products->ownersOfSkus(array_values($skus)),
+            'products' => $this->products->getMany(array_values($productIds)),
+        ];
+
+        $results = [];
+        foreach ($commands as $command) {
+            try {
+                $results[] = $this->import($command, false, $reads);
+            } catch (\DomainException $refused) {
+                $results[] = $refused;
+            }
+            if ($command->exists) {
+                unset($reads['products'][ProductId::fromString($command->productId)->toString()]);
+            }
+        }
+
+        return $results;
     }
 
     /**
@@ -84,9 +144,20 @@ final readonly class ProductImport
      */
     public function run(ImportProduct $command, bool $write): string
     {
+        return $this->import($command, $write, null);
+    }
+
+    /**
+     * @param array{categories: array<string, true>, owners: array<string, string>, products: array<string, Product>}|null $reads
+     *                                                                                                                         what check() read for many commands; null reads it here
+     *
+     * @return self::CREATED|self::CHANGED|self::UNCHANGED
+     */
+    private function import(ImportProduct $command, bool $write, ?array $reads): string
+    {
         $now = $this->clock->now();
         $id = ProductId::fromString($command->productId);
-        $categories = $this->input->categories($command->mainCategoryId, $command->additionalCategoryIds);
+        $categories = $this->input->categories($command->mainCategoryId, $command->additionalCategoryIds, $reads['categories'] ?? null);
         $variants = ProductVariants::create(
             VariantAxes::fromList($command->variantAxes),
             array_map(
@@ -94,7 +165,7 @@ final readonly class ProductImport
                 $command->variants,
             ),
         );
-        ProductInput::refuseSkusOfOtherProducts($this->products, $id, $variants);
+        ProductInput::refuseSkusOfOtherProducts($this->products, $id, $variants, $reads['owners'] ?? null);
 
         if (!$command->exists) {
             if ($write && !$this->rebuildLock->tryShareInTransaction()) {
@@ -124,7 +195,7 @@ final readonly class ProductImport
             return self::CREATED;
         }
 
-        $product = $this->products->get($id);
+        $product = $reads['products'][$id->toString()] ?? $this->products->get($id);
         // The fields the file lacks come from the read of the caller: a write since then would be overwritten.
         if (null !== $command->version && $product->version() !== $command->version) {
             throw new ProductModifiedConcurrently();

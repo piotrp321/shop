@@ -50,9 +50,12 @@ final readonly class ProductInput
      * of the product itself are not taken, so the codes of two of them may be swapped and a repeated write is a conflict
      * of the version, not of the SKU. A write that passed it may still lose a race: the unique index decides then.
      *
+     * @param array<string, string>|null $owners the product id by stored SKU, read beforehand for the SKUs of many
+     *                                           writes (ProductRepository::ownersOfSkus()); null reads them here
+     *
      * @throws SkuUsedByAnotherProduct at the first row whose SKU another product has
      */
-    public static function refuseSkusOfOtherProducts(ProductRepository $products, ProductId $product, ProductVariants $variants): void
+    public static function refuseSkusOfOtherProducts(ProductRepository $products, ProductId $product, ProductVariants $variants, ?array $owners = null): void
     {
         $skus = [];
         foreach ($variants->toList() as $variant) {
@@ -64,7 +67,9 @@ final readonly class ProductInput
             return;
         }
 
-        $taken = array_map(static fn (Sku $sku): string => $sku->value(), $products->skusOfOtherProducts($product, $skus));
+        $taken = null === $owners
+            ? array_map(static fn (Sku $sku): string => $sku->value(), $products->skusOfOtherProducts($product, $skus))
+            : array_keys(array_filter($owners, static fn (string $owner): bool => $owner !== $product->toString()));
         foreach ($variants->toList() as $index => $variant) {
             if (null !== $variant->sku() && \in_array($variant->sku()->value(), $taken, true)) {
                 throw new SkuUsedByAnotherProduct($index);
@@ -77,26 +82,40 @@ final readonly class ProductInput
      * its row), so the delete of a category either counts this product or waits and the write then fails on the
      * missing category, never on the foreign key.
      *
-     * @param list<string> $additionalCategoryIds
+     * A check that writes nothing gives the categories that exist, read beforehand for many products without a lock
+     * (CategoryRepository::existing()): outside the transaction of a write no lock would be held anyway.
+     *
+     * @param list<string>             $additionalCategoryIds
+     * @param array<string, true>|null $existing              the ids of the categories that exist; null locks them
      *
      * @throws UnknownCategory when the main or an additional category does not exist (the position of the additional one)
      */
-    public function categories(string $mainCategoryId, array $additionalCategoryIds): ProductCategories
+    public function categories(string $mainCategoryId, array $additionalCategoryIds, ?array $existing = null): ProductCategories
     {
         $categories = ProductCategories::create(
             CategoryId::fromString($mainCategoryId),
             array_map(CategoryId::fromString(...), $additionalCategoryIds),
         );
-        $this->requireCategory($categories->main(), null);
+        $this->requireCategory($categories->main(), null, $existing);
         foreach ($categories->additional() as $index => $categoryId) {
-            $this->requireCategory($categoryId, $index);
+            $this->requireCategory($categoryId, $index, $existing);
         }
 
         return $categories;
     }
 
-    private function requireCategory(CategoryId $id, ?int $index): void
+    /**
+     * @param array<string, true>|null $existing
+     */
+    private function requireCategory(CategoryId $id, ?int $index, ?array $existing): void
     {
+        if (null !== $existing) {
+            if (!isset($existing[$id->toString()])) {
+                throw new UnknownCategory($index);
+            }
+
+            return;
+        }
         try {
             $this->categories->lockForAssignment($id);
         } catch (CategoryNotFound) {
