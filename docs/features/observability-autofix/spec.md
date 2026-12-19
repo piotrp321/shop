@@ -31,7 +31,8 @@ zgłoszenie ponownie.
 
 1. **Kolektor** (`.github/workflows/autofix.yml`: `schedule` co 30 minut i `workflow_dispatch`; jeden job w środowisku
    `autofix`) uruchamia `tools/autofix/collector.py` (Python, biblioteka standardowa, `gh api`). Czyta nierozwiązane
-   błędy Sentry środowiska `demo` z projektów `api`, `store`, `admin` oraz aktywne alerty Grafany.
+   błędy Sentry środowiska `demo` z projektów `api`, `store`, `admin` oraz aktywne alerty Grafany z reguł repozytorium
+   (grupy `shop-cluster` i `shop-orders`; alerty automatyczne Grafany pomija).
 2. **Oczyszczenie.** Z każdego źródła kolektor buduje rekord wyłącznie z pól strukturalnych (sekcja „Rekord”); tekst
    zdarzenia do niego nie trafia.
 3. **Zgłoszenie.** Jedno źródło to jedno issue na zawsze (etykiety `bug`, `agent`, `autofix`), zakładane tokenem
@@ -130,7 +131,8 @@ PR do `develop` (squash albo merge commit) wewnątrz merge commita promocji.
    ze starym kodem) nie przesłania regresji. Takie zdarzenie oznacza, że poprawka nie zadziałała: błąd zostaje otwarty
    w Sentry, issue jest otwierane ponownie z komentarzem (wydanie, liczba zdarzeń) i etykietą `needs-info`.
 4. **Zamknięcie:** bez takiego zdarzenia kolektor ustawia błąd w Sentry jako rozwiązany w wdrożonym wydaniu
-   i zapisuje je w issue.
+   i zapisuje je w issue. Wydanie bez zdarzeń w projekcie jest Sentry nieznane (`release_not_found`): kolektor
+   najpierw je zakłada w tym projekcie (wersja = SHA), co przy istniejącym wydaniu niczego nie zmienia.
 5. **Po zamknięciu:** błąd znów nierozwiązany w Sentry kolektor sprawdza jak w kroku 3. Zdarzenie na wydaniu
    z poprawką to regresja (krok 3; drugiej sesji kolektor sam nie uruchamia). Bez takiego zdarzenia (Sentry otworzył
    błąd po zdarzeniu ze starszego wydania) kolektor ponownie ustawia go jako rozwiązany w tym samym wydaniu, bez
@@ -162,7 +164,8 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
   rekord po ponownej walidacji wzorców. Wyzwalacz niesie tylko dwie liczby (issue i próba), więc wyciek jego tokenu
   pozwala najwyżej wywołać sesję dla istniejącego zgłoszenia: ta kończy się na próbie innej niż bieżąca, na braku
   zapisanej próby albo na rezerwacji zajętej gałęzi.
-- **Sekrety:** `SENTRY_AUTOFIX_TOKEN` (odczyt i zmiana stanu błędów), `GRAFANA_AUTOFIX_TOKEN` (konto serwisowe Viewer)
+- **Sekrety:** `SENTRY_AUTOFIX_TOKEN` (integracja wewnętrzna Sentry `shop-autofix`: Issue & Event zapis, Release zapis,
+  Project odczyt), `GRAFANA_AUTOFIX_TOKEN` (konto serwisowe Viewer)
   i `AUTOFIX_ROUTINE_TOKEN` są sekretami środowiska `autofix` z polityką „tylko `main`” (R5; wpis
   w `MAIN_ONLY_ENVIRONMENTS` i w runbooku). Sesja naprawcza nie ma dostępu do Sentry ani Grafany, a jej środowisko
   w chmurze ma ograniczoną sieć i żadnych własnych sekretów. Kolektor nie wypisuje do logu treści ze źródeł.
@@ -184,7 +187,7 @@ bez naszego kodu (Keycloak, Varnish), automatyczny merge.
 
 ## PoC
 
-Potwierdzone 2026-12-19 bez nowych poświadczeń:
+Potwierdzone 2026-12-19 (P1–P3 w sesji przeglądarki właściciela, bez nowych tokenów):
 
 | Założenie | Wynik |
 |---|---|
@@ -195,14 +198,14 @@ Potwierdzone 2026-12-19 bez nowych poświadczeń:
 | Testy narzędzi i zakres CI | `script-tests.sh` znajduje `tools/*/test_*.py`; zmiana workflowu uruchamia `make -C infra/k8s check` |
 | Issue bota jest niezaufane dla obecnej bramki | `github_trust.py` odrzuca loginy `[bot]`; podkomendy `issue` używają GraphQL |
 | Wyzwalacz nie ma klucza idempotencji ani odczytu stanu sesji | dokumentacja routines: każde wywołanie „starts a new session”, odpowiedź niesie tylko adres sesji |
+| P1. API Sentry na planie Developer | plan Developer ma integracje wewnętrzne z wybranymi uprawnieniami (jest już `shop-oncall-read`); API daje listę błędów i ostatnie zdarzenie z wydaniem, tagiem `correlation_id` (UUID) i ramkami `inApp` ze ścieżkami `/src/...`; nie każdy błąd ma `correlation_id` (API-F nie ma) |
+| P2. Wydania i regresja w Sentry | testowy błąd w środowisku `poc-autofix`: lista zdarzeń błędu podaje wydanie każdego, także w przedziale czasu; po rozwiązaniu w wydaniu B zdarzenie ze starszego A zostawia błąd rozwiązany, zdarzenie z B daje `unresolved`/`regressed`; rozwiązanie w wydaniu nieznanym Sentry kończy się 400 `release_not_found` |
+| P3. Grafana | API alertmanagera Grafany zwraca aktywne alerty z fingerprintem, stałym między odczytami; aktywne są dziś tylko alerty automatyczne Grafany (folder `knowledge-graph`, np. `KubeCPUOvercommit`), reguły repo są w grupach `shop-cluster` i `shop-orders`; Loki znajduje linie po `correlation_id` w 0,7 s i nic dla zmyślonego; `correlation_id` błędu z polecenia konsoli uruchomionego przez `kubectl exec` nie ma w Loki |
 
 Do wykonania przed implementacją (wymaga właściciela):
 
 | Nr | Założenie | Sprawdzenie | Gdy nie przejdzie |
 |---|---|---|---|
-| P1 | Darmowy plan Sentry daje token API | lista błędów, ostatnie zdarzenie z ramkami, tagiem `correlation_id` i wydaniem | decyzja właściciela: plan płatny albo koniec epiku |
-| P2 | „Rozwiązany w wydaniu” i regresja działają na wydaniach-SHA | testowy błąd: lista zdarzeń błędu z wydaniem każdego; zdarzenie na wydaniu z poprawką, a po nim na starszym, wykryte przed zamknięciem; po zamknięciu zdarzenie na starszym i na nowszym wydaniu (co robi Sentry w każdym przypadku) | zwykłe zamknięcie po potwierdzonym wdrożeniu |
-| P3 | Token Viewer Grafany czyta Loki i alerty | zapytanie po `correlation_id` znanego zdarzenia; lista aktywnych alertów z fingerprintem, tym samym przy kolejnym odczycie | kwalifikacja bez Loki, każda naprawa po `workflow_dispatch` |
 | P4 | Wyzwalacz API routine | `curl` z numerem issue i próby: adres sesji w odpowiedzi, liczby w sesji; drugie wywołanie zaczyna drugą sesję | wyzwalanie z Actions przez `claude-code-action` (decyzja) |
 | P5 | Sesja w chmurze udźwignie naszą pracę | klon i gałąź, wczytane `CLAUDE.md`, skille i agenci, stos Compose i jeden test API (ok. 4 vCPU, 16 GB, 30 GB), bramka przez REST, komentarz i PR do `develop`, start `quick` | jak P4 |
 | P6 | Rezerwacja gałęzi jest atomowa i dostępna z sesji | utworzenie refa przez API z sesji w chmurze; drugie utworzenie tego samego refa kończy się odmową (zapisać kod odpowiedzi) | rezerwacja przez `git push` z warunkiem „ref nie istnieje” |
