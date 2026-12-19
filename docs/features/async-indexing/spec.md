@@ -11,9 +11,9 @@ Status: **zaimplementowana** (zadania 2–6, PR #988). Pomiar przebudowy asynchr
 PERF-6-1. D1–D5 zaakceptowane pod warunkami: rozwiązanie jest możliwie proste, tryb synchroniczny i asynchroniczny
 dzielą logikę indeksowania, a logika domenowa Catalog nie trafia do `Shared`. Wszystko do sekcji „PERF-6” opisuje stan
 obecny. Sekcja „PERF-6” jest **częściowo zrealizowana**: działają wsadowe odświeżanie produktów po zmianie ceny i stanu,
-partia reindeksu kategorii jednym `_bulk` oraz osobne workery relaya outboxa, zdarzeń i e-maili (#1149, #1150).
+wachlarz reindeksu kategorii na `indexing` oraz osobne workery relaya outboxa, zdarzeń i e-maili (#1149, #1150).
 Pozostałe decyzje i podsekcje są projektem bez implementacji, oznaczonym w miejscu „Niezrealizowane”. Kierunek i D6,
-D7, D9, D11–D14 zaakceptowane (2026-11-29); D8, D10 i D15 nie mają ostatecznej akceptacji.
+D7, D9, D11–D14 zaakceptowane (2026-11-29); D8 i D10 nie mają ostatecznej akceptacji.
 
 Zakres: `apps/api` (Catalog, cienka warstwa w Shared), `infra/docker-compose.yml`, `infra/k8s`, `apps/api/bin/generate-demo`,
 `docs/features/search/spec.md`, `docs/features/demo-scale/spec.md`, `apps/api/CLAUDE.md`.
@@ -41,10 +41,9 @@ Zakres: `apps/api` (Catalog, cienka warstwa w Shared), `infra/docker-compose.yml
 - `ProductSearchIndexRebuilder::rebuild` bierze blokadę `SearchIndexRebuildLock` (znika z procesem), tworzy nowy indeks,
   wypełnia go pętlą po kursorze `afterId` (`ProductSearchSource::page`, fakty ofert `ProductOfferFacts::of`, bulk
   `SearchIndexMaintenance::write`), woła `verify` i `activate` jednym żądaniem, usuwa poprzedni indeks.
-- Wzorzec asynchronicznych paczek już istnieje: łańcuch `ReindexCategoryBatch` na transporcie `jobs` z rejestrem
-  `CategoryReindexRun` (`apps/api/CLAUDE.md`, „Wzorzec łańcucha partii”). Jest to łańcuch **szeregowy** (następna partia
-  powstaje dopiero po poprzedniej), więc nie daje równoległości; nowa funkcja potrzebuje wachlarza (fan-out), a nie
-  łańcucha.
+- Wzorzec asynchronicznych paczek już istnieje: krok `ReindexCategoryBatch` na transporcie `jobs` z rejestrem
+  `CategoryReindexRun` rozsyła paczki na `indexing` („Reindeks kategorii”). Sam łańcuch kroków jest szeregowy (kursor
+  wymaga poprzedniej strony), ale zapis paczek już nie, więc nowa funkcja korzysta z wachlarza (fan-out), a nie łańcucha.
 - Przyczyna tempa 391 dokumentów/s nie jest ustalona. Hipotezy: odczyt produktów (`page`), doliczanie ofert
   (`ProductOfferFacts::of`, wywołanie przez `query.bus`), zapis do Elasticsearcha (w pomiarze bazowym: 4 shardy, heap 2 GiB), pamięć
   Postgresa (2 GiB, ustawienia domyślne). Równoległość pomoże tylko w tej części, która się skaluje na dodatkowe procesy
@@ -154,12 +153,14 @@ IndexDocuments {
   (zob. niżej); wczytuje migawki jednym zapytaniem (`ProductSearchSource::findMany`, ta sama definicja zapytania co `page`
   i `find`), woła `ProductBatchIndexer::write(target_index, …)` i rozlicza paczkę w rejestrze. Rozmiar wiadomości: UUID
   to 36 znaków, paczka 500 to około 20 KB, 5000 około 200 KB.
-- `ProductRefreshIndexer` (Catalog, typ `product-refresh`): paczka odświeżenia cen produktów poddrzewa kategorii po starcie
-  albo końcu promocji kategorii (`docs/features/promotions/spec.md`, R9). Nie należy do przebiegu przebudowy indeksu:
-  wiadomości `IndexDocuments` typu `product-refresh` (1–500 identyfikatorów, inaczej błąd trwały) wysyła krok przebiegu
-  `catalog_category_reindex` z `price_refresh = true` (po 5000 id poddrzewa z indeksu na krok, paczkami po 500, na
-  transport `indexing`). Konsument woła `ProductIndexing::reindexMany` na żywym indeksie (`external_gte`: nowszy dokument
-  zostaje) i `invalidateProducts`; błąd przejściowy jest ponawiany, trwały błąd indeksu idzie od razu do `failed`.
+- `ProductRefreshIndexer` (Catalog, typ `product-refresh`): paczka poddrzewa kategorii po zmianie nazwy albo przeniesieniu
+  kategorii i po starcie albo końcu promocji kategorii (`docs/features/promotions/spec.md`, R9). Nie należy do przebiegu
+  przebudowy indeksu: wiadomości `IndexDocuments` typu `product-refresh` (1–500 identyfikatorów i numer paczki, inaczej
+  błąd trwały) wysyła krok przebiegu `catalog_category_reindex` („Reindeks kategorii”, po 5000 id poddrzewa z indeksu na
+  krok, paczkami po 500, na transport `indexing`). Konsument woła `ProductIndexing::reindexMany` na żywym indeksie
+  (`external_gte`: nowszy dokument zostaje), dla przebiegu odświeżenia cen `invalidateProducts`, i rozlicza paczkę
+  w rejestrze przebiegu (`SettleCategoryReindexBatch`); błąd przejściowy jest ponawiany, trwały błąd indeksu idzie od
+  razu do `failed`.
 
 ### Rozmiar paczki
 
@@ -558,9 +559,9 @@ z „Dokumentacja PERF-6”. Zakres funkcjonalny sklepu i panelu się nie zmieni
 w trakcie przebudowy przestaje być odrzucane (D8, niezrealizowane: dziś `CreateProduct` odpowiada wtedy 409
 `search-rebuild-running`).
 
-Zrealizowane: wsadowe odświeżanie produktów po zmianie ceny i stanu („Wsadowe odświeżanie produktów”), partia reindeksu
-kategorii jednym odczytem i jednym `_bulk` („Reindeks kategorii”) oraz kolejka `notifications` z osobnymi workerami
-relaya, zdarzeń i e-maili („Kolejki i workery”). Niezrealizowane: D8, D9, D10, D13, D15, `--fetch-size` relaya
+Zrealizowane: wsadowe odświeżanie produktów po zmianie ceny i stanu („Wsadowe odświeżanie produktów”), wachlarz reindeksu
+kategorii na `indexing` („Reindeks kategorii”) oraz kolejka `notifications` z osobnymi workerami
+relaya, zdarzeń i e-maili („Kolejki i workery”). Niezrealizowane: D8, D9, D10, D13, `--fetch-size` relaya
 i pomiary PERF-6-1, PERF-6-5 i PERF-6-10.
 
 ### Kolejność pozostałych zadań (decyzja właściciela 2026-11-28)
@@ -585,7 +586,7 @@ replikach) zostaje kryterium części zrealizowanej i raportuje je PERF-6-1. Nie
 | W13 | po każdym pomiarze z zapisami: stan magazynowy nieujemny i zgodny z ruchami, brak podwójnych zamówień i płatności, sumy zamówień zgodne z liniami, indeks zgodny z bazą dla próby produktów, 0 wiadomości w `failed` | bez pomiaru akceptacyjnego PERF-6-10 |
 | W16 | zmiana ceny albo stanu widoczna w sklepie: p95 ≤ 10 s, p99 ≤ 60 s przy 50 zmianach/s | wsady do 100 zdarzeń w `worker`; bez pomiaru akceptacyjnego; pomiary porównawcze: `docs/reports/perf-6-verification-2026-12-04.md`, `docs/reports/perf-6-batching-2026-12-04.md` |
 | W17 | 100 tys. zmian cen: sklep zgodny w 15 min; e-mail zamówienia złożonego w trakcie w 60 s | e-maile w osobnej kolejce `notifications` i `worker-notifications`; bez pomiaru akceptacyjnego |
-| W18 | zmiana nazwy albo przeniesienie działu (20% katalogu): zakończone w 30 min, W1 spełnione w trakcie | łańcuch szeregowy na `jobs`, partia 500 produktów jednym `_bulk`; bez pomiaru akceptacyjnego |
+| W18 | zmiana nazwy albo przeniesienie działu (20% katalogu): zakończone w 30 min, W1 spełnione w trakcie | krok skanu 5000 produktów na `jobs`, paczki po 500 zapisywane równolegle przez `worker-indexing`; bez pomiaru akceptacyjnego (pomiar po ES-TUNING) |
 | W19 | pełny reindeks 10 mln ≤ 60 min (ok. 2800 dok./s) | synchronicznie 7,27 h (2026-11-26); asynchronicznie na worf.pl: `docs/reports/async-indexing-server-2026-11-29.md` (4 repliki), przebudowa przed pomiarem w `docs/reports/perf-shop-worf-2026-12-05.md` (8 replik); bez pomiaru PERF-6-10 |
 | W19a | zmiana zapisana w trakcie przebudowy jest w nowym indeksie po zamianie aliasu | dla zmian: alias przebudowy w każdym zapisie pojedynczym i wsadowym; tworzenie odrzucane 409 |
 | F1 | utworzenie produktu w trakcie przebudowy (synchronicznej i asynchronicznej) się udaje, a przebudowa kończy się powodzeniem i zawiera produkt | niespełnione: 409 `search-rebuild-running` (D8 niezrealizowane) |
@@ -635,9 +636,9 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
 
 ### Decyzje PERF-6
 
-Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Bez ostatecznej akceptacji: D8, D10, D15 (z rekomendacją).
-W kodzie: D7 (bez zmian w kodzie) i D14 bez kolejki kategorii z D15. D6, D11 i D12 dotyczą pomiarów. Niezrealizowane:
-D8, D9, D10, D13 i D15.
+Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Bez ostatecznej akceptacji: D8, D10 (z rekomendacją).
+W kodzie: D7 (bez zmian w kodzie), D14 i D15 (bez osobnej kolejki kategorii). D6, D11 i D12 dotyczą pomiarów.
+Niezrealizowane: D8, D9, D10 i D13.
 
 - **D6. Scenariusz W17:** 100 promocji po 1000 wariantów startujących w tej samej minucie.
   - Wykorzystuje istniejący mechanizm (`Promotion::MAX_VARIANTS` = 1000), bez nowego API zbiorczego.
@@ -718,17 +719,13 @@ D8, D9, D10, D13 i D15.
   - odświeżanie produktów po zmianie ceny i stanu to wsadowe handlery w istniejącym `worker` na `events`, bez
     osobnego transportu i procesu (`BoundedWaitBatch` ogranicza czekanie wsadu wobec W16);
   - osobny proces e-maili (`worker-notifications`);
-  - `worker-indexing` z kolejką kategorii przed kolejką przebudowy (D15, niezrealizowane: `worker-indexing`
-    konsumuje `indexing_finalize indexing`).
+  - `worker-indexing` konsumuje `indexing_finalize indexing`, także paczki reindeksu kategorii (D15).
 
   Repliki to ustawienia chartu, a pamięć mieści się w budżecie węzła z PERF-1.
-- **D15. Paczki reindeksu kategorii idą osobną kolejką `indexing_category`**, konsumowaną przez `worker-indexing` przed
-  `indexing`. Zmiana działu w trakcie przebudowy nie czeka więc za 20 tys. paczek przebudowy. Alternatywa: wspólna
-  kolejka i W18 mierzone tylko bez przebudowy. **Rekomendacja: osobna kolejka.**
-  - **Niezrealizowane.** Transportu `indexing_category` ani wiadomości `ReindexCategoryProducts` nie ma; partie
-    reindeksu kategorii zapisuje łańcuch `ReindexCategoryBatch` na `jobs` w `worker-jobs` („Reindeks kategorii”).
-  - `indexing_category` jest transportem Doctrine (Postgres), jak `indexing_finalize`. Paczka, wiersz rejestru paczki
-    i następny krok łańcucha powstają więc w jednej transakcji, bez granicy RabbitMQ/Postgres.
+- **D15. Paczki reindeksu kategorii idą istniejącym transportem `indexing`** (bez osobnej kolejki), więc zapisuje je
+  `worker-indexing` w tylu replikach, ile ich działa. Kolejka nie ma pierwszeństwa: w trakcie przebudowy paczki
+  kategorii czekają za jej paczkami, więc W18 mierzymy bez przebudowy. Alternatywa (osobna kolejka konsumowana przed
+  `indexing`) wymagałaby nowego transportu bez korzyści poza przebudową równoległą ze zmianą działu.
   - Rozliczenie paczek i warunek końca produkcji powtarzają reguły przebiegu przebudowy („Przebieg i rejestr”).
   - Szczegóły w „Reindeks kategorii (W18, D15)”.
 
@@ -742,7 +739,7 @@ D8, D9, D10, D13 i D15.
 | `worker-payments` | `payment_simulator` | `workers.payments.replicas`, domyślnie 1 |
 | `worker-scheduled` | `scheduled promotions` | `workers.scheduled.replicas`, domyślnie 1 |
 | `worker-jobs` | `jobs` | `workers.jobs.replicas`, domyślnie 1 (`prod` 2) |
-| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 2; w trakcie `make reindex` `rebuildReplicas`, prod 12, `maxReplicas` 12) |
+| `worker-indexing` | `indexing_finalize indexing` | `workers.indexing.replicas` (prod 2; w trakcie `make reindex` `rebuildReplicas`, prod 12, `maxReplicas` 12) |
 
 - **Kolejka `notifications` dostaje zdarzenia przez routing Messengera**, bez zmiany exchange'a `events`:
   - Pięć zdarzeń zamówienia z e-mailem (`OrderPlaced`, `OrderPaid`, `OrderShipped`, `OrderCancelled`,
@@ -759,8 +756,6 @@ D8, D9, D10, D13 i D15.
   - Publikacja zostaje obowiązkowa (`RoutedAmqpTransport`), więc zdarzenie bez kolejki jest błędem relaya, nie ginie.
   - Exchange typu `topic` nie jest potrzebny. Filtrowanie przez routing nie wymaga nowego exchange'a ani przejścia
     z jego usunięciem. Kosztem jest drugi wiersz outboxa na zdarzenie zamówienia.
-- Niezrealizowane (D15): `indexing_category` jako transport Doctrine (Postgres), jak `indexing_finalize`,
-  z `redeliver_timeout` 300 s.
 - Każdy transport poza `failed` ma konsumenta w compose i w chartcie (istniejący test chartu). Nowy transport i worker
   trafiają do compose i chartu w tym samym PR (`infra/k8s/CLAUDE.md`).
 
@@ -985,76 +980,48 @@ Projekt:
 
 ### Reindeks kategorii (W18, D15)
 
-**Stan obecny.** Zmiana drzewa kategorii zakłada przebieg w `catalog_category_reindex`, a jego partie przetwarza
-szeregowy łańcuch `ReindexCategoryBatch` na transporcie `jobs` w `worker-jobs` (`ReindexCategoryBatchHandler`).
-Każda partia to jedna transakcja `command.bus`:
+**Stan obecny.** Zmiana drzewa kategorii (nazwa, przeniesienie) i start albo koniec promocji kategorii zakładają przebieg
+w `catalog_category_reindex`. Krok przebiegu (`ReindexCategoryBatch` na `jobs`, `worker-jobs`) tylko skanuje poddrzewo
+i rozsyła paczki, a zapis do ES wykonuje `worker-indexing` równolegle. Przebieg ma `total_batches` i `done_batches`,
+a rozliczone paczki rejestruje tabela `catalog_category_reindex_batch (run_id, batch)`. Krok to jedna transakcja
+`command.bus`:
 
-1. blokuje wiersz przebiegu; partia o numerze innym niż następny albo partia przebiegu zakończonego lub nieznanego
-   kończy się bez skutku;
-2. czyta do 500 identyfikatorów produktów poddrzewa po kursorze z indeksu wyszukiwania
-   (`ElasticsearchSubtreeProductIds`: filtr `category_ancestor_ids`, sort po `id`, `search_after`);
-3. zapisuje je `ProductIndexing::reindexMany`: jeden odczyt migawek, jeden odczyt ofert i jeden `_bulk` przez alias
-   przebudowy i alias („Zapis wsadu”), więc zmiana w trakcie przebudowy trafia do nowego indeksu (W19a); produkt,
-   którego baza już nie ma, jest pomijany;
-4. zapisuje kursor i numer następnej partii i w tej samej transakcji wysyła następną partię na `jobs`;
-5. pusta strona kończy przebieg i ponownie unieważnia katalog w sklepie (`invalidateCatalog()`); błąd unieważnienia
-   wycofuje zakończenie, a ponowienie partii powtarza oba kroki.
+1. blokuje wiersz przebiegu (`FOR UPDATE`); krok o numerze innym niż następny, krok przebiegu zakończonego lub
+   nieznanego i krok przebiegu, który ma już `total_batches` (ostatni krok już wysłał wszystkie paczki), kończą się bez skutku;
+2. czyta do 5000 identyfikatorów produktów poddrzewa po kursorze z indeksu wyszukiwania (`ElasticsearchSubtreeProductIds`:
+   filtr `category_ancestor_ids`, sort po `id`, `search_after`);
+3. dzieli je na paczki po 500 i wysyła każdą jako `IndexDocuments` typu `product-refresh` na `indexing`. Numer paczki to `numer kroku × ⌈5000/500⌉ + pozycja`, więc powtórzony krok wysyła te
+   same numery;
+4. pełna strona (5000 id): zapisuje kursor i numer następnego kroku i wysyła następny krok na `jobs`; krok nie pisze do
+   ES;
+5. strona niepełna (w tym pusta) to ostatni krok: ustawia `total_batches` (poddrzewo bez produktów: 0) i, gdy wszystkie
+   paczki są już rozliczone, kończy przebieg.
 
-Zapis do ES odbywa się w transakcji partii, więc partia zajmuje `worker-jobs` na czas odczytu i `_bulk`. Błąd
-przejściowy ponawia transport `jobs` (1, 3, 9, 27, 81 s), potem `failed`; trwały błąd indeksu (`SearchIndexError`)
-idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks naprawia `catalog:reindex`.
+**Paczka** (`ProductRefreshIndexer` na `indexing.bus`, bez transakcji wokół ES):
 
-**Niezrealizowane (D15).** Projekt paczek na osobnej kolejce `indexing_category`:
+1. czyta przebieg bez blokady (`find`); przebieg nieznany jest zapisywany bez rozliczenia;
+2. `ProductIndexing::reindexMany`: jeden odczyt migawek, jeden odczyt ofert i jeden `_bulk` przez alias przebudowy i alias
+   („Zapis wsadu”), więc zmiana w trakcie przebudowy trafia do nowego indeksu (W19a); produkt, którego baza już nie ma,
+   jest pomijany;
+3. przebieg odświeżenia cen unieważnia produkty paczki (`invalidateProducts`); przebieg reindeksu kategorii nie unieważnia
+   nic per paczka, bo kończy go jedno `invalidateCatalog()` (tysiące unieważnień strony katalogu byłyby kosztem bez
+   korzyści);
+4. rozlicza paczkę (`SettleCategoryReindexBatch` na `command.bus`, osobna krótka transakcja): blokuje wiersz przebiegu,
+   `INSERT … ON CONFLICT DO NOTHING` w `catalog_category_reindex_batch` i `done_batches + 1` tylko przy nowym wierszu,
+   więc powtórzona paczka liczy się raz.
 
-- **Producent.** Istniejący łańcuch `ReindexCategoryBatch` na `jobs` i rejestr `catalog_category_reindex` zostają.
-  Krok, jak dziś, w jednej transakcji `command.bus`:
-  1. blokuje wiersz przebiegu (`FOR UPDATE`). Kopia kroku z numerem innym niż `next_batch` albo krok przebiegu
-     zakończonego kończy się bez skutku;
-  2. czyta kolejną stronę identyfikatorów poddrzewa po kursorze (istniejące zapytanie);
-  3. przy niepustej stronie:
-     - wstawia wiersz paczki `catalog_category_reindex_batch (run_id, batch, ids_hash, done_at)`;
-     - wysyła `ReindexCategoryProducts { runId, batch, ids }` na `indexing_category`;
-     - przesuwa kursor i `next_batch`;
-     - wysyła następny krok na `jobs`;
-  4. przy pustej stronie ustawia `total_batches = next_batch`. Gdy `done_batches = total_batches`, kończy przebieg
-     (`finished_at`) i woła `invalidateCatalog()` jak dziś.
+**Koniec przebiegu.** Kończy go dokładnie ten, kto pod blokadą wiersza przebiegu zobaczy komplet (`total_batches`
+ustawione i `done_batches = total_batches`): ostatni krok albo ostatnia rozliczana paczka, w każdej kolejności
+(`CategoryReindexCompletion`). Zakończenie ustawia `finished_at` i dla reindeksu kategorii woła `invalidateCatalog()`.
+Błąd unieważnienia wycofuje zakończenie, a ponowienie kroku albo paczki powtarza oba kroki.
 
-  Krok nie pisze do ES i trwa milisekundy, więc nie wstrzymuje `worker-jobs`.
-- **Granica RabbitMQ/Postgres nie istnieje.** `indexing_category` jest transportem Doctrine w tej samej bazie, jak
-  `indexing_finalize`. Wiadomość paczki zapisuje się na połączeniu transakcji kroku, więc paczka, wiersz rejestru,
-  kursor i następny krok powstają razem albo wcale. Mechanizm jest ten sam co przy wysyłce `FinalizeSearchRebuild`
-  w transakcji przejścia.
-  - Wycofany krok nie zostawia paczki.
-  - Zatwierdzony krok nie gubi paczki.
-  - Paczka nie wyprzedza wiersza rejestru.
-- **Konsument.** Handler paczki na `indexing.bus` (bez transakcji wokół ES), w `worker-indexing`. Ma tę samą kolejność
-  co handler paczki przebudowy:
-  1. czyta przebieg bez blokady. Przebieg nieznany albo zakończony kończy się bez zapisu;
-  2. `reindexMany(ids)`: oba aliasy (D9), wersja D10, potem unieważnienie produktów paczki;
-  3. rozlicza paczkę w jednej krótkiej transakcji:
-     - blokuje wiersz przebiegu;
-     - wykonuje `UPDATE … SET done_at WHERE run_id, batch, ids_hash = :odcisk AND done_at IS NULL`;
-     - 0 wierszy przy paczce już rozliczonej o tym odcisku: bez skutku. 0 wierszy przy paczce, której producent nie
-       zarejestrował: `failed`;
-     - 1 wiersz: `done_batches + 1`. Gdy `total_batches IS NOT NULL AND done_batches = total_batches`, kończy przebieg
-       i woła `invalidateCatalog()`. Błąd unieważnienia wycofuje rozliczenie, a transport ponawia paczkę;
-       powtórny zapis jest nieszkodliwy.
-- **Idempotencja.**
-  - Kopia kroku producenta: warunek `next_batch` pod blokadą wiersza, jak dziś.
-  - Kopia paczki (ponowienie, `redeliver_timeout`, `failed-retry`): zapis z aktualnego stanu z nowszą wersją,
-    a rozliczenie raz dzięki `done_at IS NULL`.
-- **Koniec produkcji przed końcem przebiegu.** `total_batches` jest puste do pustej strony producenta, więc żadna
-  paczka nie zakończy przebiegu wcześniej. Producent i ostatnia paczka sprawdzają komplet pod blokadą wiersza
-  przebiegu, więc dokładnie jedno z nich go zauważa w każdej kolejności, jak w „Przebieg i rejestr”. Poddrzewo bez
-  produktów kończy się na pierwszym kroku (`total_batches = 0`).
-- **Ponowienia i błędy.**
-  - Błąd przejściowy ponawia transport (1, 3, 9, 27, 81 s, jak `indexing`), potem `failed`.
-  - Przebieg zostaje wtedy niezakończony. Wznawia go `failed-retry`, a w ostateczności naprawia go `catalog:reindex`,
-    jak dziś.
-  - `redeliver_timeout` wynosi 300 s i trafia do `app.messaging.redeliver_timeouts`.
-- **Dwie zmiany drzewa naraz** to dwa przebiegi z osobnymi wierszami paczek (klucz `(run_id, batch)`), a oba się kończą.
-- **Kolejność obsługi.** `worker-indexing` konsumuje `indexing_finalize indexing_category indexing`, więc paczka
-  kategorii nie czeka za paczkami przebudowy.
+**Ponowienia i błędy.** Błąd przejściowy kroku ponawia transport `jobs` (1, 3, 9, 27, 81 s), paczki transport `indexing`;
+potem `failed`. Trwały błąd indeksu (`SearchIndexError`) idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony
+(nie dostaje `finished_at`); ponowienie paczki z `failed` (`failed-retry`) rozlicza ją i może dokończyć przebieg, a indeks naprawia też `catalog:reindex`. Dwie zmiany drzewa naraz to dwa przebiegi z osobnymi
+wierszami paczek (klucz `(run_id, batch)`), a oba się kończą.
+
+**Przebieg po parametrze** (`parameter_key`: dodanie albo usunięcie filtrowalnego parametru, `docs/features/search-completeness/spec.md`)
+zostaje szeregowy: krok czyta produkty z bazy (`ParameterProductIds`) i zapisuje je sam, po 500 w kroku, bez paczek.
 
 ### Pomiar i akceptacja PERF-6
 
@@ -1083,7 +1050,7 @@ idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks napra
 
 ### Scenariusze błędów PERF-6
 
-Wiersze oznaczone D8, D10 albo D15 opisują projekt niezrealizowanych części.
+Wiersze oznaczone D8 albo D10 opisują projekt niezrealizowanych części.
 
 | Zdarzenie | Skutek |
 |---|---|
@@ -1098,8 +1065,9 @@ Wiersze oznaczone D8, D10 albo D15 opisują projekt niezrealizowanych części.
 | Dokument bez produktu w nowym indeksie (także powyżej ostatniego identyfikatora) (D8) | `_count` większe od liczby produktów: `failed`, nowy indeks usunięty, alias bez zmian |
 | Proces finalizacji zabity w oknie (D8) | K2 znika z sesją; ponowienie `activating` powtarza okno |
 | Odczyt wykonany później niż pobranie wyższej wersji innego procesu (D10) | Stan przejściowy do własnego odświeżenia zmiany (D10, G) |
-| Paczka kategorii ponowiona albo powtórzona (D15) | Zapis nieszkodliwy, rozliczenie raz |
-| Krok producenta kategorii wycofany (D15) | Paczka, wiersz rejestru i następny krok wycofane razem (transport Doctrine) |
+| Paczka kategorii ponowiona albo powtórzona | Zapis nieszkodliwy (`external_gte`), rozliczenie raz |
+| Krok kategorii powtórzony po wysłaniu paczek | Te same numery paczek, rozliczone raz; kursor i następny krok zapisuje dopiero transakcja kroku |
+| Ostatnia paczka przed ostatnim krokiem albo po nim | Jedno zakończenie i jedno `invalidateCatalog()` (blokada wiersza przebiegu) |
 | Dwie zmiany drzewa naraz | Dwa przebiegi kategorii (osobne wiersze `catalog_category_reindex`), oba się kończą |
 
 ### Model zagrożeń PERF-6
@@ -1133,7 +1101,7 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 
 ### Kryteria akceptacji PERF-6
 
-Kryteria 1, 2, 3 i 8 dotyczą niezrealizowanych D8, D10 i D15.
+Kryteria 1, 2 i 3 dotyczą niezrealizowanych D8 i D10.
 
 1. **F1.** Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej, z identyfikatorem przed i za
    kursorem producenta, ze zdarzeniem tworzenia wstrzymanym do po przełączeniu, jest w nowym indeksie w chwili
@@ -1163,10 +1131,10 @@ Kryteria 1, 2, 3 i 8 dotyczą niezrealizowanych D8, D10 i D15.
    `notifications` równają się klasom zdarzeń handlerów e-mail.
 7. Każdy transport poza `failed` ma konsumenta w compose i w chartcie. Workery komend konsumują tylko swoje
    transporty.
-8. Reindeks kategorii idzie paczkami na transport Doctrine `indexing_category`, wysyłanymi w transakcji kroku
-   producenta, z rozliczeniem raz i jednym `invalidateCatalog()` po końcu produkcji i ostatniej paczce w każdej
-   kolejności. W trakcie przebudowy nie czeka za paczkami `indexing` (test kolejności obsługi). Testy: wycofany krok
-   nie zostawia paczki, kopia paczki liczy się raz, obca paczka trafia do `failed`.
+8. Reindeks kategorii idzie paczkami po 500 z kroków po 5000 produktów na transport `indexing`, z rozliczeniem raz
+   i jednym `invalidateCatalog()` po końcu produkcji i ostatniej paczce w każdej kolejności. Testy: kopia kroku i kopia
+   paczki liczą się raz, paczka nieznanego przebiegu jest zapisywana bez rozliczenia, poddrzewo bez produktów kończy
+   się od razu, wyścig ostatniego kroku z rozliczeniami paczek kończy przebieg raz (`CategoryReindexConcurrencyTest`).
 9. `make check` i testy wszystkich dotkniętych aplikacji przechodzą.
 10. **Wydajność:** raporty PERF-6-1 i PERF-6-10 na lokalnym `server` podają W13, W16–W19, W19a i F1 z wartościami
     i spełnieniem wprost. Akceptację na worf.pl daje PERF-9.
